@@ -7,7 +7,7 @@ import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping
 import { cardSettingsDisabledReason } from '@/features/designer/inspector/features/settings/cardSettingsModel'
 import { cardMemoLockedReason } from '@/features/designer/inspector/features/cardMemo/cardMemoModel'
 import { gateDecisionReason } from '@/features/designer/inspector/features/gateCard/gateCardModel'
-import { qnaDisabledReason } from '@/features/designer/inspector/features/qna/qnaModel'
+import { qnaDisabledReason } from '@/features/qna/qnaModel'
 
 const F = 'p.ui.0152'
 const settle = async () => { for (let i = 0; i < 6; i++) await flushPromises() }

@@ -37,6 +37,8 @@ import {
   fetchFlowGitExecution,
   fetchMergeReviewFileDiff,
   fetchProjectGitStatus,
+  fetchSourceFileSize,
+  fetchSourceFileText,
   sourceMutationRefusal,
   suggestProjectSlug,
   uploadSourceFiles as uploadSourceFilesApi,
@@ -46,6 +48,7 @@ import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
   saveFlowGraphDraft as saveFlowGraphDraftApi,
+  setFlowLineMainline as setFlowLineMainlineApi,
   validateFlowGraphDraft as validateFlowGraphDraftApi,
 } from './flowGraphApi'
 import {
@@ -100,6 +103,14 @@ export function loadProjectGitStatus(projectId: string): Promise<ProjectGitStatu
 
 export function loadFlowFileTree(projectId: string, groupId: string): Promise<FlowFileTree> {
   return fetchFlowFileTree(projectId, groupId)
+}
+
+export function loadSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
+  return fetchSourceFileSize(projectId, groupId, path)
+}
+
+export function loadSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
+  return fetchSourceFileText(projectId, groupId, path)
 }
 
 export function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
@@ -166,6 +177,11 @@ export function validateFlowGraphDraft(flowId: string, draftVersion: number): Pr
 
 export function confirmFlowGraphRevision(flowId: string, draftVersion: number, baseRevisionNo: number | null): Promise<FlowGraphConfirmResult> {
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
+}
+
+// F116-5: the branch card's continuing arrow (F116-2 mainline).
+export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
+  return setFlowLineMainlineApi(flowId, source, target)
 }
 
 // the Graph run of a Flow. Stateless like the loaders above: which

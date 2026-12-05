@@ -52,8 +52,7 @@ export default {
   voice: {
     "system": { "default_unavailable": "Default selection unavailable", "download_upstream": "Download from upstream" },
     "test_upload": "Upload a recording",
-    "test_no_file": "No file selected",
-    "unavailable_windows": "This version is available only on Windows x64"
+    "test_no_file": "No file selected"
   },
   taskbar: {"label": "Taskbar", "menu": "Menu", "more": "Show {count} more minimized windows", "theme": "Theme", "theme_hint": "Choose the look of the taskbar, menu and window title bars.", "style": "Taskbar style", "screen": "Screen", "theme_window": "My settings · Theme", "group_ai": "My AI management", "group_settings": "My settings", "my_ai": "My AI", "my_ai_desc": "Default AI · order · add", "my_ai_window": "AI management · My AI", "question_policy": "Question policy", "question_policy_desc": "When the AI should ask me", "question_policy_window": "AI management · Question policy", "agents": "Agents", "agents_desc": "My agents · register", "account": "Account", "account_window": "My settings · Account", "account_desc": "Sign-in details and display language", "agents_window": "My settings · Agents", "security": "Security", "security_desc": "Password · signed-in sessions", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "Modern", "style_dock": "Dock", "style_classic": "Classic", "security_window": "My settings · Security", "pin_project": "Open project", "pin_attachments": "Attachments", "pin_terminal": "Terminal", "pin_git": "Git", "pin_search": "Search"},
   agent_capacity: {"label": "Maximum concurrent jobs", "running": "Running now", "summary": "Running {running} / maximum {max}", "queued": "Queued {count}", "invalid": "Enter an integer from 1 to 32.", "hint": "Includes chats and card jobs. Additional jobs wait in order.", "lowered": "Running jobs finish normally. New jobs start once the count falls below the new limit.", "cli_missing": "AI CLI not found on this PC. It cannot receive CLI jobs.", "connect": "Connection", "token_hint": "Registration tokens last 10 minutes. Issuing a new token invalidates the previous token.", "waiting": "Waiting for the Agent · checking every 5 seconds", "enable_first": "Enable and save the Agent to issue a registration token.", "enabled": "Enabled", "workdir_hint": "Without it the Agent cannot receive jobs. Choose where job folders are created on the Agent PC, e.g. /data/flowgate or C:\\flowgate.", "sec_basic": "Basics", "sec_run": "Execution", "sec_workdir": "Job folders", "create_sub": "Only a name is required. You can change the rest later.", "not_connected": "Not connected to a PC yet", "enabled_on": "When on, this Agent receives jobs.", "enabled_off": "Receives no jobs.", "unit_jobs": "jobs", "running_now": "{running} running now", "queued_now": "{count} queued", "workdir_label": "Job folder location", "workdir_preview": "Each job gets a new folder: {path}", "cleanup_on": "Delete the folder {hours} hours after the job ends (1–720).", "cleanup_off": "When off, job folders are kept.", "cli_missing_detail": "AI CLI was not found on this PC, so it cannot receive jobs. Once installed, jobs start arriving from the next connection.", "token_title": "Registration token", "token_until": "Valid until {at}", "no_token": "No token · valid for 10 minutes", "no_token_hint": "The dialog was closed or the token expired after 10 minutes. Issue a new one; there is no need to delete and register again.", "no_changes": "No changes", "changes": "{count} unsaved changes", "changes_one": "1 unsaved change", "workdir_shared": "All jobs currently share one folder: {path}. Edit this field and save to give each job its own folder."},
@@ -441,6 +440,7 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
+  // F116-5: the join card's name (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
@@ -468,6 +468,7 @@ export default {
     row: {
       updated: 'Last modified {date}',
       open: 'Open',
+      opened: 'Opened',
     },
     create: {
       title: 'New project',
@@ -500,5 +501,26 @@ export default {
   },
   ...ai,
   // flowgate.v02.0020 환경 설정 (mockup 11~14).
-  settings: { ...settingsBase, ...settingsSystem, ...settingsScopes },
+  settings: {
+    ...settingsBase,
+    ...settingsSystem,
+    ...settingsScopes,
+    // Flow-branch addition (test-card line + waiting/running queue table) re-applied on top of the split settings files.
+    commands: {
+      ...settingsBase.commands,
+      lines: { selfcheck: 'Self-check', ai: 'AI commands', card: 'Card commands', test: 'Test cards' },
+      line_hints: { selfcheck: 'TR checks', ai: 'Asked by an AI', card: 'Written on a card', test: 'Test card runs' },
+      queue: {
+        title: 'Waiting and running commands',
+        summary: 'Command',
+        status: 'Status',
+        enqueued: 'Queued at',
+        started: 'Started at',
+        queued: 'Waiting',
+        running: 'Running',
+        empty: 'No commands waiting or running',
+        force_end: 'Force end',
+      },
+    },
+  },
 }

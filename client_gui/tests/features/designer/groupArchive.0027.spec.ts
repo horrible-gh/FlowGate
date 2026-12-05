@@ -13,7 +13,7 @@ import { ProjectExplorer } from '@/features/designer'
 import { projectTreeMenu } from '@/features/designer/contextMenu/projectTreeMenu'
 import { contextMenuMessages } from '@/features/designer/contextMenu/messages'
 import { menuActionMessages } from '@/features/designer/contextMenu/attach/actionMessages'
-import { buildExplorerProject } from '@/features/designer/projectExplorer/projectExplorerTree'
+import { buildExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 
 const getRequest = vi.hoisted(() => vi.fn())
 const postRequest = vi.hoisted(() => vi.fn())

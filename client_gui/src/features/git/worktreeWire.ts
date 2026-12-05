@@ -55,6 +55,7 @@ export function worktreeErrorDetails(value: unknown): WorktreeErrorDetails {
     count: num(raw.count),
     counts: countMap(raw.counts),
     protectedUncommitted: num(raw.protected_uncommitted),
+    cause: str(raw.cause),
   }
 }
 

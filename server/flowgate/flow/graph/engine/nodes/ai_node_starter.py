@@ -130,10 +130,23 @@ def _result_registered(run: dict, job: dict) -> bool:
     return event is not None and event.kind == "result_submitted"
 
 
+def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
+    """F134: the instruction stage's edit writes into a TS that already holds a body. The stage asked for a write, so
+    that body is no written scenario (``instruction_document``: no specification with cases) -- it is rewritten."""
+    if scope != "edit" or job.get("stage") != "instruction" or not parent or parent.get("type_code") != "TS":
+        return False
+    try:
+        from flowgate.flow.card.documents import lines as card_lines                # noqa: PLC0415
+        return bool(card_lines.has_body(parent))
+    except Exception:  # noqa: BLE001 — unreadable: worded as the first write, as before
+        return False
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
-    ``ref_doc_ids`` for the mention's reference documents)."""
+    ``ref_doc_ids`` for the mention's reference documents). F116-4: after a join card, the result documents
+    of the lines it joined are reference documents too (``graph_execution_hooks`` ``join_documents``)."""
     doc_ref = job.get("doc_ref")
     parent = db_documents.get_by_id(doc_ref) if doc_ref else None
     if parent is None:
@@ -154,7 +167,15 @@ def start_ai_invoke(job: dict) -> dict:
         if parent is None:
             raise NodeNotStartable("the card's instruction document is gone")
         doc_ref = parent["doc_id"]
-    ref_doc_ids = [d for d in job.get("ref_doc_ids") or [] if d and d != doc_ref] or None
+    # F116-4: a card right after a join card is also handed the result documents of the lines it joined
+    from flowgate.flow.graph.ports import graph_execution_hooks                               # noqa: PLC0415
+    try:
+        joined = graph_execution_hooks.call("join_documents", job.get("run_id"), job["node_key"]) if job.get("run_id") \
+            else None
+    except Exception:  # noqa: BLE001 -- references only: the AI start goes on with the ones it had
+        joined = None
+    ref_doc_ids = [d for d in dict.fromkeys([*(job.get("ref_doc_ids") or []), *(joined or [])])
+                   if d and d != doc_ref] or None
 
     def _issue(ai_run_id: Optional[str] = None) -> dict:
         issue = token_service.issue(
@@ -169,9 +190,12 @@ def start_ai_invoke(job: dict) -> dict:
         mention = None
         if test_execution:
             from flowgate.delivery.verify.runs import service as test_run_service
+            # F116-4: the test execution stage of a card right after a join card is handed the lines' result
+            # documents too (only those: its own mention never carried the job's references)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
-                locale=job.get("locale") or "ko", specification=True)
+                locale=job.get("locale") or "ko", specification=True,
+                ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={
@@ -186,6 +210,9 @@ def start_ai_invoke(job: dict) -> dict:
             # no revision, no review feedback, and it keeps the document's own header (``first_write``).
             **({"first_write": True} if scope == "edit" and (job.get("stage") == "instruction"
                                                           or job.get("result_first_write")) else {}),
+            # F134: a test card's scenario that already has a body (a description, a legacy scenario of an earlier
+            # attempt) is rewritten as a specification -- the mention says so instead of "no body yet".
+            **({"spec_rewrite": True} if _scenario_rewrite(scope, job, parent) else {}),
         )
         from flowgate.ai.prompt import invoke_mention as invoke_mention_service
         _, task = mention_service.terminal_prompt.split(mention or "")

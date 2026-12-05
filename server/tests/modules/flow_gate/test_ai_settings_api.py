@@ -294,6 +294,26 @@ class TestValidation:
         errors = validate_settings([_cli()], None, 0, "sometimes")
         assert any(e["reason"] == "unknown_mode" for e in errors)
 
+    @pytest.mark.parametrize("url", [
+        "https://api.anthropic.com", "https://api.openai.com/v1",
+        "https://generativelanguage.googleapis.com/v1beta/openai", "http://127.0.0.1:11434/v1",
+        "", None,
+    ])
+    def test_api_base_url_accepts_http_hosts_and_blank(self, url):
+        from flowgate.account.settings.ai.service import validate_settings
+
+        assert validate_settings([_api(api_base_url=url, kind="custom")], None, 0, None) == []
+
+    @pytest.mark.parametrize("url", [
+        "api.openai.com/v1", "ftp://example.test", "https://", "http://exa mple.test",
+        "https://user:pw@example.test", "https://example.test/v1?x=1", "https://example.test:99999",
+    ])
+    def test_api_base_url_rejects_what_the_transport_cannot_call(self, url):
+        from flowgate.account.settings.ai.service import validate_settings
+
+        errors = validate_settings([_api(api_base_url=url)], None, 0, None)
+        assert {"index": 0, "field": "api_base_url", "reason": "invalid_url"} in errors
+
 
 class TestProjectTriState:
     def _seed_global(self):

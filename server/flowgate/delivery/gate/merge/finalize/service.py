@@ -836,7 +836,9 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
             username=username, secret=secret,
         )
         if proc.returncode != 0:
-            raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
+            # flowgate.v02test.0128: _run_git already retried a passing failure; say why the last
+            # try failed (timeout / network / auth / ...) so the screen can name it.
+            raise _command_error(proc, "fetch")
         if work_base_ref == base_branch and _gs._ref_exists(base_root, f"refs/remotes/origin/{base_branch}"):
             proc = _gs._run_git(["merge", "--ff-only", f"origin/{base_branch}"], cwd=base_root)
             if proc.returncode != 0:
@@ -2433,7 +2435,8 @@ def reopen_group_git(
                 project_name = _gs._project_name(project_id)
                 if not project_name:
                     raise GitServiceError(409, "terminal_reprovision_failed", "project name missing")
-                branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+                branch = (str(state.get("branch") or "").strip()
+                          or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
                 refused = _terminal_preflight(cfg, project_id, project_name, group_id, branch,
                                               terminal_commit_sha)
                 if refused:
@@ -2511,7 +2514,8 @@ def finish_terminal_reopen(session: Optional[dict]) -> Optional[dict]:
     try:
         cfg = _gs.db_git.get_config(project_id) or {}
         project_name = _gs._project_name(project_id)
-        branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+        branch = (str((_gs.db_git.get_state(group_id) or {}).get("branch") or "").strip()
+                  or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
         if project_name and _base_checkout_ready(cfg, project_name):
             job = worktree_provision.create(cfg, project_id, project_name, group_id, branch,
                                             "timemachine_reopen", start_point)

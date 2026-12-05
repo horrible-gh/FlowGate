@@ -12,6 +12,7 @@ import { takeTitleStates } from './graph/nodeTitle'
 import type { LayoutSaveQueue } from './layoutSaveQueue'
 import type { CenterSeeds } from './centerSeeds'
 import type { DesignerCenterState, FlowGraphLoad } from './centerSessionTypes'
+import { flowTabProject } from './flowTabs'
 
 /** The `httpStatus` / `network` of a failed read's error (the features/project loaders' `status` / `network`). */
 function readFailure(error: unknown): { httpStatus?: number; network?: true } {
@@ -33,7 +34,8 @@ export interface CenterGraphReadDeps {
   refreshArchive(flowId: string): void
   moveCount(flowId: string): number
   holdMark(): number
-  takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number): void
+  takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number,
+            discards?: Readonly<Record<string, boolean>>): void
   titlesOf(flowId: string): Map<string, FlowGraphTitleState>
   savesBusy(flowId: string): boolean
   readWhenSaved(flowId: string): void
@@ -64,7 +66,7 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
   // `background`: a refresh — a ready Graph stays on screen until the new one arrives, and a
   // failed refresh keeps it (the next change report or retry reads again).
   function readGraph(flowId: string, background = false) {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (projectId === null) return
     readSeq += 1
     const token = readSeq
@@ -72,7 +74,7 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
     deps.refreshArchive(flowId)
     const keepShown = background && state.graphs[flowId]?.status === 'ready'
     if (!keepShown) setShownLoad(flowId, { status: 'loading' })
-    const isCurrent = () => pendingReads.get(flowId) === token && state.projectId === projectId
+    const isCurrent = () => pendingReads.get(flowId) === token && flowTabProject(state, flowId) === projectId
     const movesAtStart = deps.moveCount(flowId)
     const holdWritesAtSend = deps.holdMark()
     const view = graphViews.get(flowId)
@@ -110,7 +112,7 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
         const shown = takeTitleStates(source.saveDraft ? editableRevision(graph) ?? graph : graph, deps.titlesOf(flowId))
         writePending(pendingKey(projectId, flowId, 'canvas'), shown)
         setShownLoad(flowId, { status: 'ready', graph: markRaw(shown) })
-        deps.takeHolds(flowId, graph.holds, holdWritesAtSend)
+        deps.takeHolds(flowId, graph.holds, holdWritesAtSend, graph.discards)
         drafts.graphLoaded(flowId, shown)
         // the run goes with the Graph it moves (a run event reads both again).
         deps.readRun(flowId)

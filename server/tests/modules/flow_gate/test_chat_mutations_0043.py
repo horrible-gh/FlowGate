@@ -42,7 +42,7 @@ class Store:
 @pytest.fixture
 def store(migrated_sqlite_db, monkeypatch):
     s = Store(migrated_sqlite_db("chat0043.db"))
-    for name in ["flowgate.interaction.chat.repository.user_chat_settings", "flowgate.workspace.conversation.repository.user_conversation_settings", "flowgate.workspace.conversation.repository.conversation_turns",
+    for name in ["flowgate.interaction.chat.repository.user_chat_settings", "flowgate.interaction.chat.repository.user_chat_execution_limits", "flowgate.workspace.conversation.repository.user_conversation_settings", "flowgate.workspace.conversation.repository.conversation_turns",
                  "flowgate.interaction.chat.runtime.settings", "flowgate.workspace.conversation.turns.turn"]:
         monkeypatch.setattr(importlib.import_module(name), "get_store", lambda: s)
     monkeypatch.setattr(css, "resolve_command_policy", lambda *_: "user_approval")
@@ -96,20 +96,23 @@ def test_checkpoint_only_window_is_unchanged(monkeypatch, cp, include, expected,
     assert (w["after_seq"], w["folded"], w["limit"]) == (expected, expected, limit)
 
 
-def test_timeout_persisted_per_chat_and_user(store):
-    assert cds.get_settings("u", "a")["timeout_minutes"] is None
-    cds.save_settings("u", "a", {"timeout_minutes": 31}, project_id=None)
-    assert cds.get_settings("u", "a")["timeout_minutes"] == 31
-    assert cds.get_settings("u", "b")["timeout_minutes"] is None
-    assert cds.get_settings("other", "a")["timeout_minutes"] is None
-    cds.save_settings("u", "a", {"timeout_minutes": None}, project_id=None)
-    assert cds.get_settings("u", "a")["timeout_minutes"] is None
+def test_timeout_persisted_per_user(store):
+    assert css.execution_limits_safe("u")["timeout_seconds"] is None
+    css.save_chat_settings("u", {"timeout_minutes": 31})
+    assert css.execution_limits_safe("u")["timeout_seconds"] == 1860
+    assert css.execution_limits_safe("other")["timeout_seconds"] is None
+    css.save_chat_settings("u", {"timeout_minutes": None})
+    assert css.execution_limits_safe("u")["timeout_seconds"] is None
+    with pytest.raises(cds.ChatDocSettingsError) as refused:
+        cds.save_settings("u", "a", {"timeout_minutes": 31})
+    assert refused.value.reason == "unknown_field"
 
 
 @pytest.mark.parametrize("value", [True, 0, -1, 1.5, "30", 10081])
 def test_timeout_bad_values(value):
-    with pytest.raises(cds.ChatDocSettingsError):
-        cds.save_settings("u", "d", {"timeout_minutes": value}, project_id=None)
+    with pytest.raises(css.ChatSettingsError) as refused:
+        css.validate_patch({"timeout_minutes": value})
+    assert refused.value.field == "timeout_minutes"
 
 
 def seed_turn(s, seq=1, speaker="user", participant="user:u"):

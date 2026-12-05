@@ -115,3 +115,97 @@ export async function serverAnswers(): Promise<boolean> {
     return !network && status !== null && status < 500
   }
 }
+
+// ── System › 명령 실행 (F127-4): the command execution limits of F127-3 ─────────────────────────
+// GET/PATCH /system/command-limits answer the same body (each value is a RuntimeItem); the status
+// is read on its own and only for display (running / waiting / 7-day peak, the budget held now).
+
+export type CommandLine = 'selfcheck' | 'ai' | 'card'
+
+/** Can a RAM ceiling be put on a command here; `reason` names why not (cgroup_not_delegated, …). */
+export interface RamLimitState {
+  enforced: boolean
+  mechanism: 'cgroup_v2' | 'job_object' | null
+  reason: string | null
+}
+
+export interface CommandLineLimits {
+  line: CommandLine
+  cpu: RuntimeItem
+  /** MiB */
+  ram_mb: RuntimeItem
+  /** 0 = not allowed, 1 = one at a time */
+  concurrency: RuntimeItem
+}
+
+export interface CommandLimitsView {
+  lines: CommandLineLimits[]
+  /** `value` is the saved budget (0 = automatic); `effective_mb` is what applies. Both
+   *  `effective_mb` (automatic, nothing saved) and `auto_mb` are null when the server cannot read
+   *  its RAM: then no budget applies and commands never wait for one. */
+  budget: RuntimeItem & { effective_mb: number | null; source: 'auto' | 'saved'; auto_mb: number | null }
+  wait_sec: RuntimeItem
+  selfcheck: { serial_reserve: RuntimeItem; queue_wait_sec: RuntimeItem; unblocked: RuntimeItem }
+  ram_limit: RamLimitState
+  processors: number
+}
+
+export interface CommandLineStatus {
+  line: CommandLine
+  cpu: number
+  ram_mb: number
+  concurrency: number
+  running: number
+  waiting: number
+  /** MiB, null = nothing recorded in the last 7 days */
+  peak_7d_mb: number | null
+  /** the waiting and running requests of this line, oldest first (F127-5) */
+  queue?: CommandQueue
+}
+
+/** One request in the execution queue. `summary` is null for a command that took its slot directly. */
+export interface CommandQueueItem {
+  request_id: string
+  line: CommandLine
+  summary: string | null
+  status: 'queued' | 'running'
+  /** ISO time */
+  enqueued_at: string | null
+  started_at: string | null
+}
+
+export interface CommandQueue {
+  waiting: CommandQueueItem[]
+  running: CommandQueueItem[]
+}
+
+export interface CommandLimitsStatus {
+  ram_limit: RamLimitState
+  budget: {
+    /** null = unknown (RAM unreadable, nothing saved): no budget wait */
+    value_mb: number | null
+    source: 'auto' | 'saved'
+    auto_mb: number | null
+    /** held by the commands running now, every instance of the server */
+    reserved_mb: number
+    /** Σ RAM × concurrency */
+    limit_total_mb: number
+    /** false = the budget is not used (no RAM ceiling here) */
+    applied: boolean
+    physical_mb: number | null
+  }
+  lines: CommandLineStatus[]
+  processors: number
+}
+
+export const getCommandLimits = () => send(() => getRequest<CommandLimitsView>(`${API}/command-limits`))
+
+export const saveCommandLimits = (updates: Record<string, RuntimeValue | null>) =>
+  send(() => patchRequest<CommandLimitsView>(`${API}/command-limits`, { updates }))
+
+export const getCommandLimitsStatus = () => send(() => getRequest<CommandLimitsStatus>(`${API}/command-limits/status`))
+
+/** [강제종료] on one row of the queue table: the server ends that request now, whatever holds it. */
+export const forceEndCommand = (line: CommandLine, requestId: string) =>
+  send(() => postRequest<{ ended: boolean }>(
+    `${API}/command-limits/queue/${encodeURIComponent(line)}/${encodeURIComponent(requestId)}/force-end`, {}))

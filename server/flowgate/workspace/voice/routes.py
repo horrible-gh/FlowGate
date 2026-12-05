@@ -32,6 +32,11 @@ class Selection(BaseModel):
     model: str
 
 
+class InstallRequest(Selection):
+    # true re-fetches, re-verifies and overwrites an installed model with its engine and tools.
+    reinstall: StrictBool = False
+
+
 class Enabled(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: StrictBool
@@ -51,8 +56,10 @@ def catalog(user=Depends(get_current_user)):
 
 @router.post("/installs", status_code=202)
 @guard
-def install(body: Selection, user=Depends(get_current_user)):
+def install(body: InstallRequest, user=Depends(get_current_user)):
     admin(user)
+    if body.reinstall:
+        return manager.install(body.service, body.model, reinstall=True)
     return manager.install(body.service, body.model)
 
 

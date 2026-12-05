@@ -371,22 +371,50 @@ def _remote_env(monkeypatch, states):
 
 def test_assistant_remote_wait_in_queue_does_not_count_0009_ch(monkeypatch):
     provider = {"kind": "claude", "cli_command": ""}
-    # Queued and starting for 200 s, then a long run just under TIMEOUT: still an answer.
-    run = assistant.TIMEOUT - 10
+    # Queued and starting for 200 s, then a long run just under REMOTE_TIMEOUT: still an answer.
+    run = assistant.REMOTE_TIMEOUT - 10
     clock, calls = _remote_env(monkeypatch, [(0, "NEW", False), (150, "CLAIMED", False), (200, "STARTED", True),
                                              (200 + run, "DONE", True)])
     assert assistant._remote(provider, "prompt", "u1", "r") == "answer"
-    assert calls["cancel"] == 0 and calls["timeout_seconds"] == assistant.TIMEOUT
-    # A run past TIMEOUT from its start is a timeout and the Job is cancelled.
+    assert calls["cancel"] == 0
+    assert calls["timeout_seconds"] == assistant.REMOTE_TIMEOUT + assistant.REMOTE_AGENT_MARGIN
+    # A run past REMOTE_TIMEOUT from its start is a timeout and the Job is cancelled.
     clock, calls = _remote_env(monkeypatch, [(0, "NEW", False), (30, "STARTED", True)])
     with pytest.raises(ValueError, match="timeout"):
         assistant._remote(provider, "prompt", "u1", "r")
-    assert calls["cancel"] == 1 and 30 + assistant.TIMEOUT <= clock.now <= 30 + assistant.TIMEOUT + 2
+    assert calls["cancel"] == 1
+    assert 30 + assistant.REMOTE_TIMEOUT <= clock.now <= 30 + assistant.REMOTE_TIMEOUT + 2
     # A Job the server ended because nobody claimed it is a wait (timeout), not a failed run.
     clock, calls = _remote_env(monkeypatch, [(0, "NEW", False), (120, "CANCELLED", False)])
     with pytest.raises(ValueError, match="timeout"):
         assistant._remote(provider, "prompt", "u1", "r")
     assert calls["cancel"] == 0
+
+
+def test_assistant_remote_draft_gets_time_and_timeout_asks_for_draft_f149(monkeypatch):
+    """F149 (0002-CH): a slow remote AI writing the whole draft is not cut off at TIMEOUT, an Agent-side
+    TIMED_OUT reads as a timeout, and the retry after a timeout asks for the draft right away."""
+    provider = {"kind": "claude", "cli_command": ""}
+    assert assistant.REMOTE_TIMEOUT >= 3 * assistant.TIMEOUT
+    # A draft that takes longer than TIMEOUT still arrives.
+    clock, calls = _remote_env(monkeypatch, [(0, "NEW", False), (10, "STARTED", True),
+                                             (10 + assistant.TIMEOUT + 300, "DONE", True)])
+    assert assistant._remote(provider, "prompt", "u1", "r") == "answer"
+    # The Agent stopped the run itself: a timeout, not "could not run the AI".
+    clock, calls = _remote_env(monkeypatch, [(0, "NEW", False), (10, "STARTED", True), (100, "TIMED_OUT", True)])
+    with pytest.raises(ValueError, match="^timeout$"):
+        assistant._remote(provider, "prompt", "u1", "r")
+    assert calls["cancel"] == 0
+    # After a timeout the same AI is told to stop asking and write the draft; the note stays on later attempts.
+    draft = '{"message":"ok","choices":[],"policy":"- draft"}'
+    run, seen = _failing_then(["timeout", "reply_invalid"], draft)
+    monkeypatch.setattr(assistant, "_execute", run)
+    monkeypatch.setattr(assistant, "_requests", {"r": {"user_id": "u1", "status": "running"}})
+    assistant._worker("r", "u1", {}, "prompt")
+    assert assistant.result("u1", "r")["reply"]["policy"] == "- draft" and len(seen) == 3
+    assert assistant.RETRY_NOTES["timeout"] not in seen[0]
+    assert assistant.RETRY_NOTES["timeout"] in seen[1] and assistant.RETRY_NOTES["timeout"] in seen[2]
+    assert assistant.RETRY_NOTES["reply_invalid"] in seen[2]
 
 
 def test_assistant_logs_failure_cause_without_text_0009_ch(monkeypatch, caplog):

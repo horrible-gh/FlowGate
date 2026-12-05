@@ -1261,7 +1261,8 @@ class TestRoutes:
         monkeypatch.setattr(event_logger, "log_question_responder_event", lambda **kw: {})
         client = self._client()
         url = f"/api/v1/q/{SQL_DOC}/items/{item_id}/escalate"
-        body = {"reason": "Requirement choice between A and B — business decision."}
+        body = {"reason": "Requirement choice between A and B — business decision.",
+                "policy_item": "UI choices that really need the user's judgement are asked"}
         assert client.post(url, json=body,
                            headers={"Authorization": f"Bearer {self._session()}"}).status_code == 403
         assert client.post(url, json=body,
@@ -1272,6 +1273,13 @@ class TestRoutes:
         assert client.post(url, json={"reason": "  "}, headers={
             "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
         }).status_code == 422
+        # F57 ⓪ rule 3: a hand-off naming no policy item is refused and the item stays the responder's (the AI's turn)
+        for no_item in ({"reason": body["reason"]}, {"reason": body["reason"], "policy_item": "  "}):
+            refused = client.post(url, json=no_item, headers={
+                "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
+            })
+            assert refused.status_code == 422 and refused.json()["error"]["code"] == "policy_item_required"
+            assert _item_row(item_id)["responder_state"] == "dispatched"
         resp = client.post(url, json=body, headers={
             "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
         })

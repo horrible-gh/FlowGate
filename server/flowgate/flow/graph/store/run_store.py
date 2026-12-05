@@ -195,12 +195,14 @@ def _expected(expected: str) -> tuple[str, list]:
 
 def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str] = None) -> int:
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
-    ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle."""
+    ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
+    F57-3 (Q-7): an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
+    reason and no idle time, so both are cleared (a running run's are null already)."""
     now = utc_now_ms()
     cond, stored = _expected(expected)
     if status == PAUSED:
-        return _affected(f"UPDATE graph_runs SET status = 'paused', stopped_at = ?, updated_at = ? "
-                         f"WHERE run_id = ? AND {cond}", [now, now, run_id, *stored])
+        return _affected(f"UPDATE graph_runs SET status = 'paused', stopped_at = ?, finished_at = NULL, "
+                         f"idle_reason = NULL, updated_at = ? WHERE run_id = ? AND {cond}", [now, now, run_id, *stored])
     if status == RUNNING:
         return _affected(f"UPDATE graph_runs SET status = 'running', stopped_at = NULL, finished_at = NULL, "
                          f"idle_reason = NULL, updated_at = ? WHERE run_id = ? AND {cond}", [now, run_id, *stored])
@@ -526,15 +528,38 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
 # changed. Its tokens are revoked, but what it registered (an instruction written and approved before the wait) is no
 # stale document: the new attempt and the card approval take it as the card's.
 REINTERPRET_REASON = "stage_reinterpret"
+# F134: the invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
+# command runs the test again). Its scenario and its report stay the card's too: the new attempt reuses the approved
+# scenario and the test run writes the next revision of the same report.
+REPORT_RERUN_REASON = "report_rerun"
+# F134: the invalidation reason of an attempt replaced because its instruction review ended without passing over an
+# instruction that is approved (nothing rewrites an approved document, and no review of it is opened again): the
+# explicit command opens a new attempt that takes the approved instruction as it is.
+APPROVED_INSTRUCTION_REASON = "approved_instruction"
+KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON, APPROVED_INSTRUCTION_REASON)
 
 
 def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
     """the node's tokens of its invalidated attempts, mapping order — what an ended old attempt wrote with.
-    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``)."""
+    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor (F134) of one replaced
+    to run a rejected report's test again (``REPORT_RERUN_REASON``): ``KEPT_DOCUMENT_REASONS``."""
+    marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
     rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
                 "WHERE m.run_id = ? AND m.node_key = ? AND a.status = 'invalidated' "
-                "AND COALESCE(a.invalidated_reason, '') <> ? ORDER BY m.mapped_at, m.token_id",
-                [run_id, node_key, REINTERPRET_REASON])
+                f"AND COALESCE(a.invalidated_reason, '') NOT IN ({marks}) ORDER BY m.mapped_at, m.token_id",
+                [run_id, node_key, *KEPT_DOCUMENT_REASONS])
+    return [r["token_id"] for r in rows]
+
+
+def kept_token_ids(run_id: str, node_key: str) -> list[str]:
+    """F134: the node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
+    attempt whose documents stay the card's wrote with. A document an earlier ended attempt left behind that such an
+    attempt registered again afterwards is the card's (``run_documents.taken_over_documents``)."""
+    marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
+    rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
+                "WHERE m.run_id = ? AND m.node_key = ? AND a.status = 'invalidated' "
+                f"AND COALESCE(a.invalidated_reason, '') IN ({marks}) ORDER BY m.mapped_at, m.token_id",
+                [run_id, node_key, *KEPT_DOCUMENT_REASONS])
     return [r["token_id"] for r in rows]
 
 

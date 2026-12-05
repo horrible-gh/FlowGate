@@ -86,7 +86,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["pull", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0128")
+        wt = src_root("GitProj", "fg/flow/default/0128")
         (wt / "bad.ts").write_text('const groupOnly = 1;\n', encoding="utf-8")
         (seedwt / "bad.ts").write_text('const mainlineOnly = 1;\n', encoding="utf-8")
         _git(["add", "-A"], cwd=seedwt)

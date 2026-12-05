@@ -104,12 +104,12 @@ def publish(session, monkeypatch, result, branch=False, secret=None):
     (-1, 'timeout_expired', 'timeout'),
     (128, 'fatal: Authentication failed for host', 'auth'),
     (128, 'Permission denied (publickey).', 'auth'),
-    (128, 'connection reset by peer', 'unknown'),
+    (128, 'connection reset by peer', 'network'),   # a broken connection (flowgate.v02test.0128)
     (128, 'Could not resolve host: example.invalid', 'network'),
     (128, 'HTTP 401', 'unknown'), (128, 'permission denied', 'unknown'),
     (128, '', 'unknown'), (128, 'first\nlast useful\n\n', 'unknown'),
     (128, 'x' * 600, 'unknown'),
-], ids=['timeout', 'auth', 'publickey', 'unknown', 'dns', 'http', 'permission',
+], ids=['timeout', 'auth', 'publickey', 'reset', 'dns', 'http', 'permission',
         'empty', 'multiline', 'long'])
 def test_push_evidence_is_persisted(session, monkeypatch, branch, rc, err, cause):
     mid, ctx, row = session
@@ -192,7 +192,7 @@ def test_secrets_never_reach_context_or_output(session, monkeypatch, caplog, lea
     ('Could not resolve host', 'network', 'Could not resolve host'),
     ('cannot lock ref refs/heads/main', 'ref_lock', 'cannot lock ref'),
     ('timeout_expired', 'timeout', 'timeout_expired'),
-    ('connection reset by peer', 'unknown', SECRET),
+    ('unexpected server reply', 'unknown', SECRET),
 ], ids=['auth-overlap', 'network-overlap', 'ref-lock-overlap', 'timeout-overlap', 'unknown'])
 def test_runner_classifies_raw_then_scrubs(session, monkeypatch, tmp_path, caplog, err, cause, secret):
     mid, ctx, row = session
@@ -218,7 +218,8 @@ def test_runner_classifies_raw_then_scrubs(session, monkeypatch, tmp_path, caplo
     assert secret not in exposed
     for value in SECRETS:
         assert value not in exposed
-    assert len(calls) == 1
+    # flowgate.v02test.0128: a remote command is retried by _run_git unless it would fail again (auth).
+    assert len(calls) == (1 if cause == 'auth' else 3)
 
 
 def test_scrub_full_text_overlap_encoded_and_bounded_gate_contract():
@@ -244,7 +245,7 @@ def test_runner_timeout_preserves_classification_and_budget(monkeypatch, tmp_pat
         proc = command._run_git(['push', 'origin', 'main'], secret='timeout_expired')
     assert proc.returncode == -1 and proc.cause == 'timeout'
     assert proc.stderr == '***'
-    assert len(calls) == (0 if expired_budget else 1)
+    assert len(calls) == (0 if expired_budget else 3)   # retried within the budget (flowgate.v02test.0128)
 
 
 @pytest.mark.parametrize('required', [False, True])

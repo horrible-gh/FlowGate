@@ -6,7 +6,9 @@ Extracted from git_service.py (Appendix A).
 from __future__ import annotations
 
 import contextvars
+import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,9 +18,36 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
 
+from flowgate.infra.git import lockfile
 from flowgate.infra.git.credentials import GitServiceError, _scrub
 
 GIT_LOCAL_TIMEOUT_SEC = 30
+
+# flowgate.v02test.0128: every git command that talks to a remote goes through ``_run_git`` (an
+# architecture test keeps it so), and ``_run_git`` retries such a command itself when it fails on
+# a passing remote / network fault: ``REMOTE_RETRY_DELAYS`` seconds before each further try (3 tries
+# in all). One place for every screen and step -- fetch before an update, push, ls-remote of a status,
+# clone of a base -- instead of a retry loop per caller (F120 had put one around one fetch only).
+# A failure that would fail the same way again (auth, a refused push, a missing ref / repository)
+# stops at once.
+REMOTE_GIT_COMMANDS = frozenset({"fetch", "push", "pull", "ls-remote", "clone"})
+_DEFAULT_REMOTE_RETRY_DELAYS: tuple[float, ...] = (2, 5)
+
+
+def _remote_retry_delays(raw: Optional[str]) -> tuple[float, ...]:
+    """``FLOWGATE_GIT_REMOTE_RETRY_DELAYS`` ("2,5"; "" = no retry) overrides the waits -- the test
+    suite sets "0,0" so a failing test remote is still retried, without the seconds."""
+    if raw is None:
+        return _DEFAULT_REMOTE_RETRY_DELAYS
+    try:
+        return tuple(max(float(x), 0.0) for x in raw.split(",") if x.strip())
+    except ValueError:
+        return _DEFAULT_REMOTE_RETRY_DELAYS
+
+
+REMOTE_RETRY_DELAYS: tuple[float, ...] = _remote_retry_delays(os.environ.get("FLOWGATE_GIT_REMOTE_RETRY_DELAYS"))
+_sleep = time.sleep
+_log = logging.getLogger(__name__)
 
 
 class GitBudget:
@@ -143,24 +172,106 @@ def git_failure_cause(proc: subprocess.CompletedProcess) -> str:
         "permission denied (publickey",
     )):
         return "auth"
-    if any(p in stderr for p in (
-        "could not resolve host", "connection refused", "connection timed out",
-        "network is unreachable",
-    )):
+    if any(p in stderr for p in _CONNECT_FAILURES) or any(p in stderr for p in _TRANSFER_DROPS):
         return "network"
+    if "index.lock'" in stderr and "file exists" in stderr:
+        # flowgate.v02test.0128 F128-3: a checkout's index lock (a commit / add / reset met it), told
+        # apart from a ref lock so the screen can say "workspace lock file", not "overlapped a fetch".
+        return "index_lock"
     if "cannot lock ref" in stderr or (".lock" in stderr and "file exists" in stderr):
         return "ref_lock"
     return "unknown"
+
+
+# The remote was never reached: nothing was sent, so a retry cannot repeat an effect.
+_CONNECT_FAILURES = (
+    "could not resolve host", "connection refused", "connection timed out",
+    "network is unreachable", "failed to connect to", "no route to host",
+    "temporary failure in name resolution", "could not resolve hostname",
+)
+# flowgate.v02test.0128: the connection broke while talking (these were "unknown" before). A push may
+# or may not have landed, so a push retry that is then refused gives back this first failure.
+_TRANSFER_DROPS = (
+    "the remote end hung up", "early eof", "rpc failed", "connection reset",
+    "connection was reset", "broken pipe", "operation timed out", "ssl_read", "ssl_connect",
+    "gnutls_handshake", "gnutls recv error", "tls connection was non-properly terminated",
+    "unexpected disconnect", "returned error: 500", "returned error: 502",
+    "returned error: 503", "returned error: 504", "http/2 stream",
+)
+# Answers the remote (or git) gives again on the next try: retrying only delays the same failure.
+_PERMANENT_REMOTE_FAILURES = (
+    "[rejected]", "[remote rejected]", "stale info", "non-fast-forward", "fetch first",
+    "updates were rejected", "pre-receive hook declined",
+    "protected branch", "couldn't find remote ref", "remote ref does not exist",
+    "repository not found", "does not appear to be a git repository", "not a git repository",
+    "invalid refspec", "is not a valid", "unknown revision", "bad revision",
+    "already exists and is not an empty directory", "would be overwritten", "automatic merge failed",
+    "not possible to fast-forward", "conflict (", "no such remote", "unsupported protocol",
+    "returned error: 403", "returned error: 404",
+)
+
+
+def git_subcommand(args) -> Optional[str]:
+    """The git subcommand of ``args`` (skipping ``-c k=v`` / ``-C dir`` and other options)."""
+    it = iter(args or [])
+    for arg in it:
+        if arg in ("-c", "-C"):
+            next(it, None)
+            continue
+        if not str(arg).startswith("-"):
+            return str(arg)
+    return None
+
+
+def _remote_failure_permanent(stderr: str) -> bool:
+    text = (stderr or "").lower()
+    return any(p in text for p in _PERMANENT_REMOTE_FAILURES)
+
+
+def remote_failure_retryable(proc: subprocess.CompletedProcess) -> bool:
+    """Whether a failed remote command may pass on another try: everything but auth and
+    the answers in ``_PERMANENT_REMOTE_FAILURES`` (judged on git's raw stderr)."""
+    if proc.returncode == 0:
+        return False
+    cause = getattr(proc, "cause", None) or git_failure_cause(proc)
+    if cause == "auth":
+        return False
+    if cause in ("timeout", "network", "ref_lock", "index_lock"):
+        return True
+    permanent = getattr(proc, "permanent", None)
+    if permanent is None:
+        permanent = _remote_failure_permanent(proc.stderr)
+    return not permanent
+
+
+def _never_reached_remote(proc: subprocess.CompletedProcess) -> bool:
+    if getattr(proc, "connect_failure", None) is not None:
+        return bool(proc.connect_failure)
+    text = (proc.stderr or "").lower()
+    return any(p in text for p in _CONNECT_FAILURES)
 
 
 def git_failure_details(proc: subprocess.CompletedProcess, stage: str) -> dict:
     return {"stage": stage, "cause": getattr(proc, "cause", None) or git_failure_cause(proc)}
 
 
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s'\",;:]+|\S+[\\/]\S+")
+
+
+def git_failure_summary(stderr: Optional[str]) -> str:
+    """git's last line with every quoted string and path replaced (flowgate.v02test.0128 F128-3): what
+    went wrong, never which file -- safe for a response detail and the run record."""
+    line = _last_stderr_line(stderr)
+    return _PATHLIKE.sub("<path>", _QUOTED.sub("'<path>'", line))[:200]
+
+
 def _git_result(args, returncode, stdout, stderr, secret=None) -> subprocess.CompletedProcess:
     # Classify the transient raw result before scrubbing diagnostic words away.
     proc = subprocess.CompletedProcess(args, returncode, stdout, stderr)
     proc.cause = git_failure_cause(proc)
+    proc.permanent = bool(returncode) and _remote_failure_permanent(stderr)
+    proc.connect_failure = bool(returncode) and any(p in (stderr or "").lower() for p in _CONNECT_FAILURES)
     proc.stdout = _scrub(stdout, secret)
     proc.stderr = _scrub(stderr, secret)
     proc.args = ([_scrub(arg, secret) for arg in args]
@@ -169,6 +280,73 @@ def _git_result(args, returncode, stdout, stderr, secret=None) -> subprocess.Com
 
 
 def _run_git(
+    args: list[str],
+    *,
+    cwd: Optional[Path] = None,
+    timeout: int = GIT_LOCAL_TIMEOUT_SEC,
+    username: Optional[str] = None,
+    secret: Optional[str] = None,
+    author_env: Optional[dict] = None,
+    extra_env: Optional[dict] = None,
+) -> subprocess.CompletedProcess:
+    """Run git once (see :func:`_run_git_once`); a remote command (``REMOTE_GIT_COMMANDS``) that
+    fails on a passing fault is tried again after each of ``REMOTE_RETRY_DELAYS`` (flowgate.v02test.0128).
+
+    The caller sees one result: the first success, else the last failure -- except a push whose
+    retry was refused after an earlier try that may have reached the remote: that earlier
+    (ambiguous) failure is returned, so the caller's own "push result unknown" handling still
+    runs instead of reading its own landed push as a refusal. A git budget bounds the retries:
+    no wait starts that the budget cannot cover."""
+    def once() -> subprocess.CompletedProcess:
+        return _run_git_once(args, cwd=cwd, timeout=timeout, username=username, secret=secret,
+                             author_env=author_env, extra_env=extra_env)
+
+    proc = once()
+    if proc.returncode == 0:
+        return proc
+    sub = git_subcommand(args)
+    if sub not in REMOTE_GIT_COMMANDS:
+        # flowgate.v02test.0128 F128-3: a lock a dead git left behind (index.lock, HEAD.lock, the branch
+        # ref lock) is removed when it is old and no git works in the checkout any more
+        # (``lockfile.clear_stale``), and the command runs ONCE more. Anything unconfirmed keeps the lock
+        # and the first failure (with its cause) goes back to the caller.
+        if lockfile.clear_stale(proc.stderr, lockfile.work_dir(args, cwd), command=sub):
+            retry = once()
+            _log.warning("git %s re-run after clearing a stale lock: %s", sub,
+                         "ok" if retry.returncode == 0 else _last_stderr_line(retry.stderr))
+            return retry
+        return proc
+    tries = [proc]
+    for delay in REMOTE_RETRY_DELAYS:
+        if not remote_failure_retryable(proc):
+            break
+        budget = _BUDGET.get()
+        if budget is not None and (budget.expired or budget.remaining() <= delay):
+            break
+        _log.warning("git %s failed (try %d, cause=%s), retrying in %ss: %s", sub, len(tries),
+                     getattr(proc, "cause", None), delay, _last_stderr_line(proc.stderr))
+        _sleep(delay)
+        proc = once()
+        if proc.returncode == 0:
+            _log.info("git %s succeeded on try %d", sub, len(tries) + 1)
+            return proc
+        tries.append(proc)
+    if len(tries) > 1:
+        _log.warning("git %s failed after %d tries (cause=%s): %s", sub, len(tries),
+                     getattr(proc, "cause", None), _last_stderr_line(proc.stderr))
+        if sub == "push" and getattr(proc, "permanent", False) and getattr(proc, "cause", None) != "auth":
+            unsure = next((t for t in tries[:-1] if not _never_reached_remote(t)), None)
+            if unsure is not None:
+                return unsure
+    return proc
+
+
+def _last_stderr_line(stderr: Optional[str]) -> str:
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    return lines[-1][:300] if lines else ""
+
+
+def _run_git_once(
     args: list[str],
     *,
     cwd: Optional[Path] = None,
@@ -216,21 +394,37 @@ def _run_git(
         env["GIT_ASKPASS"] = str(launcher)
         env["FLOWGATE_GIT_ASK_USER"] = username or ""
         env["FLOWGATE_GIT_ASK_PASS"] = secret
+    where = lockfile.work_dir(args, cwd)
+    # flowgate.v02test.0128 F128-3: only a LOCAL git's locks are ever cleared after a kill; a remote
+    # command (fetch/push/...) keeps its own retry and nothing else.
+    local = git_subcommand(args) not in REMOTE_GIT_COMMANDS
+    run: Optional[lockfile.Run] = None
+    seen: Optional[lockfile.Watch] = None
     try:
         try:
-            proc = subprocess.run(
-                ["git", *args],
-                cwd=str(cwd) if cwd else None,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=env,
-            )
+            # The registry ``lockfile`` asks before it removes a lock; ``watch`` notes, after this git
+            # is registered and right before it starts, which of its checkout's locks are not there yet.
+            with lockfile.running(where) as run:
+                if local:
+                    seen = lockfile.watch(where, index_file=(extra_env or {}).get("GIT_INDEX_FILE"))
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=str(cwd) if cwd else None,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    env=env,
+                )
         except subprocess.TimeoutExpired:
             if budget is not None and budget.remaining() <= 0:
                 budget.expired = True
+            # ``subprocess.run`` killed git and waited for it. A lock it is shown to have made (not there
+            # at its start, no other git in the repository meanwhile or now) is FlowGate's own and nobody
+            # else would ever remove it (F57's index.lock); anything not shown stays for rule 2.
+            if local:
+                lockfile.clear_after_kill(seen, run, command=git_subcommand(args))
             return _git_result(
                 ["git", *args], returncode=-1, stdout="", stderr="timeout_expired", secret=secret
             )

@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
 import { CARD_STATE_KEYS, cardStateView } from '@/features/designer/center/graph/cardStateView'
 import { GATE_HEADER_KEYS, gateHeaderState } from '@/features/designer/center/canvas/gateHeaderState'
-import { FLOW_NODE_STATES, HEADER_ICON_KEYS, HEADER_GLYPHS, NO_ICON_KEYS, flowNodeHeaderIcon } from '@/features/designer/center/canvas/flowNodeKinds'
+import { FLOW_NODE_STATES, HEADER_ICON_KEYS, HEADER_GLYPHS, NO_ICON_KEYS, flowNodeHeaderIcon } from '@/features/palette/flowNodeKinds'
 import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
 import { toRunGateState } from '@/features/document/api/run'
 import { gateResult } from '@/features/designer/inspector/features/gateCard/gateCardModel'
@@ -59,7 +59,11 @@ describe('0148 explicit state icons and B3 regression', () => {
     for (const code of ['ai_setup_required', 'ai_unavailable']) {
       const cardState = cardStateView({ status: 'open', waitReason: { code, role: 'execution', detail: 'recorded_reason' } })!
       const w = mount(FlowNodeCard, { props: { id: 'n1', data: { kind: 'task', title: 'Card', selected: false, state: null, cardState } }, global: { plugins: [i18n], stubs: { Handle: true } } })
-      const icon = w.get('[role="img"]'); expect(icon.attributes('title')).toContain('recorded_reason'); expect(icon.attributes('aria-label')).toContain('recorded_reason')
+      const icon = w.get('[role="img"]')
+      // F138 v3 (C4): AI 사용 불가 shows its bubble, never a title tooltip; the accessible name keeps the reason
+      if (code === 'ai_unavailable') expect(icon.attributes('title')).toBeUndefined()
+      else expect(icon.attributes('title')).toContain('recorded_reason')
+      expect(icon.attributes('aria-label')).toContain('recorded_reason')
       expect(icon.attributes('aria-label')).toContain(i18n.global.t(cardState.labelKey)); expect(icon.get('path').attributes('d')).not.toBe(HEADER_GLYPHS.clock)
       w.unmount()
     }

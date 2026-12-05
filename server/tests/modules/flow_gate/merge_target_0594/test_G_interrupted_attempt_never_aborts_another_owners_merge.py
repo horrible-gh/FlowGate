@@ -60,7 +60,7 @@ def test_G_interrupted_attempt_never_aborts_another_owners_merge(proj):
     attempt = _open_attempt(proj, gid, "develop", "op:crashed")
     tree = proj.workspace("develop") / "tree"
     # someone else's in-flight merge state in the tree, marker naming them
-    wb = gid.replace(".", "_")
+    wb = svc.db_git.get_state(gid)["branch"]
     (proj.wt(gid) / "x.txt").write_text("x\n", encoding="utf-8")
     _git(["add", "-A"], cwd=proj.wt(gid))
     _git(["commit", "-m", "x"], cwd=proj.wt(gid))

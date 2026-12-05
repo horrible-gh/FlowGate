@@ -4,6 +4,9 @@
 conversation path, not an attempt's token) may not take an edit / edit-once source access either
 (``chat_source_refusal``, 409 ``graph_run_locked``). Reading and sending messages stay open; the Canvas / Inspector
 edit lock above is a separate rule."""
+import contextlib as _contextlib
+import contextvars as _contextvars
+
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
@@ -86,11 +89,14 @@ def settings_locked(flow_id: str, node_key: str) -> bool:
     return False
 
 
-def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False) -> None:
+def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False,
+                       ignore=frozenset()) -> None:
     """Compare against the execution revision, never the mutable draft/latest revision.
 
     Called before draft side effects as well as confirmation and revision adoption.
     Retired identities cannot reappear; retained pending nodes may freely change.
+    F146 ``ignore``: started cards the caller puts back to pending before the definition is used
+    (``revision.protect_run_definition``); they are judged as pending cards. An unresolved gate is never ignored.
     """
     run = run if run is not None else run_store.current_run(flow_id)
     if not run:
@@ -101,7 +107,7 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     old = {n["node_key"]: n for n in before["nodes"]}
     new = {n["node_key"]: n for n in nodes}
     rows = run_store.node_runs(run["run_id"])
-    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED}
+    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore)
     protected |= _unresolved_gates(flow_id, old, rows)
     if restore_missing:
         # Repair omissions only. Definitions/inputs of present protected nodes remain immutable.
@@ -131,3 +137,97 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     reused = set(new) & layout_store.retired_keys(flow_id)
     if reused:
         raise GraphApiError(409, "graph_node_key_reused", {"flow_id": flow_id, "node_keys": sorted(reused)})
+
+
+# ── Card attach rule (F116-2, requirement 3.5) ───────────────────────────────────────────────────────────────────────
+# A new arrow may not leave a card whose next card has started: open / review / done (``PROTECTED``) or a rejected
+# card (the Time Machine puts it back to pending first; ``recovery.draft_restore.TRIGGER_STATES`` is the same set).
+STARTED = PROTECTED | {"rejected"}
+HUMAN = "human"
+AI = "ai"
+# Who the rule applies to. One line: to stop only the AI again, make it ``frozenset({AI})`` and flip the person's test
+# expectations; no data changes.
+ANCHOR_RULE_ACTORS = frozenset({HUMAN, AI})
+
+_ACTOR = _contextvars.ContextVar("graph_editing_actor", default=HUMAN)
+
+
+@_contextlib.contextmanager
+def acting_as(actor: str):
+    """Who saves the definition in this block (``HUMAN`` / ``AI``): the chat's placement and run start say ``AI``;
+    every other path (the Canvas, a person's run button) is a person."""
+    token = _ACTOR.set(actor)
+    try:
+        yield
+    finally:
+        _ACTOR.reset(token)
+
+
+def current_actor() -> str:
+    return _ACTOR.get()
+
+
+def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None, ignore=frozenset()) -> None:
+    """Refuse a new arrow out of a card whose next card has started (409 ``graph_anchor_closed``).
+
+    Called next to ``protect_definition`` at the same three points: a draft save, a draft confirmation and the run's
+    revision adoption. New arrows are found against the execution revision (never the mutable draft), by
+    (source card, target card); an arrow whose end moved is new. Arrows already there are never judged, so a Flow that
+    breaks the rule opens and saves as before; a Flow without a run takes cards anywhere.
+    """
+    actor = actor or current_actor()
+    if actor not in ANCHOR_RULE_ACTORS:
+        return
+    run = run if run is not None else run_store.current_run(flow_id)
+    if not run:
+        return
+    before = definition_store.revision(flow_id, int(run["revision_no"]))
+    if before is None:
+        raise GraphApiError(409, "revision_not_found", {"flow_id": flow_id})
+    # F146: a discarded card is never waited for (F137, ``discard``), so it closes no card before it either: its
+    # node run keeps its open / review state, but it is left out of the started next cards here.
+    from flowgate.flow.graph.run import discard
+    started = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
+    started -= discard.discarded(flow_id)
+    # F146 ``ignore``: started cards the caller puts back to pending first (``revision.protect_run_definition``).
+    started -= set(ignore)
+    if not started:
+        return
+    old_pairs = {(e["source"], e["target"]) for e in before["edges"]}
+    present = {n["node_key"] for n in nodes}
+    nexts: dict = {}
+    for e in list(before["edges"]) + list(edges):
+        nexts.setdefault(e["source"], set()).add(e["target"])
+    blocked: dict = {}
+    for e in edges:
+        pair = (e["source"], e["target"])
+        if pair in old_pairs or e["source"] not in present:
+            continue
+        ran = sorted(nexts.get(e["source"], set()) & started)
+        if ran:
+            entry = blocked.setdefault(e["source"], {"node_key": e["source"], "started_next_node_keys": ran,
+                                                     "new_target_node_keys": []})
+            entry["new_target_node_keys"].append(e["target"])
+    if not blocked:
+        return
+    known = {n["node_key"] for n in before["nodes"]}
+    draft = definition_store.draft(flow_id)
+    new_targets = {t for entry in blocked.values() for t in entry["new_target_node_keys"]}
+    known |= {n["node_key"] for n in (draft or {}).get("nodes", []) if n["node_key"] not in new_targets}
+    labels = {n["node_key"]: n.get("label") for n in list(before["nodes"]) + list(nodes)}
+    attachable = [n["node_key"] for n in nodes
+                  if n["node_key"] in known and not (nexts.get(n["node_key"], set()) & started)]
+    from flowgate.flow.card.identity import card_numbers
+    numbers = card_numbers.numbers(flow_id)
+    attachable.sort(key=lambda k: (numbers.get(k) is None, numbers.get(k) or 0, k))
+    cards = [{"node_key": k, "card_no": numbers.get(k), "ref": f"#{numbers[k]}" if k in numbers else k,
+              "label": labels.get(k)} for k in attachable]
+    for entry in blocked.values():
+        entry["card_no"] = numbers.get(entry["node_key"])
+    refs = ", ".join(c["ref"] for c in cards) or "-"
+    raise GraphApiError(409, "graph_anchor_closed", {
+        "flow_id": flow_id, "run_id": run["run_id"], "actor": actor,
+        "node_keys": sorted(blocked), "blocked": [blocked[k] for k in sorted(blocked)],
+        "attachable_node_keys": attachable, "attachable_cards": cards,
+        "hint": "Attach the new card to one of attachable_cards (send it as `after`)."},
+        message=f"A new card cannot follow a card whose next card has already started. Cards you can attach to: {refs}")

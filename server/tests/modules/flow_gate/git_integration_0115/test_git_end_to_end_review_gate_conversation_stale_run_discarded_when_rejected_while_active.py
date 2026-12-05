@@ -84,7 +84,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0141"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0141")
+        wt = src_root("GitProj", "fg/flow/default/0141")
         (wt / "shared.py").write_text('"stale reject group version"\n', encoding="utf-8")
         seedwt = origin_repo["seedwt"]
         _git(["pull", "origin", "main"], cwd=seedwt)

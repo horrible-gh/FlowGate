@@ -42,7 +42,7 @@ export {
   fetchMergeReviewFileDiff,
   fetchProjectGitStatus,
 } from './projectGitApi'
-export { fetchFlowChangeSet, fetchFlowFileDiff, fetchFlowFileTree } from './flowFilesApi'
+export { fetchFlowChangeSet, fetchFlowFileDiff, fetchFlowFileTree, fetchSourceFileSize, fetchSourceFileText } from './flowFilesApi'
 export {
   createFlow,
   createGroup,

@@ -27,6 +27,7 @@ import re
 import secrets
 from flowgate.ai.providers.lifecycle import synchronized
 from typing import Optional
+from urllib.parse import urlsplit
 
 from flowgate.ai.providers.repository import ai_provider_doctype_map as _doctype_db
 from flowgate.ai.providers.repository import ai_providers as _ai_db
@@ -653,6 +654,21 @@ def get_catalog() -> dict:
 
 # ── Validation ──────────────────────────────────────────────────
 
+def is_valid_api_base_url(value: Optional[str]) -> bool:
+    """`http(s)://host[...]` with no whitespace, user info, query or fragment: the transport
+    appends `/v1/messages` or `/chat/completions` to it, so anything else can never work."""
+    text = (value or "").strip()
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        parts.port  # noqa: B018 - raises ValueError on a malformed port
+    except ValueError:
+        return False
+    return (parts.scheme in ("http", "https") and bool(parts.hostname)
+            and "@" not in parts.netloc and not parts.query and not parts.fragment)
+
+
 def validate_settings(
     providers: Optional[list[dict]],
     default_provider_id: Optional[str],
@@ -718,6 +734,8 @@ def validate_settings(
             api_base_url = p.get("api_base_url")
             if api_base_url is not None and len(api_base_url) > API_BASE_URL_MAX:
                 errors.append({"index": index, "field": "api_base_url", "reason": "too_long"})
+            elif (api_base_url or "").strip() and not is_valid_api_base_url(api_base_url):
+                errors.append({"index": index, "field": "api_base_url", "reason": "invalid_url"})
             api_key = p.get("api_key")
             if api_key is not None and len(api_key) > API_KEY_MAX:
                 errors.append({"index": index, "field": "api_key", "reason": "too_long"})
@@ -875,7 +893,9 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
     """Validate the effective saved mode, preserving omitted fields and legacy NULLs.
 
     Ownership/existence errors deliberately share a reason. Availability is checked
-    only for a new assignment; online state and capabilities belong to execution.
+    only for a new assignment; online state belongs to execution. F130: a remote API
+    connection needs a target Agent too, and a new assignment needs one that reports the
+    ``ai_api`` capability (its model calls run on that Agent).
     """
     from flowgate.ai.agents.registry import AgentError, AgentService
 
@@ -883,19 +903,20 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
     registry = AgentService(_ai_db.get_store(), owner_user_id=owner_user_id)
     for index, (incoming, row) in enumerate(zip(providers, rows)):
         old = existing.get(incoming.get("id")) or {}
-        remote_cli = row["exec_type"] == "cli" and row["exec_location"] == "remote"
+        remote = row["exec_location"] == "remote" and row["exec_type"] in ("cli", "api")
+        remote_api = remote and row["exec_type"] == "api"
         target = incoming.get("target_agent_id", old.get("target_agent_id"))
         target = (target or "").strip() or None
-        row["target_agent_id"] = target if remote_cli else None
-        if not remote_cli:
+        row["target_agent_id"] = target if remote else None
+        if not remote:
             continue
-        unchanged = (old.get("exec_type") == "cli"
+        unchanged = (old.get("exec_type") == row["exec_type"]
                      and old.get("exec_location") == "remote"
                      and old.get("target_agent_id") == target)
         reason = None
         if target is None:
             if not unchanged:
-                reason = "required_for_remote_cli"
+                reason = "required_for_remote_api" if remote_api else "required_for_remote_cli"
         else:
             try:
                 agent = registry.get(target)
@@ -907,6 +928,9 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
                 if not unchanged and (not agent["enabled"]
                                       or agent["registration_status"] != "registered"):
                     reason = "target_agent_unavailable"
+                elif (not unchanged and remote_api
+                      and not (agent.get("effective_capabilities") or {}).get("ai_api")):
+                    reason = "target_agent_no_api"
         if reason:
             errors.append({"index": index, "field": "target_agent_id", "reason": reason})
     if errors:
@@ -1036,8 +1060,32 @@ def save_user_settings(owner_user_id: str, providers: Optional[list[dict]]) -> d
         raise AiSettingsValidationError(errors)
     existing = {r["provider_id"]: r for r in _ai_db.list_user(owner_user_id)}
     rows, _id_map = _merge_rows(existing, providers or [], with_access=False, owner_user_id=owner_user_id)
+    _validate_personal_api_endpoints(existing, rows)
     _ai_db.replace_user_scope(owner_user_id, rows, set(existing))
     return get_user_settings(owner_user_id, include_catalog=False)
+
+
+def _validate_personal_api_endpoints(existing: dict[str, dict], rows: list[dict]) -> None:
+    """F130: this server calls a user's own local API connection at the address its owner
+    typed, so a new or changed one must point to a public internet address: a loopback,
+    private, link-local or other non-public host (``localhost`` included) is refused as
+    ``api_base_url: private_address``. An unchanged row is not looked up again; every call
+    is guarded anyway (providers.endpoint_guard). System AI is not checked."""
+    from flowgate.ai.providers import endpoint_guard
+
+    errors = []
+    for index, row in enumerate(rows):
+        if row["exec_type"] != "api" or (row.get("exec_location") or "local") != "local":
+            continue
+        old = existing.get(row["provider_id"]) or {}
+        if (old.get("exec_type") == "api" and (old.get("exec_location") or "local") == "local"
+                and old.get("api_base_url") == row.get("api_base_url")):
+            continue
+        if endpoint_guard.url_blocked(row.get("api_base_url")):
+            errors.append({"index": index, "field": "api_base_url",
+                           "reason": endpoint_guard.REASON_PRIVATE})
+    if errors:
+        raise AiSettingsValidationError(errors)
 
 
 # ── Display order over system AI and my AI ────────────
@@ -1200,17 +1248,19 @@ def build_preset_command_for_project(
 # ── Effective resolution ────────────────────────────────────────
 
 def is_personal_runnable(row: Optional[dict]) -> bool:
-    """A user's own AI that a run can execute: enabled, CLI, run on
-    a remote Agent and assigned to one. A local CLI / API personal AI would run on this server,
-    so it stays out exactly as before (it never appears in a selection list or a run)."""
-    return bool(
-        row
-        and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
-        and row.get("enabled")
-        and (row.get("exec_type") or "cli") == "cli"
-        and row.get("exec_location") == "remote"
-        and row.get("target_agent_id")
-    )
+    """A user's own AI that a run can execute (enabled): a remote CLI or a remote API assigned
+    to an Agent (F130: that Agent makes the API calls), or (F130) a local API, which this
+    server calls for its owner, toward public addresses only (providers.personal_api). A
+    personal local CLI would run a program and a shell on this server, so it stays out
+    exactly as before (it never appears in a selection list or a run)."""
+    if not (row and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
+            and row.get("enabled")):
+        return False
+    exec_type = row.get("exec_type") or "cli"
+    if exec_type == "api" and (row.get("exec_location") or "local") == "local":
+        return True
+    return bool(exec_type in ("cli", "api") and row.get("exec_location") == "remote"
+                and row.get("target_agent_id"))
 
 
 def _chain_entry(row: dict) -> dict:
@@ -1298,6 +1348,97 @@ def provider_selectable_any_owner(project_id: Optional[str], provider_id: Option
     return is_personal_runnable(_ai_db.get_user_row(provider_id))
 
 
+# ── A card's AI (flowgate.v02test.0138): the AI's owner + project RBAC, not the run starter ──
+#
+# A card run's requester (issued_to) is whoever started the Flow run, but several people place cards in one
+# Flow (project RBAC). A card may therefore run the personal AI its settings name even when the run starter
+# is someone else, as long as that AI's OWNER may work in the project -- the same rule the Agent Job layer
+# applies (agents.jobs._requester_allowed). It still executes on the owner's own Agent, and only the owner can
+# put their AI on a card (availability.ACCOUNT at every card AI write). Chat, Q&A and every other explicit
+# choice keep the owner-only rule (selectable_provider / get_runnable_row), and no fallback chain reads this.
+
+CARD_ORIGIN_KINDS = frozenset(("card_assigned", "card_legacy_attempt", "card_qa"))
+
+
+def is_card_run(graph_exec_id: Optional[str], invocation_origin: Optional[dict]) -> bool:
+    """A run a card started for its own configured AI. Both values are server-internal (no route passes
+    invocation_origin), so a client cannot claim this."""
+    return bool(graph_exec_id) and (invocation_origin or {}).get("origin_kind") in CARD_ORIGIN_KINDS
+
+
+def run_is_card(run: Optional[dict]) -> bool:
+    return bool(run) and is_card_run(run.get("graph_exec_id"), run.get("invocation_origin"))
+
+
+def personal_owner_refusal(owner_user_id: Optional[str], project_id: Optional[str]) -> Optional[str]:
+    """Why a personal AI's owner may not run it in project_id, or None. Mirrors
+    agents.jobs.AgentJobService._requester_allowed: an active account, an active project and
+    project.document.read (or an administrator). Unreadable = refused (fail closed)."""
+    if not owner_user_id:
+        return "owner_missing"
+    try:
+        from flowgate.infra.db.connection import get_store
+        store = get_store()
+        user = store._fetch_one("SELECT is_active, is_admin FROM users WHERE user_id = ?", [owner_user_id])
+        if not user or not user["is_active"]:
+            return "owner_inactive"
+        if not project_id:
+            return None
+        project = store._fetch_one("SELECT is_active FROM projects WHERE project_id = ?", [project_id])
+        if not project or not project["is_active"]:
+            return "project_inactive"
+        from flowgate.account.identity.rbac.permission import has_permission
+        if user["is_admin"] or has_permission(owner_user_id, project_id, "project.document.read"):
+            return None
+        return "owner_no_project_access"
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("ai-settings: personal AI owner check failed", exc_info=True)
+        return "owner_check_unreadable"
+
+
+def card_personal_refusal(project_id: Optional[str], provider_id: Optional[str]) -> Optional[str]:
+    """Why a card run may not execute the personal AI provider_id, or None when it may."""
+    row = _ai_db.get_user_row(provider_id) if provider_id else None
+    if row is None:
+        return "not_a_personal_ai"
+    if not row.get("enabled"):
+        return "ai_disabled"
+    if not is_personal_runnable(row):
+        return "personal_not_runnable"
+    return personal_owner_refusal(row.get("owner_user_id"), project_id)
+
+
+def card_personal_row(project_id: Optional[str], provider_id: Optional[str]) -> Optional[dict]:
+    """The stored row of a personal AI a card run may execute (whoever started the run), else None."""
+    if card_personal_refusal(project_id, provider_id) is not None:
+        return None
+    return _ai_db.get_user_row(provider_id)
+
+
+def card_personal_provider(project_id: Optional[str], provider_id: Optional[str]) -> Optional[dict]:
+    """card_personal_row() as a chain entry."""
+    row = card_personal_row(project_id, provider_id)
+    return _chain_entry(row) if row is not None else None
+
+
+def run_selectable_provider(run: dict, provider_id: Optional[str]) -> Optional[dict]:
+    """selectable_provider() for a running run's next hop / retry: the requester's explicit choice, or -- for
+    a card run -- the card's personal AI judged by its owner."""
+    hit = selectable_provider(run.get("project_id"), provider_id, run.get("issued_to"))
+    if hit is None and run_is_card(run):
+        hit = card_personal_provider(run.get("project_id"), provider_id)
+    return hit
+
+
+def run_runnable_row(run: dict, provider_id: str) -> Optional[dict]:
+    """ai_providers.get_runnable_row() for a run, with the same card rule as run_selectable_provider()."""
+    row = _ai_db.get_runnable_row(provider_id, run.get("issued_to"))
+    if row is None and run_is_card(run):
+        row = card_personal_row(run.get("project_id"), provider_id)
+    return row
+
+
 def personal_runnable_names() -> dict[str, str]:
     """id -> name of every user's runnable own AI. Display lookups only (no owner check)."""
     from flowgate.infra.db.connection import get_store
@@ -1340,6 +1481,13 @@ def get_provider_secret(project_id: Optional[str], provider_id: str) -> Optional
     master key cannot read it — fail-closed, never "no key configured".
     """
     return _ai_db.get_secret(project_id, provider_id)
+
+
+def get_user_provider_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
+    """Raw api_key of a user's own API AI (F130): for the Job input of that owner's Agent
+    (remote API), or for this server's call of their local API (personal_api). Same rules as
+    get_provider_secret: never into a response or a log."""
+    return _ai_db.get_user_secret(owner_user_id, provider_id)
 
 
 # ── Per-document-type provider assignment ─────────

@@ -42,6 +42,7 @@ export interface SettingsPage {
 }
 
 const SYSTEM_READ: SettingsRequirement = { system: ['system.settings.read'] }
+const SYSTEM_MANAGE: SettingsRequirement = { system: ['system.settings.manage'] }
 
 // D §1.2 order. 프로젝트's 기본 정보 / 저장 경로 / Git / 멤버 are reached from the project selection, not
 // from these menus.
@@ -49,6 +50,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'account', scope: 'me', routeName: 'settings-me-account', path: '/settings/me/account', labelKey: 'gui.settings.me_nav.account', icon: 'user' },
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
+  // flowgate.v02test.0123 F123-3: my defaults of the card run times (GET/PATCH /me/card-run-defaults).
+  { key: 'card_run', scope: 'me', routeName: 'settings-me-card-run', path: '/settings/me/card-run', labelKey: 'gui.settings.me_nav.card_run', icon: 'timer' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
   // Manage scope order: users, then teams (people grouped), then workspaces (where teams are added).
   // Users keeps its system action (system.user.read) and is not `modern`: it uses the existing /system/users API, so an
@@ -61,15 +64,22 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   // member reaching it by URL (access.ts keeps `workspace.view` there).
   { key: 'workspace', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.member.manage', 'workspace.admin'] }, routeName: 'settings-workspaces', path: '/settings/workspaces', labelKey: 'gui.settings.manage_nav.workspaces', icon: 'grid' },
   { key: 'project', scope: 'project', requires: { system: ['system.settings.read'], project: ['project.settings.read', 'project.member.read'] }, routeName: 'settings-project', path: '/settings/project', labelKey: 'gui.settings.project_nav.select', icon: 'folder' },
-  { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.ops' },
+  // F127-2: System is split by what a setting is about (never by whether it needs a restart):
+  // 서버 (일반 · 접속 · 보안 키 · 로그 · 진단 · 음성 입력) and AI · 명령 실행 (AI 작업 · 명령 실행 ·
+  // 환경변수 · PATH · 시스템 에이전트). The former AI 실행 / 연결 · 로그 / 서버 시작 설정 addresses redirect (app router).
+  { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.server' },
+  { key: 'connection', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-connection', path: '/settings/system/connection', labelKey: 'gui.settings.system_nav.connection', icon: 'globe', groupKey: 'gui.settings.system_groups.server' },
+  { key: 'keys', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-keys', path: '/settings/system/keys', labelKey: 'gui.settings.system_nav.keys', icon: 'key', groupKey: 'gui.settings.system_groups.server' },
+  { key: 'logs', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-logs', path: '/settings/system/logs', labelKey: 'gui.settings.system_nav.logs', icon: 'log', groupKey: 'gui.settings.system_groups.server' },
+  { key: 'voice', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.server' },
   // F113: the server's operating values, moved here from environment variables.
-  { key: 'run', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-run', path: '/settings/system/run', labelKey: 'gui.settings.system_nav.run', icon: 'timer', groupKey: 'gui.settings.system_groups.ops' },
-  { key: 'connection', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-connection', path: '/settings/system/connection', labelKey: 'gui.settings.system_nav.connection', icon: 'globe', groupKey: 'gui.settings.system_groups.ops' },
-  { key: 'startup', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-startup', path: '/settings/system/startup', labelKey: 'gui.settings.system_nav.startup', icon: 'server', groupKey: 'gui.settings.system_groups.ops' },
-  { key: 'agents', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.resources' },
-  // F114-5: 환경변수 · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin.
-  { key: 'env', scope: 'system', requires: { system: [], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.resources' },
-  { key: 'voice', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.resources' },
+  { key: 'work', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-work', path: '/settings/system/work', labelKey: 'gui.settings.system_nav.work', icon: 'timer', groupKey: 'gui.settings.system_groups.ai' },
+  { key: 'commands', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-commands', path: '/settings/system/commands', labelKey: 'gui.settings.system_nav.commands', icon: 'server', groupKey: 'gui.settings.system_groups.ai' },
+  // F114-5: 환경변수 · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
+  // (those tabs stay with a system administrator). F127-2 put the AI CLI environment passthrough here, a start-time
+  // value that system.settings.manage has always changed, so that action opens the screen too (same rule as access.ts).
+  { key: 'env', scope: 'system', requires: { system: ['system.settings.manage'], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.ai' },
+  { key: 'agents', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.ai' },
 ]
 
 /** The settings pages the signed-in person may open from a menu right now, in menu order. */

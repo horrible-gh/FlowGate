@@ -21,7 +21,7 @@ import type { FlowDraftContent, FlowGraphSource, FlowRunInfo } from '@/features/
 import DesignerContextMenu from '@/features/designer/contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu } from '@/features/designer/contextMenu/attach/designerMenuConnector'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
-import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_ARRANGE_GROUPS, isMenuCommandEnabled, type DesignerArrangeCommand } from '@/features/designer/top/designerTop'
 import type { ArrangeKind } from '@/features/designer/center/arrange/arrangeNodes'
 
@@ -282,7 +282,7 @@ describe('Designer context menu — Canvas (0006-D §9.3 ④)', () => {
     expect(menuEl()!.querySelectorAll('[data-level="0"] [role="separator"]')).toHaveLength(2)
     item('canvas.addCard').dispatchEvent(new MouseEvent('mouseenter'))
     await settle()
-    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인'].map((label) => `＋ ${label}`))
+    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행', '합류'].map((label) => `＋ ${label}`))
     expect(invariants(center)).toBe(before)
   })
 

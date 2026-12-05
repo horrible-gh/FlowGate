@@ -69,7 +69,7 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import slots as card_slots
 from flowgate.ai.roles import card_roles, role_store
 from flowgate.ai.roles.resolve import applicable_roles
-from flowgate.flow.card.settings import fields, context as settings_context
+from flowgate.flow.card.settings import fields, context as settings_context, run_defaults
 from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.flow.card.settings import repository
 from flowgate.delivery.gate.decisions.intake import settings_lock as gate_lock
@@ -137,7 +137,8 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "flow_id": flow_id, "node_key": node["node_key"], "card_kind": kind,
                "locked": locked,
                "settings_version": repository.settings_version(flow_id, node["node_key"]),
-               "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer))}
+               "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer),
+                                     run_defaults.effective(viewer))}
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
@@ -250,6 +251,13 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")
+            # F138: a personal AI goes on a card only by its owner's own hand. A value already stored is not
+            # judged again, so another member can still save the card's other settings.
+            if (field.kind == fields.AI and repository.values(flow_id, node_key).get(name) != checked
+                    and flow_access.ai_of_another_user(checked, user_id)):
+                raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
+                    {"field": "value", "reason": "ai_not_selectable", "cause": "not_selectable"}]},
+                    message="The value does not fit this setting.")
             clamped = field.kind == "seconds" and checked != value
             if field.kind == fields.LOCAL_BRANCH:
                 _check_merge_target(group, node_key, checked)
@@ -401,7 +409,7 @@ def run_settings(flow_id: str, node: dict) -> dict:
         return {}
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
     return fields.run_plan(kind, repository.values(flow_id, node["node_key"]), node.get("node_type"),
-                           node.get("doc_type"))
+                           node.get("doc_type"), run_defaults.for_flow(flow_id))
 
 
 def result_type(flow_id: str, node: dict) -> Optional[str]:
@@ -445,12 +453,24 @@ def instruction_document(flow_id: str, node: dict) -> dict:
     line = card_lines.line_document(flow_id, node["node_key"], card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                     node.get("doc_type")) or {}
     doc = line.get("document")
+    test_card = fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         # what an invalidated attempt of the node wrote is not this attempt's instruction: the line counts
         # as having none, so the instruction AI writes a new one (never into the old attempt's document).
-        doc = None
-    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None,
-            "written": bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))}
+        # F134 (7): a TEST card's scenario line is the card's own document, edited across attempts as its report
+        # line is (``result_slot_binding``): the new attempt's AI rewrites that line's document (never written
+        # here). Without it the job had no target and handed the AI the Flow's root (the requirement) to write.
+        if not test_card:
+            return {"doc_type": doc_type, "doc_id": None, "written": False}
+        return {"doc_type": doc_type, "doc_id": doc["doc_id"], "written": False}
+    written = bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))
+    if written and test_card:
+        # F134: a TEST card's scenario is written only with a case (``assignment.scenario_has_cases``), here as in the
+        # opening (``assignment.instruction_line_document``): a description put in from outside has the card's AI write
+        # the cases -- it never goes straight to the scenario review as a person's document.
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415 — it imports this module
+        written = stage_assignment.scenario_has_cases(doc)
+    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None, "written": written}
 
 
 def required_instruction(flow_id: str, node: dict) -> Optional[str]:

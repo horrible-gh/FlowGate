@@ -29,7 +29,7 @@ import {
   type ExplorerSelection,
   type ExplorerStateRequest,
   type ProjectExplorerFlowEvent,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import type { DesignerRecentLists, DesignerRecentRequest } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
 
@@ -52,8 +52,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   const projectStore = useProjectStore()
   const { t } = useI18n()
 
-  // The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the current
-  // Project only (a Flow of another Project could not be opened in this Center anyway).
+  // The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the active tab's Project only.
   const recent = computed<DesignerRecentLists>(() => {
     const pid = projectId.value
     return {
@@ -106,8 +105,8 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   // Every way of opening a Flow ends here — the Explorer's double click / Enter (`reveal` false:
   // the Explorer already shows that selection), Flow Open…, Recent Flow and a new Flow (`groupName`:
-  // the name the create dialog showed, since the tree cache is being re-read at that moment). The
-  // Center session ignores an activation for another Project.
+  // the name the create dialog showed, since the tree cache is being re-read at that moment). F148-3: a Flow of any
+  // Project opens as one more tab.
   function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string, seedNode?: CanvasNodeSpec) {
     center.openFlow(payload, seedNode ? { seedNode } : undefined)
     projectStore.recordRecentFlow({ id: payload.flowId, name: payload.flowName, projectId: payload.projectId, groupId: payload.groupId })
@@ -207,7 +206,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
    * was active stays active.
    */
   function followRenamedFlowTabs(pid: string, renamed: Record<string, string>) {
-    const moved = center.state.tabs.filter((tab) => renamed[tab.flowId])
+    const moved = center.state.tabs.filter((tab) => tab.projectId === pid && renamed[tab.flowId])
     if (!moved.length) return
     const active = center.state.activeFlowId
     for (const tab of moved) {
@@ -220,7 +219,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   /** A renamed Flow's open tab takes the new name through the Center's open path; the active tab stays the active one. */
   function renameFlowTab(pid: string, flowId: string, name: string) {
-    if (!center.state.tabs.some((tab) => tab.flowId === flowId)) return
+    if (!center.state.tabs.some((tab) => tab.flowId === flowId && tab.projectId === pid)) return
     const active = center.state.activeFlowId
     center.openFlow({ projectId: pid, flowId, flowName: name })
     if (active !== null && active !== flowId) center.activateFlow(active)

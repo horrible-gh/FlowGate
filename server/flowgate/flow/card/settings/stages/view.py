@@ -65,7 +65,10 @@ def node_wait_reason(row: dict, a) -> Optional[dict]:
     if a["actor"] == sa.WAIT_SETUP and a["stage_state"] == sa.WAITING:
         return reason(AI_SETUP_REQUIRED, a["role"], a.get("source"))
     if a["actor"] == sa.WAIT_UNAVAILABLE and a["stage_state"] == sa.WAITING:
-        return reason(AI_UNAVAILABLE, a["role"], a.get("cause"))
+        # F138 v3 (C9): the badge words the refusal reason code (``ai_disabled`` ...), never the bare ``inactive``
+        from flowgate.ai.roles import availability
+        cause = a.get("cause")
+        return reason(AI_UNAVAILABLE, a["role"], availability.assignment_refusal_reason(cause, a.get("provider_id")) or cause)
     if a["stage_state"] == sa.FAILED and a.get("fail_cause") not in (sa.TOKEN_ISSUE_FAILED, sa.REVIEW_NOT_STARTED):
         return reason(AI_UNAVAILABLE, a["role"], a.get("fail_cause"))
     return None
@@ -79,6 +82,13 @@ def wire(flow_id: str, row: dict, attempt_id: Optional[str], approval_wait_reaso
     except Exception:
         _log.warning("exhaustion approval evidence unreadable flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)
         shown["review_exhaustion_approval"] = None
+    try:
+        # F57-5 (0057 0001-R 3.3, done criterion 5): the card record of the report section's policy rejections
+        from flowgate.workspace.question import report_policy_check
+        shown.update(report_policy_check.wire(row, attempt_id))
+    except Exception:
+        _log.warning("report policy record unreadable flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)
+        shown["report_policy"] = None
     return shown
 
 

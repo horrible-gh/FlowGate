@@ -97,7 +97,7 @@ class TestTerminalReopenReprovision0532(_Scenario):
             trigger="timemachine_reopen", start_point=c1,
         ) == "ok"
 
-        wt = src_root("GitTermProj", "gittermprj_default_0100")
+        wt = src_root("GitTermProj", "fg/flow/default/0100")
         assert wt.is_dir()
         # C1 is preserved (condition 2) ...
         assert (wt / "c1.txt").read_text(encoding="utf-8") == "c1 content\n"

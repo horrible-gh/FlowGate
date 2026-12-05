@@ -96,7 +96,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0606")
+        wt = src_root("GitProj", "fg/flow/default/0606")
         for path in paths:
             (wt / path).write_bytes(theirs[path])
             (seedwt / path).write_bytes(ours[path])

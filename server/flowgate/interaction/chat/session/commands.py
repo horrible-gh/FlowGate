@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from flowgate.infra.storage import filesystem as storage_fs
-from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
+from flowgate.interaction.chat.runtime import settings as chat_settings_service
 
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import command_policy as policy
@@ -674,7 +674,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     except policy.CommandPolicyError as exc:
         raise c.ConversationError(422, exc.code, exc.message) from exc
     timeout_seconds = command.timeout_seconds
-    limit = chat_doc_settings_service.get_settings(run.get("issued_to"), run["doc_ref"])["command_timeout_seconds"]
+    limit = chat_settings_service.execution_limits_safe(run.get("issued_to"))["command_timeout_seconds"]
     if limit == 0:
         timeout_seconds = 0
     elif limit is not None:
@@ -952,7 +952,7 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     note_progress(_live_run(row["ai_run_id"]))
     _notify(row)
     started = time.monotonic()
-    control = None
+    handle = None
     runtime: Optional[Path] = None
     cancelled = threading.Event()
     final: Optional[dict] = None
@@ -965,18 +965,22 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         return int((time.monotonic() - started) * 1000)
 
     try:
-        # Re-verified right before the process exists: the approval may have waited long.
+        # F127-6: the command is registered on the command queue (AI command line) and waited
+        # for; the queue's controller starts it under the line's limits. Re-verified right before
+        # it is registered: the approval may have waited long.
+        from flowgate.infra.process import command_limits, command_queue, command_requests
         root = worktree_root(row["project_id"], row["group_id"], expected_root, token_id=row.get("token_id"))
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
                                      int(row["timeout_seconds"]), row["category"], False)
         resolved, cwd, path_value = policy.resolve(command, root)
         runtime = Path(tempfile.mkdtemp(prefix=f"flowgate-{request_id}-"))
-        env = policy.environment(path_value, runtime)
-        # Last gate before a process exists. The check, the spawn and the control install
+        # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
+        # Last gate before the request exists. The check, the registration and the handle install
         # happen under the run's launch gate, so no cancellation begins in between.
         # a Graph attempt token's judgement (``_live_refusal``) keeps the Stop gate's shared
-        # hold through the spawn: a Stop's ``stopping`` commits before it (refused) or after the process exists
-        # (killed with its run). The gate is taken inside the launch gate; the Stop never holds it while it kills.
+        # hold through the registration: a Stop's ``stopping`` commits before it (refused) or after the
+        # request exists (cancelled with its run). The gate is taken inside the launch gate; the Stop never holds it while it kills.
         from flowgate.flow.graph.ports import graph_source_hooks
         with graph_source_hooks.write_session(), _launch_gate(row["ai_run_id"]):
             refusal_code = None
@@ -989,12 +993,12 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             if refusal_code is None:
                 if policy.may_change_files(command):
                     window = ledger.begin_command(row["ai_run_id"])
-                control, _ownership = executor.spawn(
-                    [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
-                    command.timeout_seconds, request_id,
-                )
+                queued = command_queue.enqueue(
+                    command_limits.AI, [resolved.executable, *resolved.argv_prefix, *command.args], cwd,
+                    env_ref=env_ref, timeout_seconds=command.timeout_seconds, source_ref=f"chat:{request_id}")
+                handle = command_requests.QueueHandle(queued["run_id"])
                 with _lock:
-                    _controls[request_id] = (control, cancelled)
+                    _controls[request_id] = (handle, cancelled)
         if refusal_code is not None:
             final = repo.transition_command(request_id, (c.RUNNING,), c.CANCELLED,
                                             error_code=refusal_code, duration_ms=elapsed_ms())
@@ -1003,29 +1007,49 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         early_reason = _cancel_reason(request_id, row["ai_run_id"])
         if early_reason:
             cancelled.set()
-            control.cancel()
-        result = executor.wait(control, command.timeout_seconds, cancelled)
+            handle.cancel()
+        result = command_requests.outcome(command_queue.wait(
+            handle.run_id,
+            cancelled=lambda: ("cancelled" if cancelled.is_set() else _cancel_reason(request_id, row["ai_run_id"]))))
         # Before the request turns terminal: whoever waits for that (the AI, finalize)
         # then finds the command's file changes already recorded.
         ledger.end_command(window)
         reason = _cancel_reason(request_id, row["ai_run_id"]) or early_reason
+        if result.refusal is not None and not reason:
+            final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED,
+                                            error_code="chat_command_" + result.refusal,
+                                            stderr_tail=command_requests.refusal_text(result.refusal),
+                                            duration_ms=elapsed_ms())
+            return
+        if result.spawn_failed and not reason:
+            final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED,
+                                            error_code=c.REASON_PROCESS_OWNER_UNAVAILABLE,
+                                            duration_ms=elapsed_ms())
+            return
+        memory_exceeded = result.memory_exceeded
         if result.cancelled or reason:
             status = c.CANCELLED
+        elif memory_exceeded:
+            status = c.FAILED       # ended for going over the AI line's RAM ceiling (stderr ends with the note)
         elif result.timed_out:
             status = c.TIMED_OUT
-        elif result.exit_code == 0:
+        elif result.exit_code == 0 and not result.unfinished:
             status = c.SUCCEEDED
         else:
             status = c.FAILED
         stdout = backends.redact(result.stdout_tail)
         stderr = backends.redact(result.stderr_tail)
+        if status == c.FAILED and result.unfinished and not stderr:
+            stderr = result.error_code or ""
         final = repo.transition_command(
             request_id, (c.RUNNING,), status, exit_code=result.exit_code, timed_out=result.timed_out,
             stdout_tail=stdout, stderr_tail=stderr,
             stdout_truncated=_stream_was_cut(result.stdout_tail),
             stderr_truncated=_stream_was_cut(result.stderr_tail),
             duration_ms=elapsed_ms(),
-            error_code=(reason or c.REASON_RUN_CANCELLED) if status == c.CANCELLED else None,
+            error_code=(reason or c.REASON_RUN_CANCELLED) if status == c.CANCELLED else (
+                "chat_command_memory_exceeded" if memory_exceeded else (
+                    result.error_code if result.unfinished and status == c.FAILED else None)),
         )
     except c.ConversationError as exc:
         final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED, error_code=exc.code,
@@ -1045,9 +1069,13 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
                                             stderr_tail=str(exc)[:500], duration_ms=elapsed_ms())
     finally:
         ledger.end_command(window)
-        if control is not None:
+        if handle is not None:
+            # the request never outlives this execution (an internal error above)
             with contextlib.suppress(Exception):
-                control.close()
+                live = command_queue.db.get(handle.run_id)
+                if live is not None and live["status"] not in command_queue.db.TERMINAL:
+                    handle.cancel()
+                    command_queue.wait(handle.run_id)
         with _lock:
             _controls.pop(request_id, None)
         if runtime is not None:

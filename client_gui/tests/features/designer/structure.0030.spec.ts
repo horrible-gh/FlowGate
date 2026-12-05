@@ -2,13 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as DesignerFeature from '@/features/designer'
-import { DEFAULT_PALETTE_ITEMS, PALETTE_CATEGORIES, PALETTE_COLOR_CHOICES } from '@/features/designer/palette/paletteCatalog'
-import { PALETTE_ICON_CHOICES } from '@/features/designer/palette/paletteIcons'
+import { DEFAULT_PALETTE_ITEMS, PALETTE_CATEGORIES, PALETTE_COLOR_CHOICES } from '@/features/palette/paletteCatalog'
+import { PALETTE_ICON_CHOICES } from '@/features/palette/paletteIcons'
 
 // source-level guards for the Palette part that a DOM
 // test cannot see.
 const SRC = resolve(__dirname, '../../../src')
 const PALETTE = join(SRC, 'features/designer/palette')
+// F91-3: the catalog, the glyph table and the Node kind contract they reuse live outside the Designer.
+const SHARED = join(SRC, 'features/palette')
 const PALETTE_FILES = readdirSync(PALETTE).sort()
 
 const read = (file: string) => readFileSync(file, 'utf8')
@@ -17,8 +19,9 @@ const importsOf = (src: string) => [...src.matchAll(/^\s*import\s[^'"]*['"]([^'"
 describe('features/designer/palette structure (flowgate.v02.0030)', () => {
   it('holds exactly the Palette part files', () => {
     expect(PALETTE_FILES).toEqual(
-      ['PaletteAddDialog.vue', 'PaletteCard.vue', 'PalettePanel.vue', 'paletteCatalog.ts', 'paletteIcons.ts'].sort(),
+      ['PaletteAddDialog.vue', 'PaletteCard.vue', 'PalettePanel.vue'].sort(),
     )
+    expect(readdirSync(SHARED).sort()).toEqual(['flowNodeKinds.ts', 'paletteCatalog.ts', 'paletteIcons.ts'])
   })
 
   it('imports only vue / vue-i18n, ui primitives, its own files and the Canvas Node kind contract', () => {
@@ -27,7 +30,7 @@ describe('features/designer/palette structure (flowgate.v02.0030)', () => {
       /^vue-i18n$/,
       /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
       /^\.\/[A-Za-z]+(\.vue)?$/,
-      /^\.\.\/center\/canvas\/flowNodeKinds$/,
+      /^@\/features\/palette\/(paletteCatalog|paletteIcons)$/,
     ]
     for (const name of PALETTE_FILES) {
       for (const spec of importsOf(read(join(PALETTE, name)))) {
@@ -37,8 +40,8 @@ describe('features/designer/palette structure (flowgate.v02.0030)', () => {
   })
 
   it('keeps the model and the glyph table free of screens', () => {
-    for (const name of ['paletteCatalog.ts', 'paletteIcons.ts']) {
-      for (const spec of importsOf(read(join(PALETTE, name)))) expect(spec, name).not.toMatch(/\.vue$|^vue/)
+    for (const name of ['paletteCatalog.ts', 'paletteIcons.ts', 'flowNodeKinds.ts']) {
+      for (const spec of importsOf(read(join(SHARED, name)))) expect(spec, name).not.toMatch(/\.vue$|^vue/)
     }
   })
 

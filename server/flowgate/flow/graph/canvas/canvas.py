@@ -200,7 +200,9 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
     proj = _project(flow_id, own.state, snap, ident.row_keys, ident.protected, d, mode,
                     lookup if lookup is not None else lambda ids: lookup_documents(ids),
                     run, latest_definition=view == "latest")
-    _place(proj, layout_store.positions(flow_id))
+    lines = _drawn_lines(flow_id, own.state, mode, d, run, view)
+    _place(proj, layout_store.positions(flow_id), lines)
+    _decorate_lines(proj, lines)
     actor = None
     if user_id and project_id:
         from flowgate.account.identity.repository.users import get_by_id
@@ -242,6 +244,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
             "retired_node_keys": list(ident.retired),
         },
         "collapsed": {"applied": applied, "ignored_keys": ignored, "hidden_counts": hidden_counts},
+        "lines": _lines_wire(flow_id, lines, project_id, run) if lines is not None else None,
     }
 
 
@@ -250,7 +253,9 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
 # never beside an older read's. Only what that read carries (no execution hook: no counts).
 # (W1): and whether an automatic Q&A responder answers the idle run's card now (the header's hold).
 _RUN_BAND_KEYS = ("mode", "idle_reason", "running_execution_count", "requested_execution_count", "execution_limit",
-                  "pending_propagation_count", "pending_node_keys", "qa_responding", "qa_responding_node_keys")
+                  "pending_propagation_count", "pending_node_keys", "qa_responding", "qa_responding_node_keys",
+                  # F116-3: the line branches the Flow branch does not hold, and whether the completed run left one
+                  "unmerged_lines", "has_unmerged_lines")
 
 
 def _run_block(run: dict) -> dict:
@@ -324,9 +329,72 @@ def title_views(flow_id: str) -> tuple[list[GraphView], dict]:
     return views, by_id
 
 
-def _place(proj: Projection, saved: dict) -> None:
+def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, run: Optional[dict],
+                 view: Optional[str]):
+    """F116-2: the lines of the definition the Canvas draws (the draft, or the revision of the view), None when it
+    draws no Graph definition (v0.1, a free-document-only Flow)."""
+    from flowgate.flow.graph.engine import line_service                                 # noqa: PLC0415
+    if mode == "draft" and state in ("unassigned", "graph", "conflict"):
+        record = d.draft
+    elif mode == "revision" and state in ("graph", "conflict"):
+        record = d.revision(run["revision_no"] if run is not None and view != "latest" else None)
+    else:
+        return None
+    return line_service.lines_of(flow_id, record) if record is not None else None
+
+
+def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
+    """F116-5 (requirement 3.7): whether the lines the Canvas shows are git branches (``worktree``) or not
+    (``document_only``). The run the Canvas shows keeps the mode its first workspace preparation pinned
+    (``join._run_mode``, the rule the join card and the line branches follow): a run started document-only stays so
+    until the next run, even when git is linked meanwhile and the Flow gets a branch. With no run, or a run nothing was
+    prepared in yet, the project's git setting of now -- the mode the next preparation pins."""
+    from flowgate.flow.graph.run.result import join as join_run                          # noqa: PLC0415 — run -> here
+    return join_run._run_mode({"run_id": (run or {}).get("run_id")}, project_id)
+
+
+def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None) -> dict:
+    """F116-5: ``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
+    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, F116-3 ``lines.branch_of``). A line no card is on
+    (a branch arrow straight into a join point) never gets a branch: null. Document-only (no Flow branch, or the shown
+    run's pinned mode is ``document_only``: ``_branch_mode``): all null."""
+    from flowgate.flow.graph.run.execution import lines as line_branches                 # noqa: PLC0415
+    wire = lines.as_wire()
+    try:
+        named = _branch_mode(project_id, run) == "worktree"
+        flow_branch = (line_branches.flow_branch(flow_id) or None) if named else None
+    except Exception:                                                                    # noqa: BLE001 — names only
+        flow_branch = None
+    wire["flow_branch"] = flow_branch
+    for line in wire["lines"]:
+        named = flow_branch is not None and line.get("head_node_key") is not None
+        line["branch"] = line_branches.branch_of(flow_branch, line["line_no"]) if named else None
+    return wire
+
+
+def _decorate_lines(proj: Projection, lines) -> None:
+    """F116-2 (for F116-5's line bands): each card's ``line`` (number, ``_02`` suffix, whether it heads / is pinned)
+    and ``join_card_needed`` (a plain card fed by two or more lines: "use a join card"); each execution arrow's
+    ``line_no`` (the line it carries: a branch arrow that starts a new line carries that line, also into a join point)
+    and ``continues_line`` (the line it carries is the line of both its cards). Null / false when no Graph definition
+    is drawn."""
+    bad = lines.violating_keys() if lines is not None else set()
+    for node in proj.nodes:
+        node["line"] = lines.node_block(node["node_key"]) if lines is not None else None
+        node["join_card_needed"] = node["node_key"] in bad
+    for edge in proj.edges:
+        if edge.get("edge_class") == "execution":
+            if lines is None:
+                edge["line_no"], edge["continues_line"] = None, False
+                continue
+            edge["line_no"] = lines.carried(edge["source"], edge["target"], edge.get("edge_id"))
+            edge["continues_line"] = lines.continues(edge["source"], edge["target"], edge.get("edge_id"))
+
+
+def _place(proj: Projection, saved: dict, lines=None) -> None:
     placed = layout(proj.projection, chain=proj.chain, free_docs=proj.free_docs, graph_nodes=proj.graph_nodes,
-                    graph_edges=proj.graph_edges, saved=saved)
+                    graph_edges=proj.graph_edges, saved=saved,
+                    lines=lines.line_of if lines is not None else None)
     for node in proj.nodes:
         pos = placed.get(node["node_key"]) or {"x": 0, "y": 0, "source": "auto"}
         node["position"] = {"x": pos["x"], "y": pos["y"], "source": pos["source"]}

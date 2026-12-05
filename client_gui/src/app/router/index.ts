@@ -1,8 +1,8 @@
 import { defineComponent } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useDevice } from '@/core/device'
 import { installAuthGuard } from '@/core/router/guard'
 import { AiSettingsView } from '@/features/ai'
-import { DesignerShell } from '@/features/designer'
 import { installSettingsAccessGuard, SettingsLayout, SETTINGS_UNKNOWN_ROUTE } from '@/features/settings/routing'
 import DashboardView from '../dashboard/DashboardView.vue'
 import { PLACEHOLDER_NAV_KEYS } from '../navigation'
@@ -77,6 +77,12 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/PersonalAgentSettingsView.vue'),
     },
     {
+      // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (my defaults of the card run times), open to every signed-in person.
+      path: 'me/card-run',
+      name: 'settings-me-card-run',
+      component: () => import('@/features/settings/views/MeCardRunSettingsView.vue'),
+    },
+    {
       path: 'me/security',
       name: 'settings-me-security',
       component: () => import('@/features/settings/views/MeSecuritySettingsView.vue'),
@@ -110,21 +116,33 @@ const settingsRoute: RouteRecordRaw = {
       meta: { settingsAccess: 'admin' },
     },
     {
-      path: 'system/run',
-      name: 'settings-system-run',
-      component: () => import('@/features/settings/views/SystemRunSettingsView.vue'),
-      meta: { settingsAccess: 'admin' },
-    },
-    {
       path: 'system/connection',
       name: 'settings-system-connection',
       component: () => import('@/features/settings/views/SystemConnectionSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
     {
-      path: 'system/startup',
-      name: 'settings-system-startup',
-      component: () => import('@/features/settings/views/SystemStartupSettingsView.vue'),
+      path: 'system/keys',
+      name: 'settings-system-keys',
+      component: () => import('@/features/settings/views/SystemKeysSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/logs',
+      name: 'settings-system-logs',
+      component: () => import('@/features/settings/views/SystemLogsSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/work',
+      name: 'settings-system-work',
+      component: () => import('@/features/settings/views/SystemWorkSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/commands',
+      name: 'settings-system-commands',
+      component: () => import('@/features/settings/views/SystemCommandSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
     {
@@ -151,6 +169,10 @@ const settingsRoute: RouteRecordRaw = {
     // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
     { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
     { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
+    // F127-2: AI 실행 became AI 작업 (its Self-check lines moved to 명령 실행); 서버 시작 설정 was split up by
+    // subject, starting with 접속 (port, bind address, server ID). 연결 · 로그 keeps its address as 접속.
+    { path: 'system/run', redirect: (to) => ({ path: '/settings/system/work', query: to.query, hash: to.hash }) },
+    { path: 'system/startup', redirect: (to) => ({ path: '/settings/system/connection', query: to.query, hash: to.hash }) },
     {
       path: 'project',
       component: () => import('@/features/settings/views/ProjectSettingsLayout.vue'),
@@ -188,7 +210,7 @@ const settingsRoute: RouteRecordRaw = {
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'dashboard', component: DashboardView, meta: { navKey: 'dashboard' } },
   { path: '/ai/:rest(.*)*', name: 'ai', component: AiSettingsView, meta: { navKey: 'ai' } },
-  { path: '/designer/:rest(.*)*', name: 'designer', component: DesignerShell, meta: { navKey: 'designer', fullscreen: true } },
+  { path: '/designer/:rest(.*)*', name: 'designer', component: () => import('@/features/designer').then((m) => m.DesignerShell), meta: { navKey: 'designer', fullscreen: true } },
   settingsRoute,
   ...placeholderRoutes,
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },
@@ -201,5 +223,8 @@ const router = createRouter({
 
 installAuthGuard(router)
 installSettingsAccessGuard(router)
+
+// F91: the mobile screen never loads the Designer (its route component would be fetched by the navigation itself).
+router.beforeEach((to) => (to.name === 'designer' && !useDevice().isDesktop.value ? { path: '/', replace: true } : true))
 
 export default router

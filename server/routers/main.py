@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    _create_install_admin()  # F143 FR-5; after the migrations (config import) and bootstrap
     _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
     # open EventSource keeps its response generator running forever, and uvicorn
@@ -154,7 +155,11 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(RequestScopeMiddleware)
 # the durable group lease is the authoritative write boundary for every route.
 app.add_middleware(GroupMutationPolicyMiddleware)
-from flowgate.account.identity.auth.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
+from flowgate.account.identity.auth.access_boundary import (
+    AccessBoundaryMiddleware,
+    annotate_access_routes,
+    exempt_machine_routes,
+)
 app.add_middleware(AccessBoundaryMiddleware, routes=app.routes, context=CONTEXT)
 
 include_routers(app)
@@ -196,6 +201,21 @@ def install_server_logs() -> None:
 install_server_logs()
 
 
+def _create_install_admin() -> None:
+    """The administrator the install wizard left in a one-time file. On failure the file stays
+    for the next start and the login screen shows a notice (login-options)."""
+    try:
+        import install_admin
+
+        created, message = install_admin.create_pending()
+    except Exception as exc:
+        created, message = False, f"[install] administrator setup failed: {type(exc).__name__}"
+    if created is True:
+        logger.info(message)
+    elif created is False:
+        logger.error(message)
+
+
 def _recover_command_cards() -> None:
     """Command card runs a dead server left running are closed as interrupted, never resumed. Runs once the
     bootstrap above (lifespan) has finished, as the last step of the old startup sequence did."""
@@ -219,7 +239,7 @@ import os as _os
 from typing import Optional as _Optional
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from .client_fallback import api_aware_fallback
+from .client_fallback import api_aware_fallback, is_install_path
 
 _CLIENT_GUI_DIST = _os.path.normpath(
     _os.path.join(_os.path.dirname(__file__), "..", "..", "client_gui", "dist")
@@ -312,6 +332,8 @@ async def _serve_client(full_path: str, request: Request):
         return _not_found()
     if full_path == "api" or full_path.startswith("api/"):
         return _not_found()
+    if is_install_path(full_path):
+        return _not_found()
 
     # v0.1's old addresses (bookmarks, links in old documents) — whether or not a build is
     # present. The query string is kept; an unauthenticated visitor is sent on to
@@ -353,4 +375,7 @@ app.router.add_api_route(
 
 # Include the static client fallback in the same closed route inventory.
 annotate_access_routes(app, CONTEXT.rstrip("/"))
+# Agent (machine) routes are authenticated before rate limiting and paced by the
+# Agent itself; the per-address limit must not refuse their claims.
+exempt_machine_routes(app, limiter)
 

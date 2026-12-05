@@ -273,8 +273,13 @@
   color: var(--fg2-muted);
 }
 
-.gx-files-more.is-static {
+.gx-files-more.is-static,
+.gx-file.is-static {
   cursor: default;
+}
+
+.gx-file.is-static:hover {
+  background: transparent;
 }
 
 /* flowgate.v02test.0106: the dirty card's row list. Expanded, it is capped at about 11 rows and scrolls inside the

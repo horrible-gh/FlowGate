@@ -91,6 +91,16 @@
                 </div>
               </div>
             </div>
+            <!-- F139: 명령 승인 — how the AI's commands are approved. Mine (one value per user, /me/chat-settings), so it
+                 stays usable in a new chat not saved yet. 항상 승인 still refuses the blocked programs and paths. -->
+            <label class="csx-row" data-test="conv-setting-command-policy-row">
+              <span class="csx-label">{{ t('gui.conversation.settings.command_policy') }}</span>
+              <select v-model="draftCommandPolicy" class="csx-select" data-test="conv-setting-command-policy" @change="commit">
+                <option value="user_approval">{{ t('gui.conversation.settings.command_policy_user_approval') }}</option>
+                <option value="always_approve">{{ t('gui.conversation.settings.command_policy_always_approve') }}</option>
+                <option value="reject">{{ t('gui.conversation.settings.command_policy_reject') }}</option>
+              </select>
+            </label>
             <!-- F108-6: 명령 실행 제한 — how long one command the AI runs may take (1초~30분 or 제한 없음). -->
             <div class="csx-row" data-test="conv-setting-command-limit-row">
               <span class="csx-label">{{ t('gui.conversation.settings.command_limit') }}</span>
@@ -151,7 +161,7 @@ import ComposerDurationInput from './ComposerDurationInput.vue'
 import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
 import { useFloatingWindow } from './floatingWindow'
-import type { ChatProvider, ChatSettings, ChatSettingsPatch, SendAction } from './types'
+import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, SendAction } from './types'
 
 type SettingsTab = 'chat' | 'voice' | 'ai'
 const TAB_KEYS: readonly SettingsTab[] = ['chat', 'voice', 'ai']
@@ -173,14 +183,13 @@ const emit = defineEmits<{
   save: [patch: ChatSettingsPatch, done: (ok: boolean) => void]
 }>()
 
-// F108-6 server contract (per-chat settings): command_timeout_seconds null = not set (shown as 300초), 0 = 제한 없음,
-// 1~1800; timeout_seconds null = 제한 없음, 60~604800.
+// Mine (/me/chat-settings): command_timeout_seconds null = not set (shown as 300 s), 0 = no limit, 1~1800; timeout_seconds null = no limit, 60~604800.
 const COMMAND_LIMIT_DEFAULT = 300
 const COMMAND_LIMIT_MIN = 1
 const COMMAND_LIMIT_MAX = 1800
 const CHAT_LIMIT_MIN = 60
 const CHAT_LIMIT_MAX = 604800
-// F95 카드 후속 처리 (per-chat): card_followup_limit null = not set (shown as 3), 0 = 안 함, 1~10.
+// Card follow-up (mine): card_followup_limit null = not set (shown as 3), 0 = off, 1~10.
 const CARD_FOLLOWUP_DEFAULT = 3
 const CARD_FOLLOWUP_MIN = 1
 const CARD_FOLLOWUP_MAX = 10
@@ -263,6 +272,7 @@ function onCardFollowup(count: number | null): void {
   commit()
 }
 const draftSendAction = ref<SendAction>('none')
+const draftCommandPolicy = ref<CommandPolicy>('user_approval')
 // A preset's number as text, 'custom' ("사용자 입력"), 'all' or 'checkpoint' ("체크포인트 사용").
 const draftRange = ref('20')
 // The typed "last N turns", used only while 'custom' is selected. It is raw text on
@@ -301,6 +311,7 @@ function resetDrafts(): void {
   draftChatLimit.value = props.settings.timeoutSeconds ?? null
   draftCardFollowup.value = props.settings.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT
   draftSendAction.value = props.settings.sendAction
+  draftCommandPolicy.value = props.settings.commandPolicy ?? 'user_approval'
   // A saved number that is not a preset reopens as "사용자 입력" with that number filled in.
   draftRange.value =
     props.settings.contextMode === 'all' || props.settings.contextMode === 'checkpoint' || props.settings.contextMode === 'checkpoint_recent'
@@ -322,6 +333,9 @@ function onRangeChange(event: Event): void {
   commit()
 }
 
+// F91-10: the ⋯ menu's 대화 설정 item opens this same popover when the ⚙ button is folded away.
+defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
+
 /**
  * The 대화 tab's values as a patch, or null when they are what the server already holds. Same shape as the former
  * 저장: send_action and the context always, timeout_seconds / command_timeout_seconds only when they changed. Never context_turns with 'all' /
@@ -336,6 +350,7 @@ function buildPatch(): ChatSettingsPatch | null {
     if (draftChatLimit.value !== (s.timeoutSeconds ?? null)) times.timeout_seconds = draftChatLimit.value
     if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) times.command_timeout_seconds = draftCommandLimit.value
     if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) times.card_followup_limit = draftCardFollowup.value
+    if (draftCommandPolicy.value !== (s.commandPolicy ?? 'user_approval')) times.command_policy = draftCommandPolicy.value
     return Object.keys(times).length ? times : null
   }
   const patch: ChatSettingsPatch = { send_action: draftSendAction.value }
@@ -355,8 +370,9 @@ function buildPatch(): ChatSettingsPatch | null {
   if (draftChatLimit.value !== (s.timeoutSeconds ?? null)) patch.timeout_seconds = draftChatLimit.value
   if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) patch.command_timeout_seconds = draftCommandLimit.value
   if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) patch.card_followup_limit = draftCardFollowup.value
+  if (draftCommandPolicy.value !== (s.commandPolicy ?? 'user_approval')) patch.command_policy = draftCommandPolicy.value
   const unchanged = sameContext && patch.send_action === s.sendAction && !('timeout_seconds' in patch) && !('command_timeout_seconds' in patch)
-    && !('card_followup_limit' in patch)
+    && !('card_followup_limit' in patch) && !('command_policy' in patch)
   return unchanged ? null : patch
 }
 
@@ -581,5 +597,16 @@ function commit(): void {
 .csx-btn:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
+}
+
+/* F91-10: composer narrower than 370px — ⚙ lives in the ⋯ menu; the popover stays (absolute to the composer). */
+@container (max-width: 369.98px) {
+  .csx {
+    display: contents;
+  }
+
+  .csx-btn {
+    display: none;
+  }
 }
 </style>

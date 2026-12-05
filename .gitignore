@@ -17,6 +17,10 @@
 # .env is already ignored below; also catch every variant but keep the samples.
 .env.*
 !.env.sample
+.install_token
+.install_token.*
+.install_admin.json
+.install_admin.json.*
 # Databases / dumps
 *.db
 *.sqlite

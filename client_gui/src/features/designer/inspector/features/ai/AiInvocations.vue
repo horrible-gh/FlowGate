@@ -20,7 +20,7 @@ import { useI18n } from 'vue-i18n'
 import type { AiInvocation } from '@/features/project'
 import type { InspectorTarget } from '../../inspectorTarget'
 import InspectorBlock from '../../parts/InspectorBlock.vue'
-import InspectorReadFailure from '../../parts/InspectorReadFailure.vue'
+import InspectorReadFailure from '../../../../../components/inspector/InspectorReadFailure.vue'
 import { installAiRoleMessages } from '@/features/ai'
 import { useAiInvocations } from './useAiInvocations'
 const props = defineProps<{ target: InspectorTarget }>()

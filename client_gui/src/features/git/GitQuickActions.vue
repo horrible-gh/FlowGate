@@ -223,18 +223,34 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
-// flowgate.v02test.0120: why the fetch around a push still failed after the server's own retries (the run's
-// `detail` beside `git_error`). An unknown cause keeps the generic git_error wording above.
+// flowgate.v02test.0120 / 0128: why a remote git command (fetch of the update step, fetch around a push, ...) still
+// failed after the server's own retries — the run's `detail`, a passed-over update's `skippedDetail`, or an individual
+// action's error `cause` beside `git_error`. An unknown cause keeps the generic git_error wording above.
 const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
   timeout: { ko: '원격 응답 없음(시간 초과) · 자동 재시도 후에도 실패', en: 'Remote did not answer (timeout) · failed after automatic retries', ja: 'リモート応答なし(タイムアウト) · 自動再試行後も失敗' },
   network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
   auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
   ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
+  index_lock: { ko: '잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Lock file left · retry shortly', ja: 'ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
+}
+// flowgate.v02test.0128 F128-3: a run that stopped in its COMMIT step on git_error failed locally (the server
+// already cleared a stale lock file when it could prove no git used it), so it never says 「원격에서 받지 못함」.
+const COMMIT_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
+  index_lock: { ko: '커밋 실패 · 잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · lock file left · retry shortly', ja: 'コミット失敗 · ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
+  ref_lock: { ko: '커밋 실패 · 브랜치 잠금 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · branch lock left · retry shortly', ja: 'コミット失敗 · ブランチロック残存 · 少し後に再試行', fixes: ['status'] },
+  timeout: { ko: '커밋 실패 · Git 시간 초과', en: 'Commit failed · Git timed out', ja: 'コミット失敗 · Git タイムアウト', fixes: ['status'] },
+  unknown: { ko: '커밋 실패 · Git 오류', en: 'Commit failed · Git error', ja: 'コミット失敗 · Git エラー', fixes: ['status'] },
 }
 // Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
 // which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
-function stopReason(p: { readonly error?: string | null; readonly detail?: string | null } | null | undefined) {
+function causeReason(code: string | null | undefined, cause: unknown) {
+  return code === 'git_error' && typeof cause === 'string' && cause ? FETCH_CAUSES[cause] : undefined
+}
+function stopReason(p: { readonly error?: string | null; readonly detail?: string | null; readonly steps?: readonly string[]; readonly cursor?: number } | null | undefined) {
   if (!p?.error) return undefined
+  if (p.error === 'git_error' && p.steps && typeof p.cursor === 'number' && p.steps[p.cursor] === 'commit') {
+    return (p.detail ? COMMIT_CAUSES[p.detail] : undefined) ?? COMMIT_CAUSES.unknown
+  }
   return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
 }
 // flowgate.v02test.0068: the open session's kind (git_merge_session.kind), as the Git tab names it.
@@ -341,17 +357,32 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled)
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
+// flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
+function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
+  const code = p.skipped?.update
+  return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
+}
 const resultTitle = computed(() => {
   const p = plan.value
   if (!p) return ''
-  if (p.status === 'complete' || p.status === 'remaining') return words.value[p.status] + (p.skipped?.update ? ' · ' + words.value.updateSkipped : '')
+  const why = skippedUpdateWhy(p)
+  if (p.status === 'complete' || p.status === 'remaining') {
+    if (!p.skipped?.update) return words.value[p.status]
+    return `${words.value[p.status]} · ${words.value.updateSkipped}${why ? ' · ' + why : ''}`
+  }
   const step = p.steps[p.cursor]
-  return words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  if (!p.skipped?.update || p.status !== 'stopped') return stopped
+  // A run that passed the update over and then stopped (e.g. 푸시) says so too. The stop reason follows on the same
+  // line (resultText), so the skip's reason is left out when it is the very same sentence.
+  const same = why != null && why === stopReason(p)?.[lang.value]
+  return `${stopped} · ${words.value.updateSkipped}${why && !same ? ' · ' + why : ''}`
 })
 // Why 받아오기 was passed over: on hover only, as the stop reason's code.
 const skipTitle = computed(() => {
   const code = plan.value?.skipped?.update
-  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}` : undefined
+  const cause = plan.value?.skippedDetail?.update
+  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}${cause ? ' · ' + cause : ''}` : undefined
 })
 const waitText = computed(() => {
   const p = plan.value
@@ -391,7 +422,7 @@ const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => 
   if (n.code === 'merge_conflict' && !conflict.value) return []
   const params = n.params ?? {}
   const failedCode = n.code === 'failed' ? String(params.code ?? '') : ''
-  const known = reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
+  const known = causeReason(failedCode, params.cause)?.[lang.value] ?? reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
   const text = known ? (failedCode ? `${known} · ${failedCode}` : known) : t(`gui.git.worktree.notice.${n.code}`, { ...params })
   const tone = n.tone === 'error' ? 'error' : ['merge_conflict', 'queued', 'judgment_changed'].includes(n.code) ? 'warn' : 'ok'
   return [{ area, text, tone }]
@@ -519,4 +550,37 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-notice b { color:#b9c9db; font-weight:600 }
 .gq-notice.is-warn b { color:#ffc072 }
 .gq-notice.is-error b { color:#ff96a6 }
+/* F91 / F91-17 (phones, tablets): 44px only on inputs; buttons 32px (segments 30px) with a 44px ::after; file rows 34px. */
+html[data-device]:not([data-device='desktop']) .inp,
+html[data-device]:not([data-device='desktop']) .pick { min-height:44px; font-size:16px }
+html[data-device]:not([data-device='desktop']) .li { min-height:34px }
+html[data-device]:not([data-device='desktop']) .one,
+html[data-device]:not([data-device='desktop']) .bar,
+html[data-device]:not([data-device='desktop']) .sub { gap:12px }
+html[data-device]:not([data-device='desktop']) .sub { margin-top:12px }
+html[data-device]:not([data-device='desktop']) .mseg { overflow:visible }
+html[data-device]:not([data-device='desktop']) .mseg button { position:relative; height:30px; min-width:44px }
+html[data-device]:not([data-device='desktop']) .mseg button:first-child { border-radius:5px 0 0 5px }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child { border-radius:0 5px 5px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button::after { content:''; position:absolute; inset:-7px -1px -7px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child::after { inset:-7px 0 }
+html[data-device]:not([data-device='desktop']) .big,
+html[data-device]:not([data-device='desktop']) .tb,
+html[data-device]:not([data-device='desktop']) .gq-link { position:relative; height:32px }
+html[data-device]:not([data-device='desktop']) .tb { min-width:44px }
+html[data-device]:not([data-device='desktop']) .gq-link { min-width:32px }
+html[data-device]:not([data-device='desktop']) .gq-files { position:relative; display:inline-flex; align-items:center; min-height:32px }
+html[data-device]:not([data-device='desktop']) .fold { position:relative; min-height:32px }
+html[data-device]:not([data-device='desktop']) .ib,
+html[data-device]:not([data-device='desktop']) .ib.sm { position:relative; width:32px; height:32px }
+html[data-device]:not([data-device='desktop']) .big::after,
+html[data-device]:not([data-device='desktop']) .tb::after,
+html[data-device]:not([data-device='desktop']) .gq-link::after,
+html[data-device]:not([data-device='desktop']) .gq-files::after,
+html[data-device]:not([data-device='desktop']) .fold::after,
+html[data-device]:not([data-device='desktop']) .ib::after { content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%) }
+/* The diff button in a file row: 28px wide and as high as the row inside its bottom border (34 − 1 = 33px, stretched);
+   the area is 44px wide and as high, so it never reaches the row above or below. */
+html[data-device]:not([data-device='desktop']) .gq-diff { position:relative; align-self:stretch; min-width:28px }
+html[data-device]:not([data-device='desktop']) .gq-diff::after { content:''; position:absolute; inset:0 -8px }
 </style>

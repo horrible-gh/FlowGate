@@ -77,7 +77,7 @@ describe('0120 role matrix mounted behavior', () => {
   })
 
   it.each(['ko','ja','en'] as const)('uses the palette names and order without confirmation or other documents (%s)', async language => {
-    const { DEFAULT_PALETTE_ITEMS } = await import('@/features/designer/palette/paletteCatalog')
+    const { DEFAULT_PALETTE_ITEMS } = await import('@/features/palette/paletteCatalog')
     i18n.global.locale.value = language
     const documentCards = DEFAULT_PALETTE_ITEMS.filter(item => item.docType)
     vi.mocked(api.getAiRoleProfileOptions).mockResolvedValue({

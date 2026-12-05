@@ -75,7 +75,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0102"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0102")
+        wt = src_root("GitProj", "fg/flow/default/0102")
 
         # group edits shared.py …
         (wt / "shared.py").write_text('"group version"\n', encoding="utf-8")

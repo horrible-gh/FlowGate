@@ -471,6 +471,8 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
     doc = _doc(doc_id)
     if not doc or not sa.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
         return None                              # completion reconciliation and body gates precede any AI
+    if stage == sa.RESULT_REVIEW and sa.report_rerun_due(node, row, attempt_id):
+        return None      # F134: a rejected server report is never reviewed again as it is; its test is run again
     if review_stage.ai_working(flow_id, key, doc_id) or _attempt_executing(attempt_id) or run_reads.node_running(flow_id, key):
         return None
     from flowgate.flow.card.intervention.judge import question_pending  # noqa: PLC0415
@@ -814,6 +816,8 @@ def drive_review_assignment(flow_id: str, a: dict, mode: str, jobs: list, retry:
         return
     if a["actor"] == sa.NO_REVIEW:
         if not a.get("verdict"):
+            if _answer_rework_first(flow_id, a, mode, jobs):
+                return                          # F57 ⓪ rule 1: the writer reworks with the answers before the approval
             auto_approve(flow_id, a, mode, jobs)
         else:
             after_verdict(flow_id, a, mode, jobs)
@@ -986,6 +990,88 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
         if done is True and exhaustion:
             review_exhaustion.approved(flow_id, a["run_id"], exhaustion)
         return MOVED if done == auto_approval.REVISION_MOVED else done
+
+
+def _answer_rework_first(flow_id: str, a: dict, mode: str, jobs: list) -> bool:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1) for a result with no review (``no_review``): once the writer's questions
+    are answered (``question_wait._answered`` -> ``_after_work`` inside ``fields.answer_rework``) the same writer
+    reworks with the answers — an answer rework loop of this assignment (``fields.answer_rework_loop``: one rework hop,
+    no review, no review round) — and only its end approves. True while that rework holds the approval back: requested
+    now, still working, or ended without finishing (its B-1, no approval; a person acts as on any failed rework). False
+    when the approval goes on: no answered questions, a person's or an instruction's stage, or the rework passed."""
+    if a["stage"] != sa.RESULT_REVIEW:
+        return False
+    loop = run_steps.loop_of_assignment(a["attempt_id"], a["stage"], a["seq"])
+    if loop is not None:
+        if loop.get("current_stage") != STOPPED:
+            return True                                     # the writer reworks: its loop end approves
+        if loop.get("stop_reason") == PASSED_STOP:
+            return False                                    # reworked with the answers: the approval goes on
+        from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415
+        doc = _doc(review_target(a, run_reads.node_run(a["run_id"], a["node_key"])))
+        if _claim(flow_id, a, sa.NOT_PASSED + str(loop.get("stop_reason") or "unknown")):
+            record_once(flow_id, a["run_id"], a["node_key"], a["attempt_id"], (doc or {}).get("doc_id"),
+                        review_stage.not_passed(loop), sa.basis_of(a), _b1_stage(a))
+        return True
+    if not fields.answer_rework_active() or a.get("author") != sa.AI:
+        return False
+    return _request_answer_rework(flow_id, a, mode)
+
+
+def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
+    """The answer rework loop of the no-review assignment ``a`` requested under its hold and the Flow guard (the
+    ledger request carries the assignment, so the loop's end comes back to ``drive_review_assignment``), then started
+    after the commit. True once requested; a refused request is the assignment's ``review_not_started`` (a system
+    error, as for a review that did not start) and holds the approval back too."""
+    from flowgate.flow.graph.run.execution import service as execution  # noqa: PLC0415 — the Graph run's ledger (v0.2)
+
+    run_row, node = _context(flow_id, a["run_id"], a["node_key"])
+    doc = _doc(review_target(a, run_reads.node_run(a["run_id"], a["node_key"])))
+    if run_row is None or node is None or doc is None:
+        return False
+    try:
+        stored = repository.values(flow_id, a["node_key"])
+    except Exception:  # noqa: BLE001 — the loop's other values take their defaults
+        stored = {}
+    reworker = a.get("author_provider_id") or stored.get("run_ai") or node.get("assignee_provider_id")
+    if not reworker:
+        return False                                        # no writer to send back: approved as before
+    project_id = run_reads.project_of(flow_id)
+    loop = fields.answer_rework_loop(stored, reworker=reworker,
+                                     reviewer=stored.get("review_ai") or auto_approval.default_reviewer(project_id))
+    criteria = loop["review_criteria"]
+    issuer = run_reads.run_issuer(run_row) or sa.issued_to_of(node, run_row)
+    after: list = []
+
+    def request():
+        auto_approval.submit_for_card_review(doc["doc_id"], issuer, answer_issues=False)
+        current = _doc(doc["doc_id"]) or doc
+        return execution.request_loop_locked(
+            project_id, flow_id, current["doc_id"], issuer, loop,
+            fields.review_basis_note(criteria, auto_approval.last_rejection(current["doc_id"])), a["node_key"],
+            assignment_ref=sa.ref_of(a), origin=sa.origin(a, sa.RESULT_REWORK, flow_id, doc=current, round_no=1),
+            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"])
+
+    def body():
+        try:
+            return run_steps.isolated(request, "fg_answer_rework_request")
+        except Exception as exc:  # noqa: BLE001 — the request is rolled back
+            _log.info("answer rework not started flow=%s node=%s: %s", flow_id, a["node_key"], exc)
+            failed = sa.fail(store.read(a["attempt_id"], a["stage"], a["seq"]) or a, sa.REVIEW_NOT_STARTED)
+            after.append(lambda error=exc: execution.start_failed(None, error))
+            after.append(lambda: _review_not_started(flow_id, failed, doc))
+            return None
+
+    with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"], "review_start") as owned:
+        if not owned:
+            return True                                     # the step moved on: nothing approves here either
+        exec_id = flow_access.with_flow_guard(flow_id, body)
+    _run_jobs(after)
+    if exec_id:
+        _log.info("answer rework requested flow=%s node=%s attempt=%s writer=%s exec=%s", flow_id, a["node_key"],
+                  a["attempt_id"], reworker, exec_id)
+        _start_loop(flow_id, a, doc["doc_id"], issuer, loop, criteria, exec_id)
+    return True
 
 
 def auto_approve(flow_id: str, a: dict, mode: str, jobs: list) -> None:

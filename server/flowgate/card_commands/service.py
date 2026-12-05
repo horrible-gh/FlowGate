@@ -208,7 +208,8 @@ def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) ->
             _publish(project_id, flow_id, node_key, run["requested_by"])
 
         folder, missing = _worktree(project_id, flow_id)
-        status, succeeded, stopped_at = runner.run(items, results, folder, progress, missing)
+        status, succeeded, stopped_at = runner.run(items, results, folder, progress, missing,
+                                                   runner.source_ref(run_id))
     except Exception:  # noqa: BLE001 - the record must end whatever broke
         _log.exception("command card run failed flow=%s node=%s run=%s", flow_id, node_key, run_id)
     finally:

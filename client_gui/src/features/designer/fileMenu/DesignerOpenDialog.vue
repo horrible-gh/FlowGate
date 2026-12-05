@@ -98,7 +98,7 @@ import {
   projectNodeId,
   type ExplorerFlow,
   type ExplorerGroup,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 
 const props = defineProps<{
   open: boolean

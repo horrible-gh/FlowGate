@@ -80,11 +80,18 @@ export interface FlowCanvasLoaders {
   timeMachineFlowRunNode?(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }>
   /** a card's title save; absent = no inline title edit. */
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
+  /** F116-5: a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
+  setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
 }
 
 /** a card's Hold write through the card settings (features/document settingsNodeHoldWrite). */
 export interface FlowCardHoldLoaders {
   write(flowId: string, nodeKey: string, on: boolean): Promise<boolean>
+}
+
+/** F137: a card's discard write (features/document settingsNodeDiscardWrite); answers whether it is discarded now. */
+export interface FlowCardDiscardLoaders {
+  write(flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
 }
 
 /** the card Holds a Graph read tells (draft and latest revision nodes, by node key). */
@@ -94,6 +101,15 @@ export function toCardHolds(definition: FlowGraphDefinition): Record<string, boo
     if (typeof node.hold === 'boolean') holds[node.nodeKey] = node.hold
   }
   return holds
+}
+
+/** F137: the discarded cards a Graph read tells (draft and latest revision nodes, by node key). */
+export function toCardDiscards(definition: FlowGraphDefinition): Record<string, boolean> {
+  const discards: Record<string, boolean> = {}
+  for (const node of [...(definition.latestRevision?.nodes ?? []), ...(definition.draft?.nodes ?? [])]) {
+    if (typeof node.discarded === 'boolean') discards[node.nodeKey] = node.discarded
+  }
+  return discards
 }
 
 const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
@@ -118,6 +134,8 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   ...(typeof run.viewerCanApprove === 'boolean' ? { viewerCanApprove: run.viewerCanApprove } : {}),
   // (W1): only what the server said; absent = not told (never held).
   ...(typeof run.qaResponding === 'boolean' ? { qaResponding: run.qaResponding } : {}),
+  // F57-3 (Q-9): the run read's Q-answer AIs, only when sent.
+  ...(run.qaResponders ? { qaResponders: run.qaResponders } : {}),
 })
 
 /**
@@ -176,6 +194,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
       // flowgate.v02test.0077: the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
+      // F116-5: the card's line, as the server computed it.
+      ...(node.line !== undefined ? { line: node.line } : {}),
       ...(node.commands !== undefined ? { commands: node.commands } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
@@ -184,6 +204,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       target: edge.target,
       edgeClass: edge.edgeClass,
       editable: edge.editable,
+      ...(edge.lineNo !== undefined ? { lineNo: edge.lineNo } : {}),
+      ...(edge.continuesLine !== undefined ? { continuesLine: edge.continuesLine } : {}),
     })),
     ownership: canvas.ownership.state,
     viewport: canvas.viewport,
@@ -198,6 +220,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
     // with the revision it runs and its event sequence (the Time Machine confirmation's basis).
     // and the band's facts it sent (toRun keeps only those).
     ...(canvas.run !== undefined ? { run: canvas.run ? toGraphRun(canvas.run) : null } : {}),
+    ...(canvas.lines !== undefined ? { lines: canvas.lines } : {}),
   }
 }
 
@@ -255,12 +278,17 @@ export function createServerFlowGraphSource(
   loaders: FlowCanvasLoaders,
   readDocument?: (docId: string) => Promise<FlowDocumentLink>,
   cardHold?: FlowCardHoldLoaders,
+  cardDiscard?: FlowCardDiscardLoaders,
 ): FlowGraphSource {
   const graphLoaders = loaders.saveFlowGraphDraft && loaders.validateFlowGraphDraft && loaders.confirmFlowGraphRevision
   const runLoaders = loaders.loadFlowRun && loaders.startFlowRun && loaders.stopFlowRun && loaders.resumeFlowRun
   // the card Holds of a Canvas read, read beside it; a failed Graph read leaves them unknown.
-  const readHolds = (flowId: string): Promise<Record<string, boolean> | null> =>
-    cardHold && loaders.loadFlowGraph ? loaders.loadFlowGraph(flowId).then(toCardHolds, () => null) : Promise.resolve(null)
+  // F137: the discarded cards come with the same Graph read.
+  type CardMarks = { holds: Record<string, boolean>; discards: Record<string, boolean> }
+  const readHolds = (flowId: string): Promise<CardMarks | null> =>
+    cardHold && loaders.loadFlowGraph
+      ? loaders.loadFlowGraph(flowId).then((definition) => ({ holds: toCardHolds(definition), discards: toCardDiscards(definition) }), () => null)
+      : Promise.resolve(null)
   // A Canvas read asked while a read of the same Flow and view is still out gets its own answer. `getRequest` hands a GET
   // of the same address still on its way to the next caller, so that answer may predate the change this read is for: a
   // command card run that ends within milliseconds of its start sends its end signal while the read its start signal
@@ -282,9 +310,9 @@ export function createServerFlowGraphSource(
     isSample: false,
     // The Flow id is the global v0.1 group id; the project id is not part of the address.
     loadGraph: async (_projectId: string, flowId: string, view?: string) => {
-      const [canvas, holds] = await readCanvas(flowId, view ?? 'latest')
+      const [canvas, marks] = await readCanvas(flowId, view ?? 'latest')
       const graph = toFlowGraph(canvas)
-      return holds ? { ...graph, holds } : graph
+      return marks ? { ...graph, holds: marks.holds, discards: marks.discards } : graph
     },
     saveLayout: async (_projectId: string, flowId: string, change: FlowLayoutChange): Promise<FlowLayoutSaveResult> => {
       const result = await loaders.saveFlowCanvasLayout(flowId, toLayoutInput(change))
@@ -353,6 +381,7 @@ export function createServerFlowGraphSource(
       toFlowGraph(await loaders.loadFlowCanvas(flowId, view ?? 'latest')),
     readDocumentLink: readDocument ? (_projectId, docId) => readDocument(docId) : undefined,
     writeCardHold: cardHold ? (_projectId, flowId, nodeKey, on) => cardHold.write(flowId, nodeKey, on) : undefined,
+    discardCard: cardDiscard ? (_projectId, flowId, nodeKey, on, reason) => cardDiscard.write(flowId, nodeKey, on, reason) : undefined,
     timeMachine:
       runLoaders && loaders.timeMachineFlowRunNode
         ? async (_projectId, runId, nodeKey) => {
@@ -362,6 +391,9 @@ export function createServerFlowGraphSource(
         : undefined,
     saveNodeTitle: loaders.saveFlowNodeTitle
       ? async (_projectId, flowId, nodeKey, title) => ({ ...(await loaders.saveFlowNodeTitle!(flowId, nodeKey, title)) })
+      : undefined,
+    setLineMainline: loaders.setFlowLineMainline
+      ? (_projectId, flowId, source, target) => loaders.setFlowLineMainline!(flowId, source, target)
       : undefined,
   }
 }

@@ -99,6 +99,15 @@ def env(db_path, monkeypatch, tmp_path):
     # this process) a draft save files the cards' documents; keep them in a temp storage root.
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
+    # The seed writes documents before any app lifespan registers the document write gate. Register the real gate
+    # (``tests/flowgate/fg_harness_write_gate``: only the harness's own direct row writes bypass it) instead of
+    # inheriting whatever an earlier test module left in the process-wide port table: run first in a session, or in
+    # another order, the split modules (``_part02``~``_part04``) otherwise error on setup with 409
+    # card_document_edit_required.
+    monkeypatch.syspath_prepend(str(_SERVER_DIR / "tests" / "flowgate"))
+    import fg_harness_write_gate
+
+    fg_harness_write_gate.install(monkeypatch)
     state = {"denied": set(), "events": []}
 
     def fake_verify(request):
@@ -183,8 +192,16 @@ def edge(ref, source, target):
 
 
 def put_draft(env, flow, version, nodes, edges, **kw):
-    return env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
-                             json={"draft_version": version, "nodes": nodes, "edges": edges}, headers=_h(**kw))
+    """The draft route, seeding a Flow as drawn before the F116-2 join rule (the validation scenarios draw plain cards
+    that join branches); the rule itself is tested in ``tests/flowgate/test_graph_lines_f116_2.py``."""
+    from flowgate.flow.graph.engine import line_service
+    rule = line_service.require_join_rule
+    line_service.require_join_rule = lambda *args, **kwargs: None
+    try:
+        return env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
+                                 json={"draft_version": version, "nodes": nodes, "edges": edges}, headers=_h(**kw))
+    finally:
+        line_service.require_join_rule = rule
 
 
 def validate(env, flow, version):

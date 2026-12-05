@@ -1,5 +1,13 @@
 <template>
-  <button type="button" class="gx-file" :title="t('gui.git.file.open_diff')" :data-path="path" @click="emit('select')">
+  <component
+    :is="interactive ? 'button' : 'div'"
+    :type="interactive ? 'button' : undefined"
+    class="gx-file"
+    :class="{ 'is-static': !interactive }"
+    :title="interactive ? t('gui.git.file.open_diff') : undefined"
+    :data-path="path"
+    @click="interactive && emit('select')"
+  >
     <span
       v-if="letter"
       class="gx-file-st"
@@ -12,8 +20,8 @@
       :aria-label="t('gui.git.file.unknown')"
     >·</span>
     <span class="gx-file-nm">{{ path }}</span>
-    <span class="gx-file-go" aria-hidden="true">±</span>
-  </button>
+    <span v-if="interactive" class="gx-file-go" aria-hidden="true">±</span>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -22,7 +30,8 @@
 import { useI18n } from 'vue-i18n'
 import type { GitFileLetter } from './types'
 
-defineProps<{ path: string; letter: GitFileLetter | null }>()
+// `interactive` false: the row is a plain line (no diff to open on this screen, e.g. a phone / tablet has no Designer centre).
+withDefaults(defineProps<{ path: string; letter: GitFileLetter | null; interactive?: boolean }>(), { interactive: true })
 const emit = defineEmits<{ select: [] }>()
 const { t } = useI18n()
 </script>

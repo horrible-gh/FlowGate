@@ -39,7 +39,7 @@ def moved(origin_repo):
     _git(["commit", "-m", "base file"], cwd=seedwt)
     _git(["push", "origin", "main"], cwd=seedwt)
     assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-    wt = src_root("GitProj", "gitprj_default_" + suffix)
+    wt = src_root("GitProj", db_git.get_state(group)["branch"])
     (wt / "F.ts").write_text(INCOMING, encoding="utf-8")
     (seedwt / "resources").mkdir()
     (seedwt / "resources/F.ts").write_text(BASE, encoding="utf-8")

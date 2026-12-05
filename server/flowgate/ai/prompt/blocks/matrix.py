@@ -52,6 +52,12 @@ class MentionFacts:
     design_template: bool = False
     authoring_guide: bool = False
     live_commands: bool = True
+    # False for a chat called from the mobile screen (account.identity.tokens.client_device): no card leaf is selected.
+    cards: bool = True
+
+
+def _card_leaf(name):
+    return name.startswith("cards/") or name == "documents/edit"
 
 
 def select_mention(facts):
@@ -64,6 +70,8 @@ def select_mention(facts):
             first.append("conversation/commands")
         if facts.mode in ("chat.edit", "chat.edit_once"):
             more.extend(WRITE_CHAT)
+        if not facts.cards:
+            more = [name for name in more if not _card_leaf(name)]
     elif facts.mode in ("card.read", "card.edit") and facts.kind in ("new", "first_write", "edit", "rework"):
         first = ["notices", "submit/format"]
         if facts.mode == "card.edit":
@@ -82,9 +90,9 @@ def select_mention(facts):
     if facts.attachment_request:
         more.append("attachments/upload_request")
     if facts.mode.startswith("chat."):
-        if facts.unanswered is not False:
+        if facts.cards and facts.unanswered is not False:
             more.append("cards/questions")
-        if facts.current_run is not False:
+        if facts.cards and facts.current_run is not False:
             more.append("cards/recovery")
         if facts.question_policy:
             more.append("question/policy")

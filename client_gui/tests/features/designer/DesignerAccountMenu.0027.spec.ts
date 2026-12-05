@@ -8,7 +8,7 @@ import Header from '@/features/designer/top/DesignerHeader.vue'
 
 const signOut = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/core/auth/logout', () => ({ logout: signOut }))
-vi.mock('@/features/designer/top/notifications/useNotificationBadge', () => ({ useNotificationBadge: () => 0 }))
+vi.mock('@/features/notifications/useNotificationBadge', () => ({ useNotificationBadge: () => 0 }))
 registerAppMessages(i18n)
 let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(() => { signOut.mockClear(); i18n.global.locale.value = 'ko' })

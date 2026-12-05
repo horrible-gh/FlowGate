@@ -52,6 +52,21 @@ export interface FlowTimeMachineDialog {
   readonly outcome: FlowTimeMachineOutcome | null
 }
 
+/**
+ * F137: a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
+ * message). Shown once; the reason is optional. A discard that went through closes it.
+ */
+export interface FlowCardDiscardDialog {
+  readonly seq: number
+  readonly flowId: string
+  readonly nodeId: string
+  readonly phase: 'confirm' | 'running' | 'failed'
+  /** What was asked: the discard (its confirmation) or a 폐기 취소 (shown only when it was refused). */
+  readonly action: 'discard' | 'cancel'
+  readonly errorCode: string | null
+  readonly errorMessage: string | null
+}
+
 /** a Flow's run status as the screen acts on it. */
 export interface FlowRunStatus {
   /** The run (null: none). Not `known`: the run last known, if any. */
@@ -98,6 +113,7 @@ export interface CenterFlowOpenRequest {
 }
 
 export interface DesignerCenterState {
+  /** F148-2: the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
   tabs: FlowTabsState['tabs']
   activeFlowId: string | null
@@ -116,6 +132,10 @@ export interface DesignerCenterState {
   holds: Record<string, Record<string, boolean>>
   /** the open Graph Time Machine dialog, or null. */
   timeMachine: FlowTimeMachineDialog | null
+  /** F137: per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
+  discards: Record<string, Record<string, boolean>>
+  /** F137: the open card discard confirmation, or null. */
+  cardDiscard: FlowCardDiscardDialog | null
 }
 
 export interface DesignerCenterSession {
@@ -126,6 +146,8 @@ export interface DesignerCenterSession {
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
   /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
+  /** F148-2: the active tab's project (null: no tab). */
+  readonly activeProjectId: ComputedRef<string | null>
   readonly activeGraphLoad: ComputedRef<FlowGraphLoad | null>
   readonly activeView: ComputedRef<DeepReadonly<CanvasViewState> | null>
   /** the selected Node with its Flow's Graph and the project, or null. */
@@ -141,7 +163,7 @@ export interface DesignerCenterSession {
    */
   readonly canvasSize: ComputedRef<CanvasSize | null>
 
-  /** Sets the current project; a different project clears every tab, Graph and view. */
+  /** F148-2: the project shown while no tab is active. Tabs, Graphs and drafts stay. */
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
@@ -152,6 +174,8 @@ export interface DesignerCenterSession {
   activateFlow(flowId: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
+  /** F148-2: closes the tabs of one project only (closeFlow each). */
+  closeProjectTabs(projectId: string): void
   /**
    * moves an open tab to `toIndex` in screen order (tab drag / Alt+←→). Only the order changes —
    * the active tab, Graphs and views stay; the Designer session storage keeps the new order.
@@ -237,6 +261,12 @@ export interface DesignerCenterSession {
   readonly activeCanValidate: ComputedRef<boolean>
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
+  /**
+   * F116-5: makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
+   * the server took it (false: nothing to change, not offered now, or refused).
+   */
+  continueLine(flowId: string, edgeId: string): Promise<boolean>
 
   // the Flow's server run (run/flowRunControl.ts).
   /** The source can run Flows (the sample source cannot). */
@@ -306,6 +336,18 @@ export interface DesignerCenterSession {
   confirmTimeMachine(): Promise<boolean>
   /** Closes the dialog (not while its request is answered). */
   closeTimeMachine(): void
+  /** F137: the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
+  cardDiscarded(flowId: string, nodeId: string): boolean
+  /** F137: the discarded cards of the Flow's shown Graph (by node id). */
+  cardDiscards(flowId: string): ReadonlyMap<string, boolean>
+  /** F137: the card discard confirmation, or null. */
+  readonly cardDiscard: ComputedRef<DeepReadonly<FlowCardDiscardDialog> | null>
+  /** F137: discards the confirmation's card (`reason` optional). Whether it is discarded now. */
+  confirmCardDiscard(reason: string): Promise<boolean>
+  /** F137: takes a card's discard back (폐기 취소). Whether it is no longer discarded. */
+  cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean>
+  /** F137: closes the confirmation (not while its request is answered). */
+  closeCardDiscard(): void
 
   // a card's own title (graph/nodeTitle.ts).
   /** The source saves card titles (the Canvas opens a card's title for editing). */

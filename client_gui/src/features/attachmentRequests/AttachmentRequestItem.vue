@@ -131,7 +131,7 @@ import {
   type AttachmentRequestConflictMode,
   type AttachmentRequestPreview,
 } from '@/features/document/api/attachmentRequests'
-import { focusAttachment } from '@/features/designer/flowAttachments/focus'
+import { focusAttachment } from '@/features/flowAttachments/focus'
 import { attachmentFileKey, registeredFileContent, registeredFilePreview } from './registeredFile'
 
 const props = defineProps<{

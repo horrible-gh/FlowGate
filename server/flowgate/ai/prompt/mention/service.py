@@ -708,6 +708,46 @@ def _continuous_review_reminder(base: str, anchor_doc_id: str, locale: str = "ko
     return _CONTINUOUS_REVIEW_REMINDER[loc].format(post=post)
 
 
+# flowgate.v02test.0057 F57-4: where the Q guides send the worker for the question policy. A mention whose
+# '## 사용자 방침' section carries the QA policy (build_mention, when the owner wrote one) points at it; every other
+# mention keeps the help item pointer (the notices item still carries the question policy).
+_POLICY_POINTER = {
+    "ko": ("(도움말 notices 항목의 [사용자 질의 방침])", "(이 지시문 '사용자 방침' 절의 [사용자 질의 방침])"),
+    "ja": ("(ヘルプ notices 項目の方針ブロック)", "(この指示文の「ユーザー方針」節)"),
+    "en": ("(the policy block of the `notices` help item)", "(the 'User policy' section of this instruction)"),
+}
+
+
+def _point_at_inline_policy(text: str, locale: str = "ko") -> str:
+    old, new = _POLICY_POINTER[template_provision.normalize_locale(locale)]
+    return text.replace(old, new)
+
+
+def _user_policy(raw_token, token_rec, group_id, doc_type, locale="ko"):
+    """``(section, included)``: '## 사용자 방침' with the section policies a card work AI receives
+    (flowgate.v02test.0057 F57-4), or "", and the policy sections actually in it (e.g. ``("report",)``)."""
+    from flowgate.workspace.question import policy as question_policy
+    try:
+        rec = token_rec or {}
+        if not rec.get("issued_to") and raw_token:
+            from flowgate.account.identity.tokens import service as token_service
+            rec = token_service._find_token_by_raw(raw_token) or {}
+        body, included = question_policy.prompt_parts(
+            rec.get("issued_to"), group_id or rec.get("group_id"), card=True, doc_type=doc_type,
+            locale=template_provision.normalize_locale(locale))
+    except Exception:  # the policy is guidance; it never aborts a mention
+        logger.warning("user policy section failed", exc_info=True)
+        return "", ()
+    if not body:
+        return "", ()
+    return _section(question_policy.heading(template_provision.normalize_locale(locale)), body), included
+
+
+def _user_policy_section(raw_token, token_rec, group_id, doc_type, locale="ko") -> str:
+    """'## 사용자 방침' with the section policies a card work AI receives (flowgate.v02test.0057 F57-4), or ""."""
+    return _user_policy(raw_token, token_rec, group_id, doc_type, locale)[0]
+
+
 def _clarification_guide_body(
     base: str,
     anchor_doc_id: str,
@@ -1900,6 +1940,11 @@ def build_mention(
     # review feedback and tells the worker to keep the document's existing header. Only
     # read with action_scope="edit"; every other mention is byte-identical without it.
     first_write: bool = False,
+    # F134: with ``first_write``, the target is a test card's scenario (TS) that already holds a body which is no
+    # specification with cases (a description, or a legacy scenario an earlier attempt left). Section 2 then says the
+    # body is there and must be rewritten as a specification, and that declaring the contract in the header is
+    # required -- "no body yet / keep the header as it is" made the writer keep the legacy form.
+    spec_rewrite: bool = False,
     # Display locale for human-readable doc-type names (ko/ja/en). Codes stay bare
     # for machine round-trip; the localized name is emitted alongside as *_detail.
     locale: str = "ko",
@@ -2032,7 +2077,23 @@ def build_mention(
             )
 
     # ── Section 2: creation or in-place revision instructions ────────────────
-    if is_edit and first_write:
+    if is_edit and first_write and spec_rewrite:
+        target_doc_id = parent_canonical_doc_id or parent_doc_id
+        s2_header = "Writing instructions"
+        s2_body = (
+            f"Rewrite the content of the existing document {target_doc_id} in place.\n"
+            "This document already has a body, but it is not a test specification this card can approve and run "
+            "(a description, or a scenario in the legacy executable form). Read it, then replace the whole body: "
+            "this is not a revision and there is no review feedback.\n"
+            "Write it as a specification TS: declare `test_contract_version: 2` in the header (front matter) -- add "
+            "it when it is missing; this is required and is not a header change to avoid -- and keep the other "
+            "header fields as they are. Write the specification section with one or more `### TC-001: <title>` "
+            "cases as the TS authoring guide describes.\n"
+            "A body in the legacy grammar (a `## Test Cases` section with `cmd` lines, no "
+            "`test_contract_version: 2`) is refused for a test card's scenario.\n"
+            "Submit the complete document content."
+        )
+    elif is_edit and first_write:
         target_doc_id = parent_canonical_doc_id or parent_doc_id
         s2_header = "Writing instructions"
         s2_body = (
@@ -2335,6 +2396,12 @@ def build_mention(
         s8_header = "Clarification guide"
         s8_body = _clarification_guide_body(base, prev_doc_id_value, raw_token, locale, is_edit=is_edit)
 
+    policy_section, policy_sections = _user_policy(raw_token, card_token_rec, group_id, scope_type, locale)
+    # The Q guides point at the inline [사용자 질의 방침] only when that block is really in the section; a section that
+    # carries only the report or test policy leaves the pointer at the help item (which still has the QA policy).
+    if "qa" in policy_sections:
+        s8_body = _point_at_inline_policy(s8_body, locale)
+
     # ── Document template (set 2): one help pointer, never the body ──
     # The full D/P/L/DB template now lives behind the worker-authenticated help item.
     # New hand-offs point at head_type; edits point at the design document being revised.
@@ -2374,6 +2441,9 @@ def build_mention(
         # inside s8_body so workers stop offering options the remote run can't answer.
         # In continuous mode the header/body swap to the unmanned work block (s8_header).
         _section(s8_header, s8_body),
+        # flowgate.v02test.0057 F57-4: the user's section policies (qa, report, test for this document type) in
+        # their own words, right under the guide that tells the worker how to ask -- no help link to follow.
+        policy_section,
         # set 3 (L-0005): the central help-index block sits once per
         # mention, directly below the identity + guide blocks and above everything the
         # index can answer in depth.
@@ -2448,7 +2518,7 @@ def build_mention(
                                  f"Read GET {base}/help/items/question/register before registering."))
 
     task_kind = (
-        "first_write" if is_edit and first_write else
+        "first_write" if is_edit and first_write and not spec_rewrite else
         "rework" if is_edit and edit_reason == "rejected" else
         "edit" if is_edit else "preflight" if review_continuous else "new"
     )
@@ -2621,6 +2691,7 @@ def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_typ
                     _section(headings[0], reason) if isinstance(reason, str) and reason.strip() else "",
                     _section(headings[1], review_body) if review_body else "",
                     qa_body, title_request,
+                    _user_policy_section(raw_token, token_rec, flow_id, scope_type, language),
                 ))),
             }
         return {
@@ -2680,6 +2751,7 @@ def build_mention_from_token_rec(
     locale: str = "ko",
     head_context_doc: Optional[dict] = None,
     first_write: bool = False,
+    spec_rewrite: bool = False,
     continuous: bool = False,
     continuous_review_mode: bool = False,
     work_plan_scope: Optional[dict] = None,
@@ -2786,6 +2858,7 @@ def build_mention_from_token_rec(
         parent_content_state=parent_content_state,
         edit_reason=edit_reason,
         first_write=first_write,
+        spec_rewrite=spec_rewrite,
         locale=locale,
         head_doc_type=head_doc_type,
         head_doc_number=head_doc_number,

@@ -63,7 +63,7 @@ def view(read: dict) -> dict:
 
 
 def values(flow_id: str, node_key: str, kind: Optional[str]) -> dict:
-    """``{field: shown value}`` of a card now (stored, else the default)."""
+    """``{field: shown value}`` of a card now (stored, else the default; a time field it has not stored: null)."""
     shown = fields.view(kind, repository.values(flow_id, node_key), flow_access.repeat_choices())
     return {name: shown[name]["value"] for name in applicable(kind)}
 

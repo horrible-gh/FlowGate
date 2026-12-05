@@ -401,10 +401,81 @@ class FakeExecutor:
         return FakeResult(self.exit_code, self.timed_out, False, self.stdout, self.stderr)
 
 
-def use_executor(monkeypatch, executor) -> None:
+class FakeQueue:
+    """The command queue (F127-6) run in this process by a ``FakeExecutor``: no store, no
+    controller. ``enqueue`` starts the request at once on the executor; the row ends as the
+    controller would record it."""
+
+    def __init__(self, executor):
+        self.executor = executor
+        self.rows: dict[str, dict] = {}
+        self.controls: dict[str, object] = {}
+        self.done: dict[str, threading.Event] = {}
+        self.lock = threading.Lock()
+
+    def enqueue(self, line, argv, cwd, *, env_ref=None, timeout_seconds=0, source_ref=None, requested_by=None):
+        with self.lock:
+            run_id = f"cr_fake{len(self.rows)}"
+            row = {"run_id": run_id, "cmd_line": line, "argv": list(argv), "cwd": str(cwd), "env_ref": env_ref,
+                   "source_ref": source_ref, "status": "running", "exit_code": None, "timed_out": False,
+                   "memory_exceeded": False, "stdout_tail": None, "stderr_tail": None, "error_code": None}
+            self.rows[run_id] = row
+            self.done[run_id] = threading.Event()
+        try:
+            control, _ownership = self.executor.spawn(list(argv), cwd, {}, timeout_seconds, run_id)
+        except Exception as exc:
+            row.update(status="failed", error_code="command_spawn_failed", stderr_tail=str(exc))
+            self.done[run_id].set()
+            return dict(row)
+        self.controls[run_id] = control
+
+        def finish():
+            result = self.executor.wait(control, timeout_seconds, threading.Event())
+            if result.cancelled:
+                row.update(status="cancelled", error_code="command_cancelled")
+            elif result.timed_out:
+                row.update(status="failed", error_code="command_timed_out", timed_out=True)
+            else:
+                row.update(status="completed", exit_code=result.exit_code)
+            row.update(stdout_tail=result.stdout_tail, stderr_tail=result.stderr_tail)
+            self.done[run_id].set()
+
+        threading.Thread(target=finish, daemon=True, name=f"fake-queue-{run_id}").start()
+        return dict(row)
+
+    def wait(self, run_id, *, timeout_sec=None, cancelled=None):
+        deadline = None if timeout_sec is None else time.monotonic() + timeout_sec
+        asked = False
+        while not self.done[run_id].wait(0.01):
+            if not asked and cancelled is not None and cancelled():
+                asked = True
+                self.cancel(run_id)
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+        return dict(self.rows[run_id])
+
+    def cancel(self, run_id):
+        control = self.controls.get(run_id)
+        if control is not None:
+            control.cancel()
+        return self.get(run_id)
+
+    def get(self, run_id):
+        row = self.rows.get(run_id)
+        return dict(row) if row is not None else None
+
+
+def use_executor(monkeypatch, executor) -> FakeQueue:
+    from flowgate.infra.process import command_queue
     from flowgate.interaction.chat.session import backends
 
     monkeypatch.setattr(backends, "executor", lambda: executor)
+    queue = FakeQueue(executor)
+    monkeypatch.setattr(command_queue, "enqueue", queue.enqueue)
+    monkeypatch.setattr(command_queue, "wait", queue.wait)
+    monkeypatch.setattr(command_queue, "cancel", queue.cancel)
+    monkeypatch.setattr(command_queue.db, "get", queue.get)
+    return queue
 
 
 def set_policy(monkeypatch, value: str) -> None:

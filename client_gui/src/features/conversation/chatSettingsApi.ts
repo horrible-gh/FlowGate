@@ -5,6 +5,7 @@ import type {
   ChatDocSettingsPatch,
   ChatSettings,
   ChatSettingsPatch,
+  CommandPolicy,
   ContextMode,
   ConversationScope,
   MyAiPrefs,
@@ -22,6 +23,11 @@ interface RawChatSettings {
     checkpoint_max_turns?: number
     context_turns?: number
     source_access_mode?: string
+    command_policy?: string
+    timeout_seconds?: number | null
+    command_timeout_seconds?: number | null
+    card_followup_limit?: number | null
+    provider_id?: string | null
   } | null
   domain?: {
     context_turns_presets?: number[]
@@ -34,6 +40,7 @@ interface RawChatSettings {
 const SEND_ACTIONS: readonly SendAction[] = ['copy_mention', 'invoke_ai', 'none']
 // Button order is fixed here: read -> execute -> edit once -> edit.
 const SOURCE_MODES: readonly SourceAccessMode[] = ['read_only', 'execute', 'edit_once', 'edit']
+const COMMAND_POLICIES: readonly CommandPolicy[] = ['user_approval', 'always_approve', 'reject']
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   sendAction: 'none',
@@ -46,6 +53,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   contextTurnsMin: 1,
   contextTurnsMax: 999,
   sourceAccessModes: [...SOURCE_MODES],
+  commandPolicy: 'user_approval',
 }
 
 export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSettings {
@@ -54,6 +62,7 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
   const sendAction = SEND_ACTIONS.find((v) => v === s.send_action) ?? DEFAULT_CHAT_SETTINGS.sendAction
   const contextMode: ContextMode = s.context_mode === 'recent' || s.context_mode === 'all' || s.context_mode === 'checkpoint' || s.context_mode === 'checkpoint_recent' ? s.context_mode : DEFAULT_CHAT_SETTINGS.contextMode
   const sourceAccessMode = SOURCE_MODES.find((v) => v === s.source_access_mode) ?? DEFAULT_CHAT_SETTINGS.sourceAccessMode
+  const commandPolicy = COMMAND_POLICIES.find((v) => v === s.command_policy) ?? DEFAULT_CHAT_SETTINGS.commandPolicy
   return {
     sendAction,
     contextMode,
@@ -70,6 +79,11 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
     sourceAccessModes: Array.isArray(d.source_access_mode)
       ? SOURCE_MODES.filter((m) => d.source_access_mode!.includes(m))
       : [],
+    commandPolicy,
+    timeoutSeconds: s.timeout_seconds ?? null,
+    commandTimeoutSeconds: s.command_timeout_seconds ?? null,
+    cardFollowupLimit: s.card_followup_limit ?? null,
+    providerId: typeof s.provider_id === 'string' && s.provider_id ? s.provider_id : null,
   }
 }
 
@@ -87,7 +101,7 @@ export async function saveChatSettings(patch: ChatSettingsPatch, scope?: Convers
 
 // ── Per-chat settings ───────────────────────────────────────────
 interface RawChatDocSettings {
-  settings?: { timeout_seconds?: number | null; timeout_minutes?: number | null; command_timeout_seconds?: number | null; card_followup_limit?: number | null; provider_id?: string | null; context_checkpoint_seq?: number | null; context_checkpoint_kind?: string | null } | null
+  settings?: { context_checkpoint_seq?: number | null; context_checkpoint_kind?: string | null } | null
 }
 
 function toChatDocSettings(raw: RawChatDocSettings | null | undefined): ChatDocSettings {
@@ -95,17 +109,12 @@ function toChatDocSettings(raw: RawChatDocSettings | null | undefined): ChatDocS
   const seq = s.context_checkpoint_seq
   const checkpointSeq = Number.isInteger(seq) && Number(seq) >= 1 ? Number(seq) : null
   return {
-    // F108-6: timeout_seconds; a server without it yet answers timeout_minutes (× 60).
-    timeoutSeconds: s.timeout_seconds !== undefined ? s.timeout_seconds ?? null : s.timeout_minutes != null ? s.timeout_minutes * 60 : null,
-    commandTimeoutSeconds: s.command_timeout_seconds ?? null,
-    cardFollowupLimit: s.card_followup_limit ?? null,
-    providerId: typeof s.provider_id === 'string' && s.provider_id ? s.provider_id : null,
     checkpointSeq,
     checkpointKind: checkpointSeq == null ? null : s.context_checkpoint_kind === 'exclude' ? 'exclude' : 'include',
   }
 }
 
-/** The user's AI pick and context checkpoint of one chat. */
+/** The user's context checkpoint of one chat. */
 export async function fetchChatDocSettings(chatId: string): Promise<ChatDocSettings> {
   return toChatDocSettings(await call(() => getRequest<RawChatDocSettings>(`${doc(chatId)}/conversation/settings`)))
 }

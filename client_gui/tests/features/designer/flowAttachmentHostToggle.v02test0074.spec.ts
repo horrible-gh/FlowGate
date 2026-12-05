@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // v02test.0074 card 1: the Flow attachment Host exposes toggle (and close) for the 📎 button of the chat input; it
 // registers itself in `flowAttachmentUi.toggle` while mounted. The window itself is not touched by this card, so it
 // is replaced by a stand-in with the two methods the Host calls.
-vi.mock('@/features/designer/flowAttachments/FlowAttachmentWindow.vue', async () => {
+vi.mock('@/features/flowAttachments/FlowAttachmentWindow.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
@@ -19,14 +19,14 @@ vi.mock('@/features/designer/flowAttachments/FlowAttachmentWindow.vue', async ()
     }),
   }
 })
-vi.mock('@/features/designer/flowAttachments/operations', () => ({
+vi.mock('@/features/flowAttachments/operations', () => ({
   connectReadOnly: () => () => {},
   enqueueUpload: vi.fn(),
 }))
 
 import i18n from '@shared/i18n'
-import FlowAttachmentHost from '@/features/designer/flowAttachments/FlowAttachmentHost.vue'
-import { flowAttachmentUi } from '@/features/designer/flowAttachments/state'
+import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
+import { flowAttachmentUi } from '@/features/flowAttachments/state'
 
 let wrapper: VueWrapper | null = null
 const mountHost = (props: Record<string, unknown> = {}) => {

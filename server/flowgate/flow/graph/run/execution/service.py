@@ -15,6 +15,7 @@ from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run.execution import store as ledger, workspace, scheduling, fencing
 from flowgate.flow.graph.run import stop, hold, editing, command
 from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.run.result import join as join_card
 
 log = logging.getLogger(__name__)
 
@@ -212,9 +213,18 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
                         attempt["node_key"], attempt_id=attempt["attempt_id"])
 
 
+def _loop_baseline(baseline: dict, loop: dict) -> dict:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): a loop built for a result writer's answered questions (``fields.answer_rework``)
+    starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
+    no review round (the loop counts review hops)."""
+    if loop.get("answer_rework") and loop.get("rework_provider_id"):
+        return {**baseline, "starts_with_rework": True}
+    return baseline
+
+
 def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, existing=None, attempt_id=None):
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     return _request_document(flow_id, doc_id, kind, {
         "type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
@@ -234,7 +244,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     payload = {"type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
                "issued_to": issued_to, "loop": {**loop, **baseline, "current_stage": kind},
@@ -282,11 +292,13 @@ def reopen_due(flow_id) -> bool:
         run = run_store.current_run(flow_id)
         if run is None:
             return False
-        rows = [r for r in run_store.node_runs(run["run_id"]) if r["status"] == "open"]
+        rows = [r for r in run_store.node_runs(run["run_id"]) if r["status"] in ("open", "review")]
         if not rows:
             return False
         ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None, [])
-        return any(node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
+        # F134: a node in review is replaced only to run a rejected server report's test again (``report_rerun``)
+        return any(node_dispatch.report_rerun(ctx, r) if r["status"] == "review"
+                   else node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
     except Exception:  # noqa: BLE001
         log.warning("reopen probe failed flow=%s", flow_id, exc_info=True)
         return False
@@ -299,29 +311,40 @@ def command_fence(flow_id):
     attempt replacement keeps (gate, then Flow guard; Stop): every side effect of the old attempt
     in flight (under the gate's shared hold) ends before the replacement commits, and none starts across it. A thread
     already inside a shared hold of the Flow takes no fence (its command replaces nothing). Yields whether it fenced."""
-    if fencing._held().get(flow_id) or not reopen_due(flow_id):
+    # F146: also when the run would put a started card back to pending for its next definition (``release_due``).
+    if fencing._held().get(flow_id) or not (reopen_due(flow_id) or _revision().release_due(flow_id)):
         yield False
         return
     with fencing.exclusive(flow_id):
         yield True
 
 
-def _reopen_refusal(ctx, row, attempt_id, *, automatic=False):
-    """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None."""
+def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
+    """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None.
+
+    F134 ``rerun``: the node is in review on a rejected server report and its test is run again
+    (``node_dispatch.report_rerun``, judged again here). The report it replaces is no refusal; a result being merged
+    (``integrating``) or a completion still to be bound is."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     from flowgate.flow.graph.engine.run import result_binder, apply as run_apply
     key = row["node_key"]
     if not fencing.exclusive_held(ctx.flow_id):
         return "not_fenced"                                    # the command's entry did not fence: the next one does
-    if not automatic and node_dispatch.redispatch_kind(ctx, row) != node_dispatch.REOPEN:
+    if rerun:
+        if not node_dispatch.report_rerun(ctx, row):
+            return "assignment"                                # no rejected server report in review any more
+    elif not automatic and node_dispatch.redispatch_kind(ctx, row) != node_dispatch.REOPEN:
         return "assignment"                                    # the current stage assignment (held nodes: NONE)
-    if key in frozenset(hold.held(ctx.flow_id) or ()):
+    if key in frozenset(hold.held(ctx.flow_id) or ()) or key in _discard().discarded(ctx.flow_id):
         return "held"
     if _time_machine().busy(ctx.flow_id):
         return "time_machine_in_progress"
     attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id]) or {}
-    if row.get("result_doc_id") or attempt.get("result_doc_id") or attempt.get("result_commit"):
+    if rerun:
+        if attempt.get("integration_status") == "integrating":
+            return "integrating"
+    elif row.get("result_doc_id") or attempt.get("result_doc_id") or attempt.get("result_commit"):
         return "result_exists"
     if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
                       "AND status IN ('requested', 'running') LIMIT 1", [attempt_id]):
@@ -333,7 +356,7 @@ def _reopen_refusal(ctx, row, attempt_id, *, automatic=False):
     return None
 
 
-def reopen_attempt(ctx, row, *, automatic=False):
+def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
     """(L-2 ``REOPEN_NEW_ATTEMPT``), inside the explicit command's Flow guard, entered under
     the Flow's exclusive Stop gate (``command_fence``): the node's attempt (an assigned one waiting for a setting, an
     unavailable AI, or failed) is invalidated with its tokens, the node reset and opened again as a new attempt, then
@@ -342,18 +365,21 @@ def reopen_attempt(ctx, row, *, automatic=False):
     ``stage_reinterpret``: its documents stay the card's); an unchanged wait is never replaced. The
     replacement is judged again here (T §4.5): the fence
     held, the current stage assignment, Hold, Time Machine, no result (a lost registration binds first), no execution
-    or AI working. A node in review is never reopened (its result stays). Late contacts of the old attempt find it
+    or AI working. A node in review is never reopened (its result stays) — but for F134 ``rerun``: a TEST card in
+    review whose server report was rejected (nobody can rewrite that report) is replaced the same way, invalidated as
+    ``report_rerun`` (its scenario and report stay the card's): the new attempt reuses the approved scenario, runs the
+    test again and its review judges the new report. Late contacts of the old attempt find it
     invalidated (``fencing``) and touch nothing of the new one."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     from flowgate.flow.graph.engine.run import apply as run_apply
     current = next((r for r in run_store.node_runs(ctx.run_id) if r["node_key"] == row["node_key"]), None)
-    if current is None or current["status"] != "open":
+    if current is None or current["status"] != ("review" if rerun else "open"):
         return None
     attempt_id = run_store.active_attempt_id(ctx.run_id, row["node_key"])
     if not attempt_id:
         return None
-    why = _reopen_refusal(ctx, current, attempt_id, automatic=automatic)
+    why = _reopen_refusal(ctx, current, attempt_id, automatic=automatic, rerun=rerun)
     if why is not None:
         log.info("attempt not replaced run=%s node=%s: %s", ctx.run_id, row["node_key"], why)
         return None
@@ -361,8 +387,10 @@ def reopen_attempt(ctx, row, *, automatic=False):
     # are revoked (a person's write permission of the old assignment), its documents stay the card's
     # (``run_store.REINTERPRET_REASON``)
     verdict = card_settings_ports.stage_needs_dispatch(ctx, current)
-    reason = ("answer_new_attempt" if automatic else
-              run_store.REINTERPRET_REASON if verdict == "reinterpret_wait" else "stage_reopen")
+    reason = (run_store.REPORT_RERUN_REASON if rerun else
+              "answer_new_attempt" if automatic else
+              run_store.REINTERPRET_REASON if verdict == "reinterpret_wait" else
+              run_store.APPROVED_INSTRUCTION_REASON if verdict == "reopen_kept_instruction" else "stage_reopen")
     if not stop.invalidate_attempt(attempt_id, reason):
         return None
     current = next((r for r in run_store.node_runs(ctx.run_id) if r["node_key"] == row["node_key"]), current)
@@ -376,6 +404,22 @@ def reopen_attempt(ctx, row, *, automatic=False):
     if attempt_id:
         ctx.jobs.append(lambda: workspace.cleanup(attempt_id))
     return dispatch
+
+
+def answer_rework_only(exec_id):
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): the loop execution ``exec_id`` was requested as a writer's answer rework on a
+    card with no review (``fields.answer_rework_loop``): its gate ends it passed after the rework, never a review.
+    Read from the execution's own request, whatever its status; False when it cannot tell."""
+    if not exec_id:
+        return False
+    row = ledger.get(exec_id)
+    if not row:
+        return False
+    try:
+        payload = json.loads(row["request_json"])
+    except (TypeError, ValueError):
+        return False
+    return payload.get("type") == "loop" and bool((payload.get("loop") or {}).get("answer_rework_only"))
 
 
 def loop_state(exec_id):
@@ -921,6 +965,9 @@ def recover():
 
     # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
+    # F116-3: a run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    from flowgate.flow.graph.run.execution import lines
+    lines.recover()
 
 
 def recover_execution(exec_id):
@@ -1220,6 +1267,16 @@ def _settle():
     return settle
 
 
+def execution_wire(run_id, flow_id, attempt_id=None):
+    """The execution counts of a run read (``scheduling.wire``); F116-3: the run read itself (no attempt) also tells
+    the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
+    out = scheduling.wire(run_id, flow_id, attempt_id)
+    if attempt_id is None:
+        from flowgate.flow.graph.run.execution import lines
+        out.update(lines.wire(run_id, flow_id))
+    return out
+
+
 def _start_node_commands(job):
     from flowgate.card_commands import engine as command_cards
     return command_cards.start_from_run(job)
@@ -1231,18 +1288,26 @@ def _command_card_wire(flow_id, node_key):
 
 
 _ACTIONS = {
+    # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
+    "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
     "duplicate_start": scheduling.duplicate_start,
-    "execution_wire": scheduling.wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
+    "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
+    # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)
+    "answer_rework_only": answer_rework_only,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,
     "reopen_attempt": reopen_attempt, "command_fence": command_fence,
+    # F146: the draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
+    "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
+    "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
+        flow_id, project_id, keys, actor, jobs),
     # an explicit command requests a card's spent result review again (``run_service``).
     "rerequest_review": command.rerequest_review,
     "launch": launch, "finish": finish, "transition": transition, "heartbeat": heartbeat,
@@ -1262,7 +1327,9 @@ _ACTIONS = {
     "uncarried_wire": workspace.uncarried_wire,
     "hold_command": result_merge.hold_command, "propagation_held": result_merge.propagation_held,
     # the Flow's held node keys, never opened (``run_apply.read_run_state`` -> ``RunState.held``).
-    "held_nodes": hold.held,
+    "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
+    # F137: the Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
+    "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),
     # (T-2): a run read's idle reason, a stored ``waiting_approval`` read as waiting_confirm /
@@ -1276,6 +1343,16 @@ _ACTIONS = {
     # a card whose run state changed is put back into the Flow's draft when a save left it out.
     "node_state_changed": lambda ctx, node_key, to_status: _draft_restore().on_node_state(ctx, node_key, to_status),
 }
+
+
+def _discard():
+    from flowgate.flow.graph.run import discard
+    return discard
+
+
+def _revision():
+    from flowgate.flow.graph.run import revision
+    return revision
 
 
 def _draft_restore():

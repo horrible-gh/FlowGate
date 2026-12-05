@@ -18,6 +18,7 @@ from flowgate.delivery.report.repository import tr_commit_ledger as db_tr_ledger
 from flowgate.infra.storage.paths import get_storage_root
 
 from flowgate.infra.git.base.slot import _record_attempt
+from flowgate.infra.git.branch_namespace import FG_BRANCH_PREFIX
 from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
 
 from flowgate.infra.git.credentials import GitServiceError, _scrub
@@ -60,9 +61,62 @@ def sanitize_branch(raw: str) -> str:
     return s
 
 
+FG_FLOW_PREFIX = FG_BRANCH_PREFIX + "flow/"
+FG_LINE_PREFIX = FG_BRANCH_PREFIX + "line/"
+
+
+def _module_segment(module: str) -> str:
+    """``sanitize_branch(module)``; a valid module id it would empty (``-``, ``--``) is kept as it is."""
+    try:
+        return sanitize_branch(module)
+    except GitServiceError:
+        if re.fullmatch(r"[a-z0-9_-]{1,%d}" % BRANCH_MAX_LEN, module or ""):
+            return module
+        raise
+
+
 def worktree_branch_name(project_id: str, module: str, group_id: str) -> str:
+    """A new Flow branch: ``fg/flow/<module>/<number>`` (no project id). A group with a ledger branch keeps it."""
+    group_no = (group_id or "").rsplit(".", 1)[-1]
+    return f"{FG_FLOW_PREFIX}{_module_segment(module)}/{sanitize_branch(group_no)}"
+
+
+def legacy_worktree_branch_name(project_id: str, module: str, group_id: str) -> str:
+    """The Flow branch name used before ``fg/``: ``<project>_<module>_<number>``."""
     group_no = (group_id or "").rsplit(".", 1)[-1]
     return sanitize_branch(f"{project_id}_{module}_{group_no}")
+
+
+def _line_stem(flow_branch: str) -> str:
+    """What a line branch name has before its ``NN``: ``fg/line/<module>/<number>/`` for ``fg/flow/...``, else
+    ``<Flow branch>_``. Lines of ``fg/`` Flows live under ``fg/line/``: Git cannot add refs under an existing ref, and
+    the line worktree must not sit inside the Flow worktree."""
+    if flow_branch.startswith(FG_FLOW_PREFIX) and len(flow_branch) > len(FG_FLOW_PREFIX):
+        return FG_LINE_PREFIX + flow_branch[len(FG_FLOW_PREFIX):] + "/"
+    return flow_branch + "_"
+
+
+def line_branch_name(flow_branch: str, line_no: int) -> str:
+    """The branch of line N (N >= 2) of ``flow_branch``."""
+    return f"{_line_stem(flow_branch)}{line_no:02d}"
+
+
+def line_branch_no(flow_branch: str, name: str) -> Optional[int]:
+    """The line number (N >= 2) ``name`` stands for, only when it is exactly ``line_branch_name``'s name; else None."""
+    if not flow_branch or not name:
+        return None
+    stem = _line_stem(flow_branch)
+    digits = name[len(stem):] if name.startswith(stem) else ""
+    if not re.fullmatch(r"[0-9]{2,}", digits):
+        return None
+    number = int(digits)
+    return number if number >= 2 and line_branch_name(flow_branch, number) == name else None
+
+
+def line_branch_pattern(flow_branch: str) -> str:
+    """``for-each-ref`` pattern listing the candidates for ``flow_branch``'s line branches (filter with
+    ``line_branch_no``)."""
+    return f"refs/heads/{_line_stem(flow_branch)}*"
 
 
 def _force_rmtree(path: Path) -> bool:
@@ -113,10 +167,19 @@ def ensure_worktree(
             _gs._fail_worktree(project_id, group_id, None, "project_name missing")
             return "failed"
         try:
-            branch = worktree_branch_name(project_id, module or _gs._module_of(group_id), group_id)
+            # A group with a ledger branch keeps it (a group made before ``fg/`` keeps its old name).
+            recorded = str((_gs.db_git.get_state(group_id) or {}).get("branch") or "").strip()
+            module = module or _gs._module_of(group_id)
+            branch = recorded or worktree_branch_name(project_id, module, group_id)
         except GitServiceError as exc:
             _gs._fail_worktree(project_id, group_id, None, exc.code)  # E9
             return "failed"
+        legacy = ""
+        if not recorded:
+            try:
+                legacy = legacy_worktree_branch_name(project_id, module, group_id)
+            except GitServiceError:
+                legacy = ""
         if not _gs.git_available():
             _record_attempt(project_id, "failed", "git_unavailable", trigger, "none")
             _gs._fail_worktree(project_id, group_id, branch, "git_unavailable")  # E1
@@ -140,7 +203,7 @@ def ensure_worktree(
         # this request; unit 7d adds a terminal reopen's start_point. A project whose
         # base checkout is not established yet keeps the old mutex path below.
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
-                                   start_point)
+                                   start_point, legacy)
         if routed is not None:
             return routed
 
@@ -151,7 +214,7 @@ def ensure_worktree(
             _gs._fail_worktree(project_id, group_id, branch, provision["reason"] or "git_error")
             return "failed"
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
-                                   start_point)
+                                   start_point, legacy)
         if routed is not None:
             return routed
         _gs._fail_worktree(project_id, group_id, branch, "base_checkout_missing")
@@ -165,11 +228,27 @@ def ensure_worktree(
         return "failed"
 
 
+def _pre_fg_branch(base_root: Path, branch: str, legacy: str) -> str:
+    """``legacy`` when the base checkout has it (local or origin) and not ``branch``, else ``branch``: a group
+    without a ledger name that still has its pre-``fg/`` branch keeps it. Raises ``ref_check_failed``."""
+    from flowgate.delivery.gate.merge import review as _gs
+    if not legacy or legacy == branch:
+        return branch
+    refs = [f"refs/{kind}/{name}" for name in (branch, legacy) for kind in ("heads", "remotes/origin")]
+    proc = _gs._run_git(["for-each-ref", "--format=%(refname)", *refs], cwd=base_root)
+    if proc.returncode != 0:
+        raise GitServiceError(503, "ref_check_failed", "cannot read the group branch refs")
+    names = {line.strip() for line in (proc.stdout or "").splitlines()}
+    has = lambda name: f"refs/heads/{name}" in names or f"refs/remotes/origin/{name}" in names  # noqa: E731
+    return legacy if has(legacy) and not has(branch) else branch
+
+
 def _provision_by_job(
     cfg: dict, project_id: str, project_name: str, group_id: str, branch: str, trigger: str,
-    start_point: Optional[str] = None,
+    start_point: Optional[str] = None, legacy: str = "",
 ) -> Optional[str]:
-    """None = not the job path (base checkout missing): the caller goes the old way."""
+    """None = not the job path (base checkout missing): the caller goes the old way. ``legacy``: the pre-``fg/``
+    name of a group without a ledger name (its existing branch is kept)."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.base.slot import _judge_base_slot
     from flowgate.infra.git.worktree import provision as worktree_provision
@@ -177,6 +256,11 @@ def _provision_by_job(
     base_root = _gs.src_root(project_name, project_base_branch)
     if _judge_base_slot(base_root, project_base_branch) != "checkout":
         return None
+    try:
+        branch = _pre_fg_branch(base_root, branch, legacy)
+    except GitServiceError as exc:
+        _gs._fail_worktree(project_id, group_id, branch, exc.code)
+        return "failed"
     # Idempotence, lock-free (read only): ledger registered and the slot intact. A
     # start_point must be checked against the slot under G, so it always goes to the job.
     state = _gs.db_git.get_state(group_id)
@@ -200,7 +284,7 @@ def _provision_by_job(
         )
         return "ok"
     return worktree_provision.provision(cfg, project_id, project_name, group_id, branch, trigger,
-                                        start_point)
+                                        start_point, legacy if legacy != branch else "")
 
 
 def _ensure_worktree_locked(
@@ -782,6 +866,38 @@ def _abort_disposed_merge_session(project_id: str, group_id: str, base_root: Pat
         _log.warning("disposed merge-session abort failed for %s", group_id, exc_info=True)
 
 
+def _cleanup_line_slots(base_root: Path, project_name: str, branch: str, *, force: bool) -> None:
+    """F116-3, inside the slot cleanup (its lock held), before the Flow branch goes: every line worktree of the Flow
+    (``src_root(project, line_branch_name(branch, N))``) is removed with ``--force`` as the group worktree is, and its
+    branch deleted as the group branch would be -- always when ``force`` (a disposed or no-work group), otherwise only
+    when the Flow branch or the base checkout's HEAD holds it. An unmerged line branch of a merged group is kept: it is
+    the independent branch the Flow left (requirement 3.6) and the branch merge can still take it. Never raises."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        listed = _gs._run_git(["for-each-ref", "--format=%(refname:short) %(objectname)",
+                               line_branch_pattern(branch)], cwd=base_root)
+        if listed.returncode != 0:
+            return
+        for text in (listed.stdout or "").splitlines():
+            name, _sep, tip = text.strip().partition(" ")
+            if not tip or line_branch_no(branch, name) is None:
+                continue
+            line_root = _gs.src_root(project_name, name)
+            if line_root.exists():
+                proc = _gs._run_git(["worktree", "remove", "--force", str(line_root)],
+                                    cwd=base_root, timeout=GIT_WORKTREE_RM_TIMEOUT_SEC)
+                if proc.returncode != 0 or line_root.exists():
+                    _log.warning("line worktree remove failed for %s: %s", name, _gs._last_line(proc.stderr))
+                    continue
+            else:
+                _gs._run_git(["worktree", "prune"], cwd=base_root)
+            contained = any(_gs._is_ancestor(base_root, tip, ref) is True for ref in (f"refs/heads/{branch}", "HEAD"))
+            if force or contained:
+                _gs._run_git(["update-ref", "-d", f"refs/heads/{name}", tip], cwd=base_root)
+    except Exception:
+        _log.warning("line slot cleanup failed for %s", branch, exc_info=True)
+
+
 def _cleanup_group_slot(
     project_id: str, group_id: str, *, force_discard: bool = False
 ) -> bool:
@@ -918,6 +1034,9 @@ def _cleanup_group_slot(
             # Directory already gone (manual removal) — just drop the stale
             # worktree bookkeeping so the branch delete below can proceed.
             _gs._run_git(["worktree", "prune"], cwd=base_root)
+
+        # F116-3: the Flow's line worktrees (``<branch>_02``, ``fg/line/.../02``) go with the slot, before its branch.
+        _cleanup_line_slots(base_root, project_name, branch, force=disposed or force_discard)
 
         if _gs._ref_exists(base_root, f"refs/heads/{branch}"):
             if disposed or force_discard:

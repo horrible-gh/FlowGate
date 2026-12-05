@@ -28,8 +28,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { PaletteItem } from './paletteCatalog'
-import { paletteIconPath } from './paletteIcons'
+import type { PaletteItem } from '@/features/palette/paletteCatalog'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 
 const props = defineProps<{
   item: PaletteItem

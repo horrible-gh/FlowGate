@@ -70,6 +70,10 @@ def _pointer(topic, base):
 
 def _section(name, situation, base, token):
     base = base.rstrip('/')
+    if name == 'discard_flow_card':
+        # F137: the discard addresses live in cards/state help (filled with this Flow), like the other contracts.
+        return (f'Card discard or its cancel (execute, edit and edit-once chats; never reading mode): '
+                f'GET {base}/help/items/cards/state')
     # CLI discovery is lazy; detailed contracts remain available through help.
     leaves = {
         'get_ai_options': ['cards/ai_options', 'cards/roles'],
@@ -114,7 +118,7 @@ def select_chat_guidance(tools, situation):
         if name in (_CONTROL_WRITE | _DOCUMENT_WRITE | _RECOVERY | {'list_card_questions'}):
             tool.pop('cli_mention', None)
         if name in {'get_ai_options', 'read_card_document', 'read_flow_recovery_basis', 'list_card_questions',
-                    'read_flow_canvas', 'request_attachment_upload'}:
+                    'read_flow_canvas', 'request_attachment_upload', 'discard_flow_card'}:
             tool['cli_mention'] = lambda base, token, name=name: _section(name, situation, base, token)
         if name == 'list_card_questions':
             tool['description'] = 'List questions on this Flow; doc_id and include_answered can select historical questions.'

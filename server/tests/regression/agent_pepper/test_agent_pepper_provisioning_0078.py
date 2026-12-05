@@ -541,13 +541,18 @@ class TestDockerEntrypoint:
     """deploy/docker-entrypoint.sh run as-is (outside a container) against a temp data volume.
 
     Each run is a fresh process with no FLOWGATE_* in its environment — exactly what a
-    re-created container sees; only the data directory survives between runs.
+    re-created container sees; only the data directory survives between runs. The volume
+    holds the install lock (F143 FR-7), otherwise the entrypoint starts the install app.
     """
 
     def _run(self, tmp_path, data, **env):
         sh = _posix_shell()
         if not sh:
             pytest.skip("no POSIX shell (bash/sh) on this host")
+        data.mkdir(parents=True, exist_ok=True)
+        lock = data / ".flowgate.env"
+        if not lock.exists():
+            lock.write_text("INSTALL_LOCK=true\n", encoding="utf-8")
         probe = tmp_path / "probe.py"
         probe.write_text("import hashlib,os,sys\nv=os.environ.get('FLOWGATE_AGENT_PEPPER','')\n"
                          "open(sys.argv[1],'w').write(hashlib.sha256(v.encode()).hexdigest() if v else '')\n",

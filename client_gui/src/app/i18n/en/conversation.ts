@@ -262,6 +262,7 @@ export default {
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'Only switching to Read is allowed while this flow\'s Graph run is running, paused or stopping, or before its run status is confirmed',
       manual_copy_title: 'Could not copy to the clipboard. Copy the text below by hand.',
+      more_tools: 'More tools',
       manual_copy_again: 'Copy again',
     },
     // message images: pasted / dropped into the composer, shown on the message.
@@ -317,6 +318,11 @@ export default {
       context_checkpoint_recent: 'Checkpoint + at most X turns',
       // flowgate.v02test.0108 F108-6 — command run limit (Chat tab) / chat max time (AI tab) and their [number][unit▾] units.
       command_limit: 'Command limit',
+      // F139 — command approval (Chat tab, mine for every chat): user approval / always / refuse all.
+      command_policy: 'Command approval',
+      command_policy_user_approval: 'Ask me',
+      command_policy_always_approve: 'Always approve',
+      command_policy_reject: 'Refuse all',
       // F95 — card follow-up (Chat tab): [3][times ▾ / off].
       card_followup: 'Card follow-up',
       card_followup_times: 'times',

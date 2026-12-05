@@ -2104,6 +2104,10 @@ def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> boo
         # effect 1). One owned round per completed review round is the whole invariant.
         return len(current) >= max(1, int(bundle.get("round_no") or 1))
     if kind == REWORK_HOP_KIND:
+        if not current and bundle.get("starts_with_rework") and doc.get("doc_review_status") != "rejected":
+            # F57 ⓪ rule 1: the writer's answer rework (a start in rework on a document no review rejected) read the
+            # answers; a document it left unchanged is its answer too — done, never the same rework again
+            return True
         latest = latest or (current[0] if current else {})
         expected_revision = int(
             latest.get("revision_no") or bundle.get("baseline_revision_no") or 0
@@ -2113,6 +2117,25 @@ def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> boo
 
 
 AUTO_REJECT_FAILED_STOP_DETAIL = "automatic rejection failed"
+
+
+ANSWER_REWORK_DONE_DETAIL = "answer rework done (the card has no review)"     # F57 ⓪ rule 1
+
+
+def _answer_rework_only(run: dict) -> bool:
+    """F57 ⓪ rule 1: the loop run's Graph execution was requested as a no-review card's answer rework (the Graph's
+    ``answer_rework_only``). False without a Graph execution or on a failed read (the loop then goes on as a review
+    loop: never an approval without its rework)."""
+    exec_id = run.get("graph_exec_id")
+    if not exec_id:
+        return False
+    try:
+        from flowgate.flow.graph.ports import graph_execution_hooks  # noqa: PLC0415
+
+        return bool(graph_execution_hooks.call("answer_rework_only", exec_id))
+    except Exception:  # noqa: BLE001
+        logger.warning("answer rework flag read failed run=%s", run.get("run_id"), exc_info=True)
+        return False
 
 
 def resolve_document_review_loop_gate(bundle: dict) -> dict:
@@ -2194,6 +2217,12 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
     # loop's first hop (rework, with no review row posted yet) reaches review round 1
     # exactly once instead of being read as "nothing has happened" and repeating the same
     # rework forever.
+    if bundle.get("answer_rework_only") and bundle.get("last_hop_kind") == REWORK_HOP_KIND \
+            and bundle.get("last_hop_outcome") == "succeeded":
+        # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review whose writer's questions were answered — the
+        # writer reworked with the answers (its revision moved or not); the card approves next, no review round runs
+        return {**common, "current_stage": "stopped", "stop_reason": "review_passed",
+                "stop_detail": ANSWER_REWORK_DONE_DETAIL}
     if (
         bundle.get("last_hop_kind") == REWORK_HOP_KIND
         and bundle.get("last_hop_outcome") == "succeeded"
@@ -2206,6 +2235,11 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
             return {**common, "current_stage": "stopped", "stop_reason": "review_count_exhausted", "stop_detail": detail}
         return {**common, "current_stage": REVIEW_HOP_KIND, "attempts_used": 0}
     if rounds_used == 0:
+        if (bundle.get("starts_with_rework") and doc.get("doc_review_status") != "rejected"
+                and bundle.get("last_hop_kind") == REWORK_HOP_KIND and bundle.get("last_hop_outcome") == "succeeded"):
+            # F57 ⓪ rule 1: the rework that took a question's answers (a start in rework on a document no review
+            # rejected) ran and changed no revision: it is done — review it, never the same rework again
+            return {**common, "current_stage": REVIEW_HOP_KIND, "attempts_used": 0}
         stage = REWORK_HOP_KIND if bundle.get("starts_with_rework") else REVIEW_HOP_KIND
         return {**common, "current_stage": stage, "attempts_used": 0}
     # Only 'issues' is a real rejection here: 'pass' returned at the top of this function
@@ -2520,6 +2554,8 @@ def _checkpoint_document_review_loop_tx(run: dict, *, late_recheck: bool = False
         "review_run_id": run["run_id"],
         "graph_review_run_ids": run.get("graph_review_run_ids") or [],
         "author_revision": bool(run.get("review_loop_author_revision")),     # WP-4
+        # F57 ⓪ rule 1: a no-review card's answer rework loop ends passed after its rework (``fields.answer_rework_loop``)
+        "answer_rework_only": _answer_rework_only(run),
     }
     if succeeded and not check_expected_progress(bundle, doc or {}, reviews):
         if late_recheck:

@@ -26,6 +26,11 @@ NAMING_RULE = ("Naming: when you mention a Flow or card to the user, write its n
                "(flow_id/group_id, node_key, doc_id). " + DOCUMENT_RULE + " The "
                "Canvas card_documents tell which card holds a document.")
 
+# The same rule for a chat that has no card surface (called from the mobile screen).
+NAMING_RULE_FLOW = ("Naming: when you mention a Flow to the user, write its number with its name, e.g. "
+                    "Flow F68(Git). Never use the group number (0068) or a document id alone: Flows can share "
+                    "a name. API calls keep the stored ids (flow_id/group_id, doc_id).")
+
 
 def _one_line(value: Optional[str]) -> str:
     return " ".join(str(value or "").split())

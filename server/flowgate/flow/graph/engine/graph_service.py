@@ -105,9 +105,12 @@ def _with_hold(flow_id: str, *wires: Optional[dict]) -> None:
     """``hold`` on each node of the wires (the card's Hold, kept by node key whatever the revision)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
+    # F137: ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
+    discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     for wire in wires:
         for node in (wire or {}).get("nodes", []):
-            node["hold"] = node["node_key"] in held
+            node["hold"] = node["node_key"] in held and node["node_key"] not in discarded
+            node["discarded"] = node["node_key"] in discarded
 
 
 def _with_title_states(flow_id: str, carried: bool, *wires: Optional[dict]) -> None:
@@ -216,8 +219,11 @@ def _resolve(req: dr.DraftRequest, taken: set[str]) -> tuple[list[dict], list[di
 
 
 def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optional[str],
-               locale: Optional[str] = None, after_save=None) -> dict:
+               locale: Optional[str] = None, after_save=None, *, join_rule: bool = False) -> dict:
     """S3-1~S3-4 ``PUT /flows/{flow_id}/graph/draft``; ``locale`` is the request's.
+
+    ``join_rule`` (F116-2, requirement 3.4): the placement paths — a person's Canvas save and a chat's card placement —
+    refuse a new arrow that makes a plain card take arrows from two lines (``line_service.require_join_rule``).
 
     ``after_save(saved)`` (optional) runs in the same Flow guard after the new cards were
     created and their settings initialized, so what it writes (a chat placement's chosen card AI roles) commits with
@@ -226,7 +232,7 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
     require_writable(flow_id)
     registered = registered_doc_types(group.get("project_id"))
     def save_and_initialize() -> dict:
-        saved = write_draft(group, user_id, req, client_id, registered, locale)
+        saved = write_draft(group, user_id, req, client_id, registered, locale, join_rule=join_rule)
         issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
         if issued:
             from flowgate.flow.graph.ports import card_settings_ports
@@ -242,7 +248,7 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
 
 def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],
                 registered: set[str], locale: Optional[str] = None, *,
-                initial_instruction_modes: Optional[dict[str, str]] = None) -> dict:
+                initial_instruction_modes: Optional[dict[str, str]] = None, join_rule: bool = False) -> dict:
     """The draft save inside the caller's Flow guard of ``group`` (internal draft-save function).
 
     ``save_draft`` runs it in a guard of its own; the work plan deploy runs it in the guard that also writes its
@@ -280,6 +286,11 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "work_plan_retired", {"node_keys": introduced_wp},
                                 message="New work plan cards are no longer supported. Place work cards through chat.")
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
+        # F116-2 card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
+        run_state_ports.protect_placement(flow_id, nodes, edges)
+        if join_rule:
+            from flowgate.flow.graph.engine import line_service
+            line_service.require_join_rule(flow_id, nodes, edges, (current, latest))
         if req.draft_version == 0:
             base = latest_no if own.state == "graph" else None
             written = definition_store.create_draft(flow_id, base, user_id)
@@ -288,6 +299,9 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if written != 1:
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
+        # F116-2: the arrows this save connects get their connection order ("the arrow connected first" of a branch).
+        from flowgate.flow.graph.engine import line_service
+        line_service.record_arrows(flow_id, edges, (current, latest))
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.
         card_numbers.assign(flow_id, [n["node_key"] for n in nodes])
         new_nodes, new_edges = {n["node_key"] for n in nodes}, {e["edge_id"] for e in edges}

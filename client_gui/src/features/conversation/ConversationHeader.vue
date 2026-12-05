@@ -13,8 +13,13 @@
       :disabled="!hasScope"
       @click="toggleList"
     >
-      <span aria-hidden="true">☰</span>
+      <!-- F91-18: the tablet head already has ☰ for its list sidebar / drawer, so the chat list there is a chat bubble. -->
+      <LineIcon v-if="listIcon === 'message'" name="message" class="conv-head-icon" />
+      <span v-else aria-hidden="true">☰</span>
     </button>
+    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "프로젝트 › 플로우 ▾"); the title
+         input is then not shown. Without the slot the head is as before. -->
+    <slot name="title">
     <input
       ref="titleEl"
       v-model="titleDraft"
@@ -30,6 +35,7 @@
       @keydown.esc.prevent="revertTitle"
       @blur="commitTitle"
     />
+    </slot>
     <!-- flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
     <span v-if="flowRunning" class="conv-head-st conv-head-st--flow" data-test="conv-flow-running" role="status">
       <span class="conv-head-dot" aria-hidden="true" />{{ t('gui.conversation.header.flow_running') }}
@@ -80,6 +86,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import LineIcon from '../../components/ui/LineIcon.vue'
 import { chatListDate } from './timeline'
 import type { ChatSummary } from './types'
 
@@ -100,6 +107,8 @@ const props = defineProps<{
   flowRunning?: boolean
   /** flowgate.v02test.0067 #2: the open chat's AI call is starting or running («채팅 호출 중»). */
   chatRunning?: boolean
+  /** F91-18: the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
+  listIcon?: 'menu' | 'message'
 }>()
 
 const emit = defineEmits<{
@@ -248,6 +257,11 @@ onBeforeUnmount(() => {
   opacity: var(--fg2-control-disabled-opacity);
 }
 
+.conv-head-icon {
+  width: 16px;
+  height: 16px;
+}
+
 .conv-head-btn--new {
   border-color: var(--fg2-blue);
   color: var(--fg2-status-info-fg);
@@ -366,5 +380,38 @@ onBeforeUnmount(() => {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
+}
+</style>
+
+<style>
+/* F91: phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
+html[data-device]:not([data-device='desktop']) .conv-head {
+  height: 44px;
+  padding: 5px 7px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-head-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-head-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px; /* 1px border + 6px = 44×44 */
+}
+
+html[data-device]:not([data-device='desktop']) .conv-title-input {
+  height: 32px;
+  font-size: 16px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-list-pop {
+  max-height: 60vh;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-list-item {
+  min-height: 36px;
 }
 </style>

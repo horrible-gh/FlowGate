@@ -167,6 +167,9 @@ export default {
         catching_up: '「{title}」カードのマージ進行中',
         open: '開く',
       },
+      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
+      qa_open: '質問文書を開く',
       empty_ai: 'AI通知はありません。',
         question_all: "全体表示",
         question_reply: "すぐに回答",
@@ -330,6 +333,10 @@ export default {
     run_completed_ack: 'すでに完了した実行のため、コマンドは何も行いませんでした。新しい構成を確定すると再度実行できます。',
     run_requested: '要求 {n}',
     run_waiting_cards: '次のカード {n} 件待ち',
+    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    run_qa_responding: '実行中 · Q回答中',
+    run_qa_responders: 'Q回答: {cards}',
+    bell_ai_running: 'フローでAI実行中',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '他{n}件',
     run_wait_release: {
@@ -367,6 +374,8 @@ export default {
       graph_revision_migration_blocked: '現在の実行状態では新しい構成を採用できません。表示されたカードより前にある完了済みカードのメニュー『ここから戻す (Graph Time Machine)』で、そのカードから表示されたカードまで巻き戻してから（却下された確認カードはそのカードで）再度お試しください。',
       graph_node_protected: '保護されたカードの変更により構成を採用できません。',
       graph_node_key_reused: '使用済みのカードキーが再び含まれているため構成を採用できません。',
+      graph_anchor_closed: '次のカードがすでに実行されたカードの後ろには新しいカードを付けられないため、構成を確定できません。',
+      graph_join_card_required: '複数のラインからの矢印は合流カードだけが受けられます。合流カードを入れてください。',
       blocked_reason_active_attempts: '開いているカード、検証中のカード、または進行中のカード実行があります。',
       blocked_reason_gate_rejected: '拒否された確認カードがあります。',
       blocked_reason_gate_recovery_reset_required: '復旧後のラウンド分割が残っている確認カードがあります。',
@@ -376,6 +385,7 @@ export default {
       blocked_card_other: '採用を妨げるカード',
       blocked_cards: '対象カード: {cards}。',
       blocked_more: 'ほか{n}件。',
+      anchor_attachable: '付けられるカード: {cards}。',
       run_policy_undecided: '実行ルールがまだ決まっていないため実行できません。',
       run_already_active: 'すでに実行中です。',
       run_not_running: '実行中ではありません。',
@@ -443,6 +453,7 @@ export default {
     imported: '取得しました。',
     import_permission: 'プロジェクト設定権限が必要です',
     import_exists: '同じ名前のローカルブランチ({name})が既にあるため、取得しませんでした。',
+    import_reserved: 'fg/ で始まる名前は FlowGate 専用のため、取得できません。',
     import_failed: 'リモートブランチを取得できませんでした。リモート接続を確認してください。',
     search_placeholder: '検索',
     close: '閉じる',

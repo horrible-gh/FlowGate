@@ -1,5 +1,8 @@
 <template>
-  <div
+  <!-- On a phone or tablet the row is a <label> of its checkbox: its padding and gaps press the checkbox, while the
+       name button and the row buttons keep their own actions (F91-17). The PC row stays a <div>. -->
+  <component
+    :is="isDesktop ? 'div' : 'label'"
     class="gw-row"
     :class="{ 'is-selected': selected, 'is-locked': locked }"
     data-test="git-row"
@@ -64,7 +67,7 @@
         @click="wt.unstagePath(row.file.path)"
       >−</button>
     </span>
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -76,6 +79,7 @@
 // flowgate.v02.0067 T#4 — that diff is the Git modeless `Diff` tab detail; its `목록으로` comes back here.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import { useGitWorktree } from './gitWorktreeSession'
 import { fileNameOf, isSelectable, type WorktreeListRow } from './worktreeList'
 import { reasonMessage, type WorktreeButton } from './worktreeReasons'
@@ -83,6 +87,7 @@ import { reasonMessage, type WorktreeButton } from './worktreeReasons'
 const props = defineProps<{ row: WorktreeListRow }>()
 
 const { t } = useI18n()
+const { isDesktop } = useDevice()
 const { worktree: wt, openFileDiff, confirm } = useGitWorktree()
 const reasons = computed(() => wt.reasons.value)
 

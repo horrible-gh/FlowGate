@@ -714,7 +714,13 @@ def create_workflow_root(
         # a new Git group pins the project base AS OF NOW instead of
         # following whatever the project base becomes later.
         from flowgate.delivery.gate.merge import review as git_service
-        stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project)
+        try:
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project)
+        except GitServiceError as exc:
+            error = {"code": exc.code, "message": exc.message}
+            if exc.details:
+                error["details"] = exc.details
+            return {"status": "error", "errors": [error]}
 
     # Group handling logic
     final_group_id = None
@@ -2277,7 +2283,16 @@ def create_group(
     if stored_work_base_ref is None:
         # pin the creation-time project base (Git projects only).
         from flowgate.delivery.gate.merge import review as git_service
-        stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project_id)
+        try:
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project_id)
+        except GitServiceError as exc:
+            return {
+                "status": "error",
+                "http_status": exc.status,
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+            }
 
     group_code = numbering_service.reserve_group(project_id, module)
     group_id = f"{project_id}.{module}.{group_code}"

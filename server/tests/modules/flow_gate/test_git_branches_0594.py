@@ -181,6 +181,16 @@ def test_name_validation_is_git_check_ref_format_based(repo):
         git_service.validate_new_branch_name("flowgate", repo, "main", "main")
     assert caught.value.code == "branch_reserved_name"
 
+    with pytest.raises(GitServiceError) as caught:
+        git_service.validate_new_branch_name("flowgate", repo, "main", "fg/flow.1")
+    assert caught.value.status == 409
+    assert caught.value.code == "branch_name_reserved_namespace"
+
+    # The fg/ namespace check wins even when the name equals the configured base.
+    with pytest.raises(GitServiceError) as caught:
+        git_service.validate_new_branch_name("flowgate", repo, "fg/flow.1", "fg/flow.1")
+    assert (caught.value.status, caught.value.code) == (409, "branch_name_reserved_namespace")
+
 
 def test_create_rejects_remote_only_and_actual_slot_then_creates_local_only(repo, monkeypatch):
     main_sha = _git(repo, "rev-parse", "main").stdout.strip()

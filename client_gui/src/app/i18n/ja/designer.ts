@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: 'コマンド {count}件',
       empty: 'コマンドなし',
+      edit: 'コマンドを編集',
+      run_title: '実行 #{no} · {result}',
       running: '実行中 {current}/{total}',
       succeeded: '成功 {succeeded}/{total}',
       partial: '一部失敗 {succeeded}/{total}',
@@ -39,9 +41,6 @@ export default {
     tab_chat_end: { done: 'チャットの回答が終わりました', failed: 'チャットの回答が完了しませんでした' },
     graph_loading: 'グラフを読み込み中',
     graph_load_failed: 'グラフを読み込めませんでした',
-    draft_action_failed: "操作を完了できませんでした。最新のフローを確認してから、もう一度お試しください。({code})",
-    default_card_failed: "新しいフローの既定の要件カードを配置できませんでした。パレットから要件カードをドラッグして配置してください。({code})",
-    default_card_save_failed: "新しいフローの既定の要件カードをまだ保存できていません。カードはキャンバスに残り、保存を自動で再試行します。({code})",
     document_storage_unwritable: '保存失敗: 文書ストレージエラー。編集内容は保持されています。',
     retry: '再試行',
     sample_data: 'サンプルデータ',
@@ -77,10 +76,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 破棄済み',
+    discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
+    discard: {
+      title: 'カードの破棄',
+      confirm_line: '「{card}」カードを破棄します。',
+      keep_line: 'カードは削除されず、灰色の「破棄済み」として残ります。指示書・レポートもそのまま保存されます。',
+      flow_line: '実行中またはレビュー待ちなら AI の作業を止め、下のカードと Flow はこのカードを待たずに進みます。',
+      undo_line: '同じメニューの「破棄を取り消す」で元に戻せます。',
+      reason_label: '理由 (任意)',
+      reason_placeholder: '例: 要件が変わって不要になった',
+      confirm: '破棄',
+      cancel: 'キャンセル',
+      close: '閉じる',
+      running: '破棄しています…',
+      failed: '破棄できませんでした。',
+      cancel_failed: '破棄を取り消せませんでした。',
+      refusals: {
+        graph_discard_done_node: '完了したカードは破棄できません。「ここから戻す」を使ってください。',
+        graph_run_locked: '実行を停止中のため今は変更できません。少し後で再試行してください。',
+        graph_time_machine_in_progress: '戻す作業中のため今は変更できません。',
+        flow_disposed: '破棄された Flow のカードは変更できません。',
+        node_not_found: 'カードが見つかりません。画面を更新してください。',
+      },
+    },
     card_menu: {
       hold_set: 'Hold を設定',
       hold_release: 'Hold を解除',
       time_machine: 'ここから戻す (Graph Time Machine)',
+      discard: '破棄…',
+      discard_cancel: '破棄を取り消す',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '実行中は変更できません',
@@ -100,14 +126,9 @@ export default {
       notice_changed: '確認を開いた後に実行状態が変わりました。もう一度確認してください。',
       notice_unavailable: '今は戻せません。閉じてからもう一度お試しください。',
       done_line: '選択したカードから戻しました。',
-      done_reverts: '反映結果をもとに復元し、戻しコミット {n} 件を反映結果に記録しました。',
-      step_check: '戻す前の確認 — 対象ファイルが今「反映後」と同じかを先に確認します。',
-      step_restore: '同じならそのファイルだけに「反映前」の内容を直接書きます（新しいカード・コミットから逆順）。',
-      step_keep: '他のファイルとコミットされていない変更には触れません。',
-      step_commit: 'カードごとに戻しコミットを残し、反映結果に記録します。',
-      conflict_rule: '今のファイルが「反映後」と違う場合（未コミットの変更を含む）は上書きせず、競合ウィンドウに渡します。stash は使いません。',
       title_conflict: '戻す — 競合の解決が必要',
-      conflict_line: '「反映後」と違うファイルがあるため、上書きせずに競合ウィンドウに渡しました。',
+      conflict_line: '「反映後」と違うファイル {count} 件は上書きせずに競合ウィンドウに渡しました。',
+      conflict_more: 'ほか {rest} 件 · 全リストは競合ウィンドウにあります',
       conflict_next: 'Git パネルの競合ウィンドウで解決すると残りのファイルも戻し、競合解決コミットと戻しコミットを反映結果に残します。競合を中止すると変更前のままに戻ります。',
       progress_done: '{card} — 確認 → 「反映前」に復元 → 戻しコミット {commit}',
       progress_empty: '{card} — 戻す内容なし(すでに反映前)',
@@ -124,6 +145,7 @@ export default {
       confirm: '戻す',
       cancel: 'キャンセル',
       close: 'OK',
+      dismiss: '閉じる',
     },
     node_kinds: {
       requirement: '要件',
@@ -157,6 +179,7 @@ export default {
       review_count_exhausted: 'レビュー回数を使い切り、最後の修正版は未レビューです。`次のステップ`または`全体実行`で再レビューしてください。承認だけでは完了しません。',
       
       action_required_new_attempt: 'Q&Aの回答で新しい attempt が必要とされましたが、まだ開かれていないためカードを再呼び出ししていません。`次のステップ`または`全体実行`で新しい attempt として開き直します。レビュー中のカードは停止してから実行してください。',
+      review_retry_exhausted: 'レビューが通過しないまま終了し、カードが停止しました。`次のステップ`または`全体実行`で再開します。',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -165,7 +188,25 @@ export default {
       provider_failed: 'AIプロバイダーのエラー',
       timeout: '制限時間超過',
       providers_exhausted: '実行できるAIプロバイダーなし',
+      auto_reject_failed: 'レビュー結果で自動差し戻しできず',
+      awaiting_author_revision: '作成者の修正待ち',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: 'カードAIの所有者にプロジェクト権限なし',
+      owner_inactive: 'カードAIの所有者アカウントが無効',
+      owner_missing: 'カードAIの所有者が見つからない',
+      ai_disabled: '所有者がカードAIをオフにしている',
+      personal_not_runnable: 'カードAIがリモートAgentに割り当てられていない',
+      project_inactive: 'プロジェクトが無効',
+      owner_check_unreadable: '所有者の権限を確認できない(しばらくして再実行)',
+      stored_provider_not_selectable: 'カードに保存されたAIを今は使えない',
+      system_ai_disabled: '管理者がカードAIをオフにしている',
+      ai_deleted: 'カードAIが削除された',
+      ai_not_allowed: 'プロジェクトで許可されていないAI',
+      ai_check_unreadable: 'AI情報を確認できない',
+    },
+    ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {
@@ -189,6 +230,9 @@ export default {
       incomplete: '実行未完了',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '回答待ち',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI回答中',
+      waiting_human_answer: '人の回答待ち',
       waiting_writer: '作成待ち',
       writing_instruction: '◌ 指示書作成中',
       writing_result: '◌ 結果作成中',
@@ -246,6 +290,10 @@ export default {
       node_not_found: 'カードが見つかりません。',
       flow_disposed: '破棄されたフローは変更できません。',
     },
+  },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: '合流',
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {
@@ -355,6 +403,7 @@ export default {
     no_groups: 'グループがありません。',
     no_flows: 'フローがありません。',
     group_menu: 'グループメニュー',
+    project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -371,8 +420,6 @@ export default {
     reconnecting: '再接続中…',
     title: 'ファイル',
     tree_label: '現在のフローのファイルツリー',
-    readonly: '読み取り専用',
-    busy: 'AI 作業中',
     search: '検索',
     search_placeholder: 'ファイル/フォルダ名を検索',
     filter_label: 'ファイルフィルター',
@@ -392,6 +439,12 @@ export default {
     changes_failed_short: '変更確認に失敗',
     folder_changed: '変更ファイル {n} 件',
     open_diff: '変更内容を表示',
+    viewer_loading: 'ファイルを読み込み中...',
+    viewer_failed: 'ファイルを読み込めませんでした。',
+    viewer_empty: '空のファイルです。',
+    viewer_binary: 'テキストファイルではないため表示しません。',
+    viewer_too_large: 'ファイルが大きいため表示しません。',
+    open_unconfirmed: '{name} の変更有無を確認できなかったため、開きませんでした。',
     status: {
       M: '変更',
       A: '追加',
@@ -421,5 +474,13 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: '前回の作業画面を再度開きました',
+      summary: 'プロジェクト {projects}件 · Flow タブ {tabs}件',
+      summary_active: 'プロジェクト {projects}件 · Flow タブ {tabs}件 · アクティブ {flow}({project})',
+      dropped: '削除された Flow {count}件を除いて開きました。',
+      close_tabs: 'タブをすべて閉じる',
+    },
   },
 }

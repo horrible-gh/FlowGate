@@ -99,18 +99,25 @@
           @node-conflict="openCardMerge(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
+          :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <DraftActionNotice :notice="edit?.notice ?? null" />
         <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
       </template>
     </div>
     <GraphTimeMachineDialog
       :dialog="timeMachine"
       :titles="timeMachineTitles"
+      :numbers="timeMachineNumbers"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
       @open-conflict="openTimeMachineConflict"
+    />
+    <CardDiscardDialog
+      :dialog="cardDiscard"
+      :titles="cardDiscardTitles"
+      @confirm="(reason: string) => center.confirmCardDiscard(reason)"
+      @close="center.closeCardDiscard?.()"
     />
   </div>
 </template>
@@ -134,8 +141,8 @@ import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
-import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
+import CardDiscardDialog from './run/CardDiscardDialog.vue'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession
@@ -190,6 +197,8 @@ function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
+/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
  * paused / stopping) and confirmed by a read; a status not confirmed yet shows no mark. Every opened tab reads its run
@@ -197,7 +206,7 @@ const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab
  */
 /** how each Flow's last chat answer ended, as the finish event said (taken once by the marks). */
 const chatFinishes: Record<string, FlowTabChatEnd> = {}
-const tabChatStates = useFlowChatActivity(() => props.center.state.projectId, () => props.center.state.tabs.map(tab => tab.flowId),
+const tabChatStates = useFlowChatActivity(() => [...new Set(props.center.state.tabs.map(tab => tab.projectId))], () => props.center.state.tabs.map(tab => tab.flowId),
   (flowId, failed) => { chatFinishes[flowId] = failed ? 'failed' : 'done' })
 // Read the same current gate and integration facts as the Canvas, for every open Flow.
 const tabConflicts = computed(() => {
@@ -250,6 +259,7 @@ const tabArchived = computed(() => ({ ...archiveShown }))
 
 const tabMarks = useFlowTabMarks({
   projectId: () => props.center.state.projectId,
+  projectOf: (flowId) => props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null,
   tabs: () => props.center.state.tabs.map((tab) => tab.flowId),
   activeFlowId: () => props.center.state.activeFlowId,
   runs: () => {
@@ -293,6 +303,21 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
+// F137: the card discard confirmation and its Flow's card titles.
+const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
+const cardDiscardTitles = computed(() => {
+  const flowId = cardDiscard.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
+})
+/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+const timeMachineNumbers = computed(() => {
+  const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  const numbers = new Map<string, string>()
+  if (load?.status === 'ready') for (const node of load.graph.nodes) if (node.cardRef?.local) numbers.set(node.id, node.cardRef.local)
+  return numbers
+})
 </script>
 
 <style scoped>
@@ -329,5 +354,16 @@ const timeMachineTitles = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* F116-9: the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
+   height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
+   inset 0) — here it is a flex item instead, keeping at least 30% of the area.
+   F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
+.designer-center-canvas-area > :deep(.flow-canvas) {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 30%;
 }
 </style>

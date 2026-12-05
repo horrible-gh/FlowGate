@@ -24,11 +24,15 @@
       :title="headerTitle"
       :flow-running="flowRunning || session.flowRunning.value"
       :chat-running="session.running.value"
+      :list-icon="chatListIcon"
       @select="session.selectChat"
       @rename="start.rename"
       @create="onCreate"
       @reload="session.reloadChats"
-    />
+    >
+      <!-- F91-4: the container's own middle of the head row (see ConversationHeader's `title` slot). -->
+      <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
+    </ConversationHeader>
     <ConversationParticipants :participants="state.participants" />
     <Alert
       v-if="state.notice"
@@ -98,7 +102,7 @@
       :selected-provider-id="state.selectedProviderId"
       :default-provider-id="state.defaultProviderId"
       :providers-status="state.providersStatus"
-      :ai-pick-status="state.activeChatId !== null ? state.chatProviderStatus : 'ready'"
+      :ai-pick-status="state.chatProviderStatus"
       :ai-pick-error="state.chatProviderError"
       :has-providers="session.hasProviders.value"
       :sending="state.sending || start.starting.value"
@@ -182,8 +186,10 @@ const props = withDefaults(
      * name of a message's file chip calls it. Resolves false when the file or the window is not there.
      */
     focusAttachment?: (flowId: string, key: string) => Promise<boolean>
+    /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
+    chatListIcon?: 'menu' | 'message'
   }>(),
-  { source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
+  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
 )
 
 // The server's "no" for changing this project's documents (a chat is one): the input, send and the message menus go off

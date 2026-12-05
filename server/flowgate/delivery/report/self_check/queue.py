@@ -75,6 +75,7 @@ SNAPSHOT_FAILED = "selfcheck_snapshot_failed"
 SNAPSHOT_MISSING = "selfcheck_snapshot_missing"
 CANCELLED_WAITING = "selfcheck_queue_cancelled"
 FORCE_STOPPED = "selfcheck_force_stopped"
+LINE_DISABLED = "selfcheck_command_disabled"
 
 
 class QueueError(Exception):
@@ -103,13 +104,34 @@ def wait_limit_sec() -> int:
     return _env_int(WAIT_LIMIT_ENV, WAIT_LIMIT_DEFAULT, 1, 24 * 3600)
 
 
+def wait_left_sec(row: dict | None) -> float:
+    """What a claimed request may still wait (F127-3: for the server's command RAM budget): its
+    wait limit counted from its wait clock (``enqueued_at``, restarted only by the queue's own
+    re-queue), so the queue wait and the RAM wait share one deadline. A run without a wait clock
+    (not a queue run) gets the whole limit; a request past its deadline gets 0 -- it starts only
+    if the RAM is there at once."""
+    limit = float(wait_limit_sec())
+    since = (row or {}).get("enqueued_at")
+    if not since:
+        return limit
+    try:
+        from flowgate.infra.db.connection import now_iso
+        waited = (datetime.fromisoformat(now_iso()) - datetime.fromisoformat(since)).total_seconds()
+    except (TypeError, ValueError):
+        return limit
+    return max(0.0, limit - max(0.0, waited))
+
+
 def lease_sec() -> int:
     return _env_int(LEASE_ENV, LEASE_DEFAULT, 5, 3600, fixed=True)
 
 
 def worker_count() -> int:
-    """How many queue workers may take runs right now: the host cap (no separate setting)."""
-    return policy.host_capacity()[0]
+    """How many queue workers may take runs right now: the Self-check command line's concurrency
+    (System > Command execution, F127-3), within the host cap. 0 = the line is refused."""
+    from flowgate.infra.process import command_limits
+    line = command_limits.limits(command_limits.SELFCHECK)
+    return max(0, min(policy.host_capacity()[0], line.concurrency))
 
 
 def worker_pool_size() -> int:
@@ -299,6 +321,10 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
     base = snapshot_root() / run_id
     env_keys: list[str] = []
     try:
+        from flowgate.infra.process import command_limits
+        if command_limits.limits(command_limits.SELFCHECK).concurrency == 0:
+            # Concurrency 0 = the Self-check line is refused (F127-3): fail now, never wait.
+            raise QueueError(LINE_DISABLED, "selfcheck command line is refused (concurrency 0)")
         take_snapshot(root, run_id)
         # executable_target: the real file the executable path led to when resolve_command checked
         # it; the run starts only if the path still leads there (policy.confirm_target in execute).
@@ -336,9 +362,9 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
         raise
     if snapshot_error is not None:
         row.pop("superseded_runs", None)
-        failed = db_runs.fail_queued(run_id, SNAPSHOT_FAILED, snapshot_error.detail)
+        failed = db_runs.fail_queued(run_id, snapshot_error.code, snapshot_error.detail)
         row = failed or db_runs.get_run(run_id) or row
-        _log.warning("selfcheck %s: snapshot failed: %s", run_id, snapshot_error.detail)
+        _log.warning("selfcheck %s: not queued: %s", run_id, snapshot_error.detail)
         service._emit(row)
         return row
     for ended in row.pop("superseded_runs", None) or []:
@@ -444,6 +470,57 @@ def force_stop(run_id: str, reason: str = FORCE_STOPPED, wait_sec: float = 10.0)
     finally:
         with _forced_lock:
             _forced.pop(run_id, None)
+
+
+FORCE_ENDED = "selfcheck_force_ended"
+
+
+def force_end(run_id: str, actor_user_id: str | None, wait_sec: float = 5.0) -> dict | None:
+    """명령 실행 screen [강제종료]: end the run now, whatever holds it. Waiting -> cancelled.
+    Started -> its worker here (if any) is told to stop; what is still provably its own on this
+    host is killed (best effort); then the row is written cancelled (``selfcheck_force_ended``)
+    without the owner-server proof the reaper needs, its G / W are released and its RAM and
+    concurrency room go back. None = no such run; an ended run is returned as it is."""
+    from flowgate.delivery.report.self_check import proof
+    from flowgate.delivery.report.self_check import service as service
+    row = db_runs.get_run(run_id)
+    if row is None:
+        return None
+    if row["status"] == db_runs.QUEUED:
+        return cancel_waiting(run_id, FORCE_ENDED) or db_runs.get_run(run_id)
+    if row["status"] not in ("pending", "running"):
+        return row
+    db_runs.request_cancel(run_id)
+    with service._controls_lock:
+        item = service._controls.get(run_id)
+    if item is not None:
+        item[1].set()
+        item[0].cancel()
+        deadline = _now() + timedelta(seconds=wait_sec)
+        while _now() < deadline:
+            current = db_runs.get_run(run_id)
+            if current is None or current["status"] not in ("pending", "running"):
+                return current
+            threading.Event().wait(0.1)
+    current = db_runs.get_run(run_id) or row
+    try:
+        from flowgate.infra.git.locks import instance_registry
+        if current.get("host_node_key") in (None, instance_registry.node_key()):
+            proof.terminate_tree(current)
+    except Exception:  # noqa: BLE001 -- the operator ends it anyway
+        _log.warning("selfcheck %s: killing its processes before the forced end failed", run_id, exc_info=True)
+    ended = db_runs.force_end_by_user(run_id, actor_user_id)
+    if ended is None:
+        return db_runs.get_run(run_id)
+    try:
+        service.lock_manager.selfcheck_release_recovered(row["project_id"], row["group_id"], run_id)
+    except Exception:  # noqa: BLE001
+        _log.warning("selfcheck %s: releasing its locks after the forced end failed", run_id, exc_info=True)
+    if service._is_queue_run(ended):
+        cleanup_snapshot(ended)
+    wake()
+    service._emit(ended)
+    return ended
 
 
 def _brief(row: dict) -> dict:
@@ -556,8 +633,11 @@ def _instance() -> tuple[str, str | None]:
 def dispatch_once() -> bool:
     """Claim the next queued run this host has room for and drive it to its end (in this
     thread). False = nothing was claimed."""
+    from flowgate.infra.process import command_limits
     instance_id, node = _instance()
-    row = db_runs.claim_next_queued(instance_id, _stamp(lease_sec()), node, policy.host_capacity())
+    line = command_limits.limits(command_limits.SELFCHECK)
+    row = db_runs.claim_next_queued(instance_id, _stamp(lease_sec()), node, policy.host_capacity(),
+                                    max_runs=line.concurrency, max_share=line.cpu)
     if row is None:
         return False
     execute(row, instance_id)

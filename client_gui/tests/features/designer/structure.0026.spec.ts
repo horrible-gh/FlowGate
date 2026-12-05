@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FLOW_NODE_KINDS, FLOW_NODE_STATES } from '@/features/designer/center/canvas/flowNodeKinds'
+import { FLOW_NODE_KINDS, FLOW_NODE_STATES } from '@/features/palette/flowNodeKinds'
 
 // source-level guards for the Designer Center (the design / /
 // §7.1) that a DOM test cannot see.
@@ -33,7 +33,6 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
         'canvas/FlowNodeCard.vue',
         // which sides an Edge attaches to.
         'canvas/edgeGeometry.ts',
-        'canvas/flowNodeKinds.ts',
         'canvas/vueFlowMapping.ts',
         'canvasView.ts',
         'designerCenterSession.ts',
@@ -89,7 +88,6 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
         'centerSeeds.ts',
         'centerSessionTypes.ts',
         'centerTitles.ts',
-        'edit/DraftActionNotice.vue',
         'edit/pendingDraft.ts',
         'flowTabCompact.ts',
         'flowTabConflicts.ts',
@@ -145,7 +143,8 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
       const name = rel(file)
       const depth = name.split('/').length - 1
       const ui = new RegExp(`^${'\\.\\./'.repeat(3 + depth)}components/ui/[A-Za-z]+\\.vue$`)
-      const allowed = [/^vue$/, /^vue-i18n$/, /^@\/features\/project$/, ui, /^\.\/[A-Za-z/]+(\.vue)?$/, /^\.\.\/[A-Za-z/]+(\.vue)?$/]
+      // F91-3: the Node kind contract and the card id helpers live outside the Designer.
+      const allowed = [/^vue$/, /^vue-i18n$/, /^@\/features\/project$/, /^@\/features\/project\/cardIds$/, /^@\/features\/palette\/flowNodeKinds$/, ui, /^\.\/[A-Za-z/]+(\.vue)?$/, /^\.\.\/[A-Za-z/]+(\.vue)?$/]
       if (name.startsWith('canvas/')) allowed.push(/^@vue-flow\/core$/)
       if (name === 'canvas/FlowCanvas.vue') allowed.push(/^@vue-flow\/core\/dist\/style\.css$/)
       for (const spec of importsOf(read(file))) {

@@ -1527,6 +1527,25 @@ def _classify_conflict_chunks(path: str, original: str, submitted: str) -> list[
     return results
 
 
+def _line_session_root(session: dict, state: Optional[dict], project_id: str) -> Optional[Path]:
+    """F116-3: the worktree of the Flow line a ``graph_attempt_merge`` session merges into, or None (line 1, a session
+    opened before lines: the group worktree). The context's ``line_branch`` must be a line branch of the group branch
+    (``line_branch_name``: ``_02`` or ``fg/line/.../02``...); anything else is refused, never resolved in some other
+    tree."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.infra.git.worktree.service import line_branch_no
+    branch = (_gs.db_git.session_context(session) or {}).get("line_branch")
+    if not branch:
+        return None
+    group_branch = str((state or {}).get("branch") or "")
+    if line_branch_no(group_branch, branch) is None:
+        raise GitServiceError(409, "invalid_state", "the merge session names a branch that is not a line of its group")
+    project_name = _gs._project_name(project_id)
+    if not project_name:
+        raise GitServiceError(409, "invalid_state", "line worktree is not available")
+    return _gs.src_root(project_name, branch)
+
+
 def _session_context(
     group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None,
 ) -> tuple[dict, dict, str, Path]:
@@ -1562,6 +1581,10 @@ def _session_context(
     if project_id is not None or session.get("group_id") != group_id:
         raise GitServiceError(404, "not_found", f"merge session {merge_id} not found")
     cfg, _state, project_id, _base_root, wt_path = _gs._finalize_context(group_id)
+    if _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
+        line_root = _line_session_root(session, _state, project_id)
+        if line_root is not None:
+            return session, cfg, project_id, line_root
     if _gs.db_git.session_kind(session) in _gs.db_git.WORKTREE_SESSION_KINDS:
         return session, cfg, project_id, wt_path
     target = merge_target.resolve_session_target(session)

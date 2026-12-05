@@ -222,7 +222,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
       const n = ++failures
       state.error = failureOf('run', { code: key === 'corrupt' ? 'run_command_record_corrupt' : 'run_command_storage_unavailable' }, n, {
         scope, publicationId: `${scope}:storage:${n}`, localRequestId: `${scope}:lookup:${++requests}`,
-        serverRequestId: null, action: 'start', mode: null, stage: 'command_lookup', projectId: deps.projectId() ?? '',
+        serverRequestId: null, action: 'start', mode: null, stage: 'command_lookup', projectId: deps.projectId(flowId) ?? '',
         flowId, flowLabel: safeFlowLabel(deps.flowLabel?.(flowId)), targetRunId: null, baselineRunId: state.run?.runId ?? null,
         outcome: 'failed', observation: { state: 'pending', runId: null, status: null },
       })
@@ -233,7 +233,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
       retry: () => recoverPending(flowId),
       voidPrevious: stale ? () => recoverPending(flowId, true) : null,
       discardCorrupt: key === 'corrupt' ? async () => {
-        const project = deps.projectId()
+        const project = deps.projectId(flowId)
         if (!project || !commandStore || state.action) return
         const owner = commandScope(project, flowId)
         await commandStore.withLock(owner, async () => {
@@ -361,12 +361,12 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     waitForOrphans(flowId)
   }
   async function recoverPending(flowId: string, voiding = false): Promise<void> {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     const state = runs[flowId]
     if (!commandStore || !projectId || !state || state.action || !deps.isOpen(projectId, flowId)) return
     let owner: RunCommandScope
     try { owner = commandScope(projectId, flowId) } catch { notice(flowId, 'storage_failed'); return }
-    const alive = () => deps.projectId() === projectId && username() === owner.username && deps.isOpen(projectId, flowId) && runs[flowId] === state && !state.action
+    const alive = () => deps.projectId(flowId) === projectId && username() === owner.username && deps.isOpen(projectId, flowId) && runs[flowId] === state && !state.action
     await commandStore.withLock(owner, async () => {
       if (state.action) return
       const orphans = await lookupOrphans(projectId, flowId, owner, alive, voiding)
@@ -399,7 +399,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   }
 
   function read(flowId: string, failure?: FlowRunFailure) {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     if (!available || projectId === null || runs[flowId]?.action) return
     const token = ++seq
     reads.set(flowId, token)
@@ -431,12 +431,12 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
 
   /** The context belongs to this opening of this Flow; late answers cannot migrate to a reopened tab. */
   async function act(flowId: string, action: FlowRunMode | 'pause' | 'resume' | 'stop', body: (projectId: string, state: FlowRunState, request: {stage: FlowRunFailureStage; targetRunId: string | null; alive: () => boolean; pending?: RunCommandRecord; lookupOnly?: boolean; legacy?: boolean}) => Promise<boolean>) {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     if (!available || projectId === null) return false
     const state = stateOf(flowId)
     if (state.action) return false
     const actingUsername = username()
-    const alive = () => deps.projectId() === projectId && deps.isOpen(projectId, flowId) && runs[flowId] === state
+    const alive = () => deps.projectId(flowId) === projectId && deps.isOpen(projectId, flowId) && runs[flowId] === state
       && (!commandStore || username() === actingUsername)
     const starting = action === 'next' || action === 'all'
     const localRequestId = `${scope}:request:${++requests}`
@@ -685,7 +685,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   }
 
   async function hold(flowId: string, nodeKey: string, on: boolean, answered?: (held: boolean) => void): Promise<boolean | null> {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     if (!source.writeCardHold || projectId === null) return null
     const state = stateOf(flowId)
     if (state.holding !== null || state.action) return null
@@ -714,7 +714,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   }
 
   async function timeMachine(flowId: string, nodeKey: string): Promise<FlowTimeMachineOutcome> {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     if (!available || !source.timeMachine || projectId === null) return { kind: 'skipped' }
     const state = stateOf(flowId)
     if (state.action || state.approving !== null || state.holding !== null) return { kind: 'skipped' }

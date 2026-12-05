@@ -28,6 +28,11 @@ UNKNOWN_VARIABLE = "unknown_variable"
 # (CH): the final turn returns the whole draft and is the slowest one. A remote Agent's queue and
 # start-up time no longer count against this: TIMEOUT starts when the Job is STARTED (see _remote).
 TIMEOUT = 240
+# F149 (0002-CH): a remote Agent CLI (e.g. a High model) can need far longer than TIMEOUT to write the
+# whole draft, and cutting it off throws the draft away. It gets REMOTE_TIMEOUT from STARTED. The Agent
+# itself is given REMOTE_AGENT_MARGIN more, so the server's own deadline comes first and reads as a timeout.
+REMOTE_TIMEOUT = 900
+REMOTE_AGENT_MARGIN = 60
 # Output ceiling of one API reply: a 4000-character Korean draft plus message and JSON must never be cut off.
 MAX_TOKENS = 8000
 _log = logging.getLogger(__name__)
@@ -50,9 +55,14 @@ class Reply(BaseModel):
 # (CH): up to two more times (three in all), also after a timeout or a transient run failure; a
 # second timeout ends it so the user never waits more than two TIMEOUTs on one reply. An AI that is off or
 # misconfigured (provider_unavailable, remote_agent_*, provider_launch_failed) is not asked again.
+# F149 (0002-CH): after a timeout the same AI is not given the same job again: it is told to stop asking and
+# write the draft now, so the policy box still gets filled.
 MAX_ATTEMPTS = 3
 RETRY_SILENT = {"timeout", "execution_failed", "transport_failed", "remote_execution_failed"}
 RETRY_NOTES = {
+    "timeout": "Your previous reply took too long and was stopped. Ask no more questions and skip any remaining "
+               "assessment: reply now with a one-sentence message and the complete policy draft in policy, "
+               "written from the conversation so far and kept short (under 2000 characters).",
     "reply_invalid": "Your previous reply could not be read. Reply again with ONLY the JSON object described "
                      "above: no text, heading or code fence before or after it.",
     "policy_too_long": "Your previous policy draft was longer than 4000 characters. Reply again in the same JSON "
@@ -65,7 +75,25 @@ def providers(user_id):
     return [{"id": row["id"], "name": row["name"]} for row in rows]
 
 
-def prompt(body, messages, locale):
+# flowgate.v02test.0057 F57-4: the same conversation drafts the policy of any section of the policy layer. The qa
+# section keeps the question-policy prompt below unchanged; report and test say what their policy is about and how
+# it is laid out. The reply contract (one question at a time, choices as buttons, JSON) is shared.
+_SECTION_TOPICS = {
+    "report": ("Help the user define how an AI should write the work report it submits after a task: layout (tables "
+               "or prose), length, summary only or full detail, whether code is included, which parts must always be "
+               "there (changed files, results per completion criterion, test commands and results) and what to leave "
+               "out. A policy AI later checks each report against this policy before it is submitted. ",
+               "what every report must contain, how it is laid out, what it leaves out"),
+    "test": ("Help the user define how an AI should handle tests in its work: which tests to write or update, which to "
+             "run before reporting (related only or the full suite), how to report the commands and results, and what "
+             "to do when a test fails or cannot run. ",
+             "what the AI tests, how it runs and reports tests, exceptions"),
+}
+
+
+def prompt(body, messages, locale, section="qa"):
+    if section in _SECTION_TOPICS:
+        return _section_prompt(body, messages, locale, section)
     language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
     return ("Help the user define when an AI should ask them questions versus decide autonomously. "
             "This is a conversation only: do not use tools, read files, run commands or change anything. "
@@ -92,6 +120,25 @@ def prompt(body, messages, locale):
             "The user alone confirms and saves. Write the policy as Markdown bullet lists under three headings, "
             "in this order: what the AI decides on its own, what the AI asks the user, exceptions. "
             "Keep each bullet to one line. "
+            "Do not repeatedly ask questions already answered. Reply in " + language + ". "
+            "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
+            "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
+            "Use policy=null while asking; nonempty policy when ready to confirm.\n" +
+            json.dumps({"existing_policy": body, "conversation": messages}, ensure_ascii=False))
+
+
+def _section_prompt(body, messages, locale, section):
+    language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
+    topic, headings = _SECTION_TOPICS[section]
+    return (topic +
+            "This is a conversation only: do not use tools, read files, run commands or change anything. "
+            "Ask ONE question at a time in at most two short sentences, with 2-4 short choices and one "
+            "recommendation where helpful. The screen shows the choices as buttons: never repeat them in message. "
+            "Accept free-form answers. Existing policy is provided: when editing, ask only what should change. "
+            "Do not invent user preferences. Once understood, put a one-sentence summary in message and the "
+            "complete policy draft in policy for the user to confirm; do not repeat the draft in message. "
+            "The user alone confirms and saves. Write the policy as Markdown bullet lists under short headings ("
+            + headings + "). Keep each bullet to one line and each rule checkable from the result alone. "
             "Do not repeatedly ask questions already answered. Reply in " + language + ". "
             "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
             "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
@@ -150,10 +197,11 @@ def parse_reply(text):
 
 
 def _ask(provider, text, user_id, request_id):
-    note, timeouts = "", 0
+    notes, timeouts = [], 0
     for attempt in range(1, MAX_ATTEMPTS + 1):
         answer = None
         try:
+            note = "".join("\n" + item for item in notes)
             answer = _execute(provider, text + note, user_id, request_id)
             return parse_reply(answer)
         except ValueError as exc:
@@ -167,7 +215,9 @@ def _ask(provider, text, user_id, request_id):
             retriable = code in RETRY_NOTES or code in RETRY_SILENT
             if not retriable or attempt == MAX_ATTEMPTS or timeouts > 1:
                 raise
-            note = "\n" + RETRY_NOTES[code] if code in RETRY_NOTES else note
+            # every note given stays on the later attempts (a draft-now note is not dropped by a format note)
+            if code in RETRY_NOTES and RETRY_NOTES[code] not in notes:
+                notes.append(RETRY_NOTES[code])
 
 
 def _remote(provider, text, user_id, request_id):
@@ -195,10 +245,10 @@ def _remote(provider, text, user_id, request_id):
     mask = combine_masks(command_mask, workdir_mask)
     owner = agent_jobs.retrieval_owner_for(request_id)
     svc.enqueue_remote_cli(command_line=command, stdin_text=provider_cli._cli_stdin(provider["kind"], text),
-        cwd=workdir, timeout_seconds=TIMEOUT,
+        cwd=workdir, timeout_seconds=REMOTE_TIMEOUT + REMOTE_AGENT_MARGIN,
         job_id=job, attempt_id=attempt, target_agent_id=target,
         requested_by_user_id=requester, ai_run_id=request_id, retrieval_owner=owner)
-    # (CH): TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
+    # (CH): REMOTE_TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
     # (AI_CLAIM_WAIT_SECONDS) or started (AI_START_WAIT_SECONDS); this cap only guards against a stuck row.
     waiting_until = time.monotonic() + agent_jobs.AI_CLAIM_WAIT_SECONDS + agent_jobs.AI_START_WAIT_SECONDS + 30
     deadline = None
@@ -212,6 +262,9 @@ def _remote(provider, text, user_id, request_id):
                 if result.get("status") != "DONE" and result.get("started_at") is None:
                     # Never picked up or never started (the Agent was busy or gone): a wait, not a bad run.
                     raise ValueError("timeout")
+                if result.get("status") == "TIMED_OUT":
+                    # F149 (0002-CH): the Agent stopped a run that was too long; like card runs, a timeout.
+                    raise ValueError("timeout")
                 if (not result.get("collected") or result.get("child_exit_code") != 0
                         or result.get("status") != "DONE"):
                     raise ValueError("remote_execution_failed")
@@ -223,7 +276,7 @@ def _remote(provider, text, user_id, request_id):
                     Path("__remote_no_last_message_file__")) or "")
             now = time.monotonic()
             if deadline is None and row["status"] == "STARTED":
-                deadline = now + TIMEOUT
+                deadline = now + REMOTE_TIMEOUT
             if deadline is None and now >= waiting_until:
                 raise ValueError("timeout")
             if deadline is not None and now >= deadline:
@@ -238,6 +291,20 @@ def _remote(provider, text, user_id, request_id):
 def _execute(provider, text, user_id, request_id):
     if provider_remote.is_remote_cli(provider):
         return _remote(provider, text, user_id, request_id)
+    if provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
+        # F130: a remote API connection is called by its Agent, with its owner's key.
+        from flowgate.ai.invoke.engine.providers import remote_api
+        outcome = remote_api.complete_prompt(provider, text, timeout=TIMEOUT, max_tokens=MAX_TOKENS)
+        if outcome.kind != runtime.PROBE_OK:
+            raise ValueError(connection.FAILURE_REASON.get(outcome.kind, "execution_failed"))
+        return outcome.text
+    from flowgate.ai.invoke.engine.providers import personal_api
+    if personal_api.is_personal_local_api(provider):
+        # F130: the caller's own local API connection: their key, public addresses only.
+        outcome = personal_api.complete_prompt(provider, text, timeout=TIMEOUT, max_tokens=MAX_TOKENS)
+        if outcome.kind != runtime.PROBE_OK:
+            raise ValueError(connection.FAILURE_REASON.get(outcome.kind, "execution_failed"))
+        return outcome.text
     # Use the already owner-authorized explicit selection, including personal providers.
     credential = settings.get_provider_secret(None, provider["id"]) if provider["exec_type"] == "api" else None
     if provider["exec_type"] == "api" and not credential:
@@ -274,7 +341,7 @@ def _worker(request_id, user_id, provider, text):
         _requests[request_id].update(result, ended=time.monotonic())
 
 
-def start(user_id, provider_id, body, messages, locale):
+def start(user_id, provider_id, body, messages, locale, section="qa"):
     if not provider_id:
         raise HTTPException(422, detail={"code": "provider_required"})
     provider = settings.selectable_provider(None, provider_id, user_id)
@@ -292,7 +359,8 @@ def start(user_id, provider_id, body, messages, locale):
         request_id = "policy_" + secrets.token_urlsafe(20)
         _requests[request_id] = {"user_id": user_id, "status": "running"}
         try:
-            threading.Thread(target=_worker, args=(request_id, user_id, provider, prompt(body, messages, locale)),
+            threading.Thread(target=_worker, args=(request_id, user_id, provider,
+                                                   prompt(body, messages, locale, section)),
                              daemon=True, name="question-policy-assistant").start()
         except Exception:
             del _requests[request_id]

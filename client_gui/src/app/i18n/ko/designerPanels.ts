@@ -176,6 +176,9 @@ export default {
         catching_up: '‘{title}’ 카드 병합 진행 중',
         open: '열기',
       },
+      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },
+      qa_open: '질문 문서 열기',
       empty_ai: 'AI 알림이 없습니다.',
         question_all: "전체보기",
         question_reply: "바로답변",
@@ -339,6 +342,10 @@ export default {
     run_completed_ack: '이미 완료된 실행이라 명령이 아무 작업도 하지 않았습니다. 새 구성을 확정하면 다시 실행할 수 있습니다.',
     run_requested: '요청 {n}',
     run_waiting_cards: '다음 카드 {n}개 대기',
+    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    run_qa_responding: '실행 중 · Q 답변 중',
+    run_qa_responders: 'Q 답변: {cards}',
+    bell_ai_running: '플로우에서 AI 실행 중',
     // flowgate.v02.0124 T#2 — a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '외 {n}개',
     run_wait_release: {
@@ -376,6 +383,8 @@ export default {
       graph_revision_migration_blocked: '현재 실행 상태로는 새 구성을 채택할 수 없습니다. 표시된 카드보다 앞에 있는 완료된 카드의 메뉴 “여기부터 되돌리기 (Graph Time Machine)”로 그 카드부터 표시된 카드까지 되돌린 뒤(거절된 확인 카드는 그 카드에서) 다시 시도하세요.',
       graph_node_protected: '보호된 카드가 변경되어 구성을 채택할 수 없습니다.',
       graph_node_key_reused: '이미 사용된 카드 키가 다시 포함되어 구성을 채택할 수 없습니다.',
+      graph_anchor_closed: '다음 카드가 이미 실행된 카드 뒤에는 새 카드를 붙일 수 없어 구성을 확정할 수 없습니다.',
+      graph_join_card_required: '여러 라인의 화살표는 합류 카드만 받을 수 있습니다. 합류 카드를 넣으세요.',
       blocked_reason_active_attempts: '열려 있거나 검수 상태인 카드 또는 진행 중인 카드 실행이 있습니다.',
       blocked_reason_gate_rejected: '거절된 확인 카드가 있습니다.',
       blocked_reason_gate_recovery_reset_required: '복구 후 라운드 분리가 남아 있는 확인 카드가 있습니다.',
@@ -385,6 +394,7 @@ export default {
       blocked_card_other: '채택을 차단하는 카드',
       blocked_cards: '대상 카드: {cards}.',
       blocked_more: '그 밖 {n}개.',
+      anchor_attachable: '붙일 수 있는 카드: {cards}.',
       run_policy_undecided: '실행 규칙이 아직 정해지지 않아 실행할 수 없습니다.',
       run_already_active: '이미 실행 중입니다.',
       run_not_running: '실행 중이 아닙니다.',
@@ -452,6 +462,7 @@ export default {
     imported: '가져왔습니다.',
     import_permission: '프로젝트 설정 권한이 필요합니다',
     import_exists: '같은 이름의 로컬 브랜치({name})가 이미 있어 가져오지 않았습니다.',
+    import_reserved: 'fg/ 로 시작하는 이름은 FlowGate 전용이라 가져올 수 없습니다.',
     import_failed: '원격 브랜치를 가져오지 못했습니다. 원격 연결을 확인하세요.',
     search_placeholder: '검색',
     close: '닫기',

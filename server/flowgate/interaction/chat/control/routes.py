@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
 from flowgate.flow.graph.http import envelope
@@ -17,9 +17,11 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.ai.invoke import response_slim as ai_response_slim
 
 from flowgate.interaction.chat.control import authz, card_roles, placement_roles, service, recovery
+from flowgate.account.identity.tokens import client_device
 from flowgate.interaction.chat.runtime import card_followup
 
-router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"])
+# F91: every address here is the card surface; for a mobile-screen chat token it is absent (plain 404).
+router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"], dependencies=[Depends(client_device.guard)])
 
 
 def response(request, handler, status=200):
@@ -143,4 +145,27 @@ async def post_flow_restart(flow_id: str, request: Request):
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
         result = recovery.change(caller, _body(raw))
         return card_followup.after_start(caller, result)
+    return await run_in_threadpool(response, request, handle)
+
+
+# F137: the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
+# reading-mode chat is refused (403 chat_read_mode_forbidden) and the card stays as it is.
+
+@router.post("/flows/{flow_id}/nodes/{node_key}/discard")
+async def post_card_discard(flow_id: str, node_key: str, request: Request):
+    raw = await request.body()
+
+    def handle():
+        from flowgate.interaction.chat.control import discard_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return discard_tools.change(caller, node_key, True, _body(raw))
+    return await run_in_threadpool(response, request, handle)
+
+
+@router.delete("/flows/{flow_id}/nodes/{node_key}/discard")
+async def delete_card_discard(flow_id: str, node_key: str, request: Request):
+    def handle():
+        from flowgate.interaction.chat.control import discard_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return discard_tools.change(caller, node_key, False, None)
     return await run_in_threadpool(response, request, handle)

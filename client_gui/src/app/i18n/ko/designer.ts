@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: '커맨드 {count}개',
       empty: '커맨드 없음',
+      edit: '커맨드 편집',
+      run_title: '실행 #{no} · {result}',
       running: '실행 중 {current}/{total}',
       succeeded: '성공 {succeeded}/{total}',
       partial: '일부 실패 {succeeded}/{total}',
@@ -39,9 +41,6 @@ export default {
     tab_chat_end: { done: '채팅 답변이 끝났습니다', failed: '채팅 답변이 끝나지 못했습니다' },
     graph_loading: '그래프를 불러오는 중',
     graph_load_failed: '그래프를 불러오지 못했습니다',
-    draft_action_failed: "작업을 완료하지 못했습니다. 최신 플로우를 확인한 뒤 다시 시도하세요. ({code})",
-    default_card_failed: "새 플로우의 기본 요구사항 카드를 놓지 못했습니다. 팔레트에서 요구사항 카드를 끌어다 놓으세요. ({code})",
-    default_card_save_failed: "새 플로우의 기본 요구사항 카드를 아직 저장하지 못했습니다. 카드는 화면에 그대로 있고 자동으로 다시 저장합니다. ({code})",
     document_storage_unwritable: '저장 실패: 문서 저장소 오류. 편집 내용은 유지됩니다.',
     retry: '다시 시도',
     sample_data: '샘플 데이터',
@@ -77,10 +76,37 @@ export default {
     hold: 'Hold',
     // flowgate.v02.0061 T#15 — the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — 이 카드는 실행에서 열리지 않습니다',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 폐기됨',
+    discarded_icon: '폐기된 카드 — 실행에서 열리지 않고, 아래 카드와 Flow는 이 카드를 기다리지 않습니다',
+    discard: {
+      title: '카드 폐기',
+      confirm_line: '「{card}」 카드를 폐기합니다.',
+      keep_line: '카드는 지우지 않고 회색 「폐기됨」으로 남습니다. 지시서·레포트도 그대로 보존됩니다.',
+      flow_line: '실행 중이거나 검수 대기 중이면 AI 작업을 멈추고, 아래 카드와 Flow는 이 카드를 기다리지 않고 진행합니다.',
+      undo_line: '실수했다면 같은 메뉴의 「폐기 취소」로 되돌릴 수 있습니다.',
+      reason_label: '사유 (선택)',
+      reason_placeholder: '예: 요구사항이 바뀌어 필요 없어짐',
+      confirm: '폐기',
+      cancel: '취소',
+      close: '닫기',
+      running: '폐기하는 중…',
+      failed: '폐기하지 못했습니다.',
+      cancel_failed: '폐기를 취소하지 못했습니다.',
+      refusals: {
+        graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
+        graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
+        graph_time_machine_in_progress: '되돌리기 작업 중이라 지금은 바꿀 수 없습니다.',
+        flow_disposed: '폐기된 Flow의 카드는 바꿀 수 없습니다.',
+        node_not_found: '카드를 찾을 수 없습니다. 화면을 새로 고치세요.',
+      },
+    },
     card_menu: {
       hold_set: 'Hold 설정',
       hold_release: 'Hold 해제',
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
+      discard: '폐기…',
+      discard_cancel: '폐기 취소',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '실행 중에는 바꿀 수 없음',
@@ -100,14 +126,9 @@ export default {
       notice_changed: '확인을 연 뒤 실행 상태가 바뀌었습니다. 다시 확인하세요.',
       notice_unavailable: '지금은 되돌릴 수 없습니다. 닫고 다시 시도하세요.',
       done_line: '선택한 카드부터 되돌렸습니다.',
-      done_reverts: '반영결과 기준으로 복원하고 되돌리기 커밋 {n}건을 반영결과에 기록했습니다.',
-      step_check: '되돌리기 전 확인 — 대상 파일이 지금 "반영 후"와 같은지 먼저 봅니다.',
-      step_restore: '같으면 그 파일에만 "반영 전" 내용을 직접 씁니다 (최신 카드·커밋부터 역순).',
-      step_keep: '다른 파일과 커밋 안 된 변경은 건드리지 않습니다.',
-      step_commit: '카드마다 되돌리기 커밋을 남기고 반영결과에 기록합니다.',
-      conflict_rule: '지금 파일이 "반영 후"와 다르면(커밋 안 된 변경 포함) 덮어쓰지 않고 충돌 창으로 넘깁니다. stash는 쓰지 않습니다.',
       title_conflict: '되돌리기 — 충돌 해결 필요',
-      conflict_line: '"반영 후"와 다른 파일이 있어 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_line: '"반영 후"와 다른 파일 {count}개는 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_more: '외 {rest}개 · 전체 목록은 충돌 창에 있습니다',
       conflict_next: 'Git 패널의 충돌 창에서 해결하면 나머지 파일을 마저 되돌리고, 충돌 해결 커밋과 되돌리기 커밋을 반영결과에 남깁니다. 충돌을 포기하면 바뀌기 전 그대로 돌아갑니다.',
       progress_done: '{card} — 확인 → "반영 전"으로 복원 → 되돌리기 커밋 {commit}',
       progress_empty: '{card} — 되돌릴 내용 없음 (이미 반영 전)',
@@ -124,6 +145,7 @@ export default {
       confirm: '되돌리기',
       cancel: '취소',
       close: '확인',
+      dismiss: '닫기',
     },
     node_kinds: {
       requirement: '요구사항',
@@ -157,6 +179,8 @@ export default {
       review_count_exhausted: '검수 횟수를 모두 사용했고 마지막 수정본은 아직 검수되지 않았습니다. `다음 단계` 또는 `전체 실행`으로 다시 검수하세요. 승인만으로는 완료되지 않습니다.',
       // flowgate.v02gui.0015 T3
       action_required_new_attempt: 'Q&A 답변에서 새 attempt가 필요하다고 정했지만 아직 열리지 않아 카드를 다시 부르지 않았습니다. `다음 단계` 또는 `전체 실행`을 누르면 새 attempt로 다시 엽니다. 검토 중인 카드는 중지한 뒤 실행하세요.',
+      // flowgate.v02test.F134
+      review_retry_exhausted: '검수가 통과하지 못한 채 끝나 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
     },
     // flowgate.v02test.F98-4 — an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
     // other causes are shown as sent (cardInterventionCauseText).
@@ -166,7 +190,28 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
+      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      auto_reject_failed: '검수 결과로 자동 반려하지 못함',
+      awaiting_author_revision: '작성자의 수정 대기',
     },
+    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
+      owner_inactive: '카드 AI 소유자 계정 비활성',
+      owner_missing: '카드 AI 소유자를 찾을 수 없음',
+      ai_disabled: '소유자가 카드 AI를 꺼 둠',
+      personal_not_runnable: '카드 AI가 원격 Agent에 배정되지 않음',
+      project_inactive: '프로젝트가 비활성',
+      owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
+      stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
+      // F138 v3 §2: the role assignment stage's causes
+      system_ai_disabled: '관리자가 카드 AI를 꺼 둠',
+      ai_deleted: '카드 AI가 삭제됨',
+      ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
+      ai_check_unreadable: 'AI 정보 확인 실패',
+    },
+    // F138 v3 (C4/C5): the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
+    ai_unavailable_tip_more: '실행 결과 [상세]에서 원인을 볼 수 있습니다',
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {
@@ -190,6 +235,9 @@ export default {
       incomplete: '실행 미완료',
       // flowgate.v02.0083 T#4: an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '응답 대기',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI 답변 중',
+      waiting_human_answer: '사람 답 대기',
       waiting_writer: '작성 대기',
       writing_instruction: '◌ 지시서 작성 중',
       writing_result: '◌ 결과 작성 중',
@@ -248,6 +296,10 @@ export default {
       node_not_found: '카드를 찾을 수 없습니다.',
       flow_disposed: '폐기된 플로우는 변경할 수 없습니다.',
     },
+  },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: '합류',
   },
   // flowgate.v02.0030 — Designer Palette part (categories, default items, add dialog).
   palette: {
@@ -358,6 +410,7 @@ export default {
     no_groups: '그룹이 없습니다.',
     no_flows: '플로우가 없습니다.',
     group_menu: '그룹 메뉴',
+    project_menu: '프로젝트 메뉴',
     no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
     reconnecting: '다시 연결하는 중…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -374,8 +427,6 @@ export default {
     reconnecting: '다시 연결하는 중…',
     title: '파일',
     tree_label: '현재 플로우 파일 트리',
-    readonly: '읽기 전용',
-    busy: 'AI 작업 중',
     search: '찾기',
     search_placeholder: '파일/폴더 이름 찾기',
     filter_label: '파일 필터',
@@ -395,6 +446,12 @@ export default {
     changes_failed_short: '변경 확인 실패',
     folder_changed: '변경된 파일 {n}개',
     open_diff: '변경 내용 보기',
+    viewer_loading: '파일을 읽는 중...',
+    viewer_failed: '파일을 읽지 못했습니다.',
+    viewer_empty: '빈 파일입니다.',
+    viewer_binary: '텍스트 파일이 아니라 표시하지 않습니다.',
+    viewer_too_large: '파일이 커서 표시하지 않습니다.',
+    open_unconfirmed: '{name}의 변경 여부를 확인하지 못해 열지 않았습니다.',
     status: {
       M: '수정됨',
       A: '추가됨',
@@ -424,5 +481,13 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: '지난번 작업 화면을 다시 열었습니다',
+      summary: '프로젝트 {projects}개 · Flow 탭 {tabs}개',
+      summary_active: '프로젝트 {projects}개 · Flow 탭 {tabs}개 · 활성 {flow}({project})',
+      dropped: '지워진 Flow {count}개는 빼고 열었습니다.',
+      close_tabs: '탭 모두 닫기',
+    },
   },
 }

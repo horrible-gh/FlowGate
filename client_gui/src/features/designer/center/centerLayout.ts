@@ -23,6 +23,7 @@ import type { FlowGraph } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { LayoutSaveQueue } from './layoutSaveQueue'
 import type { CanvasNodeSize, DesignerCenterState, LayoutNotice } from './centerSessionTypes'
+import { flowTabProject } from './flowTabs'
 
 export interface CenterLayoutDeps {
   readonly state: DesignerCenterState
@@ -78,7 +79,8 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     })
     if (moves.length === 0) return moves
     state.graphs[flowId] = { status: 'ready', graph: markRaw({ ...load.graph, nodes }) }
-    if (state.projectId) writePending(pendingKey(state.projectId, flowId, 'canvas'), { ...load.graph, nodes })
+    const projectId = flowTabProject(state, flowId)
+    if (projectId) writePending(pendingKey(projectId, flowId, 'canvas'), { ...load.graph, nodes })
     moveCounts.set(flowId, (moveCounts.get(flowId) ?? 0) + 1)
     for (const { nodeId, to } of moves) {
       // A node created here is stored with its position once its draft save answers its key.
@@ -122,7 +124,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
 
   function autoLayout(flowId: string, direction: LayoutDirection): boolean | Promise<boolean> {
     const graph = readyGraph(flowId)
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (deps.isDisposed() || !graph || projectId === null) return false
     layoutRunSeq += 1
     const run = layoutRunSeq

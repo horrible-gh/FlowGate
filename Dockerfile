@@ -2,7 +2,8 @@
 #
 # Mirrors what setup.sh does on a host, but baked into an image:
 #   1. build the client (client_gui/dist, same-origin API base = /flowgate): the /app SPA
-#      plus the sign-in page (login.html) the server returns for / and /login
+#      plus the sign-in page (login.html) the server returns for / and /login. A failed
+#      client build leaves dist empty instead of failing the image (F143 NF-1)
 #   2. install the Python server + dependencies
 #   3. run uvicorn, which also serves the built client as static files
 #
@@ -10,19 +11,23 @@
 # /data — mount a volume there (see docker-compose.yml). The image itself is
 # stateless and safe to rebuild/replace.
 
-# ── Stage 1: client (client_gui/dist) — a failure here MUST fail the image ──────
-# flowgate.v02gui.0024: client_gui is the only client (v0.1's client/ is gone), so an image
-# without it would have no sign-in page and no screens at all. Any install or build error
-# stops the image build here instead of shipping a server with nothing to serve.
+# ── Stage 1: client (client_gui/dist) ──────────────────────────────────────────
+# F143 NF-1: the install screen is a server template and must come up even when the client
+# build fails, so an npm install/build error no longer stops the image. The stage then
+# ships an empty dist and prints a WARNING; the server answers 404 for client pages (and
+# the HEALTHCHECK on "/" fails) until the image is rebuilt with a working client.
 FROM node:20-slim AS client-gui-build
 WORKDIR /build/client_gui
 COPY client_gui/package.json client_gui/package-lock.json* ./
-RUN npm install
+RUN npm install || touch /build/client-build-failed
 COPY client_gui/ ./
 # The Vite notice plugin reads the repository root, one level above client_gui.
 COPY LICENSE THIRD_PARTY_NOTICES.md /build/
 COPY third_party/ /build/third_party/
-RUN printf 'VITE_API_BASE_URL=/flowgate\n' > .env.production.local && npm run build
+RUN printf 'VITE_API_BASE_URL=/flowgate\n' > .env.production.local \
+    && if [ ! -e /build/client-build-failed ] && npm run build; then :; else \
+        echo "WARNING: client build failed; the image ships without client_gui/dist (install screen still works)"; \
+        rm -rf dist && mkdir -p dist; fi
 
 # ── Stage 2: Python runtime ─────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime

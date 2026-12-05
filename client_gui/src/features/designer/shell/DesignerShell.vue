@@ -29,6 +29,7 @@
       :notifications-open="notificationsOpen"
       :notification-project-id="projectId"
       :notification-project="notificationProject"
+      :flow-activity="flowActivity"
       @close-notifications="notificationsOpen = false"
       :run-phase="runPhase"
       :density="top.density"
@@ -161,6 +162,7 @@
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
+    <DesignerRestoreNotice :notice="restoreNotice" @close-tabs="restore.closeAllTabs" />
   </div>
 </template>
 
@@ -250,10 +252,10 @@ import DesignerFlowCreateDialog from '../fileMenu/DesignerFlowCreateDialog.vue'
 import FlowBaseBranchDialog from '../fileMenu/FlowBaseBranchDialog.vue'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
-import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '../palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
-import type { ExplorerSelection } from '../projectExplorer/projectExplorerTree'
+import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
   DESIGNER_ARRANGE_GROUPS,
   arrangeSelectionMinimum,
@@ -269,7 +271,7 @@ import DesignerCenterColumn from './DesignerCenterColumn.vue'
 import DesignerLeftDock from './DesignerLeftDock.vue'
 import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
-import FlowAttachmentHost from '../flowAttachments/FlowAttachmentHost.vue'
+import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import { createDesignerLayout, leftColumnWidth, rightColumnWidth } from './designerLayout'
 import { useDockSizes } from './useDockSizes'
@@ -279,6 +281,7 @@ import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
 import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
+import DesignerRestoreNotice from './DesignerRestoreNotice.vue'
 import { useFlowArchive } from './useFlowArchive'
 
 const emit = defineEmits<{
@@ -295,7 +298,7 @@ const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBot
 
 const top = reactive(createDesignerTopState())
 
-const projectId = computed<string | null>(() => projectStore.currentProjectId)
+const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
 const projectCaps = useCapabilities(projectId)
@@ -307,8 +310,6 @@ const PERMISSION_NOTE_ACTIONS = ['project.document.update', 'project.run', 'proj
 const notificationsOpen = ref(false)
 const notificationProject = computed(() => projectId.value ? explorerProject(projectId.value) : null)
 watch([projectId, () => projectStore.designerSessionOwner], () => { notificationsOpen.value = false }, { flush: 'sync' })
-
-const { aiSetup, center } = useShellCenter(projectId)
 
 // The Project Explorer's Flow id is the v0.1 group id, which is exactly FlowRef.groupId of
 // the File Explorer — no lookup or conversion needed.
@@ -352,14 +353,27 @@ watch(hasWorkTarget, (has) => {
   }
 })
 
-// A Flow of the previous Project is never carried over: a new Project clears the Center.
-watch(
-  projectId,
-  (id) => {
-    center.setProject(id)
-  },
-  { immediate: true },
-)
+// F148-2: opening another Project keeps every tab; the store's active Project follows the active tab.
+const followActiveTab = (id: string | null): boolean => {
+  const active = center.activeProjectId.value
+  if (active === null || active === id || !projectStore.openProjectIds.includes(active)) return false
+  projectStore.activateProject(active)
+  return true
+}
+watch(() => projectStore.currentProjectId, (id) => {
+  if (!followActiveTab(id)) center.setProject(id)
+}, { immediate: true })
+watch(center.activeProjectId, () => { followActiveTab(projectStore.currentProjectId) })
+// F148-2: a newly opened tab's Project joins the open list.
+watch(() => [...new Set(center.state.tabs.map((tab) => tab.projectId))], (pids, previous) => {
+  for (const pid of pids) if (!previous?.includes(pid)) projectStore.addOpenProject(pid)
+}, { flush: 'sync', immediate: true })
+// F148-2: a Project taken out of the open list closes its tabs.
+watch(() => projectStore.openProjectIds, (ids) => {
+  for (const pid of new Set(center.state.tabs.map((tab) => tab.projectId))) {
+    if (!ids.includes(pid)) center.closeProjectTabs(pid)
+  }
+})
 
 onMounted(() => {
   projectStore.takeExplicitOpen()
@@ -387,7 +401,7 @@ const explorerSelection = ref<ExplorerSelection>(null)
 const explorerExpanded = ref<readonly string[]>([])
 
 const {
-  runPhase, runBand, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep,
+  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
 
 // Bumped after a Group / Flow was created so the Explorer re-reads the tree it shows.
@@ -432,7 +446,7 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.openDialog()
       return
     case 'project.close':
-      projectStore.closeCurrentProject()
+      projectStore.closeCurrentProject(center.state.tabs.map((tab) => tab.projectId))
       projectStore.clearDesignerSession()
       return
     case 'group.new':
@@ -575,6 +589,7 @@ function onTopCommand(command: DesignerTopCommand) {
 
 const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
 const restoreError = restore.restoreError
+const restoreNotice = restore.notice
 
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,

@@ -5,6 +5,10 @@ GET   /api/v1/system/settings/storage-root — configured/effective storage root
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
 GET   /api/v1/system/storage-root — stored vs effective storage root
+GET   /api/v1/system/command-limits — command execution limits (F127-3)
+PATCH /api/v1/system/command-limits — save command execution limits
+GET   /api/v1/system/command-limits/status — running / waiting / 7-day peak per line
+POST  /api/v1/system/command-limits/queue/{line}/{request_id}/force-end — end one listed request now
 """
 from __future__ import annotations
 
@@ -114,6 +118,47 @@ def update_runtime_settings(body: RuntimeSettingsPatch, user=Depends(require_per
             "code": "runtime_setting_invalid", "key": exc.key, "reason": exc.code, "params": exc.params,
         })
     return runtime_service.describe()
+
+
+@router.get("/command-limits")
+def list_command_limits(user=Depends(require_permission("system.settings.manage"))):
+    """System > Command execution (F127-3): per line CPU / RAM / concurrency, the command RAM
+    budget, the wait limits and the Self-check queue values, as applied right now."""
+    return runtime_service.describe_command_limits()
+
+
+@router.patch("/command-limits")
+def update_command_limits(body: RuntimeSettingsPatch, user=Depends(require_permission("system.settings.manage"))):
+    """Save command execution values (keys of ``runtime_service.COMMAND_SCREEN_KEYS``); they apply
+    to the next command without a restart. null removes the saved value."""
+    try:
+        runtime_service.save_command_limits(body.updates, updated_by=user.get("user_id"))
+    except runtime_service.InvalidValue as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "runtime_setting_invalid", "key": exc.key, "reason": exc.code, "params": exc.params,
+        })
+    return runtime_service.describe_command_limits()
+
+
+@router.get("/command-limits/status")
+def command_limits_status(user=Depends(require_permission("system.settings.manage"))):
+    """Live state: whether RAM ceilings apply here, the budget in use, and per line the running and
+    waiting commands, the 7-day memory peak and ``queue`` (F127-5): ``{"waiting": [...],
+    "running": [...]}`` of ``{request_id, line, summary, status, enqueued_at, started_at}``."""
+    from flowgate.infra.process import command_limits
+    return command_limits.status()
+
+
+@router.post("/command-limits/queue/{line}/{request_id}/force-end")
+def force_end_command(line: str, request_id: str, user=Depends(require_permission("system.settings.manage"))):
+    """[강제종료] on one row of the waiting / running list: the request ends now, whatever holds
+    it (``command_queue.force_end``). Answers ``{"ended": true}``; an unknown request is 404."""
+    from flowgate.infra.process import command_limits, command_queue
+    if line not in command_limits.LINES:
+        raise HTTPException(status_code=404, detail={"code": "command_line_not_found"})
+    if command_queue.force_end(line, request_id, user.get("user_id")) is None:
+        raise HTTPException(status_code=404, detail={"code": "command_request_not_found"})
+    return {"ended": True}
 
 
 class StartupSettingsPatch(BaseModel):

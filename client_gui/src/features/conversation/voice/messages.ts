@@ -77,7 +77,9 @@ const ko = {
     unavailable: '쓸 수 없음',
     install_enable: '설치하고 켜기',
     install_switch: '설치하고 기본으로',
+    install_only: '설치만',
     make_default: '기본으로 지정',
+    reinstall: '재설치',
     revert: '되돌리기',
     cancel: '취소',
     step: {
@@ -229,7 +231,9 @@ const en: Messages = {
     unavailable: 'Unavailable',
     install_enable: 'Install and turn on',
     install_switch: 'Install and make default',
+    install_only: 'Install only',
     make_default: 'Make default',
+    reinstall: 'Reinstall',
     revert: 'Revert',
     cancel: 'Cancel',
     step: { queued: 'Queued', downloading: 'Download', extracting: 'Extract', testing: 'Test', complete: 'Apply', cancelling: 'Cancelling' },
@@ -372,7 +376,9 @@ const ja: Messages = {
     unavailable: '使用不可',
     install_enable: 'インストールしてオン',
     install_switch: 'インストールして既定に',
+    install_only: 'インストールのみ',
     make_default: '既定にする',
+    reinstall: '再インストール',
     revert: '元に戻す',
     cancel: 'キャンセル',
     step: { queued: '待機', downloading: 'ダウンロード', extracting: '展開', testing: 'テスト', complete: '適用', cancelling: 'キャンセル中' },
@@ -462,18 +468,4 @@ export function formatBytes(bytes: number): string {
   if (!bytes || bytes < 0) return '0MB'
   const mb = bytes / 1_000_000
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)}GB` : `${Math.max(1, Math.round(mb))}MB`
-}
-
-/**
- * F86 — the shown text of a server `unavailable_reason`. The server reason is English (e.g. "This release requires
- * Windows x64"); a known one is shown with its translation key, anything else as sent.
- */
-export function voiceReasonText(
-  reason: string | null | undefined,
-  t: (key: string) => string,
-  has: (key: string) => boolean,
-): string {
-  if (!reason) return ''
-  if (/windows/i.test(reason) && has('gui.voice.unavailable_windows')) return t('gui.voice.unavailable_windows')
-  return reason
 }

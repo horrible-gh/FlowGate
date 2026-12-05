@@ -1,15 +1,15 @@
 // The Designer Center session this Shell creates and keeps for its own lifetime, with the first-run AI setup its run
 // commands wait for.
-import type { ComputedRef } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createFirstRunAiSetup } from '@/features/ai'
-import { documentRead, reviewActivityRead, reviewDocumentRead, reviewRunRead, reviewRunStart, settingsNodeHoldWrite } from '@/features/document'
+import { documentRead, reviewActivityRead, reviewDocumentRead, reviewRunRead, reviewRunStart, settingsNodeHoldWrite, settingsNodeDiscardWrite } from '@/features/document'
 import { useProjectStore } from '@/features/project'
 import { createDesignerCenterSession } from '../center/designerCenterSession'
 import { createServerFlowGraphSource } from '../center/graph/serverFlowGraphSource'
-import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData } from '../palette/paletteCatalog'
+import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData } from '@/features/palette/paletteCatalog'
 
-export function useShellCenter(projectId: ComputedRef<string | null>) {
+export function useShellCenter() {
   const projectStore = useProjectStore()
   const { t } = useI18n()
   // S1: real Flow Graphs through the project store's Canvas loaders (the sample
@@ -45,7 +45,8 @@ export function useShellCenter(projectId: ComputedRef<string | null>) {
     },
     // the document read lets auto-layout follow a v0.1 sequence root's supersede chain.
     // the card Hold of the card context menu goes through the card settings.
-    source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite }),
+    source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite },
+      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),  // F137
     // every placement (click, drag, context menu) passes here, so a default
     // card's label is made in the language of the placing moment, not of the selection.
     readDrop: (transfer) => {
@@ -53,6 +54,8 @@ export function useShellCenter(projectId: ComputedRef<string | null>) {
       return definition ? paletteNodeSpec(placedPaletteDefinition(definition, (key) => t(key))) : null
     },
   })
+  // F148-2: the active tab's project; with no tab, the store's active project.
+  const projectId = computed<string | null>(() => center.activeProjectId.value ?? projectStore.currentProjectId)
 
-  return { aiSetup, center }
+  return { aiSetup, center, projectId }
 }

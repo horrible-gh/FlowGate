@@ -25,7 +25,14 @@ logger = logging.getLogger(__name__)
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 # the processor limit of a Self-check run's Job (the earlier implementation 3.5 ).
 _JOB_OBJECT_LIMIT_AFFINITY = 0x00000010
+# the RAM ceiling of a command's Job (F127-3): JobMemoryLimit over the committed memory of all members.
+_JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+# the Job's completion port (F127-3): a member asking for memory over JobMemoryLimit gets a failed
+# allocation and the Job posts JOB_OBJECT_MSG_JOB_MEMORY_LIMIT there -- the breach itself, not a
+# reading of the peak.
+_JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION = 7
+_JOB_OBJECT_MSG_JOB_MEMORY_LIMIT = 10
 _CREATE_SUSPENDED = 0x00000004
 _ERROR_ALREADY_EXISTS = 183
 _PROCESS_DRAIN_GRACE_SEC = 3.0
@@ -122,7 +129,7 @@ class WindowsProcessOwner:
     """
 
     def __init__(self, run_id: Optional[str] = None, *, job_name: Optional[str] = None,
-                 cpu_limit: Optional[int] = None):
+                 cpu_limit: Optional[int] = None, memory_limit: Optional[int] = None):
         self.run_id = run_id
         # A named Job (Self-check, the earlier change the earlier implementation) outlives this handle's owner in the
         # object namespace for as long as it has members, so a restarted server can open it.
@@ -131,6 +138,17 @@ class WindowsProcessOwner:
         # then also carries an affinity of R processors, set before any member exists, so the
         # whole tree runs on those R processors only. None (AI runs) sets no limit, as before.
         self.cpu_limit = cpu_limit
+        # a command's RAM ceiling in bytes (F127-3): JobMemoryLimit, set with the other limits
+        # before any member exists. None sets no ceiling, as before.
+        self.memory_limit = memory_limit
+        # whether the ceiling was set, with its completion port (the breach message). False with
+        # ``memory_limit_error`` = it could not be: the Job still owns the tree with its other
+        # limits, without RAM ceiling (``command_limits.Slot.drop_ram``).
+        self.memory_limit_applied = False
+        self.memory_limit_error: Optional[str] = None
+        self._port = None
+        self._port_lock = threading.Lock()
+        self._memory_hit = False
         self.affinity_mask: Optional[int] = None
         self._handle_lock = threading.RLock()
         self.handle = None
@@ -168,16 +186,30 @@ class WindowsProcessOwner:
                 # CreateJobObjectW opened somebody else's Job: never adopt it.
                 kernel32.CloseHandle(handle)
                 raise OSError(f"job name already in use: {self.job_name}")
-            info = info_type()
-            info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if mask is not None:
-                info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_AFFINITY
-                info.BasicLimitInformation.Affinity = mask
-            if not kernel32.SetInformationJobObject(
-                handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
-                ctypes.byref(info), ctypes.sizeof(info)
-            ):
+            def set_limits(with_memory: bool) -> bool:
+                info = info_type()
+                info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                if mask is not None:
+                    info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_AFFINITY
+                    info.BasicLimitInformation.Affinity = mask
+                if with_memory:
+                    info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_JOB_MEMORY
+                    info.JobMemoryLimit = int(self.memory_limit)
+                return bool(kernel32.SetInformationJobObject(
+                    handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)))
+
+            if self.memory_limit:
+                # The RAM ceiling with its breach message, or none at all: a ceiling nobody hears
+                # about would fail allocations silently. Its failure never takes the Job down.
+                if set_limits(True) and self._open_port(ctypes, wintypes, kernel32, handle):
+                    self.memory_limit_applied = True
+                else:
+                    self.memory_limit_error = "job_memory_limit_failed"
+                    logger.warning("ai-invoke %s: job_memory_limit_failed (error %s); the Job runs without RAM ceiling",
+                                   self.run_id, ctypes.get_last_error())
+            if not self.memory_limit_applied and not set_limits(False):
                 error = ctypes.WinError(ctypes.get_last_error())
+                self._close_port()
                 if not kernel32.CloseHandle(handle):
                     self._log_failure("job_close_failed")
                 raise error
@@ -193,10 +225,68 @@ class WindowsProcessOwner:
             self.handle = handle
             self.affinity_mask = mask
         except Exception:
+            self._close_port()
+            self.memory_limit_applied = False
             self.handle = None
             self._kernel32 = None
             self._log_failure("job_create_failed")
             logger.warning("ai-invoke %s: fallback_tree_kill", self.run_id)
+
+    def _open_port(self, ctypes, wintypes, kernel32, handle) -> bool:
+        """Associate the Job with a new completion port (its JOB_OBJECT_MSG_* messages)."""
+        class JOBOBJECT_ASSOCIATE_COMPLETION_PORT(ctypes.Structure):
+            _fields_ = [("CompletionKey", ctypes.c_void_p), ("CompletionPort", wintypes.HANDLE)]
+
+        kernel32.CreateIoCompletionPort.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.c_size_t,
+                                                    wintypes.DWORD]
+        kernel32.CreateIoCompletionPort.restype = wintypes.HANDLE
+        port = kernel32.CreateIoCompletionPort(wintypes.HANDLE(-1), None, 0, 1)
+        if not port:
+            return False
+        assoc = JOBOBJECT_ASSOCIATE_COMPLETION_PORT(None, port)
+        if not kernel32.SetInformationJobObject(handle, _JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION,
+                                                ctypes.byref(assoc), ctypes.sizeof(assoc)):
+            kernel32.CloseHandle(port)
+            return False
+        kernel32.GetQueuedCompletionStatus.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_size_t),
+            ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD]
+        kernel32.GetQueuedCompletionStatus.restype = wintypes.BOOL
+        self._port = port
+        return True
+
+    def _close_port(self) -> None:
+        with self._port_lock:
+            port, self._port = self._port, None
+        if port:
+            try:
+                import ctypes
+                ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(port)
+            except Exception:
+                self._log_failure("job_port_close_failed")
+
+    def memory_limit_hit(self, timeout_ms: int = 0) -> bool:
+        """True once the Job posted JOB_OBJECT_MSG_JOB_MEMORY_LIMIT: a member asked for memory
+        over the Job's ceiling. Waits up to ``timeout_ms`` for the first message, then reads what
+        else is queued without waiting. Messages stay queued until read, so a command that ended
+        before anyone looked is still judged."""
+        if self._memory_hit:
+            return True
+        with self._port_lock:
+            if self._memory_hit or not self._port:
+                return self._memory_hit
+            import ctypes
+            from ctypes import wintypes
+            wait = max(0, int(timeout_ms))
+            while True:
+                message, key, overlapped = wintypes.DWORD(), ctypes.c_size_t(), ctypes.c_void_p()
+                if not self._kernel32.GetQueuedCompletionStatus(
+                        self._port, ctypes.byref(message), ctypes.byref(key), ctypes.byref(overlapped), wait):
+                    return self._memory_hit          # nothing (more) queued
+                if message.value == _JOB_OBJECT_MSG_JOB_MEMORY_LIMIT:
+                    self._memory_hit = True
+                    return True
+                wait = 0
 
     def creationflags(self, existing: int = 0) -> int:
         self._suspended = self.active
@@ -298,6 +388,28 @@ class WindowsProcessOwner:
                 self._log_failure("job_close_failed")
             else:
                 self.handle = None
+        self._close_port()
+
+    def memory_peak(self) -> Optional[int]:
+        """The Job's peak committed memory in bytes (PeakJobMemoryUsed), or None if unavailable."""
+        with self._handle_lock:
+            if not self.active:
+                return None
+            try:
+                ctypes, wintypes, info_type = _JobBasicLimitInformation.types()
+                info = info_type()
+                self._kernel32.QueryInformationJobObject.argtypes = [
+                    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                ]
+                self._kernel32.QueryInformationJobObject.restype = wintypes.BOOL
+                if not self._kernel32.QueryInformationJobObject(
+                        self.handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                        ctypes.byref(info), ctypes.sizeof(info), None):
+                    return None
+                return int(info.PeakJobMemoryUsed)
+            except Exception:
+                return None
 
     def process_ids(self) -> Optional[frozenset]:
         """Read-only PID membership of this Job Object, or None if unavailable.
@@ -347,6 +459,22 @@ class WindowsProcessOwner:
             except Exception:
                 self._log_failure("job_query_pid_list_failed")
                 return None
+
+
+def probe_job_memory_limit() -> Optional[str]:
+    """Windows: None when a Job's memory ceiling with its breach message can be set here (tried on
+    an empty, unnamed Job, closed at once), else the reason (``memory_limit.status``)."""
+    if os.name != "nt":
+        return "unsupported_platform"
+    owner = WindowsProcessOwner("command-memory-probe", memory_limit=64 * 1024 * 1024)
+    try:
+        if not owner.active:
+            return "job_object_unavailable"
+        if not owner.memory_limit_applied:
+            return owner.memory_limit_error or "job_memory_limit_failed"
+        return None
+    finally:
+        owner.close()
 
 
 def communicate_with_cleanup(
@@ -633,16 +761,132 @@ def kill_process_tree(proc: subprocess.Popen) -> None:
                 logger.warning("process kill failed for %s", proc.pid, exc_info=True)
         return
 
+    # Linux: a descendant can leave the launcher's process group -- the Claude CLI starts
+    # every shell command it runs with its own session (setsid), so `bash` / `sleep` /
+    # a build it launched would survive killpg(proc.pid) re-parented to PID 1 (F137
+    # discard on a running card). Freeze and collect the whole descendant tree from
+    # /proc first; the group kill below then only catches what that walk could not see.
+    escaped: frozenset = frozenset()
+    if sys.platform.startswith("linux") and _is_real_pid(proc.pid):
+        try:
+            escaped = _linux_freeze_process_tree(proc.pid)
+        except Exception:
+            logger.warning("process tree walk failed for %s", proc.pid, exc_info=True)
+            escaped = frozenset()
+
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
-        return
+        pass
     except Exception:
         logger.warning("process group kill failed for %s", proc.pid, exc_info=True)
         try:
             proc.kill()
         except Exception:
             logger.warning("process kill failed for %s", proc.pid, exc_info=True)
+    for pid in escaped:
+        _signal_pid(pid, signal.SIGKILL)
+
+
+# Rounds of "read /proc -> SIGSTOP what is new" before the kill. A frozen process cannot
+# fork, so each round can only find children forked before their parent was stopped; the
+# tree normally settles in one or two rounds.
+_TREE_FREEZE_ROUNDS = 8
+
+
+def _is_real_pid(pid) -> bool:
+    return isinstance(pid, int) and not isinstance(pid, bool) and pid > 1
+
+
+def _signal_pid(pid: int, sig: int) -> None:
+    try:
+        os.kill(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+    except OSError:
+        logger.warning("signal %s to process %s failed", sig, pid, exc_info=True)
+
+
+def _linux_proc_stat(pid: int) -> Optional[tuple[int, int, int]]:
+    """(ppid, pgid, sid) of *pid* read from `/proc/<pid>/stat`, or None if it is gone."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    # field 2 (comm) is parenthesised and may itself contain spaces or ')'.
+    end = data.rfind(b")")
+    if end < 0:
+        return None
+    fields = data[end + 1:].split()
+    try:
+        return int(fields[1]), int(fields[2]), int(fields[3])
+    except (IndexError, ValueError):
+        return None
+
+
+def _linux_process_table() -> Optional[dict[int, tuple[int, int, int]]]:
+    """{pid: (ppid, pgid, sid)} for every readable `/proc` entry, or None if unreadable."""
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return None
+    table = {}
+    for name in entries:
+        if not name.isdigit():
+            continue
+        stat = _linux_proc_stat(int(name))
+        if stat is not None:
+            table[int(name)] = stat
+    return table
+
+
+def _linux_tree_members(root_pid: int, table: dict[int, tuple[int, int, int]]) -> set[int]:
+    """root_pid, everything in its group/session, every descendant by parent link, and the
+    group/session members of any of those (a process whose intermediate parent already
+    exited is re-parented to PID 1 but still shares the group of a live `setsid` member)."""
+    children: dict[int, list[int]] = {}
+    for pid, (ppid, _pgid, _sid) in table.items():
+        children.setdefault(ppid, []).append(pid)
+    members: set[int] = set()
+    leaders = {root_pid}
+    while leaders:
+        frontier = [pid for pid, (_ppid, pgid, sid) in table.items()
+                    if pid not in members and (pgid in leaders or sid in leaders)]
+        frontier.extend(pid for pid in leaders if pid in table and pid not in members)
+        found: set[int] = set()
+        while frontier:
+            pid = frontier.pop()
+            if pid in members or pid in found:
+                continue
+            found.add(pid)
+            frontier.extend(children.get(pid, ()))
+        members |= found
+        leaders = found
+    members.discard(os.getpid())
+    members.discard(1)
+    members.discard(0)
+    return members
+
+
+def _linux_freeze_process_tree(root_pid: int) -> frozenset:
+    """SIGSTOP root_pid's whole descendant tree (see `_linux_tree_members`) and return it.
+
+    The caller SIGKILLs every returned PID; a stopped process cannot fork, exit by itself
+    or be re-parented away mid-walk, so the set it kills is the set it froze.
+    """
+    stopped: set[int] = set()
+    for _ in range(_TREE_FREEZE_ROUNDS):
+        table = _linux_process_table()
+        if table is None:
+            break
+        fresh = _linux_tree_members(root_pid, table) - stopped
+        if not fresh:
+            break
+        for pid in fresh:
+            _signal_pid(pid, signal.SIGSTOP)
+        stopped |= fresh
+    return frozenset(stopped)
 
 
 def _linux_process_group_snapshot(pgid: int) -> Optional[frozenset]:

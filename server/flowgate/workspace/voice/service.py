@@ -54,12 +54,32 @@ def root() -> Path:
     return Path(override).resolve() if override else get_storage_root().resolve() / "voice"
 
 
+def platform_key():
+    return platform.system() + "-" + platform.machine()
+
+
+def resolve(entry):
+    """A catalog service with the build (version, files, notices) for this server.
+
+    Each build lists the platforms its upstream files run on. A service without a
+    build for this server resolves with no platforms and no files: it is unavailable.
+    """
+    key = platform_key()
+    build = next((b for b in entry.get("builds", []) if key in b["platforms"]), None)
+    service = {k: v for k, v in entry.items() if k != "builds"}
+    return service | (build or {"platforms": [], "version": None, "artifacts": [], "native_notices": [], "notice_keys": []})
+
+
+def services():
+    return [resolve(entry) for entry in CATALOG["services"]]
+
+
 def specification(service, model=None):
     entry = next((s for s in CATALOG["services"] if s["id"] == service), None)
     if entry is None:
         raise VoiceError("voice_unknown_service", "Unknown service", 404)
     if model is None:
-        return entry
+        return resolve(entry)
     if (service, model) in RETIRED_MODELS:
         raise VoiceError("voice_model_retired", "Model is no longer supported", 410)
     item = next((m for m in entry["models"] if m["id"] == model), None)
@@ -69,7 +89,8 @@ def specification(service, model=None):
 
 
 def available(entry):
-    return platform.system() + "-" + platform.machine() in entry["platforms"]
+    """True when ``entry`` (a resolved service) has upstream files for this server."""
+    return platform_key() in entry.get("platforms", ())
 
 
 def atomic_json(path, data):
@@ -150,30 +171,31 @@ class Manager:
 
     def catalog(self, can_manage):
         config = configuration()
-        services = []
-        for entry in CATALOG["services"]:
-            supported = available(entry)
+        rows = []
+        for entry in services():
+            # Engines without upstream files for this server are left out entirely.
+            if not available(entry):
+                continue
             models = []
             for spec in entry["models"]:
                 installed = self.installed(entry["id"], spec["id"])
                 if not can_manage and not installed:
                     continue
                 models.append({k: copy.deepcopy(v) for k, v in spec.items() if k not in ("url", "sha256", "filename", "self_test")} | {
-                    "installed": installed, "available": supported,
-                    "unavailable_reason": None if supported else "This release requires Windows x64",
+                    "installed": installed, "available": True, "unavailable_reason": None,
                     "is_default": config["default"] == {"service": entry["id"], "model": spec["id"]}})
             if can_manage or models:
-                services.append({"id": entry["id"], "name": entry["name"], "version": entry["version"],
-                                 "components": [{"filename": a["filename"], "component_type": a["component_type"],
-                                                 "license": a["license"], "license_url": a.get("license_url"),
-                                                 "distribution": a["distribution"],
-                                                 "url": a["url"]} for a in entry["artifacts"]],
-                                 "native_notices": entry.get("native_notices", []),
-                                 "notice_keys": entry.get("notice_keys", []),
-                                 "license": entry["license"], "installed": any(m["installed"] for m in models),
-                                 "available": supported, "unavailable_reason": None if supported else "This release requires Windows x64",
-                                 "models": models})
-        return {"ok": True, "services": services}
+                rows.append({"id": entry["id"], "name": entry["name"], "version": entry["version"],
+                             "components": [{"filename": a["filename"], "component_type": a["component_type"],
+                                             "license": a["license"], "license_url": a.get("license_url"),
+                                             "distribution": a["distribution"],
+                                             "url": a["url"]} for a in entry["artifacts"]],
+                             "native_notices": entry.get("native_notices", []),
+                             "notice_keys": entry.get("notice_keys", []),
+                             "license": entry["license"], "installed": any(m["installed"] for m in models),
+                             "available": True, "unavailable_reason": None,
+                             "models": models})
+        return {"ok": True, "services": rows}
 
     def status(self, can_manage=False):
         config = configuration()
@@ -209,17 +231,22 @@ class Manager:
                     row.update(done=True, step="interrupted", error={"code": "voice_install_interrupted", "message": "Retry to resume verified partial downloads"})
             return {"ok": True, **copy.deepcopy(row)}
 
-    def install(self, service, model, from_dir=None, ffmpeg_from_dir=None):
+    def install(self, service, model, from_dir=None, ffmpeg_from_dir=None, reinstall=False):
+        """Start an install job. ``reinstall`` re-fetches, re-verifies and re-tests an installed
+        model with its engine and tools, then overwrites them; the previous files and settings
+        stay when it fails or is cancelled."""
         from flowgate.workspace.voice import streams as voice_streams
         if voice_streams.active(service):
             raise VoiceError("voice_busy", "Finish live transcription before installing", 409)
         entry = specification(service)
         spec = specification(service, model)
+        # The platform decides first: an engine this server has no build for is
+        # unsupported, whichever source (download or local files) was asked for.
+        if not available(entry):
+            raise VoiceError("voice_platform_unsupported", "Not available on this server", 422)
         if from_dir is not None:
             from flowgate.workspace.voice.distribution import validate_local_install
             validate_local_install(entry, spec)
-        if not available(entry):
-            raise VoiceError("voice_platform_unsupported", "This release requires Windows x64", 422)
         with voice_streams._condition, self.lock:
             if voice_streams.active(service):
                 raise VoiceError("voice_busy", "Live transcription is active", 409)
@@ -227,11 +254,16 @@ class Manager:
                 raise VoiceError("voice_stopping", "Server is stopping", 503)
             if self.busy():
                 raise VoiceError("voice_install_in_progress", "Another installation is in progress", 409)
-            if self.installed(service, model):
+            if reinstall:
+                if not self.installed(service, model):
+                    raise VoiceError("voice_not_installed", "Model is not installed", 404)
+            elif self.installed(service, model):
                 raise VoiceError("voice_already_installed", "Model already installed", 409)
             job_id = "vi_" + uuid.uuid4().hex
             self.jobs[job_id] = dict(install_id=job_id, service=service, model=model, step="queued", received_bytes=0,
                                      total_bytes=0, done=False, error=None)
+            if reinstall:
+                self.jobs[job_id]["reinstall"] = True
             self.cancel_events[job_id] = threading.Event()
             self._update_job(job_id)
             worker = threading.Thread(target=self._install_worker, args=((job_id, from_dir, ffmpeg_from_dir) if ffmpeg_from_dir is not None else (job_id, from_dir)), name=job_id, daemon=True)
@@ -242,7 +274,9 @@ class Manager:
     def cancel(self, job_id):
         row = self.job(job_id)
         with self.lock:
-            if not row["done"] and job_id in self.cancel_events:
+            # Re-read under the lock: a job that committed meanwhile is no longer cancellable.
+            current = self.jobs.get(job_id)
+            if current is not None and not current["done"] and job_id in self.cancel_events:
                 self.cancel_events[job_id].set()
                 trial = self.trials.get(job_id)
                 if trial is not None:
@@ -259,6 +293,9 @@ class Manager:
             spec = local_model(spec)
         cancel = self.cancel_events[job_id]
         staging = root() / "staging" / job_id
+        reinstall = bool(job.get("reinstall"))
+        # Reinstall keeps a copy of every file it overwrites until the job commits as complete.
+        backup = root() / "backup" / job_id
         promoted = False
         try:
             # All installs, CLI included, claim the same disk lock. Never remove a
@@ -298,11 +335,12 @@ class Manager:
                     completed += artifact["size_bytes"]
                 self._update_job(job_id, step="extracting", received_bytes=total)
                 staging.mkdir(parents=True, exist_ok=True)
-                for item in files[:-1]:
+                for item, artifact in zip(files[:-1], artifacts[:-1]):
                     if item.is_dir():
                         shutil.copytree(item, staging, dirs_exist_ok=True)
-                    elif item.suffix == ".zip" or item.name.endswith((".tar.bz2", ".tar")):
-                        download.extract(item, staging, cancel)
+                    elif download.is_archive(item):
+                        # unused_paths: upstream extras the runtime never runs (e.g. ffplay, docs).
+                        download.extract(item, staging, cancel, excluded_parts=tuple(artifact.get("unused_paths", ())))
                     else:
                         shutil.copyfile(item, staging / item.name)
                 if from_dir:
@@ -379,6 +417,13 @@ class Manager:
                     # Stop before replacing DLLs on Windows; existing model markers
                     # survive and all models continue to share one runtime.
                     self.runtime.stop()
+                    if reinstall:
+                        # Restores the previous files on any failure or cancel before the
+                        # job is committed as complete; the configuration is never saved.
+                        self._promote_reinstall(job_id, cancel, staging, destination, backup,
+                                                destination / (model + ".installed.json"),
+                                                {"sha256": spec["sha256"], "version": entry["version"]})
+                        return
                     for source in staging.rglob("*"):
                         if not source.is_file():
                             continue
@@ -389,7 +434,11 @@ class Manager:
                         if not target.exists() or not filecmp.cmp(source, target, shallow=False):
                             temporary_target = target.with_name(target.name + ".installing")
                             shutil.copyfile(source, temporary_target)
+                            if os.name != "nt":
+                                shutil.copymode(source, temporary_target)  # Keep execute bits.
                             os.replace(temporary_target, target)
+                        elif os.name != "nt":
+                            shutil.copymode(source, target)
                     atomic_json(destination / (model + ".installed.json"), {"sha256": spec["sha256"], "version": entry["version"]})
                     promoted = True
                     config = configuration()
@@ -422,6 +471,97 @@ class Manager:
                 archive = root() / "downloads" / service / spec["filename"]
                 archive.unlink(missing_ok=True)
                 archive.with_name(archive.name + ".part").unlink(missing_ok=True)
+
+    def _promote_reinstall(self, job_id, cancel, staging, destination, backup, marker, marker_data):
+        """Overwrite an installed model, its engine and tools with verified staging files.
+
+        The caller holds ``self.inference`` and has stopped the runtime. Every overwritten file,
+        the installed marker included, is copied to ``backup`` first. Any failure (copy, marker,
+        restarting voice that was on) or a cancel request before the job is committed as
+        complete puts the previous files back and restarts the previous voice module."""
+        replaced = []
+        try:
+            for source in sorted(staging.rglob("*")):
+                if not source.is_file():
+                    continue
+                download.check_cancel(cancel)
+                relative = source.relative_to(staging)
+                target = destination / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # Skip byte-identical loaded DLLs on Windows.
+                if target.exists() and filecmp.cmp(source, target, shallow=False):
+                    continue
+                self._overwrite(target, backup / "files" / relative, replaced,
+                                lambda target=target, source=source: self._copy_into(source, target, ".installing", shutil.copyfile))
+            download.check_cancel(cancel)
+            self._overwrite(marker, backup / "markers" / marker.name, replaced,
+                            lambda: atomic_json(marker, marker_data))
+            # Reinstall keeps the default model and the on/off switch as they were;
+            # voice that was on comes back on with the reinstalled files.
+            config = configuration()
+            selected = config["default"] if config["enabled"] else None
+            if selected:
+                self.runtime.start(self.service_dir(selected["service"]), self.model_path(**selected))
+            # Commit point. cancel() checks ``done`` under the same lock, so a cancel accepted
+            # before this point is honoured here and one arriving after it is refused.
+            with self.lock:
+                download.check_cancel(cancel)
+                self.error = None
+                self._update_job(job_id, step="complete", done=True)
+        except BaseException:
+            self._restore(replaced, backup)
+            raise
+        shutil.rmtree(backup, ignore_errors=True)
+
+    @staticmethod
+    def _copy_into(source, target, suffix, copy):
+        """Replace ``target`` atomically through a temporary file next to it."""
+        temporary_target = target.with_name(target.name + suffix)
+        try:
+            copy(source, temporary_target)
+            os.replace(temporary_target, target)
+        finally:
+            temporary_target.unlink(missing_ok=True)
+
+    @staticmethod
+    def _overwrite(target, saved, replaced, write):
+        """Back up ``target`` to ``saved`` and run ``write`` to replace it atomically. The pair is
+        recorded only after ``write`` succeeded, so a rollback never touches an unchanged file."""
+        existed = target.is_file()
+        if existed:
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target, saved)
+        write()
+        replaced.append((target, saved if existed else None))
+
+    def _restore(self, replaced, backup):
+        """Put back the files a failed or cancelled reinstall overwrote and restart the previous
+        voice module. Every file is tried; the backup is kept when any of them failed."""
+        try:
+            self.runtime.stop()
+        except Exception:
+            log.exception("Voice module did not stop before restoring a failed reinstall")
+        failed = False
+        for target, saved in reversed(replaced):
+            try:
+                if saved is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    self._copy_into(saved, target, ".restoring", shutil.copy2)
+            except Exception:
+                failed = True
+                log.exception("Voice reinstall could not restore %s", target)
+        if failed:
+            # Keep the backup for manual recovery when a file could not be copied back.
+            log.error("Voice reinstall restore incomplete; backup kept at %s", backup)
+        else:
+            shutil.rmtree(backup, ignore_errors=True)
+        try:
+            config = configuration()
+            if config["enabled"] and config["default"]:
+                self.runtime.start(self.service_dir(config["default"]["service"]), self.model_path(**config["default"]))
+        except Exception:
+            log.exception("Voice module did not restart after a failed reinstall")
 
     def select(self, service=None, model=None, user_id=None):
         if bool(service) != bool(model):

@@ -173,6 +173,26 @@
   line-height: 1;
 }
 
+/* F57-3 (Q-10): AI 답변 중 — the info colours with a pulsing ring (the run works on); 사람 답 대기 — the warning colours. */
+.flow-node-question.is-ai {
+  box-shadow: 0 0 0 0 var(--fg2-status-info-fg);
+  animation: flow-node-question-pulse 1.6s ease-out infinite;
+}
+
+.flow-node-question.is-human {
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+}
+
+@keyframes flow-node-question-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg2-status-info-fg) 60%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 4px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-node-question.is-ai { animation: none; outline: 1px solid var(--fg2-status-info-fg); outline-offset: 1px; }
+}
+
 .flow-node-state + .flow-node-question,
 .flow-node-state + .flow-node-mark,
 .flow-node-question + .flow-node-mark,
@@ -223,13 +243,6 @@
 }
 /* One line only: the card's height is fixed, a second row would be cut off. */
 .flow-node-documents { display: flex; flex: 1; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
-.flow-node-commands { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
-.flow-node-commands-count { flex: none; color: var(--fg2-muted); }
-.flow-node-commands-run { overflow: hidden; color: var(--fg2-muted); font-weight: 650; text-overflow: ellipsis; }
-.flow-node-commands-run[data-tone="info"] { color: var(--fg2-status-info-fg); }
-.flow-node-commands-run[data-tone="success"] { color: var(--fg2-status-success-fg); }
-.flow-node-commands-run[data-tone="warning"] { color: var(--fg2-status-warning-fg); }
-.flow-node-commands-run[data-tone="danger"] { color: var(--fg2-status-danger-fg); }
 /* Tinted with the card's kind color, the same rounded box as the head row's kind icon (quieter). */
 .flow-node-document {
   position: relative; z-index: 4; display: grid; place-items: center;
@@ -455,4 +468,41 @@
 .flow-node-card.has-issue {
   outline: 2px solid #ff9d51;
   outline-offset: 2px;
+}
+
+/* F137: a discarded card — greyed, dashed frame, "⊘ 폐기됨" at the end of its head row. Its documents stay reachable. */
+.flow-node-card.is-discarded {
+  border-style: dashed;
+  border-color: var(--fg2-muted, #7a8699);
+  background: linear-gradient(145deg, #1c2430, #171e28);
+  box-shadow: none;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.flow-node-card.is-discarded .flow-node-title {
+  text-decoration: line-through;
+}
+
+.flow-node-discarded {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--fg2-muted, #7a8699);
+  border-radius: 8px;
+  color: var(--fg2-muted, #aab4c3);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* F116-5: a join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
+.flow-node-card.is-join {
+  border: 4px double var(--flow-node-accent);
+  border-radius: 32px;
+  background: repeating-linear-gradient(135deg, #12293b 0 9px, #0e2132 9px 18px);
+}
+
+.flow-node-card.is-join .flow-node-head {
+  padding-left: 16px;
 }

@@ -168,6 +168,9 @@ export default {
         catching_up: 'The \'{title}\' card\'s merge is in progress',
         open: 'Open',
       },
+      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },
+      qa_open: 'Open the question document',
       empty_ai: 'No AI notifications.',
         question_all: "View all",
         question_reply: "Answer now",
@@ -331,6 +334,10 @@ export default {
     run_completed_ack: 'The run is already completed, so the command did nothing. Confirm a new definition to run it again.',
     run_requested: 'Requested {n}',
     run_waiting_cards: '{n} next card(s) waiting',
+    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    run_qa_responding: 'Running · Answering Q',
+    run_qa_responders: 'Q answer: {cards}',
+    bell_ai_running: 'AI running in a Flow',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '+{n} more',
     run_wait_release: {
@@ -368,6 +375,8 @@ export default {
       graph_revision_migration_blocked: 'The current run state prevents adoption of the new definition. Use “Rewind from here (Graph Time Machine)” in the menu of a completed card before the listed cards (for a rejected confirm card, on that card) to rewind from it through the listed cards, then try again.',
       graph_node_protected: 'Changed protected cards prevent adoption.',
       graph_node_key_reused: 'Reused card keys prevent adoption.',
+      graph_anchor_closed: 'A new card cannot follow a card whose next card has already started, so the definition cannot be confirmed.',
+      graph_join_card_required: 'Arrows from several lines can only go into a join card. Add a join card.',
       blocked_reason_active_attempts: 'There are open cards, cards in review, or active card attempts.',
       blocked_reason_gate_rejected: 'A confirmation card is rejected.',
       blocked_reason_gate_recovery_reset_required: 'A confirmation card has a pending round split after recovery.',
@@ -377,6 +386,7 @@ export default {
       blocked_card_other: 'card blocking adoption',
       blocked_cards: 'Target cards: {cards}.',
       blocked_more: '{n} more.',
+      anchor_attachable: 'Cards you can attach to: {cards}.',
       run_policy_undecided: 'The run rules are not decided yet, so it cannot run.',
       run_already_active: 'It is already running.',
       run_not_running: 'It is not running.',
@@ -444,6 +454,7 @@ export default {
     imported: 'Imported.',
     import_permission: 'Project settings permission is required',
     import_exists: 'A local branch named {name} already exists, so it was not imported.',
+    import_reserved: 'Names starting with fg/ are reserved for FlowGate, so this branch cannot be imported.',
     import_failed: 'Could not import the remote branch. Check the remote connection.',
     search_placeholder: 'Search',
     close: 'Close',

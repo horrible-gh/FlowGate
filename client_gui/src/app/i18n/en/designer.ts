@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: '{count} command(s)',
       empty: 'No commands',
+      edit: 'Edit commands',
+      run_title: 'Run #{no} · {result}',
       running: 'Running {current}/{total}',
       succeeded: 'Succeeded {succeeded}/{total}',
       partial: 'Partly failed {succeeded}/{total}',
@@ -39,9 +41,6 @@ export default {
     tab_chat_end: { done: 'Chat answer finished', failed: 'Chat answer did not finish' },
     graph_loading: 'Loading graph',
     graph_load_failed: 'Could not load the graph',
-    draft_action_failed: "The action could not be completed. Check the latest flow and try again. ({code})",
-    default_card_failed: "The new flow's default Requirement card could not be placed. Drag a Requirement card from the palette. ({code})",
-    default_card_save_failed: "The new flow's default Requirement card is not saved yet. It stays on the canvas and saving is retried automatically. ({code})",
     document_storage_unwritable: 'Save failed: document storage error. Your edits are preserved.',
     retry: 'Retry',
     sample_data: 'Sample data',
@@ -77,10 +76,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — a run does not open this card',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ Discarded',
+    discarded_icon: 'Discarded card — a run does not open it, and the cards below it and the Flow do not wait for it',
+    discard: {
+      title: 'Discard card',
+      confirm_line: 'Discard the card "{card}".',
+      keep_line: 'The card is not deleted: it stays greyed as "Discarded", with its instruction and report kept.',
+      flow_line: 'If it is running or waiting for review, its AI work stops; the cards below it and the Flow go on without it.',
+      undo_line: 'Use "Undo discard" in the same menu to take it back.',
+      reason_label: 'Reason (optional)',
+      reason_placeholder: 'e.g. no longer needed after the requirement changed',
+      confirm: 'Discard',
+      cancel: 'Cancel',
+      close: 'Close',
+      running: 'Discarding…',
+      failed: 'Could not discard the card.',
+      cancel_failed: 'Could not undo the discard.',
+      refusals: {
+        graph_discard_done_node: 'A done card cannot be discarded. Use "Rewind from here".',
+        graph_run_locked: 'The run is stopping; try again in a moment.',
+        graph_time_machine_in_progress: 'A rewind is in progress; try again later.',
+        flow_disposed: 'Cards of a disposed Flow cannot change.',
+        node_not_found: 'The card was not found. Refresh the screen.',
+      },
+    },
     card_menu: {
       hold_set: 'Set Hold',
       hold_release: 'Release Hold',
       time_machine: 'Rewind from here (Graph Time Machine)',
+      discard: 'Discard…',
+      discard_cancel: 'Undo discard',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: 'cannot change while the run runs',
@@ -100,14 +126,9 @@ export default {
       notice_changed: 'The run changed after this opened. Check again.',
       notice_unavailable: 'It cannot be rewound now. Close and try again.',
       done_line: 'Rewound from the selected card.',
-      done_reverts: 'Restored from the reflections; {n} revert commit(s) recorded in the reflections.',
-      step_check: 'Check first — each target file must still be its "after" content.',
-      step_restore: 'If so, write its "before" content to that file only (newest card and commit first).',
-      step_keep: 'Other files and uncommitted changes are left as they are.',
-      step_commit: 'One revert commit per card, recorded in its reflections.',
-      conflict_rule: 'A file that differs from "after" (uncommitted changes included) is not overwritten: it goes to the conflict window. No stash is used.',
       title_conflict: 'Rewind — conflict to resolve',
-      conflict_line: 'Some files differ from "after", so they were not overwritten and went to the conflict window.',
+      conflict_line: '{count} file(s) differ from "after": they were not overwritten and went to the conflict window.',
+      conflict_more: '{rest} more · the full list is in the conflict window',
       conflict_next: 'Resolve them in the conflict window of the Git panel: the remaining files are then rewound, and the conflict resolution and revert commits are recorded in the reflections. Giving up leaves everything as it was.',
       progress_done: '{card} — checked → restored to "before" → revert commit {commit}',
       progress_empty: '{card} — nothing left to rewind (already "before")',
@@ -124,6 +145,7 @@ export default {
       confirm: 'Rewind',
       cancel: 'Cancel',
       close: 'OK',
+      dismiss: 'Close',
     },
     node_kinds: {
       requirement: 'Requirement',
@@ -157,6 +179,7 @@ export default {
       review_count_exhausted: 'Review attempts are used up and the last revision has not been reviewed. Re-review it with `Next step` or `Run all`; approval alone does not complete it.',
       
       action_required_new_attempt: 'A Q&A answer requires a new attempt, but none was opened, so the card was not called again. `Next step` or `Run all` reopens it as a new attempt. For a card in review, stop the run first.',
+      review_retry_exhausted: 'The review ended without passing and the card stopped. `Next step` or `Run all` moves it on again.',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -165,7 +188,25 @@ export default {
       provider_failed: 'AI provider error',
       timeout: 'Time limit exceeded',
       providers_exhausted: 'No AI provider could run',
+      auto_reject_failed: 'Could not reject automatically after the review',
+      awaiting_author_revision: 'Waiting for the author to revise',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: "The card AI's owner has no access to this project",
+      owner_inactive: "The card AI's owner account is inactive",
+      owner_missing: "The card AI's owner cannot be found",
+      ai_disabled: 'The owner turned the card AI off',
+      personal_not_runnable: 'The card AI is not assigned to a remote Agent',
+      project_inactive: 'The project is inactive',
+      owner_check_unreadable: "The owner's access could not be checked (run again shortly)",
+      stored_provider_not_selectable: 'The AI stored on the card cannot be used now',
+      system_ai_disabled: 'An admin turned the card AI off',
+      ai_deleted: 'The card AI was deleted',
+      ai_not_allowed: 'An AI not allowed in this project',
+      ai_check_unreadable: "The AI's details could not be checked",
+    },
+    ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {
@@ -189,6 +230,9 @@ export default {
       incomplete: 'Incomplete',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: 'Waiting for an answer',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI answering',
+      waiting_human_answer: 'Awaiting a person',
       waiting_writer: 'Waiting for its writer',
       writing_instruction: '◌ Writing instruction',
       writing_result: '◌ Writing result',
@@ -247,6 +291,10 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: 'Join',
+  },
   // Designer Palette part (categories, default items, add dialog).
   palette: {
     label: 'Palette',
@@ -256,7 +304,7 @@ export default {
       control: 'Control',
     },
     items: {
-      basic_design: 'Basic design',
+      basic_design: 'Basic ***',
       protocol: 'Protocol',
       logic: 'Logic',
       db_design: 'DB design',
@@ -355,6 +403,7 @@ export default {
     no_groups: 'No groups.',
     no_flows: 'No flows.',
     group_menu: 'Group menu',
+    project_menu: 'Project menu',
     no_results: 'No matching project, group or flow.',
     reconnecting: 'Reconnecting…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -371,8 +420,6 @@ export default {
     reconnecting: 'Reconnecting…',
     title: 'Files',
     tree_label: 'Current Flow file tree',
-    readonly: 'Read-only',
-    busy: 'AI running',
     search: 'Find',
     search_placeholder: 'Find a file or folder name',
     filter_label: 'File filter',
@@ -392,6 +439,12 @@ export default {
     changes_failed_short: 'Change check failed',
     folder_changed: '{n} changed file(s)',
     open_diff: 'View changes',
+    viewer_loading: 'Reading the file...',
+    viewer_failed: 'Failed to read the file.',
+    viewer_empty: 'The file is empty.',
+    viewer_binary: 'Not a text file, so it is not shown.',
+    viewer_too_large: 'The file is too large to show.',
+    open_unconfirmed: 'Could not check whether {name} has changed, so it was not opened.',
     status: {
       M: 'Modified',
       A: 'Added',
@@ -421,5 +474,13 @@ export default {
     tool_palette: 'Palette',
     tool_conversation: 'Conversation',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: 'Your last workspace was reopened',
+      summary: '{projects} projects · {tabs} Flow tabs',
+      summary_active: '{projects} projects · {tabs} Flow tabs · active {flow}({project})',
+      dropped: '{count} deleted Flows were left out.',
+      close_tabs: 'Close all tabs',
+    },
   },
 }

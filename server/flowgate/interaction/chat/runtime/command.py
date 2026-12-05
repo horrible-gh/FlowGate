@@ -43,7 +43,6 @@ from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.infra.db.connection import now_iso
 from flowgate.interaction.chat.runtime import command_policy as policy
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
-from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import executor
 from flowgate.delivery.report.self_check.service import _redact
@@ -454,9 +453,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     except policy.ChatCommandPolicyError as exc:
         raise ChatCommandError(422, exc.code, exc.message) from exc
     timeout_seconds = command.timeout_seconds
-    limit = chat_doc_settings_service.get_settings(
-        run.get("issued_to"), run["doc_ref"],
-    )["command_timeout_seconds"]
+    limit = chat_settings_service.execution_limits_safe(run.get("issued_to"))["command_timeout_seconds"]
     if limit == 0:
         timeout_seconds = 0
     elif limit is not None:
@@ -679,25 +676,38 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         return
     _notify(row)
     started = time.monotonic()
-    control = None
+    handle = None
     runtime: Optional[Path] = None
     cancelled = threading.Event()
     final: Optional[dict] = None
     try:
-        # Re-verified right before the process exists: the approval may have waited long.
+        # F127-6: the command is registered on the command queue (AI command line) and waited
+        # for; the queue's controller starts it under the line's limits.
+        from flowgate.infra.process import command_limits, command_queue, command_requests
+
+        def _stopped() -> Optional[str]:
+            run = _live_run(row["ai_run_id"]) or {}
+            with _lock:
+                if (cancelled.is_set() or request_id in _cancel_requested or _run_closed(row["ai_run_id"])
+                        or (run.get("cancel_event") is not None and run["cancel_event"].is_set())):
+                    return "chat_command_cancelled"
+            return None
+
+        # Re-verified right before the request exists: the approval may have waited long.
         root = worktree_root(row["project_id"], row["group_id"], expected_root, token_id=row.get("token_id"))
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
                                      int(row["timeout_seconds"]), row["category"], False)
         resolved, cwd, path_value = policy.resolve(command, root)
         runtime = Path(tempfile.mkdtemp(prefix=f"flowgate-{request_id}-"))
-        env = policy.environment(path_value, runtime)
-        # Last gate before a process exists: the run may have been stopped, cancelled or
+        # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
+        # Last gate before the request exists: the run may have been stopped, cancelled or
         # finalized while this request waited for approval or for this thread to start.
-        # The check, the spawn and the control install happen under the run's launch gate,
-        # so no cancellation can begin between the check and the spawn.
+        # The check, the registration and the handle install happen under the run's launch gate,
+        # so no cancellation can begin between the check and the registration.
         # a Graph attempt token's judgement (``_live_refusal``) keeps the Stop gate's shared
-        # hold through the spawn: a Stop's ``stopping`` commits before it (refused) or after the process exists
-        # (killed with its run). The gate is taken inside the launch gate; the Stop never holds it while it kills.
+        # hold through the registration: a Stop's ``stopping`` commits before it (refused) or after the request
+        # exists (cancelled with its run). The gate is taken inside the launch gate; the Stop never holds it while it kills.
         from flowgate.flow.graph.ports import graph_source_hooks
         with graph_source_hooks.write_session(), _launch_gate(row["ai_run_id"]):
             refusal = _live_refusal(row["ai_run_id"], row["token_id"])
@@ -705,40 +715,53 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
                 if refusal is None and request_id in _cancel_requested:
                     refusal = ChatCommandError(409, "chat_command_cancelled")
             if refusal is None:
-                control, _ownership = executor.spawn(
-                    [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
-                    command.timeout_seconds, request_id,
-                )
+                queued = command_queue.enqueue(
+                    command_limits.AI, [resolved.executable, *resolved.argv_prefix, *command.args], cwd,
+                    env_ref=env_ref, timeout_seconds=command.timeout_seconds, source_ref=f"chat:{request_id}")
+                handle = command_requests.QueueHandle(queued["run_id"])
                 with _lock:
-                    _controls[request_id] = (control, cancelled)
+                    _controls[request_id] = (handle, cancelled)
         if refusal is not None:
             final = db.transition(request_id, ("running",), "cancelled", error_code=refusal.code,
                                   duration_ms=int((time.monotonic() - started) * 1000))
             return
         # Defensive: a run stop that bypassed the gate (cancel_event set directly).
-        run = _live_run(row["ai_run_id"]) or {}
-        with _lock:
-            early_cancel = (request_id in _cancel_requested or _run_closed(row["ai_run_id"])
-                            or (run.get("cancel_event") is not None and run["cancel_event"].is_set()))
+        early_cancel = _stopped() is not None
         if early_cancel:
             cancelled.set()
-            control.cancel()
-        result = executor.wait(control, command.timeout_seconds, cancelled)
+            handle.cancel()
+        result = command_requests.outcome(command_queue.wait(handle.run_id, cancelled=_stopped))
+        elapsed = int((time.monotonic() - started) * 1000)
         with _lock:
             was_cancelled = result.cancelled or early_cancel or request_id in _cancel_requested
+        if result.refusal is not None and not was_cancelled:
+            final = db.transition(request_id, ("running",), "failed", error_code="chat_command_" + result.refusal,
+                                  stderr_tail=command_requests.refusal_text(result.refusal), duration_ms=elapsed)
+            return
+        if result.spawn_failed and not was_cancelled:
+            final = db.transition(request_id, ("running",), "failed",
+                                  error_code="chat_command_process_owner_unavailable", duration_ms=elapsed)
+            return
+        memory_exceeded = result.memory_exceeded
         if was_cancelled:
             status = "cancelled"
+        elif memory_exceeded:
+            status = "failed"       # ended for going over the AI line's RAM ceiling (stderr ends with the note)
         elif result.timed_out:
             status = "timed_out"
-        elif result.exit_code == 0:
+        elif result.exit_code == 0 and not result.unfinished:
             status = "succeeded"
         else:
             status = "failed"
+        stderr = _redact(result.stderr_tail)
+        if status == "failed" and result.unfinished and not stderr:
+            stderr = result.error_code or ""
         final = db.transition(
             request_id, ("running",), status, exit_code=result.exit_code, timed_out=result.timed_out,
-            stdout_tail=_redact(result.stdout_tail), stderr_tail=_redact(result.stderr_tail),
-            duration_ms=int((time.monotonic() - started) * 1000),
-            error_code="chat_command_cancelled" if status == "cancelled" else None,
+            stdout_tail=_redact(result.stdout_tail), stderr_tail=stderr, duration_ms=elapsed,
+            error_code="chat_command_cancelled" if status == "cancelled" else (
+                "chat_command_memory_exceeded" if memory_exceeded else (
+                    result.error_code if result.unfinished and status == "failed" else None)),
         )
     except ChatCommandError as exc:
         final = db.transition(request_id, ("running",), "failed", error_code=exc.code,
@@ -746,18 +769,18 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     except policy.ChatCommandPolicyError as exc:
         final = db.transition(request_id, ("running",), "failed", error_code=exc.code,
                               stderr_tail=exc.message, duration_ms=int((time.monotonic() - started) * 1000))
-    except executor.OwnershipError:
-        final = db.transition(request_id, ("running",), "failed",
-                              error_code="chat_command_process_owner_unavailable",
-                              duration_ms=int((time.monotonic() - started) * 1000))
     except Exception as exc:
         logger.exception("chat command %s failed", request_id)
         final = db.transition(request_id, ("running",), "failed", error_code="chat_command_internal_error",
                               stderr_tail=str(exc)[:500], duration_ms=int((time.monotonic() - started) * 1000))
     finally:
-        if control is not None:
+        if handle is not None:
+            # the request never outlives this execution (an internal error above)
             try:
-                control.close()
+                live = command_queue.db.get(handle.run_id)
+                if live is not None and live["status"] not in command_queue.db.TERMINAL:
+                    handle.cancel()
+                    command_queue.wait(handle.run_id)
             except Exception:
                 pass
         with _lock:

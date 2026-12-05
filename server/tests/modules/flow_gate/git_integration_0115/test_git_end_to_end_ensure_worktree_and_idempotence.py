@@ -74,11 +74,11 @@ class TestGitEndToEnd(_Scenario):
         from flowgate.infra.storage.paths import src_root
 
         assert svc.ensure_worktree("gitprj", "default", self.GROUP) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0100")
+        wt = src_root("GitProj", "fg/flow/default/0100")
         assert wt.is_dir() and (wt / "README.md").is_file()
         state = db_git.get_state(self.GROUP)
         assert state["worktree_registered"] == 1
-        assert state["branch"] == "gitprj_default_0100"
+        assert state["branch"] == "fg/flow/default/0100"
         # second call: idempotent (created=false path), still ok
         assert svc.ensure_worktree("gitprj", "default", self.GROUP) == "ok"
         # worker CRUD resolution now points at the worktree

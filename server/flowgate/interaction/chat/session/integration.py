@@ -72,6 +72,12 @@ def provide_chat_tools(run) -> list[dict]:
     # (CH): control tower stage 1 -- place work cards and start the
     # Flow's run. Offered in every mode; reading mode is refused by the tool (chat_edit_mode_required).
     tools.extend(chat_control_tools.descriptors())
+    if run is not None and not run.get("chat_command_access"):
+        # F137: a reading-mode chat is never offered the card discard (the tool refuses it too:
+        # 403 chat_read_mode_forbidden); it points the user to the card menu instead.
+        from flowgate.interaction.chat.control import discard_tools
+        hidden = {discard_tools.DISCARD_TOOL, discard_tools.CANCEL_TOOL}
+        tools = [tool for tool in tools if tool.get("name") not in hidden]
     if run is None or run.get("chat_command_capability"):
         tools.append(commands.tool_descriptor(
             execute_mode=bool(run) and run.get("chat_command_access") == "execute"))
@@ -81,7 +87,7 @@ def provide_chat_tools(run) -> list[dict]:
     # the Flow's card questions (Q) — list and answer. Offered in every mode: an answer is
     # judged by the user's document create permission alone (Q#600), never by the chat's edit mode.
     tools.extend(chat_questions.descriptors())
-    return tools + chat_tools.descriptors({
+    tools = tools + chat_tools.descriptors({
         chat_tools.READ_TOOL: chat_adapter.read_card_document_call_handler,
         chat_tools.REVISE_TOOL: chat_adapter.revise_card_document_call_handler,
         # doc_id read / existing-body edit / new-document create.
@@ -89,6 +95,12 @@ def provide_chat_tools(run) -> list[dict]:
         chat_tools.REVISE_DOC_TOOL: chat_documents.revise_document_call_handler,
         chat_tools.CREATE_DOC_TOOL: chat_documents.create_document_call_handler,
     })
+    # F91: a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
+    # (the tool does not exist for it; nothing is refused or explained). client_device owns the judgement.
+    from flowgate.account.identity.tokens import client_device
+    if client_device.run_hides_cards(run):
+        tools = [tool for tool in tools if tool.get("name") in client_device.CARDLESS_TOOLS]
+    return tools
 
 
 def _run_was_cancelled(run: dict) -> bool:
