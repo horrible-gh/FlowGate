@@ -411,9 +411,11 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     runResult.restore(target.runWatches.filter((entry) => restored.has(entry.flowId)),
       target.runSeen.filter((entry) => restored.has(entry.flowId)))
 
+    // The names of the trees read: the tabs and the file root show them without the project list.
+    const projectNames: Record<string, string> = {}
+    for (const [id, tree] of trees) if (tree?.name) projectNames[id] = tree.name
+    for (const [id, name] of Object.entries(projectNames)) projectStore.rememberProjectName(id, name)
     if (run.local) {
-      const projectNames: Record<string, string> = {}
-      for (const [id, tree] of trees) if (tree?.name) projectNames[id] = tree.name
       noticeState.value = {
         projects: projectStore.openProjectIds.length,
         tabs: center.state.tabs.length,

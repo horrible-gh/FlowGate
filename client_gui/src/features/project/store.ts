@@ -351,6 +351,20 @@ export const useProjectStore = defineStore('project', () => {
   const recentGroups = ref<RecentGroup[]>(readRecentGroups())
   const recentFlows = ref<RecentFlow[]>(readRecentFlows())
 
+  // F148: a Project's name where the list is not loaded (a Designer restored after the browser reopens never opens
+  // the project window): the list, then a name learned from a tree read, then the recent entry.
+  const learnedProjectNames = ref<Record<string, string>>({})
+  function rememberProjectName(projectId: string, name: string): void {
+    if (!name || learnedProjectNames.value[projectId] === name) return
+    learnedProjectNames.value = { ...learnedProjectNames.value, [projectId]: name }
+  }
+  function projectNameOf(projectId: string): string | null {
+    return projects.value.find((project) => project.id === projectId)?.name
+      || learnedProjectNames.value[projectId]
+      || recentProjects.value.find((project) => project.id === projectId)?.name
+      || null
+  }
+
   function recordRecentProject(entry: RecentProject): void {
     recentProjects.value = pushRecent(recentProjects.value, { id: entry.id, name: entry.name })
     writeRecentProjects(recentProjects.value)
@@ -724,6 +738,8 @@ export const useProjectStore = defineStore('project', () => {
     explicitOpenProjectId: computed(() => explicitOpenProjectId.value),
     designerSessionOwner,
     fetchProjects,
+    projectNameOf,
+    rememberProjectName,
     createProject,
     setCurrentProject,
     openRecentProject,

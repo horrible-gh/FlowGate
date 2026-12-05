@@ -255,7 +255,7 @@ const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
 const projectStore = pinia ? useProjectStore(pinia) : null
 function projectNameOf(tab: FlowTabStripItem): string | null {
   if (!tab.projectId) return null
-  return projectStore?.projects.find((project) => project.id === tab.projectId)?.name || tab.projectId
+  return projectStore?.projectNameOf(tab.projectId) || tab.projectId
 }
 
 /** the run states a tab marks (the run lock's statuses, each with its own mark). */
