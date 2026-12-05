@@ -25,7 +25,6 @@ import FlowCanvas from '@/features/designer/center/canvas/FlowCanvas.vue'
 import FlowEdgePath from '@/features/designer/center/canvas/FlowEdgePath.vue'
 import { routeEdges, splitDrawing } from '@/features/designer/center/canvas/edgeRouting'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
-import DraftActionNotice from '@/features/designer/center/edit/DraftActionNotice.vue'
 import { PLACEMENT_REFUSALS, createDraftEditor } from '@/features/designer/center/edit/draftEditor'
 import { withDraft, type DraftModel } from '@/features/designer/center/edit/draftModel'
 import { canvasMenu } from '@/features/designer/contextMenu/canvasMenu'
@@ -374,17 +373,6 @@ describe('placement refusals and the join card placement', () => {
     expect(editor.errorMessage?.()).toBe(words)
     expect(saves).toHaveLength(1)                                   // never sent again by itself
     expect(PLACEMENT_REFUSALS.has('graph_join_card_required')).toBe(true)
-  })
-
-  it('tells the refusal in the server words, with the cards one may attach to', () => {
-    const message = '이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: #3, #6'
-    const wrapper = mount(DraftActionNotice, {
-      props: { notice: { kind: 'error', code: 'graph_anchor_closed', message } },
-      global: { plugins: [i18n] },
-    })
-    expect(wrapper.get('[data-test="designer-draft-notice"]').text()).toBe(message)
-    const plain = mount(DraftActionNotice, { props: { notice: { kind: 'error', code: 'x_failed' } }, global: { plugins: [i18n] } })
-    expect(plain.text()).toContain('x_failed')
   })
 
   it('places the join card from the Canvas menu as a join node', () => {

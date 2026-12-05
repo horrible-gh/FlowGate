@@ -88,7 +88,6 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
         'centerSeeds.ts',
         'centerSessionTypes.ts',
         'centerTitles.ts',
-        'edit/DraftActionNotice.vue',
         'edit/pendingDraft.ts',
         'flowTabCompact.ts',
         'flowTabConflicts.ts',
