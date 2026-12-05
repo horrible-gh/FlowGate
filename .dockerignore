@@ -40,6 +40,11 @@ logs
 **/.env
 **/.env.*
 !**/.env.sample
+**/.install_token
+**/.install_token.*
+# install wizard one-time admin file (password hash) and its atomic-replace temp files
+**/.install_admin.json
+**/.install_admin.json.*
 deploy/flowgate.rendered.service
 
 # Docker artifacts & docs not needed at build time
