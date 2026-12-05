@@ -61,6 +61,21 @@ def probe_covers(token_mode, mode):
     return token_mode in MODES and str(token_mode).startswith("chat.") and str(mode).startswith("chat.")
 
 
+def without_card_lines(item):
+    """The template of a chat that has no card surface: the asset's own ``card_lines`` taken out of its body.
+
+    Each entry must occur exactly once, so a reworded body can never silently keep a card sentence."""
+    body = item["body"]
+    entries = item.get("card_lines") or []
+    if not isinstance(body, str) or not isinstance(entries, list):
+        raise loader.HelpContentError("invalid_card_lines")
+    for entry in entries:
+        if not isinstance(entry, str) or not entry or body.count(entry) != 1:
+            raise loader.HelpContentError("invalid_card_lines")
+        body = body.replace(entry, "")
+    return body
+
+
 def unresolved_context(name, body, unbound=frozenset()):
     """Match manifest-declared placeholders in decoded response string values.
 
@@ -180,8 +195,9 @@ def render_mention(legacy, *, facts, values, context, locale="ko", localized_val
         if not isinstance(item["body"], str) or not item["body"].startswith("{{task_block}}\n") or item["body"].count("{{task_block}}") != 1:
             raise loader.HelpContentError("task_must_be_first_and_unique")
         routes = loader.read_json("routes", root)
-        rendered = render_body(item["body"], spec, filled, routes)
-        task["mention"] = {"template": item["body"], "spec": spec, "values": filled, "routes": routes}
+        template = item["body"] if getattr(facts, "cards", True) else without_card_lines(item)
+        rendered = render_body(template, spec, filled, routes)
+        task["mention"] = {"template": template, "spec": spec, "values": filled, "routes": routes}
         task["placement"] = "first"
         result.text = terminal_prompt._with_spec(rendered, task)
         result.values = deepcopy(filled)

@@ -468,6 +468,7 @@ export default {
     row: {
       updated: 'Last modified {date}',
       open: 'Open',
+      opened: 'Opened',
     },
     create: {
       title: 'New project',

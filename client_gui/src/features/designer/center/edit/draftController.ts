@@ -57,7 +57,7 @@ export interface DraftEditState {
 export interface DraftHost {
   readonly source: FlowGraphSource
   canWrite?(flowId: string): boolean
-  projectId(): string | null
+  projectId(flowId: string): string | null
   /** The ready Graph of an open Flow, else null. */
   graph(flowId: string): FlowGraph | null
   /** Shows an edited Graph (the Graph stays the session's; its Selection keeps only Nodes it holds). */
@@ -242,7 +242,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   /** A Graph read was shown: (re)start the Flow's editor from it, or drop it. */
   function graphLoaded(flowId: string, graph: FlowGraph) {
-    const pid = host.projectId()
+    const pid = host.projectId(flowId)
     const editable = graph.draft?.editable === true && !!host.source.saveDraft && pid !== null
     const existing = editors.get(flowId)
     const kept = carried.get(flowId)

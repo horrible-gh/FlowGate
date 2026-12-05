@@ -117,6 +117,8 @@ import {
   clearDesignerSession as clearStoredDesignerSession,
   readDesignerSession as readStoredDesignerSession,
   writeDesignerSession as writeStoredDesignerSession,
+  writeSharedDesignerSession as writeStoredSharedDesignerSession,
+  type DesignerSessionRead,
   type DesignerSessionSnapshot,
 } from './designerSessionStorage'
 import {
@@ -206,7 +208,10 @@ export const useProjectStore = defineStore('project', () => {
   // choice the person made here, and the Designer, which shows the current Project's tree,
   // must start without a Project until "열기". The key is still written on "열기" so v0.1
   // keeps reading it as before.
+  // F148-2: the active tab's Project.
   const currentProjectId = ref<string | null>(null)
+  // F148-2: the open Projects, in opening order (memory only).
+  const openProjectIds = ref<string[]>([])
 
   const requestEpoch = ref(0)
 
@@ -232,9 +237,35 @@ export const useProjectStore = defineStore('project', () => {
   // active project is gone, because that made a Project current (and so shown in the Designer)
   // without the person ever pressing "열기".
   function reconcileCurrentProject(): void {
+    for (const projectId of openProjectIds.value) {
+      if (!projects.value.some((p) => p.id === projectId)) closeProject(projectId)
+    }
     if (currentProjectId.value === null) return
     if (projects.value.some((p) => p.id === currentProjectId.value)) return
     applyCurrentProjectId(null)
+  }
+
+  // F148-2: adds the Project to the open list (once), without making it active.
+  function addOpenProject(projectId: string): void {
+    if (!openProjectIds.value.includes(projectId)) openProjectIds.value = [...openProjectIds.value, projectId]
+  }
+
+  // F148-2: adds the Project to the open list (once) and makes it active; open tabs stay.
+  function activateProject(projectId: string): void {
+    addOpenProject(projectId)
+    applyCurrentProjectId(projectId)
+  }
+
+  // F148-2: takes the Project out of the open list. An active one hands over to a remaining Project — the first of
+  // `tabProjectIds` (the projects of the remaining tabs) still open, else its neighbour in the list.
+  function closeProject(projectId: string, tabProjectIds: readonly string[] = []): void {
+    const index = openProjectIds.value.indexOf(projectId)
+    if (index !== -1) openProjectIds.value = openProjectIds.value.filter((id) => id !== projectId)
+    if (currentProjectId.value !== projectId) return
+    const remaining = openProjectIds.value
+    const next = tabProjectIds.find((id) => id !== projectId && remaining.includes(id))
+      ?? remaining[Math.min(Math.max(index, 0), remaining.length - 1)] ?? null
+    applyCurrentProjectId(next)
   }
 
   // Shared by fetchProjects() and createProject()'s post-create refresh. `epoch` is the
@@ -320,6 +351,20 @@ export const useProjectStore = defineStore('project', () => {
   const recentGroups = ref<RecentGroup[]>(readRecentGroups())
   const recentFlows = ref<RecentFlow[]>(readRecentFlows())
 
+  // F148: a Project's name where the list is not loaded (a Designer restored after the browser reopens never opens
+  // the project window): the list, then a name learned from a tree read, then the recent entry.
+  const learnedProjectNames = ref<Record<string, string>>({})
+  function rememberProjectName(projectId: string, name: string): void {
+    if (!name || learnedProjectNames.value[projectId] === name) return
+    learnedProjectNames.value = { ...learnedProjectNames.value, [projectId]: name }
+  }
+  function projectNameOf(projectId: string): string | null {
+    return projects.value.find((project) => project.id === projectId)?.name
+      || learnedProjectNames.value[projectId]
+      || recentProjects.value.find((project) => project.id === projectId)?.name
+      || null
+  }
+
   function recordRecentProject(entry: RecentProject): void {
     recentProjects.value = pushRecent(recentProjects.value, { id: entry.id, name: entry.name })
     writeRecentProjects(recentProjects.value)
@@ -389,7 +434,7 @@ export const useProjectStore = defineStore('project', () => {
   //. Row selection alone must never call this — that distinction lives in the
   // future ProjectDialog's Dialog-local `selected` state, not in this store.
   function setCurrentProject(project: Project): void {
-    applyCurrentProjectId(project.id)
+    activateProject(project.id)
     recordRecentProject({ id: project.id, name: project.name })
   }
 
@@ -397,29 +442,34 @@ export const useProjectStore = defineStore('project', () => {
   // current and the one-shot explicit-open signal below is raised, so the Project Explorer
   // selects it (0040) — without needing the active list to be loaded.
   function openRecentProject(entry: RecentProject): void {
-    applyCurrentProjectId(entry.id)
+    activateProject(entry.id)
     requestExplicitOpen(entry.id)
     recordRecentProject(entry)
   }
 
-  // File › Project Close. The Designer loses its Project context (its Explorers
-  // and Center clear); the stored id goes too, as when a current Project leaves the active list.
-  function closeCurrentProject(): void {
-    applyCurrentProjectId(null)
+  // File › Project Close: closeProject of the active Project; `tabProjectIds` as in closeProject.
+  function closeCurrentProject(tabProjectIds: readonly string[] = []): void {
+    if (currentProjectId.value === null) return
+    closeProject(currentProjectId.value, tabProjectIds)
   }
 
   // ── Designer F5 snapshot ─────────────────────────────────────────
   // The user the snapshot belongs to; none is kept or read while nobody is signed in.
   const designerSessionOwner = computed<string | null>(() => useCurrentUser().user.value?.username ?? null)
 
-  function readDesignerSession(): DesignerSessionSnapshot | null {
+  function readDesignerSession(): DesignerSessionRead | null {
     const owner = designerSessionOwner.value
     return owner ? readStoredDesignerSession(owner) : null
   }
 
-  function writeDesignerSession(snapshot: DesignerSessionSnapshot): void {
+  function writeDesignerSession(snapshot: DesignerSessionSnapshot, shared = true): void {
     const owner = designerSessionOwner.value
-    if (owner) writeStoredDesignerSession(owner, snapshot)
+    if (owner) writeStoredDesignerSession(owner, snapshot, shared)
+  }
+
+  function writeSharedDesignerSession(snapshot: DesignerSessionSnapshot): void {
+    const owner = designerSessionOwner.value
+    if (owner) writeStoredSharedDesignerSession(owner, snapshot)
   }
 
   function clearDesignerSession(): void {
@@ -442,7 +492,7 @@ export const useProjectStore = defineStore('project', () => {
   // explicit-open signal, so the Explorer starts unselected as on any entry (0039) until the snapshot's own
   // selection is applied.
   function restoreCurrentProject(projectId: string): void {
-    applyCurrentProjectId(projectId)
+    activateProject(projectId)
   }
 
   // The HTTP status / network failure a failed read kept (api.ts / flowCanvasApi.ts); none for any other error.
@@ -680,6 +730,7 @@ export const useProjectStore = defineStore('project', () => {
     // Read-only id view: `currentProject` needs the active list loaded, but a screen that
     // only needs "which project" (e.g. the Designer) must not wait for or trigger it.
     currentProjectId: computed(() => currentProjectId.value),
+    openProjectIds: computed<readonly string[]>(() => openProjectIds.value),
     // Read-only views of the recent lists and the explicit-open signal.
     recentProjects: computed(() => recentProjects.value),
     recentGroups: computed(() => recentGroups.value),
@@ -687,12 +738,18 @@ export const useProjectStore = defineStore('project', () => {
     explicitOpenProjectId: computed(() => explicitOpenProjectId.value),
     designerSessionOwner,
     fetchProjects,
+    projectNameOf,
+    rememberProjectName,
     createProject,
     setCurrentProject,
     openRecentProject,
     closeCurrentProject,
+    closeProject,
+    activateProject,
+    addOpenProject,
     readDesignerSession,
     writeDesignerSession,
+    writeSharedDesignerSession,
     clearDesignerSession,
     loadDesignerDockSizes,
     saveDesignerDockSizes,

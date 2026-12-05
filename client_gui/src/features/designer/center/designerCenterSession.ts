@@ -64,6 +64,7 @@ import {
   activateFlowTab,
   closeFlowTab,
   findFlowTab,
+  flowTabProject,
   moveFlowTab,
   openFlowTab,
   type FlowTabsState,
@@ -81,7 +82,7 @@ import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
 import type { FlowLayoutChange, FlowRunInfo } from './graph/flowGraphSource'
 import { nodeTitleEdit, type NodeTitleSaveOutcome } from './graph/nodeTitle'
 import { pendingKey, writePending } from './edit/pendingDraft'
-import { createLayoutSaveQueue } from './layoutSaveQueue'
+import { createLayoutSaveQueue, type LayoutSaveQueue } from './layoutSaveQueue'
 import {
   createFlowRunControl,
   type FlowRunFailure,
@@ -165,7 +166,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     get readArchive() {
       return options.readArchive === undefined ? undefined : (flowId: string) => options.readArchive!(flowId)
     },
-    projectId: () => state.projectId,
+    projectId: (flowId) => projectOf(flowId),
     isDisposed: () => disposed,
     isOpen: (projectId, flowId) => isOpen(projectId, flowId),
   })
@@ -179,11 +180,15 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   // (chosen by readGraph itself, never by a button).
   const graphViews = new Map<string, string>()
   const paired = createPairedSignals()
-  let stopWatching: (() => void) | null = null
+  // F148-2: change subscriptions per project of the open tabs.
+  const watches = new Map<string, () => void>()
   let disposed = false
+  // F148-2: the project shown while no tab is active (setProject).
+  let idleProjectId: string | null = null
 
-  const isOpen = (projectId: string, flowId: string) =>
-    state.projectId === projectId && findFlowTab(tabsState(), flowId) !== null
+  const projectOf = (flowId: string): string | null => flowTabProject(tabsState(), flowId)
+
+  const isOpen = (projectId: string, flowId: string) => projectOf(flowId) === projectId
 
   // Bound to the project it was created for, so a save still waiting when the project changes
   // goes out (and re-reads) for that project, not the new one.
@@ -225,7 +230,39 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     )
   }
 
-  let layoutQueue = createQueue(null)
+  // F148-2: one layout save queue per project; a Flow's calls go to the queue of its tab's project.
+  const layoutQueues = new Map<string, LayoutSaveQueue>()
+
+  function queueFor(projectId: string): LayoutSaveQueue {
+    let queue = layoutQueues.get(projectId)
+    if (!queue) {
+      queue = createQueue(projectId)
+      layoutQueues.set(projectId, queue)
+    }
+    return queue
+  }
+
+  const layoutQueue: LayoutSaveQueue = {
+    queuePosition: (flowId, nodeId, x, y) => {
+      const projectId = projectOf(flowId)
+      if (projectId !== null) queueFor(projectId).queuePosition(flowId, nodeId, x, y)
+    },
+    queueViewport: (flowId, viewport) => {
+      const projectId = projectOf(flowId)
+      if (projectId !== null) queueFor(projectId).queueViewport(flowId, viewport)
+    },
+    flush: (flowId) => { for (const queue of layoutQueues.values()) queue.flush(flowId) },
+    flushAll: () => { for (const queue of layoutQueues.values()) queue.flushAll() },
+    busy: (flowId) => [...layoutQueues.values()].some((queue) => queue.busy(flowId)),
+    positions: (flowId) => {
+      const projectId = projectOf(flowId)
+      return (projectId !== null ? layoutQueues.get(projectId)?.positions(flowId) : undefined) ?? new Map()
+    },
+    dispose: () => {
+      for (const queue of layoutQueues.values()) queue.dispose()
+      layoutQueues.clear()
+    },
+  }
 
   const savesBusy = (flowId: string) => layoutQueue.busy(flowId) || drafts.busy(flowId)
 
@@ -260,7 +297,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
    * Graph on screen is dropped, so older lines and mainlines never cover the latest Graph.
    */
   function refreshLines(flowId: string) {
-    const projectId = state.projectId
+    const projectId = projectOf(flowId)
     if (projectId === null || readyGraph(flowId)?.lines === undefined) return
     const token = nextLineRead(flowId)
     const shownAtStart = reads.shownRead(flowId)
@@ -275,7 +312,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (lineReads.get(flowId) !== token) return
       lineReads.delete(flowId)
       const graph = readyGraph(flowId)
-      if (disposed || state.projectId !== projectId || !graph || drafts.busy(flowId)) return
+      if (disposed || projectOf(flowId) !== projectId || !graph || drafts.busy(flowId)) return
       if (reads.shownRead(flowId) !== shownAtStart) return
       state.graphs[flowId] = { status: 'ready', graph: markRaw(withLines(graph, read)) }
     }, () => {
@@ -306,7 +343,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
    * yet again; the Flow is read again at once (after its saves) so the bands are drawn anew.
    */
   async function continueLine(flowId: string, edgeId: string): Promise<boolean> {
-    const projectId = state.projectId
+    const projectId = projectOf(flowId)
     const graph = readyGraph(flowId)
     const choice = graph ? continueLineChoice(graph, edgeId) : null
     if (!source.setLineMainline || projectId === null || !choice || choice.current || choice.unsaved) return false
@@ -314,7 +351,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     try {
       await source.setLineMainline(projectId, flowId, choice.source, choice.target)
     } catch (error) {
-      if (!disposed && state.projectId === projectId) tellLineRefusal(flowId, error, 'graph_line_mainline_failed')
+      if (!disposed && projectOf(flowId) === projectId) tellLineRefusal(flowId, error, 'graph_line_mainline_failed')
       return false
     }
     // A line refresh that went out before the change answers with the lines before it: dropped.
@@ -326,13 +363,14 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const drafts = createDraftController({
     source,
     canWrite: (flowId) => !isFlowReadOnly(flowId),
-    projectId: () => state.projectId,
+    projectId: (flowId) => projectOf(flowId),
     graph: readyGraph,
     refreshLines: (flowId) => refreshLines(flowId),
     setGraph: (flowId, graph) => {
       if (!state.graphs[flowId]) return
       state.graphs[flowId] = { status: 'ready', graph: markRaw(graph) }
-      if (state.projectId) writePending(pendingKey(state.projectId, flowId, 'canvas'), graph)
+      const projectId = projectOf(flowId)
+      if (projectId) writePending(pendingKey(projectId, flowId, 'canvas'), graph)
       // An edit, its undo or its redo may take selected Nodes away.
       keepShownSelection(flowId, graph)
     },
@@ -346,7 +384,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     placeNodes: (flowId, placements) => layout.placeNodes(flowId, placements).length > 0,
     keepPositions: (projectId, flowId, positions) => {
       if (!source.saveLayout) return
-      if (projectId !== state.projectId) {
+      if (projectOf(flowId) !== projectId) {
         sendLayout(projectId, flowId, { positions: [...positions], viewport: null })
         return
       }
@@ -356,11 +394,11 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
     },
     reread: (flowId) => {
-      if (state.projectId !== null && isOpen(state.projectId, flowId)) readWhenSaved(flowId)
+      if (projectOf(flowId) !== null) readWhenSaved(flowId)
     },
     settled: (flowId) => {
       seeds.seedSaveSettled(flowId)
-      if (state.projectId !== null && !savesBusy(flowId) && staleFlows.delete(flowId) && isOpen(state.projectId, flowId)) {
+      if (projectOf(flowId) !== null && !savesBusy(flowId) && staleFlows.delete(flowId)) {
         reads.readGraph(flowId, true)
       }
     },
@@ -378,7 +416,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const runControl = createFlowRunControl({
     source,
     flowLabel: (flowId) => state.tabs.find(tab => tab.flowId === flowId)?.name ?? null,
-    projectId: () => state.projectId,
+    projectId: (flowId) => projectOf(flowId),
     isOpen,
     beforePrepare: options.beforeRunPrepare,
     canProceed: (flowId) => !disposed && (options.runSetupCurrent?.() ?? true) && whenKnown(flowId, run => !isRunLocked(run)),
@@ -426,12 +464,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     readWhenSaved(flowId)
   }
 
-  function watchProject(projectId: string | null) {
-    stopWatching?.()
-    stopWatching = null
-    staleFlows.clear()
-    if (projectId === null || !source.watchChanges) return
-    stopWatching = source.watchChanges(projectId, {
+  function watchProject(projectId: string): () => void {
+    return source.watchChanges!(projectId, {
       changed: (flowId, signal) =>
         changedElsewhere(projectId, flowId, signal?.originClientId ? { id: signal.originClientId, side: 'event' } : undefined),
       resync: () => {
@@ -440,9 +474,24 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     })
   }
 
+  // F148-2: subscribed only for the projects of the open tabs.
+  function syncWatches() {
+    if (disposed) return
+    const open = new Set(state.tabs.map((tab) => tab.projectId))
+    for (const [projectId, stop] of watches) {
+      if (open.has(projectId)) continue
+      stop()
+      watches.delete(projectId)
+    }
+    if (!source.watchChanges) return
+    for (const projectId of open) if (!watches.has(projectId)) watches.set(projectId, watchProject(projectId))
+  }
+
   function applyTabs(next: FlowTabsState) {
     state.tabs = next.tabs
     state.activeFlowId = next.activeFlowId
+    state.projectId = (next.activeFlowId === null ? null : flowTabProject(next, next.activeFlowId)) ?? idleProjectId
+    syncWatches()
   }
 
   /** the Flow's Selection keeps only Nodes of the Graph now shown. */
@@ -499,36 +548,14 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   })
 
   function setProject(projectId: string | null) {
-    if (projectId === state.projectId) return
-    layoutQueue.flushAll()
-    layoutQueue.dispose()
-    drafts.closeAll()
-    layoutQueue = createQueue(projectId)
-    layout.clear()
-    reads.clear()
-    graphViews.clear()
-    seeds.clear()
-    cards.clear()
-    titles.clear()
-    paired.clear()
-    runControl.clear()
-    archive.clearReads()
-    // Keep the last write verdict for saves flushed by this switch (Flow ids are globally unique).
-    // Opening a Flow again refreshes its archive status before allowing new edits.
-    state.projectId = projectId
-    watchProject(projectId)
-    applyTabs(EMPTY_FLOW_TABS)
-    state.graphs = {}
-    state.views = {}
-    state.holds = {}
-    state.timeMachine = null
-    state.discards = {}
-    state.cardDiscard = null
+    idleProjectId = projectId
+    if (state.activeFlowId === null) state.projectId = projectId
   }
 
   function openFlow(request: CenterFlowOpenRequest, options: { seedNode?: CanvasNodeSpec } = {}) {
-    if (state.projectId === null || request.projectId !== state.projectId) return
-    const { state: next, opened } = openFlowTab(tabsState(), request.flowId, request.flowName)
+    if (!request.projectId) return
+    queueFor(request.projectId)
+    const { state: next, opened } = openFlowTab(tabsState(), request.flowId, request.flowName, request.projectId)
     applyTabs(next)
     if (!opened) return
     if (options.seedNode) seeds.set(request.flowId, options.seedNode)
@@ -568,14 +595,21 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (state.cardDiscard?.flowId === flowId) state.cardDiscard = null
   }
 
+  function closeProjectTabs(projectId: string) {
+    for (const tab of state.tabs.filter((item) => item.projectId === projectId)) closeFlow(tab.flowId)
+    // The queue stays, so a reopened Flow's saves go out after the ones still running.
+    layoutQueues.get(projectId)?.flushAll()
+  }
+
   function retryGraph(flowId: string) {
     if (!findFlowTab(tabsState(), flowId)) return
     reads.readGraph(flowId)
   }
 
   function refreshFlow(flowId: string, answered?: { readonly originClientId: string }) {
-    if (state.projectId === null) return
-    changedElsewhere(state.projectId, flowId, answered ? { id: answered.originClientId, side: 'answer' } : undefined)
+    const projectId = projectOf(flowId)
+    if (projectId === null) return
+    changedElsewhere(projectId, flowId, answered ? { id: answered.originClientId, side: 'answer' } : undefined)
   }
 
   function selectNode(flowId: string, nodeId: string | null) {
@@ -648,8 +682,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     drafts.closeAll()
     layoutQueue.flushAll()
     layoutQueue.dispose()
-    stopWatching?.()
-    stopWatching = null
+    for (const stop of watches.values()) stop()
+    watches.clear()
     staleFlows.clear()
   }
 
@@ -709,6 +743,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     isSampleSource: source.isSample,
     activeTab,
     activeFlowRef: computed(() => (activeTab.value?.flowRef as FlowRef | undefined) ?? null),
+    activeProjectId: computed(() => activeTab.value?.projectId ?? null),
     activeGraphLoad: computed(() => {
       const id = state.activeFlowId
       return id === null ? null : ((exposed.graphs[id] as FlowGraphLoad | undefined) ?? null)
@@ -733,6 +768,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     openFlow,
     activateFlow,
     closeFlow,
+    closeProjectTabs,
     moveFlow,
     retryGraph,
     refreshFlow,
@@ -806,7 +842,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     isV01Flow: (flowId) => !!options.v01Run && readyGraph(flowId)?.ownership === 'v01',
     runV01: async (flowId, mode) => {
       const deps = options.v01Run
-      const projectId = state.projectId
+      const projectId = projectOf(flowId)
       // One command per Flow: while it goes (a 전체 실행 waits for results) the menu starts nothing else.
       if (!deps || projectId === null || v01Running.has(flowId)) return { kind: 'busy' }
       v01Running.add(flowId)
@@ -816,7 +852,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
           mode,
           deps,
           graph: () => readyGraph(flowId) ?? null,
-          alive: () => !disposed && state.projectId === projectId && isOpen(projectId, flowId),
+          alive: () => !disposed && isOpen(projectId, flowId),
           progressed: () => refreshFlow(flowId),
         })
       } finally {

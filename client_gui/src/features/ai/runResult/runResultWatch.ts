@@ -143,6 +143,11 @@ export interface RunResultWatchDeps {
   readonly load: (runId: string, commandSeq?: number) => Promise<FlowCommandResult>
   /** a command that ended waiting for a person (`isToldWait`), told once per command and end. */
   readonly tell?: (result: FlowCommandResult) => void
+  /**
+   * F148-3: a result this watch opens the windows for. Given, the owner decides when it shows (`show`), e.g. only while
+   * its Flow's Project is the active one; absent, the windows open at once.
+   */
+  readonly present?: (result: FlowCommandResult) => void
   /** runs `run` after `ms` (a retry) and returns its cancel. Default: a real timer. */
   readonly schedule?: (run: () => void, ms: number) => () => void
   /** how a passing read failure is read again (default `RUN_RESULT_RETRY`). */
@@ -241,6 +246,12 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
     state.resultOpen = true
     state.detailOpen = false
     state.seq += 1
+  }
+
+  // F148-3: a result this watch opens the windows for goes through the owner's `present` when it has one.
+  function deliver(result: FlowCommandResult) {
+    if (deps.present) deps.present(result)
+    else show(result)
   }
 
   function markShown(flowId: string, result: FlowCommandResult): boolean {
@@ -376,13 +387,13 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
         watch.stalled = false
         if (!result.ended) return again()                                        // it goes on
         if (isReviewHold(result)) {
-          if (markShown(flowId, result)) show(result)
+          if (markShown(flowId, result)) deliver(result)
           if (!result.continues) drop(flowId)
           return again()
         }
         if (SHOWN_STATES.includes(result.state)) {
           drop(flowId)
-          if (markShown(flowId, result)) show(result)                            // never a result shown already
+          if (markShown(flowId, result)) deliver(result)                         // never a result shown already
           return
         }
         if (result.continues) {                                                  // waiting: no window, still watched

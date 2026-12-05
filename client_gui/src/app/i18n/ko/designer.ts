@@ -410,6 +410,7 @@ export default {
     no_groups: '그룹이 없습니다.',
     no_flows: '플로우가 없습니다.',
     group_menu: '그룹 메뉴',
+    project_menu: '프로젝트 메뉴',
     no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
     reconnecting: '다시 연결하는 중…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -483,5 +484,13 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: '지난번 작업 화면을 다시 열었습니다',
+      summary: '프로젝트 {projects}개 · Flow 탭 {tabs}개',
+      summary_active: '프로젝트 {projects}개 · Flow 탭 {tabs}개 · 활성 {flow}({project})',
+      dropped: '지워진 Flow {count}개는 빼고 열었습니다.',
+      close_tabs: '탭 모두 닫기',
+    },
   },
 }

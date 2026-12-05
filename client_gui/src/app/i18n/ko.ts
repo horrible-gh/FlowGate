@@ -471,6 +471,7 @@ export default {
     row: {
       updated: '최종 수정 {date}',
       open: '열기',
+      opened: '열림',
     },
     create: {
       title: '새 프로젝트',

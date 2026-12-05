@@ -113,6 +113,7 @@ export interface CenterFlowOpenRequest {
 }
 
 export interface DesignerCenterState {
+  /** F148-2: the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
   tabs: FlowTabsState['tabs']
   activeFlowId: string | null
@@ -145,6 +146,8 @@ export interface DesignerCenterSession {
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
   /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
+  /** F148-2: the active tab's project (null: no tab). */
+  readonly activeProjectId: ComputedRef<string | null>
   readonly activeGraphLoad: ComputedRef<FlowGraphLoad | null>
   readonly activeView: ComputedRef<DeepReadonly<CanvasViewState> | null>
   /** the selected Node with its Flow's Graph and the project, or null. */
@@ -160,7 +163,7 @@ export interface DesignerCenterSession {
    */
   readonly canvasSize: ComputedRef<CanvasSize | null>
 
-  /** Sets the current project; a different project clears every tab, Graph and view. */
+  /** F148-2: the project shown while no tab is active. Tabs, Graphs and drafts stay. */
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
@@ -171,6 +174,8 @@ export interface DesignerCenterSession {
   activateFlow(flowId: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
+  /** F148-2: closes the tabs of one project only (closeFlow each). */
+  closeProjectTabs(projectId: string): void
   /**
    * moves an open tab to `toIndex` in screen order (tab drag / Alt+←→). Only the order changes —
    * the active tab, Graphs and views stay; the Designer session storage keeps the new order.

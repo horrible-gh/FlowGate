@@ -26,6 +26,7 @@
         :key="project.id"
         :project="project"
         :selected="project.id === selectedId"
+        :opened="openIds.includes(project.id)"
         @select="emit('select', $event)"
         @open="emit('open', $event)"
       />
@@ -49,13 +50,15 @@ import LoadingState from '../../components/ui/LoadingState.vue'
 import ProjectRow from './ProjectRow.vue'
 import type { Project } from './types'
 
-defineProps<{
+withDefaults(defineProps<{
   projects: Project[]
   loading: boolean
   error: string | null
   hasAnyProjects: boolean
   selectedId: string | null
-}>()
+  /** F148-5: the open Projects (marked 「열림」). */
+  openIds?: readonly string[]
+}>(), { openIds: () => [] })
 
 const emit = defineEmits<{ retry: []; select: [project: Project]; open: [project: Project] }>()
 
