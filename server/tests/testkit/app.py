@@ -78,13 +78,16 @@ def app():
 
 @pytest.fixture
 def api_client(app, store):
-    """Factory for clients of this test: ``api_client()`` is anonymous, ``api_client(user)`` is signed in."""
+    """Factory for clients of this test: ``api_client()`` is anonymous, ``api_client(user)`` is signed in,
+    ``api_client(token=raw)`` sends a worker token (``seed.tokens``) as its bearer."""
     from config import settings
 
-    def make(user: dict | None = None) -> ApiClient:
+    def make(user: dict | None = None, *, token: str | None = None) -> ApiClient:
         client = ApiClient(app, settings.CONTEXT)
         if user is not None:
             client.login(user)
+        elif token is not None:
+            client.token = token
         return client
 
     return make

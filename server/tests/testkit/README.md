@@ -9,7 +9,7 @@ test file. `tests/conftest.py` registers `testkit` by its location; no test fold
     python tools/test_run.py --changed=flowgate/flow/graph/x.py  # the folder covering a server path
     python tools/test_run.py --all [--db=postgres|mysql]        # everything, split by file
 
-Every file is limited to 120 seconds; the output lists `FILE-TIME` per file and `OVER-LIMIT` files. Run tests through this tool: it puts the server root on the import path (plain `pytest` does not).
+Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files). Run tests through this tool: it puts the server root on the import path (plain `pytest` does not).
 
 ## Fixtures
 
@@ -19,21 +19,19 @@ Every file is limited to 120 seconds; the output lists `FILE-TIME` per file and 
 | `db_path` | test | Path of that copy (SQLite runs only; the test is skipped under `--db=postgres\|mysql`) |
 | `sqlite_template` / `server_database` | session | The migrated original: SQLite file / scratch database on the `--db` server |
 | `app` | session | The assembled app (`routers.main.app`) |
-| `api_client` | test | Factory: `api_client()` anonymous, `api_client(user)` signed in |
+| `api_client` | test | Factory: `api_client()` anonymous, `api_client(user)` signed in, `api_client(token=raw)` worker token |
 | `admin_user` / `client` | test | A system admin / an `ApiClient` signed in as that admin |
 | `storage_root` | test | Empty storage folder; `FLOWGATE_STORAGE_DIR` points at it |
 | `git_remote` | test | Factory: `git_remote("main")` -> real bare repo + clone: `.url`, `.bare`, `.seed`, `.git(...)`, `.branches()` |
 | `git_repositories` | session | Originals behind `git_remote` (shapes: `main`, `release-branches`, `feature-branch`) |
 | `clock` | test | `FakeClock` behind `now_iso`: `clock.now()`, `clock.advance(minutes=5)`, `clock.set(moment)` |
 | `event_sink` | test | Real publisher subscriber: `.subscribe(user_id)`, `.drain()`, `.types()` |
-| `ai_executor` | test | Replaces the provider CLI/API executors: `.answer(...)`, `.calls`, `.prompts`, `.installed()` |
+| `ai_executor` | test | Replaces the provider CLI/API executors: `.answer(...)`, `.hold()` / `.release()` (keeps a run live), `.calls`, `.prompts`, `.installed()` |
 
-`ApiClient` paths omit the context prefix: `client.get("/api/v1/projects")`. Methods: `get`, `post`,
-`put`, `patch`, `delete`, `request`, `login(user)`, `logout()`. Server errors come back as 500.
+`ApiClient` paths omit the context prefix (`client.get("/api/v1/projects")`); methods `get`, `post`, `put`, `patch`,
+`delete`, `request`, `login(user)`, `logout()`. Server errors come back as 500.
 
-## Builders (`from testkit import seed`)
-
-Builders call the real service functions and need the `store` fixture.
+## Builders (`from testkit import seed`; real service calls, they need `store`)
 
 | Builder | Returns |
 | --- | --- |
@@ -43,13 +41,18 @@ Builders call the real service functions and need the `store` fixture.
 | `seed.flows.create_flow(project, title=None, module=...)` | Flow (group) dict |
 | `seed.cards.add_cards(flow, user, labels)` | saved first draft with those cards |
 | `seed.documents.create_document(flow, owner, type_code="N")` | document dict |
+| `seed.conversations.create_conversation(flow, owner, title=None)` | conversation (CH) create response |
+| `seed.tokens.issue_worker_token(document, user, ai_run_id=None)` | worker edit token (`raw_token`, `token_id`) |
+| `seed.providers.register_provider(name=None, kind="custom")` | enabled system CLI provider view row (`id`, `name`); runs reach `ai_executor` only |
 
 ## Other helpers
 
-- `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping.
-- `testkit.git.run(args, cwd)` runs git and returns stdout; it fails on a non-zero exit.
-- `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time (the per-test hang watch stays on).
-- `testkit.ports.connect()` makes the start-up port registrations (`store` calls it); `testkit.rules` holds the tree rules.
+- `testkit.questions`: question service steps for the question package tests (`ask`, `person_answers`, `claim`,
+  `responder_answers`, `fail`, `escalate`, `container_status`, `responder`).
+- `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
+  `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.
+- `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time; `testkit.ports.connect()`
+  makes the start-up port registrations (`store` calls it); `testkit.rules` holds the tree rules.
 
 ## Rules for test files
 

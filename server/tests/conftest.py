@@ -23,6 +23,9 @@ _ENV_DEFAULTS = {
     "FLOWGATE_GIT_REMOTE_RETRY_DELAYS": "0,0",
     # pymysql reads the user name at import time; a Self-check host may export none.
     "USERNAME": "flowgate-test",
+    # Worker tokens are hashed with the active pepper; a test host has no .env to supply one.
+    "FLOWGATE_TOKEN_PEPPER_ACTIVE_ID": "test",
+    "FLOWGATE_TOKEN_PEPPER_test": "test-token-pepper-for-testing-only",
 }
 for _name, _value in _ENV_DEFAULTS.items():
     os.environ.setdefault(_name, _value)

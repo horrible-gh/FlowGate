@@ -6,9 +6,12 @@ CLI process and no provider API is started.
 """
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 STARTED_OK = "started_ok"
+HOLD_LIMIT_SECONDS = 10
 
 
 class FakeAiExecutor:
@@ -20,14 +23,28 @@ class FakeAiExecutor:
         self.default = (STARTED_OK, None)
         self._seam = None
         self._hooks = ()
+        self._gate = threading.Event()
+        self._gate.set()
 
     def answer(self, classification: str = STARTED_OK, detail: str | None = None) -> "FakeAiExecutor":
         """Queue the answer for the next execution; unqueued executions get ``default``."""
         self._answers.append((classification, detail))
         return self
 
+    def hold(self) -> "FakeAiExecutor":
+        """Keep the next executions running (their run stays live) until ``release``.
+
+        A held execution gives up after ``HOLD_LIMIT_SECONDS`` so that a failing test cannot hang.
+        """
+        self._gate.clear()
+        return self
+
+    def release(self) -> None:
+        self._gate.set()
+
     def execute(self, kind: str, provider: dict, prompt: str, run: dict):
         self.calls.append({"kind": kind, "provider": provider, "prompt": prompt, "run": run})
+        self._gate.wait(HOLD_LIMIT_SECONDS)
         return self._answers.pop(0) if self._answers else self.default
 
     @property
@@ -57,4 +74,5 @@ def ai_executor(monkeypatch):
     monkeypatch.setattr(seam, "_cli_execute", run_cli)
     monkeypatch.setattr(seam, "_api_execute", run_api)
     fake._seam, fake._hooks = seam, (run_cli, run_api)
-    return fake
+    yield fake
+    fake.release()

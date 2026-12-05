@@ -1,5 +1,6 @@
 """The testkit works: database, service call, HTTP route, builders and boundary stand-ins."""
 import os
+import threading
 
 import pytest
 
@@ -146,3 +147,48 @@ def test_wait_until_returns_the_value_once_it_is_truthy():
 def test_wait_until_fails_at_the_deadline():
     with pytest.raises(AssertionError, match="not met"):
         wait.until(lambda: False, timeout=0.05)
+
+
+def test_conversation_builder_creates_a_chat_document(store, admin_user):
+    flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
+
+    chat = seed.conversations.create_conversation(flow, admin_user, title="Seeded chat")
+
+    assert chat["type_code"] == "CH" and chat["group_id"] == flow["group_id"]
+    assert chat["title"] == "Seeded chat"
+
+
+def test_worker_token_builder_issues_a_token_bound_to_the_document(store, admin_user):
+    from flowgate.account.identity.tokens import service as tokens
+
+    flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
+    document = seed.documents.create_document(flow, admin_user)
+
+    issued = seed.tokens.issue_worker_token(document, admin_user, ai_run_id="run-seeded")
+
+    verified = tokens.verify(issued["raw_token"])
+    assert verified["doc_ref"] == document["doc_id"] and verified["ai_run_id"] == "run-seeded"
+
+
+def test_provider_builder_registers_an_enabled_provider_every_project_reaches(store, admin_user):
+    from flowgate.account.settings.ai import service as ai_settings
+
+    project = seed.projects.create_project(admin_user)
+
+    provider = seed.providers.register_provider(name="Seeded AI")
+
+    assert provider["enabled"] is True and provider["exec_type"] == "cli"
+    assert [row["id"] for row in ai_settings.resolve_effective(project["project_id"])["providers"]] == [provider["id"]]
+
+
+def test_ai_executor_hold_keeps_an_execution_running_until_release(ai_executor):
+    results = []
+    worker = threading.Thread(target=lambda: results.append(ai_executor.execute("cli", {"id": "p"}, "held", {})))
+    ai_executor.hold()
+    worker.start()
+
+    wait.never(lambda: results, duration=0.1)
+    ai_executor.release()
+    worker.join(5)
+
+    assert results == [("started_ok", None)]
