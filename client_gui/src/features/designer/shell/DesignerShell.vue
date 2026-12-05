@@ -162,6 +162,7 @@
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
+    <DesignerRestoreNotice :notice="restoreNotice" @close-tabs="restore.closeAllTabs" />
   </div>
 </template>
 
@@ -280,6 +281,7 @@ import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
 import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
+import DesignerRestoreNotice from './DesignerRestoreNotice.vue'
 import { useFlowArchive } from './useFlowArchive'
 
 const emit = defineEmits<{
@@ -587,6 +589,7 @@ function onTopCommand(command: DesignerTopCommand) {
 
 const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
 const restoreError = restore.restoreError
+const restoreNotice = restore.notice
 
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,

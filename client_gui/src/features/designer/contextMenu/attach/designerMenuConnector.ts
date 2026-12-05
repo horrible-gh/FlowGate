@@ -108,7 +108,7 @@ const RUN_COMMANDS: Readonly<Record<FlowCardMenuKey, CardRunCommand>> = {
 const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, FlowCardMenuKey>
 
 export type ProjectRowRef =
-  | { readonly kind: 'project'; readonly projectId: string }
+  | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
 
@@ -145,10 +145,17 @@ export interface PaletteMenuEntry {
   readonly fallback?: HTMLElement | null
 }
 
+/** F148-5: a Project root's 새로 고침 / 프로젝트 닫기 / 새 그룹 (another Project's root), run by the Explorer that shows the root. */
+export interface ProjectRootActions {
+  readonly refresh: () => void
+  readonly close: () => void
+  readonly newGroup?: () => void
+}
+
 /** What an area calls from its own contextmenu handler. Each returns whether a menu opened. */
 export interface DesignerContextMenuApi {
   /** `alive` reads the Explorer's tree of now: false once the row is gone (the menu closes, nothing runs). */
-  project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean
+  project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean
   file(event: MouseEvent, entry: FileMenuEntry): boolean
   /** Git › 수정 확인 of a changed file opened from the File Explorer (no menu); false without the server paths. */
   fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
@@ -226,7 +233,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   /** The menu the host shows now, with what it was built from (replaced on every open). */
   const open = shallowRef<OpenMenu | null>(null)
   /** What runs: the 2-B commands only while the Shell lends their server paths. */
-  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : [])]
+  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : []), 'project.refresh', 'project.close']
   /** the one 2-B window open now (a new one replaces it). */
   const pending = shallowRef<PendingMenuAction | null>(null)
   let actionSeq = 0
@@ -263,7 +270,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
 
   // ── ① project tree ────────────────────────────────────────────────────────────────────────────
 
-  function project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean {
+  function project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean {
     const target: ProjectTarget = row
     const projectAt = deps.projectId()
     // The row must still be in the Explorer's tree (a re-read may have removed the Group / Flow) — §3.3, §3.4.
@@ -271,7 +278,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     let archive: { archived: boolean; eligible: boolean; reason?: string | null } | null = null
     const build = () => live() ? projectTreeMenu({
       target,
-      available: { currentProject: deps.projectId() === target.projectId, gitEnabled: deps.projectGitEnabled?.(target.projectId),
+      available: { currentProject: deps.projectId() === target.projectId,
+        newGroupElsewhere: target.kind === 'project' && !!actions?.newGroup, gitEnabled: deps.projectGitEnabled?.(target.projectId),
         archived: archive?.archived,
         archiveEligible: archive?.eligible && !(target.kind === 'flow' && deps.archive?.running?.(target.flowId)),
         archiveBusy: target.kind === 'flow' ? deps.archive?.busy(target.flowId) : false,
@@ -284,7 +292,12 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     }) : null
     const opened = show(event, build, live, (request, recheck) => {
       const scope = request.target as ProjectTarget
-      if (!live() || deps.projectId() !== scope.projectId) return
+      if (!live()) return
+      // F148-5: any open root, not only the active tab's Project.
+      if (request.command === 'project.refresh') { actions?.refresh(); return }
+      if (request.command === 'project.close') { actions?.close(); return }
+      if (request.command === 'project.newGroup' && deps.projectId() !== scope.projectId) { actions?.newGroup?.(); return }
+      if (deps.projectId() !== scope.projectId) return
       if (request.command === 'project.newGroup') deps.openGroupCreate()
       else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)

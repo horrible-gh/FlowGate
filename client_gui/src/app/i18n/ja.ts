@@ -468,6 +468,7 @@ export default {
     row: {
       updated: '最終更新 {date}',
       open: '開く',
+      opened: '開いています',
     },
     create: {
       title: '新しいプロジェクト',

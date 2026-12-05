@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore, type FlowArchiveState } from '@/features/project'
+import { foldedProjectRoots } from '@/features/project/explorer/foldedProjectRoots'
 import { flowArchiveReason } from '../archive/flowArchiveReason'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
 import { runPhaseOf, type DesignerRunPhase } from '../top/designerTop'
@@ -97,15 +98,20 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   // Project's read: its answer still unlocks (or closes) that Project's open tabs while another Project is active.
   const archiveTreeSeqs = new Map<string, number>()
   let archiveDisposed = false
-  async function refreshArchiveTree(pid: string) {
+  async function refreshArchiveTree(pid: string, notifyExplorer = true) {
     const seq = (archiveTreeSeqs.get(pid) ?? 0) + 1
     archiveTreeSeqs.set(pid, seq)
+    projectStore.invalidateGroupTree(pid)
+    // F148-5: a folded root's tree is not read; it is read when the root opens again.
+    if (foldedProjectRoots.has(pid)) {
+      void refreshArchiveState()
+      return
+    }
     // Lock immediately on another session's event, before the authoritative tree read.
     // F148-3: only this Project's tabs; tabs of other Projects stay as they are.
     const ownTabs = () => center.state.tabs.filter((tab) => tab.projectId === pid)
     for (const tab of ownTabs()) center.setFlowArchived(tab.flowId, null)
-    projectStore.invalidateGroupTree(pid)
-    explorerRefreshToken.value += 1
+    if (notifyExplorer) explorerRefreshToken.value += 1
     try {
       const nodes = await projectStore.fetchGroupTree(pid, { includeTerminal: true, includeArchived: true, force: true })
       if (archiveDisposed || archiveTreeSeqs.get(pid) !== seq) return
@@ -124,11 +130,14 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
     } catch { /* A failed read cannot remove tabs or recent entries. */ }
     void refreshArchiveState()
   }
-  watch(projectId, (pid) => {
+  // F148-5: no subscription while the Project's root is folded; opening it reads the tree once (the Explorer reads its own).
+  const folded = computed(() => projectId.value !== null && foldedProjectRoots.has(projectId.value))
+  watch([projectId, folded], ([pid, isFolded], prev) => {
     archiveEvents?.()
     archiveEvents = null
-    if (pid) {
-      if (projectStore.recentFlows.some((flow) => flow.projectId === pid)) void refreshArchiveTree(pid)
+    if (pid && !isFolded) {
+      const reopened = prev !== undefined && prev[0] === pid && prev[1] === true
+      if (reopened || projectStore.recentFlows.some((flow) => flow.projectId === pid)) void refreshArchiveTree(pid, !reopened)
       archiveEvents = projectStore.subscribeProjectEvents(pid, {
         events: ['group_view_refresh'],
         event: () => { void refreshArchiveTree(pid) },

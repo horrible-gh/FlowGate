@@ -243,6 +243,16 @@ function idNames(id: ExplorerIdQuery | null, flow: ExplorerFlow, group: Explorer
   return flowNumberOf(flow) === id.flowNo
 }
 
+/** F148-5: a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
+export function isExplorerIdQuery(query: string): boolean {
+  return parseExplorerId(query) !== null
+}
+
+/** F148-5: the active tab's Project first, the other open Projects in their order. */
+export function activeProjectFirst<T>(items: readonly T[], projectOf: (item: T) => string, activeProjectId: string | null): T[] {
+  return [...items.filter((item) => projectOf(item) === activeProjectId), ...items.filter((item) => projectOf(item) !== activeProjectId)]
+}
+
 /** `project:flowgate` -> `flowgate` (lower case), the project part of a full display id. */
 function projectKeyOf(project: ExplorerProject): string {
   return project.id.replace(/^project:/, '').toLocaleLowerCase()

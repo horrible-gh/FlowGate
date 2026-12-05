@@ -117,6 +117,8 @@ import {
   clearDesignerSession as clearStoredDesignerSession,
   readDesignerSession as readStoredDesignerSession,
   writeDesignerSession as writeStoredDesignerSession,
+  writeSharedDesignerSession as writeStoredSharedDesignerSession,
+  type DesignerSessionRead,
   type DesignerSessionSnapshot,
 } from './designerSessionStorage'
 import {
@@ -441,14 +443,19 @@ export const useProjectStore = defineStore('project', () => {
   // The user the snapshot belongs to; none is kept or read while nobody is signed in.
   const designerSessionOwner = computed<string | null>(() => useCurrentUser().user.value?.username ?? null)
 
-  function readDesignerSession(): DesignerSessionSnapshot | null {
+  function readDesignerSession(): DesignerSessionRead | null {
     const owner = designerSessionOwner.value
     return owner ? readStoredDesignerSession(owner) : null
   }
 
-  function writeDesignerSession(snapshot: DesignerSessionSnapshot): void {
+  function writeDesignerSession(snapshot: DesignerSessionSnapshot, shared = true): void {
     const owner = designerSessionOwner.value
-    if (owner) writeStoredDesignerSession(owner, snapshot)
+    if (owner) writeStoredDesignerSession(owner, snapshot, shared)
+  }
+
+  function writeSharedDesignerSession(snapshot: DesignerSessionSnapshot): void {
+    const owner = designerSessionOwner.value
+    if (owner) writeStoredSharedDesignerSession(owner, snapshot)
   }
 
   function clearDesignerSession(): void {
@@ -726,6 +733,7 @@ export const useProjectStore = defineStore('project', () => {
     addOpenProject,
     readDesignerSession,
     writeDesignerSession,
+    writeSharedDesignerSession,
     clearDesignerSession,
     loadDesignerDockSizes,
     saveDesignerDockSizes,
