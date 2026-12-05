@@ -99,6 +99,8 @@ export interface FlowTabRunFacts {
 
 export interface FlowTabMarksOptions {
   readonly projectId: () => string | null
+  /** F148-3: an open tab's Project; given, each tab's marks are kept under its own Project and a tab switch drops none. */
+  readonly projectOf?: (flowId: string) => string | null
   readonly tabs: () => readonly string[]
   readonly activeFlowId: () => string | null
   readonly runs: () => Readonly<Record<string, FlowTabRunFacts>>
@@ -120,9 +122,26 @@ export function useFlowTabMarks(options: FlowTabMarksOptions): { marks: FlowTabM
   let lastRuns: Record<string, string | null> = {}
   let lastChats: Record<string, boolean> = {}
 
-  const save = () => { if (projectId !== null) writeFlowTabMarks(storage(), projectId, { ...marks }) }
+  const projectOf = options.projectOf
+  const owners: Record<string, string> = {}
+  const loaded = new Set<string>()
+
+  const save = () => {
+    if (!projectOf) {
+      if (projectId !== null) writeFlowTabMarks(storage(), projectId, { ...marks })
+      return
+    }
+    for (const pid of loaded) {
+      writeFlowTabMarks(storage(), pid, Object.fromEntries(Object.entries(marks).filter(([flowId]) => owners[flowId] === pid)))
+    }
+  }
   const set = (flowId: string, change: Partial<FlowTabMark>) => {
     const next = cleanMark({ ...marks[flowId], ...change })
+    const owner = projectOf?.(flowId)
+    if (owner) {
+      owners[flowId] = owner
+      loaded.add(owner)
+    }
     if (next) marks[flowId] = next
     else delete marks[flowId]
     save()
@@ -135,17 +154,33 @@ export function useFlowTabMarks(options: FlowTabMarksOptions): { marks: FlowTabM
 
   const stops: WatchStopHandle[] = []
 
-  // Another Project: its own stored marks; nothing seen in the old one carries over.
-  stops.push(watch(options.projectId, (pid) => {
-    projectId = pid
-    lastRuns = {}
-    lastChats = {}
-    for (const key of Object.keys(marks)) delete marks[key]
-    if (pid !== null) Object.assign(marks, readFlowTabMarks(storage(), pid))
-  }, { immediate: true }))
+  if (projectOf) {
+    // F148-3: a tab of another Project adds that Project's stored marks.
+    const tabProjects = () => [...new Set(options.tabs().map((flowId) => projectOf(flowId)).filter((pid): pid is string => !!pid))]
+    stops.push(watch(() => tabProjects().join('\n'), () => {
+      for (const pid of tabProjects()) {
+        if (loaded.has(pid)) continue
+        loaded.add(pid)
+        for (const [flowId, mark] of Object.entries(readFlowTabMarks(storage(), pid))) {
+          if (flowId in marks) continue
+          marks[flowId] = mark
+          owners[flowId] = pid
+        }
+      }
+    }, { immediate: true }))
+  } else {
+    // Another Project: its own stored marks; nothing seen in the old one carries over.
+    stops.push(watch(options.projectId, (pid) => {
+      projectId = pid
+      lastRuns = {}
+      lastChats = {}
+      for (const key of Object.keys(marks)) delete marks[key]
+      if (pid !== null) Object.assign(marks, readFlowTabMarks(storage(), pid))
+    }, { immediate: true }))
+  }
 
   // A closed tab drops its marks (a Project change empties the tabs without dropping the stored ones).
-  stops.push(watch(() => [options.projectId(), options.tabs().join('\n')] as const, (now, before) => {
+  stops.push(watch(() => [projectOf ? '' : options.projectId(), options.tabs().join('\n')] as const, (now, before) => {
     if (!before || now[0] !== before[0] || now[0] === null) return
     const open = new Set(options.tabs())
     for (const flowId of before[1] ? before[1].split('\n') : []) if (!open.has(flowId)) clear(flowId)

@@ -94,6 +94,18 @@
   font-weight: 400;
 }
 
+/* F148-3: the project name after a Flow number open from two projects — small and dim, no colour of its own. */
+.flow-tab-project {
+  margin-right: 5px;
+  color: #7d95ab;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.flow-tab.is-compact .flow-tab-project {
+  margin: 0 0 0 4px;
+}
+
 .flow-tab-list-name {
   min-width: 0;
   overflow: hidden;
