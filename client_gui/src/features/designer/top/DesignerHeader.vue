@@ -9,7 +9,7 @@
     <div class="designer-header-left">
       <div class="designer-header-brand" data-test="designer-header-brand">
         <span class="designer-header-logo" aria-hidden="true">FG</span>
-        <span class="designer-header-product">{{ PRODUCT_NAME }} <span>Designer</span></span>
+        <span class="designer-header-product" data-test="designer-header-product">{{ brandName }} <span>Designer</span></span>
       </div>
       <div class="designer-header-actions">
         <!-- F57-3 (0057 0001-R 4.3.2, Q-9): while an AI works in a Flow of the project (an open Flow's run read: its
@@ -97,9 +97,11 @@ import LineIcon from '@/components/ui/LineIcon.vue'
 import { DESIGNER_LOCALES, type DesignerLocale, type DesignerSearchRequest, type DesignerTopCommand } from './designerTop'
 
 const props = withDefaults(
-  defineProps<{ notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
-  { notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
+  defineProps<{ projectName?: string | null; notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
+  { projectName: null, notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
 )
+// F148-3: the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
+const brandName = computed(() => props.projectName ? `${props.projectName} ·` : PRODUCT_NAME)
 const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationProject, () => props.notificationsOpen)
 const notificationAnchor = ref<HTMLElement | null>(null)
 

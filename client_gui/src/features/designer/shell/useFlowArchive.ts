@@ -57,8 +57,8 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
     try {
       if (archived && archiveRunActiveFor(flowId)) return
       const result = await projectStore.setFlowArchived(pid, flowId, archived)
-      if (projectId.value !== pid) return
-      center.setFlowArchived(flowId, result.archived)
+      // F148-3: the Flow's tab follows the answer while it is open in its Project, whichever Project is active now.
+      if (center.state.tabs.some((tab) => tab.projectId === pid && tab.flowId === flowId)) center.setFlowArchived(flowId, result.archived)
       // Supersede any tree read started before this change; it must not unlock the archived Flow.
       await refreshArchiveTree(pid)
     } catch {
@@ -93,18 +93,24 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   }
 
   let archiveEvents: (() => void) | null = null
-  let archiveTreeSeq = 0
+  // F148-3: the latest tree read per Project. A read of one Project is not superseded by a tab switch or by another
+  // Project's read: its answer still unlocks (or closes) that Project's open tabs while another Project is active.
+  const archiveTreeSeqs = new Map<string, number>()
+  let archiveDisposed = false
   async function refreshArchiveTree(pid: string) {
-    const seq = ++archiveTreeSeq
+    const seq = (archiveTreeSeqs.get(pid) ?? 0) + 1
+    archiveTreeSeqs.set(pid, seq)
     // Lock immediately on another session's event, before the authoritative tree read.
-    for (const tab of center.state.tabs) center.setFlowArchived(tab.flowId, null)
+    // F148-3: only this Project's tabs; tabs of other Projects stay as they are.
+    const ownTabs = () => center.state.tabs.filter((tab) => tab.projectId === pid)
+    for (const tab of ownTabs()) center.setFlowArchived(tab.flowId, null)
     projectStore.invalidateGroupTree(pid)
     explorerRefreshToken.value += 1
     try {
       const nodes = await projectStore.fetchGroupTree(pid, { includeTerminal: true, includeArchived: true, force: true })
-      if (seq !== archiveTreeSeq || projectId.value !== pid) return
+      if (archiveDisposed || archiveTreeSeqs.get(pid) !== seq) return
       const flows = new Map(nodes.filter((n) => n.kind === 'group').map((n) => [n.id, n]))
-      for (const tab of [...center.state.tabs]) {
+      for (const tab of ownTabs()) {
         const flow = flows.get(tab.flowId)
         if (flow) {
           center.setFlowArchived(tab.flowId, !!flow.archivedAt)
@@ -121,7 +127,6 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   watch(projectId, (pid) => {
     archiveEvents?.()
     archiveEvents = null
-    archiveTreeSeq += 1
     if (pid) {
       if (projectStore.recentFlows.some((flow) => flow.projectId === pid)) void refreshArchiveTree(pid)
       archiveEvents = projectStore.subscribeProjectEvents(pid, {
@@ -131,7 +136,7 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
       })
     }
   }, { immediate: true })
-  onBeforeUnmount(() => { archiveEvents?.(); archiveReadSeq += 1; archiveTreeSeq += 1 })
+  onBeforeUnmount(() => { archiveEvents?.(); archiveReadSeq += 1; archiveDisposed = true })
 
   return {
     archiveState,

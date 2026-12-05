@@ -116,7 +116,8 @@
           :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" :title="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)"
           data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span><!--
           flowgate.v02test.0077: the Flow number before the name, dim (`F77 ID`); none for an id without a group number. -->
-        <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><template
+        <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><span
+          v-if="sharedNumber.has(tab.flowId)" class="flow-tab-project" data-test="designer-flow-tab-project">{{ projectNameOf(tab) }}</span><template
           v-if="!isCompactTab(tab.flowId)">{{ tab.name }}</template><template v-else><!--
           flowgate.v02test.0088 번호만 보기: no number → the name's first letters on screen; the full name stays for screen readers. -->
           <span v-if="!flowLabel(tab.flowId)" class="flow-tab-short" aria-hidden="true" data-test="designer-flow-tab-short">{{ shortTabName(tab.name) }}</span><span
@@ -216,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, getCurrentInstance, inject, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../../components/ui/IconButton.vue'
 import ChatBubbleIcon from '../../../components/ui/ChatBubbleIcon.vue'
@@ -225,8 +226,10 @@ import LineIcon from '../../../components/ui/LineIcon.vue'
 import { HEADER_GLYPHS } from '@/features/palette/flowNodeKinds'
 import type { FlowTabChatEnd, FlowTabRunEnd } from './flowTabMarks'
 import type { FlowTabConflict } from './flowTabConflicts'
+import { useProjectStore } from '@/features/project'
 import { flowLabel } from '@/features/project/cardIds'
 import { readCompactFlowIds, shortTabName, writeCompactFlowIds } from './flowTabCompact'
+import { sharedNumberFlowIds } from './flowTabs'
 import type { GitTabActivity } from './gitTabActivity'
 import { wordsFor as terminalWordsFor } from '../flowTerminal/words'
 import { useFlowTabDrag } from './useFlowTabDrag'
@@ -236,12 +239,23 @@ import { useFlowTabOverflow } from './useFlowTabOverflow'
 export interface FlowTabStripItem {
   readonly flowId: string
   readonly name: string
+  readonly projectId?: string
 }
 
-/** flowgate.v02test.0077: a tab's hover text — `F77 · ID` (the name alone for an id without a group number). */
+/** flowgate.v02test.0077: a tab's hover text — `F77 · ID`; F148-3: with its project, `F12(ID) · ToolHub`. */
 function tabTitle(tab: FlowTabStripItem): string {
   const label = flowLabel(tab.flowId)
-  return label ? `${label} · ${tab.name}` : tab.name
+  const project = projectNameOf(tab)
+  if (!project) return label ? `${label} · ${tab.name}` : tab.name
+  return `${label ? `${label}(${tab.name})` : tab.name} · ${project}`
+}
+
+// F148-3: project names from the app's store (none when mounted without it).
+const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
+const projectStore = pinia ? useProjectStore(pinia) : null
+function projectNameOf(tab: FlowTabStripItem): string | null {
+  if (!tab.projectId) return null
+  return projectStore?.projects.find((project) => project.id === tab.projectId)?.name || tab.projectId
 }
 
 /** the run states a tab marks (the run lock's statuses, each with its own mark). */
@@ -316,6 +330,9 @@ function runStateOf(flowId: string): FlowTabRunState | null {
 }
 
 const { conflictOf, conflictLabel, isArchived, runEndOf, gitOf, gitLabel, chatEndOf, isCheckTone, runEndLabel, hasEndMark } = useFlowTabMarks(props)
+
+// F148-3: a Flow number open from two projects shows the project name after it.
+const sharedNumber = computed(() => sharedNumberFlowIds(props.tabs))
 
 function focusTab(flowId: string) {
   nextTick(() => buttonRefs.get(flowId)?.focus())

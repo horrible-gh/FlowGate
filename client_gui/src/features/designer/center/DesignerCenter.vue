@@ -206,7 +206,7 @@ const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(
  */
 /** how each Flow's last chat answer ended, as the finish event said (taken once by the marks). */
 const chatFinishes: Record<string, FlowTabChatEnd> = {}
-const tabChatStates = useFlowChatActivity(() => props.center.state.projectId, () => props.center.state.tabs.map(tab => tab.flowId),
+const tabChatStates = useFlowChatActivity(() => [...new Set(props.center.state.tabs.map(tab => tab.projectId))], () => props.center.state.tabs.map(tab => tab.flowId),
   (flowId, failed) => { chatFinishes[flowId] = failed ? 'failed' : 'done' })
 // Read the same current gate and integration facts as the Canvas, for every open Flow.
 const tabConflicts = computed(() => {
@@ -259,6 +259,7 @@ const tabArchived = computed(() => ({ ...archiveShown }))
 
 const tabMarks = useFlowTabMarks({
   projectId: () => props.center.state.projectId,
+  projectOf: (flowId) => props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null,
   tabs: () => props.center.state.tabs.map((tab) => tab.flowId),
   activeFlowId: () => props.center.state.activeFlowId,
   runs: () => {
