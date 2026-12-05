@@ -75,7 +75,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0101"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0101")
+        wt = src_root("GitProj", "fg/flow/default/0101")
         (wt / "feature.txt").write_text("branch only\n", encoding="utf-8")
         _git(["add", "-A"], cwd=wt)
         _git(["commit", "-m", "feat: branch only"], cwd=wt)
@@ -84,6 +84,6 @@ class TestGitEndToEnd(_Scenario):
         out = svc.finalize(group, "push")
         assert out["result"]["status"] == "pushed"
         heads = _git(["ls-remote", "--heads", str(origin_repo["bare"])])
-        assert "refs/heads/gitprj_default_0101" in heads
+        assert "refs/heads/fg/flow/default/0101" in heads
 
 

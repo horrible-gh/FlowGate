@@ -79,7 +79,7 @@ class TestBaseDirtyDelegationAdmission0481(_Scenario):
         )
         # …and it must not have INVENTED the group on the way through. Before this fix the
         # gate's ensure_worktree self-heal happily provisioned a real branch
-        # (`psaprj_none_0000`), a checked-out worktree and a group_git_state row for a group
+        # (`fg/flow/none/0000`), a checked-out worktree and a group_git_state row for a group
         # that does not exist — junk that outlives the press.
         assert db_git.get_state(self.PHANTOM_GROUP) is None
 
@@ -106,6 +106,6 @@ class TestBaseDirtyDelegationAdmission0481(_Scenario):
             locale="ko", action_scope="edit",
         )
         state = db_git.get_state("psaprj.default.0001")
-        assert state is not None and state["branch"] == "psaprj_default_0001"
+        assert state is not None and state["branch"] == "fg/flow/default/0001"
 
 

@@ -35,7 +35,7 @@ def _seed_documents_directly(monkeypatch):
 
 def _deliver(proj, gid: str, ref: str) -> str:
     """Merge ``ref`` of the group repository into origin v0.2 with the FlowGate subject."""
-    branch = gid.replace(".", "_")
+    branch = _state(gid)["branch"]
     _git(["fetch", "origin"], cwd=proj.seed)
     _git(["checkout", "-B", "v0.2", "origin/v0.2"], cwd=proj.seed)
     _git(["fetch", str(proj.wt(gid)), ref], cwd=proj.seed)
@@ -78,7 +78,7 @@ def test_group_work_that_reached_the_work_base_off_its_own_branch_still_fails_ru
     from flowgate.delivery.gate.merge.review import GitServiceError
     _seed_documents_directly(monkeypatch)
     gid = proj.group(41, work_base="v0.2")
-    branch = gid.replace(".", "_")
+    branch = _state(gid)["branch"]
     fork = _state(gid)["work_base_sha"]
     proj.wt_git(gid, "checkout", "-q", "-b", "side", fork)
     c1 = proj.commit(gid, "side.txt", "s\n")

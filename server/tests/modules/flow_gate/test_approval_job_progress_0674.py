@@ -361,8 +361,9 @@ def _seed_final_approval_group(group_id: str) -> tuple:
 
 
 def _worktree(group_id: str) -> Path:
+    from flowgate.infra.git.worktree.service import worktree_branch_name
     from flowgate.infra.storage.paths import src_root
-    return src_root(PROJECT_NAME, group_id.replace(".", "_"))
+    return src_root(PROJECT_NAME, worktree_branch_name(PROJECT, "default", group_id))
 
 
 def _commit_work(group_id: str, name: str) -> None:

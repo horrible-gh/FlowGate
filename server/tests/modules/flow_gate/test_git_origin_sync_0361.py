@@ -882,7 +882,7 @@ def test_finalize_merge_uses_reconfigured_origin_not_stale_remote(dual_origin):
     )
     a_head_before = _git(["rev-parse", "main"], cwd=remote_a).strip()
 
-    wt = src_root("OriginSyncProj", "originsyncprj_default_9101")
+    wt = src_root("OriginSyncProj", "fg/flow/default/9101")
     (wt / "feature.txt").write_text("branch work\n", encoding="utf-8")
     _seed_wf_done_root(group, project_id="originsyncprj")
     db_git.set_status(group, "awaiting_choice")
@@ -916,7 +916,7 @@ def test_finalize_merge_sync_failure_stops_before_fetch_or_push(dual_origin, mon
     _git(["remote", "set-url", "origin", remote_a.as_uri()], cwd=base_root)
     gsvc.save_config("originsyncprj", {"repo_url": remote_b.as_uri(), "enabled": True})
 
-    wt = src_root("OriginSyncProj", "originsyncprj_default_9102")
+    wt = src_root("OriginSyncProj", "fg/flow/default/9102")
     (wt / "feature.txt").write_text("branch work\n", encoding="utf-8")
     _seed_wf_done_root(group, project_id="originsyncprj")
     db_git.set_status(group, "awaiting_choice")

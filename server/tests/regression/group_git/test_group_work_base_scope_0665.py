@@ -218,8 +218,9 @@ class Proj:
         return gid
 
     def wt(self, gid: str) -> Path:
+        from flowgate.infra.git.worktree.service import worktree_branch_name
         from flowgate.infra.storage.paths import src_root
-        return src_root(self.name, gid.replace(".", "_"))
+        return src_root(self.name, worktree_branch_name(self.pid, "default", gid))
 
     def wt_git(self, gid: str, *args: str) -> str:
         return _git(list(args), cwd=self.wt(gid)).strip()

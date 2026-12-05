@@ -407,9 +407,10 @@ def _db_lock_evidence(group_id: str) -> list[str]:
 
 
 def _group_branch_names(project_id: str, group: dict) -> set[str]:
-    """The group's worktree branch: the ledger's name and the derived one
-    (``worktree_branch_name``, the name provisioning creates)."""
+    """The group's worktree branch: the ledger's name and the derived ones
+    (``worktree_branch_name``, the name provisioning creates, and the pre-``fg/`` legacy name)."""
     from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.infra.git.worktree.service import legacy_worktree_branch_name
 
     group_id = group["group_id"]
     names = set()
@@ -417,10 +418,11 @@ def _group_branch_names(project_id: str, group: dict) -> set[str]:
     if recorded:
         names.add(recorded)
     module = (group.get("module") or "").strip() or _gs._module_of(group_id)
-    try:
-        names.add(_gs.worktree_branch_name(project_id, module, group_id))
-    except GitServiceError:
-        pass
+    for derive in (_gs.worktree_branch_name, legacy_worktree_branch_name):
+        try:
+            names.add(derive(project_id, module, group_id))
+        except GitServiceError:
+            pass
     return names
 
 

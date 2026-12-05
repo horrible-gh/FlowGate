@@ -67,7 +67,8 @@ class KeyRewriter:
     3. storage paths — ``documents/{project_dir}/[{branch}/]{old}/<digit>`` with ``/`` or ``\\``
        separators (storage-relative, legacy absolute and JSON-escaped forms);
     4. ``exact`` — whole-name pairs the caller derives from the real naming functions
-       (group branch and worktree names such as ``flowgate_v02gui_0012``);
+       (group branch and worktree names such as ``flowgate_v02gui_0012``); ``owned_exact`` — the same for names
+       without the project id (``fg/flow/v02gui/0012``): only in this project's rows (``text(owned=...)``);
     5. module fields — ``"module": "{old}"`` (JSON) and ``module: {old}`` (front matter) — only in a
        text that is evidently about this project (it carries a rewritten id or ``project`` = project),
        because a bare module name is ambiguous across projects.
@@ -78,6 +79,7 @@ class KeyRewriter:
     new: str
     project_dir: str
     exact: dict = field(default_factory=dict)
+    owned_exact: dict = field(default_factory=dict)
 
     def __post_init__(self):
         p, o = re.escape(self.project_id), re.escape(self.old)
@@ -88,21 +90,27 @@ class KeyRewriter:
         self._module_id_new = f"{self.project_id}:{self.new}"
         self._path_re = re.compile(
             r"(documents" + _SEP + pd + _SEP + r"(?:[^/\\\s\"']+" + _SEP + r")?)" + o + r"(?=" + _SEP + r"\d)")
-        pairs = sorted(((k, v) for k, v in (self.exact or {}).items() if k and k != v), key=lambda kv: -len(kv[0]))
-        self._exact = dict(pairs)
-        self._exact_re = (re.compile(_NAME_EDGE_BEFORE + "(" + "|".join(re.escape(k) for k, _ in pairs) + ")"
-                                     + _NAME_EDGE_AFTER) if pairs else None)
+        self._exact, self._exact_re = self._names(self.exact)
+        self._owned, self._owned_re = self._names(self.owned_exact)
         self._json_module_re = re.compile(r'("module"\s*:\s*")' + o + r'(")')
         self._yaml_module_re = re.compile(r"(?m)^([ \t]*module[ \t]*:[ \t]*)" + o + r"([ \t]*\r?)$")
         self._project_marker_re = re.compile(
             r'(?m)"project(?:_id)?"\s*:\s*"' + p + r'"|^[ \t]*project(?:_id)?[ \t]*:[ \t]*' + p + r"[ \t]*\r?$")
         self.coarse = self.old  # every form above contains the old module name
 
+    @staticmethod
+    def _names(mapping: dict):
+        pairs = sorted(((k, v) for k, v in (mapping or {}).items() if k and k != v), key=lambda kv: -len(kv[0]))
+        return dict(pairs), (re.compile(_NAME_EDGE_BEFORE + "(" + "|".join(re.escape(k) for k, _ in pairs) + ")"
+                                        + _NAME_EDGE_AFTER) if pairs else None)
+
     def touches(self, text) -> bool:
         return isinstance(text, str) and self.old in text
 
-    def text(self, text):
-        """The rewritten text (the same object when nothing matched)."""
+    def text(self, text, owned: Optional[bool] = True):
+        """The rewritten text (the same object when nothing matched). ``owned``: the text is this project's
+        (``owned_exact`` applies); False: another project's or unknown; None: decided by the text (as the module
+        fields)."""
         if not self.touches(text):
             return text
         out = self._id_re.sub(self._id_new, text)
@@ -110,7 +118,10 @@ class KeyRewriter:
         out = self._path_re.sub(lambda m: m.group(1) + self.new, out)
         if self._exact_re is not None:
             out = self._exact_re.sub(lambda m: self._exact[m.group(1)], out)
-        if out != text or self._project_marker_re.search(text):
+        ours = out != text or bool(self._project_marker_re.search(text))
+        if self._owned_re is not None and (owned or (owned is None and ours)):
+            out = self._owned_re.sub(lambda m: self._owned[m.group(1)], out)
+        if ours or out != text:
             out = self._json_module_re.sub(lambda m: m.group(1) + self.new + m.group(2), out)
             out = self._yaml_module_re.sub(lambda m: m.group(1) + self.new + m.group(2), out)
         return out if out != text else text
@@ -228,6 +239,20 @@ def _project_column(columns: Iterable[str]) -> Optional[str]:
     return None
 
 
+def _owner_filter(store, project_col: Optional[str], text_columns: list[_Column], rw: KeyRewriter):
+    """``(sql, params)`` true for this project's rows (``owned_exact`` applies there), or None when the table does not
+    tell (the text decides): a text ``project_id`` / ``project`` column, else a ``group_id`` / ``doc_id`` id prefix."""
+    names = {c.name for c in text_columns if not c.json_type}
+    col = _quote(store, project_col) if project_col in names else None
+    if col:
+        return f"COALESCE({col}, '') = ?", [rw.project_id]
+    for name in ("group_id", "doc_id"):
+        if name in names:
+            prefix = rw.project_id.replace("!", "!!").replace("%", "!%").replace("_", "!_") + ".%"
+            return f"COALESCE({_quote(store, name)}, '') LIKE ? ESCAPE '!'", [prefix]
+    return None
+
+
 def _hash_partner(column: str, columns: set[str]) -> Optional[str]:
     for suffix in ("_hash", "_sha256"):
         if column + suffix in columns:
@@ -300,38 +325,55 @@ def rewrite_database(store, rw: KeyRewriter) -> dict:
         rows = store._fetch_all(f"SELECT {picks} FROM {q(table)} WHERE {where}", [like] * (2 * len(exprs)))
         if not rows:
             continue
+        owner = _owner_filter(store, project_col, text_columns, rw) if rw.owned_exact else None
         for i, (col, cast) in enumerate(zip(cols, exprs)):
-            rewrites: dict[str, str] = {}
+            # Values rewritten alike in every row, and those an ``owned_exact`` name makes differ: the project's
+            # rows (owner filter) and the others are then written apart.
+            common: dict[str, str] = {}
+            ours: dict[str, str] = {}
+            theirs: dict[str, str] = {}
+            seen: set[str] = set()
             for r in rows:
                 old_value = _decoded(_row_value(r, f"v{i}"))
-                if not isinstance(old_value, str) or old_value in rewrites:
+                if not isinstance(old_value, str) or old_value in seen:
                     continue
-                new_value = rw.text(old_value)
-                if new_value != old_value:
-                    rewrites[old_value] = new_value
-            if not rewrites:
-                continue
+                seen.add(old_value)
+                if owner is None:
+                    mine = other = rw.text(old_value, owned=None)
+                else:
+                    mine, other = rw.text(old_value, owned=True), rw.text(old_value, owned=False)
+                if mine == other:
+                    if mine != old_value:
+                        common[old_value] = mine
+                    continue
+                ours[old_value] = mine
+                if other != old_value:
+                    theirs[old_value] = other
             partner = _hash_partner(col.name, colset)
             target = f"CAST(? AS {col.json_type})" if col.json_type else "?"
-            for chunk in _chunks(list(rewrites.items())):
-                sets, params = [], []
-                if partner:
-                    # First: MySQL evaluates single-table SET assignments left to right, so the
-                    # partner must be computed while the column still holds the old value.
-                    sets.append(f"{q(partner)} = CASE {binary}{cast}"
-                                + " WHEN ? THEN ?" * len(chunk) + f" ELSE {q(partner)} END")
+            for rewrites, scope, scope_params in (
+                    (common, "", []),
+                    (ours, f" AND {owner[0]}" if owner else "", owner[1] if owner else []),
+                    (theirs, f" AND NOT ({owner[0]})" if owner else "", owner[1] if owner else [])):
+                for chunk in _chunks(list(rewrites.items())):
+                    sets, params = [], []
+                    if partner:
+                        # First: MySQL evaluates single-table SET assignments left to right, so the
+                        # partner must be computed while the column still holds the old value.
+                        sets.append(f"{q(partner)} = CASE {binary}{cast}"
+                                    + " WHEN ? THEN ?" * len(chunk) + f" ELSE {q(partner)} END")
+                        for old_value, new_value in chunk:
+                            params += [old_value, hashlib.sha256(new_value.encode("utf-8")).hexdigest()]
+                    sets.append(f"{q(col.name)} = CASE {binary}{cast}"
+                                + f" WHEN ? THEN {target}" * len(chunk) + f" ELSE {q(col.name)} END")
                     for old_value, new_value in chunk:
-                        params += [old_value, hashlib.sha256(new_value.encode("utf-8")).hexdigest()]
-                sets.append(f"{q(col.name)} = CASE {binary}{cast}"
-                            + f" WHEN ? THEN {target}" * len(chunk) + f" ELSE {q(col.name)} END")
-                for old_value, new_value in chunk:
-                    params += [old_value, new_value]
-                params += [old_value for old_value, _ in chunk]
-                count = store._execute_affected(
-                    f"UPDATE {q(table)} SET {', '.join(sets)}"
-                    f" WHERE {binary}{cast} IN ({', '.join('?' for _ in chunk)})", params)
-                n_table += count
-                total += len(chunk)
+                        params += [old_value, new_value]
+                    params += [old_value for old_value, _ in chunk]
+                    count = store._execute_affected(
+                        f"UPDATE {q(table)} SET {', '.join(sets)}"
+                        f" WHERE {binary}{cast} IN ({', '.join('?' for _ in chunk)}){scope}", params + scope_params)
+                    n_table += count
+                    total += len(chunk)
         if n_table:
             changed[table] = n_table
     return {"tables": changed, "values": total}

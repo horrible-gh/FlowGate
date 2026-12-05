@@ -79,7 +79,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0108"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0108")
+        wt = src_root("GitProj", "fg/flow/default/0108")
         (wt / "feature.txt").write_text("branch only\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
         db_git.set_status(group, "awaiting_choice")
@@ -88,7 +88,7 @@ class TestGitEndToEnd(_Scenario):
         assert out["result"]["status"] == "waiting"
         assert out["result"]["action"] == "commit_only"
         heads = _git(["ls-remote", "--heads", str(origin_repo["bare"])])
-        assert "refs/heads/gitprj_default_0108" not in heads
+        assert "refs/heads/fg/flow/default/0108" not in heads
 
         state = db_git.get_state(group)
         assert state["worktree_registered"] == 1
@@ -101,6 +101,6 @@ class TestGitEndToEnd(_Scenario):
         pushed = svc.finalize(group, "commit_push")
         assert pushed["result"]["status"] == "pushed"
         heads = _git(["ls-remote", "--heads", str(origin_repo["bare"])])
-        assert "refs/heads/gitprj_default_0108" in heads
+        assert "refs/heads/fg/flow/default/0108" in heads
 
 

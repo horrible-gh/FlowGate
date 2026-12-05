@@ -151,7 +151,7 @@ def _make_conflict_material(group_id: str, origin, path: str, ours: str, theirs:
     from flowgate.infra.storage.paths import src_root
 
     assert svc.ensure_worktree(PROJECT, "default", group_id) == "ok"
-    branch = group_id.replace(".", "_")
+    branch = svc.db_git.get_state(group_id)["branch"]
     (src_root(PROJECT_NAME, branch) / path).write_text(ours, encoding="utf-8")
     seedwt = origin["seedwt"]
     _git(["pull", "origin", "main"], cwd=seedwt)
