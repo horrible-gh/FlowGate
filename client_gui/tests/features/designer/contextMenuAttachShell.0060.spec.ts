@@ -171,8 +171,9 @@ describe('Designer context menu in the Shell — ① project tree', () => {
     const event = rightClick(explorerRow(w, 'Alpha').element)
     await settle()
     expect(event.defaultPrevented).toBe(true)
-    expect(itemTexts()).toEqual(['＋ 새 그룹', 'ⓘ 프로젝트 정보'])
-    expect(states()).toEqual([['project.newGroup', 'false', ''], ['project.info', 'true', '미구현']])
+    // F150: the right click opens the root's ⋯ menu (새 그룹 · 새로 고침 · 프로젝트 닫기).
+    expect(itemTexts()).toEqual(['＋ 새 그룹', '↻ 새로 고침', '× 프로젝트 닫기'])
+    expect(states()).toEqual([['project.newGroup', 'false', ''], ['project.refresh', 'false', ''], ['project.close', 'false', '']])
     expect(selectedRows(w)).toEqual(selected)
     expect(expandedRows(w)).toEqual(expanded)
     item('project.newGroup').click()

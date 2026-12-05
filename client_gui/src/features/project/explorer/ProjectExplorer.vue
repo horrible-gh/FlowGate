@@ -721,7 +721,7 @@ function rowInTree(row: ContextRowRef): boolean {
 /**
  * A right click on a row (the innermost row first), or a Group's ⋯ button (v02gui.0027: the click event, anchored at
  * the button): only the menu opens, nothing is selected or toggled. F148-5: a root's ⋯ button opens its menu
- * (새 그룹 · 새로 고침 · 프로젝트 닫기).
+ * (새 그룹 · 새로 고침 · 프로젝트 닫기); F150: a right click on the root opens the same menu.
  */
 function onContext(
   event: MouseEvent,

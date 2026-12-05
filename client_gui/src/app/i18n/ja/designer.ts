@@ -475,13 +475,5 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
-    // F148-6: the notice after a restore from localStorage.
-    restore_notice: {
-      title: '前回の作業画面を再度開きました',
-      summary: 'プロジェクト {projects}件 · Flow タブ {tabs}件',
-      summary_active: 'プロジェクト {projects}件 · Flow タブ {tabs}件 · アクティブ {flow}({project})',
-      dropped: '削除された Flow {count}件を除いて開きました。',
-      close_tabs: 'タブをすべて閉じる',
-    },
   },
 }

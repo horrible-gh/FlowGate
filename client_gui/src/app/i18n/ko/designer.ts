@@ -482,13 +482,5 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
-    // F148-6: the notice after a restore from localStorage.
-    restore_notice: {
-      title: '지난번 작업 화면을 다시 열었습니다',
-      summary: '프로젝트 {projects}개 · Flow 탭 {tabs}개',
-      summary_active: '프로젝트 {projects}개 · Flow 탭 {tabs}개 · 활성 {flow}({project})',
-      dropped: '지워진 Flow {count}개는 빼고 열었습니다.',
-      close_tabs: '탭 모두 닫기',
-    },
   },
 }

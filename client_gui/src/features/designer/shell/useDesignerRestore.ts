@@ -16,18 +16,17 @@
 //     user): Project Close, Designer 닫기, another Project, a logout and leaving the Designer end it, so a late answer
 //     neither changes the screen nor writes or drops a snapshot.
 //   · F148-6: every open Project and its tabs come back; each Project's tree is read as the active one's is (a refused
-//     one, the active one too, is left out with its tabs). Read from localStorage, it says so in the restore notice.
+//     one, the active one too, is left out with its tabs). F150: no notice says so (the restore notice is gone).
 //     Each Project made active gets its open Groups back; localStorage takes this tab's screen once it changed.
 //   · What the user changed while it waited stays, even when changed back: an item the user touched (the tabs, the
 //     active Flow, the Explorer selection / open Groups, a panel tab) is the user's until the restore ends, a Flow the
 //     user closed is not opened again, and restored tabs go after the tabs the user opened.
 //   · Saving starts when the restore ends, or at the user's first change while it waits; the saved items it has not
 //     confirmed and the user has not changed are kept as `pending`, so the entry state never replaces them.
-import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { createRunResultWatch } from '@/features/ai'
 import { useProjectStore, type DesignerSessionSnapshot, type DesignerSessionTab, type GroupTreeNode } from '@/features/project'
-import { flowLabel } from '@/features/project/cardIds'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
 import {
   buildExplorerProject,
@@ -118,17 +117,6 @@ interface RestoreRun {
 
 /** F148-6: another Project's tree, refused (403 / 404), or a passing failure (its tabs open unchecked). */
 type OtherTree = GroupTreeNode[] | 'refused' | 'failed'
-
-/** F148-6: the restore notice of a snapshot read from localStorage. */
-export interface DesignerRestoreNotice {
-  readonly projects: number
-  readonly tabs: number
-  readonly dropped: number
-  readonly active: { readonly projectId: string; readonly flowId: string; readonly name: string } | null
-  /** the Flow tabs counted, and the Project names of the trees read. */
-  readonly flowIds: readonly string[]
-  readonly projectNames: Readonly<Record<string, string>>
-}
 
 /** F148-6: the screen items of a snapshot (no names, Groups of tabs, pending or run watches), to tell a changed screen. */
 function screenKey(snapshot: DesignerSessionSnapshot): string {
@@ -415,62 +403,9 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     const projectNames: Record<string, string> = {}
     for (const [id, tree] of trees) if (tree?.name) projectNames[id] = tree.name
     for (const [id, name] of Object.entries(projectNames)) projectStore.rememberProjectName(id, name)
-    if (run.local) {
-      noticeState.value = {
-        projects: projectStore.openProjectIds.length,
-        tabs: center.state.tabs.length,
-        dropped: kept.length - tabs.length,
-        active: activeTabOf(),
-        flowIds: center.state.tabs.map((tab) => tab.flowId),
-        projectNames,
-      }
-    }
 
     saving = true
     save()
-  }
-
-  // F148-6: the restore notice (a snapshot read from localStorage), in the current language.
-  const noticeState = ref<DesignerRestoreNotice | null>(null)
-  const notice = computed(() => {
-    const state = noticeState.value
-    if (!state) return null
-    const counts = { projects: state.projects, tabs: state.tabs }
-    const active = state.active
-    const project = active
-      ? (state.projectNames[active.projectId] ?? projectStore.projects.find((item) => item.id === active.projectId)?.name ?? active.projectId)
-      : ''
-    return {
-      title: t('gui.designer.shell.restore_notice.title'),
-      summary: active
-        ? t('gui.designer.shell.restore_notice.summary_active', { ...counts, flow: flowLabel(active.flowId) ?? active.name, project })
-        : t('gui.designer.shell.restore_notice.summary', counts),
-      dropped: state.dropped > 0 ? t('gui.designer.shell.restore_notice.dropped', { count: state.dropped }) : null,
-    }
-  })
-
-  function activeTabOf(): DesignerRestoreNotice['active'] {
-    const tab = center.state.tabs.find((open) => open.flowId === center.state.activeFlowId)
-    return tab ? { projectId: tab.projectId, flowId: tab.flowId, name: tab.name } : null
-  }
-
-  // A counted tab closed by its refused Graph read is one more left out.
-  function dropFromNotice(flowId: string) {
-    const state = noticeState.value
-    if (!state || !state.flowIds.includes(flowId)) return
-    noticeState.value = {
-      ...state,
-      tabs: state.tabs - 1,
-      dropped: state.dropped + 1,
-      flowIds: state.flowIds.filter((id) => id !== flowId),
-      active: state.active?.flowId === flowId ? activeTabOf() : state.active,
-    }
-  }
-
-  /** The notice's [탭 모두 닫기]. */
-  function closeAllTabs() {
-    noticeState.value = null
-    for (const tab of [...center.state.tabs]) center.closeFlow(tab.flowId)
   }
 
   // Restored tabs whose first Graph read has not answered yet. A refused one (403 / 404: no access any more, or removed
@@ -487,7 +422,6 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
         if (load.status === 'loading') waiting.push(check)
         else if (load.status === 'error' && (load.httpStatus === 403 || load.httpStatus === 404)) {
           center.closeFlow(check.flowId)
-          dropFromNotice(check.flowId)
         }
       }
       if (waiting.length !== graphChecks.value.length) graphChecks.value = waiting
@@ -601,8 +535,6 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
   return {
     restoreError,
     endRestore,
-    notice,
-    closeAllTabs,
     /** Entry: the F5 restore, else the screen is saved from here on. */
     begin() {
       startRestore()

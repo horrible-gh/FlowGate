@@ -475,13 +475,5 @@ export default {
     tool_palette: 'Palette',
     tool_conversation: 'Conversation',
     tool_git: 'Git',
-    // F148-6: the notice after a restore from localStorage.
-    restore_notice: {
-      title: 'Your last workspace was reopened',
-      summary: '{projects} projects · {tabs} Flow tabs',
-      summary_active: '{projects} projects · {tabs} Flow tabs · active {flow}({project})',
-      dropped: '{count} deleted Flows were left out.',
-      close_tabs: 'Close all tabs',
-    },
   },
 }
