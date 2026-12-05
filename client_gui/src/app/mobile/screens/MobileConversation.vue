@@ -26,6 +26,7 @@
           :attachments-pending="attachmentsPending"
           :focus-attachment="focusAttachment"
           :active="active"
+          :chat-list-icon="chrome?.visible ? 'message' : 'menu'"
           @toggle-attachments="flowAttachmentUi.toggle?.()"
         >
           <template #header-title>
