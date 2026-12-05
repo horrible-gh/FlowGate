@@ -1,0 +1,22 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 20
+folder
+route DELETE /api/v1/ai-groups/{ai_group_id}
+route DELETE /api/v1/ai-groups/{ai_group_id}/members/{member_id}
+route DELETE /api/v1/ai-groups/{ai_group_id}/role-profiles/{type_key}
+route DELETE /api/v1/ai-groups/{ai_group_id}/roles/{role_id}
+route GET /api/v1/ai-groups
+route GET /api/v1/ai-groups/{ai_group_id}
+route GET /api/v1/ai-groups/{ai_group_id}/role-profile-options
+route GET /api/v1/ai-groups/{ai_group_id}/role-profiles
+route POST /api/v1/ai-groups
+route POST /api/v1/ai-groups/{ai_group_id}/members
+route POST /api/v1/ai-groups/{ai_group_id}/roles
+route PUT /api/v1/ai-groups/{ai_group_id}
+route PUT /api/v1/ai-groups/{ai_group_id}/members/{member_id}/roles
+route PUT /api/v1/ai-groups/{ai_group_id}/role-profiles/{type_key}
+route PUT /api/v1/ai-groups/{ai_group_id}/role-profiles/{type_key}/review-count
+route PUT /api/v1/ai-groups/{ai_group_id}/role-profiles/{type_key}/roles/{role}
+route PUT /api/v1/ai-groups/{ai_group_id}/roles/{role_id}
+route PUT /api/v1/ai-groups/{ai_group_id}/runtime-binding
+route PUT /api/v1/ai-groups/{ai_group_id}/state

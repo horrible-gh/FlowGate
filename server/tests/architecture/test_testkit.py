@@ -1,0 +1,148 @@
+"""The testkit works: database, service call, HTTP route, builders and boundary stand-ins."""
+import os
+
+import pytest
+
+from flowgate.account.identity.repository import users as users_repository
+from flowgate.account.identity.users import admin as user_admin
+from flowgate.infra.db.connection import FlowGateStore, get_store
+from flowgate.infra.events import publisher
+from testkit import seed, wait
+
+
+def test_store_fixture_binds_get_store_to_a_migrated_copy(store, db_path):
+    assert get_store() is store
+    assert isinstance(store, FlowGateStore)
+    assert db_path.is_file()
+    assert store.table_exists("users") and store.table_exists("documents")
+
+
+def test_store_writes_do_not_reach_another_test(store):
+    seed.users.create_user(username="left-by-one-test")
+    assert users_repository.get_by_username("left-by-one-test") is not None
+
+
+def test_store_starts_without_rows_of_another_test(store):
+    assert users_repository.get_by_username("left-by-one-test") is None
+
+
+def test_user_service_reads_and_writes_the_test_database(store):
+    created = seed.users.create_user(role_id="role_manager")
+
+    listed = user_admin.list_users_for_admin(search=created["username"])
+
+    assert listed["total"] == 1
+    assert listed["items"][0]["user_id"] == created["user_id"]
+
+
+def test_me_route_returns_the_signed_in_user(client, admin_user):
+    response = client.get("/auth/me")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["user_id"] == admin_user["user_id"]
+    assert body["is_admin"] is True
+
+
+def test_me_route_rejects_an_anonymous_request(api_client):
+    response = api_client().get("/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_login_with_a_wrong_password_is_refused(api_client, admin_user):
+    with pytest.raises(AssertionError, match="login failed"):
+        api_client().login(admin_user, password="not-the-password")
+
+
+def test_project_builder_creates_an_active_project(store, admin_user):
+    project = seed.projects.create_project(admin_user, name="Seeded")
+
+    assert project["project_name"] == "Seeded"
+    assert project["is_active"] == 1
+
+
+def test_flow_builder_creates_a_flow_in_the_project(store, admin_user):
+    project = seed.projects.create_project(admin_user)
+
+    flow = seed.flows.create_flow(project, title="Seeded flow")
+
+    assert flow["project_id"] == project["project_id"]
+    assert flow["group_id"].startswith(project["project_id"] + ".")
+
+
+def test_document_builder_creates_a_document_in_the_flow(store, admin_user):
+    flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
+
+    document = seed.documents.create_document(flow, admin_user, title="Seeded document")
+
+    assert document["group_id"] == flow["group_id"]
+    assert document["title"] == "Seeded document"
+
+
+def test_card_builder_places_cards_on_a_new_flow(store, admin_user):
+    flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
+
+    cards = seed.cards.add_cards(flow, admin_user, ["First", "Second"])
+
+    assert len(cards) == 2
+
+
+def test_clock_drives_row_timestamps(store, clock, admin_user):
+    first = seed.projects.create_project(admin_user)
+    clock.advance(hours=1)
+    second = seed.projects.create_project(admin_user)
+
+    assert first["created_at"] == "2026-01-05T09:00:00+09:00"
+    assert second["created_at"] == "2026-01-05T10:00:00+09:00"
+
+
+def test_storage_root_is_a_folder_of_this_test(storage_root, tmp_path):
+    assert storage_root.is_dir()
+    assert tmp_path in storage_root.parents
+    assert os.environ["FLOWGATE_STORAGE_DIR"] == str(storage_root)
+
+
+def test_git_remote_is_a_real_bare_repository(git_remote):
+    remote = git_remote()
+    assert remote.branches() == ["main"]
+
+    remote.git("checkout", "-b", "topic")
+    (remote.seed / "topic.txt").write_text("topic\n", encoding="utf-8")
+    remote.git("add", "-A")
+    remote.git("commit", "-m", "topic")
+    remote.git("push", "origin", "topic")
+
+    assert remote.branches() == ["main", "topic"]
+
+
+def test_event_sink_receives_events_for_its_user(event_sink):
+    event_sink.subscribe("user-a")
+
+    publisher.publish_event_threadsafe(publisher.FlowEvent(event_type="sample", payload={}, audience="user-a"))
+    publisher.publish_event_threadsafe(publisher.FlowEvent(event_type="other", payload={}, audience="user-b"))
+
+    assert event_sink.types() == ["sample"]
+
+
+def test_ai_executor_returns_prepared_answers_and_records_requests(ai_executor):
+    ai_executor.answer("spawn_failed", "no command")
+
+    first = ai_executor.execute("cli", {"id": "provider"}, "first prompt", {})
+    second = ai_executor.execute("api", {"id": "provider"}, "second prompt", {})
+
+    assert ai_executor.installed()
+    assert first == ("spawn_failed", "no command")
+    assert second == ("started_ok", None)
+    assert ai_executor.prompts == ["first prompt", "second prompt"]
+
+
+def test_wait_until_returns_the_value_once_it_is_truthy():
+    values = iter([None, 0, "ready"])
+
+    assert wait.until(lambda: next(values), timeout=1) == "ready"
+
+
+def test_wait_until_fails_at_the_deadline():
+    with pytest.raises(AssertionError, match="not met"):
+        wait.until(lambda: False, timeout=0.05)

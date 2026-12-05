@@ -1,0 +1,17 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 15
+folder
+route DELETE /api/v1/voice/installs/{install_id}
+route DELETE /api/v1/voice/services/{service}/models/{model}
+route DELETE /api/v1/voice/streams/{stream_id}
+route GET /api/v1/voice/catalog
+route GET /api/v1/voice/installs/{install_id}
+route GET /api/v1/voice/status
+route POST /api/v1/voice/installs
+route POST /api/v1/voice/restart
+route POST /api/v1/voice/streams
+route POST /api/v1/voice/streams/{stream_id}/chunks
+route POST /api/v1/voice/test
+route POST /api/v1/voice/transcriptions
+route PUT /api/v1/voice/default
+route PUT /api/v1/voice/enabled

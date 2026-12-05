@@ -1,0 +1,19 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 17
+folder
+route GET /api/v1/documents/{ts_id}/test-spec/assets
+route GET /api/v1/documents/{ts_id}/test-spec/assets/{path:path}
+route GET /api/v1/documents/{ts_id}/test-spec/evidence
+route GET /api/v1/documents/{ts_id}/test-spec/evidence/{key}/download
+route GET /api/v1/documents/{ts_id}/test-spec/evidence/{key}/preview
+route GET /api/v1/documents/{ts_id}/test-spec/remarks
+route PATCH /api/v1/documents/{ts_id}/test-spec/remarks/{remark_id}
+route POST /api/v1/documents/test-results
+route POST /api/v1/documents/test-run
+route POST /api/v1/documents/test-run-request
+route POST /api/v1/documents/test-run/{run_id}/cancel
+route POST /api/v1/documents/{ts_id}/test-spec/cases/{case_id}/evidence
+route POST /api/v1/documents/{ts_id}/test-spec/cases/{case_id}/remarks
+route POST /api/v1/documents/{ts_id}/test-spec/cases/{case_id}/run
+route POST /api/v1/documents/{ts_id}/test-spec/runs
+route PUT /api/v1/documents/{ts_id}/test-spec/assets/{path:path}
