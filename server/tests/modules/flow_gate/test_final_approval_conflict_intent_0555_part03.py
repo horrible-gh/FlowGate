@@ -311,7 +311,7 @@ class TestFinalApprovalCleanA11Retry0555:
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         assert svc.ensure_worktree(PROJECT, "default", self.GROUP) == "ok"
-        branch = self.GROUP.replace(".", "_")
+        branch = svc.db_git.get_state(self.GROUP)["branch"]
         (src_root(PROJECT_NAME, branch) / "a11_clean.py").write_text(
             'A11 = "clean terminal retry"\n', encoding="utf-8",
         )
@@ -475,7 +475,7 @@ class TestFinalApprovalCleanA11Retry0555:
         group_id = f"{PROJECT}.default.0151"
         root_id, ac_id = _seed_final_approval_group(group_id)
         assert svc.ensure_worktree(PROJECT, "default", group_id) == "ok"
-        branch = group_id.replace(".", "_")
+        branch = svc.db_git.get_state(group_id)["branch"]
         worktree = src_root(PROJECT_NAME, branch)
         (worktree / "a11_archive.txt").write_text(
             "preserve this uncommitted archive payload\n", encoding="utf-8",

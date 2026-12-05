@@ -209,8 +209,9 @@ class Proj:
         db_git.set_status(gid, "awaiting_choice")
 
     def wt(self, gid: str) -> Path:
+        from flowgate.infra.git.worktree.service import worktree_branch_name
         from flowgate.infra.storage.paths import src_root
-        return src_root(self.name, gid.replace(".", "_"))
+        return src_root(self.name, worktree_branch_name(self.pid, "default", gid))
 
     @property
     def base(self) -> Path:

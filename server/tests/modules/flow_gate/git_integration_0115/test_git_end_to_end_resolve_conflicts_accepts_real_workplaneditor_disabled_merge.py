@@ -109,7 +109,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0150")
+        wt = src_root("GitProj", "fg/flow/default/0150")
         (wt / "WorkPlanEditor.vue").write_text(theirs_line, encoding="utf-8")
 
         (seedwt / "WorkPlanEditor.vue").write_text(ours_line, encoding="utf-8")

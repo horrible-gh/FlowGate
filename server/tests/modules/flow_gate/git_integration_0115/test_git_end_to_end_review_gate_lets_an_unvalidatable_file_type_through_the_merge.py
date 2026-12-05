@@ -92,7 +92,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["pull", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0127")
+        wt = src_root("GitProj", "fg/flow/default/0127")
         # added independently on both sides — no common ancestor for this path,
         # so the side-drop check (unrelated to this test) is skipped.
         (wt / "notes.rst").write_text('"group notes"\n', encoding="utf-8")

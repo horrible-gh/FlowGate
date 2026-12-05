@@ -89,8 +89,8 @@ class TestBaseUntrackedConflictEndToEnd0350(_Scenario):
             assert state["status"] == "waiting"
             assert (base / "clash2.txt").read_text(encoding="utf-8") == "base pre-existing\n"
             assert wt.is_dir() and (wt / "clash2.txt").is_file()
-            branches = _git(["branch", "--list", "utcprj_default_0350c"], cwd=base).strip()
-            assert "utcprj_default_0350c" in branches
+            branches = _git(["branch", "--list", state["branch"]], cwd=base).strip()
+            assert state["branch"] in branches
             assert not (base / ".git" / "MERGE_HEAD").exists()
         finally:
             (base / "clash2.txt").unlink()

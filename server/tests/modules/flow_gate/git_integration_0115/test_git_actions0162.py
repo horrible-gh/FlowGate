@@ -134,7 +134,7 @@ class TestGitActions0162(_Scenario):
         # A registered slot branch is an allowed push target (recovery re-push).
         # (Pushing base 'main' here would be a legitimate non-fast-forward after
         # the fetch test advanced origin — slot push avoids that coupling.)
-        slot = "gitactprj_default_0201"
+        slot = "fg/flow/default/0201"
         out = svc.manual_push("gitactprj", slot)["result"]
         assert out["pushed"] is True and out["branch"] == slot
         heads = _git(["ls-remote", "--heads", str(act_origin["bare"])])
@@ -154,7 +154,7 @@ class TestGitActions0162(_Scenario):
         group = "gitactprj.default.0204"
         assert svc.ensure_worktree("gitactprj", "default", group) == "ok"
         from flowgate.infra.storage.paths import src_root
-        wt = src_root("GitActProj", "gitactprj_default_0204")
+        wt = src_root("GitActProj", "fg/flow/default/0204")
         (wt / "work.txt").write_text("group work\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
         db_git.set_status(group, "awaiting_choice")

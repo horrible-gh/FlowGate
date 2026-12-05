@@ -102,7 +102,7 @@ class TestNoWorkFinalizeSurfaces0548(_Scenario):
 
         # And none of this quiet ever became a silent merge/push.
         assert self._origin_main_commits(nowork_surface_origin) == 1
-        assert "gitnowork_default_0013" not in _git(
+        assert "fg/flow/default/0013" not in _git(
             ["ls-remote", "--heads", str(nowork_surface_origin["bare"])]
         )
 
@@ -114,7 +114,7 @@ class TestNoWorkFinalizeSurfaces0548(_Scenario):
 
         group = "gitnowork.default.0014"
         assert svc.ensure_worktree("gitnowork", "default", group) == "ok"
-        wt = src_root("GitNoWork", "gitnowork_default_0014")
+        wt = src_root("GitNoWork", "fg/flow/default/0014")
         (wt / "work.txt").write_text("real work\n", encoding="utf-8")
 
         preview = svc.get_finalize_state(group, preview_ac=True)["state"]
