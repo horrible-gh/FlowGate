@@ -1,15 +1,2 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 32
-route DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/discard
-route DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}
-route GET /api/v1/flows/{flow_id}/nodes/{node_key}/memos
-route GET /api/v1/flows/{flow_id}/nodes/{node_key}/merge
-route GET /api/v1/flows/{flow_id}/nodes/{node_key}/settings
-route GET /api/v1/me/card-run-defaults
-route GET /api/v1/merge-items
-route PATCH /api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}
-route PATCH /api/v1/flows/{flow_id}/nodes/{node_key}/settings
-route PATCH /api/v1/me/card-run-defaults
-route POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard
-route POST /api/v1/flows/{flow_id}/nodes/{node_key}/memos
-route POST /api/v1/flows/{flow_id}/nodes/{node_key}/merge/actions
+# ceiling: 0

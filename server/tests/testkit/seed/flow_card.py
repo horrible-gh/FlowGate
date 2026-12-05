@@ -165,3 +165,23 @@ def standalone_document(flow: dict, owner: dict, *, title: str = "Standalone res
         "type_code": type_code, "seq": int(code.split("-", 1)[0]), "title": title, "status": "draft",
         "owner_id": owner["user_id"], "file_path": paths.to_storage_relative(path, project_id),
     }, actor_user_id=owner["user_id"])
+
+
+# ── merge states of a card in a run (F144-12: ``flowgate.flow.card.merge``) ──
+
+def merge_state(flow: dict, node_key: str, status: str, reason: str, *, files: dict | None = None) -> str:
+    """Record the merge of the card's active attempt as ``status`` / ``reason`` the way the result merge records an
+    outcome (its guarded move from ``none`` and its run event), for a card whose result never reached a Git worktree.
+    ``files`` (``{path: kind}``) are the overlapping files of a deferred conflict (``conflict`` / ``conflict_deferred``).
+    Returns the attempt id."""
+    from flowgate.flow.graph.run.result import merge
+    from flowgate.flow.graph.store import run_store
+
+    run = run_store.current_run(flow["group_id"])
+    attempt_id = run_store.active_attempt_id(run["run_id"], node_key) if run else None
+    if attempt_id is None:
+        raise AssertionError(f"card {node_key} has no active attempt")
+    extra = {"files": sorted(files), "file_kinds": dict(files)} if files else None
+    if not merge._set(attempt_id, status, reason, (merge.NONE,), extra):
+        raise AssertionError(f"card {node_key}: the merge of {attempt_id} has already moved")
+    return attempt_id
