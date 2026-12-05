@@ -264,7 +264,7 @@ from flowgate.ai.prompt.blocks.blocks.conversation import (  # noqa: E402
 
 def _compact_chat_mention(
     *, doc_id, group_id, token_id, raw_token, api_base, locale, source_access,
-    command_access, one_shot_claimed, provider, in_app, window,
+    command_access, one_shot_claimed, provider, in_app, window, cards=True,
 ):
     from flowgate.interaction.help import loader
 
@@ -312,7 +312,7 @@ def _compact_chat_mention(
         mode=mode, attachment_request=decide_visibility("attachments/upload_request", help_context).visible,
         unanswered=situation.unanswered, current_run=situation.current_run,
         question_policy=bool(question_policy.text(token.get("issued_to"), group_id)),
-        live_commands=in_app,
+        live_commands=in_app, cards=cards,
     )
     values = dict(
         token=raw_token, base_url=api_base, flow_id=group_id,
@@ -376,6 +376,9 @@ def build_conversation_mention(
     command_access: Optional[str] = None,
     one_shot_claimed: Optional[bool] = None,
     locale: Optional[str] = None,
+    # the screen the call was made from, as fixed on the token (``tokens.client_device``). "mobile": the chat
+    # works in the chat alone, so nothing here names the card surface (account.identity.tokens.client_device).
+    client_device: Optional[str] = None,
 ) -> str:
     """Build the single-turn chat mention used by copy and in-app invoke paths.
 
@@ -387,6 +390,8 @@ def build_conversation_mention(
     ``user_id`` selects the saved chat settings. Left None, defaults are used.
     """
     del module, provider_id  # Public signature is retained; neither chooses the window.
+    from flowgate.account.identity.tokens import client_device as chat_client_device
+    cards = client_device != chat_client_device.MOBILE
     settings = chat_settings_service.resolve_chat_settings_safe(user_id)
     # [all] (and a set checkpoint) adds no head query. With a fixed start the head cannot change
     # the answer, and costing exactly what it cost before is what keeps "put it back on
@@ -411,6 +416,7 @@ def build_conversation_mention(
         doc_id=doc_id, group_id=group_name, token_id=token_id, raw_token=raw_token,
         api_base=api_base, locale=locale, source_access=source_access, command_access=command_access,
         one_shot_claimed=one_shot_claimed, provider=provider, in_app=command_execution, window=window,
+        cards=cards,
     )
     if compact is not None:
         return compact
@@ -451,7 +457,7 @@ def build_conversation_mention(
     from flowgate.ai.prompt.blocks.registry import brief
     lines += ["", brief("chat.current_mode", source_access=source_access,
                         command_access=command_access, one_shot_claimed=one_shot_claimed,
-                        locale=_locale(locale))]
+                        locale=_locale(locale), cards=cards)]
     # Keep the selected range and earlier-page access together.
     if folded > 0:
         lines += [""] + _fold_notice(
@@ -486,6 +492,7 @@ def build_conversation_mention(
         sections = chat_run_hooks.chat_mention_sections(
             api_base, raw_token, omit=omit,
             situation=situation,
+            keep=None if cards else chat_client_device.CARDLESS_TOOLS,
         )
         if not chat_run_hooks.registered(chat_run_hooks.PROVIDE_CHAT_TOOLS):
             sections = [_command_section(base=api_base, raw_token=raw_token)] if may_run else []
@@ -505,8 +512,8 @@ def build_conversation_mention(
     body = "\n".join(line for line in body.splitlines() if line != auth)
     body = (auth + "\nUse this Authorization for all API calls below; never log the Bearer.\n"
             + display_names.bound_flow_line(group_name, _group_title(group_name))
-            + " Read cards/state help to discover node keys when needed.\n"
-            + display_names.NAMING_RULE + "\n\n"
+            + (" Read cards/state help to discover node keys when needed.\n" if cards else "\n")
+            + (display_names.NAMING_RULE if cards else display_names.NAMING_RULE_FLOW) + "\n\n"
             + body)
     from flowgate.flow.graph.ports import first_names_hooks
     title_request = first_names_hooks.title_request(group_name, _locale(locale), "chat", doc_id)
