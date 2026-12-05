@@ -303,6 +303,66 @@ def test_wake_section_says_why_and_stays_quiet():
     assert followup.wake_section(FLOW, "run-1", "hold", 1, 3, "en").startswith("## Called again")
 
 
+def _template_chat_mention(materials):
+    """A compact (template) chat mention as ``build_conversation_mention`` hands it to the AI run: text + record."""
+    from flowgate.ai.prompt import terminal_prompt
+    from flowgate.ai.prompt.blocks.mention import render_body
+    from flowgate.interaction.help import loader
+
+    asset, _, _ = loader.load_mention("chat.edit_once", "ko")
+    spec, routes = loader.definition("mention/chat.edit_once"), loader.read_json("routes")
+    task = terminal_prompt.specification("chat", "ko", can_write=True)
+    values = {name: "value-" + name for name in spec["required"]}
+    values.update(base_url="https://example.invalid/api/v1", materials=materials, task_block=terminal_prompt.render(task))
+    values.pop("workspace", None)
+    task["mention"] = {"template": asset["body"], "spec": spec, "values": values, "routes": routes}
+    task["placement"] = "first"
+    return terminal_prompt._with_spec(render_body(asset["body"], spec, values, routes), task)
+
+
+def test_woken_call_prompt_keeps_the_wake_section(monkeypatch):
+    """The provider handoff renders a template mention again from its record: the wake section must be in it."""
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt import invoke_mention, terminal_prompt
+    from flowgate.ai.prompt.blocks import mention as mention_blocks
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.workspace.conversation.media.image_delivery import ConversationMention
+
+    image_context = {"conversation_id": CHAT, "after_seq": 0, "locale": "ko"}
+    monkeypatch.setattr(settings, "flow_provider_for_run", lambda *a: "p1")
+    monkeypatch.setattr(ai_node_starter, "api_base_url", lambda *a: "https://example.invalid/api/v1")
+    monkeypatch.setattr(token_service, "inspect_for_replay", lambda raw: {"token_id": "tok-1"})
+    monkeypatch.setattr(ai_invoke_service, "resolve_pinned_provider_name", lambda *a: "AI")
+    monkeypatch.setattr(invoke_mention, "build_conversation_mention", lambda **kw: ConversationMention(
+        _template_chat_mention("## 사용자 질의 방침\n원문 {{token}}"), image_context))
+    built = {}
+
+    def start_run(**kw):
+        built["mention"] = kw["mention_builder"]("raw-token", "/scratch")
+        return {"run_id": "ai-wake-1"}
+
+    monkeypatch.setattr(ai_invoke_service, "start_run", start_run)
+    row = {"group_id": FLOW, "project_id": PROJECT, "user_id": USER, "chat_doc_id": CHAT}
+    assert followup.start_chat(row, "run-7", "error", 2, 3) == "ai-wake-1"
+    text = built["mention"]
+    assert text.image_context is image_context
+    cli = terminal_prompt.finalize(mention_blocks.provider_prompt(text, "현재 작업 디렉터리"))   # worker CLI path
+    messages = [{"role": "user", "content": mention_blocks.provider_prompt(text, None)}]        # worker API path
+    terminal_prompt.finalize_messages(messages)
+    for prompt in (cli, messages[0]["content"]):
+        assert prompt.startswith("## 지금 할 일\n")
+        assert "## 카드 실행이 멈춰서 다시 부른 호출" in prompt
+        assert "실행 run-7" in prompt and "후속 처리 2/3회째" in prompt
+        assert prompt.index("## 카드 실행이 멈춰서") < prompt.index("## 사용자 질의 방침\n원문 {{token}}")
+    assert "현재 작업 디렉터리" in cli
+
+
+def test_wake_section_goes_in_front_of_a_legacy_mention():
+    assert followup.with_wake_section("## Conversation\nbody", "## 카드 실행이 멈춰서 다시 부른 호출") == (
+        "## 카드 실행이 멈춰서 다시 부른 호출\n\n## Conversation\nbody")
+
+
 # ── the settlement's port ──────────────────────────────────────────────────
 
 def test_port_calls_the_handler_and_swallows_its_failure(monkeypatch):
