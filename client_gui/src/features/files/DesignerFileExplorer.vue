@@ -545,8 +545,16 @@ defineExpose({ reload, openPath })
   font-size: 12px;
 }
 
-/* Phones and tablets: the retry buttons of the notices are 44px high. */
+/* Phones and tablets (F91-13): 32px retry buttons with a 44px-high ::after touch area. */
 html[data-device]:not([data-device='desktop']) .dfx :deep(.ui-btn) {
-  min-height: 44px;
+  position: relative;
+  min-width: 44px;
+  min-height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx :deep(.ui-btn::after) {
+  content: '';
+  position: absolute;
+  inset: -7px -1px; /* 1px border: 44px high */
 }
 </style>

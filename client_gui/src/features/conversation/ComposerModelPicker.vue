@@ -205,7 +205,7 @@ function pick(providerId: string): void {
 }
 
 /* F91-10: composer narrower than 420px — an icon button (◆, small ▾ bottom right); the name stays in title / aria-label.
-   Touch devices widen it to 44px in ConversationComposer.vue. */
+   Touch devices make it 32×32 (44px touch area) in ConversationComposer.vue. */
 @container (max-width: 419.98px) {
   .cmp-model {
     flex: 0 0 auto;

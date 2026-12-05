@@ -374,18 +374,26 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
-/* F91: phones and tablets — 44px targets, 16px title text (no iOS zoom), a taller chat list. */
+/* F91: phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
 html[data-device]:not([data-device='desktop']) .conv-head {
-  height: 52px;
+  height: 44px;
+  padding: 5px 7px;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-head-btn {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-head-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px; /* 1px border + 6px = 44×44 */
 }
 
 html[data-device]:not([data-device='desktop']) .conv-title-input {
-  height: 44px;
+  height: 32px;
   font-size: 16px;
 }
 
@@ -394,6 +402,6 @@ html[data-device]:not([data-device='desktop']) .conv-list-pop {
 }
 
 html[data-device]:not([data-device='desktop']) .conv-list-item {
-  min-height: 44px;
+  min-height: 36px;
 }
 </style>

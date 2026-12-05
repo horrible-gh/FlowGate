@@ -506,11 +506,12 @@ html[data-device]:not([data-device='desktop']) .tb,
 html[data-device]:not([data-device='desktop']) .gq-link { min-height:44px }
 html[data-device]:not([data-device='desktop']) .inp,
 html[data-device]:not([data-device='desktop']) .pick { font-size:16px }
-html[data-device]:not([data-device='desktop']) .li { min-height:44px }
+/* F91-13: file rows are list rows (34px, the whole row is the target); the diff button is 44px wide and row-high. */
+html[data-device]:not([data-device='desktop']) .li { min-height:34px }
 html[data-device]:not([data-device='desktop']) .fold,
 html[data-device]:not([data-device='desktop']) .gq-files { min-height:44px; display:flex; align-items:center }
 html[data-device]:not([data-device='desktop']) .atop { min-height:44px }
 html[data-device]:not([data-device='desktop']) .ib,
-html[data-device]:not([data-device='desktop']) .ib.sm,
-html[data-device]:not([data-device='desktop']) .gq-diff { min-width:44px; min-height:44px }
+html[data-device]:not([data-device='desktop']) .ib.sm { min-width:44px; min-height:44px }
+html[data-device]:not([data-device='desktop']) .gq-diff { min-width:44px; min-height:34px }
 </style>

@@ -1911,8 +1911,6 @@ label.gx-chunk-label {
    (iOS zooms into smaller ones), the PC screen unchanged. Row buttons here are always shown (none appears on hover). */
 html[data-device]:not([data-device='desktop']) .gx-btn,
 html[data-device]:not([data-device='desktop']) .gx-btn.sm,
-html[data-device]:not([data-device='desktop']) .gx-files-more,
-html[data-device]:not([data-device='desktop']) .gx-file,
 html[data-device]:not([data-device='desktop']) .gx-input,
 html[data-device]:not([data-device='desktop']) .gx-connect-btn,
 html[data-device]:not([data-device='desktop']) .gxc-row input,
@@ -1925,9 +1923,6 @@ html[data-device]:not([data-device='desktop']) .gw-input,
 html[data-device]:not([data-device='desktop']) .gw-select,
 html[data-device]:not([data-device='desktop']) .gw-files-bulk,
 html[data-device]:not([data-device='desktop']) .gw-section-head,
-html[data-device]:not([data-device='desktop']) .gw-folder-head,
-html[data-device]:not([data-device='desktop']) .gw-folder-toggle,
-html[data-device]:not([data-device='desktop']) .gw-row,
 html[data-device]:not([data-device='desktop']) .gw-icon,
 html[data-device]:not([data-device='desktop']) .gw-more,
 html[data-device]:not([data-device='desktop']) .gw-link,
@@ -1938,14 +1933,31 @@ html[data-device]:not([data-device='desktop']) .gw-merge-field .gw-fetch,
 html[data-device]:not([data-device='desktop']) .gw-merge-submit,
 html[data-device]:not([data-device='desktop']) .gw-win-tab,
 html[data-device]:not([data-device='desktop']) .gw-diff-search,
-html[data-device]:not([data-device='desktop']) .gw-diff-file,
 html[data-device]:not([data-device='desktop']) .gw-diff-nav,
 html[data-device]:not([data-device='desktop']) .gw-diff-back,
 html[data-device]:not([data-device='desktop']) .gw-diff-meta-row,
 html[data-device]:not([data-device='desktop']) .gw-entry,
-html[data-device]:not([data-device='desktop']) .gx-pick-item,
-html[data-device]:not([data-device='desktop']) .gx-resolver-file {
+html[data-device]:not([data-device='desktop']) .gx-pick-item {
   min-height: 44px;
+}
+
+/* F91-13: Git file and folder rows are list rows (34px, the whole row is the target); the diff list keeps its 34px. */
+html[data-device]:not([data-device='desktop']) .gx-file,
+html[data-device]:not([data-device='desktop']) .gx-files-more,
+html[data-device]:not([data-device='desktop']) .gw-folder-head,
+html[data-device]:not([data-device='desktop']) .gw-row,
+html[data-device]:not([data-device='desktop']) .gx-resolver-file {
+  min-height: 34px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-folder-toggle,
+html[data-device]:not([data-device='desktop']) .gw-row-main {
+  align-self: stretch;
+}
+
+/* Row buttons touch each other: 44px wide and row-high (44×34), like the file explorer's diff button. */
+html[data-device]:not([data-device='desktop']) .gw-row .gw-icon {
+  min-height: 34px;
 }
 
 html[data-device]:not([data-device='desktop']) .gw-icon,
