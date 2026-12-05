@@ -1,0 +1,76 @@
+"""POST /api/v2/chat/flows/{flow_id}/cards and /runs: a chat places cards on its Flow's draft and starts the run."""
+
+
+def test_placed_cards_stay_in_the_draft_and_the_second_joins_the_chain_of_the_first(worker_client, flow_id, root_doc, draft_of):
+    first = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Build report", "doc_type": "T"}]})
+    assert first.status_code == 201, first.text
+    body = first.json()
+    card = body["cards"][0]
+    assert body["ok"] is True and body["flow_id"] == flow_id and card["label"] == "Build report" and card["doc_type"] == "T"
+    assert body["root"]["doc_id"] == root_doc["doc_id"] and body["root"]["created"] is True
+    assert body["gate"]["created"] is True and body["draft_version"] >= 1
+    labels = {node["node_key"]: (node.get("graph_node") or {}).get("label") for node in draft_of()["nodes"]}
+    assert labels.get(card["node_key"]) == "Build report", labels
+    assert body["gate"]["node_key"] in labels and body["root"]["node_key"] in labels
+
+    second = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Write tests", "doc_type": "TS"}]})
+
+    assert second.status_code == 201, second.text
+    key = second.json()["cards"][0]["node_key"]
+    draft = draft_of()
+    assert (card["node_key"], key) in {(edge["source"], edge["target"]) for edge in draft["edges"]}, draft["edges"]
+    assert {card["node_key"], key} <= {node["node_key"] for node in draft["nodes"]}
+
+
+def test_a_card_placed_after_an_unknown_anchor_is_refused(worker_client, flow_id, placed):
+    refused = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "y"}], "after": "n99"})
+
+    assert refused.status_code == 404, refused.text
+    assert refused.json()["error"]["code"] == "chat_cards_anchor_unknown"
+
+
+def test_without_an_anchor_a_chat_with_two_places_to_insert_must_name_one(worker_client, flow_id, placed, draft_of):
+    root_key = placed["root"]["node_key"]
+    side = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
+                              json={"cards": [{"label": "Side branch", "doc_type": "T"}], "after": root_key})
+    assert side.status_code == 201, side.text
+
+    ambiguous = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Which one?", "doc_type": "T"}]})
+
+    assert ambiguous.status_code == 409, ambiguous.text
+    assert ambiguous.json()["error"]["code"] == "chat_cards_anchor_ambiguous"
+    candidates = ambiguous.json()["error"]["params"]["candidates"]
+    assert sorted(candidates) == sorted([placed["cards"][0]["node_key"], side.json()["cards"][0]["node_key"]]), candidates
+    named = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
+                               json={"cards": [{"label": "Which one?", "doc_type": "T"}], "after": candidates[0]})
+    assert named.status_code == 201, named.text
+    assert named.json()["cards"][0]["node_key"] in {node["node_key"] for node in draft_of()["nodes"]}
+
+
+def test_a_flow_without_a_root_or_a_card_can_neither_take_cards_nor_start(worker_client, flow_id):
+    placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "x"}]})
+    started = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs", json={})
+
+    assert placed.status_code == 409, placed.text
+    assert placed.json()["error"]["code"] == "chat_cards_flow_empty"
+    assert started.status_code == 404, started.text
+    assert started.json()["error"]["code"] == "revision_not_found"
+
+
+def test_start_refuses_what_is_not_ready_and_then_confirms_and_runs(client, worker_client, flow_id, card_key):
+    missing = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs", json={})
+    stale = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs",
+                               json={"allow_instruction_ai": True, "expected_context": {"flow_id": flow_id, "run_id": "old"}})
+
+    assert missing.status_code == 409, missing.text
+    assert missing.json()["error"]["code"] == "chat_run_instruction_missing"
+    assert missing.json()["error"]["params"]["node_keys"] == [card_key]
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "recovery_context_changed"
+    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs", json={"allow_instruction_ai": True})
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["ok"] is True and body["flow_id"] == flow_id and body["confirmed_revision_no"] >= 1
+    assert body["run"]["run_id"] and isinstance(body["waiting"], list) and "followup" in body
+    current = client.get(f"/api/v1/flows/{flow_id}/runs/current")
+    assert current.status_code == 200 and current.json()["run"]["run_id"] == body["run"]["run_id"], current.text
