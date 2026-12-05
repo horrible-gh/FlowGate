@@ -70,11 +70,82 @@ describe('touch sizes: PC-like visible size, 44px touch areas counted with the b
   })
 
   it('Git file and folder rows are 34px list rows', () => {
-    const s = src('features/git/gitPanel.css')
-    const rows = rule(s, '.gx-resolver-file')
-    expect(rows).toContain('min-height: 34px')
-    for (const row of ['.gx-file', '.gx-files-more', '.gw-folder-head', '.gw-row']) expect(s).toContain(`${TOUCH} ${row},\n`)
-    expect(rule(s, '.gw-row .gw-icon')).toContain('min-height: 34px')
+    const s = src('features/git/gitPanelDiff.css')
+    expect(src('features/git/gitPanel.css')).not.toContain('[data-device]')
+    expect(rule(s, '.gx-resolver-file')).toContain('min-height: 34px')
+    for (const row of ['.gx-file', '.gx-files-more', '.gw-folder-head', '.gw-row', '.gx-pick-item']) expect(s).toContain(`${TOUCH} ${row},\n`)
+    expect(rule(s, '.gw-row .gw-icon::after')).toContain('inset: -1px -6px')
+    expect(s).toContain(`${TOUCH} .gw-entry { height: 34px; }`)
     expect(src('features/git/GitQuickActions.vue')).toContain(`${TOUCH} .li { min-height:34px }`)
+  })
+})
+
+describe('Git touch sizes: only input fields keep a visible 44px (F91-17)', () => {
+  const git = (file: string) => src(`features/git/${file}`)
+  const WIN = '.ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win)'
+
+  it('in the Git panel stylesheet only input fields and the window title bar are 44px high', () => {
+    const s = git('gitPanelDiff.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const tall = [...s.matchAll(/([^{}]*)\{[^}]*min-height: 44px/g)].flatMap((m) => m[1].split(/,\n/).map((x) => x.trim()))
+    expect(tall.length).toBeGreaterThan(0)
+    for (const selector of tall) {
+      expect(selector).toMatch(/\.(gx-input|gxc-row input|gxc-row select|gw-input|gw-select|gw-commit-input|gw-diff-search|ui-modeless-titlebar)$/)
+    }
+  })
+
+  it('buttons are 32px with a centred 44px area; neighbouring areas are kept apart', () => {
+    const s = git('gitPanelDiff.css')
+    expect(rule(s, '.gw-diff-back')).toContain('height: 32px')
+    expect(rule(s, '.gx-header .gx-header-refresh.ui-icon-btn')).toContain('width: 32px')
+    const area = rule(s, '.gw-win-tab::after')
+    expect(area).toContain('width: max(100%, 44px)')
+    expect(area).toContain('height: max(100%, 44px)')
+    expect(rule(s, '.gw-merge-field .gw-fetch::after')).toContain('right: -1px')
+    expect(s).toContain(`${TOUCH} .gw-apply { --gw-merge-gap: 12px; }`)
+    expect(rule(s, '.gw-row .gw-row-btns')).toContain('gap: 12px')
+    expect(s).toContain(`${TOUCH} .gx-actions { row-gap: 12px; }`)
+  })
+
+  it('the Git windows title bar is like the file viewer: 32px buttons 12px apart, 44×44 areas', () => {
+    const s = git('gitPanelDiff.css')
+    expect(rule(s, `${WIN} .ui-modeless-titlebar`)).toContain('min-height: 44px')
+    expect(rule(s, `${WIN} .ui-modeless-titlebar-actions`)).toContain('gap: 12px')
+    expect(rule(s, `${WIN} .ui-modeless-titlebar-actions [data-modeless-action]`)).toContain('height: 32px')
+    expect(rule(s, `${WIN} .ui-modeless-titlebar-actions [data-modeless-action]::after`)).toContain('width: 44px')
+  })
+
+  it('quick actions, the panel footer and the station window keep 44px only on inputs', () => {
+    const q = git('GitQuickActions.vue')
+    expect(q.match(/min-height:44px/g)).toHaveLength(1)
+    expect(q).toContain(`${TOUCH} .pick { min-height:44px; font-size:16px }`)
+    expect(q).toContain(`${TOUCH} .ib.sm { position:relative; width:32px; height:32px }`)
+    expect(q).toContain(`${TOUCH} .mseg button::after { content:''; position:absolute; inset:-7px -1px -7px 0 }`)
+    expect(q).toContain(`${TOUCH} .gq-diff::after { content:''; position:absolute; inset:0 -8px }`)
+    const footer = git('GitWorktreePanel.vue')
+    expect(footer).not.toContain('min-height:44px')
+    expect(footer).toContain(`${TOUCH} .gq-footer button { position:relative; width:32px; height:32px }`)
+    const station = git('GitStationWindow.vue')
+    expect(station.match(/min-height:44px/g)).toHaveLength(1)
+    expect(station).toContain(`${TOUCH} .station input { min-height:44px; font-size:16px }`)
+    expect(station).toContain(`${TOUCH} .station-list button { min-height:34px }`)
+  })
+
+  it('touch areas stay inside their row and are not clipped; a file or folder row is pressable end to end', () => {
+    const s = git('gitPanelDiff.css')
+    // The minimized connect window: the title lets the 44px area out, the button clips its own text.
+    const title = rule(s, `${WIN} .ui-modeless-title:has(> .gxc-restore)`)
+    expect(title).toContain('position: relative')
+    expect(title).toContain('overflow: visible')
+    const restore = rule(s, `${WIN} .gxc-restore`)
+    expect(restore).toContain('overflow: hidden')
+    expect(restore).not.toContain('position: relative')
+    expect(rule(s, `${WIN} .gxc-restore::after`)).toContain('height: 44px')
+    // The quick actions diff button is as high as its row inside the bottom border (33px), not 34px.
+    const q = git('GitQuickActions.vue')
+    expect(q).toContain(`${TOUCH} .gq-diff { position:relative; align-self:stretch; min-width:28px }`)
+    expect(q).not.toMatch(/\.gq-diff \{[^}]*min-height/)
+    // File rows and folder heads are labels of their checkbox on a phone or tablet; the PC keeps a <div>.
+    for (const file of ['GitChangeRow.vue', 'GitChangeFolder.vue']) expect(git(file)).toContain(`:is="isDesktop ? 'div' : 'label'"`)
+    expect(s).toContain(`${TOUCH} .gw-row { padding-right: 6px; }`)
   })
 })

@@ -401,28 +401,3 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-
-/* F91-13 (carried over after the stylesheet was split into gitPanel*.css): Git file and folder rows are list rows (34px, the
-   whole row is the target); the diff list keeps its 34px. gitPanelDiff.css loads after this file and still lists these rows in
-   its 44px rule, so the selectors here repeat [data-device] to out-rank it; fold this into gitPanelDiff.css when convenient. */
-html[data-device][data-device]:not([data-device='desktop']) .gx-file,
-html[data-device][data-device]:not([data-device='desktop']) .gx-files-more,
-html[data-device][data-device]:not([data-device='desktop']) .gw-folder-head,
-html[data-device][data-device]:not([data-device='desktop']) .gw-row,
-html[data-device][data-device]:not([data-device='desktop']) .gx-resolver-file {
-  min-height: 34px;
-}
-
-html[data-device][data-device]:not([data-device='desktop']) .gw-diff-file {
-  min-height: auto;
-}
-
-html[data-device][data-device]:not([data-device='desktop']) .gw-folder-toggle,
-html[data-device][data-device]:not([data-device='desktop']) .gw-row-main {
-  align-self: stretch;
-}
-
-/* Row buttons touch each other: 44px wide and row-high (44×34), like the file explorer's diff button. */
-html[data-device][data-device]:not([data-device='desktop']) .gw-row .gw-icon {
-  min-height: 34px;
-}
