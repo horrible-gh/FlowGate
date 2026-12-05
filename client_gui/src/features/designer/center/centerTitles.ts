@@ -12,6 +12,7 @@ import type { FlowGraph, FlowGraphTitleState } from './graph/flowGraph'
 import type { FlowGraphSource, FlowRunError } from './graph/flowGraphSource'
 import { applyTitleState, type NodeTitleSaveOutcome } from './graph/nodeTitle'
 import type { DesignerCenterState } from './centerSessionTypes'
+import { flowTabProject } from './flowTabs'
 
 export interface CenterTitleDeps {
   readonly state: DesignerCenterState
@@ -40,7 +41,7 @@ export function createCenterTitles(deps: CenterTitleDeps) {
   const canEditNodeTitles = !source.isSample && !!source.saveNodeTitle
 
   async function saveNodeTitle(flowId: string, nodeId: string, title: string): Promise<NodeTitleSaveOutcome> {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (isFlowReadOnly(flowId) || projectId === null || !source.saveNodeTitle || !isOpen(projectId, flowId)) return { ok: false, code: null, message: '' }
     let answered: FlowGraphTitleState
     try {

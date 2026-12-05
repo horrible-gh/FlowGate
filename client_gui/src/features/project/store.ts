@@ -206,7 +206,10 @@ export const useProjectStore = defineStore('project', () => {
   // choice the person made here, and the Designer, which shows the current Project's tree,
   // must start without a Project until "열기". The key is still written on "열기" so v0.1
   // keeps reading it as before.
+  // F148-2: the active tab's Project.
   const currentProjectId = ref<string | null>(null)
+  // F148-2: the open Projects, in opening order (memory only).
+  const openProjectIds = ref<string[]>([])
 
   const requestEpoch = ref(0)
 
@@ -232,9 +235,35 @@ export const useProjectStore = defineStore('project', () => {
   // active project is gone, because that made a Project current (and so shown in the Designer)
   // without the person ever pressing "열기".
   function reconcileCurrentProject(): void {
+    for (const projectId of openProjectIds.value) {
+      if (!projects.value.some((p) => p.id === projectId)) closeProject(projectId)
+    }
     if (currentProjectId.value === null) return
     if (projects.value.some((p) => p.id === currentProjectId.value)) return
     applyCurrentProjectId(null)
+  }
+
+  // F148-2: adds the Project to the open list (once), without making it active.
+  function addOpenProject(projectId: string): void {
+    if (!openProjectIds.value.includes(projectId)) openProjectIds.value = [...openProjectIds.value, projectId]
+  }
+
+  // F148-2: adds the Project to the open list (once) and makes it active; open tabs stay.
+  function activateProject(projectId: string): void {
+    addOpenProject(projectId)
+    applyCurrentProjectId(projectId)
+  }
+
+  // F148-2: takes the Project out of the open list. An active one hands over to a remaining Project — the first of
+  // `tabProjectIds` (the projects of the remaining tabs) still open, else its neighbour in the list.
+  function closeProject(projectId: string, tabProjectIds: readonly string[] = []): void {
+    const index = openProjectIds.value.indexOf(projectId)
+    if (index !== -1) openProjectIds.value = openProjectIds.value.filter((id) => id !== projectId)
+    if (currentProjectId.value !== projectId) return
+    const remaining = openProjectIds.value
+    const next = tabProjectIds.find((id) => id !== projectId && remaining.includes(id))
+      ?? remaining[Math.min(Math.max(index, 0), remaining.length - 1)] ?? null
+    applyCurrentProjectId(next)
   }
 
   // Shared by fetchProjects() and createProject()'s post-create refresh. `epoch` is the
@@ -389,7 +418,7 @@ export const useProjectStore = defineStore('project', () => {
   //. Row selection alone must never call this — that distinction lives in the
   // future ProjectDialog's Dialog-local `selected` state, not in this store.
   function setCurrentProject(project: Project): void {
-    applyCurrentProjectId(project.id)
+    activateProject(project.id)
     recordRecentProject({ id: project.id, name: project.name })
   }
 
@@ -397,15 +426,15 @@ export const useProjectStore = defineStore('project', () => {
   // current and the one-shot explicit-open signal below is raised, so the Project Explorer
   // selects it (0040) — without needing the active list to be loaded.
   function openRecentProject(entry: RecentProject): void {
-    applyCurrentProjectId(entry.id)
+    activateProject(entry.id)
     requestExplicitOpen(entry.id)
     recordRecentProject(entry)
   }
 
-  // File › Project Close. The Designer loses its Project context (its Explorers
-  // and Center clear); the stored id goes too, as when a current Project leaves the active list.
-  function closeCurrentProject(): void {
-    applyCurrentProjectId(null)
+  // File › Project Close: closeProject of the active Project; `tabProjectIds` as in closeProject.
+  function closeCurrentProject(tabProjectIds: readonly string[] = []): void {
+    if (currentProjectId.value === null) return
+    closeProject(currentProjectId.value, tabProjectIds)
   }
 
   // ── Designer F5 snapshot ─────────────────────────────────────────
@@ -442,7 +471,7 @@ export const useProjectStore = defineStore('project', () => {
   // explicit-open signal, so the Explorer starts unselected as on any entry (0039) until the snapshot's own
   // selection is applied.
   function restoreCurrentProject(projectId: string): void {
-    applyCurrentProjectId(projectId)
+    activateProject(projectId)
   }
 
   // The HTTP status / network failure a failed read kept (api.ts / flowCanvasApi.ts); none for any other error.
@@ -680,6 +709,7 @@ export const useProjectStore = defineStore('project', () => {
     // Read-only id view: `currentProject` needs the active list loaded, but a screen that
     // only needs "which project" (e.g. the Designer) must not wait for or trigger it.
     currentProjectId: computed(() => currentProjectId.value),
+    openProjectIds: computed<readonly string[]>(() => openProjectIds.value),
     // Read-only views of the recent lists and the explicit-open signal.
     recentProjects: computed(() => recentProjects.value),
     recentGroups: computed(() => recentGroups.value),
@@ -691,6 +721,9 @@ export const useProjectStore = defineStore('project', () => {
     setCurrentProject,
     openRecentProject,
     closeCurrentProject,
+    closeProject,
+    activateProject,
+    addOpenProject,
     readDesignerSession,
     writeDesignerSession,
     clearDesignerSession,

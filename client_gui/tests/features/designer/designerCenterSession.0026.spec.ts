@@ -49,15 +49,18 @@ function setup() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('opening Flows', () => {
-  it('ignores an activation for another Project, or while no Project is set', () => {
+  it('opens a Flow of any Project as its own tab, read with the tab’s Project', () => {
     const fake = fakeSource()
     const center = createDesignerCenterSession({ source: fake.source })
-    center.openFlow(open('p', 'a'))
-    expect(center.state.tabs).toEqual([])
     center.setProject('p')
-    center.openFlow(open('q', 'a'))
-    expect(center.state.tabs).toEqual([])
-    expect(fake.source.loadGraph).not.toHaveBeenCalled()
+    center.openFlow(open('p', 'a'))
+    center.openFlow(open('q', 'b'))
+    expect(center.state.tabs.map((t) => [t.projectId, t.flowId])).toEqual([['p', 'a'], ['q', 'b']])
+    expect(fake.source.loadGraph).toHaveBeenNthCalledWith(1, 'p', 'a')
+    expect(fake.source.loadGraph).toHaveBeenNthCalledWith(2, 'q', 'b')
+    expect(center.activeProjectId.value).toBe('q')
+    center.activateFlow('a')
+    expect(center.activeProjectId.value).toBe('p')
   })
 
   it('reads the Graph once for a new tab only; re-activation and tab switches never read again', () => {
@@ -135,10 +138,10 @@ describe('late Graph results are dropped', () => {
     expect(center.activeGraphLoad.value).toEqual({ status: 'ready', graph: graph('a') })
   })
 
-  it('after the Project changed', async () => {
+  it('after the Project’s tabs were closed', async () => {
     const { center, reads } = setup()
     center.openFlow(open('p', 'a'))
-    center.setProject('q')
+    center.closeProjectTabs('p')
     center.openFlow(open('q', 'a'))
     reads[0].resolve(graph('a', ['from-p']))
     await flushPromises()
@@ -164,30 +167,37 @@ describe('late Graph results are dropped', () => {
 })
 
 describe('Project change', () => {
-  it('clears tabs, active Flow, Graphs, Viewports and Selections; the same Project is a no-op', async () => {
+  it('keeps tabs, active Flow, Graphs, Viewports and Selections; the Project only applies with no tab', async () => {
     const { center, reads } = setup()
     center.openFlow(open('p', 'a'))
     center.openFlow(open('p', 'b'))
     reads[0].resolve(graph('a'))
     await flushPromises()
+    center.activateFlow('a')
     center.selectNode('a', 'a:n1')
     center.recordViewport('a', { x: 1, y: 2, zoom: 0.5 })
 
-    center.setProject('p')
-    expect(center.state.tabs).toHaveLength(2)
-
     center.setProject('q')
-    expect(center.state.projectId).toBe('q')
-    expect(center.state.tabs).toEqual([])
-    expect(center.state.activeFlowId).toBeNull()
-    expect(center.state.graphs).toEqual({})
-    expect(center.state.views).toEqual({})
-    expect(center.activeFlowRef.value).toBeNull()
-    expect(center.activeGraphLoad.value).toBeNull()
-    expect(center.activeView.value).toBeNull()
+    expect(center.state.projectId).toBe('p')
+    expect(center.state.tabs.map((t) => t.flowId)).toEqual(['a', 'b'])
+    expect(center.state.activeFlowId).toBe('a')
+    expect(center.activeGraphLoad.value).toEqual({ status: 'ready', graph: graph('a') })
+    expect(center.activeView.value?.selectedNodeIds).toEqual(['a:n1'])
 
+    center.closeFlow('a')
+    center.closeFlow('b')
+    expect(center.state.projectId).toBe('q')
     center.setProject(null)
     expect(center.state.projectId).toBeNull()
+  })
+
+  it('closeProjectTabs closes only that Project’s tabs', () => {
+    const { center } = setup()
+    center.openFlow(open('p', 'a'))
+    center.openFlow(open('q', 'b'))
+    center.closeProjectTabs('p')
+    expect(center.state.tabs.map((t) => t.flowId)).toEqual(['b'])
+    expect(center.activeProjectId.value).toBe('q')
   })
 })
 

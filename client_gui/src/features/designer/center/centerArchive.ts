@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 export interface CenterArchiveDeps {
   /** Production archive read; missing/failed answers keep changes locked. */
   readonly readArchive?: (flowId: string) => Promise<{ archived: boolean }>
-  projectId(): string | null
+  projectId(flowId: string): string | null
   isDisposed(): boolean
   isOpen(projectId: string, flowId: string): boolean
 }
@@ -36,11 +36,11 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
 
   function refreshFlowArchive(flowId: string) {
     if (!deps.readArchive) return
-    const pid = deps.projectId()
+    const pid = deps.projectId(flowId)
     const seq = ++archiveSeq
     archiveReads.set(flowId, seq)
     if (archiveStates[flowId] !== true) archiveStates[flowId] = null
-    const current = () => !deps.isDisposed() && deps.projectId() === pid && archiveReads.get(flowId) === seq
+    const current = () => !deps.isDisposed() && deps.projectId(flowId) === pid && archiveReads.get(flowId) === seq
     const answered: Promise<void> = Promise.resolve().then(() => deps.readArchive!(flowId)).then(
       (answer) => { if (current()) archiveStates[flowId] = typeof answer.archived === 'boolean' ? answer.archived : null },
       () => { /* Keep the tab readable and its changes locked; the next refresh retries. */ },
@@ -57,7 +57,7 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
    * unanswered before any command stays refused as before (archiveReadOnly.0152).
    */
   function settleRunGates(flowId: string): Promise<boolean> {
-    const projectId = deps.projectId()
+    const projectId = deps.projectId(flowId)
     if (deps.isDisposed() || !deps.readArchive || archiveStates[flowId] !== null || projectId === null || !deps.isOpen(projectId, flowId)) {
       return Promise.resolve(false)
     }

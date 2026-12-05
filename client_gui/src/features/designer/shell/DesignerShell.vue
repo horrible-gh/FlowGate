@@ -296,7 +296,7 @@ const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBot
 
 const top = reactive(createDesignerTopState())
 
-const projectId = computed<string | null>(() => projectStore.currentProjectId)
+const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
 const projectCaps = useCapabilities(projectId)
@@ -308,8 +308,6 @@ const PERMISSION_NOTE_ACTIONS = ['project.document.update', 'project.run', 'proj
 const notificationsOpen = ref(false)
 const notificationProject = computed(() => projectId.value ? explorerProject(projectId.value) : null)
 watch([projectId, () => projectStore.designerSessionOwner], () => { notificationsOpen.value = false }, { flush: 'sync' })
-
-const { aiSetup, center } = useShellCenter(projectId)
 
 // The Project Explorer's Flow id is the v0.1 group id, which is exactly FlowRef.groupId of
 // the File Explorer — no lookup or conversion needed.
@@ -353,14 +351,27 @@ watch(hasWorkTarget, (has) => {
   }
 })
 
-// A Flow of the previous Project is never carried over: a new Project clears the Center.
-watch(
-  projectId,
-  (id) => {
-    center.setProject(id)
-  },
-  { immediate: true },
-)
+// F148-2: opening another Project keeps every tab; the store's active Project follows the active tab.
+const followActiveTab = (id: string | null): boolean => {
+  const active = center.activeProjectId.value
+  if (active === null || active === id || !projectStore.openProjectIds.includes(active)) return false
+  projectStore.activateProject(active)
+  return true
+}
+watch(() => projectStore.currentProjectId, (id) => {
+  if (!followActiveTab(id)) center.setProject(id)
+}, { immediate: true })
+watch(center.activeProjectId, () => { followActiveTab(projectStore.currentProjectId) })
+// F148-2: a newly opened tab's Project joins the open list.
+watch(() => [...new Set(center.state.tabs.map((tab) => tab.projectId))], (pids, previous) => {
+  for (const pid of pids) if (!previous?.includes(pid)) projectStore.addOpenProject(pid)
+}, { flush: 'sync', immediate: true })
+// F148-2: a Project taken out of the open list closes its tabs.
+watch(() => projectStore.openProjectIds, (ids) => {
+  for (const pid of new Set(center.state.tabs.map((tab) => tab.projectId))) {
+    if (!ids.includes(pid)) center.closeProjectTabs(pid)
+  }
+})
 
 onMounted(() => {
   projectStore.takeExplicitOpen()
@@ -433,7 +444,7 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.openDialog()
       return
     case 'project.close':
-      projectStore.closeCurrentProject()
+      projectStore.closeCurrentProject(center.state.tabs.map((tab) => tab.projectId))
       projectStore.clearDesignerSession()
       return
     case 'group.new':
