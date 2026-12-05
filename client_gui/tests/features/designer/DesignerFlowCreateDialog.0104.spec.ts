@@ -145,6 +145,7 @@ describe('remote branch import', () => {
 
   it.each([
     [{ status: 409, data: { detail: { code: 'branch_name_exists', message: 'local branch already exists' } } }, '같은 이름의 로컬 브랜치(feature/remote)가 이미 있어 가져오지 않았습니다.'],
+    [{ status: 409, data: { detail: { code: 'branch_name_reserved_namespace', message: 'fg/ is reserved' } } }, 'fg/ 로 시작하는 이름은 FlowGate 전용이라 가져올 수 없습니다.'],
     [{ status: 409, data: { detail: { code: 'branch_import_failed', message: 'Could not fetch the remote branch' } } }, '원격 브랜치를 가져오지 못했습니다. 원격 연결을 확인하세요.'],
   ])('shows one localized line when import fails, never the server words', async (response, text) => {
     get.mockImplementation(remoteOptions(true, () => false))

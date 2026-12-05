@@ -35,6 +35,52 @@ def _normalized_ref(value: str) -> str:
     return ref
 
 
+_UNSET = object()
+
+
+def _project_base_branch(cfg: dict) -> str:
+    return (cfg.get("base_branch") or "main").strip() or "main"
+
+
+def _flowgate_owner(
+    name: str,
+    *,
+    ledger: list,
+    project_id: str,
+    base_root: Optional[Path],
+    base_branch: str,
+    attempt_names=None,
+    worktrees=_UNSET,
+) -> Optional[dict]:
+    """Error details when FlowGate owns branch ``name``, else None (ordinary branch).
+
+    Owned: ``fg/`` names, ledger branches, their line branches, and attempt /
+    external-worktree resource branches. Evidence only, no name-prefix guessing
+    (``fg/`` excepted); an unknown worktree registry is not evidence.
+    ``attempt_names`` / ``worktrees`` let a list read them once.
+    """
+    from flowgate.delivery.gate.merge.branches import catalog
+    from flowgate.flow.graph.run.execution import lines
+    from flowgate.infra.git.branch_namespace import is_fg_branch
+
+    # An exact ledger row wins over any line match, whatever the row order.
+    for row in ledger:
+        if row.get("branch") == name:
+            return {"connected_group_id": row.get("group_id")}
+    for row in ledger:
+        branch = row.get("branch")
+        if branch and lines.line_no_of(branch, name) is not None:
+            return {"connected_group_id": row.get("group_id")}
+    if is_fg_branch(name):
+        return {}
+    if base_root is None:
+        return None
+    kwargs = {} if worktrees is _UNSET else {"worktrees": worktrees}
+    kind = catalog._resource_branch_kind(
+        project_id, base_root, name, attempt_names=attempt_names, base_branch=base_branch, **kwargs)
+    return {} if kind in ("internal_attempt", "external_worktree") else None
+
+
 def validate_group_work_base_ref(project_id: str, value: str) -> str:
     """Validate and return the exact branch name stored on a new group.
 
@@ -44,7 +90,7 @@ def validate_group_work_base_ref(project_id: str, value: str) -> str:
     """
     from flowgate.delivery.gate.merge import review as _gs
 
-    _gs._require_enabled_config(project_id)
+    cfg = _gs._require_enabled_config(project_id)
     ref = _normalized_ref(value)
     base_root = _gs._base_root_of(project_id)
     if base_root is None or not (base_root / ".git").exists():
@@ -62,13 +108,19 @@ def validate_group_work_base_ref(project_id: str, value: str) -> str:
             "group work base is not a valid Git branch name",
         )
 
-    owner = _gs.db_git.get_state_by_branch(project_id, ref)
+    owner = _flowgate_owner(
+        ref,
+        ledger=_gs.db_git.list_states_of_project_any(project_id),
+        project_id=project_id,
+        base_root=base_root,
+        base_branch=_project_base_branch(cfg),
+    )
     if owner is not None:
         raise GitServiceError(
             409,
             "group_work_base_internal",
             "a FlowGate group worktree branch cannot be a group work base",
-            {"connected_group_id": owner.get("group_id")},
+            owner,
         )
 
     local_ref = f"refs/heads/{ref}"
@@ -117,7 +169,24 @@ def default_work_base_ref_for_new_group(project_id: str) -> Optional[str]:
         return None
     if cfg is None or not cfg.get("enabled"):
         return None
-    return (cfg.get("base_branch") or "main").strip() or "main"
+    base = _project_base_branch(cfg)
+    # The omitted-ref default obeys the same ownership rule as an explicit pick.
+    base_root = _gs._base_root_of(project_id)
+    owner = _flowgate_owner(
+        base,
+        ledger=_gs.db_git.list_states_of_project_any(project_id),
+        project_id=project_id,
+        base_root=base_root if base_root is not None and (base_root / ".git").exists() else None,
+        base_branch=base,
+    )
+    if owner is not None:
+        raise GitServiceError(
+            409,
+            "group_work_base_internal",
+            "a FlowGate group worktree branch cannot be a group work base",
+            owner,
+        )
+    return base
 
 
 def local_branch_refs(base_root) -> dict:
@@ -188,15 +257,23 @@ def list_group_work_base_options(project_id: str) -> dict:
         if ref.startswith("refs/remotes/origin/") and not symbolic and ref != "refs/remotes/origin/HEAD":
             remote.add(ref[len("refs/remotes/origin/"):])
     names = sorted(set(local) | remote)
-    base_branch = (cfg.get("base_branch") or "main").strip() or "main"
+    base_branch = _project_base_branch(cfg)
     # Include historical/unregistered failure rows, just like get_state_by_branch.
-    owned_branches = {
-        row.get("branch") for row in _gs.db_git.list_states_of_project_any(project_id)
-    }
+    ledger = _gs.db_git.list_states_of_project_any(project_id)
+    # Read the worktree registry and attempt names once for every name.
+    from flowgate.delivery.gate.merge.branches import catalog
+    from flowgate.delivery.gate.merge.finalize.target import GRAPH_ATTEMPT_BRANCH_PREFIX
+
+    worktrees = catalog._registered_worktrees_for_delete(base_root)
+    attempt_names = (catalog._attempt_branch_names(project_id)
+                     if any(n.startswith(GRAPH_ATTEMPT_BRANCH_PREFIX) for n in names) else set())
     branches = [
         {"name": name, "is_project_base": name == base_branch, "remote_only": name not in local}
         for name in names
-        if name not in owned_branches
+        if _flowgate_owner(
+            name, ledger=ledger, project_id=project_id, base_root=base_root,
+            base_branch=base_branch, attempt_names=attempt_names, worktrees=worktrees,
+        ) is None
     ]
     return {
         "ok": True,

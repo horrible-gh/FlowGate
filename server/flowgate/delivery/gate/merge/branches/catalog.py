@@ -126,6 +126,10 @@ def validate_new_branch_name(
 ) -> None:
     """Validate a requested branch name without rewriting it."""
     from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.infra.git.branch_namespace import is_fg_branch
+    if is_fg_branch(name):
+        raise GitServiceError(
+            409, "branch_name_reserved_namespace", "branch names under fg/ are reserved for FlowGate")
     if name == base_branch or name == "HEAD":
         raise GitServiceError(409, "branch_reserved_name", "branch name is reserved")
     if _gs._ref_exists(base_root, f"refs/heads/{name}"):
