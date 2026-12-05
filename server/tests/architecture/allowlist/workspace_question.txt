@@ -1,0 +1,16 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 14
+folder
+route GET /api/v1/q
+route GET /api/v1/q/{doc_id}
+route GET /api/v1/q/{doc_id}/search
+route GET /api/v1/q/{doc_id}/search/{answer_id}
+route GET /api/v1/q/{project_id}/{module}/{group_seq}/{doc_code}
+route GET /api/v1/qa/{doc_pk}/form
+route POST /api/v1/q/{doc_id}/items/{item_id}/answers
+route POST /api/v1/q/{doc_id}/items/{item_id}/answers/ai-mention
+route POST /api/v1/q/{doc_id}/items/{item_id}/answers/ai-request
+route POST /api/v1/q/{doc_id}/items/{item_id}/escalate
+route POST /api/v1/q/{doc_id}/questions
+route POST /api/v1/q/{project_id}/{module}/{group_seq}/{doc_code}/items/{item_id}/answers
+route POST /api/v1/qa/{q_id}/answer

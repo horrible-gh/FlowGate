@@ -1,0 +1,6 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 4
+folder
+route DELETE /api/v1/terminal/sessions/{session_id}
+route GET /api/v1/terminal/status
+route POST /api/v1/terminal/sessions

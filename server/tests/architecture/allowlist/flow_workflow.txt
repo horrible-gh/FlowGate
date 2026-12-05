@@ -1,0 +1,36 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 34
+folder
+route GET /api/v1/documents/prompt
+route GET /api/v1/documents/{doc_id}/prompt
+route GET /api/v1/groups
+route GET /api/v1/groups/{gid}/timeline
+route GET /api/v1/groups/{group_id}/work-base
+route GET /api/v1/workflow/head
+route GET /api/v1/workflow/sequence
+route GET /api/v1/workflow/{doc_id}/head
+route GET /api/v1/workflow/{doc_id}/sequence
+route PATCH /api/v1/documents/rejection_reason
+route PATCH /api/v1/documents/{doc_id}/rejection_reason
+route PATCH /api/v1/groups/{group_id}/work-base
+route PATCH /api/v1/workflow/sequence
+route POST /api/v1/documents/approval-jobs/{job_id}/{action}
+route POST /api/v1/documents/register_result
+route POST /api/v1/documents/review-request
+route POST /api/v1/documents/review_transitions/{action}
+route POST /api/v1/documents/transitions/{action}
+route POST /api/v1/documents/workflow/finalize
+route POST /api/v1/documents/{doc_id}/register_result
+route POST /api/v1/documents/{doc_id}/review_transitions/{action}
+route POST /api/v1/documents/{doc_id}/transitions/{action}
+route POST /api/v1/documents/{doc_id}/workflow/recover
+route POST /api/v1/groups
+route POST /api/v1/groups/{gid}/transitions/{action}
+route POST /api/v1/workflow/advance
+route POST /api/v1/workflow/decide
+route POST /api/v1/workflow/decision-request
+route POST /api/v1/workflow/sequence-edit-request
+route POST /api/v1/workflow/{doc_id}/advance
+route POST /api/v1/workflow/{doc_id}/decide
+route PUT /api/v1/groups/{group_id}
+route PUT /api/v1/groups/{group_id}/archive

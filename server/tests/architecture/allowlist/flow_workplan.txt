@@ -1,0 +1,16 @@
+# Known gaps of this package. Entries are only removed, never added.
+# ceiling: 14
+folder
+route GET /api/v1/documents/{doc_id}/work-plan
+route GET /api/v1/documents/{doc_id}/work-plan/applications
+route GET /api/v1/documents/{doc_id}/work-plan/deploy
+route POST /api/v1/documents/work-plan
+route POST /api/v1/documents/{doc_id}/work-plan/apply
+route POST /api/v1/documents/{doc_id}/work-plan/apply/preview
+route POST /api/v1/documents/{doc_id}/work-plan/deploy
+route POST /api/v1/documents/{doc_id}/work-plan/deploy/preview
+route POST /api/v1/documents/{doc_id}/work-plan/pre-instruction-attachments
+route POST /api/v1/documents/{doc_id}/work-plan/revisions/{revision_no}/restore
+route POST /api/v1/documents/{doc_id}/work-plan/sequence-candidates
+route POST /api/v1/documents/{doc_id}/work-plan/suggest
+route PUT /api/v1/documents/{doc_id}/work-plan
