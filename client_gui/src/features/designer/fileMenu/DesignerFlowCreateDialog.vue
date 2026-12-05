@@ -213,6 +213,7 @@ const flatBranches = computed(() => [...localBranches.value, ...remoteBranches.v
 function importFailureText(error: unknown, name: string): string {
   const { status, code } = (error ?? {}) as { status?: number | null; code?: string | null }
   if (code === 'branch_name_exists') return t('gui.designer.file_menu.import_exists', { name })
+  if (code === 'branch_name_reserved_namespace') return t('gui.designer.file_menu.import_reserved')
   if (status === 403) return t('gui.designer.file_menu.import_permission')
   return t('gui.designer.file_menu.import_failed')
 }

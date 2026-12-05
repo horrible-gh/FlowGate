@@ -121,7 +121,7 @@ class TestBaseUntrackedCommit0296(_Scenario):
 
         group = "untrkprj.default.0296"
         assert svc.ensure_worktree("untrkprj", "default", group) == "ok"
-        wt = src_root("UntrkProj", "untrkprj_default_0296")
+        wt = src_root("UntrkProj", "fg/flow/default/0296")
         assert (wt / "brand_new.md").read_text(encoding="utf-8") == "made in the UI\n"
         assert (wt / "sub" / "nested.txt").is_file()
 

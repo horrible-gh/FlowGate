@@ -453,6 +453,7 @@ export default {
     imported: '取得しました。',
     import_permission: 'プロジェクト設定権限が必要です',
     import_exists: '同じ名前のローカルブランチ({name})が既にあるため、取得しませんでした。',
+    import_reserved: 'fg/ で始まる名前は FlowGate 専用のため、取得できません。',
     import_failed: 'リモートブランチを取得できませんでした。リモート接続を確認してください。',
     search_placeholder: '検索',
     close: '閉じる',

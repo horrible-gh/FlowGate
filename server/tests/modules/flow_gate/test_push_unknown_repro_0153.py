@@ -63,7 +63,7 @@ def snapshot(group, root):
     """Every unrelated row and the actual work branch, rather than selected fields."""
     store = get_store()
     return {
-        'branch': rev(root, 'refs/heads/' + group.replace('.', '_')),
+        'branch': rev(root, 'refs/heads/' + gs.db_git.get_state(group)['branch']),
         'sessions': copy.deepcopy(gs.db_git.sessions_by_group(group)),
         'documents': copy.deepcopy(store._fetch_all(
             'SELECT * FROM documents WHERE group_id = ? ORDER BY doc_id', [group])),
@@ -95,7 +95,7 @@ def flow(origin_repo, monkeypatch, caplog):
     assert resolved['status'] == 'resolved_pending_review'
     intent = copy.deepcopy(_intent(mid))
     base = rev(origin_repo['bare'], 'main')
-    branch = group.replace('.', '_')
+    branch = gs.db_git.get_state(group)['branch']
     branch_tip = rev(root, branch)
     assert branch_tip and branch_tip != base
     # An unrelated group has its own real branch, documents, intent, session and

@@ -8,8 +8,9 @@ the identifier changes. Every group of the module ``old`` becomes a group of ``n
   names, ids inside JSON and text;
 - files: the module directories under ``documents/{project}/{branch}/``, revision snapshots named
   after the doc id, front matter and the ids inside bodies, the legacy per-doc-id stores;
-- Git: each group worktree is moved and its branch renamed (``flowgate_old_0012`` ->
-  ``flowgate_new_0012``).
+- Git: each group worktree is moved and its branch renamed in its own shape (``fg/flow/old/0012`` ->
+  ``fg/flow/new/0012``, an older ``flowgate_old_0012`` -> ``flowgate_new_0012``), its line branches and
+  worktrees with it (``fg/line/old/0012/02`` -> ``fg/line/new/0012/02``, ``flowgate_old_0012_02`` -> ...).
 
 One transaction. While it is open every Flow of the module is guarded (no run, card work or
 document save can start) and the database's path namespace is held. The new file trees are written
@@ -285,7 +286,10 @@ class _BranchMove:
 
 def _git_plan(project_id: str, rw: KeyRewriter, groups: list[dict]) -> tuple[Optional[Path], list[_BranchMove]]:
     from flowgate.delivery.gate.repository import git_integration as db_git
-    from flowgate.infra.git.worktree.service import worktree_branch_name
+    from flowgate.infra.git.branch_namespace import is_fg_branch
+    from flowgate.infra.git.worktree.service import (
+        legacy_worktree_branch_name, line_branch_name, line_branch_no, worktree_branch_name,
+    )
     from flowgate.infra.git.config import _base_root_of
     from flowgate.delivery.gate.merge import review as git_service
     from flowgate.infra.storage.paths import src_root
@@ -293,24 +297,37 @@ def _git_plan(project_id: str, rw: KeyRewriter, groups: list[dict]) -> tuple[Opt
     plans: list[_BranchMove] = []
     base = _base_root_of(project_id)
     project_name = git_service._project_name(project_id)
+    heads = _Refs(base).heads() if groups and base is not None and base.is_dir() else []
+
+    def path(name: str) -> Optional[Path]:
+        return src_root(project_name, name) if project_name else None
+
     for group in groups:
         old_gid = group["group_id"]
         state = db_git.get_state(old_gid) or {}
         branch = (state.get("branch") or "").strip()
         try:
-            derived_old = worktree_branch_name(project_id, rw.old, old_gid)
+            # The branch keeps its shape: an ``fg/`` name the ``fg/`` rule, an older name the older rule. Without a
+            # ledger name, an existing local branch of the older name counts as older.
+            legacy = (not is_fg_branch(branch) if branch
+                      else legacy_worktree_branch_name(project_id, rw.old, old_gid) in heads)
+            derive = legacy_worktree_branch_name if legacy else worktree_branch_name
+            derived_old = derive(project_id, rw.old, old_gid)
+            new_branch = derive(project_id, rw.new, rw.text(old_gid))
         except Exception:  # noqa: BLE001 — an underivable name has no branch to move
             continue
         if not branch:
             branch = derived_old
         elif branch != derived_old:
             continue  # a branch not named after the module does not carry the key
-        new_branch = worktree_branch_name(project_id, rw.new, rw.text(old_gid))
         if new_branch == branch:
             continue
-        old_path = src_root(project_name, branch) if project_name else None
-        new_path = src_root(project_name, new_branch) if project_name else None
-        plans.append(_BranchMove(old_gid, branch, new_branch, old_path, new_path))
+        plans.append(_BranchMove(old_gid, branch, new_branch, path(branch), path(new_branch)))
+        for name in heads:
+            number = line_branch_no(branch, name)
+            if number is not None:
+                new_line = line_branch_name(new_branch, number)
+                plans.append(_BranchMove(old_gid, name, new_line, path(name), path(new_line)))
     return base, plans
 
 
@@ -341,6 +358,10 @@ class _Refs:
         if self._names is None:
             return _ref_exists(self._base, ref)
         return ref in self._names
+
+    def heads(self) -> list[str]:
+        """The local branch names, sorted ([] when the listing failed)."""
+        return sorted(n[len("refs/heads/"):] for n in self._names or () if n.startswith("refs/heads/"))
 
 
 def _check_git(base: Optional[Path], plans: list[_BranchMove]) -> None:
@@ -549,8 +570,12 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
     _refuse_busy(busy_reasons(project_id, group_ids))
 
     base, branch_plans = _git_plan(project_id, KeyRewriter(project_id, old, new, ""), groups)
-    exact = {p.old_branch: p.new_branch for p in branch_plans}
-    rw = KeyRewriter(project_id, old, new, storage_paths.project_dir_name(project_id), exact)
+    from flowgate.infra.git.branch_namespace import is_fg_branch
+    # An fg/ name has no project id: another project may hold the same name, so it is rewritten only in this
+    # project's rows (the older names carry the project id).
+    exact = {p.old_branch: p.new_branch for p in branch_plans if not is_fg_branch(p.old_branch)}
+    owned = {p.old_branch: p.new_branch for p in branch_plans if is_fg_branch(p.old_branch)}
+    rw = KeyRewriter(project_id, old, new, storage_paths.project_dir_name(project_id), exact, owned)
     renamed = {gid: rw.text(gid) for gid in group_ids}
 
     def body() -> dict:

@@ -454,6 +454,7 @@ export default {
     imported: 'Imported.',
     import_permission: 'Project settings permission is required',
     import_exists: 'A local branch named {name} already exists, so it was not imported.',
+    import_reserved: 'Names starting with fg/ are reserved for FlowGate, so this branch cannot be imported.',
     import_failed: 'Could not import the remote branch. Check the remote connection.',
     search_placeholder: 'Search',
     close: 'Close',

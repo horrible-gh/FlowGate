@@ -124,7 +124,7 @@ class TestProvision0161(_Scenario):
 
         group = "adoptprj.default.0001"
         assert svc.ensure_worktree("adoptprj", "default", group) == "ok"
-        wt = src_root("AdoptProj", "adoptprj_default_0001")
+        wt = src_root("AdoptProj", "fg/flow/default/0001")
         # The worktree now forks from LOCAL main, which already
         # contains origin/main plus the adopt snapshot. This assertion used to
         # read "remote version" — the group saw stale remote content while the

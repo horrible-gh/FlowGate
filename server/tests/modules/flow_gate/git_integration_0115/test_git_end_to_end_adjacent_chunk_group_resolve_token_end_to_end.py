@@ -99,7 +99,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0604")
+        wt = src_root("GitProj", "fg/flow/default/0604")
         (wt / "adjacent.py").write_text(theirs_text, encoding="utf-8")
         (seedwt / "adjacent.py").write_text(ours_text, encoding="utf-8")
         _git(["commit", "-am", "change adjacent chunks on main"], cwd=seedwt)

@@ -48,6 +48,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(git_service, "_require_enabled_config", lambda _pid: {"enabled": 1})
     monkeypatch.setattr(git_service, "_base_root_of", lambda _pid: root)
     monkeypatch.setattr(git_service.db_git, "get_state_by_branch", lambda _pid, _ref: None)
+    monkeypatch.setattr(git_service.db_git, "list_states_of_project_any", lambda _pid: [])
     return root
 
 
@@ -72,8 +73,8 @@ def test_validation_rejects_invalid_missing_and_internal_refs(repo, monkeypatch)
 
     monkeypatch.setattr(
         git_service.db_git,
-        "get_state_by_branch",
-        lambda _pid, ref: {"group_id": "p.default.1", "branch": ref},
+        "list_states_of_project_any",
+        lambda _pid: [{"group_id": "p.default.1", "branch": "flowgate-v0.2"}],
     )
     with pytest.raises(GitServiceError) as caught:
         git_service.validate_group_work_base_ref("p", "flowgate-v0.2")
@@ -429,8 +430,8 @@ def test_outbox_create_rejects_disallowed_work_base_refs(
     if expected_code == "group_work_base_internal":
         monkeypatch.setattr(
             git_service.db_git,
-            "get_state_by_branch",
-            lambda _project, ref: {"group_id": "p.default.0001", "branch": ref},
+            "list_states_of_project_any",
+            lambda _project: [{"group_id": "p.default.0001", "branch": "flowgate-v0.2"}],
         )
 
     result = process_service.create_requirement(
@@ -770,7 +771,8 @@ def test_existing_delete_guards_keep_their_codes_and_order(branch_repo, group_st
 
 def test_work_base_options_list_exactly_what_group_creation_accepts(repo, monkeypatch):
     """the requirement dialog's options are the validator's accepted set."""
-    _git(repo, "branch", "slot-owned")
+    for owned in ("slot-owned", "slot-owned_02", "fg/flow.1"):
+        assert _git(repo, "branch", owned).returncode == 0
     monkeypatch.setattr(
         git_service.db_git, "get_config", lambda _pid: {"enabled": 1, "base_branch": "main"}
     )
@@ -798,9 +800,72 @@ def test_work_base_options_list_exactly_what_group_creation_accepts(repo, monkey
         if row["remote_only"]:
             continue
         assert git_service.validate_group_work_base_ref("p", row["name"]) == row["name"]
-    for rejected in ("slot-owned", "remote-base"):
-        with pytest.raises(GitServiceError):
-            git_service.validate_group_work_base_ref("p", rejected)
+    # The refs exist, so only the ownership filter (not a missing ref) can reject them.
+    for owned in ("slot-owned", "slot-owned_02", "fg/flow.1"):
+        with pytest.raises(GitServiceError) as caught:
+            git_service.validate_group_work_base_ref("p", owned)
+        assert (caught.value.status, caught.value.code) == (409, "group_work_base_internal")
+    with pytest.raises(GitServiceError) as caught:
+        git_service.validate_group_work_base_ref("p", "remote-base")
+    assert (caught.value.status, caught.value.code) == (409, "group_work_base_remote_only")
+
+
+def test_ledger_owned_fg_branch_keeps_connected_group_id(repo, monkeypatch):
+    assert _git(repo, "branch", "fg/flow.1").returncode == 0
+    monkeypatch.setattr(
+        git_service.db_git, "list_states_of_project_any",
+        lambda _pid: [{"group_id": "p.default.7", "branch": "fg/flow.1"}],
+    )
+    with pytest.raises(GitServiceError) as caught:
+        git_service.validate_group_work_base_ref("p", "fg/flow.1")
+    assert (caught.value.status, caught.value.code) == (409, "group_work_base_internal")
+    assert caught.value.details["connected_group_id"] == "p.default.7"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_exact_ledger_owner_wins_over_line_match_in_any_row_order(repo, monkeypatch, reverse):
+    assert _git(repo, "branch", "fg/flow.1").returncode == 0
+    assert _git(repo, "branch", "fg/flow.1_02").returncode == 0
+    rows = [
+        {"group_id": "p.default.1", "branch": "fg/flow.1"},
+        {"group_id": "p.default.2", "branch": "fg/flow.1_02"},
+    ]
+    monkeypatch.setattr(
+        git_service.db_git, "list_states_of_project_any",
+        lambda _pid: rows[::-1] if reverse else rows,
+    )
+    for name, owner in (("fg/flow.1", "p.default.1"), ("fg/flow.1_02", "p.default.2")):
+        with pytest.raises(GitServiceError) as caught:
+            git_service.validate_group_work_base_ref("p", name)
+        assert (caught.value.status, caught.value.code) == (409, "group_work_base_internal")
+        assert caught.value.details["connected_group_id"] == owner
+
+
+def test_new_group_default_base_obeys_the_ownership_rule(repo, monkeypatch):
+    cfg = {"enabled": 1, "base_branch": "fg/flow.1"}
+    monkeypatch.setattr(git_service.db_git, "get_config", lambda _pid: cfg)
+    # Same verdict as an explicit pick of that name: 409 group_work_base_internal.
+    for call in (
+        lambda: git_service.default_work_base_ref_for_new_group("p"),
+        lambda: git_service.validate_group_work_base_ref("p", "fg/flow.1"),
+    ):
+        with pytest.raises(GitServiceError) as caught:
+            call()
+        assert (caught.value.status, caught.value.code) == (409, "group_work_base_internal")
+    # Ledger-owned configured base is refused too; an ordinary one and non-Git are unchanged.
+    cfg["base_branch"] = "flowgate-v0.2"
+    monkeypatch.setattr(
+        git_service.db_git, "list_states_of_project_any",
+        lambda _pid: [{"group_id": "p.default.3", "branch": "flowgate-v0.2"}],
+    )
+    with pytest.raises(GitServiceError) as caught:
+        git_service.default_work_base_ref_for_new_group("p")
+    assert caught.value.details["connected_group_id"] == "p.default.3"
+    cfg["base_branch"] = "main"
+    monkeypatch.setattr(git_service.db_git, "list_states_of_project_any", lambda _pid: [])
+    assert git_service.default_work_base_ref_for_new_group("p") == "main"
+    cfg["enabled"] = 0
+    assert git_service.default_work_base_ref_for_new_group("p") is None
 
 
 def test_work_base_options_are_empty_without_git(monkeypatch):
@@ -975,12 +1040,19 @@ def test_options_batch_ownership_matches_old_filter_once(repo, monkeypatch, bran
     monkeypatch.setattr(group_work_base, "local_branch_refs", lambda _root: dict.fromkeys(reversed(names)))
     monkeypatch.setattr(git_service.db_git, "list_states_of_project_any", batch)
     monkeypatch.setattr(git_service.db_git, "get_state_by_branch", lambda *a: pytest.fail("per-branch ownership query"))
-    def read_remote(args, **kwargs):
-        assert args == ["for-each-ref", "--format=%(refname)%09%(symref)", "refs/remotes/origin/"]
-        return subprocess.CompletedProcess(args, 0, "", "")
-    monkeypatch.setattr(git_service, "_run_git", read_remote)
+    git_calls = []
+
+    def read_git(args, **kwargs):
+        git_calls.append(list(args))
+        if args == ["for-each-ref", "--format=%(refname)%09%(symref)", "refs/remotes/origin/"]:
+            return subprocess.CompletedProcess(args, 0, "", "")
+        assert args == ["worktree", "list", "--porcelain"]
+        return subprocess.CompletedProcess(args, 0, f"worktree {repo}\nHEAD 0\nbranch refs/heads/main\n", "")
+    monkeypatch.setattr(git_service, "_run_git", read_git)
     result = git_service.list_group_work_base_options("p")
     batch.assert_called_once_with("p")
+    assert git_calls.count(["worktree", "list", "--porcelain"]) == 1
+    assert len(git_calls) == 2
     assert result == {"ok": True, "git_enabled": True, "base_branch": "missing",
                       "branches": [{"name": name, "is_project_base": False, "remote_only": False} for name in expected]}
 

@@ -42,7 +42,7 @@ PROJECT = "connected"
 PROJECT_NAME = "Connected"
 GID = "connected.default.0001"
 OTHER_GID = "connected.default.0002"
-BRANCH = "connected_default_0001"
+BRANCH = "fg/flow/default/0001"
 NOW = "2026-10-28T00:00:00+09:00"
 ADMIN = {"user_id": "admin", "is_admin": True}
 WORKER = {"user_id": "worker", "is_admin": False}
@@ -337,7 +337,7 @@ def _arm_store_fault(env, monkeypatch, stage) -> None:
         "config": (git_service.db_git, "get_config"),
         "lock_evidence": (git_service.db_git, "get_state"),
         "settled_jobs": (group_work_base.db_jobs, "jobs_of_group"),
-        "validate": (git_service.db_git, "get_state_by_branch"),
+        "validate": (git_service.db_git, "list_states_of_project_any"),
         "row_lock": (group_work_base, "lock_group_row"),
     }[stage]
     monkeypatch.setattr(owner, name, faulty(getattr(owner, name)))

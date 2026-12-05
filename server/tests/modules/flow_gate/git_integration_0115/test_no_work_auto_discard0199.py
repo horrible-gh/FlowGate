@@ -89,7 +89,7 @@ class TestNoWorkAutoDiscard0199(_Scenario):
         assert svc.get_finalize_state(group)["state"]["status"] == "none"
         # Base got NO empty merge commit; origin got NO leaked work branch.
         assert self._origin_main_commits(noop_origin) == 1        # init only
-        assert "gitnoop_default_0210" not in self._origin_heads(noop_origin)
+        assert "fg/flow/default/0210" not in self._origin_heads(noop_origin)
 
 
     def test_no_work_group_absent_from_status_lists(self, noop_origin):
@@ -113,7 +113,7 @@ class TestNoWorkAutoDiscard0199(_Scenario):
 
         group = "gitnoop.default.0212"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"
-        wt = src_root("GitNoop", "gitnoop_default_0212")
+        wt = src_root("GitNoop", "fg/flow/default/0212")
         # An uncommitted worktree edit is real, mergeable work (finalize absorbs it).
         (wt / "work.txt").write_text("real work\n", encoding="utf-8")
         _seed_wf_done_root(group)
@@ -142,7 +142,7 @@ class TestNoWorkAutoDiscard0199(_Scenario):
         assert out["merge_commit"] is None
         # No empty merge commit on base/origin, no leaked branch, slot cleaned.
         assert self._origin_main_commits(noop_origin) == 1
-        assert "gitnoop_default_0213" not in self._origin_heads(noop_origin)
+        assert "fg/flow/default/0213" not in self._origin_heads(noop_origin)
         assert db_git.get_state(group)["worktree_registered"] == 0
 
 
@@ -158,7 +158,7 @@ class TestNoWorkAutoDiscard0199(_Scenario):
         out = svc.finalize(group, "push")["result"]
         assert out["status"] == "discarded"
         # push of a no-work group must NOT leak an empty branch to origin.
-        assert "gitnoop_default_0214" not in self._origin_heads(noop_origin)
+        assert "fg/flow/default/0214" not in self._origin_heads(noop_origin)
         assert db_git.get_state(group)["worktree_registered"] == 0
 
 

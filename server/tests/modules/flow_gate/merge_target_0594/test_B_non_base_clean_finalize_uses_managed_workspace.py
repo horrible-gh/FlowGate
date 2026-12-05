@@ -93,9 +93,9 @@ def test_B_non_base_clean_finalize_uses_managed_workspace(proj, monkeypatch):
     assert not proj.workspace("develop").exists()             # own workspace released
     # slot teardown: the work branch is contained in develop (not in base) and is
     # still removed, because the completed attempt proves where it landed
-    assert _git(["show-ref", "--verify", f"refs/heads/{gid.replace('.', '_')}"],
+    assert _git(["show-ref", "--verify", f"refs/heads/{state['branch']}"],
                 cwd=proj.base, check=False) == ""
-    assert "_default_0001" not in _git(["branch", "--list"], cwd=proj.base)
+    assert state["branch"] not in _git(["branch", "--list"], cwd=proj.base)
     # restart: the real target is recovered from the ledger → attempt record
     svc.startup_recovery()
     done = mt.completed_target_of_state(db_git.get_state(gid))

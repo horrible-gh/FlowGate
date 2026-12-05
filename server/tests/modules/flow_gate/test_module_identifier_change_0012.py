@@ -452,6 +452,112 @@ def test_git_worktree_and_branch_move_and_revert(tmp_path):
     assert _git(old_wt, "rev-parse", "--abbrev-ref", "HEAD") == f"{P}_v02gui_0001"
 
 
+def test_git_plan_keeps_each_branch_shape_and_moves_its_line_branches(tmp_path, monkeypatch):
+    import shutil as _shutil
+    if _shutil.which("git") is None:
+        pytest.skip("git is not on PATH")
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.git import config as git_config
+    from flowgate.infra.storage import paths as storage_paths
+    from flowgate.workspace.project.repository.module_rename import KeyRewriter
+    from flowgate.workspace.document.core import module_rename as mr
+
+    base = tmp_path / "main"
+    base.mkdir()
+    _git(base, "init", "-q", "-b", "main")
+    _git(base, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+    for name in (f"{P}_v02gui_0001", f"{P}_v02gui_0001_02", "fg/flow/v02gui/0002", "fg/line/v02gui/0002/02",
+                 "fg/line/v02gui/0002/2", f"{P}_v02gui_0003"):
+        _git(base, "branch", name)
+    recorded = {f"{P}.v02gui.0001": f"{P}_v02gui_0001", f"{P}.v02gui.0002": "fg/flow/v02gui/0002",
+                f"{P}.v02gui.0003": "", f"{P}.v02gui.0004": ""}
+    monkeypatch.setattr(db_git, "get_state", lambda gid: {"branch": recorded[gid]})
+    monkeypatch.setattr(git_config, "_base_root_of", lambda _pid: base)
+    monkeypatch.setattr(git_service, "_project_name", lambda _pid: "MI")
+    monkeypatch.setattr(storage_paths, "src_root", lambda name, branch: tmp_path / name / branch)
+
+    _base, plans = mr._git_plan(P, KeyRewriter(P, "v02gui", "v02chat", ""), [{"group_id": g} for g in recorded])
+    assert {p.old_branch: p.new_branch for p in plans} == {
+        f"{P}_v02gui_0001": f"{P}_v02chat_0001", f"{P}_v02gui_0001_02": f"{P}_v02chat_0001_02",
+        "fg/flow/v02gui/0002": "fg/flow/v02chat/0002", "fg/line/v02gui/0002/02": "fg/line/v02chat/0002/02",
+        f"{P}_v02gui_0003": f"{P}_v02chat_0003",       # no ledger name: the existing older branch
+        "fg/flow/v02gui/0004": "fg/flow/v02chat/0004",  # no ledger name, no branch: the fg/ rule
+    }
+    line = next(p for p in plans if p.old_branch == "fg/line/v02gui/0002/02")
+    assert line.new_path == tmp_path / "MI" / "fg/line/v02chat/0002/02"
+
+
+def test_rewriter_limits_fg_names_to_the_project():
+    from flowgate.workspace.project.repository.module_rename import KeyRewriter
+    flow, new_flow = "fg/flow/v02gui/0001", "fg/flow/v02chat/0001"
+    rw = KeyRewriter(P, "v02gui", "v02chat", P, {}, {flow: new_flow})
+    assert rw.text(flow) == new_flow                       # this project's row
+    assert rw.text(flow, owned=False) == flow              # another project's row
+    assert rw.text(flow, owned=None) == flow               # nothing says whose
+    assert rw.text(f'{{"project_id": "{P}", "branch": "{flow}"}}', owned=None) == \
+        f'{{"project_id": "{P}", "branch": "{new_flow}"}}'
+    assert rw.text(flow + "2") == flow + "2"
+
+
+def test_fg_rename_leaves_the_same_names_of_another_project(conn, storage, tmp_path, monkeypatch):
+    """Two projects with the same module and Flow number: only the renamed project's branches, worktrees and
+    ledger rows change."""
+    import shutil as _shutil
+    if _shutil.which("git") is None:
+        pytest.skip("git is not on PATH")
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.git import config as git_config
+    from flowgate.infra.storage import paths as storage_paths
+    from flowgate.workspace.project.repository.module_rename import KeyRewriter
+    from flowgate.workspace.document.core import module_rename as mr
+
+    flow, line = "fg/flow/v02gui/0001", "fg/line/v02gui/0001/02"
+    new_flow, new_line = "fg/flow/v02chat/0001", "fg/line/v02chat/0001/02"
+    src = tmp_path / "src"
+    repos = {}
+    for name in ("MI", "OT"):
+        repos[name] = src / name / "main"
+        repos[name].mkdir(parents=True)
+        _git(repos[name], "init", "-q", "-b", "main")
+        _git(repos[name], "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+        for branch in (flow, line):
+            _git(repos[name], "worktree", "add", "-q", "-b", branch, str(src / name / branch))
+    other_g = "other.v02gui.0001"
+    ctx = f'{{"line_branch": "{line}"}}'
+    conn.execute("UPDATE group_git_state SET branch = ? WHERE group_id = ?", [flow, G])
+    conn.execute("INSERT INTO group_git_state VALUES (?, 'other', ?)", [other_g, flow])
+    conn.execute("CREATE TABLE git_merge_session (merge_id INTEGER PRIMARY KEY, group_id TEXT, context TEXT)")
+    conn.execute("INSERT INTO git_merge_session VALUES (1, ?, ?), (2, ?, ?)", [G, ctx, other_g, ctx])
+    conn.execute("CREATE TABLE loose_notes (id INTEGER PRIMARY KEY, body TEXT)")
+    conn.execute("INSERT INTO loose_notes VALUES (1, ?), (2, ?)",
+                 [f"branch {flow}", f'{{"project_id": "{P}", "branch": "{flow}"}}'])
+    monkeypatch.setattr(db_git, "get_state", lambda gid: {"branch": flow})
+    monkeypatch.setattr(git_config, "_base_root_of", lambda _pid: repos["MI"])
+    monkeypatch.setattr(git_service, "_project_name", lambda _pid: "MI")
+    monkeypatch.setattr(storage_paths, "src_root", lambda name, branch: src / name / branch)
+    plan = mr._git_plan(P, KeyRewriter(P, "v02gui", "v02chat", ""), [{"group_id": G}])
+
+    with _service(conn, storage), patch.object(mr, "_git_plan", return_value=plan):
+        result = mr.rename_module(P, "v02gui", "v02chat", actor="t")
+
+    assert {b["from"]: b["to"] for b in result["branches"]} == {flow: new_flow, line: new_line}
+    heads = lambda repo: set(_git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").split())  # noqa: E731
+    assert heads(repos["MI"]) == {"main", new_flow, new_line}
+    assert heads(repos["OT"]) == {"main", flow, line}
+    for name, branch in (("MI", new_flow), ("MI", new_line), ("OT", flow), ("OT", line)):
+        assert _git(src / name / branch, "rev-parse", "--abbrev-ref", "HEAD") == branch
+    assert not (src / "MI" / flow).exists()
+    q = lambda sql: dict(tuple(r) for r in conn.execute(sql).fetchall())  # noqa: E731
+    new_g = f"{P}.v02chat.0001"
+    assert q("SELECT group_id, branch FROM group_git_state") == {new_g: new_flow, other_g: flow}
+    assert q("SELECT group_id, context FROM git_merge_session") == {
+        new_g: f'{{"line_branch": "{new_line}"}}', other_g: ctx}
+    assert q("SELECT id, body FROM loose_notes") == {
+        1: f"branch {flow}", 2: f'{{"project_id": "{P}", "branch": "{new_flow}"}}'}
+
+
 # ── statement count: a rename must not cost one round trip per column or per value (CH) ──────
 
 def test_rewrite_statements_do_not_grow_with_values(conn):

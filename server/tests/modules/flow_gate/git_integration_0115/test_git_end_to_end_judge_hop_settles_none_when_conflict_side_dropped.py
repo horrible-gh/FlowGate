@@ -90,7 +90,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0113")
+        wt = src_root("GitProj", "fg/flow/default/0113")
         (wt / "sidecheck3.txt").write_text("group change\n", encoding="utf-8")
         (seedwt / "sidecheck3.txt").write_text("mainline change\n", encoding="utf-8")
         _git(["commit", "-am", "mainline change to sidecheck3"], cwd=seedwt)

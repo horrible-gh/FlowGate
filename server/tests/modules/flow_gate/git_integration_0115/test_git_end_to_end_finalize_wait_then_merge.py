@@ -74,7 +74,7 @@ class TestGitEndToEnd(_Scenario):
         from flowgate.infra.storage.paths import src_root
 
         assert svc.ensure_worktree("gitprj", "default", self.GROUP) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0100")
+        wt = src_root("GitProj", "fg/flow/default/0100")
         (wt / "work.txt").write_text("group work\n", encoding="utf-8")
 
         _seed_wf_done_root(self.GROUP, project_id=self.GROUP.split(".", 1)[0])
@@ -110,7 +110,7 @@ class TestGitEndToEnd(_Scenario):
         # A merge lands the work in default but
         # must NOT publish the intermediate work branch to origin.
         heads = _git(["ls-remote", "--heads", str(origin_repo["bare"])])
-        assert "refs/heads/gitprj_default_0100" not in heads
+        assert "refs/heads/fg/flow/default/0100" not in heads
         # re-finalize is rejected (already finalized)
         with pytest.raises(svc.GitServiceError) as exc:
             svc.finalize(self.GROUP, "merge")
