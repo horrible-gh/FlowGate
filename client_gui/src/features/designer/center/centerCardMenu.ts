@@ -28,6 +28,7 @@ import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import type { FlowRunMarks } from './run/flowRunLock'
 import type { DesignerCenterState, FlowRunStatus } from './centerSessionTypes'
+import { flowTabProject } from './flowTabs'
 //
 // F137: a card's discard (카드 폐기). 폐기… opens a confirmation (`cardDiscard`, shown once, reason optional); its
 // [폐기] calls the source's `discardCard` and closes on success, or shows the server's refusal. 폐기 취소 takes it back at
@@ -55,23 +56,23 @@ export function createCenterCards(deps: CenterCardDeps) {
   async function approveNode(flowId: string, nodeId: string): Promise<boolean> {
     const graph = readyGraph(flowId)
     const node = graph?.nodes.find(item => item.id === nodeId)
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (!graph || !node || !projectId || !canApproveFlow(flowId)) return false
     const target = toInspectorTarget({ projectId, graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, runMarks(flowId).nodeRuns.get(nodeId)) } })
     if (!target) return false
     const ok = await approveGateTarget(target)
-    if (state.projectId === projectId) refreshFlow(flowId)
+    if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
   async function cancelGateNode(flowId: string, nodeId: string, attemptId: string): Promise<boolean> {
     const graph = readyGraph(flowId)
     const node = graph?.nodes.find(item => item.id === nodeId)
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (!graph || !node || !projectId || !canApproveFlow(flowId)) return false
     const target = toInspectorTarget({ projectId, graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, runMarks(flowId).nodeRuns.get(nodeId)) } })
     if (!target) return false
     const ok = await cancelGateTarget(target, attemptId)
-    if (state.projectId === projectId) refreshFlow(flowId)
+    if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
   // flowgate.v02gui.0002 B: a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
@@ -162,16 +163,16 @@ export function createCenterCards(deps: CenterCardDeps) {
 
   /** The source's discard write; null when it was refused (the dialog then shows why) or the tab moved on. */
   async function writeDiscard(flowId: string, nodeId: string, on: boolean, reason: string | null, seq: number): Promise<boolean | null> {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (projectId === null || !source.discardCard) return null
     try {
       const discarded = await source.discardCard(projectId, flowId, nodeId, on, reason)
-      if (state.projectId !== projectId) return null
+      if (flowTabProject(state, flowId) !== projectId) return null
       keepDiscard(flowId, nodeId, discarded)
       refreshFlow(flowId)
       return discarded
     } catch (error) {
-      if (state.projectId !== projectId) return null
+      if (flowTabProject(state, flowId) !== projectId) return null
       const refusal = error as { code?: string | null; message?: string } | null
       if (!state.cardDiscard || state.cardDiscard.seq === seq) {
         state.cardDiscard = { seq, flowId, nodeId, phase: 'failed', action: on ? 'discard' : 'cancel',
@@ -252,7 +253,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     cardMenu(flowId, nodeId).some((menuItem) => menuItem.key === key && !menuItem.disabled)
 
   async function setCardHold(flowId: string, nodeId: string, on: boolean): Promise<boolean> {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (projectId === null || !menuItemEnabled(flowId, nodeId, on ? 'hold_set' : 'hold_release')) return false
     // The server's answer, told by the run control only while the request still belongs to this opening of the Flow and
     // before it reads the Flow again: kept over the Graph reads sent before it, those re-reads (and later ones) take over.

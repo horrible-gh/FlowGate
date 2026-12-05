@@ -12,7 +12,7 @@
        the run phase goes to both (the run commands of each phase) and the run band (status,
        command, idle reason, executions) to the Toolbar, in place of 0056's waiting cards line. -->
   <header class="designer-top" data-test="designer-top">
-    <DesignerHeader :notifications-open="notificationsOpen" :notification-project-id="notificationProjectId" :notification-project="notificationProject" :flow-activity="flowActivity" @close-notifications="emit('close-notifications')" @command="emit('command', $event)" @search="emit('search', $event)" />
+    <DesignerHeader :project-name="projectName" :notifications-open="notificationsOpen" :notification-project-id="notificationProjectId" :notification-project="notificationProject" :flow-activity="flowActivity" @close-notifications="emit('close-notifications')" @command="emit('command', $event)" @search="emit('search', $event)" />
     <DesignerMenuBar
       :run-phase="runPhase"
       :density="density"
@@ -50,6 +50,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useProjectStore } from '@/features/project'
 import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import DesignerHeader from '../top/DesignerHeader.vue'
 import DesignerMenuBar from '../top/DesignerMenuBar.vue'
@@ -70,7 +72,7 @@ import {
   type DesignerWindowTab,
 } from '../top/designerTop'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** the open Flow's run phase. */
     notificationsOpen?: boolean
@@ -102,6 +104,16 @@ withDefaults(
   }>(),
   { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runBand: null, runRefused: false, runRefusedReason: '' },
 )
+
+// F148-3: the Header names the active tab's project (the Shell's projectId, also the notifications').
+const projectStore = useProjectStore()
+const projectName = computed(() => {
+  const pid = props.notificationProjectId
+  if (!pid) return null
+  return projectStore.projects.find((project) => project.id === pid)?.name
+    || projectStore.recentProjects.find((project) => project.id === pid)?.name
+    || props.notificationProject?.name || null
+})
 
 const emit = defineEmits<{
   'close-notifications': []

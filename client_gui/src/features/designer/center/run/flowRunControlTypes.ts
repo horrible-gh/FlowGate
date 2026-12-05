@@ -111,7 +111,7 @@ export interface FlowRunControlDeps {
    */
   readonly settle?: (flowId: string) => Promise<boolean>
   readonly source: FlowGraphSource
-  readonly projectId: () => string | null
+  readonly projectId: (flowId: string) => string | null
   /** Whether the Flow is still open in this project (a late answer for a closed tab is dropped). */
   readonly isOpen: (projectId: string, flowId: string) => boolean
   /** Confirms the edited draft first (an idle Flow only); whether the command may go (FlowCenter `prepareRun`). */

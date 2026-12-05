@@ -190,7 +190,7 @@ const reconnecting = useRequestRecovery(
 
 const projectName = computed(() => {
   const pid = resolvedProjectId.value ?? ''
-  return projectStore.projects.find((project) => project.id === pid)?.name || pid
+  return projectStore.projectNameOf(pid) || pid
 })
 
 /** The Flow's Group (a `module` above its node) in any cached variant of the project tree. */

@@ -31,7 +31,7 @@ export interface DraftActionContext {
 
 export function createDraftActions({ host, stateOf, editor: editorOf, stop, tidy }: DraftActionContext) {
   async function act(flowId: string, action: DraftAction, body: (pid: string) => Promise<void>) {
-    const pid = host.projectId()
+    const pid = host.projectId(flowId)
     const state = stateOf(flowId)
     if (pid === null || state.action || host.canWrite?.(flowId) === false) return
     state.action = action

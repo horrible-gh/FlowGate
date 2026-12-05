@@ -13,7 +13,10 @@
        is available whenever a Project is open.
        flowgate.v02.0043: the Shell's Explorer state request (File menu: Group / Flow 열기,
        Group 닫기) and refresh token (a new Group / Flow) pass through to the Project Explorer.
-       the File Explorer's refresh token (a context menu command changed the worktree) passes too. -->
+       the File Explorer's refresh token (a context menu command changed the worktree) passes too.
+       F148-5: the Project Explorer gets the open Projects (one root each); the File Explorer stays on the active tab's.
+       열기 of an open Project brings the Project Explorer to the front (the Dock expanded). 새 그룹 from another
+       Project's root opens the create window for that Project here. -->
   <aside
     class="designer-left-dock"
     :class="{ 'is-collapsed': collapsed, 'is-unselected': unselected }"
@@ -50,7 +53,9 @@
       <ProjectExplorer
         v-if="mountedModes.project"
         v-show="mode === 'project'"
+        ref="projectExplorer"
         :project-id="projectId"
+        :project-ids="projectStore.openProjectIds"
         :active-flow-id="activeFlow?.groupId ?? null"
         :tools-disabled="unselected"
         :request="explorerRequest"
@@ -59,6 +64,7 @@
         @activate-flow="emit('activate-flow', $event)"
         @update:selection="emit('update:selection', $event)"
         @update:expanded="emit('update:expanded', $event)"
+        @new-group="groupCreateProjectId = $event"
       />
       <DesignerFileExplorer
         v-if="mountedModes.file"
@@ -68,17 +74,24 @@
         :refresh-token="fileRefreshToken"
       />
     </div>
+    <DesignerGroupCreateDialog
+      :open="groupCreateProjectId !== null"
+      :project-id="groupCreateProjectId"
+      @close="groupCreateProjectId = null"
+      @created="onGroupCreated"
+    />
   </aside>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { FlowRef } from '@/features/project'
+import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
 import { DesignerFileExplorer } from '@/features/files'
 import IconButton from '../../../components/ui/IconButton.vue'
 import ProjectExplorer from '@/features/project/explorer/ProjectExplorer.vue'
 import type { ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent } from '@/features/project/explorer/projectExplorerTree'
+import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
 import type { DesignerLeftMode } from './designerLayout'
 
@@ -112,6 +125,31 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// F148-5: the Project Explorer draws one root per open Project.
+const projectStore = useProjectStore()
+const projectExplorer = ref<InstanceType<typeof ProjectExplorer> | null>(null)
+
+// F148-5: 열기 of an open Project (the project window, File › Recent Project) shows its root in the Project Explorer.
+watch(
+  () => projectStore.explicitOpenProjectId,
+  (opened) => {
+    if (opened === null || !projectStore.openProjectIds.includes(opened)) return
+    if (props.collapsed) emit('expand')
+    if (props.mode !== 'project') emit('update:mode', 'project')
+  },
+  { flush: 'sync' },
+)
+
+// F148-5: 새 그룹 from the root of an open Project other than the active tab's.
+const groupCreateProjectId = ref<string | null>(null)
+
+function onGroupCreated(created: CreatedGroup) {
+  const pid = groupCreateProjectId.value
+  groupCreateProjectId.value = null
+  if (!pid) return
+  projectStore.recordRecentGroup({ id: created.id, name: created.title, projectId: pid })
+  projectExplorer.value?.showCreatedGroup(pid, created.id)
+}
 
 // Which Explorers have been shown at least once. Rendering detail of this Dock, not layout
 // state: it only grows, so nothing already mounted is ever torn down by a switch.
