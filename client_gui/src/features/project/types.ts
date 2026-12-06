@@ -59,6 +59,8 @@ export interface GroupTreeNode {
   number: string | null
   /** flowgate.v02test.0077: a group (v0.2 Flow) node's display number (`"F77"`), when the server sent it. Not stored. */
   flowLabel?: string | null
+  /** F150: a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
+  discarded?: boolean
 }
 
 export interface FetchGroupTreeOptions {
