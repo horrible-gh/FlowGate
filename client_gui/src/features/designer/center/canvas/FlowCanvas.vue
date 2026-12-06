@@ -14,7 +14,7 @@
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
        flowgate.v02.0059 T#1 (0011-CH contract A / B): in the Toolbar's [선택] mode (`select-mode`) a
        drag on the empty Canvas selects the cards in its rectangle, a card click adds / removes it,
-       the wheel (and the MiniMap) pans, and dragging a selected card moves the selection together.
+       the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
        `move-step` (the density's) while it is dragged and where it is dropped; none = 자율형.
@@ -91,7 +91,7 @@
       :zoom-on-double-click="false"
       :disable-keyboard-a11y="true"
       :pan-on-drag="!selectMode"
-      :pan-on-scroll="selectMode"
+      :pan-on-scroll="false"
       :zoom-on-scroll="true"
       :zoom-on-pinch="true"
       @init="onInit"
