@@ -1,9 +1,10 @@
 """Work plan save that cannot finish: ``PUT /api/v1/documents/{doc_id}/work-plan`` answers 500 when the store cannot keep
-the previous revision, and refuses a changed instruction choice when the Graph run facts cannot be judged or read.
+the previous revision, answers 423 while an AI run holds the Flow, and refuses a changed instruction choice when the Graph
+run facts cannot be judged or read.
 Every refusal leaves the stored body, the revision and the kept recovery rows as they were."""
 import copy
 
-from testkit.seed import flow_workplan
+from testkit.seed import flow_workflow_locks, flow_workplan
 
 
 def edited(plan, note="Use the staging data."):
@@ -106,3 +107,19 @@ def test_save_that_changes_no_instruction_choice_does_not_ask_the_run_facts(clie
     assert response.status_code == 200, response.text
     assert response.json()["revision_no"] == 2
     assert flow_workplan.step(flow_workplan.read_body(plan), "T#2")["note"] == "Second pass."
+
+
+def test_save_while_an_ai_run_holds_the_flow_is_423_and_stores_nothing(client, flow, plan):
+    before = flow_workplan.read_body(plan)
+    flow_workflow_locks.hold_flow(flow)
+
+    response = client.put(f"/api/v1/documents/{plan['doc_id']}/work-plan", json={"base_revision_no": 0, "body": edited(plan)})
+
+    assert response.status_code == 423, response.text
+    assert "GROUP_AI_RUN_LOCKED" in response.text
+    assert flow_workplan.read_body(plan) == before
+    assert revision_of(client, plan) == 0 and flow_workplan.revision_rows(plan, 0) == []
+    assert client.post(f"/api/v1/ai-invoke/leases/{flow['group_id']}/release").status_code == 200
+    again = client.put(f"/api/v1/documents/{plan['doc_id']}/work-plan", json={"base_revision_no": 0, "body": edited(plan)})
+    assert again.status_code == 200, again.text
+    assert again.json()["revision_no"] == 1

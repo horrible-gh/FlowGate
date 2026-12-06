@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from testkit.seed import documents, flow_workplan
+from testkit.seed import documents, flow_workflow_locks, flow_workplan
 
 
 @pytest.fixture
@@ -182,3 +182,15 @@ def test_restore_of_an_unknown_document_is_404(client, flow):
     response = client.post(f"/api/v1/documents/{flow['group_id']}.9999-WP/work-plan/revisions/0/restore", json={"base_revision_no": 0})
 
     assert response.status_code == 404, response.text
+
+
+def test_restore_while_an_ai_run_holds_the_flow_is_423_and_keeps_the_body(client, flow, saved_once):
+    flow_workflow_locks.hold_flow(flow)
+
+    response = restore(client, saved_once)
+
+    assert response.status_code == 423, response.text
+    assert "GROUP_AI_RUN_LOCKED" in response.text
+    assert_kept(client, saved_once)
+    assert client.post(f"/api/v1/ai-invoke/leases/{flow['group_id']}/release").status_code == 200
+    assert restore(client, saved_once).status_code == 200

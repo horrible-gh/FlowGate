@@ -126,3 +126,17 @@ def test_upload_to_a_plan_that_holds_the_most_attachments_is_409_attachment_exis
     error = response.json()["error"]
     assert error["code"] == "ATTACHMENT_EXISTS"
     assert (error["details"]["reason"], error["details"]["limit"]) == ("per_document_limit", ATTACH_MAX_COUNT_PER_DOC)
+
+
+def test_upload_while_an_ai_run_holds_the_flow_is_423_and_the_same_upload_passes_once_it_is_released(client, flow, plan):
+    from testkit.seed import flow_workflow_locks
+
+    flow_workflow_locks.hold_flow(flow)
+
+    refused = upload(client, plan)
+    released = client.post(f"/api/v1/ai-invoke/leases/{flow['group_id']}/release")
+    retried = upload(client, plan)
+
+    assert refused.status_code == 423, refused.text
+    assert "GROUP_AI_RUN_LOCKED" in refused.text
+    assert (released.status_code, retried.status_code) == (200, 201)

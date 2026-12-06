@@ -3,7 +3,6 @@ import copy
 
 import pytest
 
-from flowgate.flow.workplan.plan import service as wp
 from testkit.seed import documents, flow_workplan
 
 
@@ -52,6 +51,8 @@ def test_save_of_a_body_with_an_unknown_field_is_422_before_the_revision_check(c
 
 
 def test_save_of_a_note_over_the_limit_names_note_too_long(client, plan):
+    from flowgate.flow.workplan.plan import service as wp
+
     response = client.put(f"/api/v1/documents/{plan['doc_id']}/work-plan",
                           json={"base_revision_no": 0, "body": edited(plan, "x" * (wp.NOTE_MAX_CHARS + 1))})
 
