@@ -15,8 +15,8 @@
           </IconButton>
         </div>
       </div>
-      <!-- System AI is evaluated by an administrator; everyone reads the results. -->
-      <div v-if="canManageSystem" class="detail-actions">
+      <!-- System AI is evaluated by an administrator; anyone with their own AI can evaluate it. -->
+      <div v-if="canStart" class="detail-actions">
         <Button variant="primary" @click="openStart('new')">＋ {{ t('gui.ai.evaluation.new_evaluation') }}</Button>
       </div>
     </div>
@@ -127,7 +127,7 @@
                   <Badge v-if="item.lifecycle !== 'completed'" :tone="lifecycleTone(item.lifecycle)" size="sm">
                     {{ t(`gui.ai.evaluation.lifecycle_${item.lifecycle}`) }}
                   </Badge>
-                  <button v-if="canManageSystem && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
+                  <button v-if="(canManageSystem || item.can_cancel) && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
                     {{ t('gui.ai.evaluation.cancel') }}
                   </button>
                 </span>
@@ -178,6 +178,7 @@
     <AiEvaluationStartModal
       :open="startOpen"
       :providers="providers"
+      :own-providers="ownChoices"
       :sets="sets"
       :can-manage="canManageSystem"
       :mode="startMode"
@@ -225,12 +226,17 @@ import AiEvaluationStartModal from './AiEvaluationStartModal.vue'
 
 const props = defineProps<{
   providers: ProviderItem[]
+  ownProviders?: ProviderItem[]
 }>()
 
 const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useI18n()
 // System AI evaluation is system-scope: the server's `system.settings.manage` (no `is_admin` here).
 const canManageSystem = computed(() => systemCan('system.settings.manage'))
+const ownChoices = computed(() =>
+  (props.ownProviders ?? []).filter((p) => !props.providers.some((s) => s.id === p.id))
+)
+const canStart = computed(() => canManageSystem.value || ownChoices.value.length > 0)
 
 const sets = ref<AiEvaluationSet[]>([])
 const startOpen = ref(false)
@@ -255,7 +261,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const filterOptions = computed(() => [
   { value: '', label: t('gui.ai.evaluation.all_targets') },
-  ...props.providers.map((p) => ({ value: p.id, label: p.name })),
+  ...[...props.providers, ...ownChoices.value].map((p) => ({ value: p.id, label: p.name })),
 ])
 // Mirrors the server layout in ai_evaluation_service (INSTRUCTION_FILE / SAMPLE_DIR / CONSTRAINTS_FILE / OUTPUT_DIR).
 const scratchLayout = [
@@ -413,7 +419,7 @@ async function loadSets(): Promise<void> {
 }
 
 function openStart(mode: 'new' | 'edit' | 'add_ai', setId: string | null = null): void {
-  if (!canManageSystem.value) return
+  if (!(mode === 'new' ? canStart.value : canManageSystem.value)) return
   startMode.value = mode
   startSetId.value = setId
   startOpen.value = true

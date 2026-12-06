@@ -305,6 +305,8 @@ export default {
       start_submit_count: '評価を {n} 件開始',
       start_save_only: '保存',
       batch_needs_task: '対象 AI が 2 つ以上のときは課題を選んでください。',
+      start_group_system: 'システム AI',
+      start_group_mine: 'マイ AI',
     },
     groups: {
       title: 'AI グループ',
@@ -404,6 +406,7 @@ export default {
       provider_unavailable: '現在使用できないAI接続です。AIの使用設定とAPIキーを確認してください。',
       evaluation_same_provider: '評価対象AIと審査AIは別にしてください。',
       evaluation_user_ai_unsupported: 'マイAIはまだサーバーで実行できないため、評価できません。',
+      evaluation_provider_not_owned: 'マイ AI 以外は評価できません。',
       forbidden: '管理者のみ実行できます。',
       evaluation_already_running: '同じ評価対象・審査AIの評価がすでに進行中です。',
       evaluation_set_not_found: '課題が見つかりません。',

@@ -31,6 +31,7 @@
         <template v-if="activeTab === 'evaluation'">
           <AiEvaluationPanel
             :providers="activeProviders"
+            :own-providers="activeOwnProviders"
             @changed="loadData"
           />
         </template>
@@ -91,9 +92,9 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = ref<string | null>(null)
 
-// The AI evaluation and groups can use: every enabled system AI (the server runs no other).
+// The AI evaluation and groups can use: every enabled system AI.
 const systemProviders = ref<ProviderItem[]>([])
-// F90-50: my own AI (내 AI), offered only in my own groups. A failed read leaves them out; groups still load.
+// F90-50: my own AI (내 AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
 const ownProviders = ref<ProviderItem[]>([])
 const groups = ref<AiGroup[]>([])
 const sectionErrors = ref<{ groups?: string | null }>({})
