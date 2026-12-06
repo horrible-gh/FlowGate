@@ -1,3 +1,2 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 1
-folder
+# ceiling: 0
