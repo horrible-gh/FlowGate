@@ -60,6 +60,8 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         // v02test.0074: the files an answer links (preview / download / ZIP) and the fg-attachment chip module.
         'TimelineLinkedFiles.vue',
         'attachmentLinks.ts',
+        // flowgate.v02test.0157 F157-4: the card kind choice marker and its button row under the latest AI answer.
+        'kindChoice.ts',
         'TimelineMessage.vue',
         // a message's ⋯ menu (context checkpoint: from this message / from the next / clear).
         'TimelineMessageMenu.vue',

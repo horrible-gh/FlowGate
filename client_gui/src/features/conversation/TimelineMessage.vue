@@ -116,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
@@ -133,10 +133,11 @@ import {
   useAttachmentLinkActions,
   type AttachmentChipLabels,
 } from './attachmentLinks'
+import { KIND_CHOICE_ACTIONS, isKindChoiceAction, kindChoiceRowHtml, parseKindChoice, stripKindChoice, type KindChoiceAction, type KindChoiceLabels } from './kindChoice'
 import { parseQuickBody } from './quickMessages/quickMarkup'
 import { formatTimelineTime } from './timeline'
 import type { SendFailure } from './timeline'
-import type { CheckpointKind, ConversationTurn } from './types'
+import { KIND_CHOICE_CONTEXT, type CheckpointKind, type ConversationTurn, type KindChoiceContext, type KindChoiceGate, type KindChoiceKind, type KindChoiceOutcome } from './types'
 
 const props = defineProps<{
   turn: ConversationTurn
@@ -153,9 +154,20 @@ const props = defineProps<{
   checkpointKind?: CheckpointKind | null
   checkpointBusy?: boolean
   myParticipantKey?: string | null
+  /**
+   * flowgate.v02test.0157 F157-4: this message may draw the card kind choice row of its marker — the timeline's latest
+   * AI answer with no person's message after it, nothing running, the row not closed yet (ConversationTimeline decides).
+   */
+  kindChoice?: boolean
 }>()
 
-const emit = defineEmits<{ mutate: [seq: number, body: string | null, done: (ok: boolean, error?: string) => void, version: number]; retry: []; checkpoint: [seq: number | null, kind?: CheckpointKind] }>()
+const emit = defineEmits<{
+  mutate: [seq: number, body: string | null, done: (ok: boolean, error?: string) => void, version: number]
+  retry: []
+  checkpoint: [seq: number | null, kind?: CheckpointKind]
+  /** F157-4: the kind choice row is done (그대로, a switch made, or the card already had that kind); it is not drawn again. */
+  'kind-choice-close': []
+}>()
 
 const { t, locale } = useI18n()
 
@@ -211,11 +223,105 @@ const renderMarkdown = createMarkdownRenderer({
     return key ? attachmentChipHtml(attachmentChipOf(key, text, props.turn.attachmentLinks), chipLabels()) : null
   },
 })
-const html = computed(() => {
+// flowgate.v02test.0157 F157-4: the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
+// at the end of the answer, the row 📄요구사항 · 🐞버그 · 그대로 — only while the timeline allows it here (`kindChoice`) and
+// the container's host says the card may switch now (the Inspector badge's rule). Its buttons carry `data-fg-action`
+// like the file chips and are handled by the same delegated click (onBodyClick).
+const kindMarker = computed(() => (isUser.value ? null : parseKindChoice(props.turn.body)))
+const kindContext = inject<KindChoiceContext | null>(KIND_CHOICE_CONTEXT, null)
+const kindGate = ref<KindChoiceGate | null>(null)
+const kindBusy = ref(false)
+let kindAsk = 0
+const kindAllowed = computed(() => !!props.kindChoice && !props.readOnly && !props.pending && !props.failed && !props.turn.deletedAt)
+const kindRowShown = computed(() => kindAllowed.value && !!kindMarker.value && kindGate.value?.shown === true)
+
+/** Asks the host whether the row of `docId` may be drawn now; an older answer never lands on a newer question. */
+async function readKindGate(docId: string | null): Promise<void> {
+  const ask = ++kindAsk
+  const host = docId ? kindContext?.host() ?? null : null
+  if (!docId || !host) {
+    kindGate.value = null
+    return
+  }
+  let gate: KindChoiceGate
+  try {
+    gate = await host.gate(docId)
+  } catch {
+    gate = { shown: false, kind: null }
+  }
+  if (ask === kindAsk) kindGate.value = gate
+}
+
+// Asked each time the row becomes allowed here (e.g. when the AI run ends) and for another card; forgotten otherwise.
+watch(
+  () => (kindAllowed.value && kindMarker.value ? kindMarker.value.docId : null),
+  (docId) => {
+    if (!docId) {
+      kindAsk += 1
+      kindGate.value = null
+      return
+    }
+    void readKindGate(docId)
+  },
+  { immediate: true },
+)
+
+const kindLabels = (): KindChoiceLabels => ({
+  group: t('gui.conversation.message.kind_choice.group'),
+  requirement: t('gui.conversation.message.kind_choice.requirement'),
+  bug: t('gui.conversation.message.kind_choice.bug'),
+  keep: t('gui.conversation.message.kind_choice.keep'),
+  suggested: t('gui.conversation.message.kind_choice.suggested'),
+})
+
+const bodyHtml = computed(() => {
   if (isUser.value) return ''
   void locale.value
-  return renderMarkdown(props.turn.body)
+  return renderMarkdown(stripKindChoice(props.turn.body))
 })
+const html = computed(() => {
+  if (isUser.value) return ''
+  const marker = kindRowShown.value ? kindMarker.value : null
+  if (!marker) return bodyHtml.value
+  void locale.value
+  return bodyHtml.value + kindChoiceRowHtml(marker, kindLabels(), kindBusy.value)
+})
+
+/**
+ * A button of the row. 그대로 closes it. 📄요구사항 / 🐞버그 switch the card's kind only (the body is never rewritten,
+ * the AI is not called); a card that already has that kind is not switched, the row just closes. A refusal shows the
+ * server's code in the panel's notice and asks the host again whether the row still applies.
+ */
+async function onKindChoice(action: KindChoiceAction): Promise<void> {
+  const marker = kindMarker.value
+  if (!marker || !kindRowShown.value || kindBusy.value) return
+  if (action === KIND_CHOICE_ACTIONS.keep) {
+    emit('kind-choice-close')
+    return
+  }
+  const kind: KindChoiceKind = action === KIND_CHOICE_ACTIONS.R ? 'R' : 'B'
+  if (kindGate.value?.kind === kind) {
+    emit('kind-choice-close')
+    return
+  }
+  const host = kindContext?.host() ?? null
+  if (!host) return
+  kindBusy.value = true
+  let outcome: KindChoiceOutcome
+  try {
+    outcome = await host.change(marker.docId, kind)
+  } catch {
+    outcome = { ok: false, code: 'network' }
+  } finally {
+    kindBusy.value = false
+  }
+  if (outcome.ok) {
+    emit('kind-choice-close')
+    return
+  }
+  kindContext?.failed(outcome.code)
+  await readKindGate(marker.docId)
+}
 /** A person's plain text with its file links as chips; null = no such link (the text is shown as written). */
 const userHtml = computed(() => {
   if (!isUser.value || props.turn.deletedAt) return null
@@ -313,7 +419,9 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
   if (chipButton) {
     event.stopPropagation()
     event.preventDefault()
-    await onChipAction(chipButton)
+    const action = chipButton.getAttribute('data-fg-action')
+    if (isKindChoiceAction(action)) await onKindChoice(action)
+    else await onChipAction(chipButton)
     return
   }
   const button = (event.target as Element | null)?.closest?.('.code-copy-btn')

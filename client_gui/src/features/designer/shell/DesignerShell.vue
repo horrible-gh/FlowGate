@@ -118,6 +118,7 @@
           :selected-palette-id="selectedPalette?.itemId ?? null"
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
+          :kind-choice="chatKindChoice"
           @update:tool="layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
           @palette-drag-start="selectedPalette = null"
@@ -282,6 +283,7 @@ import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import { createDesignerLayout, leftColumnWidth, rightColumnWidth } from './designerLayout'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
+import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
 import { useDesignerTopBand } from './useDesignerTopBand'
 import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
@@ -334,6 +336,18 @@ provide(Symbol.for('flowgate.designer.terminalFill'), {
 })
 
 const hasWorkTarget = computed(() => activeFlowRef.value !== null)
+
+// flowgate.v02test.0157 F157-4: the chat's card kind choice row (📄요구사항 · 🐞버그 · 그대로) is decided by the Inspector
+// badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
+// part that knows both the Center session and the Conversation.
+const chatKindChoice = useChatKindChoice({
+  flow: (flowId) => {
+    const load = center.state.graphs[flowId]
+    if (load?.status !== 'ready') return null
+    return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
+  },
+  refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
+})
 
 const selectedPalette = ref<PaletteItemDefinition | null>(null)
 
