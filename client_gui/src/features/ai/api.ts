@@ -12,6 +12,8 @@ import type {
   AiConnectionTest,
   AiConnectionTestCurrent,
   AiEvaluation,
+  AiEvaluationBatchResult,
+  AiEvaluationGroupsResponse,
   AiEvaluationHistoryResponse,
   AiEvaluationSet,
   AiEvaluationSetInput,
@@ -319,6 +321,51 @@ export async function startEvaluation(input: StartEvaluationInput): Promise<AiEv
       locale: input.locale ?? null,
     }),
     String(i18n.global.t('gui.ai.evaluation.start_failed')),
+  )
+}
+
+export interface StartEvaluationBatchInput {
+  targetProviderIds: string[]
+  judgeProviderId: string
+  evaluationSetId?: string | null
+  locale?: string
+}
+
+// Two or more targets need evaluationSetId (422 evaluation_set_required).
+export async function startEvaluationBatch(input: StartEvaluationBatchInput): Promise<AiEvaluationBatchResult> {
+  return call(
+    () => postRequest<AiEvaluationBatchResult>(`${API}/ai-evaluations/batch`, {
+      target_provider_ids: input.targetProviderIds,
+      judge_provider_id: input.judgeProviderId,
+      evaluation_set_id: input.evaluationSetId || null,
+      locale: input.locale ?? null,
+    }),
+    'gui.ai.evaluation.start_failed',
+  )
+}
+
+export interface FetchEvaluationGroupsInput {
+  limit?: number
+  cursor?: string | null
+  q?: string
+  targetProviderId?: string
+}
+
+export async function fetchEvaluationGroups(input: FetchEvaluationGroupsInput = {}): Promise<AiEvaluationGroupsResponse> {
+  const params: Record<string, unknown> = { limit: input.limit ?? 20 }
+  if (input.cursor) params.cursor = input.cursor
+  if (input.q) params.q = input.q
+  if (input.targetProviderId) params.target_provider_id = input.targetProviderId
+  return call(
+    () => getRequest<AiEvaluationGroupsResponse>(`${API}/ai-evaluations/groups`, params),
+    'gui.ai.evaluation.load_failed',
+  )
+}
+
+export async function saveEvaluationAsSet(evaluationId: string, name: string): Promise<AiEvaluationSet> {
+  return call(
+    () => postRequest<AiEvaluationSet>(`${API}/ai-evaluations/${encodeURIComponent(evaluationId)}/save-as-set`, { name }),
+    'gui.ai.request_failed.evaluation_set_save',
   )
 }
 
