@@ -75,7 +75,7 @@ export default {
       catalog_load_failed: 'List load failed',
       compose_failed: 'Could not compose the command.',
       format_invalid: 'Invalid format',
-      executable_invalid: 'Enter the executable as one path without spaces.',
+      executable_invalid: 'Invalid format',
       field_target_agent: 'Target Agent',
       agent_load_failed: 'Could not load Agents.',
       agent_none: 'No Agent available.',

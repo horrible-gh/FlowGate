@@ -247,7 +247,12 @@ describe('composition', () => {
     await type($<HTMLInputElement>('#provider-executable')!, 'claude|cat')
     await new Promise((resolve) => setTimeout(resolve, 350))
     await flushPromises()
-    expect(document.body.textContent).toContain('실행 파일은 공백 없는 경로 하나로 입력하세요.')
+    // executable_invalid and format_invalid read the same, so the executable branch is proven by the
+    // field itself: only composeState === 'invalid_executable' marks #provider-executable invalid.
+    const executable = $<HTMLInputElement>('#provider-executable')!
+    expect(executable.getAttribute('aria-invalid')).toBe('true')
+    expect(executable.classList.contains('is-invalid')).toBe(true)
+    expect(document.body.textContent).toContain('형식 오류')
     expect(save().disabled).toBe(true)
   })
 

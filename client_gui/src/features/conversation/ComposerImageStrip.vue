@@ -50,9 +50,6 @@
       {{ t(`gui.conversation.image.notice.${notice}`) }}
       <button type="button" class="conv-img-retry" :aria-label="t('gui.conversation.close')" @click="emit('dismiss-notice')">✕</button>
     </p>
-    <p v-if="hint" class="conv-imgs-note" role="status" data-test="conv-image-hint" :data-hint="hint">
-      {{ t(`gui.conversation.image.hint.${hint}`) }}
-    </p>
     <ImageViewer
       v-if="openIndex >= 0"
       :images="viewerImages"
@@ -72,8 +69,6 @@ import type { ComposerImage, ImageNoticeKey } from './composerImages'
 const props = defineProps<{
   images: readonly ComposerImage[]
   notice: ImageNoticeKey | null
-  /** Why the send is held right now (an image still uploading / not usable). */
-  hint: 'uploading' | 'checking' | 'unusable' | null
 }>()
 
 const emit = defineEmits<{ remove: [localId: string]; retry: [localId: string]; 'dismiss-notice': [] }>()
