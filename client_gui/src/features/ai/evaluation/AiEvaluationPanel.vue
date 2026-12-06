@@ -175,7 +175,6 @@
       </div>
     </ModelessShell>
 
-
     <AiEvaluationStartModal
       :open="startOpen"
       :providers="providers"
@@ -722,7 +721,7 @@ onBeforeUnmount(() => {
 }
 
 .av-cs, .av-co, .av-ch { background: linear-gradient(145deg, #d98466, #8d3f31); }
-.av-og, .av-o4, .av-lu { background: linear-gradient(145deg, #67a2ff, #3667d7); }
+.av-og, .av-lu { background: linear-gradient(145deg, #67a2ff, #3667d7); }
 .av-gp { background: linear-gradient(145deg, #9b79ff, #6f49d7); }
 .av-l3 { background: linear-gradient(145deg, #58adff, #2e77c6); }
 .av-te { background: linear-gradient(145deg, #e6b089, #b97851); }
