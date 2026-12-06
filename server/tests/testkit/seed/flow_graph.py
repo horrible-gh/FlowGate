@@ -1,0 +1,206 @@
+"""Graph definitions and runs of a Flow, made through the graph services the routes call.
+
+    from testkit.seed import flow_graph
+    graph = flow_graph.confirm(flow, user, [flow_graph.root("r"), flow_graph.card("a")], [("r", "a")])
+    run = flow_graph.start(flow, user)
+
+``confirm`` saves the Flow's draft and confirms it (the Flow becomes Graph owned); node aliases map to the
+stored node keys in ``graph["keys"]``.
+"""
+from __future__ import annotations
+
+import itertools
+
+
+def root(alias: str, *, doc_type: str = "R", label: str | None = None) -> dict:
+    """A requirement (or bug) document card: a run starts at it when it has an outgoing edge."""
+    return {"alias": alias, "node_type": "document", "doc_type": doc_type, "label": label or f"Root {alias}"}
+
+
+def card(alias: str, *, label: str | None = None, assignee: dict | None = None) -> dict:
+    """A Custom work card."""
+    node = {"alias": alias, "node_type": "custom", "label": label or f"Card {alias}"}
+    if assignee is not None:
+        node["assignee"] = assignee
+    return node
+
+
+def gate(alias: str, *, label: str | None = None) -> dict:
+    """A confirm card: a person confirms or rejects it."""
+    return {"alias": alias, "node_type": "gate", "label": label or f"Confirm {alias}"}
+
+
+def join(alias: str, *, label: str | None = None) -> dict:
+    """A join card: the only card that takes arrows from two or more lines."""
+    return {"alias": alias, "node_type": "join", "label": label or f"Join {alias}"}
+
+
+def human(user: dict) -> dict:
+    return {"kind": "human", "user_id": user["user_id"]}
+
+
+def kept(node: dict, node_key: str) -> dict:
+    """``node`` as the stored card ``node_key`` of an earlier draft or revision (it keeps its key)."""
+    return {**node, "alias": node_key, "node_key": node_key}
+
+
+def _ref(alias: str) -> str:
+    return alias if alias.startswith("gn_") else f"tmp_{alias}"
+
+
+def _request(nodes: list[dict], edges, draft_version: int) -> dict:
+    wire_nodes = []
+    for node in nodes:
+        wire = {key: value for key, value in node.items() if key != "alias"}
+        if "node_key" not in wire:
+            wire["client_key"] = _ref(node["alias"])
+        wire_nodes.append(wire)
+    wire_edges = [{"client_key": f"tmp_e{index}", "source": _ref(source), "target": _ref(target)}
+                  for index, (source, target) in enumerate(edges, start=1)]
+    return {"draft_version": draft_version, "nodes": wire_nodes, "edges": wire_edges}
+
+
+def save_draft(flow: dict, user: dict, nodes: list[dict], edges=()) -> dict:
+    """Save the Flow's draft (a new one, or the next version) and return ``{"draft_version", "keys": {alias: node_key}}``."""
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.model import draft_request
+    from flowgate.flow.graph.store import definition_store
+
+    current = definition_store.draft(flow["group_id"])
+    request = draft_request.parse_draft(_request(nodes, edges, current["draft_version"] if current else 0))
+    if request.errors:
+        raise AssertionError(f"invalid draft request: {request.errors}")
+    saved = graph_service.save_draft(flow, user["user_id"], request, None)
+    key_map = saved.get("key_map") or {}
+    draft = definition_store.draft(flow["group_id"])
+    return {"draft_version": draft["draft_version"],
+            "keys": {node["alias"]: node.get("node_key") or key_map.get(_ref(node["alias"])) for node in nodes}}
+
+
+def confirm(flow: dict, user: dict, nodes: list[dict], edges=()) -> dict:
+    """Save a draft of ``nodes`` / ``edges`` (``(source_alias, target_alias)``) and confirm it as the next revision.
+
+    Returns the confirmation body plus ``keys`` (alias -> stored node key)."""
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
+
+    draft = save_draft(flow, user, nodes, edges)
+    latest = definition_store.latest_revision_no(flow["group_id"])
+    confirmed = confirm_service.confirm_revision(flow, user["user_id"], draft["draft_version"], latest, None)
+    return {**confirmed, "keys": draft["keys"]}
+
+
+def linear(flow: dict, user: dict, count: int = 1, **card_options) -> dict:
+    """``root -> card a -> card b ...``: a confirmed line of ``count`` work cards after a requirement card."""
+    aliases = [chr(ord("a") + index) for index in range(count)]
+    nodes = [root("r")] + [card(alias, **card_options) for alias in aliases]
+    chain = ["r"] + aliases
+    return confirm(flow, user, nodes, list(zip(chain, chain[1:])))
+
+
+def ai(provider: dict) -> dict:
+    return {"kind": "ai", "provider_id": str(provider["id"])}
+
+
+def assign_ai_roles(user: dict, provider: dict) -> None:
+    """Make ``provider`` the user's instruction, execution and review AI: cards the user creates afterwards are AI cards."""
+    from flowgate.ai.roles import account
+
+    value = {"kind": "assigned", "provider_id": str(provider["id"])}
+    account.save(user["user_id"], {"roles": {"instruction": value, "execution": value, "review": value}})
+
+
+def working_line(flow: dict, user: dict, count: int = 2) -> dict:
+    """A line of AI cards after a bound requirement: a run starts with the root done and opens card ``a``, whose AI
+    starts through the provider executors (hold the ``ai_executor`` fake first to keep the run running).
+
+    Returns the confirmation plus ``provider`` and ``root_doc_id``."""
+    from testkit.seed import documents, providers
+
+    provider = providers.register_provider()
+    assign_ai_roles(user, provider)
+    root_document = documents.create_document(flow, user, type_code="R", title="Requirement")
+    graph = linear(flow, user, count)
+    return {**graph, "provider": provider, "root_doc_id": root_document["doc_id"]}
+
+
+def start(flow: dict, user: dict, *, mode: str | None = None, revision_no: int | None = None) -> dict:
+    """Start (or continue) the Flow's run through the run service; returns the run payload."""
+    from flowgate.flow.graph.engine.run import service as run_service
+
+    return run_service.start_run(flow, user["user_id"], revision_no, mode)["run"]
+
+
+def run_row(run_id: str) -> dict | None:
+    """The stored run row (status, idle reason, command)."""
+    from flowgate.flow.graph.store import run_store
+
+    return run_store.run_by_id(run_id)
+
+
+def node_states(run_id: str) -> dict[str, str]:
+    """``{node_key: status}`` of the run's node runs."""
+    from flowgate.flow.graph.store import run_store
+
+    return {row["node_key"]: row["status"] for row in run_store.node_runs(run_id)}
+
+
+def run_events(run_id: str) -> list[tuple]:
+    """The run's event log as ``(node_key, from_status, to_status, cause)`` in order (node_key None: the run)."""
+    from flowgate.flow.graph.store import run_store
+
+    return [(row.get("node_key"), row.get("from_status"), row.get("to_status"), row.get("cause"))
+            for row in run_store.events(run_id)]
+
+
+def run_status_changes(run_id: str) -> list[tuple]:
+    """``(from_status, to_status, cause)`` of the run status events only."""
+    return [(old, new, cause) for key, old, new, cause in run_events(run_id) if key is None]
+
+
+def node_row(run_id: str, node_key: str) -> dict | None:
+    """The stored node run of ``node_key`` (status, stage, dispatch, attempt)."""
+    from flowgate.flow.graph.store import run_store
+
+    return next((row for row in run_store.node_runs(run_id) if row["node_key"] == node_key), None)
+
+
+_ai_runs = itertools.count(1)
+
+
+def running_execution(run_id: str, node_key: str) -> dict:
+    """The AI execution of the node's live attempt, acquired (running) by an AI run no record knows, so its process
+    end is never confirmed, as for a process a Stop could not see end. The attempt's execution its card stage requested
+    is the one taken (the ``ai_starts`` fake launched nothing); without one a write execution is requested first.
+    Returns ``{"exec_id", "token", "ai_run_id"}``."""
+    from flowgate.flow.graph.run.execution import scheduling, store as ledger
+    from flowgate.flow.graph.store import run_store
+
+    attempt_id = run_store.active_attempt_id(run_id, node_key)
+    if attempt_id is None:
+        raise AssertionError(f"node {node_key} has no active attempt")
+    ai_run_id = f"aiv_unconfirmed_{next(_ai_runs)}"
+    requested = [row["exec_id"] for row in scheduling.requests(run_id) if row["attempt_id"] == attempt_id]
+    if requested:
+        exec_id = requested[0]
+    elif scheduling.counts(run_id, attempt_id)["running_execution_count"]:
+        raise AssertionError(f"node {node_key} already has a running execution")
+    else:
+        exec_id = ledger.request(attempt_id, run_id, "write", {"node_key": node_key})
+    return {"exec_id": exec_id, "token": ledger.acquire(exec_id, ai_run_id), "ai_run_id": ai_run_id}
+
+
+def end_execution(execution: dict) -> None:
+    """The execution's own end arrives (its process ended)."""
+    from flowgate.flow.graph.run.execution import store as ledger
+
+    ledger.end(execution["exec_id"], execution["token"])
+
+
+def ai_question(doc_id: str, user: dict, ai_run_id: str, body: str = "Which port serves metrics?") -> list[int]:
+    """A question the AI run ``ai_run_id`` registers on ``doc_id``; no responder has claimed it yet."""
+    from flowgate.workspace.question import q
+
+    result = q.add_questions(doc_id, [{"body": body}], asker_kind="ai", created_by=user["user_id"],
+                             asker_provenance={"ai_run_id": ai_run_id})
+    return result["added_item_ids"]
