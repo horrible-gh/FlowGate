@@ -1,6 +1,1 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 4
-folder
-route GET /api/v1/me/ai-roles
-route POST /api/v1/flows/{flow_id}/ai-roles/first-setup
-route PUT /api/v1/me/ai-roles
