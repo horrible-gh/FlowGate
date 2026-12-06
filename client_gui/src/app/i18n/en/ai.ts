@@ -270,6 +270,8 @@ export default {
         ai_api_capability_missing: 'The Agent does not report API execution (ai_api)',
         ai_cli_capability_missing: 'The Agent does not report command execution (ai_cli)',
         provider_changed: 'Not run because the saved settings changed (refresh the list and try again)',
+        api_key_not_set: 'API key is not set',
+        remote_cli_unsupported: 'Not run because this is a remote CLI connection (refresh the list and try again)',
       },
       set_constraint_n: 'Constraint {n}',
       set_errors: {

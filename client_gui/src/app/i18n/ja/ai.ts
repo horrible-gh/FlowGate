@@ -270,6 +270,8 @@ export default {
         ai_api_capability_missing: 'Agent が API 実行 (ai_api) を報告していません',
         ai_cli_capability_missing: 'Agent がコマンド実行 (ai_cli) を報告していません',
         provider_changed: '保存された設定が変わったため実行していません (一覧を更新してから再確認)',
+        api_key_not_set: 'API キーが未設定です',
+        remote_cli_unsupported: 'リモート CLI 接続のため実行していません (一覧を更新してから再確認)',
       },
       set_constraint_n: '制約 {n}',
       set_errors: {

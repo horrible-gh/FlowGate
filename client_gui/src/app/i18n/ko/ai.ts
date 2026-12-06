@@ -270,6 +270,8 @@ export default {
         ai_api_capability_missing: '에이전트가 API 실행(ai_api)을 보고하지 않음',
         ai_cli_capability_missing: '에이전트가 명령 실행(ai_cli)을 보고하지 않음',
         provider_changed: '저장된 설정이 바뀌어 실행하지 않음 (목록을 새로 고친 뒤 다시 확인)',
+        api_key_not_set: 'API 키가 설정되지 않음',
+        remote_cli_unsupported: '원격 CLI 연결이라 실행하지 않음 (목록을 새로 고친 뒤 다시 확인)',
       },
       set_constraint_n: '제약 {n}',
       set_errors: {

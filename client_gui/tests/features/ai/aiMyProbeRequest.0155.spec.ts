@@ -111,4 +111,42 @@ describe('AI list: my remote CLI row whose saved connection changed (F155)', () 
     expect(document.body.textContent).not.toContain('My GPT: 실행 확인됨')
     wrapper.unmount()
   })
+
+  it('words a keyless API row (api_key_not_set) as 「확인 불가 — API 키가 설정되지 않음」', async () => {
+    vi.spyOn(api, 'fetchSystemAi').mockResolvedValue({ providers: [], default_provider_id: null, updated_at: null })
+    vi.spyOn(api, 'fetchMyAi').mockResolvedValue({ providers: [{ ...myApi, api_key_set: false }], default_provider_id: null, updated_at: null })
+    vi.spyOn(settingsApi, 'listPersonalAgents').mockResolvedValue([])
+    vi.spyOn(settingsApi, 'listSystemAgents').mockResolvedValue([])
+    postRequest.mockResolvedValue({ data: { status: 'skipped', reason: 'api_key_not_set', exec_type: 'api' } })
+    setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+    const wrapper = mount(AiProvidersPanel, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+    const card = wrapper.findAll('.provider-card').find((c) => c.text().includes('My GPT'))!
+    await card.find('button[aria-label="실행 확인"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('확인 불가 — API 키가 설정되지 않음')
+    wrapper.unmount()
+  })
+})
+
+// Every reason the two probes (provider_probe.py: probe_provider / probe_user_api) can answer with on a row
+// that toasts (an API row or a remote CLI row) has its own wording in ko / en / ja, so no toast or badge
+// falls back to the bare 「확인 불가」 / 「실행 실패」.
+describe('probe reason wording is complete in ko / en / ja (F155)', () => {
+  const skipped = ['internal_error', 'provider_changed', 'provider_unavailable', 'provider_not_found',
+    'provider_disabled', 'not_api', 'api_key_not_set', 'remote_cli_unsupported']
+  const failed = ['timeout', 'transport_failed', 'provider_launch_failed', 'execution_failed', 'auth_failed',
+    'endpoint_not_found', 'model_not_found', 'rate_limited', 'empty_response', 'api_base_url_blocked',
+    'remote_agent_failed', 'remote_cli_failed', 'remote_agent_unassigned', 'remote_agent_unavailable',
+    'remote_agent_offline', 'remote_agent_no_response', 'remote_agent_rejected',
+    'remote_agent_failed_before_start', 'remote_agent_workdir_unset', 'remote_api_curl_missing',
+    'ai_api_capability_missing', 'ai_cli_capability_missing']
+
+  it.each(['ko', 'en', 'ja'])('%s words every skipped and failed reason', (locale) => {
+    const te = (key: string) => i18n.global.te(key, locale)
+    const unwordedSkip = skipped.filter((r) => !te(`gui.ai.evaluation.reason.${r}`) && !te(`gui.ai.errors.${r}`))
+    const unwordedFail = failed.filter((r) => !te(`gui.ai.evaluation.reason.${r}`))
+    expect(unwordedSkip).toEqual([])
+    expect(unwordedFail).toEqual([])
+  })
 })
