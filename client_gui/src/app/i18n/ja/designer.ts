@@ -117,6 +117,25 @@ export default {
         busy: '別の要求を処理中',
       },
       hold_failed: 'Hold を変更できませんでした',
+      // F154-7: a multi-card command that left cards out.
+      tally: {
+        delete: '削除 {done} · 除外 {skipped}',
+        apply: '適用 {done} · 除外 {skipped}',
+        hold: 'Hold {done} · 除外 {skipped}',
+        discard: '破棄 {done} · 除外 {skipped}',
+      },
+      multi_settings: {
+        title: '共通設定を編集',
+        run_ai: '実行 AI',
+        review_ai: 'レビュー AI',
+        instruction_ai: '指示書 AI',
+        time_limit_sec: '時間制限',
+        restart: '再起動回数',
+        review_count: 'レビュー回数',
+        keep: '—',
+        apply: '適用',
+        cancel: 'キャンセル',
+      },
     },
     time_machine: {
       title_confirm: 'ここから戻す',

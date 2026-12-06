@@ -109,6 +109,7 @@ import { createCenterArchive } from './centerArchive'
 import { createPairedSignals } from './centerPairedSignals'
 import { createCenterSeeds } from './centerSeeds'
 import { createCenterCards } from './centerCardMenu'
+import { createCenterCardEdit } from './centerCardEdit'
 import { createCenterLayout } from './centerLayout'
 import { createCenterGraphReads } from './centerGraphRead'
 import { createCenterTitles } from './centerTitles'
@@ -142,6 +143,10 @@ export type {
   FlowTimeMachineDialog,
   FlowCardDiscardDialog,
   LayoutNotice,
+  CardEditTally,
+  MultiCardSettingsDialog,
+  MultiCardSettingsField,
+  MultiCardSettingsValues,
 } from './centerSessionTypes'
 
 export function createDesignerCenterSession(options: DesignerCenterSessionOptions = {}): DesignerCenterSession {
@@ -159,6 +164,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     timeMachine: null,
     discards: {},
     cardDiscard: null,
+    cardEditTally: null,
+    multiSettings: null,
   })
 
   const archive = createCenterArchive({
@@ -377,6 +384,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     renameSelection: (flowId, keyMap) => {
       const view = state.views[flowId]
       if (view) setViewSelection(view, view.selectedNodeIds.map((id) => keyMap[id] ?? id))
+      // F154-7: pasted cards take their copied settings once stored.
+      cardEdit.keysAnswered(flowId, keyMap)
     },
     queuePosition: (flowId, nodeId, x, y) => {
       if (source.saveLayout) layoutQueue.queuePosition(flowId, nodeId, x, y)
@@ -455,6 +464,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow, removeNode })
   const { canApproveFlow } = cards
+  const cardEdit = createCenterCardEdit({ state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally: cards.tellTally })
 
   function checkConnection(flowId: string, source: string, target: string): ConnectionCheck {
     const marks = runMarks(flowId)
@@ -589,6 +599,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     // Graph is still empty with no saved draft, so never a second card).
     seeds.forgetSave(flowId)
     cards.forget(flowId)
+    cardEdit.forget(flowId)
     titles.forget(flowId)
     paired.forget(flowId)
     runControl.forget(flowId)
@@ -895,6 +906,18 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     confirmCardDiscard: cards.confirmCardDiscard,
     cancelCardDiscard: cards.cancelCardDiscard,
     closeCardDiscard: cards.closeCardDiscard,
+    cardEditTally: computed(() => exposed.cardEditTally ?? null),
+    removeNodes: cardEdit.removeNodes,
+    copyNodes: cardEdit.copyNodes,
+    cutNodes: cardEdit.cutNodes,
+    canPaste: cardEdit.canPaste,
+    pasteNodes: cardEdit.pasteNodes,
+    holdNodes: cards.holdNodes,
+    askDiscardNodes: cards.askDiscardNodes,
+    multiSettings: computed(() => exposed.multiSettings ?? null),
+    openMultiSettings: cardEdit.openMultiSettings,
+    applyMultiSettings: cardEdit.applyMultiSettings,
+    closeMultiSettings: cardEdit.closeMultiSettings,
     isFlowReadOnly,
     isFlowArchived,
     setFlowArchived,

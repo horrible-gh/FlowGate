@@ -69,6 +69,8 @@ export interface DraftEditor {
   busy(): boolean
   /** `undoable: false` — the edit is saved but never offered to undo (a Flow's default node). */
   apply(command: EditCommand, undoable?: boolean): boolean
+  /** F154-7: several commands as one edit (one undo entry); false when any does not apply. */
+  applyAll(commands: readonly EditCommand[]): boolean
   undo(): boolean
   redo(): boolean
   /** cards moved by one action — one undo entry (redo dropped). Whether it was kept. */
@@ -287,6 +289,13 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
       const applied = applyCommand(current, command)
       if (!applied) return false
       edit(applied.model, 'new', undoable ? [...applied.undo] : null)
+      return true
+    },
+    applyAll(commands) {
+      if (status === 'conflict' || !options.save || !commands.length) return false
+      const applied = applyCommandsWithUndo(current, commands)
+      if (!applied) return false
+      edit(applied.model, 'new', applied.undo)
       return true
     },
     undo: () => step('undo'),

@@ -27,7 +27,7 @@ import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import type { FlowRunMarks } from './run/flowRunLock'
-import type { DesignerCenterState, FlowRunStatus } from './centerSessionTypes'
+import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 //
 // F137: a card's discard (카드 폐기). 폐기… opens a confirmation (`cardDiscard`, shown once, reason optional); its
@@ -184,9 +184,64 @@ export function createCenterCards(deps: CenterCardDeps) {
     }
   }
 
+  // F154-7: a multi-card command's 「… N · 제외 M」, only when it left cards out.
+  let tallySeq = 0
+  function tellTally(kind: CardEditTally['kind'], done: number, skipped: number) {
+    if (skipped > 0) state.cardEditTally = { seq: ++tallySeq, kind, done, skipped }
+  }
+
+  /** F154-7: the one 폐기 confirmation of a multi-selection (the cards whose 폐기… is enabled now). */
+  function askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean {
+    if (state.cardDiscard?.phase === 'running') return false
+    const ids = [...new Set(nodeIds)]
+    const eligible = ids.filter((nodeId) => menuItemEnabled(flowId, nodeId, 'discard'))
+    if (!eligible.length) {
+      tellTally('discard', 0, ids.length)
+      return false
+    }
+    discardSeq += 1
+    state.cardDiscard = { seq: discardSeq, flowId, nodeId: eligible[0], phase: 'confirm', action: 'discard', errorCode: null,
+      errorMessage: null, nodeIds: eligible, skipped: ids.length - eligible.length }
+    return true
+  }
+
+  /** F154-7: each card of the confirmation through the existing discard write; a refused card is left out. */
+  async function confirmDiscardNodes(asked: FlowCardDiscardDialog, nodeIds: readonly string[], reason: string | null): Promise<boolean> {
+    state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
+    const { flowId } = asked
+    const projectId = flowTabProject(state, flowId)
+    let done = 0
+    if (projectId !== null && source.discardCard) {
+      for (const nodeId of nodeIds) {
+        if (flowTabProject(state, flowId) !== projectId) break
+        try {
+          const discarded = await source.discardCard(projectId, flowId, nodeId, true, reason)
+          if (flowTabProject(state, flowId) !== projectId) break
+          keepDiscard(flowId, nodeId, discarded)
+          if (discarded) done += 1
+        } catch {
+          // left out
+        }
+      }
+      if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
+    }
+    if (state.cardDiscard?.seq === asked.seq) state.cardDiscard = null
+    tellTally('discard', done, nodeIds.length - done + (asked.skipped ?? 0))
+    return done > 0
+  }
+
+  /** F154-7: Hold 설정 / 해제 of each card in turn (the single card's path); a card that does not allow it is left out. */
+  async function holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void> {
+    const ids = [...new Set(nodeIds)]
+    let done = 0
+    for (const nodeId of ids) if (await setCardHold(flowId, nodeId, on)) done += 1
+    tellTally('hold', done, ids.length - done)
+  }
+
   async function confirmCardDiscard(reason: string): Promise<boolean> {
     const asked = state.cardDiscard
     if (!asked || asked.action !== 'discard' || (asked.phase !== 'confirm' && asked.phase !== 'failed')) return false
+    if (asked.nodeIds?.length) return confirmDiscardNodes(asked, asked.nodeIds, reason.trim() || null)
     state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
     const discarded = await writeDiscard(asked.flowId, asked.nodeId, true, reason.trim() || null, asked.seq)
     if (discarded === true && state.cardDiscard?.seq === asked.seq) state.cardDiscard = null
@@ -379,6 +434,9 @@ export function createCenterCards(deps: CenterCardDeps) {
     confirmCardDiscard,
     cancelCardDiscard,
     closeCardDiscard,
+    askDiscardNodes,
+    holdNodes,
+    tellTally,
     forget: (flowId: string) => { holdWrites.delete(flowId); discardWrites.delete(flowId) },
     clear: () => { holdWrites.clear(); discardWrites.clear() },
   }
