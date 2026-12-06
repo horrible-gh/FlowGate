@@ -172,6 +172,8 @@ export interface DesignerCenterSession {
   openFlow(request: CenterFlowOpenRequest, options?: { seedNode?: CanvasNodeSpec }): void
   /** Activates an open tab (tab click / arrow keys). Never re-reads the Graph. */
   activateFlow(flowId: string): void
+  /** F150: renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
+  renameFlow(flowId: string, name: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
   /** F148-2: closes the tabs of one project only (closeFlow each). */

@@ -253,12 +253,16 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     if (nextActive !== null && center.state.tabs.some((tab) => tab.flowId === nextActive)) center.activateFlow(nextActive)
   }
 
-  /** A renamed Flow's open tab takes the new name through the Center's open path; the active tab stays the active one. */
+  /**
+   * A renamed Flow's open tab takes the new name in place; the active tab stays the active one.
+   * F150: not through the Center's open path any more. That path made the tab active for a moment, so the active
+   * Project went to the tab's Project and back; the Designer's Project watch (useDesignerRestore) took each change and
+   * sent the Explorer a request without a selection. Every tree read of a Project with open tabs (opening its folded
+   * root, another session's change) so dropped the Explorer selection, and the File menu fell back to the active tab.
+   */
   function renameFlowTab(pid: string, flowId: string, name: string) {
     if (!center.state.tabs.some((tab) => tab.flowId === flowId && tab.projectId === pid)) return
-    const active = center.state.activeFlowId
-    center.openFlow({ projectId: pid, flowId, flowName: name })
-    if (active !== null && active !== flowId) center.activateFlow(active)
+    center.renameFlow(flowId, name)
   }
 
   /** v02gui.0027: the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
