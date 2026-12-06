@@ -1,5 +1,6 @@
 """Exercise the registered HTTP surface before handlers and validation run."""
 from datetime import timedelta
+import json
 import re
 
 import pytest
@@ -153,6 +154,34 @@ def test_query_and_json_targets_cannot_bypass_project_access(security_env):
     headers = {"Authorization": "Bearer " + tokens["access-viewer"]}
     assert client.get("/flowgate/api/v1/documents/content?doc_id=access-document", headers=headers).status_code == 403
     assert client.patch("/flowgate/api/v1/documents/content", json={"doc_id":"access-document","content":"bad"}, headers=headers).status_code == 403
+
+
+def test_body_target_cannot_hide_behind_content_type(security_env):
+    # FastAPI parses a body as JSON without Content-Type and for application/*+json;
+    # the boundary must read the same bodies, or a body doc_id skips project access.
+    _, client, tokens = security_env
+    body = json.dumps({"doc_id": "access-document", "doc_class": "B", "items": []}).encode()
+    failures = []
+    for method, path in (("POST", "/flowgate/api/v1/workflow/decide"),
+                         ("POST", "/flowgate/api/v1/workflow/advance"),
+                         ("PATCH", "/flowgate/api/v1/workflow/sequence")):
+        for content_type in (None, "application/merge-patch+json", "Application/JSON", "application/json ; charset=utf-8"):
+            headers = {"Authorization": "Bearer " + tokens["access-viewer"]}
+            if content_type:
+                headers["Content-Type"] = content_type
+            response = client.request(method, path, content=body, headers=headers)
+            if response.status_code != 403:
+                failures.append((method, path, content_type, response.status_code, response.text[:100]))
+    assert not failures, failures
+
+
+def test_boundary_reads_the_bodies_fastapi_parses_as_json():
+    for value in (None, "", "application/json", "application/json; charset=utf-8", "APPLICATION/JSON",
+                  "application/merge-patch+json", "application/vnd.api+json"):
+        assert boundary.fastapi_reads_json(value), value
+    for value in ("multipart/form-data; boundary=x", "application/x-www-form-urlencoded",
+                  "text/plain", "text/json", "application/octet-stream"):
+        assert not boundary.fastapi_reads_json(value), value
 
 def test_snapshot_list_filters_in_sql_and_detail_checks_stored_owner(security_env):
     _, client, tokens = security_env
