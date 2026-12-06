@@ -15,6 +15,12 @@
       <Alert v-if="submitError" :id="errorId" tone="danger" class="dfm-alert" data-test="designer-group-create-error">{{ submitErrorText }}</Alert>
       <form class="dfm-form" data-test="designer-group-create" @submit.prevent="submit">
         <div class="dfm-field">
+          <label class="dfm-label" for="dgc-project">{{ t('gui.designer.file_menu.project') }}</label>
+          <Select id="dgc-project" :model-value="projectId ?? ''" :options="projectOptions" :disabled="submitting"
+            data-test="designer-group-create-project" @update:model-value="emit('update:projectId', $event)" />
+        </div>
+
+        <div class="dfm-field">
           <label class="dfm-label" for="dgc-title">{{ t('gui.designer.file_menu.name') }}</label>
           <Input
             id="dgc-title"
@@ -66,6 +72,7 @@ import Button from '../../../components/ui/Button.vue'
 import IconButton from '../../../components/ui/IconButton.vue'
 import Input from '../../../components/ui/Input.vue'
 import ModalShell from '../../../components/ui/ModalShell.vue'
+import Select, { type SelectOption } from '../../../components/ui/Select.vue'
 import { useProjectStore, type CreatedGroup } from '@/features/project'
 
 const props = defineProps<{
@@ -76,10 +83,18 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   created: [group: CreatedGroup]
+  /** F150 작업 C: the 「프로젝트」 field changed; the Group is created in the `projectId` the Shell gives back. */
+  'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
+// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+const projectOptions = computed<SelectOption[]>(() => {
+  const ids = projectStore.openProjectIds
+  const pid = props.projectId
+  return (pid && !ids.includes(pid) ? [pid, ...ids] : [...ids]).map((id) => ({ value: id, label: projectStore.projectNameOf(id) ?? id }))
+})
 
 const errorId = 'designer-group-create-error'
 

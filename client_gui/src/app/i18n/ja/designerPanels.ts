@@ -438,6 +438,7 @@ export default {
     group_new_title: '新規グループ',
     flow_new_title: '新規フロー',
     flow_group: 'グループ',
+    project: 'プロジェクト',
     base_branch_loading: 'ブランチ一覧を読み込み中',
     base_branch_retry: 'ブランチ一覧を再読み込み',
     base_branch_unavailable: '一覧を読み込めません',
