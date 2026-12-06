@@ -62,7 +62,7 @@ def read_body(plan: dict) -> dict:
 
 
 def step(body: dict, key: str) -> dict:
-    """The step ``key`` (for example ``"T#2"``) of a body."""
+    """The step of a body found by its ``key`` (type code, ``#`` and position)."""
     return next(s for s in body["steps"] if s["key"] == key)
 
 

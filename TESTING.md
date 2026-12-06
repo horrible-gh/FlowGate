@@ -48,7 +48,7 @@ belongs in `server/tests/flow/graph/`.
 
 | Folder | What it holds |
 | --- | --- |
-| `tests/<top>/<sub>/` | Tests of the server package `flowgate/<top>/<sub>` (for example `flow/graph`, `delivery/gate`) |
+| `tests/<top>/<sub>/` | Tests of the server package `flowgate/<top>/<sub>` (for example `flow/graph`, `flow/workflow`, `flow/workplan`, `delivery/gate`) |
 | `tests/card_commands/`, `tests/shared/` | Tests of the packages that are one level deep |
 | `tests/boot/` | The assembled app, the server-root modules and the routers |
 | `tests/migrations/` | Migration and legacy-data tests |

@@ -1,3 +1,4 @@
 # Client components that name an icon library in a comment without being registered for it: <file> <library><TAB>1.
 # Lines may only be removed: register the file in third_party/icon_attributions.json and THIRD_PARTY_NOTICES.md.
+# ceiling: 1
 client_gui/src/features/designer/inspector/features/taskCard/ReflectionLine.vue Phosphor	1

@@ -1,5 +1,6 @@
 # Worker-token write handlers not yet read for the encoding gate: <path below server/>::<handler><TAB>1.
 # Lines may only be removed: guard the handler (or exempt it with its reason) in test_worker_write_encoding.py.
+# ceiling: 48
 flowgate/ai/invoke/routes.py::cancel_ai_invoke	1
 flowgate/ai/invoke/routes.py::cancel_chat_start	1
 flowgate/ai/invoke/routes.py::dismiss_ai_invoke_run_card	1

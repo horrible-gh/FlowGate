@@ -1,5 +1,6 @@
 # Raw file writes in document body modules outside write_gate / write_paths / paths_scope: <path>::<function><TAB><writes>.
 # Lines may only be removed or lowered: move the write behind the card document storage boundary.
+# ceiling: 7
 flowgate/flow/card/document_edit/rules/inventory_gate.py::restore_moves	1
 flowgate/flow/card/document_edit/write/store.py::exclusive_snapshot	1
 flowgate/flow/workplan/plan/service.py::ensure_revision_snapshot	2

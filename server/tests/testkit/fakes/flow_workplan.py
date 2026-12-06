@@ -1,12 +1,8 @@
-"""Fakes of the flow/workplan tests: started cards of a plan and the effective AI providers of a project.
+"""Fakes of the flow/workplan tests: started cards of a plan.
 
 The card start port (``flow/workplan/plan/card_starts``) asks the Graph which deployed cards already ran. The fake answers
 ``True`` for the card ids in the set a test gives it and ``False`` for the others; the handler that was registered comes back
-afterwards.
-
-The settings service only lists providers a project can run (``cli`` or ``api``, each capable of writing source and running
-tests), so a provider that cannot take a code-changing step has no real counterpart. ``effective_providers`` is the boundary
-for it: the test appends rows and ``resolve_effective`` answers with exactly those.
+afterwards. The effective AI providers of a project are in ``flow_workplan_providers``.
 """
 from __future__ import annotations
 
@@ -65,13 +61,3 @@ def unreadable_card_starts():
         yield
     finally:
         _restore_card_starts(previous)
-
-
-@pytest.fixture
-def effective_providers(monkeypatch):
-    """A list of provider rows (``id``, ``name``, ``exec_type``, ``enabled``) that the AI settings of any project answer with."""
-    from flowgate.account.settings.ai import service
-
-    rows: list[dict] = []
-    monkeypatch.setattr(service, "resolve_effective", lambda project_id, user_id=None: {"providers": list(rows)})
-    return rows

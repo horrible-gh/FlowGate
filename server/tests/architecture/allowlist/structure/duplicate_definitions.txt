@@ -1,2 +1,3 @@
 # Duplicate definitions in one scope: <path>::<scope>::<name><TAB><number of definitions>. Entries are only removed.
+# ceiling: 1
 flowgate/flow/workplan/plan/routes.py::<module>::WorkPlanRestore	2

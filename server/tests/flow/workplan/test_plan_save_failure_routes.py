@@ -8,7 +8,7 @@ from testkit.seed import flow_workflow_locks, flow_workplan
 
 
 def edited(plan, note="Use the staging data."):
-    """The stored body of ``plan`` with ``note`` on step ``T#1``."""
+    """The stored body of ``plan`` with ``note`` on its first T step."""
     body = copy.deepcopy(flow_workplan.read_body(plan))
     flow_workplan.step(body, "T#1")["note"] = note
     return body

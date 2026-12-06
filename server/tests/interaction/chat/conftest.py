@@ -2,8 +2,9 @@
 import pytest
 
 from testkit import seed, wait
+from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
 from testkit.fakes.interaction_chat import (  # noqa: F401 -- fixtures
-    command_controller, live_chat, no_ai_role_tables, no_chat_role_record, short_approval_wait)
+    live_chat, no_ai_role_tables, no_chat_role_record, short_approval_wait)
 from testkit.seed import delivery_gate, interaction_chat
 
 

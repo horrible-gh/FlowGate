@@ -2,7 +2,7 @@
 import pytest
 
 from testkit import seed
-from testkit.fakes.delivery_verify import command_controller  # noqa: F401 -- fixture
+from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
 from testkit.seed import delivery_gate, delivery_verify
 
 

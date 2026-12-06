@@ -7,7 +7,7 @@ from testkit.seed import documents, flow_workplan
 
 
 def edited(plan, note="Use the staging data."):
-    """The stored body of ``plan`` with ``note`` on step ``T#1``."""
+    """The stored body of ``plan`` with ``note`` on its first T step."""
     body = copy.deepcopy(flow_workplan.read_body(plan))
     flow_workplan.step(body, "T#1")["note"] = note
     return body
@@ -78,7 +78,7 @@ def test_save_of_a_step_with_a_provider_that_is_not_a_candidate_names_it(client,
 
 
 def unavailable_provider_body(plan):
-    """The stored body of ``plan`` with step ``T#1`` given to a provider no longer registered in the project."""
+    """The stored body of ``plan`` with its first T step given to a provider no longer registered in the project."""
     body = edited(plan)
     body["provider_candidates"] = [{"provider_id": "aip_gone", "display_name": "Gone AI"}]
     flow_workplan.step(body, "T#1")["provider_id"] = "aip_gone"
@@ -162,7 +162,7 @@ def test_save_of_a_quantity_in_the_wrong_unit_is_refused_as_invalid(client, plan
 
 
 def put_with_card_ids(client, plan):
-    """Save ``plan`` once with a note on ``T#1``; its cards carry ids from then on. Returns the stored body (revision 1)."""
+    """Save ``plan`` once with a note on its first T step; its cards carry ids from then on. Returns the stored body (revision 1)."""
     response = client.put(f"/api/v1/documents/{plan['doc_id']}/work-plan", json={"base_revision_no": 0, "body": edited(plan)})
     assert response.status_code == 200, response.text
     return response.json()["body"]
