@@ -487,8 +487,9 @@ def build_conversation_mention(
     if command_execution:
         from flowgate.ai.invoke import chat_run_hooks
 
-        # F137: the card discard is refused in reading mode too (403 chat_read_mode_forbidden).
-        omit = () if may_run else ("run_command", "discard_flow_card")
+        # F137: the card discard is refused in reading mode too (403 chat_read_mode_forbidden); F157-3: so is the
+        # start card kind conversion.
+        omit = () if may_run else ("run_command", "discard_flow_card", "convert_flow_root_kind")
         sections = chat_run_hooks.chat_mention_sections(
             api_base, raw_token, omit=omit,
             situation=situation,

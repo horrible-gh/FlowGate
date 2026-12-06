@@ -25,6 +25,8 @@ the card lines and the draft cards; the original keeps everything and only gets 
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -52,6 +54,21 @@ _log = logging.getLogger(__name__)
 ROOT_TYPES = ("R", "B")
 NUMBER_SWAP, SUCCESSION = "number_swap", "succession"
 REFUSED, NOOP = "refused", "noop"
+
+# F157-3: the mutation principal a conversion's AI-run check judges. None (the route) is the person, as before; the
+# chat root kind tool (``interaction.chat.control.kind_tools``) names its own chat run when that run holds the
+# group's active AI lease, so an edit chat may convert while it runs. Set with ``conversion_principal``.
+_principal: ContextVar[Optional[Any]] = ContextVar("root_conversion_principal", default=None)
+
+
+@contextmanager
+def conversion_principal(principal: Optional[Any]):
+    """The conversion run inside judges its AI-run check against ``principal`` (None: the person)."""
+    token = _principal.set(principal)
+    try:
+        yield
+    finally:
+        _principal.reset(token)
 
 __all__ = ["ConversionRefused", "ConversionContext", "Judgement", "read_context", "judge_root_conversion",
            "execute_root_conversion", "stage_converted_file", "finish_converted_file", "succession_number_preview",
@@ -116,7 +133,12 @@ def read_context(doc_id: str, doc: Optional[dict]) -> ConversionContext:
     except HTTPException as exc:
         context.disposed = exc
     try:
-        routes._reject_if_group_ai_running(doc)
+        principal = _principal.get()
+        if principal is None:
+            routes._reject_if_group_ai_running(doc)
+        else:
+            from flowgate.workspace.document.core.mutation_policy import assert_group_mutation_allowed
+            assert_group_mutation_allowed(doc.get("group_id"), principal, "document mutation")
     except Exception as exc:  # noqa: BLE001 — re-raised unchanged when the judgement reaches it
         context.ai_running = exc
     flow_id = doc.get("group_id")
@@ -365,6 +387,13 @@ def _execute_in_guard(doc_id: str, new_type: Any, actor: Optional[str]) -> dict:
     doc = db_docs.get_by_id(doc_id)
     judged = judge_root_conversion(doc, new_type, read_context(doc_id, doc))
     if judged.kind == REFUSED:
+        # F157-3: the judgement's code (``decision_taken``, ``target_id_exists`` ...) rides along for callers that
+        # answer with a code (the chat root kind tool); the route's answer does not change.
+        if getattr(judged.refusal, "conversion_code", None) is None:
+            try:
+                judged.refusal.conversion_code = judged.code
+            except AttributeError:
+                pass
         raise judged.refusal
     if judged.kind == NOOP:
         return {"data": doc}
