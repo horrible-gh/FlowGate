@@ -1,19 +1,2 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 17
-folder
-route DELETE /api/v1/flows/{flow_id}/message-audio/{audio_id}
-route DELETE /api/v1/flows/{flow_id}/message-images/{image_id}
-route GET /api/v1/conversation/{doc_id}/images/{image_id}/content
-route GET /api/v1/conversation/{doc_id}/turns
-route GET /api/v1/documents/{doc_id}/conversation/markdown
-route GET /api/v1/documents/{doc_id}/conversation/settings
-route GET /api/v1/documents/{doc_id}/conversation/turns
-route GET /api/v1/flows/{flow_id}/message-audio/{audio_id}/content
-route GET /api/v1/flows/{flow_id}/message-images/{image_id}/content
-route PATCH /api/v1/documents/{doc_id}/conversation/settings
-route PATCH /api/v1/documents/{doc_id}/conversation/turns/{seq}
-route POST /api/v1/conversation/{doc_id}/turn
-route POST /api/v1/documents/{doc_id}/conversation/read
-route POST /api/v1/documents/{doc_id}/conversation/turn
-route POST /api/v1/flows/{flow_id}/message-audio
-route POST /api/v1/flows/{flow_id}/message-images
+# ceiling: 0
