@@ -30,7 +30,6 @@
     <ComposerImageStrip
       :images="attach.images.value"
       :notice="attach.notice.value"
-      :hint="imageHint"
       @remove="attach.remove"
       @retry="attach.retry"
       @dismiss-notice="attach.dismissNotice"
@@ -385,15 +384,6 @@ function onInput(): void {
 // ── the earlier change: message images — paste, drop, state of the attached ones ──────────────────────
 const canAttach = computed(() => !props.disabled && !props.readOnly && !props.sending)
 const dragging = ref(false)
-
-/** Why the send is held now, for the note under the thumbnails. */
-const imageHint = computed<'uploading' | 'checking' | 'unusable' | null>(() => {
-  if (attach.images.value.length === 0) return null
-  if (attach.uploading.value) return 'uploading'
-  if (attach.checking.value) return 'checking'
-  if (attach.blocked.value) return 'unusable'
-  return null
-})
 
 function clipboardImages(data: DataTransfer | null): File[] {
   if (!data) return []

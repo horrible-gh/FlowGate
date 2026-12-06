@@ -75,7 +75,7 @@ export default {
       catalog_load_failed: '一覧の読み込み失敗',
       compose_failed: 'コマンドを組み立てられませんでした。',
       format_invalid: '形式エラー',
-      executable_invalid: '実行ファイルは空白のないパス 1 つで入力してください。',
+      executable_invalid: '形式エラー',
       field_target_agent: '対象 Agent',
       agent_load_failed: 'Agent 一覧を読み込めませんでした。',
       agent_none: '利用できる Agent がありません。',
