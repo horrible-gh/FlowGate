@@ -59,6 +59,7 @@
         :active-flow-id="activeFlow?.groupId ?? null"
         :tools-disabled="unselected"
         :request="explorerRequest"
+        :root-refresh="explorerRootRefresh"
         :refresh-token="refreshToken"
         :restore-error="restoreError"
         @activate-flow="emit('activate-flow', $event)"
@@ -77,6 +78,7 @@
     <DesignerGroupCreateDialog
       :open="groupCreateProjectId !== null"
       :project-id="groupCreateProjectId"
+      @update:project-id="groupCreateProjectId = $event"
       @close="groupCreateProjectId = null"
       @created="onGroupCreated"
     />
@@ -90,7 +92,9 @@ import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/pro
 import { DesignerFileExplorer } from '@/features/files'
 import IconButton from '../../../components/ui/IconButton.vue'
 import ProjectExplorer from '@/features/project/explorer/ProjectExplorer.vue'
-import type { ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent } from '@/features/project/explorer/projectExplorerTree'
+import type {
+  ExplorerRootRefresh, ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent,
+} from '@/features/project/explorer/projectExplorerTree'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
 import type { DesignerLeftMode } from './designerLayout'
@@ -105,6 +109,8 @@ const props = withDefaults(
     unselected?: boolean
     /** What the Designer asks the Project Explorer to select / open / close (0043). */
     explorerRequest?: ExplorerStateRequest | null
+    /** F150-2: one open root the Project Explorer reads again (a row menu changed another Project). */
+    explorerRootRefresh?: ExplorerRootRefresh | null
     /** Bumped to make the Project Explorer re-read its tree (0043). */
     refreshToken?: number
     /** Bumped to make the File Explorer re-read the open Flow's worktree. */
@@ -112,7 +118,7 @@ const props = withDefaults(
     /** the F5 restore's failed tree read, shown with the Project Explorer's retry. */
     restoreError?: string | null
   }>(),
-  { unselected: false, explorerRequest: null, refreshToken: 0, fileRefreshToken: 0, restoreError: null },
+  { unselected: false, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, fileRefreshToken: 0, restoreError: null },
 )
 
 const emit = defineEmits<{

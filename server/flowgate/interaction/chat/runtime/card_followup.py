@@ -290,7 +290,8 @@ def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int
             " 카드 AI가 시작하지 못합니다.",
             "- 사용자와 이미 정한 일입니다. 질의 방침에서 물으라고 한 것이 아니면 묻지 않습니다. 확정 칸은 누르지 않습니다.",
             "- 답 턴은 평소 답처럼 한 일과 결과만 짧게 씁니다. \"깨어났습니다\" 같은 알림은 쓰지 않습니다.",
-            "- 아래 '지금 할 일'의 '마지막 사용자 메시지'는 이번에는 이 절을 뜻합니다.",
+            "- 이 멘션 '지금 할 일'의 '마지막 사용자 메시지'는 이번에는 이 절을 뜻합니다. 이미 답한 요청에 다시 답하고"
+            " 끝내지 말고, 위 판정과 후속 조치를 합니다.",
         ])
     return "\n".join([
         "## Called again because a card run stopped",
@@ -305,8 +306,24 @@ def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int
         " cannot start their AI.",
         "- The work was already agreed with the user. Ask only what the decision policy says to ask. Never press a confirm.",
         "- Write your turn like an ordinary answer: what you did and the result, briefly. No \"I woke up\" notice.",
-        "- 'The last user message' in 'What to do now' below means this section this time.",
+        "- 'The last user message' in this mention's 'What to do now' means this section this time. Do not answer the"
+        " request you already answered and stop: judge and follow up as above.",
     ])
+
+
+def with_wake_section(mention: str, section: str) -> str:
+    """The mention a woken call gets: ``section`` kept wherever the provider handoff renders the prompt.
+
+    A template mention carries only its record, and the provider handoff (``terminal_prompt.finalize``) renders
+    it again from the record's values: text joined in front of it is dropped there. So the section goes into the
+    template's ``materials`` value; a legacy mention (no template record) gets it in front, as before."""
+    from flowgate.ai.prompt import terminal_prompt
+    from flowgate.ai.prompt.mention import service as mention_service
+
+    _, task = terminal_prompt.split(mention)
+    if task and "mention" in task:
+        return mention_service.add_card_materials(task, section)
+    return section + "\n\n" + mention
 
 
 def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, locale: str = "ko") -> Optional[str]:
@@ -342,7 +359,7 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         if not mention:
             return mention
         context = getattr(mention, "image_context", None)
-        text = section + "\n\n" + str(mention)
+        text = with_wake_section(str(mention), section)
         return ConversationMention(text, context) if context is not None else text
 
     result = ai_invoke_service.start_run(

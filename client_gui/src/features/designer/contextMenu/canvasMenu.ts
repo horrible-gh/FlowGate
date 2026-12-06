@@ -33,6 +33,10 @@ export interface CanvasAvailability {
   readonly continueLine?: 'available' | 'current' | 'unsaved' | null
   /** F116-5: the lines may be changed now (no run lock, not read only). */
   readonly lineEditable?: boolean
+  /** F154-7: copied cards can be pasted on this Flow now (the Flow copied from). */
+  readonly canPaste?: boolean
+  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and 폐기 go card by card). */
+  readonly writable?: boolean
 }
 /** One item of the card's existing run menu, already judged (disabled) and worded (label) by the caller. */
 export interface CardRunItem {
@@ -78,7 +82,7 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     }))
     items = [
       submenu('canvas.addCard', 'addCard', '＋', cards), s('canvas-paste'),
-      a('canvas.paste', 'paste', '▣'), a('canvas.selectAll', 'selectAll', '▢', !v.canSelectAll || !v.graphReady),
+      a('canvas.paste', 'paste', '▣', !v.editable || !v.canPaste), a('canvas.selectAll', 'selectAll', '▢', !v.canSelectAll || !v.graphReady),
       s('canvas-arrange'), arrangeItem('canvas.arrange', 'arrangeLayout', arrange),
     ]
   } else if (target.kind === 'node') {
@@ -87,8 +91,12 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
       }))] : []), s('node-delete'),
       a('node.delete', 'delete', '×', !v.editable || !v.structureEditable || !v.definitionExists, true)]
   } else if (target.kind === 'multi') {
-    items = [a('multi.editSettings', 'editSettings', '⚙'), s('multi-copy'), a('multi.copy', 'copy', '▣'),
-      arrangeItem('multi.arrange', 'arrange', arrange), s('multi-delete'), a('multi.delete', 'delete', '×', false, true)]
+    // F154-7: Hold 설정 / Hold 해제 / 폐기… on every card of the selection (each card's own rule decides).
+    items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),
+      arrangeItem('multi.arrange', 'arrange', arrange), s('multi-run'),
+      a('multi.holdSet', 'holdSet', RUN_ICONS['node.run.holdSet'], !v.writable), a('multi.holdRelease', 'holdRelease', RUN_ICONS['node.run.holdRelease'], !v.writable),
+      a('multi.discard', 'discard', RUN_ICONS['node.run.discard'], !v.writable, true),
+      s('multi-delete'), a('multi.delete', 'delete', '×', !v.editable, true)]
   } else {
     // F116-5: a branch arrow also offers "continue the original line" (which arrow keeps the source card's line).
     items = [

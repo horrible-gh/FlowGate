@@ -451,10 +451,12 @@ describe('DesignerShell — UI refinements (T0006)', () => {
     expect(files.text()).not.toMatch(/Base|대비|현재|Flow|플로우/)
     expect(files.text()).not.toContain('Canvas')
     expect(files.find('[data-test="dfx-base-label"]').exists()).toBe(false)
-    expect(files.find('[data-test="dfx-scope-name"]').exists()).toBe(false)
-    // The scope row carries only state the user must know (the mock has no writable slot, so
-    // read-only), never the Flow name.
-    expect(files.get('[data-test="dfx-scope"]').text()).toBe('읽기 전용')
+    // F152: no scope line above the tree, not even the read-only state; the root row shows the
+    // project name only, without the gray branch / commit text.
+    expect(files.find('[data-test="dfx-scope"]').exists()).toBe(false)
+    expect(files.find('[data-test="dfx-root"]').exists()).toBe(true)
+    expect(files.find('[data-test="dfx-root-branch"]').exists()).toBe(false)
+    expect(files.find('[data-test="dfx-root-commit"]').exists()).toBe(false)
     expect(files.find('[data-path="src"]').exists()).toBe(true)
   })
 

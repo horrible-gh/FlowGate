@@ -107,15 +107,34 @@ export default {
       time_machine: 'Rewind from here (Graph Time Machine)',
       discard: 'Discard…',
       discard_cancel: 'Undo discard',
+      delete: 'Delete',
       with_reason: '{label} — {reason}',
       reasons: {
-        run_locked: 'cannot change while the run runs',
         run_unknown: 'run status not confirmed yet',
         done_node: 'done card',
         run_not_idle: 'only while the run is idle',
         busy: 'another request is being answered',
       },
       hold_failed: 'Could not change the Hold',
+      // F154-7: a multi-card command that left cards out.
+      tally: {
+        delete: 'Deleted {done} · Skipped {skipped}',
+        apply: 'Applied {done} · Skipped {skipped}',
+        hold: 'Hold {done} · Skipped {skipped}',
+        discard: 'Discarded {done} · Skipped {skipped}',
+      },
+      multi_settings: {
+        title: 'Edit shared settings',
+        run_ai: 'Run AI',
+        review_ai: 'Review AI',
+        instruction_ai: 'Instruction AI',
+        time_limit_sec: 'Time limit',
+        restart: 'Restarts',
+        review_count: 'Reviews',
+        keep: '—',
+        apply: 'Apply',
+        cancel: 'Cancel',
+      },
     },
     time_machine: {
       title_confirm: 'Rewind from here',
@@ -420,8 +439,6 @@ export default {
     reconnecting: 'Reconnecting…',
     title: 'Files',
     tree_label: 'Current Flow file tree',
-    readonly: 'Read-only',
-    busy: 'AI running',
     search: 'Find',
     search_placeholder: 'Find a file or folder name',
     filter_label: 'File filter',
@@ -477,13 +494,5 @@ export default {
     tool_palette: 'Palette',
     tool_conversation: 'Conversation',
     tool_git: 'Git',
-    // F148-6: the notice after a restore from localStorage.
-    restore_notice: {
-      title: 'Your last workspace was reopened',
-      summary: '{projects} projects · {tabs} Flow tabs',
-      summary_active: '{projects} projects · {tabs} Flow tabs · active {flow}({project})',
-      dropped: '{count} deleted Flows were left out.',
-      close_tabs: 'Close all tabs',
-    },
   },
 }

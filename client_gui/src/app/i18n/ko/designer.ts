@@ -107,15 +107,34 @@ export default {
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
       discard: '폐기…',
       discard_cancel: '폐기 취소',
+      delete: '삭제',
       with_reason: '{label} — {reason}',
       reasons: {
-        run_locked: '실행 중에는 바꿀 수 없음',
         run_unknown: '실행 상태 확인 전',
         done_node: '완료된 카드',
         run_not_idle: '실행이 멈춰 있을 때만 가능',
         busy: '다른 요청 처리 중',
       },
       hold_failed: 'Hold를 바꾸지 못했습니다',
+      // F154-7: a multi-card command that left cards out.
+      tally: {
+        delete: '삭제 {done} · 제외 {skipped}',
+        apply: '적용 {done} · 제외 {skipped}',
+        hold: 'Hold {done} · 제외 {skipped}',
+        discard: '폐기 {done} · 제외 {skipped}',
+      },
+      multi_settings: {
+        title: '공통설정 편집',
+        run_ai: '실행 AI',
+        review_ai: '검수 AI',
+        instruction_ai: '지시서 AI',
+        time_limit_sec: '시간 제한',
+        restart: '재시작 횟수',
+        review_count: '검수 횟수',
+        keep: '—',
+        apply: '적용',
+        cancel: '취소',
+      },
     },
     time_machine: {
       title_confirm: '여기부터 되돌리기',
@@ -427,8 +446,6 @@ export default {
     reconnecting: '다시 연결하는 중…',
     title: '파일',
     tree_label: '현재 플로우 파일 트리',
-    readonly: '읽기 전용',
-    busy: 'AI 작업 중',
     search: '찾기',
     search_placeholder: '파일/폴더 이름 찾기',
     filter_label: '파일 필터',
@@ -484,13 +501,5 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
-    // F148-6: the notice after a restore from localStorage.
-    restore_notice: {
-      title: '지난번 작업 화면을 다시 열었습니다',
-      summary: '프로젝트 {projects}개 · Flow 탭 {tabs}개',
-      summary_active: '프로젝트 {projects}개 · Flow 탭 {tabs}개 · 활성 {flow}({project})',
-      dropped: '지워진 Flow {count}개는 빼고 열었습니다.',
-      close_tabs: '탭 모두 닫기',
-    },
   },
 }

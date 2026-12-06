@@ -45,8 +45,10 @@
       <button type="button" class="mflows-empty-btn" @click="ctx.showHome('projects')">{{ t('choose_project') }}</button>
     </div>
 
-    <GroupCreateDialog v-if="dialog === 'group'" :open="true" :project-id="projectId" @close="dialog = null" @created="onGroupCreated" />
-    <FlowCreateDialog v-if="dialog === 'flow' && canCreateFlow" :open="true" :project-id="projectId" @close="dialog = null" @created="onFlowCreated" />
+    <GroupCreateDialog v-if="dialog === 'group'" :open="true" :project-id="dialogProjectId" @update:project-id="onDialogProject"
+      @close="dialog = null" @created="onGroupCreated" />
+    <FlowCreateDialog v-if="dialog === 'flow' && canCreateFlow" :open="true" :project-id="dialogProjectId" @update:project-id="onDialogProject"
+      @close="dialog = null" @created="onFlowCreated" />
     <ProjectCreateDialog v-if="canCreateProject" :open="dialog === 'project'" @close="dialog = null" @created="dialog = null" />
   </div>
 </template>
@@ -130,16 +132,24 @@ const canCreateProject = isAdmin
 const menuOpen = ref(false)
 const dialog = ref<'group' | 'flow' | 'project' | null>(null)
 const refreshToken = ref(0)
+// F150 작업 C: the create dialogs' 「프로젝트」 field — they create in the Project picked there (null = the current one).
+const dialogProject = ref<string | null>(null)
+const dialogProjectId = computed(() => dialogProject.value ?? projectId.value)
 
 watch(projectId, () => {
   menuOpen.value = false
   dialog.value = null
 })
+watch(dialog, () => { dialogProject.value = null })
 
 function openDialog(kind: 'group' | 'flow' | 'project'): void {
   menuOpen.value = false
   if ((kind === 'flow' && !canCreateFlow.value) || (kind === 'project' && !canCreateProject.value)) return
   dialog.value = kind
+}
+
+function onDialogProject(pid: string): void {
+  dialogProject.value = pid
 }
 
 function open(flow: ProjectExplorerFlowEvent): void {
@@ -153,9 +163,10 @@ function onGroupCreated(): void {
 }
 
 function onFlowCreated(flow: DesignerCreatedFlow): void {
+  // the dialog's Project, read before closing it clears the field.
+  const pid = dialogProjectId.value
   dialog.value = null
   refreshToken.value += 1
-  const pid = projectId.value
   if (pid) open({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.title })
 }
 

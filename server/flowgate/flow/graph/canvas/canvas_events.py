@@ -94,6 +94,21 @@ def publish_module_deleted(*, project_id: str, module: str, actor_user_id: Optio
     ))
 
 
+def publish_flow_tree_changed(*, project_id: Optional[str], flow_id: str, reason: str,
+                              actor_user_id: Optional[str]) -> None:
+    """F150: a Flow was created ("flow_created") or its title / Group changed ("flow_updated").
+
+    Same project-wide ``group_view_refresh`` as the Group events (``group_id`` None), so every open
+    tree of the project follows another session's change and per-Flow listeners ignore it."""
+    if not project_id:
+        return
+    _queue(FlowEvent(
+        event_type=EventType.GROUP_VIEW_REFRESH.value,
+        payload={"group_id": None, "flow_id": flow_id, "reason": reason, "actor_user_id": actor_user_id},
+        audience="*", project=project_id, group_id=None,
+    ))
+
+
 def publish_ownership_changed(
     *,
     project_id: Optional[str],

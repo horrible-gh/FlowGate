@@ -67,6 +67,19 @@ export function openFlowTab(
   return { state: { tabs, activeFlowId: flowId }, opened: false }
 }
 
+/**
+ * F150: renames an open tab in place (its Flow was renamed, e.g. in another session). The active tab and the order
+ * stay — unlike openFlowTab, the tab is never activated; an unknown id or the same name leaves the state unchanged.
+ */
+export function renameOpenFlowTab(state: FlowTabsState, flowId: string, name: string): FlowTabsState {
+  const existing = findFlowTab(state, flowId)
+  if (!existing || existing.name === name) return state
+  return {
+    tabs: state.tabs.map((tab) => (tab === existing ? createTab(flowId, name, existing.projectId) : tab)),
+    activeFlowId: state.activeFlowId,
+  }
+}
+
 /** Activates an open tab; unknown ids leave the state unchanged. */
 export function activateFlowTab(state: FlowTabsState, flowId: string): FlowTabsState {
   if (state.activeFlowId === flowId || !findFlowTab(state, flowId)) return state
