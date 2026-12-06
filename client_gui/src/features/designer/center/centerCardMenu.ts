@@ -26,7 +26,7 @@ import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
-import type { FlowRunMarks } from './run/flowRunLock'
+import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
 import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 //
@@ -287,7 +287,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     const graph = readyGraph(flowId)
     const node = graphNode(flowId, nodeId)
     if (!graph || !node || isFlowReadOnly(flowId)) return []
-    const { run, known } = runStatus(flowId)
+    const { run, known, gateSource } = runStatus(flowId)
     const flowRun = state.runs[flowId]
     return flowCardMenu({
       nodeStatus: cardStatus(flowId, nodeId),
@@ -307,6 +307,7 @@ export function createCenterCards(deps: CenterCardDeps) {
       // F154-6: the Canvas card delete's own rule (the Canvas menu's 삭제)
       deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
         && !runMarks(flowId).protectedNodeIds.has(nodeId),
+      deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
     })
   }
 

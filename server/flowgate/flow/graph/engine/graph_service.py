@@ -264,7 +264,17 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
     def body() -> dict:
         own = read_ownership(flow_id)
         require_graph_editable(flow_id, own)
-        run_state_ports.require_editable(flow_id)
+        live_delete = False
+        try:
+            run_state_ports.require_editable(flow_id)
+        except GraphApiError as exc:
+            keys = [n.node_key for n in req.nodes] + [e.edge_id for e in req.edges]
+            if exc.code != "graph_run_locked" or req.errors or not all(keys):
+                raise
+            # F154-8: only a request that may just delete discarded cards passes here (409 otherwise, as before);
+            # it is judged again below with the saved definition.
+            live_delete = run_state_ports.require_editable(
+                flow_id, candidate=({n.node_key for n in req.nodes}, {e.edge_id for e in req.edges})) is True
         current = definition_store.draft(flow_id)
         if (current["draft_version"] if current else 0) != req.draft_version:
             raise version_conflict(flow_id, req.draft_version, current)
@@ -277,6 +287,9 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "invalid_request", {"errors": dr.sort_errors(errors)})
         taken = known_nodes | known_edges | layout_store.retired_keys(flow_id) | set(layout_store.positions(flow_id))
         nodes, edges, key_map = _resolve(req, taken)
+        # F154-8: a running / paused run takes a save that only deletes discarded cards (and their arrows).
+        if live_delete:
+            run_state_ports.require_editable(flow_id, (nodes, edges))
         # Only already-stored WP cards are compatible; new keys and retyped cards cannot add WP.
         old_wp = {n["node_key"] for rec in (current, latest) if rec for n in rec["nodes"]
                   if n.get("node_type") == "document" and n.get("doc_type") == "WP"}
@@ -291,6 +304,11 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if join_rule:
             from flowgate.flow.graph.engine import line_service
             line_service.require_join_rule(flow_id, nodes, edges, (current, latest))
+        if live_delete:
+            issues, _ = check_draft(flow_id, own, {"nodes": nodes, "edges": edges})
+            if issues:
+                raise GraphApiError(422, "graph_validation_failed",
+                                    {"flow_id": flow_id, "draft_version": req.draft_version, "issues": issues})
         if req.draft_version == 0:
             base = latest_no if own.state == "graph" else None
             written = definition_store.create_draft(flow_id, base, user_id)
@@ -329,6 +347,9 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         version = req.draft_version + 1
         publish_canvas_changed(project_id=project_id, flow_id=flow_id, reason="draft", actor_user_id=user_id,
                                origin_client_id=client_id, draft_version=version)
+        if live_delete:
+            from flowgate.flow.graph.engine.nodes.confirm import confirm_discard_deletion
+            confirm_discard_deletion(group, user_id, version, latest_no)
         return {"flow_id": flow_id, "draft_version": version, "key_map": key_map,
                 "removed_node_keys": removed_nodes, "removed_edge_ids": removed_edges,
                 "card_documents": card_documents}
