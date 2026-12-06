@@ -33,6 +33,7 @@
 
 import { readFlowArchive, changeFlowArchive, type FlowArchiveState } from './flowArchiveApi'
 import { findCardRefs } from './cardRefApi'
+import { readProjectFlowActivity } from './projectActivityApi'
 import {
   readDesignerDockSizes,
   saveDesignerDockSizes as saveDesignerDockSizesApi,
@@ -107,6 +108,7 @@ import {
   stopFlowRun,
   subscribeFlowCanvasChanges,
   subscribeProjectEvents,
+  isProjectStreamOpen,
   suggestSlug,
   timeMachineFlowRunNode,
   uploadSourceFiles,
@@ -721,6 +723,8 @@ export const useProjectStore = defineStore('project', () => {
     archiveBusy,
     // flowgate.v02test.0077: the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
     findCardRefs,
+    // F91-19: the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.
+    readProjectFlowActivity,
     getCachedGroupTree,
     invalidateGroupTree,
     fetchGroupTree,
@@ -767,5 +771,7 @@ export const useProjectStore = defineStore('project', () => {
     timeMachineFlowRunNode,
     subscribeFlowCanvasChanges,
     subscribeProjectEvents,
+    // F91-19: whether the project's shared stream is open now (the mobile tree's `online` read skips an open one).
+    isProjectStreamOpen,
   }
 })

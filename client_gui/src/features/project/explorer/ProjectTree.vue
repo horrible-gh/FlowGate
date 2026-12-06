@@ -51,6 +51,7 @@
           :label-width="group.flowLabelWidth"
           :selected="isSelected('flow', flow.id)"
           :active="flow.id === activeFlowId"
+          :activity="activityOf?.(flow.id) ?? null"
           @select="emit('select-flow', $event)"
           @activate="emit('activate-flow', $event)"
           @contextmenu="emit('context', $event, { kind: 'flow', flow })"
@@ -67,6 +68,7 @@ import FlowRow from './FlowRow.vue'
 import GroupRow from './GroupRow.vue'
 import ProjectRow from './ProjectRow.vue'
 import type { ExplorerFlow, ExplorerGroup, ExplorerProject, ExplorerSelection } from './projectExplorerTree'
+import type { FlowActivityMark } from './useProjectFlowActivity'
 
 /** the row a right click hit. */
 type ExplorerContextRow = { kind: 'project' } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow }
@@ -77,6 +79,8 @@ const props = defineProps<{
   selection: ExplorerSelection
   activeFlowId: string | null
   label: string
+  /** F91-19: a Flow's run / chat marks; absent = no marks. */
+  activityOf?: (flowId: string) => FlowActivityMark | null
 }>()
 
 const emit = defineEmits<{

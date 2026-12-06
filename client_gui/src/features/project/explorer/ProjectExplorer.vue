@@ -147,6 +147,7 @@
           :selection="selection"
           :active-flow-id="activeFlowId ?? null"
           :label="t('gui.designer.project_explorer.title')"
+          :activity-of="activityMarks ? flowActivity.markOf : undefined"
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup"
@@ -180,6 +181,7 @@ import Input from '@/components/ui/Input.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import { useProjectStore, type CardRefMatch, type GroupTreeNode } from '@/features/project'
 import ProjectTree from './ProjectTree.vue'
+import { useProjectFlowActivity } from './useProjectFlowActivity'
 import {
   buildExplorerProject,
   filterExplorerProject,
@@ -228,6 +230,8 @@ const props = withDefaults(
      * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
      */
     cardSearch?: boolean
+    /** F91-19: run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    activityMarks?: boolean
   }>(),
   {
     projectId: undefined,
@@ -238,6 +242,7 @@ const props = withDefaults(
     request: null,
     restoreError: null,
     cardSearch: true,
+    activityMarks: false,
   },
 )
 
@@ -317,6 +322,8 @@ const displayProject = computed<ExplorerProject | null>(() =>
 
 // flowgate.v02test.0077: `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
 const filtered = computed(() => filterExplorerProject(displayProject.value, query.value, { contextFlowId: props.activeFlowId ?? null }))
+
+const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids (flowgate.v02test.0077, 0005-T §4) ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only
