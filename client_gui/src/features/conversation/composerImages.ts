@@ -160,7 +160,8 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
         if (prepared.resized) {
           // The thumbnail shows what is uploaded.
           const old = listOf(key).find((image) => image.localId === localId)?.previewUrl ?? null
-          patch(key, localId, { previewUrl: blobUrl(prepared.blob) })
+          // The download name follows the scaled copy's format (a JPEG/GIF becomes WebP), not the picked file's.
+          patch(key, localId, { previewUrl: blobUrl(prepared.blob), name: prepared.filename })
           revoke(old)
         }
       }
