@@ -28,10 +28,11 @@ def group(flow_id):
 
 def snapshot(flow_id, env):
     from flowgate.flow.card.documents import document_access, repository
-    from flowgate.flow.graph.store import definition_store
+    from flowgate.flow.graph.store import definition_store, layout_store
     from flowgate.infra.storage.paths import get_storage_root
     root = get_storage_root("flowgate", create=True)
     return (definition_store.draft(flow_id), document_access.flow_documents(flow_id), repository.rows(flow_id),
+            layout_store.positions(flow_id),
             list(env["events"]), sorted(str(p) for p in root.rglob("*") if p.is_file()))
 
 
@@ -39,7 +40,7 @@ def snapshot(flow_id, env):
 def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, flow_id):
     from flowgate.interaction.chat.control import service
     from flowgate.flow.card.documents import repository, document_access, lines
-    from flowgate.flow.graph.store import definition_store
+    from flowgate.flow.graph.store import definition_store, layout_store
 
     before = document_access.flow_documents(flow_id)
     result = service.place(group(flow_id), "u_kim", {"cards": [{"doc_type": "R"}]}, "ko")
@@ -49,6 +50,8 @@ def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, 
     assert (stored["node_type"], stored["doc_type"], stored["palette_item_id"], stored["label"]) == (
         "document", "R", "requirement", "요구사항")
     assert draft["edges"] == [] and result["gate"] is None and result["draft_version"] == 1
+    # F157: the start card is saved at (0, 0), not left to the auto-placed draft row (y=320).
+    assert layout_store.positions(flow_id) == {card["node_key"]: (0.0, 0.0)}
     [line] = repository.rows(flow_id)
     assert line["slot"] == "requirement" and line["doc_id"] == card["requirement"]["doc_id"]
     assert line["doc_id"] == result["root"]["doc_id"]
