@@ -49,6 +49,7 @@ import {
   type WorktreeTicket,
 } from './gitWorktreeModel'
 import type { ManualMergeResult, WorktreeNotice } from './types'
+import { nothingToMerge } from './mergeNeed'
 import { createWorktreeExecution } from './worktreeExecution'
 import { createWorktreeFileActions } from './worktreeFileActions'
 import type { WorktreeButton } from './worktreeReasons'
@@ -503,7 +504,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     return {
       target,
       e8Seq: state.mergeSeq,
-      ahead: view.aheadOfTarget ?? 0,
+      ahead: nothingToMerge(view) ? 0 : view.aheadOfTarget ?? 0,
       recovery: view.recovery,
       push: state.pushAfterMerge,
       ticket: held,
