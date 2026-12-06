@@ -122,6 +122,14 @@
                 :disabled="saving"
                 @update:model-value="setSelection('version', $event)"
               />
+              <small
+                v-if="composeInvalid.includes('version')"
+                id="provider-version-error"
+                class="field-hint text-warn"
+                role="alert"
+              >
+                {{ t('gui.ai.providers.format_invalid') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-model-name">{{ t('gui.ai.providers.field_model') }}</label>
@@ -134,6 +142,14 @@
                 :disabled="saving"
                 @update:model-value="setSelection('model', $event)"
               />
+              <small
+                v-if="composeInvalid.includes('model')"
+                id="provider-model-name-error"
+                class="field-hint text-warn"
+                role="alert"
+              >
+                {{ t('gui.ai.providers.format_invalid') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-effort">{{ t('gui.ai.providers.field_effort') }}</label>
@@ -146,6 +162,14 @@
                 :disabled="saving"
                 @update:model-value="setSelection('effort', $event)"
               />
+              <small
+                v-if="composeInvalid.includes('effort')"
+                id="provider-effort-error"
+                class="field-hint text-warn"
+                role="alert"
+              >
+                {{ t('gui.ai.providers.format_invalid') }}
+              </small>
             </div>
           </div>
         </section>
@@ -187,8 +211,17 @@
                 :model-value="selection.executable"
                 :disabled="saving"
                 :invalid="composeState === 'invalid_executable'"
+                :aria-describedby="composeState === 'invalid_executable' ? 'provider-executable-error' : undefined"
                 @update:model-value="setExecutable"
               />
+              <small
+                v-if="composeState === 'invalid_executable'"
+                id="provider-executable-error"
+                class="field-hint text-warn"
+                role="alert"
+              >
+                {{ t('gui.ai.providers.executable_invalid') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-command">{{ t('gui.ai.providers.field_command') }}</label>
@@ -802,8 +835,12 @@ const composeNotice = computed(() => {
   if (form.value.exec_type !== 'cli') return ''
   if (catalogState.value === 'failed') return t('gui.ai.providers.catalog_load_failed')
   if (!entry.value) return ''
-  if (composeState.value === 'invalid_executable') return t('gui.ai.providers.executable_invalid')
-  if (composeState.value === 'invalid_format') return t('gui.ai.providers.format_invalid')
+  // Field errors sit under their field; the top line keeps only those whose field is not on screen.
+  if (composeState.value === 'invalid_executable') return commandVisible.value ? '' : t('gui.ai.providers.executable_invalid')
+  if (composeState.value === 'invalid_format') {
+    const onScreen = ['version', 'model', 'effort'].some((field) => composeInvalid.value.includes(field))
+    return onScreen ? '' : t('gui.ai.providers.format_invalid')
+  }
   if (composeState.value === 'failed') return t('gui.ai.providers.compose_failed')
   return ''
 })
