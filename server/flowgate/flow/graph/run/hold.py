@@ -14,10 +14,10 @@ is: only a person's release clears it.
   Hold bounds the opening only: a held node already open / in review goes on (review, approval, integration); once it
   is pending again (Stop, Time Machine) it is not opened. Released, the next step / full command's run candidates open
   it (a propagation that opened nothing because of the Hold is done, the candidates need none).
-- ``require_settable`` (inside the Flow guard): a running / paused / stopping run refuses setting and releasing alike
-  (409 ``graph_run_locked``, the the earlier implementation edit lock, WP answer 1); a node done in the Flow's run cannot be held (409
-  ``graph_hold_done_node``, Q8). Releasing is never refused on an idle run, and it only changes the setting: nothing
-  is opened before the next command (R).
+- ``require_settable`` (inside the Flow guard): a stopping run, or a gate's live Git work, refuses setting and
+  releasing alike (409 ``graph_run_locked``); a running / paused / idle run takes both (F154-6). A node done in the
+  Flow's run cannot be held (409 ``graph_hold_done_node``, Q8). A release with a run settles it in the same guard
+  (``settings._write_hold``), so a running run opens the card at once (its AI / command start after the commit).
   A root-bound start node is bounded too: held, it does not take its root document's state at the run start (it stays
   ``pending``, nothing follows it); released, the next command takes the root's state and goes on
   (``run_service._take_root_binding``), never an ordinary opening of the card.
@@ -37,7 +37,6 @@ from typing import Optional
 
 from flowgate.flow.card.settings import repository
 from flowgate.flow.card.settings.fields import HOLD
-from flowgate.flow.graph.run import editing
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.validation.run_scope import run_scope
 
@@ -62,7 +61,7 @@ def require_settable(flow_id: str, node_key: str, on: bool) -> None:
     active = gate_live(run["run_id"])
     if active:
         params["reason"] = "gate_git_active"
-    if run["status"] in editing.LOCKED or active:
+    if run["status"] == "stopping" or active:
         raise engine.GraphApiError(409, "graph_run_locked", params)
     if on and any(r["node_key"] == node_key and r["status"] == "done" for r in engine.node_runs(run["run_id"])):
         raise engine.GraphApiError(409, DONE_NODE, {**params, "node_key": node_key})

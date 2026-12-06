@@ -73,8 +73,14 @@ def _handler(name: str) -> Callable[..., Any]:
     return handler
 
 
-def require_editable(flow_id: str) -> None:
-    _handler(REQUIRE_EDITABLE)(flow_id)
+def require_editable(flow_id: str, definition=None, *, candidate=None):
+    """F154-8 ``definition`` (nodes, edges): True when a running / paused run takes a save that only deletes discarded
+    cards; ``candidate`` (node keys, edge ids of the request): True when it may be one; otherwise the run lock as before."""
+    if candidate is not None:
+        return _handler(REQUIRE_EDITABLE)(flow_id, candidate=candidate)
+    if definition is None:
+        return _handler(REQUIRE_EDITABLE)(flow_id)
+    return _handler(REQUIRE_EDITABLE)(flow_id, definition=definition)
 
 
 def protect_definition(flow_id: str, nodes: list, edges: list, *, restore_missing=False) -> None:
@@ -91,7 +97,9 @@ def protect_placement(flow_id: str, nodes: list, edges: list) -> None:
         _handler(PROTECT_PLACEMENT)(flow_id, nodes, edges)
 
 
-def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
+def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False) -> bool:
+    if keep_step:
+        return _handler(ADOPT_REVISION)(group, run, actor, jobs, keep_step=True)
     return _handler(ADOPT_REVISION)(group, run, actor, jobs)
 
 

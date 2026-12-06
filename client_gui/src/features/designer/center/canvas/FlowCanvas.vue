@@ -313,6 +313,10 @@ const emit = defineEmits<{
   'cancel-placement': []
   'node-connect': [connection: { source: string; target: string }]
   'node-remove': [nodeId: string]
+  /** F154-7: Delete / Backspace on a multi-selection. */
+  'nodes-remove': [nodeIds: string[]]
+  /** F154-7: Ctrl / Cmd + C · X · V on the selected cards. */
+  'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
   /** flowgate.v02.0056 F2-1: a card's [승인]. */
@@ -772,6 +776,16 @@ function onKeydown(event: KeyboardEvent) {
     emit('undo')
     return
   }
+  // F154-7: copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase()
+    const command = key === 'c' || event.code === 'KeyC' ? 'copy' : key === 'x' || event.code === 'KeyX' ? 'cut' : key === 'v' || event.code === 'KeyV' ? 'paste' : null
+    if (command && (command === 'paste' || !window.getSelection()?.toString())) {
+      event.preventDefault()
+      emit('card-edit', command, [...selection.value])
+      return
+    }
+  }
   if (!props.editable) return
   if ((event.key === 'Delete' || event.key === 'Backspace') && props.selectedNodeId) {
     const node = props.graph.nodes.find((n) => n.id === props.selectedNodeId)
@@ -779,6 +793,9 @@ function onKeydown(event: KeyboardEvent) {
       event.preventDefault()
       emit('node-remove', node.id)
     }
+  } else if ((event.key === 'Delete' || event.key === 'Backspace') && selection.value.length > 1) {
+    event.preventDefault()
+    emit('nodes-remove', [...selection.value])
   }
 }
 
