@@ -20,6 +20,8 @@ cards are put back by ``adopt_revision`` (the command) or ``release_cards`` (the
 under the exclusive Stop gate their entry took (``release_due`` -> ``command_fence``); without that gate the refusal
 is told as before.
 """
+import json
+
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.run_policies import policies_of, required_policies, undecided_for
 from flowgate.flow.graph.model.run_scope_ports import run_scope
@@ -217,7 +219,8 @@ def check_draft_adoption(group: dict) -> dict:
     return {"adoptable": True, "target": "draft"}
 
 
-def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
+def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False) -> bool:
+    """F154-8 ``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running)."""
     flow_id, run_id = run["group_id"], run["run_id"]
     latest = definition_store.latest_revision_no(flow_id)
     old_no = int(run["revision_no"])
@@ -240,6 +243,10 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
         jobs.append(lambda: release.cleanup(attempts))
         rows = run_store.node_runs(run_id)
     candidate = {**run, "revision_no": latest}
+    step = None
+    if keep_step and run.get("step_node_keys") is not None:
+        present = {n["node_key"] for n in record["nodes"]}
+        step = [k for k in run["step_node_keys"] if k in present]
     store, now = get_store(), layout_store.utc_now_ms()
     existing = {r["node_key"] for r in rows}
     for row in rows:
@@ -259,8 +266,9 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
                        [run_id, key, entry["value"], entry["impl_version"]])
     moved = store._execute_affected(
         "UPDATE graph_runs SET revision_no = ?, policy_source = ?, policy_set_id = ?, policy_set_version = ?, "
-        "policy_digest = ?, step_node_keys = NULL, updated_at = ? WHERE run_id = ? AND revision_no = ?",
-        [latest, snapshot["source"], snapshot["set_id"], snapshot["set_version"], snapshot["digest"], now, run_id, old_no])
+        "policy_digest = ?, step_node_keys = ?, updated_at = ? WHERE run_id = ? AND revision_no = ?",
+        [latest, snapshot["source"], snapshot["set_id"], snapshot["set_version"], snapshot["digest"],
+         None if step is None else json.dumps(step), now, run_id, old_no])
     if moved != 1:
         raise AssertionError("revision adoption missed its run")
     seq = int(run["last_event_seq"]) + 1
@@ -274,7 +282,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
     run_events.queue(group.get("project_id"), flow_id, run_events.RUN_STATUS, payload)
     run.update(revision_no=latest, policy_source=snapshot["source"], policy_set_id=snapshot["set_id"],
                policy_set_version=snapshot["set_version"], policy_digest=snapshot["digest"],
-               last_event_seq=seq, step_node_keys=None)
+               last_event_seq=seq, step_node_keys=step)
     # The existing command path reloads this context and invokes frontier.resolve(command).
     return True
 

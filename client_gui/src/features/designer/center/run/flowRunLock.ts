@@ -113,6 +113,15 @@ function nodeRunsOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<
   return out
 }
 
+/**
+ * F154-8: the lock a discarded card's delete waits on — none while the run is running or paused with no Git gate work
+ * (server `editing.DISCARD_DELETE`); stopping, Git gate work, an unknown status and an archived Flow keep `lock`.
+ */
+export function discardDeleteLock(lock: FlowEditLock, graph: FlowGraph | null, run: FlowRunInfo | null | undefined, gateSource: GateActivitySource = 'run'): FlowEditLock {
+  if (lock !== 'run' || gateGitActiveBy(graph, run, gateSource)) return lock
+  return run?.status === 'running' || run?.status === 'paused' ? null : lock
+}
+
 /** Ids of the protected nodes of `graph` (done / open / review in the Flow's run; F154-6: not a discarded card). */
 export function protectedNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Set<string> {
   const out = new Set<string>()

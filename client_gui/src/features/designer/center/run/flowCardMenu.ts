@@ -16,7 +16,8 @@
 //   runs or waits for review (the server asks its AI to end). 폐기… waits on a done card (409 graph_discard_done_node:
 //   되돌리기 takes a done card back) and while another action is answered; it opens the confirmation (once, reason
 //   optional). A discarded card offers only 폐기 취소 and 삭제 (no Hold: it is never opened anyway). F154-6: 삭제 is the
-//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition).
+//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). F154-8: a
+//   running / paused run does not lock 삭제 (`deleteLock`).
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'
 
@@ -61,6 +62,8 @@ export interface FlowCardMenuInput {
   readonly canDiscard?: boolean
   /** F154-6: the Canvas card delete takes the card now (absent: it does not). */
   readonly deletable?: boolean
+  /** F154-8: the lock 삭제 waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
+  readonly deleteLock?: FlowEditLock
 }
 
 export const DONE_NODE_STATUS = 'done'
@@ -85,7 +88,8 @@ export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
   const graphCard = input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict'
   if (input.discarded === true) {
     if (!input.canDiscard || !graphCard) return []
-    return [item('discard_cancel', busy), { key: 'delete', disabled: input.lock !== null || input.deletable !== true, reason: null, danger: true }]
+    const lock = input.deleteLock !== undefined ? input.deleteLock : input.lock
+    return [item('discard_cancel', busy), { key: 'delete', disabled: lock !== null || input.deletable !== true, reason: null, danger: true }]
   }
   if (input.canHold && input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict') {
     const locked = holdLockReason(input) ?? busy

@@ -92,7 +92,7 @@ import {
 } from './run/flowRunControl'
 import { runV01Flow } from './run/v01RunControl'
 import type { FlowCardMenuItem, FlowCardMenuKey } from './run/flowCardMenu'
-import { NO_RUN_MARKS, flowRunMarks, isEdgeProtected, isRunLocked, type FlowEditLock, type FlowRunMarks } from './run/flowRunLock'
+import { NO_RUN_MARKS, discardDeleteLock, flowRunMarks, isEdgeProtected, isRunLocked, type FlowEditLock, type FlowRunMarks } from './run/flowRunLock'
 import type {
   CenterFlowOpenRequest,
   CanvasViewOperation,
@@ -459,7 +459,10 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   const removeNode = (flowId: string, nodeId: string): boolean => {
     const marks = runMarks(flowId)
-    return marks.lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
+    const { run, gateSource } = runStatus(flowId)
+    // F154-8: a discarded card is deleted while the run is running / paused too
+    const lock = cards.cardDiscarded(flowId, nodeId) ? discardDeleteLock(marks.lock, readyGraph(flowId), run, gateSource) : marks.lock
+    return lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
   }
 
   const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow, removeNode })
