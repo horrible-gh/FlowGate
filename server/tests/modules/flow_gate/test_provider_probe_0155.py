@@ -84,3 +84,65 @@ def test_route_passes_the_row_the_screen_showed(monkeypatch):
                                user={"user_id": "usr_owner"})
     routes.test_my_ai_provider("aip_r", None, user={"user_id": "usr_owner"})
     assert seen == [{"exec_type": "cli", "exec_location": "remote"}, None]
+
+
+# ── F155-12 re-rework: the real lookup, without a selectable_provider mock ──────
+# selectable_provider leaves a personal local CLI out (is_personal_runnable), so the earlier mocked
+# tests above never covered what the server really does with such a row.
+
+@pytest.fixture
+def real_rows(migrated_sqlite_db, monkeypatch):
+    from flowgate.infra.db import _SqliteDbAdapter, connection
+    store = connection.FlowGateStore()
+    store._db = _SqliteDbAdapter(migrated_sqlite_db("provider-probe-0155.db"))
+    monkeypatch.setattr(connection, "STORE", store)
+    calls = []
+
+    def complete(provider, prompt, **kw):
+        calls.append(provider["id"])
+        return rt.ProbeOutcome(rt.PROBE_OK, "pong")
+    monkeypatch.setattr(remote_prompt, "complete_prompt", complete)
+    for user in ("usr_owner", "usr_other"):
+        store._execute("INSERT INTO users (user_id, username, email, password, created_at, updated_at) "
+                       "VALUES (?,?,?,'x','t','t')", [user, user, user + "@example.test"])
+
+    def save(pid, owner, exec_type, exec_location, agent=None):
+        store._execute("INSERT INTO ai_providers (provider_id,name,exec_type,kind,enabled,cli_command,owner_scope,"
+                       "owner_user_id,exec_location,target_agent_id,created_at,updated_at) "
+                       "VALUES (?,?,?,'custom',1,'tool -p','user',?,?,?,'t','t')",
+                       [pid, "name-" + pid, exec_type, owner, exec_location, agent])
+    return save, calls
+
+
+REMOTE_CLI_SHOWN = {"exec_type": "cli", "exec_location": "remote"}
+
+
+def test_real_my_remote_cli_row_saved_as_local_cli_is_provider_changed(real_rows):
+    from flowgate.account.settings.ai import service
+    save, calls = real_rows
+    save("aip_l", "usr_owner", "cli", "local")
+    assert service.selectable_provider(None, "aip_l", "usr_owner") is None  # the path the bug took
+    result = provider_probe.probe_user_api("usr_owner", "aip_l", REMOTE_CLI_SHOWN)
+    assert result["status"] == "skipped" and result["reason"] == "provider_changed"
+    # A row the screen showed as an API connection, saved as a local CLI, is the same case.
+    result = provider_probe.probe_user_api("usr_owner", "aip_l", {"exec_type": "api", "exec_location": "local"})
+    assert result["reason"] == "provider_changed"
+    assert calls == []
+
+
+def test_real_rows_that_did_not_change_or_are_not_mine_stay_unavailable(real_rows):
+    save, calls = real_rows
+    save("aip_l", "usr_owner", "cli", "local")
+    save("aip_other", "usr_other", "cli", "local")
+    save("aip_noagent", "usr_owner", "cli", "remote", agent=None)
+    probe = provider_probe.probe_user_api
+    # Another user's row: never reported as changed, never run.
+    assert probe("usr_owner", "aip_other", REMOTE_CLI_SHOWN)["reason"] == "provider_unavailable"
+    # My local CLI shown as a local CLI: nothing changed, it just cannot be probed here.
+    assert probe("usr_owner", "aip_l", {"exec_type": "cli", "exec_location": "local"})["reason"] == "provider_unavailable"
+    # My remote CLI with no Agent, shown as a remote CLI: unchanged, unavailable.
+    assert probe("usr_owner", "aip_noagent", REMOTE_CLI_SHOWN)["reason"] == "provider_unavailable"
+    # Missing row, and an older client that sends no expectation.
+    assert probe("usr_owner", "aip_missing", REMOTE_CLI_SHOWN)["reason"] == "provider_unavailable"
+    assert probe("usr_owner", "aip_l")["reason"] == "provider_unavailable"
+    assert calls == []

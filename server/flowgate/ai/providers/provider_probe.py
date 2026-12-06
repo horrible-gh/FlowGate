@@ -380,6 +380,12 @@ def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None"
         logger.warning("personal api probe could not resolve %s", provider_id, exc_info=True)
         return {**base, "status": "skipped", "reason": "internal_error",
                 "message": "Could not read this API connection."}
+    if provider is None and _own_row_changed(owner_user_id, provider_id, expected):
+        # F155: selectable_provider leaves out a row no run may execute (a remote CLI saved as a
+        # local CLI meanwhile, a remote row whose Agent was cleared, ...), so the check below never
+        # sees it. When the caller's own saved row no longer matches what the screen showed, say so.
+        return {**base, "status": "skipped", "reason": "provider_changed",
+                "message": "The saved connection changed since the list was loaded; nothing was run."}
     if provider is None or provider.get("owner_scope") != "user":
         return {**base, "status": "skipped", "reason": "provider_unavailable",
                 "message": "This API connection cannot be tested now (disabled or missing)."}
@@ -404,6 +410,23 @@ def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None"
         logger.warning("personal api probe crashed", exc_info=True)
         outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
     return _api_probe_result(base, outcome, remote, started)
+
+
+def _own_row_changed(owner_user_id: str, provider_id: str, expected: "dict | None") -> bool:
+    """F155: True when provider_id is the caller's own saved row (read directly, runnable or not)
+    and it differs from the row the screen showed. Another user's row, a system row or a missing
+    row is never reported as changed -- those stay provider_unavailable."""
+    if not expected:
+        return False
+    from flowgate.ai.providers.repository import ai_providers as _ai_db
+    try:
+        row = _ai_db.get_public_row(provider_id)
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("personal probe could not read the saved row %s", provider_id, exc_info=True)
+        return False
+    if not row or row.get("owner_scope") != _ai_db.OWNER_USER or row.get("owner_user_id") != owner_user_id:
+        return False
+    return _saved_row_changed(row, expected)
 
 
 def _saved_row_changed(provider: dict, expected: "dict | None") -> bool:
