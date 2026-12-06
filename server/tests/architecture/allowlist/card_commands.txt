@@ -1,7 +1,0 @@
-# Known gaps of this package. Entries are only removed, never added.
-# ceiling: 5
-folder
-route GET /api/v1/flows/{flow_id}/nodes/{node_key}/command-runs
-route GET /api/v1/flows/{flow_id}/nodes/{node_key}/commands
-route POST /api/v1/flows/{flow_id}/nodes/{node_key}/command-runs
-route PUT /api/v1/flows/{flow_id}/nodes/{node_key}/commands

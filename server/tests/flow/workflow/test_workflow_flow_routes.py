@@ -7,7 +7,8 @@ from testkit import seed
 from testkit.seed import flow_workflow
 from testkit.seed import flow_workflow_history as history
 
-TYPES = ["DS", "N", "T", "TR", "NR", "DC", "VR", "AR"]
+# DC is the discard type: a DC document disposes its Flow, so it has no review transitions of its own.
+TYPES = ["DS", "N", "T", "TR", "NR", "VR", "AR"]
 
 
 def fill(client, flow, admin_user, type_code, review_status="pending_review"):
@@ -132,3 +133,13 @@ def test_a_revised_document_of_each_official_type_is_approved_again(client, flow
     document = flow_workflow.filed_document(flow, admin_user, type_code=type_code, doc_review_status="revised")
 
     assert approve(client, document)["doc_review_status"] == "approved"
+
+
+def test_a_discard_document_in_review_disposes_its_flow_and_cannot_be_approved(client, flow, admin_user):
+    document = flow_workflow.filed_document(flow, admin_user, type_code="DC", doc_review_status="pending_review")
+
+    response = client.post(f"/api/v1/documents/{document['doc_id']}/review_transitions/approve", json={})
+
+    assert response.status_code == 409, response.text
+    assert response.json() == {"detail": f"group_disposed: {document['doc_id']} belongs to a disposed group"}
+    assert flow_workflow.stored_document(document["doc_id"])["doc_review_status"] == "pending_review"

@@ -173,7 +173,7 @@ def test_archive_of_a_flow_that_does_not_exist_is_404(client, project):
     response = client.put(f"/api/v1/groups/{project['project_id']}.none.9999/archive")
 
     assert response.status_code == 404, response.text
-    assert response.json()["detail"] == "Group not found."
+    assert response.json()["detail"] == "Resource not found"
 
 
 def test_timeline_of_a_flow_that_does_not_exist_is_404(client, project):

@@ -223,12 +223,12 @@ def test_earlier_area_option_selects_the_folders_that_exist(tool, tmp_path):
 
 @pytest.mark.parametrize("args, message", [
     ((), "name test files or folders"),
-    (("verify", "--area=git.merge"), "no tests yet for area git.merge: tests/infra/git, tests/delivery/gate"),
+    (("verify", "--area=nowhere.at_all"), "unknown area 'nowhere.at_all'"),
     (("--all", "server/tests/architecture"), "do not combine"),
     (("server/tests/architecture", "--db=postgres"), "--db is only for --all"),
     (("--all", "--db=postgres"), "needs FLOWGATE_PG_TEST_DSN"),
     (("--all", "--db=mysql"), "needs FLOWGATE_MYSQL_TEST_DSN"),
-    (("--changed=flowgate/flow/graph/run/stop.py",), "tests/flow/graph does not exist"),
+    (("--changed=flowgate/nowhere/pkg/x.py",), "tests/nowhere/pkg does not exist"),
     (("server/tests/architecture/test_missing.py",), "no such test file or folder"),
 ])
 def test_tool_refuses_a_selection_it_cannot_run(args, message):
