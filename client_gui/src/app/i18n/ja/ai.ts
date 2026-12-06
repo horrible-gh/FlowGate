@@ -264,6 +264,8 @@ export default {
         model_not_found: 'モデル名エラー (モデルが見つからない)',
         rate_limited: 'リクエスト上限超過',
         remote_agent_failed: 'Agent で API を呼び出せませんでした',
+        remote_cli_failed: 'Agent で CLI を実行できませんでした',
+        not_api: 'API 接続ではありません',
         remote_agent_unassigned: '対象 Agent が指定されていません',
         remote_agent_unavailable: '対象 Agent を利用できません',
         remote_agent_offline: '対象 Agent がオフラインです',

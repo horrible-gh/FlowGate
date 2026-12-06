@@ -319,7 +319,11 @@ def _remote_cli_probe_result(base: dict, outcome, started: float) -> dict:
     elif outcome.kind == rt.PROBE_OK:
         reason = "empty_response"
     else:
+        # F155: a remote CLI failure the screen has no Agent-leg wording for is remote_cli_failed,
+        # not the remote API wording remote_agent_failed ("could not call the API").
         reason = _remote_probe_reason(outcome.detail or "")
+        if reason == "remote_agent_failed":
+            reason = "remote_cli_failed"
     return {**result, "status": "command_failed", "reason": reason,
             "message": f"The Agent could not run the CLI: {outcome.detail or reason}."}
 
@@ -348,13 +352,17 @@ def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict
             "message": f"The API connection test failed: {reason}."}
 
 
-def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
+def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None" = None) -> dict:
     """F130: 실행 확인 of the caller's own saved API connection (F155: or remote CLI, on its
     Agent as the owner) -- one baseline prompt with
     its stored key. A local one is called by this server toward a public address only
     (personal_api); a remote one by its Agent (remote_api). Another user's AI or a system AI
     is never tried here. Same answer shape as the system probe; nothing is stored and
-    neither the key nor the response body is returned."""
+    neither the key nor the response body is returned.
+
+    F155: ``expected`` is the row the screen showed (exec_type / exec_location). When the saved
+    connection no longer matches it (a remote CLI row saved as local meanwhile, ...), nothing
+    is run and the answer is skipped / provider_changed, as on the system probe."""
     from flowgate.account.settings.ai import service as ai_settings
     from flowgate.ai.invoke.engine import runtime as rt
     from flowgate.ai.invoke.engine.providers import personal_api, remote_api
@@ -375,6 +383,9 @@ def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
     if provider is None or provider.get("owner_scope") != "user":
         return {**base, "status": "skipped", "reason": "provider_unavailable",
                 "message": "This API connection cannot be tested now (disabled or missing)."}
+    if _saved_row_changed(provider, expected):
+        return {**base, "status": "skipped", "reason": "provider_changed",
+                "message": "The saved connection changed since the list was loaded; nothing was run."}
     if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
         return _probe_my_remote_cli(base, provider, owner_user_id)
     if provider.get("exec_type") != "api":
@@ -393,6 +404,21 @@ def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
         logger.warning("personal api probe crashed", exc_info=True)
         outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
     return _api_probe_result(base, outcome, remote, started)
+
+
+def _saved_row_changed(provider: dict, expected: "dict | None") -> bool:
+    """F155: True when the screen named the row it showed and the saved connection differs from
+    it in exec_type or exec_location. Without an expectation (older clients) nothing is checked."""
+    if not expected:
+        return False
+    for field in ("exec_type", "exec_location"):
+        want = (expected.get(field) or "").strip()
+        if not want:
+            continue
+        have = provider.get(field) or ("local" if field == "exec_location" else "")
+        if want != have:
+            return True
+    return False
 
 
 def _run_probe(

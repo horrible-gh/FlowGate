@@ -264,6 +264,8 @@ export default {
         model_not_found: '모델명 오류 (모델을 찾을 수 없음)',
         rate_limited: '요청 한도 초과',
         remote_agent_failed: '에이전트에서 API를 호출하지 못함',
+        remote_cli_failed: '에이전트에서 CLI를 실행하지 못함',
+        not_api: 'API 연결이 아님',
         remote_agent_unassigned: '대상 에이전트가 지정되지 않음',
         remote_agent_unavailable: '대상 에이전트를 쓸 수 없음',
         remote_agent_offline: '대상 에이전트가 오프라인',

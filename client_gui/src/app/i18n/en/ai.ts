@@ -264,6 +264,8 @@ export default {
         model_not_found: 'Model name error (model not found)',
         rate_limited: 'Rate limit exceeded',
         remote_agent_failed: 'The Agent could not call the API',
+        remote_cli_failed: 'The Agent could not run the CLI',
+        not_api: 'Not an API connection',
         remote_agent_unassigned: 'No target Agent assigned',
         remote_agent_unavailable: 'The target Agent is not available',
         remote_agent_offline: 'The target Agent is offline',
