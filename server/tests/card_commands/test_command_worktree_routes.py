@@ -54,3 +54,16 @@ def test_run_names_the_missing_source_folder_of_a_project_without_git(client, fl
     run = run_of(client, flow_id, card, put_commands, finished_run, [OK])
 
     assert run["results"][0]["output_tail"] == "worktree_unavailable: project_source_missing", run
+
+
+def test_run_names_why_the_worktree_of_a_connected_flow_could_not_be_made(client, project, flow_id, card, git_remote,
+                                                                          storage_root, command_controller,
+                                                                          put_commands, finished_run,
+                                                                          git_goes_missing):
+    delivery_gate.connect_git(project, git_remote("main"))
+    git_goes_missing()
+
+    run = run_of(client, flow_id, card, put_commands, finished_run, [OK])
+
+    assert run["status"] == "failed", run
+    assert run["results"][0]["output_tail"] == "worktree_unavailable: git_unavailable", run

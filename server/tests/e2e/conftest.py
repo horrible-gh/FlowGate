@@ -3,7 +3,9 @@ import pytest
 
 from testkit import wait
 from testkit.fakes.e2e import e2e_runtime, e2e_server, fake_cli  # noqa: F401 -- fixtures
+from testkit.fakes.e2e_self_check import fake_check  # noqa: F401 -- fixture
 from testkit.seed import e2e as e2e_seed
+from testkit.seed import e2e_self_check
 
 
 @pytest.fixture
@@ -175,3 +177,33 @@ def second_cli(e2e_runtime):
     folder = e2e_runtime / "second"
     folder.mkdir()
     return FakeCli(folder)
+
+
+@pytest.fixture
+def self_check_session(git_world, e2e_server):
+    """``(client, world)``: ``git_world`` with a report and a draft owner token; the server is running and the
+    administrator is signed in."""
+    world = e2e_self_check.report_world(git_world)
+    client = e2e_server.start().client()
+    client.login(world["admin"])
+    return client, world
+
+
+@pytest.fixture
+def ended_run(e2e_server):
+    """``ended_run(client, runs_url, run_id, token=None)`` waits until the server's own queue worker has run the
+    ``fake_check`` command of the Self-check run and it is no longer waiting or running, then returns the run as read;
+    the failure shows the server log."""
+    def wait_for(client, runs_url, run_id, token=None):
+        def ended():
+            response = client.get(f"{runs_url}/{run_id}", token=token)
+            assert response.status_code == 200, f"{response.text}\n{e2e_server.log_tail()}"
+            run = response.json()
+            return run if run["status"] in ("completed", "failed", "cancelled") else None
+
+        try:
+            return wait.until(ended, timeout=60, interval=0.2, message="the Self-check run did not end")
+        except AssertionError as error:
+            raise AssertionError(f"{error}\n{e2e_server.log_tail()}") from None
+
+    return wait_for
