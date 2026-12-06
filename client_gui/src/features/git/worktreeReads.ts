@@ -3,6 +3,7 @@ import { pruneSelection } from './worktreeList'
 import { fingerprint, type WorktreeCore } from './gitWorktreeModel'
 import type { ManualMergeView, WorktreeStatus, WorktreeStatusAfter } from './types'
 import { worktreeErrorOf } from './api'
+import { nothingToMerge } from './mergeNeed'
 
 export function createWorktreeReads(core: WorktreeCore) {
   const { options, state, marks, wsrc, projectId, groupId, gateOpen } = core
@@ -121,7 +122,7 @@ export function createWorktreeReads(core: WorktreeCore) {
   function settleRejectHint(seq: number, view: ManualMergeView | null): void {
     if (state.rejectHint !== 'pending' || seq <= marks.rejectFrom) return
     if (view?.recovery) state.rejectHint = 'recovery'
-    else if (view && (view.aheadOfTarget ?? 0) > 0) state.rejectHint = 'rewound'
+    else if (view && !nothingToMerge(view) && (view.aheadOfTarget ?? 0) > 0) state.rejectHint = 'rewound'
     else state.rejectHint = null
   }
 
