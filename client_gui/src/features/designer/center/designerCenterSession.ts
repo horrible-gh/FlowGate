@@ -67,6 +67,7 @@ import {
   flowTabProject,
   moveFlowTab,
   openFlowTab,
+  renameOpenFlowTab,
   type FlowTabsState,
 } from './flowTabs'
 import type { ArrangeKind } from './arrange/arrangeNodes'
@@ -567,6 +568,12 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     applyTabs(activateFlowTab(tabsState(), flowId))
   }
 
+  // F150: in place, so the active tab (and with it the active Project) never changes for a moment.
+  function renameFlow(flowId: string, name: string) {
+    const next = renameOpenFlowTab(tabsState(), flowId, name)
+    if (next.tabs !== state.tabs) applyTabs(next)
+  }
+
   function moveFlow(flowId: string, toIndex: number) {
     applyTabs(moveFlowTab(tabsState(), flowId, toIndex))
   }
@@ -767,6 +774,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     setProject,
     openFlow,
     activateFlow,
+    renameFlow,
     closeFlow,
     closeProjectTabs,
     moveFlow,

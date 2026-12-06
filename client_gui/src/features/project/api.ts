@@ -175,6 +175,7 @@ interface RawGroupTreeNode {
   /** flowgate.v02test.0077: a group (Flow) node's display number (`"F77"`), made by the server from the group id. */
   flow_label?: string | null
   id: string
+  is_discarded?: boolean | null
   parent_id: string | null
   node_type: string
   label?: string | null
@@ -206,6 +207,7 @@ function toGroupTreeNode(raw: RawGroupTreeNode): GroupTreeNode | null {
     ...('archived_at' in raw ? { archivedAt: raw.archived_at ?? null } : {}),
     ...(typeof raw.flow_total === 'number' ? { flowTotal: raw.flow_total } : {}),
     ...(raw.flow_label ? { flowLabel: raw.flow_label } : {}),
+    ...(raw.is_discarded ? { discarded: true } : {}),
     label: raw.label || raw.id,
     title: raw.title || null,
     number: raw.number ?? null,
