@@ -84,6 +84,7 @@
           :attachments-open="flowAttachmentUi.currentOpen"
           :attachments-pending="attachmentsPending"
           :focus-attachment="focusAttachment"
+          :kind-choice="kindChoice"
           @toggle-attachments="flowAttachmentUi.toggle?.()"
           :active="!collapsed && !unselected && tool === 'conversation'"
         />
@@ -107,7 +108,7 @@ import { computed, getCurrentInstance, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
-import { ConversationPanel } from '@/features/conversation'
+import { ConversationPanel, type KindChoiceHost } from '@/features/conversation'
 import { DesignerGitPanel } from '@/features/git'
 import { useProjectStore, type FlowRef, type ProjectEventSubscription } from '@/features/project'
 // v02test.0074: the chat's file chips go to a file's row of the attachment window through this (the chat itself never
@@ -138,8 +139,10 @@ const props = withDefaults(
     flowRunning?: boolean
     /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
     gitStationRequest?: number
+    /** flowgate.v02test.0157 F157-4: the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
+    kindChoice?: KindChoiceHost
   }>(),
-  { unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0 },
+  { unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0, kindChoice: undefined },
 )
 
 const emit = defineEmits<{

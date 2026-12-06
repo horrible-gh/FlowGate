@@ -360,6 +360,37 @@ export interface AttachmentLinkContext {
 }
 export const ATTACHMENT_LINK_CONTEXT = 'fg.conversation.attachmentLinkContext'
 
+/** flowgate.v02test.0157 F157-4: the two card kinds the kind choice row switches between (requirement / bug). */
+export type KindChoiceKind = 'R' | 'B'
+
+/** Whether the row may be drawn for a start card now, and the kind that card has (null: not a requirement / bug). */
+export interface KindChoiceGate {
+  readonly shown: boolean
+  readonly kind: KindChoiceKind | null
+}
+
+/** A switch's answer; `code` is the server's refusal code (or its HTTP status) as it is shown. */
+export type KindChoiceOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string }
+
+/**
+ * flowgate.v02test.0157 F157-4: what the kind choice row needs from its container (the Designer hands it in through
+ * the panel's `kindChoice` prop). `gate` decides — by the rule of the Inspector's 「요구사항 ▾」 badge — whether the row
+ * of the card `docId` may be drawn now; `change` switches that card's kind only (its body stays as it is). Without a
+ * host (a container that does not offer it) the marker is still hidden and no row is drawn.
+ */
+export interface KindChoiceHost {
+  gate(docId: string): Promise<KindChoiceGate>
+  change(docId: string, kind: KindChoiceKind): Promise<KindChoiceOutcome>
+}
+
+/** What a message's kind choice row reaches through the panel (ConversationPanel provides it). */
+export interface KindChoiceContext {
+  host: () => KindChoiceHost | null
+  /** A refused switch: the panel's notice shows the server's code. */
+  failed: (code: string) => void
+}
+export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
+
 
 export type ConversationActivity = CommandRequestActivity | WorkChangeActivity | StatusActivity | AttachmentRequestActivity
 
