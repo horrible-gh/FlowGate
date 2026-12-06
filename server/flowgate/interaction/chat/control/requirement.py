@@ -15,10 +15,11 @@ from flowgate.flow.graph.engine.root_conversion_cards import ROOT_PALETTE_IDS
 from flowgate.flow.graph.ports import card_settings_ports
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-from flowgate.flow.graph.store import definition_store
+from flowgate.flow.graph.store import definition_store, layout_store
 
 CLIENT_KEY = "tmp_chat_requirement"
 ROOT_TYPES = ("R", "B")
+START_X, START_Y = 0, 0   # F157: where a placed start card is drawn
 # F157-3: the chat's next step after a start card. The kind-choice marker (``kind_tools.MARKER``) goes only under an
 # answer that wrote the card's body, never under a card placed without one.
 NEXT = ("The {kind} card is placed. Read or write its requirement line (card document edit, slot=requirement). "
@@ -63,6 +64,9 @@ def place(group, user_id, card, locale):
         saved = graph_service.write_draft(group, user_id, request, None,
                                          registered_doc_types(group.get("project_id")), locale)
         key = saved["key_map"][CLIENT_KEY]
+        # F157: the start card is drawn at (0, 0), saved in this transaction, so it never falls to the auto-placed
+        # draft row (x=0, y=320) and stays put when unlinked documents appear later.
+        layout_store.save_position(flow_id, key, START_X, START_Y, user_id)
         node = next(n for n in definition_store.draft(flow_id)["nodes"] if n["node_key"] == key)
         line = next((r for r in repository.rows(flow_id, [key]) if r["slot"] == slots.REQUIREMENT), None)
         # The palette factory reuses the single free root of the card's type or creates the first root.
