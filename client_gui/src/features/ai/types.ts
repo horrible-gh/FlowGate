@@ -205,6 +205,7 @@ export interface AiEvaluation {
   scores: AiEvaluationScore[]
   failure_stage?: string | null
   reason_code?: string | null
+  can_cancel?: boolean
   diagnostic_summary?: string | null
   scratch_ref?: string | null
   target_report?: string | null

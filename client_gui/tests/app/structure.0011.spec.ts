@@ -87,11 +87,11 @@ describe('v0.2 Dashboard / App Shell structure (T0011)', () => {
     }
   })
 
-  it('components/ holds only its README, the T0004 ui/ primitives and the shared explorer/ and inspector/ parts', () => {
+  it('components/ holds only its README, the T0004 ui/ primitives and the shared explorer/, inspector/ and flow/ parts', () => {
     const files = filesUnder(join(SRC, 'components')).map(rel)
     expect(files).toContain('components/README.md')
     for (const file of files) {
-      expect(file === 'components/README.md' || /^components\/(ui|explorer|inspector)\//.test(file), file).toBe(true)
+      expect(file === 'components/README.md' || /^components\/(ui|explorer|inspector|flow)\//.test(file), file).toBe(true)
     }
   })
 

@@ -63,6 +63,7 @@
   "GET /api/v1/ai-invoke/flow-activity": "authenticated",
   "GET /api/v1/ai-invoke/lease-events": "authenticated",
   "GET /api/v1/ai-invoke/leases": "authenticated",
+  "GET /api/v1/ai-invoke/project-activity": "authenticated",
   "GET /api/v1/ai-invoke/providers": "authenticated",
   "GET /api/v1/ai-invoke/rework-hint": "authenticated",
   "GET /api/v1/ai-invoke/runs": "authenticated",
