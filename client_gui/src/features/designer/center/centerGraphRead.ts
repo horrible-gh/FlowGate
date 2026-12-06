@@ -10,7 +10,6 @@ import type { FlowGraph, FlowGraphTitleState } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import { takeTitleStates } from './graph/nodeTitle'
 import type { LayoutSaveQueue } from './layoutSaveQueue'
-import type { CenterSeeds } from './centerSeeds'
 import type { DesignerCenterState, FlowGraphLoad } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 
@@ -29,7 +28,6 @@ export interface CenterGraphReadDeps {
   /** S3: the Graph definition a Graph Flow shows ('draft' | 'revision'), if chosen (by the read itself, never by a button). */
   readonly graphViews: Map<string, string>
   readonly drafts: Pick<DraftController, 'graphLoaded'>
-  readonly seeds: Pick<CenterSeeds, 'placeSeed' | 'dropSeedNotice' | 'resumeSeed'>
   queue(): LayoutSaveQueue
   refreshArchive(flowId: string): void
   moveCount(flowId: string): number
@@ -48,7 +46,7 @@ export interface CenterGraphReadDeps {
 export type CenterGraphReads = ReturnType<typeof createCenterGraphReads>
 
 export function createCenterGraphReads(deps: CenterGraphReadDeps) {
-  const { state, source, graphViews, drafts, seeds } = deps
+  const { state, source, graphViews, drafts } = deps
   // Latest read token per Flow id; a result whose token is no longer the latest is dropped.
   // Cleared on close and on project change, so their late results are dropped too.
   const pendingReads = new Map<string, number>()
@@ -116,8 +114,6 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
         drafts.graphLoaded(flowId, shown)
         // the run goes with the Graph it moves (a run event reads both again).
         deps.readRun(flowId)
-        seeds.placeSeed(flowId, graph)
-        seeds.dropSeedNotice(flowId)
         // A retried Graph keeps the selection only when the selected Node still exists.
         const view = state.views[flowId]
         // the user's saved Viewport, unless this tab already has one.
@@ -137,11 +133,7 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
           readGraph(flowId, background)
           return
         }
-        if (keepShown && state.graphs[flowId]?.status === 'ready') {
-          // F104-2: a seed the archive answer left to this read is placed on the Graph kept on screen.
-          seeds.resumeSeed(flowId)
-          return
-        }
+        if (keepShown && state.graphs[flowId]?.status === 'ready') return
         const failure = readFailure(error)
         const cached = failure.network || (failure.httpStatus !== undefined && failure.httpStatus >= 500)
           ? readPending<FlowGraph>(pendingKey(projectId, flowId, 'canvas')) : null

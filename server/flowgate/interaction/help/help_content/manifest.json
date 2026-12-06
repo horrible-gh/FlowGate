@@ -2099,7 +2099,8 @@
         "attachments.upload_request",
         "document.relations",
         "cards.discard",
-        "cards.discard_cancel"
+        "cards.discard_cancel",
+        "cards.root_kind"
       ],
       "aliases": []
     },
@@ -5405,3 +5406,4 @@
     }
   }
 }
+

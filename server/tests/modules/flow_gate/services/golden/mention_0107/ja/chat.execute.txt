@@ -24,6 +24,7 @@ GET https://example.invalid/flowgate/api/v1/help (索引; help/items/{name}[/{ch
 最初に読む項目: notices, conversation/read, conversation/turn, conversation/encoding, conversation/commands
 必要に応じて読む項目: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request, cards/questions, cards/recovery, question/policy
 カードの破棄・破棄の取り消しの依頼: cards/stateのdiscardアドレスを使います。
+要件・バグの判断と種類の切り替え: cards/stateのkind_judgementとroot_kindに従います。
 
 ## 資料
 ---

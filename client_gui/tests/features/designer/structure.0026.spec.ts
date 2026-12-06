@@ -85,7 +85,6 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
         'centerLayout.ts',
         'centerPairedSignals.ts',
         'centerRunStatus.ts',
-        'centerSeeds.ts',
         'centerSessionTypes.ts',
         'centerTitles.ts',
         'edit/pendingDraft.ts',

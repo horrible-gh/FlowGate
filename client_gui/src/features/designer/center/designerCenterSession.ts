@@ -108,7 +108,6 @@ import { continueLineChoice, withLines } from './canvas/lineBands'
 import { KNOWN_NO_RUN, resolveRunStatus } from './centerRunStatus'
 import { createCenterArchive } from './centerArchive'
 import { createPairedSignals } from './centerPairedSignals'
-import { createCenterSeeds } from './centerSeeds'
 import { createCenterCards } from './centerCardMenu'
 import { createCenterCardEdit } from './centerCardEdit'
 import { createCenterLayout } from './centerLayout'
@@ -407,7 +406,6 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (projectOf(flowId) !== null) readWhenSaved(flowId)
     },
     settled: (flowId) => {
-      seeds.seedSaveSettled(flowId)
       if (projectOf(flowId) !== null && !savesBusy(flowId) && staleFlows.delete(flowId)) {
         reads.readGraph(flowId, true)
       }
@@ -523,22 +521,11 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   const titles = createCenterTitles({ state, source, readyGraph, isFlowReadOnly, isOpen, isDisposed: () => disposed })
 
-  const seeds = createCenterSeeds({
-    edits: state.edits,
-    archive,
-    drafts,
-    readyGraph,
-    isDisposed: () => disposed,
-    isReading: (flowId) => reads.isReading(flowId),
-    hasTab: (flowId) => findFlowTab(tabsState(), flowId) !== null,
-  })
-
   const reads = createCenterGraphReads({
     state,
     source,
     graphViews,
     drafts,
-    seeds,
     queue: () => layoutQueue,
     refreshArchive: archive.refreshFlowArchive,
     moveCount: (flowId) => layout.moveCount(flowId),
@@ -571,13 +558,14 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (state.activeFlowId === null) state.projectId = projectId
   }
 
-  function openFlow(request: CenterFlowOpenRequest, options: { seedNode?: CanvasNodeSpec } = {}) {
+  // F157-2: a just created Flow carries no default node any more — the server makes its 요구사항 start card in the
+  // create request (desktop 「새 플로우」), so a new tab reads it like any other Flow.
+  function openFlow(request: CenterFlowOpenRequest) {
     if (!request.projectId) return
     queueFor(request.projectId)
     const { state: next, opened } = openFlowTab(tabsState(), request.flowId, request.flowName, request.projectId)
     applyTabs(next)
     if (!opened) return
-    if (options.seedNode) seeds.set(request.flowId, options.seedNode)
     state.views[request.flowId] = createCanvasViewState()
     reads.readGraph(request.flowId)
   }
@@ -605,9 +593,6 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     archive.forget(flowId)
     layout.forget(flowId)
     graphViews.delete(flowId)
-    // F104-2: a seed not placed yet (archive state unknown) is kept: the Flow's next tab places it (placeSeed checks the
-    // Graph is still empty with no saved draft, so never a second card).
-    seeds.forgetSave(flowId)
     cards.forget(flowId)
     cardEdit.forget(flowId)
     titles.forget(flowId)

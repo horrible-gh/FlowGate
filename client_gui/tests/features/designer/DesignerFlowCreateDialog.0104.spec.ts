@@ -681,3 +681,31 @@ describe('option sharing and adapter contract', () => {
     expect(optionReads()).toHaveLength(2)
   })
 })
+
+describe('F157-2 the requirement card is made by the server on create', () => {
+  const groupPosts = () => post.mock.calls.filter(([url]) => url === '/api/v1/groups').map(([, body]) => body)
+
+  it('the dialog given with-requirement (the desktop Shell) sends with_requirement: true', async () => {
+    open({ withRequirement: true })
+    await flushPromises()
+    await click('submit')
+    expect(groupPosts()).toEqual([expect.objectContaining({ title: '새 플로우', with_requirement: true })])
+  })
+
+  it('the dialog without it (the mobile picker) sends no with_requirement', async () => {
+    open()
+    await flushPromises()
+    await click('submit')
+    expect(groupPosts()).toHaveLength(1)
+    expect(groupPosts()[0]).not.toHaveProperty('with_requirement')
+  })
+
+  it('createFlow sends with_requirement only for withRequirement: true', async () => {
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow', withRequirement: true })
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow', withRequirement: false })
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow' })
+    expect(groupPosts()[0]).toEqual(expect.objectContaining({ with_requirement: true }))
+    expect(groupPosts()[1]).not.toHaveProperty('with_requirement')
+    expect(groupPosts()[2]).not.toHaveProperty('with_requirement')
+  })
+})

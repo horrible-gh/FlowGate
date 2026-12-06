@@ -93,6 +93,14 @@ export default {
         preview_failed: '미리보기를 불러오지 못했습니다.',
         preview_none: '미리 볼 수 없는 파일입니다. 다운로드해서 확인해 주세요.',
       },
+      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      kind_choice: {
+        group: '카드 종류 선택',
+        requirement: '요구사항',
+        bug: '버그',
+        keep: '그대로',
+        suggested: 'AI가 판단한 종류',
+      },
     },
     command: {
       title: '명령 실행 요청',
@@ -369,6 +377,8 @@ export default {
       create_group_disposed: '폐기된 플로우에는 새 채팅을 만들 수 없습니다',
       command_already_handled: '이미 처리된 명령 실행 요청입니다',
       command_decision_forbidden: '이 명령 실행 요청을 결정할 권한이 없습니다',
+      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      kind_choice_failed: '카드 종류를 바꾸지 못했습니다',
     },
   },
 }

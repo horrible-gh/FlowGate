@@ -50,6 +50,8 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
       /^\.\.\/center\/graph\/serverFlowGraphSource$/,
       // bottom Inspector: the Frame and the Graph Node type it is given.
       /^\.\.\/inspector\/DesignerInspector\.vue$/,
+      // flowgate.v02test.0157 F157-4: the kind switch offered from the chat (the badge's rule), handed to the Conversation.
+      /^\.\.\/inspector\/features\/kindSwitch\/useChatKindChoice$/,
       /^\.\.\/center\/graph\/flowGraph$/,
       // bottom Minimap: the part and the Canvas view types it is given.
       /^\.\.\/minimap\/DesignerMiniMap\.vue$/,

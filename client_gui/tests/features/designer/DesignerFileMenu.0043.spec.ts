@@ -511,8 +511,10 @@ describe('Flow commands', () => {
     expect(postRequest).not.toHaveBeenCalled()
     await typeIn('[data-test="designer-flow-create-title"]', 'Scheduler')
     await clickIn('[data-test="designer-flow-create-submit"]')
+    // F157-2: the desktop 「새 플로우」 asks the server for the Flow's 요구사항 start card in the same create.
     expect(postRequest).toHaveBeenCalledWith('/api/v1/groups', {
       project_id: 'p', title: 'Scheduler', module: 'core', parent_id: null, priority: null, work_base_ref: 'v0.2',
+      with_requirement: true,
     })
     expect(document.querySelector('[data-test="designer-flow-create"]')).toBeNull()
     expect(treeRequests().length).toBe(treeReadsBefore + 1)

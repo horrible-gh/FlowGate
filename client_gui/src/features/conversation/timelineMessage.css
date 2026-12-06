@@ -461,6 +461,45 @@
   text-decoration: line-through;
 }
 
+/* flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer (kindChoice.ts HTML, hence
+   :deep). One line of three buttons; the AI's suggestion is emphasised. Theme variables only. */
+.tl-text :deep(.tl-kind-choice) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tl-text :deep(.tl-kind-btn) {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-pill);
+  background: var(--fg2-control-surface-flat);
+  color: var(--fg2-text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tl-text :deep(.tl-kind-btn:hover),
+.tl-text :deep(.tl-kind-btn:focus-visible) {
+  background: var(--fg2-control-surface-strong);
+}
+
+.tl-text :deep(.tl-kind-btn.is-suggested) {
+  border-color: var(--fg2-blue);
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+  font-weight: 600;
+}
+
+.tl-text :deep(.tl-kind-btn:disabled) {
+  cursor: progress;
+  opacity: var(--fg2-control-disabled-opacity);
+}
+
 .tl-note {
   margin: 5px 0 0;
   font-size: 10px;

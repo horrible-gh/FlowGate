@@ -196,9 +196,9 @@ export interface DesignerCenterSession {
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
-   * `seedNode` — a just created Flow's default node (see above).
+   * F157-2: a just created Flow opens the same way — its 요구사항 start card is made by the server.
    */
-  openFlow(request: CenterFlowOpenRequest, options?: { seedNode?: CanvasNodeSpec }): void
+  openFlow(request: CenterFlowOpenRequest): void
   /** Activates an open tab (tab click / arrow keys). Never re-reads the Graph. */
   activateFlow(flowId: string): void
   /** F150: renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
