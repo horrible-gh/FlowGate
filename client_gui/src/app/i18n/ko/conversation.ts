@@ -299,11 +299,6 @@ export default {
         disposed: '폐기된 흐름에는 올릴 수 없습니다',
         failed: '이미지를 올리지 못했습니다',
       },
-      hint: {
-        uploading: '이미지 업로드가 끝나면 보낼 수 있습니다',
-        checking: '이미지를 확인하는 중입니다. 확인이 끝나면 보낼 수 있습니다',
-        unusable: '실패했거나 사라진 이미지는 다시 시도하거나 빼야 보낼 수 있습니다',
-      },
     },
     settings: {
       title: '대화 설정',

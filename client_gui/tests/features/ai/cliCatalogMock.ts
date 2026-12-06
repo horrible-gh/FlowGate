@@ -34,6 +34,11 @@ export function fakeCompose(input: CliPresetComposeInput) {
   if (!/^[A-Za-z0-9_./\\][A-Za-z0-9_./\\-]*$/.test(executable)) {
     throw new AiRequestError('bad executable', 'validation_failed', [{ field: 'executable', reason: 'invalid_executable' }])
   }
+  // Same rule as the server's _CLI_SELECTION_PATTERN (ai/service.py): alphanumeric first, then [A-Za-z0-9._-], 64 at most.
+  const badFormat = (['version', 'model', 'effort'] as const)
+    .filter((name) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test({ version, model, effort }[name]))
+    .map((name) => ({ field: name, reason: 'invalid_format' }))
+  if (badFormat.length) throw new AiRequestError('bad format', 'validation_failed', badFormat)
   const minutes = input.timeout_seconds ? Math.ceil(input.timeout_seconds / 60) : 30
   const cli_command = input.kind === 'claude'
     ? `${executable} --model claude-${model}-${version.replace(/\./g, '-')} --effort ${effort} --dangerously-skip-permissions -p -`

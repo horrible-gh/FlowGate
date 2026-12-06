@@ -31,6 +31,32 @@ def _binding_response(status: str, binding, revision_no: int, record: Optional[d
     return {"status": "not_needed", "node_key": None, "doc_id": None, "bound_at_revision_no": None}
 
 
+def confirm_discard_deletion(group: dict, user_id: Optional[str], draft_version: int, latest: Optional[int]) -> int:
+    """F154-8: inside ``write_draft``'s Flow guard, after it stored a save that only deletes discarded cards of a running /
+    paused run (``editing.require_editable``, already validated): the draft becomes the next revision and the run adopts
+    it in the same guard (``adopt_revision``; a step keeps its targets)."""
+    from flowgate.flow.graph.store import run_store
+    flow_id, project_id = group["group_id"], group.get("project_id")
+    revision_no = (latest or 0) + 1
+    definition_store.insert_revision_from_draft(flow_id, revision_no, draft_version, latest, user_id)
+    kept = {n["node_key"] for n in (definition_store.draft(flow_id) or {}).get("nodes", [])}
+    before = definition_store.revision(flow_id, latest) if latest is not None else None
+    for node in (before or {}).get("nodes", []):
+        if node["node_key"] not in kept:
+            layout_store.retire(flow_id, node["node_key"], "revision_removed")
+    definition_store.delete_draft(flow_id)
+    jobs: list = []
+    run_state_ports.adopt_revision(group, run_store.current_run(flow_id), user_id, jobs, keep_step=True)
+    if jobs:
+        from flowgate.infra.db.connection import after_commit
+        for job in jobs:
+            if not after_commit(job):
+                job()
+    publish_canvas_changed(project_id=project_id, flow_id=flow_id, reason="revision", actor_user_id=user_id,
+                           origin_client_id=None, revision_no=revision_no)
+    return revision_no
+
+
 def confirm_revision(group: dict, user_id: str, draft_version: int, base_revision_no: Optional[int],
                      client_id: Optional[str]) -> dict:
     """``POST /flows/{flow_id}/graph/revisions`` -> 201 body."""

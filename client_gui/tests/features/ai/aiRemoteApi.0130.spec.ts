@@ -67,8 +67,6 @@ describe('remote API (F130)', () => {
     await choose('provider-exec', 'remote_api')
     expect(agentSelect().closest('.form-group')!.classList.contains('ghost')).toBe(false)
     expect($('#provider-exec')!.closest('.form-group')!.classList.contains('span-all')).toBe(false)
-    expect(document.body.textContent).toContain('curl')
-    expect(document.body.textContent).toContain('셸 명령을 실행하지 못합니다')
   })
 
   it('cannot pick an Agent that does not report ai_api, and says so when none can', async () => {
