@@ -275,6 +275,7 @@ export default {
         remote_api_curl_missing: 'Agent PC に curl がありません',
         ai_api_capability_missing: 'Agent が API 実行 (ai_api) を報告していません',
         ai_cli_capability_missing: 'Agent がコマンド実行 (ai_cli) を報告していません',
+        provider_changed: '保存された設定が変わったため実行していません (一覧を更新してから再確認)',
       },
       task_source: '課題',
       task_by_judge: '審査 AI が作成',

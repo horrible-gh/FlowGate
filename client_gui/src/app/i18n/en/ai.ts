@@ -275,6 +275,7 @@ export default {
         remote_api_curl_missing: 'curl is not available on the Agent PC',
         ai_api_capability_missing: 'The Agent does not report API execution (ai_api)',
         ai_cli_capability_missing: 'The Agent does not report command execution (ai_cli)',
+        provider_changed: 'Not run because the saved settings changed (refresh the list and try again)',
       },
       task_source: 'Task',
       task_by_judge: 'Written by the judge AI',
