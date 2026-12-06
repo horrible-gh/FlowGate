@@ -198,7 +198,9 @@ export interface AiEvaluation {
   total_score: number | null
   final_score: number | null
   human_review: AiHumanReview | null
-  evaluation_set: { set_id: string; name: string | null } | null
+  evaluation_set: { set_id: string; name: string | null; revision: number | null } | null
+  // Evaluation ran on an older revision of its task.
+  stale?: boolean
   review_summary: string | null
   scores: AiEvaluationScore[]
   failure_stage?: string | null
@@ -229,12 +231,22 @@ export interface AiEvaluationHistoryResponse {
   next_cursor: string | null
 }
 
+export interface AiEvaluationSampleFile {
+  path: string
+  content: string
+}
+
 // Reusable task: fixes instruction/constraints so several AIs run the same task.
+// sample_files/criteria null = not fixed yet; fixed = both are set.
 export interface AiEvaluationSet {
   set_id: string
   name: string
   instruction: string
   constraints: string[]
+  sample_files: AiEvaluationSampleFile[] | null
+  criteria: Record<string, string> | null
+  revision: number
+  fixed: boolean
   created_at?: string
   updated_at?: string
 }
@@ -243,6 +255,28 @@ export interface AiEvaluationSetInput {
   name: string
   instruction: string
   constraints: string[]
+  sample_files?: AiEvaluationSampleFile[] | null
+  criteria?: Record<string, string> | null
+  reset_package?: boolean
+}
+
+// kind=set: every evaluation of the task; kind=adhoc: one evaluation without a task.
+export interface AiEvaluationGroup {
+  kind: 'set' | 'adhoc'
+  set: AiEvaluationSet | null
+  title: string | null
+  latest_at: string
+  evaluations: AiEvaluation[]
+}
+
+export interface AiEvaluationGroupsResponse {
+  items: AiEvaluationGroup[]
+  next_cursor: string | null
+}
+
+export interface AiEvaluationBatchResult {
+  started: AiEvaluation[]
+  failed: { target_provider_id: string; code: string }[]
 }
 
 // ── AI Group (team: members + custom roles + mapping, optional Supervisor) ──────
