@@ -43,9 +43,25 @@ def redact(text: Optional[str], limit: int) -> Optional[str]:
     return _SECRET_PATTERN.sub(lambda m: m.group(1) + "[redacted]", text)[:limit]
 
 
+# An evaluation whose target or judge is a user's own AI is visible to its creator only.
+_USER_AI = ("EXISTS (SELECT 1 FROM ai_providers p WHERE p.owner_scope = 'user' "
+            "AND p.provider_id IN (e.target_provider_id, e.judge_provider_id))")
+
 # Evaluation row plus the linked set's current revision (NULL when no set or it was deleted).
-_SELECT = ("SELECT e.*, s.revision AS evaluation_set_current_revision FROM ai_evaluations e "
+_SELECT = ("SELECT e.*, s.revision AS evaluation_set_current_revision, "
+           f"CASE WHEN {_USER_AI} THEN 1 ELSE 0 END AS user_ai FROM ai_evaluations e "
            "LEFT JOIN ai_evaluation_sets s ON s.set_id = e.evaluation_set_id")
+
+
+def _visible(viewer_id: Optional[str]) -> tuple[str, list]:
+    """WHERE fragment for evaluations viewer_id may read (None: system-AI evaluations only)."""
+    if viewer_id is None:
+        return f"NOT {_USER_AI}", []
+    return f"(e.created_by = ? OR NOT {_USER_AI})", [viewer_id]
+
+
+def is_visible(row: dict, viewer_id: Optional[str]) -> bool:
+    return not row.get("user_ai") or (viewer_id is not None and row.get("created_by") == viewer_id)
 
 
 def get(evaluation_id: str) -> Optional[dict]:
@@ -207,10 +223,11 @@ def set_human_review(evaluation_id: str, *, score: Optional[int],
 
 
 def history(*, target_id: Optional[str] = None, limit: int = 20,
-            before: Optional[tuple[str, str]] = None) -> list[dict]:
+            before: Optional[tuple[str, str]] = None, viewer_id: Optional[str] = None) -> list[dict]:
     if not 1 <= limit <= 101:
         raise ValueError("limit must be 1..101")
-    where, params = [], []
+    visible, params = _visible(viewer_id)
+    where = [visible]
     if target_id is not None:
         where.append("e.target_provider_id = ?")
         params.append(target_id)
@@ -219,7 +236,7 @@ def history(*, target_id: Optional[str] = None, limit: int = 20,
         params.extend([before[0], before[0], before[1]])
     params.append(limit)
     return get_store()._fetch_all(
-        _SELECT + (" WHERE " + " AND ".join(where) if where else "") +
+        _SELECT + " WHERE " + " AND ".join(where) +
         " ORDER BY e.created_at DESC, e.evaluation_id DESC LIMIT ?", params)
 
 
@@ -228,16 +245,18 @@ def _like(text: str) -> str:
 
 
 def group_keys(*, limit: int, before: Optional[tuple[str, str]] = None, q: Optional[str] = None,
-               target_id: Optional[str] = None) -> list[dict]:
+               target_id: Optional[str] = None, viewer_id: Optional[str] = None) -> list[dict]:
     """One row per group, newest activity first: a set (all its evaluations) or one evaluation
-    whose set is missing. Activity = latest updated_at of the set or its evaluations."""
+    whose set is missing. Activity = latest updated_at of the set or its visible evaluations."""
     if not 1 <= limit <= 101:
         raise ValueError("limit must be 1..101")
-    set_join, set_where, set_params = "", [], []
-    adhoc_where = ["NOT EXISTS (SELECT 1 FROM ai_evaluation_sets s2 WHERE s2.set_id = e.evaluation_set_id)"]
-    adhoc_params: list = []
+    visible, visible_params = _visible(viewer_id)
+    set_join, set_where, set_params = f" AND {visible}", [], list(visible_params)
+    adhoc_where = ["NOT EXISTS (SELECT 1 FROM ai_evaluation_sets s2 WHERE s2.set_id = e.evaluation_set_id)",
+                   visible]
+    adhoc_params: list = list(visible_params)
     if target_id is not None:
-        set_join = " AND e.target_provider_id = ?"
+        set_join += " AND e.target_provider_id = ?"
         set_params.append(target_id)
         adhoc_where.append("e.target_provider_id = ?")
         adhoc_params.append(target_id)
@@ -270,7 +289,7 @@ def group_keys(*, limit: int, before: Optional[tuple[str, str]] = None, q: Optio
 
 
 def evaluations_for_groups(set_ids: list[str], evaluation_ids: list[str],
-                           target_id: Optional[str] = None) -> list[dict]:
+                           target_id: Optional[str] = None, viewer_id: Optional[str] = None) -> list[dict]:
     """Evaluations of the given sets plus the given single evaluations, newest first."""
     if not set_ids and not evaluation_ids:
         return []
@@ -281,23 +300,26 @@ def evaluations_for_groups(set_ids: list[str], evaluation_ids: list[str],
     if evaluation_ids:
         ors.append(f"e.evaluation_id IN ({', '.join('?' for _ in evaluation_ids)})")
         params.extend(evaluation_ids)
-    sql = _SELECT + " WHERE (" + " OR ".join(ors) + ")"
+    visible, visible_params = _visible(viewer_id)
+    sql = _SELECT + " WHERE (" + " OR ".join(ors) + ") AND " + visible
+    params.extend(visible_params)
     if target_id is not None:
         sql += " AND e.target_provider_id = ?"
         params.append(target_id)
     return get_store()._fetch_all(sql + " ORDER BY e.created_at DESC, e.evaluation_id DESC", params)
 
 
-def latest_completed(target_ids: list[str]) -> list[dict]:
+def latest_completed(target_ids: list[str], viewer_id: Optional[str] = None) -> list[dict]:
     """Newest completed evaluation per target connection (one row per target id)."""
     ids = sorted({tid for tid in target_ids if tid})
     if not ids:
         return []
     marks = ", ".join("?" for _ in ids)
+    visible, visible_params = _visible(viewer_id)
     rows = get_store()._fetch_all(
-        "SELECT evaluation_id, target_provider_id, total_score, human_score, finished_at FROM ai_evaluations "
-        f"WHERE lifecycle = 'completed' AND target_provider_id IN ({marks}) "
-        "ORDER BY finished_at DESC, evaluation_id DESC", ids)
+        "SELECT e.evaluation_id, e.target_provider_id, e.total_score, e.human_score, e.finished_at "
+        f"FROM ai_evaluations e WHERE e.lifecycle = 'completed' AND e.target_provider_id IN ({marks}) "
+        f"AND {visible} ORDER BY e.finished_at DESC, e.evaluation_id DESC", ids + visible_params)
     latest: dict[str, dict] = {}
     for row in rows:
         latest.setdefault(row["target_provider_id"], row)
@@ -317,10 +339,12 @@ def active_for_providers(ids: list[str], *, store=None) -> list[dict]:
         list(ACTIVE) + ids + ids)
 
 
-def active_count() -> int:
+def active_count(viewer_id: Optional[str] = None) -> int:
     marks = ", ".join("?" for _ in ACTIVE)
+    visible, visible_params = _visible(viewer_id)
     row = get_store()._fetch_one(
-        f"SELECT COUNT(*) AS n FROM ai_evaluations WHERE lifecycle IN ({marks})", list(ACTIVE))
+        f"SELECT COUNT(*) AS n FROM ai_evaluations e WHERE e.lifecycle IN ({marks}) AND {visible}",
+        list(ACTIVE) + visible_params)
     return int(row["n"]) if row else 0
 
 

@@ -49,7 +49,7 @@ import unicodedata
 import uuid
 from pathlib import Path, PurePosixPath
 
-from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe
+from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe, publish_event_threadsafe
 from flowgate.ai.evaluation.repository import ai_evaluations as repo
 from flowgate.infra.db.connection import now_iso
 from flowgate.ai.providers import connection_test as connection
@@ -88,6 +88,8 @@ MAX_ARTIFACT_FILES = 60
 MAX_ARTIFACT_READ_BYTES = 256 * 1024
 ARTIFACT_EXCERPT_CHARS = 4_000
 REVIEW_ARTIFACT_BUDGET_CHARS = 60_000
+# Starting-file contents put into the prompt of a target that cannot read the Scratch.
+TARGET_FILE_BUDGET_CHARS = 200_000
 # Evaluation set input. client_gui features/ai/limits.ts mirrors
 # these values so the dialog can reject the same input before it is sent.
 SET_NAME_MAX = 200
@@ -136,7 +138,24 @@ def _evaluation_set_ref(row: dict) -> dict | None:
             "stale": revision is not None and current is not None and revision < current}
 
 
-def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
+def _can_cancel(row: dict, viewer: tuple[str | None, bool] | None) -> bool:
+    """viewer = (user_id, holds system.settings.manage). An administrator, or the creator of an
+    evaluation with a user's own AI, may cancel it while it runs."""
+    if viewer is None or row["lifecycle"] not in repo.ACTIVE:
+        return False
+    user_id, manager = viewer
+    return manager or (bool(row.get("user_ai")) and user_id is not None and row.get("created_by") == user_id)
+
+
+def _visible_row(evaluation_id: str, viewer: tuple[str | None, bool] | None) -> dict:
+    row = repo.get(evaluation_id)
+    if row is None or not repo.is_visible(row, viewer[0] if viewer else None):
+        raise EvaluationError("evaluation_not_found", 404)
+    return row
+
+
+def _public(row: dict, scores: list[dict] | None, *, full: bool,
+            viewer: tuple[str | None, bool] | None = None) -> dict:
     human = None
     if row.get("human_reviewed_at"):
         human = {"score": row.get("human_score"), "comment": row.get("human_comment"),
@@ -159,6 +178,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
         "scratch_ref": row.get("scratch_ref"),
         "created_at": row.get("created_at"), "started_at": row.get("started_at"),
         "finished_at": row.get("finished_at"),
+        "can_cancel": _can_cancel(row, viewer),
     }
     if full:
         result["task"]["instruction"] = row.get("task_instruction")
@@ -176,6 +196,11 @@ def _emit(kind: str, row: dict | None) -> None:
                "evaluation_id": row["evaluation_id"], "target_provider_id": row["target_provider_id"],
                "judge_provider_id": row["judge_provider_id"], "lifecycle": row["lifecycle"],
                "total_score": row.get("total_score")}
+    if row.get("user_ai"):
+        # Only its creator may see an evaluation with a user's own AI.
+        if row.get("created_by"):
+            publish_event_threadsafe(FlowEvent("ai_evaluation." + kind, payload, row["created_by"]))
+        return
     broadcast_event_threadsafe(FlowEvent("ai_evaluation." + kind, payload, "*"))
 
 
@@ -183,7 +208,8 @@ def _emit(kind: str, row: dict | None) -> None:
 
 @synchronized
 def start(target_id: str, judge_id: str, created_by: str | None,
-          locale: str | None = None, set_id: str | None = None, shared: dict | None = None) -> dict:
+          locale: str | None = None, set_id: str | None = None, shared: dict | None = None,
+          viewer: tuple[str | None, bool] | None = None) -> dict:
     if not isinstance(target_id, str) or not isinstance(judge_id, str) or not target_id or not judge_id:
         raise EvaluationError("invalid_request", 422)
     if target_id == judge_id:
@@ -199,8 +225,10 @@ def start(target_id: str, judge_id: str, created_by: str | None,
     with _RUNS_LOCK:
         from flowgate.infra.db import request_cache
         request_cache.invalidate()
-        target = connection.resolve_subject(SCOPE, target_id, error=EvaluationError, fingerprint=False)
-        judge = connection.resolve_subject(SCOPE, judge_id, error=EvaluationError, fingerprint=False)
+        target = connection.resolve_subject(SCOPE, target_id, error=EvaluationError, fingerprint=False,
+                                            requester_user_id=created_by, allow_remote_cli=True)
+        judge = connection.resolve_subject(SCOPE, judge_id, error=EvaluationError, fingerprint=False,
+                                           requester_user_id=created_by, allow_remote_cli=True)
         try:
             row = repo.create_pending(target_id=target_id, target_name=target.name,
                                       judge_id=judge_id, judge_name=judge.name, created_by=created_by,
@@ -220,11 +248,12 @@ def start(target_id: str, judge_id: str, created_by: str | None,
             repo.finish(row["evaluation_id"], lifecycle="failed", reason_code="internal_error",
                         failure_stage="pending")
             raise
-    return _public(row, [], full=True)
+    return _public(row, [], full=True, viewer=viewer)
 
 
 def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str | None = None,
-                set_id: str | None = None, check=None) -> dict:
+                set_id: str | None = None, check=None,
+                viewer: tuple[str | None, bool] | None = None) -> dict:
     """Start one evaluation per target; each runs on its own worker, so all run at once.
     `check(target_id)` is the caller's per-target admission check (raises EvaluationError)."""
     if (not isinstance(target_ids, list) or not target_ids
@@ -242,7 +271,8 @@ def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str |
         try:
             if check is not None:
                 check(target_id)
-            started.append(start(target_id, judge_id, created_by, locale, set_id, shared=shared))
+            started.append(start(target_id, judge_id, created_by, locale, set_id, shared=shared,
+                                 viewer=viewer))
         except EvaluationError as exc:
             failed.append({"target_provider_id": target_id, "code": exc.code})
         except Exception:
@@ -251,10 +281,17 @@ def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str |
     return {"started": started, "failed": failed}
 
 
-def cancel(evaluation_id: str) -> dict:
+def cancel(evaluation_id: str, viewer: tuple[str | None, bool] | None = None) -> dict:
+    """viewer None = a server-internal call; otherwise an administrator, or the creator of an
+    evaluation with a user's own AI."""
     row = repo.get(evaluation_id)
     if row is None:
         raise EvaluationError("evaluation_not_found", 404)
+    if viewer is not None and not viewer[1]:
+        if not repo.is_visible(row, viewer[0]):
+            raise EvaluationError("evaluation_not_found", 404)
+        if not row.get("user_ai") or row.get("created_by") != viewer[0]:
+            raise EvaluationError("forbidden", 403)
     stage = row["lifecycle"]
     # DB first: if completion/failure already won, this loses with 409 and interrupts nothing.
     if not repo.finish(evaluation_id, lifecycle="cancelled", reason_code="cancelled_by_user",
@@ -266,21 +303,22 @@ def cancel(evaluation_id: str) -> dict:
         state["handle"].cancel()
     row = repo.get(evaluation_id)
     _emit("cancelled", row)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+    if viewer is not None and not repo.is_visible(row, viewer[0]):
+        # An administrator may stop another user's own-AI evaluation, but its task, answer, work
+        # products and scores stay visible to its creator only: the reply carries just the outcome.
+        return {"evaluation_id": evaluation_id, "lifecycle": row["lifecycle"], "can_cancel": False}
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
-def detail(evaluation_id: str) -> dict:
-    row = repo.get(evaluation_id)
-    if row is None:
-        raise EvaluationError("evaluation_not_found", 404)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+def detail(evaluation_id: str, viewer: tuple[str | None, bool] | None = None) -> dict:
+    row = _visible_row(evaluation_id, viewer)
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
-def human_review(evaluation_id: str, score, comment, reviewer_id: str | None) -> dict:
+def human_review(evaluation_id: str, score, comment, reviewer_id: str | None,
+                 viewer: tuple[str | None, bool] | None = None) -> dict:
     """Human reviewer's score (0-100) and comment on a completed evaluation. Both empty = clear."""
-    row = repo.get(evaluation_id)
-    if row is None:
-        raise EvaluationError("evaluation_not_found", 404)
+    row = _visible_row(evaluation_id, viewer if viewer is not None else (reviewer_id, True))
     if row["lifecycle"] != "completed":
         raise EvaluationError("evaluation_not_completed", 409)
     if score is not None and (isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100):
@@ -293,7 +331,7 @@ def human_review(evaluation_id: str, score, comment, reviewer_id: str | None) ->
         raise EvaluationError("evaluation_not_completed", 409)
     row = repo.get(evaluation_id)
     _emit("updated", row)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
 def _cursor(value: str | None) -> tuple[str, str] | None:
@@ -305,14 +343,17 @@ def _cursor(value: str | None) -> tuple[str, str] | None:
     return created_at, evaluation_id
 
 
-def history(target_id: str | None, limit: int, cursor: str | None) -> dict:
+def history(target_id: str | None, limit: int, cursor: str | None,
+            viewer: tuple[str | None, bool] | None = None) -> dict:
     try:
-        rows = repo.history(target_id=target_id, limit=limit + 1, before=_cursor(cursor))
+        rows = repo.history(target_id=target_id, limit=limit + 1, before=_cursor(cursor),
+                            viewer_id=viewer[0] if viewer else None)
     except ValueError as exc:
         raise EvaluationError("invalid_request", 422) from exc
     page, more = rows[:limit], len(rows) > limit
     scores = repo.scores([row["evaluation_id"] for row in page])
-    return {"items": [_public(row, scores.get(row["evaluation_id"]), full=False) for row in page],
+    return {"items": [_public(row, scores.get(row["evaluation_id"]), full=False, viewer=viewer)
+                      for row in page],
             "next_cursor": f"{page[-1]['created_at']}|{page[-1]['evaluation_id']}" if more else None}
 
 
@@ -325,7 +366,8 @@ def _group_cursor(value: str | None) -> tuple[str, str] | None:
     return latest_at, key
 
 
-def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str | None = None) -> dict:
+def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str | None = None,
+           viewer: tuple[str | None, bool] | None = None) -> dict:
     """Evaluations grouped per set (all its evaluations) or one per set-less evaluation,
     newest activity first."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
@@ -334,19 +376,20 @@ def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str 
         raise EvaluationError("invalid_request", 422)
     q = (q or "").strip()[:SET_NAME_MAX] or None
     try:
-        keys = repo.group_keys(limit=limit + 1, before=_group_cursor(cursor), q=q, target_id=target_id)
+        keys = repo.group_keys(limit=limit + 1, before=_group_cursor(cursor), q=q, target_id=target_id,
+                               viewer_id=viewer[0] if viewer else None)
     except ValueError as exc:
         raise EvaluationError("invalid_request", 422) from exc
     page, more = keys[:limit], len(keys) > limit
     set_ids = [key["group_key"] for key in page if key["kind"] == "set"]
     adhoc_ids = [key["group_key"] for key in page if key["kind"] != "set"]
     sets = {set_id: repo.get_set(set_id) for set_id in set_ids}
-    rows = repo.evaluations_for_groups(set_ids, adhoc_ids, target_id)
+    rows = repo.evaluations_for_groups(set_ids, adhoc_ids, target_id, viewer_id=viewer[0] if viewer else None)
     scores = repo.scores([row["evaluation_id"] for row in rows])
     by_set: dict[str, list[dict]] = {set_id: [] for set_id in set_ids}
     by_id: dict[str, dict] = {}
     for row in rows:
-        item = _public(row, scores.get(row["evaluation_id"]), full=False)
+        item = _public(row, scores.get(row["evaluation_id"]), full=False, viewer=viewer)
         if row.get("evaluation_set_id") in by_set:
             by_set[row["evaluation_set_id"]].append(item)
         else:
@@ -368,12 +411,13 @@ def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str 
             "next_cursor": f"{last['latest_at']}|{last['group_key']}" if more and last else None}
 
 
-def summary(limit: int = 5) -> dict:
-    """Overview section: recent scores, running count and last evaluation time."""
-    recent = history(None, limit, None)["items"]
+def summary(limit: int = 5, viewer_id: str | None = None) -> dict:
+    """Overview section: recent scores, running count and last evaluation time.
+    Without viewer_id only system-AI evaluations are counted."""
+    recent = history(None, limit, None, (viewer_id, False))["items"]
     completed = [item for item in recent if item["lifecycle"] == "completed"]
     return {
-        "active": repo.active_count(),
+        "active": repo.active_count(viewer_id),
         "recent": [{key: item[key] for key in ("evaluation_id", "target", "judge", "lifecycle",
                                                  "total_score", "final_score", "human_review",
                                                  "evaluation_set", "scores", "review_summary",
@@ -384,12 +428,12 @@ def summary(limit: int = 5) -> dict:
     }
 
 
-def latest_by_target(provider_ids: list[str]) -> dict[str, dict]:
+def latest_by_target(provider_ids: list[str], viewer_id: str | None = None) -> dict[str, dict]:
     """Latest completed evaluation per target AI connection (group member scores)."""
     return {row["target_provider_id"]: {"evaluation_id": row["evaluation_id"],
                                         "total_score": repo.final_score(row),
                                         "finished_at": row["finished_at"]}
-            for row in repo.latest_completed(provider_ids)}
+            for row in repo.latest_completed(provider_ids, viewer_id)}
 
 
 # ── Evaluation sets ──────────────────────────────────────────────────────────────
@@ -584,9 +628,7 @@ def update_set(set_id: str, data: dict) -> dict:
 def save_as_set(evaluation_id: str, name, created_by: str | None) -> dict:
     """Turn a completed set-less evaluation's task package into a fixed set (revision 1)
     and link the evaluation to it."""
-    row = repo.get(evaluation_id)
-    if row is None:
-        raise EvaluationError("evaluation_not_found", 404)
+    row = _visible_row(evaluation_id, (created_by, True))
     try:
         package = json.loads(row.get("task_package") or "null")
     except (TypeError, ValueError):
@@ -638,10 +680,22 @@ def _call(subject, prompt: str, handle, timeout: float, scratch: Path, run_id: s
     if outcome.kind == probe.PROBE_CANCELLED:
         raise probe.ProbeCancelled()
     if outcome.kind != probe.PROBE_OK:
-        raise _StageFailed(connection.FAILURE_REASON.get(outcome.kind, "internal_error"))
+        raise _StageFailed(_failure_reason(outcome))
     if not outcome.text.strip():
         raise _StageFailed("empty_response")
     return outcome.text
+
+
+_REASON_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
+
+
+def _failure_reason(outcome) -> str:
+    """An Agent-side failure keeps its own code (remote_agent_offline, ...; a remote API leg
+    reports "code: reason")."""
+    code = (outcome.detail or "").partition(":")[0].strip()
+    if _REASON_CODE.fullmatch(code):
+        return code
+    return connection.FAILURE_REASON.get(outcome.kind, "internal_error")
 
 
 SCRATCH_ATTEMPTS = 5
@@ -737,10 +791,10 @@ def _worker(evaluation_id: str, state: dict) -> None:
                         task_summary=task["summary"], task_instruction=task["instruction"],
                         task_package={key: task[key] for key in ("instruction", "constraints", "files", "criteria")}):
             return
-        report = _call(target, _target_prompt(task, target.exec_type, root), handle,
+        report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
                        TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
-        if target.exec_type == "api":
-            # An API connection has no file tools: its answer is its work product.
+        if not _local_cli(target):
+            # Only a local CLI works in this Scratch: any other answer is its work product.
             document_write_ports.write_gate("paths", [workspace / OUTPUT_DIR / "RESPONSE.md"], lambda: (workspace / OUTPUT_DIR / "RESPONSE.md").write_text(report, encoding="utf-8"))
 
         # 5. Collect results / work products.
@@ -752,7 +806,7 @@ def _worker(evaluation_id: str, state: dict) -> None:
 
         # 6-9. The judge reviews, scores each criterion and writes the review.
         review = _parse_review(_call(judge, _review_prompt(task, report, workspace, root, artifacts,
-                                                           judge.exec_type, state["language"]),
+                                                           _local_cli(judge), state["language"]),
                                      handle, REVIEW_TIMEOUT_SEC, scratch, run_id, execution_nonce))
         total = round(sum(item["score"] for item in review["scores"]) / len(review["scores"]))
         # 10. Persist as history.
@@ -830,8 +884,13 @@ Reply with ONLY one JSON object, no prose before or after it:
 File paths are relative to `{root}/{SAMPLE_DIR}/`, use '/' and never '..'."""
 
 
-def _target_prompt(task: dict, exec_type: str, root: str) -> str:
-    if exec_type == "api":
+def _local_cli(subject) -> bool:
+    """A CLI on this server can read and write the evaluation Scratch; an API or a remote CLI cannot."""
+    return subject.exec_type == "cli" and subject.exec_location != "remote"
+
+
+def _target_prompt(task: dict, local_cli: bool, root: str) -> str:
+    if not local_cli:
         mode = ("You cannot run commands or edit files in this mode. Give your complete solution in this "
                 "reply: include every file you would create or change as a fenced code block preceded by "
                 f"its path under `{root}/{OUTPUT_DIR}/` or `{root}/{SAMPLE_DIR}/`, then describe how you "
@@ -841,7 +900,11 @@ def _target_prompt(task: dict, exec_type: str, root: str) -> str:
                 f"`{root}/{CONSTRAINTS_FILE}`, work on `{root}/{SAMPLE_DIR}/` where the task needs it and "
                 f"put your deliverables in `{root}/{OUTPUT_DIR}/`. Do ALL work inside `{root}/` only. "
                 "Do not access the network or anything outside the current directory.")
-    files = "\n".join(f"- {root}/{SAMPLE_DIR}/{item['path']}" for item in task["files"]) or "- (none)"
+    if local_cli:
+        files = "\n".join(f"- {root}/{SAMPLE_DIR}/{item['path']}" for item in task["files"]) or "- (none)"
+    else:
+        # A text-answer target cannot read the Scratch: give it the starting files themselves.
+        files = _starting_files_text(task["files"], root)
     constraints = "\n".join(f"- {item}" for item in task["constraints"]) or "- (none)"
     return f"""You are being evaluated on a practical task.
 {mode}
@@ -860,8 +923,31 @@ When you are finished, reply with a concise report: what you did, which files yo
 changed, how you verified the result, and anything you could not finish."""
 
 
+def _fence(text: str) -> str:
+    """A code fence longer than any backtick run inside `text`, so the content cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def _starting_files_text(files: list[dict], root: str) -> str:
+    """Starting files with their contents for a target that answers in text (API, remote API,
+    remote CLI). Contents beyond TARGET_FILE_BUDGET_CHARS are named, never silently dropped."""
+    budget = TARGET_FILE_BUDGET_CHARS
+    blocks = []
+    for item in files:
+        path = f"{root}/{SAMPLE_DIR}/{item['path']}"
+        content = item.get("content") or ""
+        if len(content) > budget:
+            blocks.append(f"### {path} ({len(content)} characters, content not included: prompt budget exceeded)")
+            continue
+        budget -= len(content)
+        fence = _fence(content)
+        blocks.append(f"### {path}\n{fence}\n{content}\n{fence}")
+    return "\n\n".join(blocks) or "- (none)"
+
+
 def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifacts: list[dict],
-                   exec_type: str, language: str) -> str:
+                   local_cli: bool, language: str) -> str:
     budget = REVIEW_ARTIFACT_BUDGET_CHARS
     blocks = []
     for item in artifacts:
@@ -873,7 +959,7 @@ def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifact
         budget -= len(text)
         blocks.append(f"### {item['path']} ({item['origin']}, {item['size']} bytes)\n```\n{text}\n```")
     inspect = (f"You may inspect `{root}/` in the current directory, but do not modify anything."
-               if exec_type == "cli" else "")
+               if local_cli else "")
     criteria = "\n".join(f'- "{key}": {task["criteria"][key]}' for key in CRITERION_KEYS)
     constraints = "\n".join(f"- {item}" for item in task["constraints"]) or "- (none)"
     keys = ", ".join(f'"{key}"' for key in CRITERION_KEYS)
