@@ -123,6 +123,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
+    canPaste: center.state.activeFlowId !== null && center.canPaste(center.state.activeFlowId),
   }))
 
   /** Toolbar zoom preset (percent) for the open Flow's Canvas. */

@@ -87,8 +87,13 @@ export const FIRST_STEP_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** alignment · layout / alignment through the Edit menu's alignment / layout commands. */
 export const ARRANGE_COMMANDS: readonly MenuCommand[] = Object.freeze(['canvas.arrange', 'multi.arrange'])
-/** The commands that run on client paths alone (13: 1 phase 11 + alignment 2). */
-export const CLIENT_COMMANDS: readonly MenuCommand[] = Object.freeze([...FIRST_STEP_COMMANDS, ...ARRANGE_COMMANDS])
+/** F154-7: 상세 보기, 복사 / 붙여넣기, and a multi-selection's 삭제 / 공통설정 편집 / Hold / 폐기 (the Center session's paths). */
+export const CARD_EDIT_COMMANDS: readonly MenuCommand[] = Object.freeze([
+  'node.detail', 'node.copy', 'multi.copy', 'canvas.paste', 'multi.delete', 'multi.editSettings',
+  'multi.holdSet', 'multi.holdRelease', 'multi.discard',
+])
+/** The commands that run on client paths alone (1 phase 11 + alignment 2 + F154-7 card edit). */
+export const CLIENT_COMMANDS: readonly MenuCommand[] = Object.freeze([...FIRST_STEP_COMMANDS, ...ARRANGE_COMMANDS, ...CARD_EDIT_COMMANDS])
 /** the 11 existing server contracts, run through the windows and the Shell's `server`. */
 export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
@@ -458,7 +463,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       target = { kind: 'canvas', flowId: entry.flowId, screen, canvas: entry.canvas }
       return canvasMenu({
         target,
-        available: { editable, hasSaveTarget: editable, canSelectAll: deps.canSelectAll(), graphReady: true },
+        available: { editable, hasSaveTarget: editable, canSelectAll: deps.canSelectAll(), graphReady: true, canPaste: center.canPaste(entry.flowId) },
         connected: CANVAS_CONNECTED,
         definitions: cardDefinitions(),
         arrange: arrangeChoices(),
@@ -477,6 +482,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           structureEditable: node.structureEditable === true && !marks.protectedNodeIds.has(node.id),
           definitionExists: !!node.definition,
           hasCardId: cardCopyId(node.cardRef, node.document?.docId) !== null,
+          writable: !center.isFlowReadOnly(entry.flowId),
         },
         connected: CANVAS_CONNECTED,
         runItems: target.kind === 'node' ? runItems(entry.flowId, node.id) : [],
@@ -536,6 +542,21 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         if (id) deps.copyDocumentId?.(id)
       } else if (request.command in RUN_KEYS && scope.kind === 'node') {
         center.chooseCardMenu(scope.flowId, scope.nodeId, RUN_KEYS[request.command as CardRunCommand])
+      } else if (request.command === 'node.detail' && scope.kind === 'node') {
+        // F154-7: the card selected — the bottom Inspector shows the selected card.
+        center.selectNode(scope.flowId, scope.nodeId)
+      } else if (request.command === 'node.copy' && scope.kind === 'node') {
+        center.copyNodes(scope.flowId, [scope.nodeId])
+      } else if (request.command === 'canvas.paste' && scope.kind === 'canvas') {
+        center.pasteNodes(scope.flowId)
+      } else if (scope.kind === 'multi') {
+        // F154-7: the selection seen at open (alive checked it is still the one).
+        const ids = scope.selectedNodeIds
+        if (request.command === 'multi.copy') center.copyNodes(scope.flowId, ids)
+        else if (request.command === 'multi.delete') center.removeNodes(scope.flowId, ids)
+        else if (request.command === 'multi.editSettings') center.openMultiSettings(scope.flowId, ids)
+        else if (request.command === 'multi.holdSet' || request.command === 'multi.holdRelease') void center.holdNodes(scope.flowId, ids, request.command === 'multi.holdSet')
+        else if (request.command === 'multi.discard') center.askDiscardNodes(scope.flowId, ids)
       }
     }, entry.fallback)
   }
