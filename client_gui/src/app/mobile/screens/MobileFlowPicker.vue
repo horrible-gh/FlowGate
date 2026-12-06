@@ -35,6 +35,7 @@
           :active-flow-id="ctx.state.flow?.flowId ?? null"
           :refresh-token="refreshToken"
           :card-search="false"
+          activity-marks
           @select-flow="open"
           @activate-flow="open"
         />

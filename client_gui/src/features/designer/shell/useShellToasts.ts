@@ -153,6 +153,17 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
     },
   )
 
+  // F154-7: a multi-card command that left cards out — 「삭제 N · 제외 M」 and nothing more.
+  watch(
+    () => center.cardEditTally.value?.seq ?? 0,
+    (seq) => {
+      const tally = center.cardEditTally.value
+      if (!seq || !tally) return
+      const { kind, done, skipped } = tally
+      pushToast('card-edit', () => t(`gui.designer.center.card_menu.tally.${kind}`, { done, skipped }), 'warning', 4000)
+    },
+  )
+
   function menuToast(message: string | (() => string), tone: 'success' | 'warning' | 'danger') {
     toastSeq += 1
     const text = typeof message === 'function' ? message : () => message

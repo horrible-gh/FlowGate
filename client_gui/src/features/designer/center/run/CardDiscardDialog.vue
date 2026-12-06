@@ -90,8 +90,9 @@ watch(() => props.dialog?.seq, () => { reason.value = '' })
 
 const running = computed(() => props.dialog?.phase === 'running')
 const cardTitle = computed(() => {
-  const nodeId = props.dialog?.nodeId ?? ''
-  return props.titles.get(nodeId) || nodeId
+  // F154-7: a multi-selection's confirmation names every card it discards.
+  const nodeIds = props.dialog?.nodeIds?.length ? props.dialog.nodeIds : [props.dialog?.nodeId ?? '']
+  return nodeIds.map((nodeId) => props.titles.get(nodeId) || nodeId).join(', ')
 })
 
 /** The code's sentence, else the server's own message (x-locale), else the common one. */

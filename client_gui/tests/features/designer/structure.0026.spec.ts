@@ -85,7 +85,6 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
         'centerLayout.ts',
         'centerPairedSignals.ts',
         'centerRunStatus.ts',
-        'centerSeeds.ts',
         'centerSessionTypes.ts',
         'centerTitles.ts',
         'edit/pendingDraft.ts',
@@ -138,18 +137,18 @@ describe('features/designer/center structure (flowgate.v02.0026)', () => {
     }
   })
 
-  it('imports only vue / vue-i18n, the features/project surface, ui primitives, its own files and (canvas only) @vue-flow/core', () => {
+  it('imports only vue / vue-i18n, the features/project surface, ui primitives, the shared flow marks, its own files and (canvas only) @vue-flow/core', () => {
     for (const file of CENTER_FILES) {
       const name = rel(file)
       const depth = name.split('/').length - 1
-      const ui = new RegExp(`^${'\\.\\./'.repeat(3 + depth)}components/ui/[A-Za-z]+\\.vue$`)
+      const ui = new RegExp(`^${'\\.\\./'.repeat(3 + depth)}components/(ui|flow)/[A-Za-z]+\\.vue$`)
       // F91-3: the Node kind contract and the card id helpers live outside the Designer.
       const allowed = [/^vue$/, /^vue-i18n$/, /^@\/features\/project$/, /^@\/features\/project\/cardIds$/, /^@\/features\/palette\/flowNodeKinds$/, ui, /^\.\/[A-Za-z/]+(\.vue)?$/, /^\.\.\/[A-Za-z/]+(\.vue)?$/]
       if (name.startsWith('canvas/')) allowed.push(/^@vue-flow\/core$/)
       if (name === 'canvas/FlowCanvas.vue') allowed.push(/^@vue-flow\/core\/dist\/style\.css$/)
       for (const spec of importsOf(read(file))) {
         expect(allowed.some((re) => re.test(spec)), `${name}: ${spec}`).toBe(true)
-        // Relative imports never leave center/ except for the ui primitives.
+        // Relative imports never leave center/ except for the ui primitives and (F91-18) the shared flow marks.
         if (spec.startsWith('../') && !ui.test(spec)) expect(depth, `${name}: ${spec}`).toBeGreaterThan(0)
       }
     }

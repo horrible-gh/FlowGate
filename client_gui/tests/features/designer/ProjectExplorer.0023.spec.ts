@@ -494,6 +494,7 @@ describe('ProjectExplorer — structure (T0006 §1-§3)', () => {
       'ProjectRow.vue',
       'ProjectTree.vue',
       'projectExplorerTree.ts',
+      'useProjectFlowActivity.ts',
     ])
   })
 
@@ -514,6 +515,10 @@ describe('ProjectExplorer — structure (T0006 §1-§3)', () => {
           // 0060: the self-healing re-read of a failed tree and the app-wide "server unreachable" state.
           spec === '@shared/selfHeal' ||
           spec === '@shared/connectionStatus' ||
+          // F91-19: the tab's run / chat marks and the chat being sent (mobile tree only).
+          spec === '@/components/flow/FlowRunMark.vue' ||
+          spec === '@/components/flow/FlowChatMark.vue' ||
+          spec === '@/features/conversation/flowChatActivity' ||
           spec.startsWith('./')
         expect(allowed, `${file}: ${spec}`).toBe(true)
       }

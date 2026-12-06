@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 
-from flowgate.interaction.chat.control import authz, card_roles, placement_roles, routes, service
+from flowgate.interaction.chat.control import authz, card_roles, kind_tools, placement_roles, routes, service
 
 PLACE_TOOL = "place_flow_cards"
 START_TOOL = "start_flow_run"
@@ -81,16 +81,18 @@ Choose roles/settings on every new card as usual. Existing join ownership does n
 JSON example (add each card's roles/settings):
 {"after": "<X node_key>", "cards": [{"label": "A"}, {"label": "B"}, {"kind": "join"}, {"label": "C"}], "links": [{"source": "$after", "target": "card:0"}, {"source": "$after", "target": "card:1"}, {"source": "card:0", "target": "card:2"}, {"source": "card:1", "target": "card:2"}, {"source": "card:2", "target": "card:3"}, {"source": "card:3", "target": "$end"}]}"""
 REQUIREMENT_GUIDE = (
-    "A new Flow's default requirement card is placed by the designer when it first opens the Flow, "
-    "not by the server's Flow creation alone. If a new Flow lacks it, first consider a missing default card; "
-    "do not assume the user removed it or say it was never meant to exist. To place one in edit mode, use "
-    'place_flow_cards with {"cards": [{"doc_type": "R"}]}; omit label for the default name. ' 
-    "Place R alone, without roles, settings, after, links or join; omit gate or set it false. "
-    "It creates only the requirement card, reusing one unlinked requirement document or creating an empty one. "
+    "A Flow made with the desktop 「새 플로우」 gets its requirement card from the server when the Flow is created; "
+    "a Flow made any other way (mobile, API, chat ...) gets none, so a missing start card there is expected. "
+    "To place a start card in edit mode, use place_flow_cards with "
+    '{"cards": [{"doc_type": "R"}]} (requirement) or {"cards": [{"doc_type": "B"}]} (bug); omit label for the '
+    "default name. Place R or B alone, as the start card of an empty Flow, without roles, settings, after, links or "
+    "join; omit gate or set it false. "
+    "It creates only that card, reusing the one unlinked document of its type or creating an empty one. "
     "409 chat_cards_start_exists identifies existing requirement/bug start cards; "
-    "409 chat_cards_requirement_ambiguous lists multiple unlinked requirement document IDs; "
+    "409 chat_cards_requirement_ambiguous lists multiple unlinked documents of that type (doc_type, doc_ids); "
     "403 chat_edit_mode_required means this chat lacks edit permission. Report the code and details. "
-    "After placement, pass its returned node_key as after to append work cards."
+    "After placement, pass its returned node_key as after to append work cards. Bug or requirement, the judgement "
+    "line and the kind-choice marker: see " + kind_tools.TOOL + "."
 )
 PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + REQUIREMENT_GUIDE
 
@@ -145,9 +147,10 @@ PLACE_SCHEMA = {
                 "kind": {"type": "string", "enum": ["join"],
                          "description": "join: a join card where two lines meet (merges them, no AI); only label "
                                         "with it."},
-                "doc_type": {"type": "string", "enum": list(service.WORK_TYPES) + ["R"],
+                "doc_type": {"type": "string", "enum": list(service.WORK_TYPES) + list(service.ROOT_DOC_TYPES),
                              "description": "T work (default), TS test, N research, D basic design, P protocol, "
-                                            "L logic, DB DB design; R requirement alone (no roles, settings, after, links, join or gate=true)."},
+                                            "L logic, DB DB design; R requirement or B bug: the start card of an "
+                                            "empty Flow, alone (no roles, settings, after, links, join or gate=true)."},
                 "roles": {**_ROLES_OBJECT, "description": "The card's AI per role, chosen by you (omitted roles take "
                                                           "the defaults)."},
                 "settings": _SETTINGS_OBJECT},
@@ -361,6 +364,8 @@ def contract_place(api_base, raw_token):
         TOPOLOGY_GUIDE,
         "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
         "palette card of that type (label omitted: its palette name). The retired work plan card cannot be placed.",
+        'R requirement / B bug: the start card of an empty Flow, alone ({"cards": [{"doc_type": "B"}]}; no roles,',
+        "settings, after, links or join). " + REQUIREMENT_GUIDE.split(". After placement")[0] + ".",
         "Without links: places up to 5 work cards in one chain and ends it in a confirm card",
         "(the anchor's unstarted confirm card, else a new one). Without `after` the server picks the only",
         "work card -> unstarted confirm card edge, else the only tail; otherwise 409 chat_cards_anchor_ambiguous",
@@ -440,7 +445,7 @@ def descriptors():
         {"name": SET_ROLES_TOOL, "description": SET_ROLES_DESCRIPTION, "schema": SET_ROLES_SCHEMA,
          "handler": set_roles_call},
         {"name": OPTIONS_TOOL, "description": OPTIONS_DESCRIPTION, "schema": OPTIONS_SCHEMA, "handler": options_call},
-    ] + recovery_tools.descriptors() + _discard_tools().descriptors()
+    ] + recovery_tools.descriptors() + _discard_tools().descriptors() + kind_tools.descriptors()   # F157-3
 
 
 def _discard_tools():

@@ -89,6 +89,8 @@
           @cancel-placement="emit('cancel-placement')"
           @node-connect="center.connectNodes(activeTab.flowId, $event.source, $event.target)"
           @node-remove="center.removeNode(activeTab.flowId, $event)"
+          @nodes-remove="center.removeNodes(activeTab.flowId, $event)"
+          @card-edit="(command, nodeIds) => activeTab && onCardEdit(activeTab.flowId, command, nodeIds)"
           @edge-remove="center.removeEdge(activeTab.flowId, $event)"
           @undo="center.undoEdit(activeTab.flowId)"
           :can-approve="center.canApproveFlow(activeTab.flowId)"
@@ -119,6 +121,12 @@
       @confirm="(reason: string) => center.confirmCardDiscard(reason)"
       @close="center.closeCardDiscard?.()"
     />
+    <MultiCardSettingsDialog
+      :dialog="multiSettings"
+      :project-id="center.state.projectId"
+      @apply="(values) => center.applyMultiSettings(values)"
+      @close="center.closeMultiSettings()"
+    />
   </div>
 </template>
 
@@ -143,6 +151,7 @@ import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
+import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession
@@ -303,6 +312,14 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
+// F154-7: the shared settings window of a multi-selection.
+const multiSettings = computed(() => props.center.multiSettings.value)
+/** F154-7: Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
+function onCardEdit(flowId: string, command: 'copy' | 'cut' | 'paste', nodeIds: readonly string[]) {
+  if (command === 'paste') props.center.pasteNodes(flowId)
+  else if (nodeIds.length && command === 'copy') props.center.copyNodes(flowId, nodeIds)
+  else if (nodeIds.length) props.center.cutNodes(flowId, nodeIds)
+}
 // F137: the card discard confirmation and its Flow's card titles.
 const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
 const cardDiscardTitles = computed(() => {

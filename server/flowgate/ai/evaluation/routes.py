@@ -9,17 +9,19 @@ AI 관리 screen, the same way the system AI they evaluate is shared.
 
 Who may act follows the owner of the evaluated AI: a system AI's evaluation is run,
 cancelled and human-reviewed by an administrator (system.settings.manage) and read by everyone;
-evaluation sets are administrator-managed for the same reason. A user's own AI never runs on the
-server (db/ai_providers.py), so it cannot be evaluated yet: starting one answers 409
-evaluation_user_ai_unsupported instead of a misleading provider_not_found.
+evaluation sets are administrator-managed for the same reason. A user's own AI (also a remote
+CLI on their Agent) is evaluated by its owner only, with a system AI or their own AI as judge;
+such an evaluation is read and cancelled by its creator (an administrator may cancel it too).
+Another user's own AI as target or judge answers 403 evaluation_provider_not_owned.
 """
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.ai.providers.repository import ai_providers
@@ -49,6 +51,22 @@ class HumanReview(BaseModel):
     comment: str | None = None
 
 
+class EvaluationBatchStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_provider_ids: list[str] = Field(min_length=1)
+    judge_provider_id: str
+    evaluation_set_id: str | None = None
+    locale: str | None = None
+
+
+class TaskFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    content: str
+
+
 class EvaluationSetInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -56,6 +74,15 @@ class EvaluationSetInput(BaseModel):
     name: str
     instruction: str
     constraints: list[str] | None = None
+    sample_files: list[TaskFile] | None = None
+    criteria: dict[str, str] | None = None
+    reset_package: bool | None = None
+
+
+class SaveAsSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
 
 
 def _error(exc: service.EvaluationError) -> JSONResponse:
@@ -92,15 +119,44 @@ def _run(fn, *args, status_code: int = 200, check=None):
         return _internal_error()
 
 
+def _viewer(user: dict) -> tuple[str | None, bool]:
+    return user.get("user_id"), bool(_rbac._has_permission(user, _MANAGE, None))
+
+
+def _own_ai(user: dict, provider_id: str) -> bool:
+    """True for the caller's own AI; another user's own AI is 403."""
+    row = ai_providers.get_user_row(provider_id)
+    if row is None:
+        return False
+    if row.get("owner_user_id") != user.get("user_id"):
+        raise service.EvaluationError("evaluation_provider_not_owned", 403)
+    return True
+
+
+def _check_target(user: dict, target_provider_id: str) -> None:
+    if not _own_ai(user, target_provider_id):
+        _require_manage(user)
+
+
+def _check_start(user: dict, target_provider_id: str, judge_provider_id: str) -> None:
+    _own_ai(user, judge_provider_id)
+    _check_target(user, target_provider_id)
+
+
 @router.post("/ai-evaluations")
 def start_evaluation(body: EvaluationStart, user=Depends(get_current_user)):
-    def check():
-        if ai_providers.get_system_row(body.target_provider_id) is None and any(
-                r["provider_id"] == body.target_provider_id for r in ai_providers.list_user(user["user_id"])):
-            raise service.EvaluationError("evaluation_user_ai_unsupported", 409)
-        _require_manage(user)
-    return _run(service.start, body.target_provider_id, body.judge_provider_id,
-                user.get("user_id"), body.locale, body.evaluation_set_id, status_code=202, check=check)
+    return _run(partial(service.start, viewer=_viewer(user)), body.target_provider_id,
+                body.judge_provider_id, user.get("user_id"), body.locale, body.evaluation_set_id,
+                status_code=202,
+                check=lambda: _check_start(user, body.target_provider_id, body.judge_provider_id))
+
+
+@router.post("/ai-evaluations/batch")
+def start_evaluation_batch(body: EvaluationBatchStart, user=Depends(get_current_user)):
+    return _run(partial(service.start_batch, viewer=_viewer(user)), body.target_provider_ids,
+                body.judge_provider_id, user.get("user_id"), body.locale, body.evaluation_set_id,
+                lambda target_id: _check_target(user, target_id),
+                status_code=202, check=lambda: _own_ai(user, body.judge_provider_id))
 
 
 @router.get("/ai-evaluation-sets")
@@ -127,19 +183,32 @@ def delete_evaluation_set(set_id: str, user=Depends(require_permission(_MANAGE))
 def evaluation_history(target_provider_id: str | None = None,
                        limit: int = Query(default=20, ge=1, le=100), cursor: str | None = None,
                        user=Depends(get_current_user)):
-    return _run(service.history, target_provider_id, limit, cursor)
+    return _run(partial(service.history, viewer=_viewer(user)), target_provider_id, limit, cursor)
+
+
+@router.get("/ai-evaluations/groups")
+def evaluation_groups(limit: int = Query(default=20, ge=1, le=50), cursor: str | None = None,
+                      q: str | None = None, target_provider_id: str | None = None,
+                      user=Depends(get_current_user)):
+    return _run(partial(service.groups, viewer=_viewer(user)), limit, cursor, q, target_provider_id)
 
 
 @router.get("/ai-evaluations/{evaluation_id}")
 def evaluation_detail(evaluation_id: str, user=Depends(get_current_user)):
-    return _run(service.detail, evaluation_id)
+    return _run(partial(service.detail, viewer=_viewer(user)), evaluation_id)
 
 
 @router.post("/ai-evaluations/{evaluation_id}/cancel")
-def cancel_evaluation(evaluation_id: str, user=Depends(require_permission(_MANAGE))):
-    return _run(service.cancel, evaluation_id)
+def cancel_evaluation(evaluation_id: str, user=Depends(get_current_user)):
+    return _run(partial(service.cancel, viewer=_viewer(user)), evaluation_id)
+
+
+@router.post("/ai-evaluations/{evaluation_id}/save-as-set")
+def save_evaluation_as_set(evaluation_id: str, body: SaveAsSet, user=Depends(require_permission(_MANAGE))):
+    return _run(service.save_as_set, evaluation_id, body.name, user.get("user_id"), status_code=201)
 
 
 @router.put("/ai-evaluations/{evaluation_id}/human-review")
 def human_review(evaluation_id: str, body: HumanReview, user=Depends(require_permission(_MANAGE))):
-    return _run(service.human_review, evaluation_id, body.score, body.comment, user.get("user_id"))
+    return _run(partial(service.human_review, viewer=_viewer(user)), evaluation_id, body.score,
+                body.comment, user.get("user_id"))
