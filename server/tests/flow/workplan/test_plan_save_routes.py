@@ -125,8 +125,6 @@ def test_save_with_a_repeated_acknowledgement_is_refused(client, plan):
     assert response.status_code == 422 and response.json()["code"] == "validation_failed"
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: _error() receives code twice (positional and keyword) for an "
-                                       "unknown counted type, so the save answers 500 instead of 422")
 def test_save_of_a_plan_counting_an_unknown_type_is_refused_as_invalid(client, plan):
     body = edited(plan)
     body["counted_types"].append("ZZ")
@@ -137,8 +135,6 @@ def test_save_of_a_plan_counting_an_unknown_type_is_refused_as_invalid(client, p
     assert "unknown_type_code" in codes_of(response)
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: _error() receives code twice (positional and keyword) for a "
-                                       "repeated counted type, so the save answers 500 instead of 422")
 def test_save_of_a_plan_counting_a_type_twice_is_refused_as_invalid(client, plan):
     body = edited(plan)
     body["counted_types"].append("T")
@@ -149,8 +145,6 @@ def test_save_of_a_plan_counting_a_type_twice_is_refused_as_invalid(client, plan
     assert "duplicate_type" in codes_of(response)
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: _error() receives code twice (positional and keyword) for a "
-                                       "unit that does not fit its type, so the save answers 500 instead of 422")
 def test_save_of_a_quantity_in_the_wrong_unit_is_refused_as_invalid(client, plan):
     body = edited(plan)
     body["quantities"]["T"]["unit"] = "sheets"

@@ -82,11 +82,30 @@ def test_related_document_by_a_user_with_no_role_on_the_project_is_forbidden(out
     assert outsider_client.post("/api/v1/documents/related", json=body(flow, document)).status_code == 403
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: POST /documents/related accepts a target_id of another project")
 def test_related_document_naming_a_target_of_another_project_is_refused(member_client, flow, admin_user):
     foreign_flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
     foreign = seed.documents.create_document(foreign_flow, admin_user, type_code="T")
 
     response = member_client.post("/api/v1/documents/related", json=body(flow, foreign))
 
-    assert response.status_code in (403, 422), response.text
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "project_id does not match the target document."
+
+
+def test_related_document_naming_a_target_of_another_flow_is_refused(client, flow, admin_user):
+    other_flow = seed.flows.create_flow({"project_id": flow["project_id"]})
+    other = seed.documents.create_document(other_flow, admin_user, type_code="T")
+
+    response = client.post("/api/v1/documents/related", json=body(flow, other))
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "group_id does not match the target document."
+
+
+def test_related_document_naming_a_missing_target_is_not_found(client, flow):
+    missing = {"doc_id": f"{flow['group_id']}.T9999"}
+
+    response = client.post("/api/v1/documents/related", json=body(flow, missing))
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"] == f"Target document not found: {missing['doc_id']}"

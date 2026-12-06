@@ -1070,6 +1070,16 @@ def create_related_document(
         raise HTTPException(status_code=422, detail="group_id is required.")
     if not body.target_id:
         raise HTTPException(status_code=422, detail="target_id is required.")
+    # The access boundary resolves project_id/group_id but not target_id, so the target is
+    # checked here the way next-empty checks prev_doc_id: it must exist and sit in the same
+    # project and Flow, before a number is reserved or a file is written.
+    target_doc = document_service.get_document(body.target_id)
+    if target_doc is None:
+        raise HTTPException(status_code=404, detail=f"Target document not found: {body.target_id}")
+    if target_doc.get("project_id") != body.project_id:
+        raise HTTPException(status_code=422, detail="project_id does not match the target document.")
+    if target_doc.get("group_id") != body.group_id:
+        raise HTTPException(status_code=422, detail="group_id does not match the target document.")
 
     _reject_if_group_ai_running({"group_id": body.group_id})
 
