@@ -205,7 +205,7 @@ export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> 
     // F155: the row this screen shows; the server runs nothing if the saved connection changed since.
     () => postRequest<AiProbeResult>(`/api/v1/me/ai-providers/${encodeURIComponent(provider.id)}/test-provider`, {
       exec_type: provider.exec_type,
-      exec_location: provider.exec_location === remote ? remote : local,
+      exec_location: provider.exec_location === 'remote' ? 'remote' : 'local',
     }, remoteCliProbeConfig(provider)),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )
