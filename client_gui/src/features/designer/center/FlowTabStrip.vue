@@ -77,13 +77,10 @@
           :title="t('gui.designer.center.tab_archived')"
           data-test="designer-flow-tab-archived"
         ><LineIcon name="archive" /></span>
-        <span
+        <FlowRunMark
           v-if="runStateOf(tab.flowId)"
           class="flow-tab-run"
-          :class="`is-${runStateOf(tab.flowId)}`"
-          role="img"
-          :aria-label="t(`gui.designer.center.tab_run.${runStateOf(tab.flowId)}`)"
-          :title="t(`gui.designer.center.tab_run.${runStateOf(tab.flowId)}`)"
+          :state="runStateOf(tab.flowId)!"
           data-test="designer-flow-tab-run"
           :data-run-status="runStateOf(tab.flowId)"
         />
@@ -110,8 +107,7 @@
         <span v-if="terminalStates?.[tab.flowId]" class="flow-tab-terminal" role="img" :aria-label="terminalMark"
           :title="terminalMark" data-test="designer-flow-tab-terminal">&gt;_</span>
         <!-- flowgate.v02gui.0020: the right dock's '대화' icon itself, at its 14px size, never rotating. -->
-        <span v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" role="img" :aria-label="t('gui.designer.center.tab_chat')"
-          :title="t('gui.designer.center.tab_chat')" data-test="designer-flow-tab-chat"><ChatBubbleIcon :size="14" /></span>
+        <FlowChatMark v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" data-test="designer-flow-tab-chat" />
         <span v-else-if="chatEndOf(tab.flowId)" class="flow-tab-chat" :class="`is-${chatEndOf(tab.flowId)}`" role="img"
           :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" :title="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)"
           data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span><!--
@@ -177,13 +173,7 @@
               </span>
               <span v-if="isArchived(tab.flowId)" class="flow-tab-archive" role="img" :aria-label="t('gui.designer.center.tab_archived')"
                 data-test="designer-flow-tab-list-archived"><LineIcon name="archive" /></span>
-              <span
-                v-if="runStateOf(tab.flowId)"
-                class="flow-tab-run"
-                :class="`is-${runStateOf(tab.flowId)}`"
-                role="img"
-                :aria-label="t(`gui.designer.center.tab_run.${runStateOf(tab.flowId)}`)"
-              />
+              <FlowRunMark v-if="runStateOf(tab.flowId)" class="flow-tab-run" :state="runStateOf(tab.flowId)!" :tooltip="false" />
               <span
                 v-else-if="runEndOf(tab.flowId)"
                 class="flow-tab-end"
@@ -195,7 +185,7 @@
               ><svg v-if="isCheckTone(runEndOf(tab.flowId)!.tone)" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M3.6 6.2l1.6 1.6 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg><svg v-else viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.6" fill="currentColor" /><path d="M6 3.2v3.4" stroke="var(--fg2-panel, #0d1a28)" stroke-width="1.5" stroke-linecap="round" /><circle cx="6" cy="8.7" r="0.85" fill="var(--fg2-panel, #0d1a28)" /></svg></span>
               <span v-if="terminalStates?.[tab.flowId]" class="flow-tab-terminal" role="img" :aria-label="terminalMark"
                 data-test="designer-flow-tab-list-terminal">&gt;_</span>
-              <span v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" role="img" :aria-label="t('gui.designer.center.tab_chat')"><ChatBubbleIcon :size="14" /></span>
+              <FlowChatMark v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" :tooltip="false" />
               <span v-else-if="chatEndOf(tab.flowId)" class="flow-tab-chat" :class="`is-${chatEndOf(tab.flowId)}`" role="img"
                 :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" data-test="designer-flow-tab-list-chat-end"
                 :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span>
@@ -222,6 +212,8 @@ import IconButton from '../../../components/ui/IconButton.vue'
 import ChatBubbleIcon from '../../../components/ui/ChatBubbleIcon.vue'
 import Dropdown from '../../../components/ui/Dropdown.vue'
 import LineIcon from '../../../components/ui/LineIcon.vue'
+import FlowChatMark from '../../../components/flow/FlowChatMark.vue'
+import FlowRunMark, { type FlowRunState } from '../../../components/flow/FlowRunMark.vue'
 import { HEADER_GLYPHS } from '@/features/palette/flowNodeKinds'
 import type { FlowTabChatEnd, FlowTabRunEnd } from './flowTabMarks'
 import type { FlowTabConflict } from './flowTabConflicts'
@@ -245,7 +237,7 @@ function tabTitle(tab: FlowTabStripItem): string {
 }
 
 /** the run states a tab marks (the run lock's statuses, each with its own mark). */
-export type FlowTabRunState = 'running' | 'paused' | 'stopping'
+export type FlowTabRunState = FlowRunState
 
 const props = withDefaults(
   defineProps<{
@@ -607,33 +599,9 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 .flow-tab-end.is-danger { color: var(--fg2-status-danger-fg, #ff96a6); }
 .flow-tab-end.is-neutral { color: var(--fg2-muted); }
 
+/* F91-18: the run mark's look is FlowRunMark's; the tab keeps only its spacing. */
 .flow-tab-run {
-  display: inline-block;
-  box-sizing: border-box;
-  width: 10px;
-  height: 10px;
   margin-right: 6px;
-  vertical-align: -1px;
-}
-
-.flow-tab-run.is-running,
-.flow-tab-run.is-stopping {
-  border: 1.6px solid rgba(139, 181, 239, 0.25);
-  border-top-color: var(--fg2-blue, #8bb5ef);
-  border-radius: 50%;
-  animation: flow-tab-spin 0.8s linear infinite;
-}
-
-.flow-tab-run.is-stopping {
-  border-top-color: var(--fg2-muted);
-  opacity: 0.6;
-  animation-duration: 1.6s;
-}
-
-.flow-tab-run.is-paused {
-  width: 8px;
-  border-left: 2.5px solid var(--fg2-status-warning-fg, #e3b341);
-  border-right: 2.5px solid var(--fg2-status-warning-fg, #e3b341);
 }
 
 @keyframes flow-tab-spin {
@@ -643,8 +611,6 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flow-tab-run.is-running,
-  .flow-tab-run.is-stopping,
   .flow-tab-conflict.is-resolving::after {
     animation: none;
   }

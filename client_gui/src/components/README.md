@@ -64,3 +64,10 @@ role settings) here from `features/designer/inspector/parts/`: `InspectorFailure
 `InspectorReadFailure`, `InspectorPaneState`, `InspectorReason` and
 `InspectorStatusChip`. They import only `ui/` primitives and vue-i18n, and use only the
 shared `gui.designer.inspector.pane` strings.
+
+## flow/
+
+F91-18 split the Flow tab's marks out so the tab and the project tree draw the same ones:
+`FlowRunMark` (`state`: running / paused / stopping) and `FlowChatMark` (chat AI responding).
+They import only vue, vue-i18n and `ui/ChatBubbleIcon`, and use the existing
+`gui.designer.center.tab_run.*` / `tab_chat` strings. `tooltip=false` drops the title.
