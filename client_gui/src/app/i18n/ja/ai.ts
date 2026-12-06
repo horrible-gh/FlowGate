@@ -276,6 +276,13 @@ export default {
         ai_api_capability_missing: 'Agent が API 実行 (ai_api) を報告していません',
         ai_cli_capability_missing: 'Agent がコマンド実行 (ai_cli) を報告していません',
       },
+      set_constraint_n: '制約 {n}',
+      set_errors: {
+        required: '必須項目です。',
+        too_long: '最大 {max} 文字まで入力できます。',
+        too_many: '制約は最大 {max} 件まで保存できます。',
+        invalid_type: '形式が正しくありません。',
+      },
       task_source: '課題',
       task_by_judge: '審査 AI が作成',
       human_review: 'Human 評価',

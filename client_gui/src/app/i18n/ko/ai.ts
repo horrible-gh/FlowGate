@@ -276,6 +276,13 @@ export default {
         ai_api_capability_missing: '에이전트가 API 실행(ai_api)을 보고하지 않음',
         ai_cli_capability_missing: '에이전트가 명령 실행(ai_cli)을 보고하지 않음',
       },
+      set_constraint_n: '제약 {n}',
+      set_errors: {
+        required: '필수 입력입니다.',
+        too_long: '최대 {max}자까지 입력할 수 있습니다.',
+        too_many: '제약은 최대 {max}개까지 저장할 수 있습니다.',
+        invalid_type: '형식이 올바르지 않습니다.',
+      },
       task_source: '과제',
       task_by_judge: '심사 AI가 작성',
       human_review: 'Human 평가',

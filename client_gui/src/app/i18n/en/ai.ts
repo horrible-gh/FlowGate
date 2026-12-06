@@ -276,6 +276,13 @@ export default {
         ai_api_capability_missing: 'The Agent does not report API execution (ai_api)',
         ai_cli_capability_missing: 'The Agent does not report command execution (ai_cli)',
       },
+      set_constraint_n: 'Constraint {n}',
+      set_errors: {
+        required: 'This field is required.',
+        too_long: 'Up to {max} characters.',
+        too_many: 'Up to {max} constraints can be saved.',
+        invalid_type: 'The value has an invalid format.',
+      },
       task_source: 'Task',
       task_by_judge: 'Written by the judge AI',
       human_review: 'Human review',

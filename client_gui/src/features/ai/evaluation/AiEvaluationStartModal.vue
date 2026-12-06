@@ -123,6 +123,8 @@ const editing = ref(false)
 const autoSource = ref(true)
 const form = reactive({ name: '', instruction: '', constraints: '', resetPackage: false })
 const formSetId = ref<string | null>(null)
+// A task saved from a judge run may exceed the instruction limit; the server keeps it if unchanged.
+const loadedInstruction = ref('')
 const judgeId = ref('')
 const targetIds = ref<string[]>([])
 const busy = ref(false)
@@ -154,6 +156,11 @@ const setOptions = computed(() => allSets.value.map((item) => ({ value: item.set
 const judgeOptions = computed(() => props.providers.map((p) => ({ value: p.id, label: p.name })))
 const targetChoices = computed(() => props.providers.filter((p) => p.id !== judgeId.value))
 
+const instructionOverLimit = computed(() => {
+  const text = form.instruction.trim()
+  return text.length > LIMITS.instructionMax && !(editing.value && text === loadedInstruction.value)
+})
+
 const constraintLines = computed(() => form.constraints.split('\n').map((line) => line.trim()).filter(Boolean))
 
 function reasonText(reason: string, max?: number): string {
@@ -171,7 +178,9 @@ const clientFields = computed<Partial<Record<TextField, string>>>(() => {
   const fields: Partial<Record<TextField, string>> = {}
   const name = textError(form.name, LIMITS.nameMax)
   if (name) fields.name = name
-  const instruction = textError(form.instruction, LIMITS.instructionMax)
+  const instruction = instructionOverLimit.value
+    ? reasonText('too_long', LIMITS.instructionMax)
+    : textError(form.instruction, Number.POSITIVE_INFINITY)
   if (instruction) fields.instruction = instruction
   return fields
 })
@@ -197,7 +206,7 @@ function fieldError(field: TextField): string | null {
 // or an unpicked saved task is reported on click (AiEvaluationSetsDialog style).
 const hasLimitError = computed(() =>
   form.name.trim().length > LIMITS.nameMax ||
-  form.instruction.trim().length > LIMITS.instructionMax ||
+  instructionOverLimit.value ||
   clientConstraints.value.length > 0
 )
 
@@ -231,6 +240,7 @@ function fillForm(set: AiEvaluationSet | null): void {
   formSetId.value = set?.set_id ?? null
   form.name = set?.name ?? ''
   form.instruction = set?.instruction ?? ''
+  loadedInstruction.value = form.instruction
   form.constraints = (set?.constraints ?? []).join('\n')
   form.resetPackage = false
 }
