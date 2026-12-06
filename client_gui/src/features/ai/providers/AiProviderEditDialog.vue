@@ -122,13 +122,8 @@
                 :disabled="saving"
                 @update:model-value="setSelection('version', $event)"
               />
-              <small
-                v-if="composeInvalid.includes('version')"
-                id="provider-version-error"
-                class="field-hint text-warn"
-                role="alert"
-              >
-                {{ t('gui.ai.providers.format_invalid') }}
+              <small v-if="formatError('version')" id="provider-version-error" class="field-hint text-warn" role="alert">
+                {{ formatError('version') }}
               </small>
             </div>
             <div class="form-group">
@@ -142,13 +137,8 @@
                 :disabled="saving"
                 @update:model-value="setSelection('model', $event)"
               />
-              <small
-                v-if="composeInvalid.includes('model')"
-                id="provider-model-name-error"
-                class="field-hint text-warn"
-                role="alert"
-              >
-                {{ t('gui.ai.providers.format_invalid') }}
+              <small v-if="formatError('model')" id="provider-model-name-error" class="field-hint text-warn" role="alert">
+                {{ formatError('model') }}
               </small>
             </div>
             <div class="form-group">
@@ -162,13 +152,8 @@
                 :disabled="saving"
                 @update:model-value="setSelection('effort', $event)"
               />
-              <small
-                v-if="composeInvalid.includes('effort')"
-                id="provider-effort-error"
-                class="field-hint text-warn"
-                role="alert"
-              >
-                {{ t('gui.ai.providers.format_invalid') }}
+              <small v-if="formatError('effort')" id="provider-effort-error" class="field-hint text-warn" role="alert">
+                {{ formatError('effort') }}
               </small>
             </div>
           </div>
@@ -211,16 +196,11 @@
                 :model-value="selection.executable"
                 :disabled="saving"
                 :invalid="composeState === 'invalid_executable'"
-                :aria-describedby="composeState === 'invalid_executable' ? 'provider-executable-error' : undefined"
+                :aria-describedby="executableError ? 'provider-executable-error' : undefined"
                 @update:model-value="setExecutable"
               />
-              <small
-                v-if="composeState === 'invalid_executable'"
-                id="provider-executable-error"
-                class="field-hint text-warn"
-                role="alert"
-              >
-                {{ t('gui.ai.providers.executable_invalid') }}
+              <small v-if="executableError" id="provider-executable-error" class="field-hint text-warn" role="alert">
+                {{ executableError }}
               </small>
             </div>
             <div class="form-group">
@@ -836,14 +816,22 @@ const composeNotice = computed(() => {
   if (catalogState.value === 'failed') return t('gui.ai.providers.catalog_load_failed')
   if (!entry.value) return ''
   // Field errors sit under their field; the top line keeps only those whose field is not on screen.
-  if (composeState.value === 'invalid_executable') return commandVisible.value ? '' : t('gui.ai.providers.executable_invalid')
+  if (composeState.value === 'invalid_executable') return executableShown.value ? '' : t('gui.ai.providers.executable_invalid')
   if (composeState.value === 'invalid_format') {
-    const onScreen = ['version', 'model', 'effort'].some((field) => composeInvalid.value.includes(field))
+    const onScreen = (['version', 'model', 'effort'] as const).some((field) => formatError(field))
     return onScreen ? '' : t('gui.ai.providers.format_invalid')
   }
   if (composeState.value === 'failed') return t('gui.ai.providers.compose_failed')
   return ''
 })
+
+const executableShown = computed(() => commandVisible.value && !!entry.value)
+const executableError = computed(() => (
+  composeState.value === 'invalid_executable' ? t('gui.ai.providers.executable_invalid') : ''
+))
+const formatError = (field: 'version' | 'model' | 'effort') => (
+  composeInvalid.value.includes(field) ? t('gui.ai.providers.format_invalid') : ''
+)
 
 const normalizedName = computed(() => form.value.name.trim())
 const duplicateName = computed(() => props.existingProvidersByOwner[isEdit.value ? props.owner : selectedOwner.value].some(
