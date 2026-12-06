@@ -31,12 +31,14 @@ There is no suitable/unsuitable verdict here. "Does the connection answer at all
 separate AI connection test (ai_connection_test_service).
 
 Evaluation sets fix the task instruction/constraints so several AIs can be compared on the same
-task; the judge still lays out the Scratch and writes the standard. A person may add a human
+task. A set with fixed starting files and criteria skips the judge's preparation; an unfixed set
+is fixed from the first completed run. A person may add a human
 review to a completed evaluation; the human score, when given, is the final score.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
 
+import copy
 import hashlib
 import json
 import logging
@@ -80,6 +82,8 @@ OUTPUT_DIR = "output"
 MAX_CONSTRAINTS = 20
 MAX_TASK_FILES = 20
 MAX_TASK_FILE_CHARS = 64_000
+# Judge-written instruction; a set saved from an evaluation keeps it whole.
+TASK_INSTRUCTION_MAX = 12_000
 MAX_ARTIFACT_FILES = 60
 MAX_ARTIFACT_READ_BYTES = 256 * 1024
 ARTIFACT_EXCERPT_CHARS = 4_000
@@ -90,6 +94,7 @@ SET_NAME_MAX = 200
 SET_INSTRUCTION_MAX = 4000
 SET_CONSTRAINT_MAX = 4000
 SET_CONSTRAINTS_MAX = 100
+SET_CRITERION_MAX = 1000
 _PATH_PART = re.compile(r"[A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,99}\Z")
 _SKIPPED_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 _LANGUAGES = {"ko": "Korean", "en": "English", "ja": "Japanese"}
@@ -123,6 +128,14 @@ def _artifacts(row: dict) -> list[dict]:
         return []
 
 
+def _evaluation_set_ref(row: dict) -> dict | None:
+    if not row.get("evaluation_set_id"):
+        return None
+    revision, current = row.get("evaluation_set_revision"), row.get("evaluation_set_current_revision")
+    return {"set_id": row["evaluation_set_id"], "name": row.get("evaluation_set_name"), "revision": revision,
+            "stale": revision is not None and current is not None and revision < current}
+
+
 def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
     human = None
     if row.get("human_reviewed_at"):
@@ -137,8 +150,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
         "total_score": row.get("total_score"),
         "final_score": repo.final_score(row),
         "human_review": human,
-        "evaluation_set": ({"set_id": row.get("evaluation_set_id"), "name": row.get("evaluation_set_name")}
-                           if row.get("evaluation_set_id") else None),
+        "evaluation_set": _evaluation_set_ref(row),
         "review_summary": row.get("review_summary"),
         "scores": [{"key": s["criterion_key"], "description": s.get("criterion_description"),
                     "score": s.get("score"), "rationale": s.get("rationale")} for s in (scores or [])],
@@ -171,7 +183,7 @@ def _emit(kind: str, row: dict | None) -> None:
 
 @synchronized
 def start(target_id: str, judge_id: str, created_by: str | None,
-          locale: str | None = None, set_id: str | None = None) -> dict:
+          locale: str | None = None, set_id: str | None = None, shared: dict | None = None) -> dict:
     if not isinstance(target_id, str) or not isinstance(judge_id, str) or not target_id or not judge_id:
         raise EvaluationError("invalid_request", 422)
     if target_id == judge_id:
@@ -197,6 +209,7 @@ def start(target_id: str, judge_id: str, created_by: str | None,
             raise EvaluationError("evaluation_already_running", 409, exc.evaluation_id) from exc
         try:
             state = {"handle": probe.ProbeHandle(), "target": target, "judge": judge, "set": evaluation_set,
+                     "shared": shared,
                      "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English")}
             _RUNS[row["evaluation_id"]] = state
             _emit("updated", row)
@@ -208,6 +221,34 @@ def start(target_id: str, judge_id: str, created_by: str | None,
                         failure_stage="pending")
             raise
     return _public(row, [], full=True)
+
+
+def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str | None = None,
+                set_id: str | None = None, check=None) -> dict:
+    """Start one evaluation per target; each runs on its own worker, so all run at once.
+    `check(target_id)` is the caller's per-target admission check (raises EvaluationError)."""
+    if (not isinstance(target_ids, list) or not target_ids
+            or any(not isinstance(item, str) or not item for item in target_ids)):
+        raise EvaluationError("invalid_request", 422)
+    targets = list(dict.fromkeys(target_ids))
+    if len(targets) > 1 and not set_id:
+        raise EvaluationError("evaluation_set_required", 422)
+    if set_id and repo.get_set(set_id) is None:
+        raise EvaluationError("evaluation_set_not_found", 404)
+    # On an unfixed set the batch shares one judge preparation, so every target gets the same task.
+    shared = {"lock": threading.Lock(), "task": None} if set_id else None
+    started, failed = [], []
+    for target_id in targets:
+        try:
+            if check is not None:
+                check(target_id)
+            started.append(start(target_id, judge_id, created_by, locale, set_id, shared=shared))
+        except EvaluationError as exc:
+            failed.append({"target_provider_id": target_id, "code": exc.code})
+        except Exception:
+            logger.exception("AI evaluation batch start failed for %s", target_id)
+            failed.append({"target_provider_id": target_id, "code": "internal_error"})
+    return {"started": started, "failed": failed}
 
 
 def cancel(evaluation_id: str) -> dict:
@@ -275,6 +316,58 @@ def history(target_id: str | None, limit: int, cursor: str | None) -> dict:
             "next_cursor": f"{page[-1]['created_at']}|{page[-1]['evaluation_id']}" if more else None}
 
 
+def _group_cursor(value: str | None) -> tuple[str, str] | None:
+    if value is None:
+        return None
+    latest_at, sep, key = value.partition("|")
+    if not sep or not latest_at or not key.startswith(("aies_", "aie_")):
+        raise ValueError("invalid cursor")
+    return latest_at, key
+
+
+def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str | None = None) -> dict:
+    """Evaluations grouped per set (all its evaluations) or one per set-less evaluation,
+    newest activity first."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise EvaluationError("invalid_request", 422)
+    if q is not None and not isinstance(q, str):
+        raise EvaluationError("invalid_request", 422)
+    q = (q or "").strip()[:SET_NAME_MAX] or None
+    try:
+        keys = repo.group_keys(limit=limit + 1, before=_group_cursor(cursor), q=q, target_id=target_id)
+    except ValueError as exc:
+        raise EvaluationError("invalid_request", 422) from exc
+    page, more = keys[:limit], len(keys) > limit
+    set_ids = [key["group_key"] for key in page if key["kind"] == "set"]
+    adhoc_ids = [key["group_key"] for key in page if key["kind"] != "set"]
+    sets = {set_id: repo.get_set(set_id) for set_id in set_ids}
+    rows = repo.evaluations_for_groups(set_ids, adhoc_ids, target_id)
+    scores = repo.scores([row["evaluation_id"] for row in rows])
+    by_set: dict[str, list[dict]] = {set_id: [] for set_id in set_ids}
+    by_id: dict[str, dict] = {}
+    for row in rows:
+        item = _public(row, scores.get(row["evaluation_id"]), full=False)
+        if row.get("evaluation_set_id") in by_set:
+            by_set[row["evaluation_set_id"]].append(item)
+        else:
+            by_id[row["evaluation_id"]] = item
+    items = []
+    for key in page:
+        if key["kind"] == "set":
+            row = sets.get(key["group_key"])
+            if row is None:
+                continue
+            items.append({"kind": "set", "set": _set_public(row), "title": row["name"],
+                          "latest_at": key["latest_at"], "evaluations": by_set[key["group_key"]]})
+        elif key["group_key"] in by_id:
+            item = by_id[key["group_key"]]
+            items.append({"kind": "adhoc", "set": None, "title": item["task"]["title"],
+                          "latest_at": key["latest_at"], "evaluations": [item]})
+    last = page[-1] if page else None
+    return {"items": items,
+            "next_cursor": f"{last['latest_at']}|{last['group_key']}" if more and last else None}
+
+
 def summary(limit: int = 5) -> dict:
     """Overview section: recent scores, running count and last evaluation time."""
     recent = history(None, limit, None)["items"]
@@ -309,10 +402,40 @@ def _set_constraints(row: dict) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
+def _set_files(row: dict) -> list[dict] | None:
+    try:
+        value = json.loads(row["sample_files"]) if row.get("sample_files") is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(value, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("content"), str)
+            for item in value):
+        return None
+    return [{"path": item["path"], "content": item["content"]} for item in value]
+
+
+def _set_criteria(row: dict) -> dict | None:
+    try:
+        value = json.loads(row["criteria"]) if row.get("criteria") is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(value, dict) or not all(isinstance(value.get(key), str) for key in CRITERION_KEYS):
+        return None
+    return {key: value[key] for key in CRITERION_KEYS}
+
+
+def _set_package(row: dict) -> tuple[list[dict], dict] | None:
+    """(files, criteria) when the set is fixed, otherwise None."""
+    files, criteria = _set_files(row), _set_criteria(row)
+    return (files, criteria) if files is not None and criteria is not None else None
+
+
 def _set_public(row: dict) -> dict:
+    files, criteria = _set_files(row), _set_criteria(row)
     return {"set_id": row["set_id"], "name": row["name"], "instruction": row["instruction"],
-            "constraints": _set_constraints(row), "created_at": row["created_at"],
-            "updated_at": row["updated_at"]}
+            "constraints": _set_constraints(row), "sample_files": files, "criteria": criteria,
+            "revision": row.get("revision") or 1, "fixed": files is not None and criteria is not None,
+            "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 
 def list_sets() -> dict:
@@ -329,13 +452,82 @@ def _text_error(field: str, value, limit: int) -> dict | None:
     return None
 
 
-def _set_fields(data: dict, own_id: str | None = None) -> dict:
+def _files_value(value, errors: list[dict]) -> str | None:
+    if not isinstance(value, list):
+        errors.append({"field": "sample_files", "reason": "invalid_type"})
+        return None
+    if len(value) > MAX_TASK_FILES:
+        errors.append({"field": "sample_files", "reason": "too_many", "max": MAX_TASK_FILES})
+        return None
+    seen, kept = set(), []
+    for index, item in enumerate(value):
+        if not isinstance(item, dict) or not isinstance(item.get("content"), str):
+            errors.append({"field": "sample_files", "index": index, "reason": "invalid_type"})
+            continue
+        try:
+            path = _safe_path(item.get("path"))
+        except _StageFailed:
+            errors.append({"field": "sample_files", "index": index, "reason": "invalid_path"})
+            continue
+        if path in seen:
+            errors.append({"field": "sample_files", "index": index, "reason": "duplicate"})
+        elif len(item["content"]) > MAX_TASK_FILE_CHARS:
+            errors.append({"field": "sample_files", "index": index, "reason": "too_long",
+                           "max": MAX_TASK_FILE_CHARS})
+        seen.add(path)
+        kept.append({"path": path, "content": item["content"]})
+    return json.dumps(kept, ensure_ascii=False)
+
+
+def _criteria_value(value, errors: list[dict]) -> str | None:
+    if not isinstance(value, dict):
+        errors.append({"field": "criteria", "reason": "invalid_type"})
+        return None
+    for key in value:
+        if key not in CRITERION_KEYS:
+            errors.append({"field": "criteria", "key": key, "reason": "unknown"})
+    kept = {}
+    for key in CRITERION_KEYS:
+        error = _text_error("criteria", value.get(key), SET_CRITERION_MAX)
+        if error:
+            errors.append({**error, "key": key})
+        else:
+            kept[key] = value[key].strip()
+    return json.dumps(kept, ensure_ascii=False)
+
+
+def _package_fields(data: dict, current: dict | None, errors: list[dict]) -> dict:
+    """sample_files / criteria to write: absent keys keep the current value, reset_package clears
+    both. A set ends up with both fixed or neither."""
+    reset = data.get("reset_package")
+    if reset is not None and not isinstance(reset, bool):
+        errors.append({"field": "reset_package", "reason": "invalid_type"})
+        return {}
+    given = {name: data[name] for name in ("sample_files", "criteria") if data.get(name) is not None}
+    if reset:
+        for name in given:
+            errors.append({"field": name, "reason": "conflict"})
+        return {"sample_files": None, "criteria": None}
+    out = {}
+    if "sample_files" in given:
+        out["sample_files"] = _files_value(given["sample_files"], errors)
+    if "criteria" in given:
+        out["criteria"] = _criteria_value(given["criteria"], errors)
+    for name, other in (("sample_files", "criteria"), ("criteria", "sample_files")):
+        if name in given and other not in given and (current or {}).get(other) is None:
+            errors.append({"field": other, "reason": "required"})
+    return out
+
+
+def _set_fields(data: dict, own_id: str | None = None, current: dict | None = None,
+                instruction_max: int = SET_INSTRUCTION_MAX) -> dict:
     """Validate and normalize one evaluation set. Every rejected field is reported (no early stop)
     so the dialog can show which field failed and why. Blank constraints are dropped before the
     count/length rules apply, the same way the dialog drops empty rows."""
     name, instruction, constraints = data.get("name"), data.get("instruction"), data.get("constraints")
     errors = [error for error in (_text_error("name", name, SET_NAME_MAX),
-                                  _text_error("instruction", instruction, SET_INSTRUCTION_MAX)) if error]
+                                  _text_error("instruction", instruction, instruction_max)) if error]
+    package = _package_fields(data, current, errors)
     kept: list[str] = []
     if constraints is None:
         constraints = []
@@ -361,7 +553,7 @@ def _set_fields(data: dict, own_id: str | None = None) -> dict:
     if same is not None and same["set_id"] != own_id:
         raise EvaluationError("evaluation_set_name_conflict", 409)
     return {"name": name, "name_key": key, "name_key_hash": digest, "instruction": instruction.strip(),
-            "constraints": json.dumps(kept, ensure_ascii=False)}
+            "constraints": json.dumps(kept, ensure_ascii=False), **package}
 
 
 def create_set(data: dict, created_by: str | None) -> dict:
@@ -372,10 +564,46 @@ def create_set(data: dict, created_by: str | None) -> dict:
 
 
 def update_set(set_id: str, data: dict) -> dict:
-    if repo.get_set(set_id) is None:
+    current = repo.get_set(set_id)
+    if current is None:
         raise EvaluationError("evaluation_set_not_found", 404)
-    repo.update_set(set_id, _set_fields(data, set_id))
+    instruction = data.get("instruction")
+    # A set saved from an evaluation may hold a longer judge instruction; keeping it unchanged is allowed.
+    kept = isinstance(instruction, str) and instruction.strip() == current["instruction"]
+    row = _set_fields(data, set_id, current, TASK_INSTRUCTION_MAX if kept else SET_INSTRUCTION_MAX)
+    after = {**current, **row}
+    changed = (bool(data.get("reset_package"))
+               or row["instruction"] != current["instruction"]
+               or json.loads(row["constraints"]) != _set_constraints(current)
+               or _set_files(after) != _set_files(current)
+               or _set_criteria(after) != _set_criteria(current))
+    repo.update_set(set_id, row, bump=changed)
     return _set_public(repo.get_set(set_id))
+
+
+def save_as_set(evaluation_id: str, name, created_by: str | None) -> dict:
+    """Turn a completed set-less evaluation's task package into a fixed set (revision 1)
+    and link the evaluation to it."""
+    row = repo.get(evaluation_id)
+    if row is None:
+        raise EvaluationError("evaluation_not_found", 404)
+    try:
+        package = json.loads(row.get("task_package") or "null")
+    except (TypeError, ValueError):
+        package = None
+    if (row["lifecycle"] != "completed" or row.get("evaluation_set_current_revision") is not None
+            or not isinstance(package, dict)):
+        raise EvaluationError("evaluation_not_saveable", 409)
+    fields = _set_fields({"name": name, "instruction": package.get("instruction"),
+                          "constraints": package.get("constraints"),
+                          "sample_files": package.get("files"), "criteria": package.get("criteria")},
+                         instruction_max=TASK_INSTRUCTION_MAX)
+    fields.update(set_id="aies_" + uuid.uuid4().hex, created_by=created_by)
+    try:
+        repo.create_set_from_evaluation(fields, evaluation_id, row.get("evaluation_set_id"))
+    except repo.NotSaveable as exc:
+        raise EvaluationError("evaluation_not_saveable", 409) from exc
+    return _set_public(repo.get_set(fields["set_id"]))
 
 
 def delete_set(set_id: str) -> dict:
@@ -441,6 +669,33 @@ def _create_eval_scratch() -> tuple[str, Path, str]:
     raise _StageFailed("scratch_unavailable")
 
 
+def _fix_set(evaluation_set: dict, task: dict) -> None:
+    """Fix an unfixed set with the files/criteria of its first completed run (revision unchanged)."""
+    try:
+        repo.fix_set_package(
+            evaluation_set["set_id"], evaluation_set.get("revision") or 1,
+            sample_files=json.dumps(task["files"], ensure_ascii=False),
+            criteria=json.dumps({key: task["criteria"][key] for key in CRITERION_KEYS}, ensure_ascii=False))
+    except Exception:
+        logger.exception("AI evaluation set %s could not be fixed", evaluation_set["set_id"])
+
+
+def _shared_task(shared: dict | None, handle, prepare) -> dict:
+    """The first evaluation of a batch prepares the task; the others wait and reuse it.
+    If that preparation fails, the next waiting evaluation prepares instead."""
+    if shared is None:
+        return prepare()
+    while not shared["lock"].acquire(timeout=1):
+        if handle.cancelled:
+            raise probe.ProbeCancelled()
+    try:
+        if shared["task"] is None:
+            shared["task"] = prepare()
+        return copy.deepcopy(shared["task"])
+    finally:
+        shared["lock"].release()
+
+
 def _worker(evaluation_id: str, state: dict) -> None:
     handle, target, judge = state["handle"], state["target"], state["judge"]
     stage, scratch, run_id, execution_nonce = "pending", None, None, None
@@ -457,12 +712,21 @@ def _worker(evaluation_id: str, state: dict) -> None:
         if not _advance(evaluation_id, "preparing", scratch_ref=run_id, started_at=now_iso()):
             return
         fixed = state.get("set")
-        task = _parse_task(_call(judge, _prepare_prompt(state["language"], root, fixed), handle,
-                                 PREPARE_TIMEOUT_SEC, scratch, run_id, execution_nonce), fixed=bool(fixed))
-        if fixed:
-            # An evaluation set fixes the task; the judge only adds files and the standard.
-            task["instruction"] = fixed["instruction"]
-            task["constraints"] = list(fixed["constraints"])
+        package = _set_package(fixed) if fixed else None
+        if package:
+            # A fixed set brings its own files and standard: no judge preparation.
+            instruction = fixed["instruction"]
+            task = {"title": fixed["name"][:200], "summary": instruction.strip().splitlines()[0][:160],
+                    "instruction": instruction, "files": package[0],
+                    "constraints": list(fixed["constraints"]), "criteria": package[1]}
+        else:
+            task = _shared_task(state.get("shared") if fixed else None, handle, lambda: _parse_task(
+                _call(judge, _prepare_prompt(state["language"], root, fixed), handle,
+                      PREPARE_TIMEOUT_SEC, scratch, run_id, execution_nonce), fixed=bool(fixed)))
+            if fixed:
+                # An evaluation set fixes the task; the judge only adds files and the standard.
+                task["instruction"] = fixed["instruction"]
+                task["constraints"] = list(fixed["constraints"])
         baseline = _materialize(workspace, task)
         repo.write_criteria(evaluation_id, [{"key": key, "description": task["criteria"][key]}
                                             for key in CRITERION_KEYS])
@@ -470,7 +734,8 @@ def _worker(evaluation_id: str, state: dict) -> None:
         # 4. The target performs the task inside the Scratch.
         stage = "running"
         if not _advance(evaluation_id, "running", task_title=task["title"],
-                        task_summary=task["summary"], task_instruction=task["instruction"]):
+                        task_summary=task["summary"], task_instruction=task["instruction"],
+                        task_package={key: task[key] for key in ("instruction", "constraints", "files", "criteria")}):
             return
         report = _call(target, _target_prompt(task, target.exec_type, root), handle,
                        TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
@@ -493,6 +758,8 @@ def _worker(evaluation_id: str, state: dict) -> None:
         # 10. Persist as history.
         if repo.complete(evaluation_id, total_score=total, review_summary=review["review"],
                          item_scores=review["scores"]):
+            if fixed and not package:
+                _fix_set(fixed, task)
             _emit("completed", repo.get(evaluation_id))
     except probe.ProbeCancelled:
         if repo.finish(evaluation_id, lifecycle="cancelled", reason_code="cancelled_by_user",
@@ -706,7 +973,7 @@ def _parse_task(text: str, fixed: bool = False) -> dict:
     return {
         "title": _text(data.get("title"), 200),
         "summary": _text(data.get("summary"), 1000),
-        "instruction": _text(data.get("instruction"), 12_000),
+        "instruction": _text(data.get("instruction"), TASK_INSTRUCTION_MAX),
         "files": clean_files,
         "constraints": [_text(item, 500) for item in constraints],
         "criteria": {key: _text(criteria.get(key), 1000) for key in CRITERION_KEYS},
