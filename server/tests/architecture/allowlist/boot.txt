@@ -1,6 +1,1 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 4
-folder
-route POST /api/v1/client-reports/tree-read-failed
-route POST /api/v1/storage/file
-route POST /api/v1/storage/folder
