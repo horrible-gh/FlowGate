@@ -76,9 +76,6 @@
             :disabled="saving"
             @update:model-value="onExecChange"
           />
-          <!-- F130: my AI's local CLI never runs; my AI's local API is called by this server. -->
-          <small v-if="personalLocalCli" class="field-hint text-warn mode-note" role="note">{{ t('gui.ai.providers.personal_local_cli_note') }}</small>
-          <small v-else-if="personalLocalApi" class="field-hint mode-note">{{ t('gui.ai.providers.personal_local_api_hint') }}</small>
         </div>
         <div
           v-if="form.exec_type === 'cli' || isRemote"
@@ -96,7 +93,6 @@
             :invalid="isRemote && agentMissing"
           />
           <small v-if="isRemote && agentNote" class="field-hint text-warn" role="alert">{{ agentNote }}</small>
-          <small v-else-if="isRemote && form.exec_type === 'api'" class="field-hint">{{ t('gui.ai.providers.remote_api_hint') }}</small>
         </div>
       </div>
 
@@ -117,38 +113,36 @@
           <div v-if="entry" class="model-row">
             <div class="form-group">
               <label class="form-label" for="provider-version">{{ t('gui.ai.providers.field_version') }}</label>
-              <Input
+              <Combobox
                 id="provider-version"
                 :model-value="selection.version"
-                list="provider-version-suggestions"
+                :invalid="composeInvalid.includes('version')"
+                :options="entry.versions.map(plainOption)"
                 maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('version', $event)"
               />
-              <datalist id="provider-version-suggestions">
-                <option v-for="value in entry.versions" :key="value" :value="value">{{ value }}</option>
-              </datalist>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-model-name">{{ t('gui.ai.providers.field_model') }}</label>
-              <Input
+              <Combobox
                 id="provider-model-name"
                 :model-value="selection.model"
-                list="provider-model-name-suggestions"
+                :invalid="composeInvalid.includes('model')"
+                :options="entry.models.map(plainOption)"
                 maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('model', $event)"
               />
-              <datalist id="provider-model-name-suggestions">
-                <option v-for="value in entry.models" :key="value" :value="value">{{ kindLabel(value) }}</option>
-              </datalist>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-effort">{{ t('gui.ai.providers.field_effort') }}</label>
-              <Select
+              <Combobox
                 id="provider-effort"
                 :model-value="selection.effort"
+                :invalid="composeInvalid.includes('effort')"
                 :options="entry.efforts.map(plainOption)"
+                maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('effort', $event)"
               />
@@ -228,17 +222,14 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="provider-model">{{ t('gui.ai.providers.field_api_model') }} *</label>
-            <Input
+            <Combobox
               id="provider-model"
               v-model="form.api_model"
-              list="provider-api-model-suggestions"
+              :options="currentApiService.models.map(plainOption)"
               @update:model-value="markApiTouched('api_model')"
               :maxlength="FIELD_MAX.api_model"
               :disabled="saving"
             />
-            <datalist id="provider-api-model-suggestions">
-              <option v-for="value in currentApiService.models" :key="value" :value="value">{{ value }}</option>
-            </datalist>
           </div>
         </section>
         <div class="form-group">
@@ -253,14 +244,13 @@
             :disabled="saving"
             @update:model-value="markApiTouched('api_base_url')"
           />
-          <small class="field-hint">{{ apiBaseUrlHint }}</small>
         </div>
         <div class="form-group">
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
             <!-- A key typed into a new connection clears the "needed" hint (F130). -->
-            <span v-else-if="!form.api_key.trim()" class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
+            <template v-else-if="!form.api_key.trim()"> *</template>
           </label>
           <Input
             id="provider-api-key"
@@ -273,9 +263,7 @@
             <input v-model="clearApiKey" type="checkbox" :disabled="saving" />
             {{ t('gui.ai.providers.clear_api_key') }}
           </label>
-          <small v-if="apiServiceId === 'custom'" class="field-hint">{{ t('gui.ai.providers.api_key_hint_custom') }}</small>
         </div>
-        <p class="field-hint api-shell-notice" role="note">{{ t('gui.ai.providers.api_shell_notice') }}</p>
       </template>
     </div>
 
@@ -296,6 +284,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
+import Combobox from '@/components/ui/Combobox.vue'
 import Input from '@/components/ui/Input.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import Select from '@/components/ui/Select.vue'
@@ -306,7 +295,7 @@ import type { SystemAgent } from '@/features/settings/types'
 import { AiRequestError, composeCliPreset, fetchCliModelCatalog, parseCliPreset } from '../api'
 import type { AiOwnerScope, CliModelCatalog, ExecLocation, ProviderExecType, ProviderItem } from '../types'
 import { API_SERVICES, apiService, detectApiService, type ApiServiceId } from './apiPresets'
-import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable, isPersonalLocalCli } from './providerDisplay'
+import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable } from './providerDisplay'
 import { FIELD_MAX, KINDS, validateProvider } from './providerValidation'
 
 const props = withDefaults(defineProps<{
@@ -379,7 +368,8 @@ const nameAuto = ref(false)
 const commandAuto = ref(false)
 const showCommand = ref(false)
 const composed = ref<{ name: string; cli_command: string } | null>(null)
-const composeState = ref<'idle' | 'pending' | 'failed' | 'invalid_executable'>('idle')
+const composeState = ref<'idle' | 'pending' | 'failed' | 'invalid_executable' | 'invalid_format'>('idle')
+const composeInvalid = ref<string[]>([])
 const preparing = ref(false)
 // Gemini only: a saved --print-timeout is carried over when the selection is composed again.
 let timeoutSeconds: number | undefined
@@ -406,9 +396,6 @@ const apiServiceOptions = computed(() => API_SERVICES.map((service) => ({
   value: service.id,
   label: service.id === 'custom' ? t('gui.ai.providers.api_service_custom') : service.label,
 })))
-const apiBaseUrlHint = computed(() => (form.value.kind === 'claude'
-  ? t('gui.ai.providers.api_base_url_hint_anthropic')
-  : t('gui.ai.providers.api_base_url_hint_openai')))
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
 // 직접 입력 gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
@@ -488,15 +475,19 @@ async function compose() {
     })
     if (seq !== composeSeq) return
     composed.value = { name: result.name, cli_command: result.cli_command }
+    composeInvalid.value = []
     composeState.value = 'idle'
     if (nameAuto.value) form.value.name = result.name
     if (commandAuto.value) form.value.cli_command = result.cli_command
   } catch (error) {
     if (seq !== composeSeq) return
     composed.value = null
-    composeState.value = error instanceof AiRequestError && error.fieldErrors.some((e) => e.field === 'executable')
+    const fields = error instanceof AiRequestError ? error.fieldErrors : []
+    const formatFields = fields.filter((e) => e.reason === 'invalid_format').map((e) => e.field)
+    composeInvalid.value = formatFields
+    composeState.value = fields.some((e) => e.field === 'executable')
       ? 'invalid_executable'
-      : 'failed'
+      : formatFields.length ? 'invalid_format' : 'failed'
   }
 }
 
@@ -696,9 +687,6 @@ function canPick(location: ExecLocation, execType: ProviderExecType): boolean {
 }
 
 const execValue = computed(() => `${form.value.exec_location}_${form.value.exec_type}`)
-const personalLocalCli = computed(() => isPersonalLocalCli(form.value.exec_location, form.value.exec_type, effectiveOwner.value))
-const personalLocalApi = computed(() => effectiveOwner.value === 'user' && form.value.exec_location === 'local'
-  && form.value.exec_type === 'api')
 const execOptions = computed(() => EXEC_ORDER.map(({ location, execType }) => ({
   value: `${location}_${execType}`,
   label: t(`gui.ai.modes.${location}_${execType}`),
@@ -815,6 +803,7 @@ const composeNotice = computed(() => {
   if (catalogState.value === 'failed') return t('gui.ai.providers.catalog_load_failed')
   if (!entry.value) return ''
   if (composeState.value === 'invalid_executable') return t('gui.ai.providers.executable_invalid')
+  if (composeState.value === 'invalid_format') return t('gui.ai.providers.format_invalid')
   if (composeState.value === 'failed') return t('gui.ai.providers.compose_failed')
   return ''
 })

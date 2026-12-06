@@ -149,14 +149,14 @@ def is_valid_model_name(model_name: Optional[str]) -> bool:
     return bool(_MODEL_NAME_RE.match(name))
 
 
-# Version/model lists are suggestions, not an allowlist. Efforts remain CLI enums.
+# Version/model/effort lists are suggestions, not an allowlist.
 _CLI_SELECTION_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 _CLI_SELECTION_RE = re.compile(_CLI_SELECTION_PATTERN)
 _CLI_MODEL_CATALOG = {
     "claude": {
         "versions": ("5.5",),
         "models": ("opus", "sonnet", "haiku"),
-        "efforts": ("low", "medium", "high", "xhigh"),
+        "efforts": ("low", "medium", "high", "xhigh", "max"),
         "defaults": {"version": "5.5", "model": "opus", "effort": "high", "executable": "claude"},
     },
     "codex": {
@@ -199,7 +199,7 @@ def get_cli_model_catalog() -> dict:
         kind: {
             **{key: list(entry[key]) for key in ("versions", "models", "efforts")},
             "defaults": dict(entry["defaults"]),
-            "suggestions": {key: list(entry[key]) for key in ("versions", "models")},
+            "suggestions": {key: list(entry[key]) for key in ("versions", "models", "efforts")},
         }
         for kind, entry in _CLI_MODEL_CATALOG.items()
     }
@@ -222,11 +222,9 @@ def compose_cli_preset(
     model = defaults["model"] if model is None else model
     effort = defaults["effort"] if effort is None else effort
     executable = (executable or "").strip() or defaults["executable"]
-    for field, value in (("version", version), ("model", model)):
+    for field, value in (("version", version), ("model", model), ("effort", effort)):
         if not _CLI_SELECTION_RE.fullmatch(value):
             raise _invalid_cli_selection(field, "invalid_format")
-    if effort not in entry["efforts"]:
-        raise _invalid_cli_selection("effort", "unsupported_value")
     if (len(executable) > MODEL_NAME_MAX or executable.endswith("\\")
             or not _CLI_EXECUTABLE_RE.fullmatch(executable)):
         raise _invalid_cli_selection("executable", "invalid_executable")
@@ -248,13 +246,13 @@ def compose_cli_preset(
 
 
 def _cli_model_pattern(kind: str, *, numeric_version: bool = False) -> re.Pattern:
-    entry = _CLI_MODEL_CATALOG[kind]
     pattern = re.escape(_CLI_MODEL_TEMPLATES[kind][0])
     fields = {"executable": _CLI_EXECUTABLE_PATTERN, "minutes": r"[1-9][0-9]{0,4}"}
-    fields["effort"] = "|".join(map(re.escape, entry["efforts"]))
+    fields["effort"] = _CLI_SELECTION_PATTERN
     fields["version"] = _CLI_SELECTION_PATTERN
     fields["model"] = _CLI_SELECTION_PATTERN
-    # The first component is non-greedy because '-' also separates components.
+    # The first component is non-greedy because '-' also separates components. codex/gemini
+    # commands can therefore split one way only (gemini: last '-' part is the effort).
     # Claude's numeric version suffix takes precedence, including legacy 5-5 ids.
     if kind == "claude":
         fields["model"] += "?"
