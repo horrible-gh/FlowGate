@@ -667,6 +667,7 @@
   "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/retry": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document/revisions": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/restart": "project:project.document.read",
+  "POST /api/v2/chat/flows/{flow_id}/root-kind": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/runs": "project:project.document.read",
   "POST /api/v2/chat/questions/{doc_id}/items/{item_id}/answers": "project:project.document.read",
   "POST /api/v2/documents/{doc_id}/revisions": "project:project.document.read",
