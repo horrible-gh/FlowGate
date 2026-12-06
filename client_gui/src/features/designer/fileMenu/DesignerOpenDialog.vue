@@ -13,6 +13,11 @@
 
     <template #default>
       <div class="dod-body" data-test="designer-open-dialog" :data-kind="kind">
+        <div class="dod-field">
+          <label class="dod-label" :for="`dod-project-${kind}`">{{ t('gui.designer.file_menu.project') }}</label>
+          <Select :id="`dod-project-${kind}`" :model-value="projectId ?? ''" :options="projectOptions"
+            data-test="designer-open-project" @update:model-value="emit('update:projectId', $event)" />
+        </div>
         <Input
           v-model="query"
           type="search"
@@ -90,6 +95,7 @@ import IconButton from '../../../components/ui/IconButton.vue'
 import Input from '../../../components/ui/Input.vue'
 import LoadingState from '../../../components/ui/LoadingState.vue'
 import ModalShell from '../../../components/ui/ModalShell.vue'
+import Select, { type SelectOption } from '../../../components/ui/Select.vue'
 import { useProjectStore, type GroupTreeNode } from '@/features/project'
 import {
   buildExplorerProject,
@@ -110,10 +116,18 @@ const emit = defineEmits<{
   close: []
   'open-group': [group: ExplorerGroup]
   'open-flow': [flow: ExplorerFlow]
+  /** F150 작업 C: the 「프로젝트」 field changed; the Shell answers with the new `projectId`. */
+  'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
+// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+const projectOptions = computed<SelectOption[]>(() => {
+  const ids = projectStore.openProjectIds
+  const pid = props.projectId
+  return (pid && !ids.includes(pid) ? [pid, ...ids] : [...ids]).map((id) => ({ value: id, label: projectStore.projectNameOf(id) ?? id }))
+})
 
 const title = computed(() =>
   t(props.kind === 'group' ? 'gui.designer.file_menu.group_open_title' : 'gui.designer.file_menu.flow_open_title'),
@@ -146,14 +160,15 @@ async function load(force = false) {
   }
 }
 
+// F150 작업 C: another Project in the field reads that Project's list (the search text stays).
 watch(
-  () => props.open,
-  (isOpen) => {
+  [() => props.open, () => props.projectId],
+  ([isOpen], previous) => {
     if (!isOpen) {
       readSeq += 1
       return
     }
-    query.value = ''
+    if (!previous?.[0]) query.value = ''
     nodes.value = []
     error.value = null
     void load(false)
@@ -197,6 +212,18 @@ const groups = computed<ExplorerGroup[]>(() => {
   flex-direction: column;
   gap: 12px;
   padding: 16px 0 8px;
+}
+
+.dod-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dod-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fg2-muted);
 }
 
 .dod-list {

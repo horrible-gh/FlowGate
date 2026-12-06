@@ -200,7 +200,8 @@ export interface DesignerContextMenuDeps {
     archiveFlow: (projectId: string, flowId: string) => Promise<void>
     restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
-  readonly openGroupCreate: () => void
+  /** The New Group dialog on the row's Project (F150 작업 C). */
+  readonly openGroupCreate: (projectId: string) => void
   /** The New Flow dialog with this Project and Group given explicitly (the selection is left as it is). */
   readonly openFlowCreate: (projectId: string, groupId: string) => void
   /** The Palette item becomes the Palette selection the next Canvas click places. */
@@ -300,7 +301,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       if (request.command === 'project.close') { actions?.close(); return }
       if (request.command === 'project.newGroup' && deps.projectId() !== scope.projectId) { actions?.newGroup?.(); return }
       // F150-2: Group / Flow commands run on the row's Project (scope.projectId), whichever tab is active.
-      if (request.command === 'project.newGroup') deps.openGroupCreate()
+      if (request.command === 'project.newGroup') deps.openGroupCreate(scope.projectId)
       else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.projectId, scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)
       else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.projectId, scope.flowId)

@@ -78,6 +78,7 @@
     <DesignerGroupCreateDialog
       :open="groupCreateProjectId !== null"
       :project-id="groupCreateProjectId"
+      @update:project-id="groupCreateProjectId = $event"
       @close="groupCreateProjectId = null"
       @created="onGroupCreated"
     />

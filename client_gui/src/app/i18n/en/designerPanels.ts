@@ -439,6 +439,7 @@ export default {
     group_new_title: 'New Group',
     flow_new_title: 'New Flow',
     flow_group: 'Group',
+    project: 'Project',
     base_branch_loading: 'Loading branches',
     base_branch_retry: 'Reload branches',
     base_branch_unavailable: 'Branches unavailable',

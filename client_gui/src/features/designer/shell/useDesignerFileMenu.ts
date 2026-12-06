@@ -4,6 +4,7 @@
 //     opens the Dialog (with the create child for New Project) or opens the recent Project the way
 //     "열기" does; the Explorer selects the opened Project through the same explicit-open signal.
 //   · Project Close — the store clears the current Project; Explorers and Center follow (0042).
+//   F150 작업 C: the four Group / Flow dialogs below have a 「프로젝트」 field (dialogProject) and act on that Project.
 //   · New Group / Group Open… / Recent Group — the Group is selected and opened (its Flow list unfolded)
 //     in the Project Explorer; a new Group is created through the store and the tree re-read.
 //   · Group Close — the Group chosen in the Explorer is folded and the selection cleared. The
@@ -108,14 +109,24 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     )
   }
 
-  // Default Group for New Flow: the Group chosen in the Explorer, else the active Flow's Group.
+  // F150 작업 C: the Project the four File menu dialogs are on — set when one opens (the target Project rule),
+  // changed by their 「프로젝트」 field; their result is created / opened in it. Null = the active tab's.
+  const dialogProject = ref<string | null>(null)
+  const dialogProjectId = (): string | null => dialogProject.value ?? projectId.value
+
+  function openFileDialog(kind: Exclude<FileMenuDialog, null>, pid: string | null) {
+    dialogProject.value = pid
+    dialog.value = kind
+  }
+
+  // Default Group for New Flow, in the dialog's Project: the Group chosen in the Explorer, else the active Flow's Group.
   const flowCreateGroupId = computed<string | null>(() => {
-    const pid = projectId.value
+    const pid = dialogProjectId()
     if (!pid) return null
     const selected = explorerSelection.value
-    if (selected?.kind === 'group') return selected.id
+    if (selected?.kind === 'group') return explorerGroup(pid, selected.id) ? selected.id : null
     const flowId = activeFlowRef.value?.groupId ?? null
-    if (flowId === null) return null
+    if (flowId === null || center.activeProjectId.value !== pid) return null
     return explorerProject(pid)?.groups.find((group) => group.flows.some((flow) => flow.id === flowId))?.id ?? null
   })
 
@@ -141,28 +152,28 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   }
 
   function onGroupChosen(group: ExplorerGroup) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (pid) openGroup(group, pid)
   }
 
   function onFlowChosen(flow: ExplorerFlow) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (pid) openFlow({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.name }, true)
   }
 
   function onGroupCreated(created: CreatedGroup) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (!pid) return
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     openGroup({ id: created.id, name: created.title }, pid)
   }
 
   function onFlowCreated(created: DesignerCreatedFlow) {
-    // F150-2: the Project the dialog was opened on (a Group row's), else the active tab's.
-    const pid = flowCreateProject.value ?? projectId.value
+    // The dialog's Project; the new tab makes it the active one (F148-2).
+    const pid = dialogProjectId()
     dialog.value = null
     if (!pid) return
     refreshExplorerFor(pid)
@@ -188,14 +199,17 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   // flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).
   const flowCreateGroup = ref<string | null>(null)
-  // F150-2: that Group row's Project (null = the active tab's).
-  const flowCreateProject = ref<string | null>(null)
   watch(dialog, (next) => {
-    if (next !== 'flow-new') {
-      flowCreateGroup.value = null
-      flowCreateProject.value = null
-    }
+    if (next !== 'flow-new') flowCreateGroup.value = null
+    if (next === null) dialogProject.value = null
   })
+
+  /** The 「프로젝트」 field: the lists follow the new Project; a Group named for the old one is dropped. */
+  function onDialogProject(pid: string) {
+    if (pid === dialogProjectId()) return
+    dialogProject.value = pid
+    flowCreateGroup.value = null
+  }
 
   function onOpenRecent(request: DesignerRecentRequest) {
     if (request.kind === 'project') {
@@ -265,7 +279,9 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     explorerProject,
     flowCreateGroupId,
     flowCreateGroup,
-    flowCreateProject,
+    dialogProject,
+    openFileDialog,
+    onDialogProject,
     onActivateFlow,
     onGroupChosen,
     onFlowChosen,
