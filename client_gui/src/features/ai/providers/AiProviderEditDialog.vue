@@ -122,6 +122,9 @@
                 :disabled="saving"
                 @update:model-value="setSelection('version', $event)"
               />
+              <small v-if="formatError('version')" id="provider-version-error" class="field-hint text-warn" role="alert">
+                {{ formatError('version') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-model-name">{{ t('gui.ai.providers.field_model') }}</label>
@@ -134,6 +137,9 @@
                 :disabled="saving"
                 @update:model-value="setSelection('model', $event)"
               />
+              <small v-if="formatError('model')" id="provider-model-name-error" class="field-hint text-warn" role="alert">
+                {{ formatError('model') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-effort">{{ t('gui.ai.providers.field_effort') }}</label>
@@ -146,6 +152,9 @@
                 :disabled="saving"
                 @update:model-value="setSelection('effort', $event)"
               />
+              <small v-if="formatError('effort')" id="provider-effort-error" class="field-hint text-warn" role="alert">
+                {{ formatError('effort') }}
+              </small>
             </div>
           </div>
         </section>
@@ -187,8 +196,12 @@
                 :model-value="selection.executable"
                 :disabled="saving"
                 :invalid="composeState === 'invalid_executable'"
+                :aria-describedby="executableError ? 'provider-executable-error' : undefined"
                 @update:model-value="setExecutable"
               />
+              <small v-if="executableError" id="provider-executable-error" class="field-hint text-warn" role="alert">
+                {{ executableError }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-command">{{ t('gui.ai.providers.field_command') }}</label>
@@ -802,11 +815,20 @@ const composeNotice = computed(() => {
   if (form.value.exec_type !== 'cli') return ''
   if (catalogState.value === 'failed') return t('gui.ai.providers.catalog_load_failed')
   if (!entry.value) return ''
-  if (composeState.value === 'invalid_executable') return t('gui.ai.providers.executable_invalid')
-  if (composeState.value === 'invalid_format') return t('gui.ai.providers.format_invalid')
+  // TS9: a 형식 오류 is shown right under the wrong field; the top notice is only the fallback for a
+  // wrong executable whose field is not on screen (직접 편집 closed).
+  if (composeState.value === 'invalid_executable' && !executableShown.value) return t('gui.ai.providers.executable_invalid')
   if (composeState.value === 'failed') return t('gui.ai.providers.compose_failed')
   return ''
 })
+
+const executableShown = computed(() => commandVisible.value && !!entry.value)
+const executableError = computed(() => (
+  composeState.value === 'invalid_executable' ? t('gui.ai.providers.executable_invalid') : ''
+))
+const formatError = (field: 'version' | 'model' | 'effort') => (
+  composeInvalid.value.includes(field) ? t('gui.ai.providers.format_invalid') : ''
+)
 
 const normalizedName = computed(() => form.value.name.trim())
 const duplicateName = computed(() => props.existingProvidersByOwner[isEdit.value ? props.owner : selectedOwner.value].some(

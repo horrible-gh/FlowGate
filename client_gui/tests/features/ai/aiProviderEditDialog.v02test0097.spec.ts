@@ -261,8 +261,25 @@ describe('composition', () => {
     const executable = $<HTMLInputElement>('#provider-executable')!
     expect(executable.getAttribute('aria-invalid')).toBe('true')
     expect(executable.classList.contains('is-invalid')).toBe(true)
-    expect(document.body.textContent).toContain('형식 오류')
+    // TS9: the 형식 오류 sits right under the wrong field, not in the top .form-error.
+    const error = $('#provider-executable-error')!
+    expect(error.textContent?.trim()).toBe('형식 오류')
+    expect(field('provider-executable').contains(error)).toBe(true)
+    expect(executable.getAttribute('aria-describedby')).toBe('provider-executable-error')
+    expect($('.form-error')?.textContent ?? '').not.toContain('형식 오류')
     expect(save().disabled).toBe(true)
+  })
+
+  it('shows 형식 오류 right under 추론도 for a malformed value, not in the top error, and clears it once fixed', async () => {
+    await open(null)
+    await choose('provider-effort', 'high;echo')
+    const error = $('#provider-effort-error')!
+    expect(error.textContent?.trim()).toBe('형식 오류')
+    expect(field('provider-effort').contains(error)).toBe(true)
+    expect($('.form-error')?.textContent ?? '').not.toContain('형식 오류')
+    expect(save().disabled).toBe(true)
+    await choose('provider-effort', 'high')
+    expect($('#provider-effort-error')).toBeNull()
   })
 
   it('without 직접 편집 there is only the preview line, which follows the selection', async () => {
