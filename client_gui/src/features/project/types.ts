@@ -353,6 +353,11 @@ export interface CreateFlowInput {
   title: string
   /** Explicit selection for Git-enabled creation; omitted only for non-Git/legacy callers. */
   workBaseRef?: string
+  /**
+   * F157-2: true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).
+   * Only the desktop 「새 플로우」 sets it; mobile / other callers omit it and get no card.
+   */
+  withRequirement?: boolean
 }
 
 export interface FlowWorkBase {

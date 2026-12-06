@@ -18,9 +18,8 @@
 // Project / Group / Flow entries are recorded in the store when a Project is opened and when
 // this Shell opens a Group or Flow; the Group / Flow lists show the current Project's entries.
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
-import type { CanvasNodeSpec, DesignerCenterSession } from '../center/designerCenterSession'
+import type { DesignerCenterSession } from '../center/designerCenterSession'
 import type { DesignerCreatedFlow } from '../fileMenu/DesignerFlowCreateDialog.vue'
 import {
   buildExplorerProject,
@@ -52,7 +51,6 @@ export interface DesignerFileMenuDeps {
 export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   const { center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken } = deps
   const projectStore = useProjectStore()
-  const { t } = useI18n()
 
   // The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the active tab's Project only.
   const recent = computed<DesignerRecentLists>(() => {
@@ -134,8 +132,8 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   // the Explorer already shows that selection), Flow Open…, Recent Flow and a new Flow (`groupName`:
   // the name the create dialog showed, since the tree cache is being re-read at that moment). F148-3: a Flow of any
   // Project opens as one more tab.
-  function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string, seedNode?: CanvasNodeSpec) {
-    center.openFlow(payload, seedNode ? { seedNode } : undefined)
+  function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string) {
+    center.openFlow(payload)
     projectStore.recordRecentFlow({ id: payload.flowId, name: payload.flowName, projectId: payload.projectId, groupId: payload.groupId })
     projectStore.recordRecentGroup({ id: payload.groupId, name: groupNameOf(payload.projectId, payload.groupId, groupName), projectId: payload.projectId })
     if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId], projectId: payload.projectId })
@@ -171,6 +169,8 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     openGroup({ id: created.id, name: created.title }, pid)
   }
 
+  // F157-2: the new Flow already has its 요구사항 start card — the Shell's create dialog asks the server for it
+  // (`with-requirement`) and the server places it before answering. The tab only opens the Flow; nothing is added here.
   function onFlowCreated(created: DesignerCreatedFlow) {
     // The dialog's Project; the new tab makes it the active one (F148-2).
     const pid = dialogProjectId()
@@ -181,20 +181,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
       { projectId: pid, groupId: created.groupId, flowId: created.id, flowName: created.title },
       true,
       created.groupName,
-      defaultFlowNode(),
     )
-  }
-
-  // flowgate.v02.0045 T0019: a new Flow starts with one 요구사항 node on its Canvas (a document node of
-  // the root type R, L0009 §2.5.1), added to its Graph draft by the Center session.
-  function defaultFlowNode(): CanvasNodeSpec {
-    return {
-      nodeType: 'document',
-      docType: 'R',
-      paletteItemId: null,
-      label: t('gui.designer.center.node_kinds.requirement'),
-      kind: 'requirement',
-    }
   }
 
   // flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).

@@ -164,6 +164,12 @@ const props = defineProps<{
   projectId: string | null
   /** Group preselected when the dialog opens (the Explorer's chosen Group / the active Flow's). */
   groupId?: string | null
+  /**
+   * F157-2: the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
+   * false (Vue boolean prop casting): only the desktop Shell passes true, the mobile picker (MobileFlowPicker.vue)
+   * does not.
+   */
+  withRequirement?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -481,6 +487,7 @@ async function submit() {
     const created = await projectStore.createFlow({
       projectId: pid, moduleName: group.moduleName, title: title.value.trim(),
       ...(baseState.value === 'ready-enabled' ? { workBaseRef: workBaseRef.value } : {}),
+      ...(props.withRequirement === true ? { withRequirement: true } : {}),
     })
     if (myGeneration !== generation) return
     emit('created', { id: created.id, title: created.title, groupId: group.id, groupName: group.name })
