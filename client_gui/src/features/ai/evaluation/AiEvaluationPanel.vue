@@ -17,14 +17,13 @@
       </div>
       <!-- System AI is evaluated by an administrator; everyone reads the results. -->
       <div v-if="canManageSystem" class="detail-actions">
-        <Button variant="secondary" @click="setsOpen = true">{{ t('gui.ai.evaluation.sets_manage') }}</Button>
-        <Button variant="primary" @click="openStart">＋ {{ t('gui.ai.evaluation.new_evaluation') }}</Button>
+        <Button variant="primary" @click="openStart('new')">＋ {{ t('gui.ai.evaluation.new_evaluation') }}</Button>
       </div>
     </div>
 
     <div v-if="error" class="panel-error-alert">{{ error }}</div>
 
-    <!-- Evaluation results / history -->
+    <!-- Evaluations grouped by task -->
     <section class="detail-panel">
         <div class="detail-toolbar">
           <label class="detail-search">
@@ -46,44 +45,100 @@
         </div>
 
         <div class="evaluation-table">
-          <div v-if="loading && !items.length" class="empty-row">{{ t('gui.common.loading') }}</div>
-          <div v-else-if="!items.length" class="empty-row">{{ t('gui.ai.evaluation.history_empty') }}</div>
-          <div v-else-if="!visibleItems.length" class="empty-row">{{ t('gui.ai.evaluation.no_match') }}</div>
-          <!-- One line per evaluation: what was evaluated, on which task, result/state, when.
-               Judge, per-criterion scores and the review stay in the detail view. -->
-          <div
-            v-for="item in visibleItems"
-            :key="item.evaluation_id"
-            class="evaluation-detail-row"
-            @click="openDetail(item)"
-          >
-            <span class="avatar-round" :class="getAvatarClass(partyName(item.target))">{{ getInitials(partyName(item.target)) }}</span>
-            <div class="party-cell">
-              <b>{{ partyName(item.target) }}</b>
-              <small class="task-line">{{ taskLabel(item) }}</small>
-              <small v-if="item.lifecycle === 'failed' && item.reason_code" class="task-line failure-line">
-                <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ reasonLabel(item.reason_code) }}
-              </small>
+          <div v-if="loading && !groups.length" class="empty-row">{{ t('gui.common.loading') }}</div>
+          <div v-else-if="!groups.length" class="empty-row">
+            {{ searchQuery.trim() ? t('gui.ai.evaluation.no_match') : t('gui.ai.evaluation.history_empty') }}
+          </div>
+          <div v-for="group in groups" :key="groupKey(group)" class="task-group">
+            <div class="group-head" :class="{ 'group-head--manage': canManageSystem }" @click="toggle(expanded, groupKey(group))">
+              <span class="group-chev" :class="{ 'is-open': expanded.has(groupKey(group)) }">›</span>
+              <div class="group-title">
+                <b>{{ groupTitle(group) }}</b>
+                <small v-if="group.kind === 'adhoc'">{{ t('gui.ai.evaluation.adhoc_task') }}</small>
+              </div>
+              <span class="group-meta">{{ group.set ? t('gui.ai.evaluation.task_group_revision', { n: group.set.revision }) : '' }}</span>
+              <span class="group-meta">{{ t('gui.ai.evaluation.task_group_ai_count', { n: aiCount(group) }) }}</span>
+              <span class="date-cell">{{ formatDate(group.latest_at) }}</span>
+              <span v-if="canManageSystem" class="row-actions" @click.stop>
+                <template v-if="group.set">
+                  <button type="button" class="action-btn" @click="openStart('edit', group.set.set_id)">
+                    {{ t('gui.ai.evaluation.task_group_edit') }}
+                  </button>
+                  <button type="button" class="action-btn" @click="openStart('add_ai', group.set.set_id)">
+                    {{ t('gui.ai.evaluation.task_group_add_ai') }}
+                  </button>
+                </template>
+                <template v-else-if="canSaveAdhoc(group)">
+                  <template v-if="naming.id === group.evaluations[0].evaluation_id">
+                    <input
+                      v-model="naming.name"
+                      class="name-input"
+                      :placeholder="t('gui.ai.evaluation.task_group_name_placeholder')"
+                      @keydown.enter="saveNamed(group)"
+                      @keydown.esc="closeNaming"
+                    />
+                    <button
+                      type="button"
+                      class="action-btn"
+                      :disabled="!naming.name.trim() || naming.busy"
+                      @click="saveNamed(group)"
+                    >{{ t('gui.ai.evaluation.task_group_save') }}</button>
+                  </template>
+                  <button v-else type="button" class="action-btn" @click="openNaming(group)">
+                    {{ t('gui.ai.evaluation.task_group_save_named') }}
+                  </button>
+                </template>
+              </span>
+              <span
+                v-if="canManageSystem && naming.error && naming.id === group.evaluations[0]?.evaluation_id"
+                class="group-error"
+                role="alert"
+                @click.stop
+              >{{ naming.error }}</span>
             </div>
-            <strong v-if="item.final_score !== null" class="score" :class="scoreClass(item.final_score)">
-              {{ formatScore(item.final_score) }}
-            </strong>
-            <span v-else class="score-state">
-              <Badge :tone="lifecycleTone(item.lifecycle)" size="sm">{{ t(`gui.ai.evaluation.lifecycle_${item.lifecycle}`) }}</Badge>
-            </span>
-            <span class="date-cell">{{ formatDate(item.created_at) }}</span>
-            <span class="row-actions" @click.stop>
-              <button v-if="canManageSystem && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
-                {{ t('gui.ai.evaluation.cancel') }}
-              </button>
-              <button
-                type="button"
-                class="chev"
-                :aria-label="t('gui.ai.evaluation.detail')"
-                :title="t('gui.ai.evaluation.detail')"
+
+            <div v-if="expanded.has(groupKey(group))" class="group-body">
+              <div class="eval-row eval-row--head">
+                <span />
+                <span>{{ t('gui.ai.evaluation.target_ai') }}</span>
+                <span v-for="key in EVALUATION_CRITERIA" :key="key" class="num">{{ t(`gui.ai.evaluation.criteria_short.${key}`) }}</span>
+                <span class="num">{{ t('gui.ai.evaluation.total_score') }}</span>
+                <span>{{ t('gui.ai.evaluation.lifecycle') }}</span>
+              </div>
+              <div
+                v-for="item in groupRows(group)"
+                :key="item.evaluation_id"
+                class="eval-row"
+                :class="{ 'is-stale': item.stale }"
                 @click="openDetail(item)"
-              >›</button>
-            </span>
+              >
+                <span class="avatar-round" :class="getAvatarClass(partyName(item.target))">{{ getInitials(partyName(item.target)) }}</span>
+                <div class="party-cell">
+                  <b>{{ partyName(item.target) }}</b>
+                  <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line">
+                    <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ reasonLabel(item.reason_code) }}
+                  </small>
+                </div>
+                <span v-for="key in EVALUATION_CRITERIA" :key="key" class="num">{{ formatScore(criterionScore(item, key)) }}</span>
+                <strong class="num score" :class="item.final_score !== null ? scoreClass(item.final_score) : ''">
+                  {{ formatScore(item.final_score) }}
+                </strong>
+                <span class="row-actions row-actions--start" @click.stop>
+                  <Badge v-if="item.lifecycle !== 'completed'" :tone="lifecycleTone(item.lifecycle)" size="sm">
+                    {{ t(`gui.ai.evaluation.lifecycle_${item.lifecycle}`) }}
+                  </Badge>
+                  <button v-if="canManageSystem && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
+                    {{ t('gui.ai.evaluation.cancel') }}
+                  </button>
+                </span>
+              </div>
+              <button
+                v-if="staleCount(group)"
+                type="button"
+                class="stale-toggle"
+                @click="toggle(staleOpen, groupKey(group))"
+              >{{ t('gui.ai.evaluation.stale_toggle', { n: staleCount(group) }) }}</button>
+            </div>
           </div>
         </div>
         <div v-if="nextCursor" class="load-more">
@@ -120,40 +175,18 @@
       </div>
     </ModelessShell>
 
-    <!-- New evaluation: target AI + judge AI -->
-    <ModalShell :open="startOpen" size="sm" @close="startOpen = false">
-      <template #header="{ titleId }">
-        <div class="dialog-header">
-          <h2 :id="titleId" class="dialog-title">{{ t('gui.ai.evaluation.new_evaluation') }}</h2>
-        </div>
-      </template>
-      <div class="start-body">
-        <label>
-          <span>{{ t('gui.ai.evaluation.target_ai') }}</span>
-          <Select v-model="targetId" :options="targetOptions" :placeholder="t('gui.ai.evaluation.choose_ai')" />
-        </label>
-        <label>
-          <span>{{ t('gui.ai.evaluation.judge_ai') }}</span>
-          <Select v-model="judgeId" :options="judgeOptions" :placeholder="t('gui.ai.evaluation.choose_ai')" />
-        </label>
-        <label>
-          <span>{{ t('gui.ai.evaluation.task_source') }}</span>
-          <Select v-model="setId" :options="setOptions" />
-        </label>
-        <p v-if="providers.length < 2" class="start-note">{{ t('gui.ai.evaluation.need_two') }}</p>
-        <p v-else-if="sameSelected" class="start-error" role="alert">{{ t('gui.ai.evaluation.same_ai') }}</p>
-        <p v-if="startError" class="start-error" role="alert">{{ startError }}</p>
-      </div>
-      <template #footer>
-        <div class="dialog-actions">
-          <Button variant="secondary" @click="startOpen = false">{{ t('gui.common.cancel') }}</Button>
-          <Button variant="primary" :loading="starting" :disabled="!canStart" @click="start">
-            {{ t('gui.ai.evaluation.start') }}
-          </Button>
-        </div>
-      </template>
-    </ModalShell>
 
+    <AiEvaluationStartModal
+      :open="startOpen"
+      :providers="providers"
+      :sets="sets"
+      :can-manage="canManageSystem"
+      :mode="startMode"
+      :preset-set-id="startSetId"
+      @close="startOpen = false"
+      @started="onStarted"
+      @saved="onSaved"
+    />
     <AiEvaluationDetailModal
       :open="!!detailId"
       :evaluation-id="detailId"
@@ -161,35 +194,35 @@
       @close="detailId = null"
       @changed="onDetailChanged"
     />
-    <AiEvaluationSetsDialog v-if="canManageSystem" :open="setsOpen" @close="setsOpen = false" @changed="(list) => (sets = list)" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import IconButton from '@/components/ui/IconButton.vue'
-import ModalShell from '@/components/ui/ModalShell.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Select from '@/components/ui/Select.vue'
 import { systemCan } from '@shared/permissions/capabilities'
 import AiIcon from '../AiIcon.vue'
-import { cancelEvaluation, fetchEvaluationHistory, listEvaluationSets, startEvaluation } from '../api'
+import { cancelEvaluation, fetchEvaluationGroups, listEvaluationSets, saveEvaluationAsSet } from '../api'
 import {
   ACTIVE_EVALUATION_LIFECYCLES,
   EVALUATION_CRITERIA,
   formatScore,
   scoreClass,
   type AiEvaluation,
+  type AiEvaluationBatchResult,
+  type AiEvaluationGroup,
   type AiEvaluationParty,
   type AiEvaluationSet,
   type EvaluationLifecycle,
   type ProviderItem,
 } from '../types'
 import AiEvaluationDetailModal from './AiEvaluationDetailModal.vue'
-import AiEvaluationSetsDialog from './AiEvaluationSetsDialog.vue'
+import AiEvaluationStartModal from './AiEvaluationStartModal.vue'
 
 const props = defineProps<{
   providers: ProviderItem[]
@@ -200,45 +233,31 @@ const { t, te, locale } = useI18n()
 // System AI evaluation is system-scope: the server's `system.settings.manage` (no `is_admin` here).
 const canManageSystem = computed(() => systemCan('system.settings.manage'))
 
-const targetId = ref('')
-const judgeId = ref('')
-const setId = ref('')
 const sets = ref<AiEvaluationSet[]>([])
-const setsOpen = ref(false)
 const startOpen = ref(false)
-const starting = ref(false)
-const startError = ref('')
+const startMode = ref<'new' | 'edit' | 'add_ai'>('new')
+const startSetId = ref<string | null>(null)
 const error = ref('')
 const loading = ref(false)
 const loadingMore = ref(false)
-const items = ref<AiEvaluation[]>([])
+const groups = ref<AiEvaluationGroup[]>([])
 const nextCursor = ref<string | null>(null)
 const filterTargetId = ref('')
 const searchQuery = ref('')
 const detailId = ref<string | null>(null)
 const methodOpen = ref(false)
 const methodX = Math.max(24, window.innerWidth - 380)
+const expanded = ref(new Set<string>())
+const staleOpen = ref(new Set<string>())
+const naming = reactive({ id: null as string | null, name: '', error: '', busy: false })
 let epoch = 0
 let pollTimer: ReturnType<typeof setTimeout> | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-const providerOptions = computed(() => props.providers.map((p) => ({ value: p.id, label: p.name })))
-const targetOptions = computed(() => providerOptions.value)
-const judgeOptions = computed(() =>
-  providerOptions.value.map((option) => ({ ...option, disabled: option.value === targetId.value }))
-)
-const setOptions = computed(() => [
-  { value: '', label: t('gui.ai.evaluation.task_by_judge') },
-  ...sets.value.map((item) => ({ value: item.set_id, label: item.name })),
-])
 const filterOptions = computed(() => [
   { value: '', label: t('gui.ai.evaluation.all_targets') },
-  ...providerOptions.value,
+  ...props.providers.map((p) => ({ value: p.id, label: p.name })),
 ])
-const sameSelected = computed(() => !!targetId.value && targetId.value === judgeId.value)
-const canStart = computed(() => {
-  const ids = new Set(props.providers.map((p) => p.id))
-  return ids.has(targetId.value) && ids.has(judgeId.value) && !sameSelected.value && !starting.value
-})
 // Mirrors the server layout in ai_evaluation_service (INSTRUCTION_FILE / SAMPLE_DIR / CONSTRAINTS_FILE / OUTPUT_DIR).
 const scratchLayout = [
   { branch: '├', name: 'instruction.md' },
@@ -247,30 +266,39 @@ const scratchLayout = [
   { branch: '└', name: 'output/' },
 ]
 
-const visibleItems = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return items.value
-  return items.value.filter((item) =>
-    [partyName(item.target), item.task.title, item.evaluation_set?.name]
-      .some((value) => (value || '').toLowerCase().includes(query))
-  )
-})
+function groupKey(group: AiEvaluationGroup): string {
+  return group.set ? `set:${group.set.set_id}` : `adhoc:${group.evaluations[0]?.evaluation_id ?? ''}`
+}
 
-watch(targetId, (value) => {
-  if (value && judgeId.value === value) judgeId.value = ''
-})
+function groupTitle(group: AiEvaluationGroup): string {
+  return group.set?.name || group.title || group.evaluations[0]?.task.title || t('gui.ai.evaluation.task_pending')
+}
 
-watch(
-  () => props.providers,
-  (list) => {
-    const ids = new Set(list.map((p) => p.id))
-    if (!ids.has(targetId.value)) targetId.value = list[0]?.id ?? ''
-    if (!ids.has(judgeId.value) || judgeId.value === targetId.value) {
-      judgeId.value = list.find((p) => p.id !== targetId.value)?.id ?? ''
-    }
-  },
-  { immediate: true }
-)
+function aiCount(group: AiEvaluationGroup): number {
+  return new Set(group.evaluations.filter((item) => !item.stale).map((item) => item.target.provider_id)).size
+}
+
+function staleCount(group: AiEvaluationGroup): number {
+  return group.evaluations.filter((item) => item.stale).length
+}
+
+function groupRows(group: AiEvaluationGroup): AiEvaluation[] {
+  if (staleOpen.value.has(groupKey(group))) return group.evaluations
+  return group.evaluations.filter((item) => !item.stale)
+}
+
+function toggle(target: Set<string>, key: string): void {
+  if (target.has(key)) target.delete(key)
+  else target.add(key)
+}
+
+function canSaveAdhoc(group: AiEvaluationGroup): boolean {
+  return group.kind === 'adhoc' && group.evaluations[0]?.lifecycle === 'completed'
+}
+
+function criterionScore(item: AiEvaluation, key: string): number | null {
+  return item.scores?.find((score) => score.key === key)?.score ?? null
+}
 
 function isActive(item: AiEvaluation): boolean {
   return ACTIVE_EVALUATION_LIFECYCLES.includes(item.lifecycle)
@@ -278,11 +306,6 @@ function isActive(item: AiEvaluation): boolean {
 
 function partyName(party: AiEvaluationParty): string {
   return party.provider_name || party.provider_id
-}
-
-// Evaluation set name, else the judge's task title, else "not prepared yet".
-function taskLabel(item: AiEvaluation): string {
-  return item.evaluation_set?.name || item.task.title || t('gui.ai.evaluation.task_pending')
 }
 
 function reasonLabel(code: string): string {
@@ -326,23 +349,36 @@ function getAvatarClass(name: string): string {
   return 'av-cs'
 }
 
+function hasActive(list: AiEvaluationGroup[]): boolean {
+  return list.some((group) => group.evaluations.some(isActive))
+}
+
 function schedulePoll(): void {
   if (pollTimer) clearTimeout(pollTimer)
   pollTimer = null
-  if (items.value.some(isActive)) pollTimer = setTimeout(() => void reload(true), 4000)
+  if (hasActive(groups.value)) pollTimer = setTimeout(() => void reload(true), 4000)
+}
+
+function pageQuery(cursor: string | null = null) {
+  return {
+    limit: 20,
+    cursor,
+    q: searchQuery.value.trim() || undefined,
+    targetProviderId: filterTargetId.value || undefined,
+  }
 }
 
 async function reload(silent = false): Promise<void> {
   const current = ++epoch
   if (!silent) loading.value = true
   try {
-    const page = await fetchEvaluationHistory(filterTargetId.value || undefined, 20)
+    const page = await fetchEvaluationGroups(pageQuery())
     if (current !== epoch) return
-    const hadActive = items.value.some(isActive)
-    items.value = page.items
+    const hadActive = hasActive(groups.value)
+    groups.value = page.items
     nextCursor.value = page.next_cursor
     error.value = ''
-    if (hadActive && !page.items.some(isActive)) emit('changed')
+    if (hadActive && !hasActive(page.items)) emit('changed')
   } catch (err: unknown) {
     if (current === epoch) error.value = err instanceof Error ? err.message : t('gui.ai.evaluation.load_failed')
   } finally {
@@ -358,9 +394,9 @@ async function loadMore(): Promise<void> {
   const current = epoch
   loadingMore.value = true
   try {
-    const page = await fetchEvaluationHistory(filterTargetId.value || undefined, 20, nextCursor.value)
+    const page = await fetchEvaluationGroups(pageQuery(nextCursor.value))
     if (current !== epoch) return
-    items.value = [...items.value, ...page.items]
+    groups.value = [...groups.value, ...page.items]
     nextCursor.value = page.next_cursor
   } catch (err: unknown) {
     error.value = err instanceof Error ? err.message : t('gui.ai.evaluation.load_failed')
@@ -375,41 +411,63 @@ async function loadSets(): Promise<void> {
   } catch {
     sets.value = []
   }
-  if (!sets.value.some((item) => item.set_id === setId.value)) setId.value = ''
 }
 
-function openStart(): void {
+function openStart(mode: 'new' | 'edit' | 'add_ai', setId: string | null = null): void {
   if (!canManageSystem.value) return
-  startError.value = ''
+  startMode.value = mode
+  startSetId.value = setId
   startOpen.value = true
   void loadSets()
+}
+
+// Keeps the modal open when some targets failed so it can show them.
+function onStarted(result: AiEvaluationBatchResult): void {
+  for (const item of result.started) {
+    expanded.value.add(item.evaluation_set ? `set:${item.evaluation_set.set_id}` : `adhoc:${item.evaluation_id}`)
+  }
+  if (!result.failed.length) startOpen.value = false
+  void reload(true)
+  emit('changed')
+}
+
+function onSaved(): void {
+  void loadSets()
+  void reload(true)
+}
+
+function openNaming(group: AiEvaluationGroup): void {
+  naming.id = group.evaluations[0]?.evaluation_id ?? null
+  naming.name = ''
+  naming.error = ''
+}
+
+function closeNaming(): void {
+  naming.id = null
+  naming.error = ''
+}
+
+async function saveNamed(group: AiEvaluationGroup): Promise<void> {
+  const item = group.evaluations[0]
+  const name = naming.name.trim()
+  if (!item || !name || naming.busy) return
+  naming.busy = true
+  naming.error = ''
+  try {
+    const created = await saveEvaluationAsSet(item.evaluation_id, name)
+    if (expanded.value.has(groupKey(group))) expanded.value.add(`set:${created.set_id}`)
+    closeNaming()
+    await reload(true)
+  } catch (err: unknown) {
+    naming.error = err instanceof Error ? err.message : t('gui.ai.request_failed.evaluation_set_save')
+  } finally {
+    naming.busy = false
+  }
 }
 
 function onDetailChanged(): void {
   void reload(true)
   emit('changed')
-}
-
-async function start(): Promise<void> {
-  if (!canStart.value) return
-  starting.value = true
-  startError.value = ''
-  try {
-    const created = await startEvaluation({
-      targetProviderId: targetId.value,
-      judgeProviderId: judgeId.value,
-      evaluationSetId: setId.value || null,
-      locale: String(locale.value || ''),
-    })
-    startOpen.value = false
-    detailId.value = created.evaluation_id
-    await reload(true)
-    emit('changed')
-  } catch (err: unknown) {
-    startError.value = err instanceof Error ? err.message : t('gui.ai.evaluation.start_failed')
-  } finally {
-    starting.value = false
-  }
 }
 
 async function cancel(item: AiEvaluation): Promise<void> {
@@ -427,10 +485,15 @@ function openDetail(item: AiEvaluation): void {
 }
 
 watch(filterTargetId, () => void reload(), { immediate: true })
+watch(searchQuery, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => void reload(), 300)
+})
 
 onBeforeUnmount(() => {
   epoch++
   if (pollTimer) clearTimeout(pollTimer)
+  if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
 
@@ -466,11 +529,6 @@ onBeforeUnmount(() => {
   font-weight: 850;
   margin: 0 0 6px;
   color: var(--fg2-text, #edf3fa);
-}
-
-.page-sub {
-  color: #b9c8d8;
-  font-size: 14.5px;
 }
 
 .detail-panel {
@@ -518,21 +576,138 @@ onBeforeUnmount(() => {
   width: 200px;
 }
 
-.evaluation-detail-row {
+.group-head {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 84px 160px auto;
+  grid-template-columns: 14px minmax(0, 1fr) 64px 72px 160px;
   gap: 12px;
   align-items: center;
-  min-height: 56px;
-  padding: 10px 16px;
+  min-height: 52px;
+  padding: 8px 16px;
   border-bottom: 1px solid rgba(154, 181, 210, 0.08);
   font-size: 12.5px;
   color: #dce7f3;
   cursor: pointer;
 }
 
-.evaluation-detail-row:hover {
+.group-head:hover {
   background: rgba(28, 101, 197, 0.08);
+}
+
+.group-chev {
+  color: #6f86a0;
+  font-size: 16px;
+  transition: transform 0.15s;
+}
+
+.group-chev.is-open {
+  transform: rotate(90deg);
+}
+
+.group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.group-title b {
+  font-size: 13.5px;
+  color: #eaf1f8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-title small,
+.group-meta {
+  font-size: 11.5px;
+  color: var(--fg2-muted);
+  white-space: nowrap;
+}
+
+.group-head--manage {
+  grid-template-columns: 14px minmax(0, 1fr) 64px 72px 160px 240px;
+}
+
+.group-head .row-actions {
+  min-width: 0;
+}
+
+.group-error {
+  grid-column: 2 / -1;
+  font-size: 11.5px;
+  color: #ff9aab;
+}
+
+.name-input {
+  height: 28px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: 6px;
+  background: #0c1b2c;
+  color: #dce7f3;
+  font-size: 12px;
+  outline: 0;
+}
+
+.group-body {
+  padding: 4px 0 8px;
+  border-bottom: 1px solid rgba(154, 181, 210, 0.08);
+  background: rgba(9, 21, 34, 0.5);
+}
+
+.eval-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) repeat(6, 44px) 52px 150px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 16px 6px 42px;
+  font-size: 12.5px;
+  color: #dce7f3;
+  cursor: pointer;
+}
+
+.eval-row:hover {
+  background: rgba(28, 101, 197, 0.08);
+}
+
+.eval-row--head {
+  min-height: 28px;
+  font-size: 11px;
+  color: var(--fg2-muted);
+  cursor: default;
+}
+
+.eval-row--head:hover {
+  background: transparent;
+}
+
+.eval-row.is-stale {
+  opacity: 0.6;
+}
+
+.eval-row .avatar-round {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
+}
+
+.num {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.stale-toggle {
+  margin: 4px 0 0 42px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: #8fb4dc;
+  font-size: 11.5px;
+  cursor: pointer;
 }
 
 .avatar-round {
@@ -576,14 +751,8 @@ onBeforeUnmount(() => {
 }
 
 .score {
-  font-size: 22px;
+  font-size: 14px;
   font-weight: 850;
-  text-align: center;
-}
-
-.score-state {
-  display: flex;
-  justify-content: center;
 }
 
 .score-high { color: #72d6b6; }
@@ -603,13 +772,8 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-.chev {
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: #6f86a0;
-  font-size: 18px;
-  cursor: pointer;
+.row-actions--start {
+  justify-content: flex-start;
 }
 
 .action-btn {
@@ -727,52 +891,6 @@ onBeforeUnmount(() => {
   text-align: right;
 }
 
-.dialog-header {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--fg2-line);
-}
-
-.dialog-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.start-body {
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.start-body label {
-  display: grid;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--fg2-control-fg, #c8d7e7);
-  font-weight: 650;
-}
-
-.start-note {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--fg2-muted);
-}
-
-.start-error {
-  margin: 0;
-  font-size: 12.5px;
-  color: #ff9aab;
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--fg2-line);
-}
-
 .panel-error-alert {
   padding: 10px 14px;
   border-radius: 8px;
@@ -784,7 +902,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1200px) {
-  .evaluation-layout { grid-template-columns: 1fr; }
-  .evaluation-detail-row { grid-template-columns: 38px minmax(0, 1fr) 72px 132px auto; }
+  .eval-row { grid-template-columns: 30px minmax(0, 1fr) repeat(6, 36px) 44px 132px; gap: 8px; }
 }
 </style>
