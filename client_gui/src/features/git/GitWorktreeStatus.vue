@@ -47,6 +47,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGitWorktree } from './gitWorktreeSession'
 import { applySummaryMessage } from './worktreeReasons'
+import { nothingToMerge } from './mergeNeed'
 
 const { t } = useI18n()
 const { worktree: wt } = useGitWorktree()
@@ -54,7 +55,7 @@ const { worktree: wt } = useGitWorktree()
 const status = computed(() => wt.state.status)
 const counts = computed(() => (status.value?.worktreeAvailable ? status.value.counts : null))
 const merge = computed(() => (wt.state.mergeLoad === 'ready' ? wt.state.merge : null))
-const ahead = computed(() => (merge.value && wt.state.mergeTarget ? merge.value.aheadOfTarget : null))
+const ahead = computed(() => (merge.value && wt.state.mergeTarget ? (nothingToMerge(merge.value) ? 0 : merge.value.aheadOfTarget) : null))
 const base = computed(() => wt.state.workBase)
 
 const targetText = computed(() => {

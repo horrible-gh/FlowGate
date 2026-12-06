@@ -7,6 +7,7 @@ import { SESSION_CARDS, type WorktreeApplySummary, type WorktreeState } from './
 import type { ManualMergeView, MergeResultRow, MergeResultsView, WorktreeStatus } from './types'
 import { buildSections, hiddenStagedCount, stagedProtectedRows, type WorktreeSectionView } from './worktreeList'
 import { worktreeReasons, type WorktreeButton, type WorktreeReason } from './worktreeReasons'
+import { nothingToMerge } from './mergeNeed'
 
 export interface WorktreeViews {
   gateOpen: ComputedRef<boolean>
@@ -94,7 +95,7 @@ export function createWorktreeViews(git: GitSession, state: WorktreeState, wsrc:
     if (state.mergeLoad === 'error') return { kind: 'unknown' }
     const merge = state.merge
     if (state.mergeLoad !== 'ready' || !merge || !state.mergeTarget || merge.aheadOfTarget === null) return null
-    if (merge.aheadOfTarget > 0) return { kind: 'ahead', n: merge.aheadOfTarget }
+    if (!nothingToMerge(merge)) return { kind: 'ahead', n: merge.aheadOfTarget }
     return { kind: merge.recovery ? 'recovery' : 'nothing' }
   })
 
