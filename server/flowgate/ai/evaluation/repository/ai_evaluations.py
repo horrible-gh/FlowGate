@@ -8,6 +8,8 @@ Migration 130: an optional human review on a completed evaluation (its score, wh
 the final score) and reusable evaluation sets (ai_evaluation_sets).
 Migration 135 (the earlier change the discussion ): evaluations and sets belong to no project; there is
 one list for the whole system.
+Migration 200: a set can carry fixed starting files and criteria plus a revision; an evaluation
+records the set revision it ran and the task package it actually used.
 """
 from __future__ import annotations
 
@@ -41,9 +43,13 @@ def redact(text: Optional[str], limit: int) -> Optional[str]:
     return _SECRET_PATTERN.sub(lambda m: m.group(1) + "[redacted]", text)[:limit]
 
 
+# Evaluation row plus the linked set's current revision (NULL when no set or it was deleted).
+_SELECT = ("SELECT e.*, s.revision AS evaluation_set_current_revision FROM ai_evaluations e "
+           "LEFT JOIN ai_evaluation_sets s ON s.set_id = e.evaluation_set_id")
+
+
 def get(evaluation_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM ai_evaluations WHERE evaluation_id = ?", [evaluation_id])
+    return get_store()._fetch_one(_SELECT + " WHERE e.evaluation_id = ?", [evaluation_id])
 
 
 def scores(evaluation_ids: list[str]) -> dict[str, list[dict]]:
@@ -82,11 +88,12 @@ def create_pending(*, target_id: str, target_name: Optional[str],
             store._execute("""INSERT INTO ai_evaluations
                 (evaluation_id, target_provider_id, target_provider_name,
                  judge_provider_id, judge_provider_name, lifecycle, active_dedupe_key,
-                 evaluation_set_id, evaluation_set_name, created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)""",
+                 evaluation_set_id, evaluation_set_name, evaluation_set_revision,
+                 created_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)""",
                 [evaluation_id, target_id, target_name, judge_id, judge_name, key,
                  (evaluation_set or {}).get("set_id"), (evaluation_set or {}).get("name"),
-                 created_by, now, now])
+                 (evaluation_set or {}).get("revision"), created_by, now, now])
     except AlreadyRunning:
         raise
     except Exception:
@@ -105,13 +112,14 @@ def advance(evaluation_id: str, lifecycle: str, **fields) -> bool:
     if lifecycle not in ACTIVE:
         raise ValueError("advance() only moves between active states")
     allowed = {"task_title", "task_summary", "task_instruction", "target_report",
-               "artifacts", "scratch_ref", "started_at"}
+               "artifacts", "scratch_ref", "started_at", "task_package"}
     if set(fields) - allowed:
         raise ValueError("unknown evaluation field")
     now = now_iso()
     sets = ["lifecycle = ?", "updated_at = ?"] + [f"{name} = ?" for name in fields]
     params = [lifecycle, now] + [
-        json.dumps(value, ensure_ascii=False) if name == "artifacts" and value is not None else value
+        json.dumps(value, ensure_ascii=False)
+        if name in ("artifacts", "task_package") and value is not None else value
         for name, value in fields.items()]
     marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
@@ -204,15 +212,80 @@ def history(*, target_id: Optional[str] = None, limit: int = 20,
         raise ValueError("limit must be 1..101")
     where, params = [], []
     if target_id is not None:
-        where.append("target_provider_id = ?")
+        where.append("e.target_provider_id = ?")
         params.append(target_id)
     if before is not None:
-        where.append("(created_at < ? OR (created_at = ? AND evaluation_id < ?))")
+        where.append("(e.created_at < ? OR (e.created_at = ? AND e.evaluation_id < ?))")
         params.extend([before[0], before[0], before[1]])
     params.append(limit)
     return get_store()._fetch_all(
-        "SELECT * FROM ai_evaluations" + (" WHERE " + " AND ".join(where) if where else "") +
-        " ORDER BY created_at DESC, evaluation_id DESC LIMIT ?", params)
+        _SELECT + (" WHERE " + " AND ".join(where) if where else "") +
+        " ORDER BY e.created_at DESC, e.evaluation_id DESC LIMIT ?", params)
+
+
+def _like(text: str) -> str:
+    return "%" + text.lower().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+
+
+def group_keys(*, limit: int, before: Optional[tuple[str, str]] = None, q: Optional[str] = None,
+               target_id: Optional[str] = None) -> list[dict]:
+    """One row per group, newest activity first: a set (all its evaluations) or one evaluation
+    whose set is missing. Activity = latest updated_at of the set or its evaluations."""
+    if not 1 <= limit <= 101:
+        raise ValueError("limit must be 1..101")
+    set_join, set_where, set_params = "", [], []
+    adhoc_where = ["NOT EXISTS (SELECT 1 FROM ai_evaluation_sets s2 WHERE s2.set_id = e.evaluation_set_id)"]
+    adhoc_params: list = []
+    if target_id is not None:
+        set_join = " AND e.target_provider_id = ?"
+        set_params.append(target_id)
+        adhoc_where.append("e.target_provider_id = ?")
+        adhoc_params.append(target_id)
+    if q:
+        set_where.append("LOWER(s.name) LIKE ? ESCAPE '!'")
+        set_params.append(_like(q))
+        adhoc_where.append("LOWER(COALESCE(e.task_title, '')) LIKE ? ESCAPE '!'")
+        adhoc_params.append(_like(q))
+    having = " HAVING COUNT(e.evaluation_id) > 0" if target_id is not None else ""
+    latest = ("CASE WHEN MAX(e.updated_at) IS NULL OR s.updated_at > MAX(e.updated_at) "
+              "THEN s.updated_at ELSE MAX(e.updated_at) END")
+    sql = (
+        "SELECT kind, group_key, latest_at FROM ("
+        f"SELECT 'set' AS kind, s.set_id AS group_key, {latest} AS latest_at "
+        "FROM ai_evaluation_sets s LEFT JOIN ai_evaluations e "
+        f"ON e.evaluation_set_id = s.set_id{set_join}"
+        + (" WHERE " + " AND ".join(set_where) if set_where else "") +
+        f" GROUP BY s.set_id, s.updated_at{having} "
+        "UNION ALL "
+        "SELECT 'adhoc' AS kind, e.evaluation_id AS group_key, e.updated_at AS latest_at "
+        "FROM ai_evaluations e WHERE " + " AND ".join(adhoc_where) +
+        ") g")
+    params = set_params + adhoc_params
+    if before is not None:
+        sql += " WHERE (g.latest_at < ? OR (g.latest_at = ? AND g.group_key < ?))"
+        params.extend([before[0], before[0], before[1]])
+    sql += " ORDER BY g.latest_at DESC, g.group_key DESC LIMIT ?"
+    params.append(limit)
+    return get_store()._fetch_all(sql, params)
+
+
+def evaluations_for_groups(set_ids: list[str], evaluation_ids: list[str],
+                           target_id: Optional[str] = None) -> list[dict]:
+    """Evaluations of the given sets plus the given single evaluations, newest first."""
+    if not set_ids and not evaluation_ids:
+        return []
+    ors, params = [], []
+    if set_ids:
+        ors.append(f"e.evaluation_set_id IN ({', '.join('?' for _ in set_ids)})")
+        params.extend(set_ids)
+    if evaluation_ids:
+        ors.append(f"e.evaluation_id IN ({', '.join('?' for _ in evaluation_ids)})")
+        params.extend(evaluation_ids)
+    sql = _SELECT + " WHERE (" + " OR ".join(ors) + ")"
+    if target_id is not None:
+        sql += " AND e.target_provider_id = ?"
+        params.append(target_id)
+    return get_store()._fetch_all(sql + " ORDER BY e.created_at DESC, e.evaluation_id DESC", params)
 
 
 def latest_completed(target_ids: list[str]) -> list[dict]:
@@ -265,7 +338,10 @@ def recover_orphans() -> int:
 # ── Evaluation sets (reusable tasks) ─────────────────────────────────────────────
 
 _SET_COLUMNS = ("set_id, name, name_key, name_key_hash, instruction, constraints, "
-                "created_by, created_at, updated_at")
+                "sample_files, criteria, revision, created_by, created_at, updated_at")
+_SET_INSERT = ("INSERT INTO ai_evaluation_sets (set_id, name, name_key, name_key_hash, instruction, "
+               "constraints, sample_files, criteria, revision, created_by, created_at, updated_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
 
 
 def list_sets() -> list[dict]:
@@ -283,20 +359,56 @@ def get_set_by_name_hash(name_key_hash: str) -> Optional[dict]:
         f"SELECT {_SET_COLUMNS} FROM ai_evaluation_sets WHERE name_key_hash = ?", [name_key_hash])
 
 
+def _set_insert_params(row: dict, now: str) -> list:
+    return [row["set_id"], row["name"], row["name_key"], row["name_key_hash"], row["instruction"],
+            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("created_by"),
+            now, now]
+
+
 def create_set(row: dict) -> None:
+    get_store()._execute(_SET_INSERT, _set_insert_params(row, now_iso()))
+
+
+def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
+    """sample_files / criteria are written only when present in `row` (None clears them)."""
+    names = ["name", "name_key", "name_key_hash", "instruction", "constraints"]
+    names += [name for name in ("sample_files", "criteria") if name in row]
+    sets = [f"{name} = ?" for name in names] + ["updated_at = ?"]
+    if bump:
+        sets.append("revision = revision + 1")
+    get_store()._execute(
+        f"UPDATE ai_evaluation_sets SET {', '.join(sets)} WHERE set_id = ?",
+        [row[name] for name in names] + [now_iso(), set_id])
+
+
+def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str) -> bool:
+    """Fix the files/criteria of a set that is still unfixed at the revision the evaluation ran."""
+    return get_store()._execute_affected(
+        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, updated_at = ? "
+        "WHERE set_id = ? AND revision = ? AND sample_files IS NULL AND criteria IS NULL",
+        [sample_files, criteria, now_iso(), set_id, revision]) == 1
+
+
+class NotSaveable(Exception):
+    pass
+
+
+def create_set_from_evaluation(row: dict, evaluation_id: str, previous_set_id: Optional[str]) -> None:
+    """Create a fixed set and link the completed evaluation to its revision 1, atomically.
+    Raises NotSaveable when the evaluation changed meanwhile."""
+    store = get_store()
     now = now_iso()
-    get_store()._execute(
-        f"INSERT INTO ai_evaluation_sets ({_SET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [row["set_id"], row["name"], row["name_key"], row["name_key_hash"],
-         row["instruction"], row["constraints"], row.get("created_by"), now, now])
-
-
-def update_set(set_id: str, row: dict) -> None:
-    get_store()._execute(
-        "UPDATE ai_evaluation_sets SET name = ?, name_key = ?, name_key_hash = ?, instruction = ?, "
-        "constraints = ?, updated_at = ? WHERE set_id = ?",
-        [row["name"], row["name_key"], row["name_key_hash"], row["instruction"], row["constraints"],
-         now_iso(), set_id])
+    with store.transaction():
+        store._execute(_SET_INSERT, _set_insert_params(row, now))
+        previous = "evaluation_set_id IS NULL" if previous_set_id is None else "evaluation_set_id = ?"
+        linked = store._execute_affected(
+            "UPDATE ai_evaluations SET evaluation_set_id = ?, evaluation_set_name = ?, "
+            "evaluation_set_revision = 1, updated_at = ? "
+            f"WHERE evaluation_id = ? AND lifecycle = 'completed' AND {previous}",
+            [row["set_id"], row["name"], now, evaluation_id]
+            + ([] if previous_set_id is None else [previous_set_id]))
+        if linked != 1:
+            raise NotSaveable(evaluation_id)
 
 
 def delete_set(set_id: str) -> None:
