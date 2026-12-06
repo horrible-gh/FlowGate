@@ -89,6 +89,16 @@ def probe_provider(form: dict) -> dict:
     if exec_type == "api" and (form.get("provider_id") or "").strip():
         return _probe_saved_api(base, form["provider_id"].strip())
 
+    # F155: a saved remote CLI connection gets one prompt on its Agent.
+    if exec_type == "cli" and (form.get("provider_id") or "").strip():
+        remote = _probe_saved_remote_cli(base, form["provider_id"].strip())
+        if remote is not None:
+            return remote
+        # A remote row whose saved connection is no longer a remote CLI is not run anywhere.
+        if (form.get("exec_location") or "local") == "remote":
+            return {**base, "status": "skipped", "reason": "provider_changed",
+                    "message": "The saved connection is no longer a remote CLI; nothing was run."}
+
     # API providers are reached over HTTP, not spawned — a launch probe does not apply.
     # Report cleanly rather than pretending to test something (R1 scope is CLI).
     if exec_type != "cli":
@@ -241,6 +251,79 @@ def _probe_saved_api(base: dict, provider_id: str) -> dict:
     return _api_probe_result(base, outcome, remote, started)
 
 
+REMOTE_CLI_PROBE_TIMEOUT_SEC = 120
+
+
+def _probe_saved_remote_cli(base: dict, provider_id: str) -> "dict | None":
+    """F155: one baseline prompt of a saved system remote CLI on its (system) Agent.
+    None when the saved connection is not a remote CLI."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.providers import connection_test as ct
+
+    try:
+        subject = ct.resolve_subject(ct.EVALUATION_SCOPE, provider_id, fingerprint=False,
+                                     allow_remote_cli=True)
+    except ct.ConnectionTestError as exc:
+        return {**base, "status": "skipped", "reason": exc.code,
+                "message": "This connection cannot be tested now (disabled or missing)."}
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("remote cli probe could not resolve %s", provider_id, exc_info=True)
+        return {**base, "status": "skipped", "reason": "internal_error",
+                "message": "Could not read this connection."}
+    if subject.exec_type != "cli" or subject.exec_location != "remote":
+        return None
+    base = {**base, "kind": subject.kind, "exec_location": "remote"}
+    started = time.monotonic()
+    try:
+        outcome = ct.execute_prompt(subject, ct.BASELINE, rt.ProbeHandle(), REMOTE_CLI_PROBE_TIMEOUT_SEC)
+    except Exception:  # noqa: BLE001
+        logger.warning("remote cli probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_EXECUTION_FAILED)
+    return _remote_cli_probe_result(base, outcome, started)
+
+
+def _probe_my_remote_cli(base: dict, provider: dict, owner_user_id: str) -> dict:
+    """F155: one baseline prompt of the caller's own remote CLI on its Agent, as the owner."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.invoke.engine.providers import remote_prompt
+    from flowgate.ai.providers import connection_test as ct
+
+    provider = dict(provider)
+    kind = provider.get("kind") or ""
+    if provider.get("cli_command"):
+        provider["cli_command"] = _ai_settings.normalize_cli_command(kind, provider["cli_command"])
+    base = {**base, "exec_type": "cli", "kind": kind, "exec_location": "remote"}
+    started = time.monotonic()
+    try:
+        outcome = remote_prompt.complete_prompt(provider, ct.BASELINE, owner_user_id=owner_user_id,
+                                                timeout=REMOTE_CLI_PROBE_TIMEOUT_SEC)
+    except Exception:  # noqa: BLE001
+        logger.warning("personal remote cli probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_EXECUTION_FAILED)
+    return _remote_cli_probe_result(base, outcome, started)
+
+
+def _remote_cli_probe_result(base: dict, outcome, started: float) -> dict:
+    """The probe answer of one remote CLI prompt: ok with the answer's head in stdout_tail,
+    or command_failed with the Agent-side reason."""
+    from flowgate.ai.invoke.engine import runtime as rt
+
+    result = {**base, "duration_ms": int((time.monotonic() - started) * 1000),
+              "timed_out": outcome.kind == rt.PROBE_TIMEOUT}
+    text = (outcome.text or "").strip() if outcome.kind == rt.PROBE_OK else ""
+    if text:
+        return {**result, "launched": True, "status": "ok", "stdout_tail": text[:OUTPUT_TAIL_CHARS],
+                "message": "The CLI answered through its Agent."}
+    if outcome.kind == rt.PROBE_TIMEOUT:
+        reason = "timeout"
+    elif outcome.kind == rt.PROBE_OK:
+        reason = "empty_response"
+    else:
+        reason = _remote_probe_reason(outcome.detail or "")
+    return {**result, "status": "command_failed", "reason": reason,
+            "message": f"The Agent could not run the CLI: {outcome.detail or reason}."}
+
+
 def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict:
     """The probe answer of one API prompt (system or personal, local or remote)."""
     from flowgate.ai.invoke.engine import runtime as rt
@@ -266,7 +349,8 @@ def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict
 
 
 def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
-    """F130: 실행 확인 of the caller's own saved API connection -- one baseline prompt with
+    """F130: 실행 확인 of the caller's own saved API connection (F155: or remote CLI, on its
+    Agent as the owner) -- one baseline prompt with
     its stored key. A local one is called by this server toward a public address only
     (personal_api); a remote one by its Agent (remote_api). Another user's AI or a system AI
     is never tried here. Same answer shape as the system probe; nothing is stored and
@@ -291,6 +375,8 @@ def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
     if provider is None or provider.get("owner_scope") != "user":
         return {**base, "status": "skipped", "reason": "provider_unavailable",
                 "message": "This API connection cannot be tested now (disabled or missing)."}
+    if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
+        return _probe_my_remote_cli(base, provider, owner_user_id)
     if provider.get("exec_type") != "api":
         return {**base, "status": "skipped", "reason": "not_api",
                 "message": "This connection is not an API connection."}

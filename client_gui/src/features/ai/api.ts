@@ -177,6 +177,10 @@ export async function saveSystemAi(providers: ProviderItem[], defaultProviderId:
   )
 }
 
+// F155: a remote CLI probe waits up to 120s on the server for its Agent's answer.
+const remoteCliProbeConfig = (provider: ProviderItem) =>
+  provider.exec_type === 'cli' && provider.exec_location === 'remote' ? { timeout: 130_000 } : undefined
+
 export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResult> {
   return call(
     () => postRequest<AiProbeResult>('/api/v1/system/ai-settings/test-provider', {
@@ -185,8 +189,12 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
       cli_command: provider.cli_command ?? null,
       api_base_url: provider.api_base_url ?? null,
       // F130: an API row is tested from its saved settings and key on the server.
-      ...(provider.exec_type === 'api' && provider.id ? { provider_id: provider.id } : {}),
-    }),
+      // F155: a remote CLI row is run once on its Agent from its saved settings.
+      ...((provider.exec_type === 'api' || provider.exec_location === 'remote') && provider.id
+        ? { provider_id: provider.id } : {}),
+      // The server runs a remote row only while its saved connection is still a remote CLI.
+      ...(provider.exec_location === 'remote' ? { exec_location: 'remote' } : {}),
+    }, remoteCliProbeConfig(provider)),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )
 }
@@ -194,7 +202,8 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
 // F130: 실행 확인 of one of my own saved API connections (its saved settings and key on the server).
 export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> {
   return call(
-    () => postRequest<AiProbeResult>(`/api/v1/me/ai-providers/${encodeURIComponent(provider.id)}/test-provider`, {}),
+    () => postRequest<AiProbeResult>(`/api/v1/me/ai-providers/${encodeURIComponent(provider.id)}/test-provider`, {},
+      remoteCliProbeConfig(provider)),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )
 }
