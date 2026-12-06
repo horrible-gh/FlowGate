@@ -179,6 +179,7 @@
           :label="root.project.name"
           :active="root.pid === projectId"
           menu
+          :activity-of="activityMarks ? flowActivity.markOf : undefined"
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup($event, root.pid)"
@@ -259,6 +260,7 @@ import { useProjectStore, type CardRefMatch, type GroupTreeNode } from '@/featur
 import ProjectTree from './ProjectTree.vue'
 import { findFlowRefs } from '../cardRefApi'
 import { foldedProjectRoots } from './foldedProjectRoots'
+import { useProjectFlowActivity } from './useProjectFlowActivity'
 import {
   activeProjectFirst,
   buildExplorerProject,
@@ -316,6 +318,8 @@ const props = withDefaults(
      * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
      */
     cardSearch?: boolean
+    /** F91-19: run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    activityMarks?: boolean
   }>(),
   {
     projectId: undefined,
@@ -328,6 +332,7 @@ const props = withDefaults(
     rootRefresh: null,
     restoreError: null,
     cardSearch: true,
+    activityMarks: false,
   },
 )
 
@@ -494,6 +499,8 @@ const shownRoots = computed<ShownRoot[]>(() => {
   }
   return isExplorerIdQuery(query.value) ? activeProjectFirst(list, (root) => root.pid, projectId.value) : list
 })
+
+const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids (flowgate.v02test.0077, 0005-T §4) ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only

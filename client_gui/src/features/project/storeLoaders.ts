@@ -63,7 +63,11 @@ import {
 } from './flowRunApi'
 import { fetchFlowCommandResult, type FlowCommandResult } from './commandResultApi'
 import { subscribeFlowCanvasChanges as subscribeFlowCanvasChangesApi, type FlowCanvasChangeHandlers } from './flowCanvasEvents'
-import { subscribeProjectEvents as subscribeProjectEventsApi, type ProjectEventSubscription } from './projectEvents'
+import {
+  isProjectStreamOpen as isProjectStreamOpenApi,
+  subscribeProjectEvents as subscribeProjectEventsApi,
+  type ProjectEventSubscription,
+} from './projectEvents'
 
 export function createSourceEntry(projectId: string, flowId: string, kind: 'folder' | 'file', parentPath: string, name: string): Promise<void> {
   return createSourceEntryApi(projectId, flowId, kind, parentPath, name)
@@ -226,4 +230,9 @@ export function subscribeFlowCanvasChanges(projectId: string, handlers: FlowCanv
 // (projectEvents.ts, one EventSource per project). Returns the unsubscribe.
 export function subscribeProjectEvents(projectId: string, subscription: ProjectEventSubscription): () => void {
   return subscribeProjectEventsApi(projectId, subscription)
+}
+
+// F91-19: whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
+export function isProjectStreamOpen(projectId: string): boolean {
+  return isProjectStreamOpenApi(projectId)
 }

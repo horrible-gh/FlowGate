@@ -9,6 +9,10 @@ export function beginChatActivity(groupId: string): () => void {
   pending[groupId] = (pending[groupId] ?? 0) + 1
   return () => { pending[groupId] = Math.max(0, (pending[groupId] ?? 1) - 1) }
 }
+/** F91-19: the Flows a chat is being sent in (reactive); the project tree counts them like the tab. */
+export function chatPendingIds(): string[] {
+  return Object.keys(pending).filter((id) => (pending[id] ?? 0) > 0)
+}
 
 /**
  * `onFinish` hears every chat (CH) run of an open Flow that the server reports finished, and
