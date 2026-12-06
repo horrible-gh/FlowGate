@@ -377,7 +377,6 @@ def test_cli_catalog_override_and_timeout():
     [
         ("model", "flash;echo"),
         ("version", "3.8|cat"),
-        ("effort", "xhigh"),
         ("executable", "agy && echo unsafe"),
         ("executable", "agy\\"),
         ("timeout_seconds", 0),
@@ -417,6 +416,6 @@ def test_cli_free_input_length_boundary_and_catalog_compatibility():
         composed = svc.compose_cli_preset(kind, version="6", model="a" * 64)
         assert svc.parse_cli_preset(composed["cli_command"]) == composed["selection"]
         entry = svc.get_cli_model_catalog()[kind]
-        assert entry["suggestions"] == {key: entry[key] for key in ("versions", "models")}
+        assert entry["suggestions"] == {key: entry[key] for key in ("versions", "models", "efforts")}
     command = svc.compose_cli_preset("claude", version="6")["cli_command"]
     assert svc.parse_cli_preset(command.replace("opus-6", "opus-" + "6" * 130)) is None

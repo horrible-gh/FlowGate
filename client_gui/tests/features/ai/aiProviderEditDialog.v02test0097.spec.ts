@@ -23,7 +23,16 @@ const GEMINI_45 = 'agy --output-format stream-json --dangerously-skip-permission
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T | null
 const select = (id: string) => $<HTMLSelectElement>(`#${id}`)!
-const options = (id: string) => Array.from(($<HTMLDataListElement>(`#${id}-suggestions`) ?? select(id)).options).filter((o) => !o.hidden).map((o) => ({ value: o.value, label: o.textContent?.trim(), disabled: o.disabled }))
+const options = (id: string) => Array.from(select(id).options).filter((o) => !o.hidden).map((o) => ({ value: o.value, label: o.textContent?.trim(), disabled: o.disabled }))
+// 버전 · 모델 · 추론도 are Combobox inputs: the whole list renders only while the field is open.
+async function comboOptions(id: string) {
+  select(id).dispatchEvent(new Event('click'))
+  await flushPromises()
+  const items = Array.from(select(id).closest('.ui-combobox')!.querySelectorAll<HTMLElement>('.ui-combobox-option')).map((o) => ({ value: o.textContent?.trim(), label: o.textContent?.trim() }))
+  select(id).dispatchEvent(new Event('blur'))
+  await flushPromises()
+  return items
+}
 const field = (id: string) => select(id).closest('.form-group') as HTMLElement
 const save = () => $<HTMLButtonElement>('.dialog-actions .ui-btn--primary')!
 const nameInput = () => $<HTMLInputElement>('#provider-name')!
@@ -130,9 +139,9 @@ describe('layout (F108-4)', () => {
     expect(mocks.catalog).toHaveBeenCalled()
     expect(options('provider-kind').map((o) => o.label)).toEqual(['Claude', 'Codex', 'Gemini', '사용자 정의'])
     await choose('provider-kind', 'codex')
-    expect(options('provider-version').map((o) => o.value)).toEqual(['6.2', '6.1'])
-    expect(options('provider-model-name').map((o) => o.label)).toEqual(['Luna', 'Terra', 'Sol', 'Astra'])
-    expect(options('provider-effort').map((o) => o.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect((await comboOptions('provider-version')).map((o) => o.value)).toEqual(['6.2', '6.1'])
+    expect((await comboOptions('provider-model-name')).map((o) => o.label)).toEqual(['luna', 'terra', 'sol', 'astra'])
+    expect((await comboOptions('provider-effort')).map((o) => o.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
   })
 
   it('has no description text, placeholder or auto/manual mark next to the name', async () => {
