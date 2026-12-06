@@ -15,11 +15,12 @@ answer what a node's AI start takes from its card.
   an approval), done and error cards take their settings whatever the run's status — all three roles ``not_used``
   too. An unfinished Time Machine operation still refuses (``editing.require_settings_editable``).
 - the earlier implementation: Hold (``hold``: true / false or null) is written through the same PATCH for every card, with the Graph
-  run's rules instead of the lock above (``flowgate.flow.graph.run.hold``): refused while a run is running / paused /
-  stopping (409 ``graph_run_locked``), setting refused on a node done in the Flow's run (409 ``graph_hold_done_node``),
-  allowed on an open / in-review node (it bounds the opening only). Releasing changes the setting only: nothing opens
-  until the next step / full command. Every change is a ``graph_canvas_changed`` (reason ``hold``) after the commit,
-  with or without a run, and a ``graph_node_state_changed`` too when the Flow's run has the node.
+  run's rules instead of the lock above (``flowgate.flow.graph.run.hold``): refused while a run is stopping or a gate's
+  Git work is live (409 ``graph_run_locked``), setting refused on a node done in the Flow's run (409 ``graph_hold_done_node``),
+  allowed on an open / in-review node (it bounds the opening only). F154-6: a release with a run settles it in the same
+  guard (a running run opens the card; its AI / command start after the commit). Every change is a
+  ``graph_canvas_changed`` (reason ``hold``) after the commit, with or without a run, and a
+  ``graph_node_state_changed`` too when the Flow's run has the node.
 - the earlier change the earlier implementation: a confirm gate (check card) is the exception to that lock. Its settings change
   while the gate is pending or open in a running or idle run (or in a Flow with no run) and nothing holds it - no
   reserved decision, no finished gate, no Time Machine operation, no open merge conflict, no pending round split
@@ -198,6 +199,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                                    message="Card settings are not available on this server yet.")
     name, value = fields.setting_input(name, value)
     registered = flow_access.registered_doc_types(group.get("project_id"))
+    jobs: list = []         # F154-6: a Hold release's post-commit jobs (the opened cards' AI / command starts)
 
     def body() -> dict:
         settings_context.require_owner(flow_id)
@@ -212,7 +214,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                     "flow_id": flow_id, "node_key": node_key, "reason": "settings_version",
                     "expected_settings_version": expected_version, "settings_version": current_version})
         if name == fields.HOLD.name:
-            return _write_hold(group, node_key, value, user_id)
+            return _write_hold(group, node_key, value, user_id, jobs)
         found = repository.card_node(flow_id, node_key)
         if found is not None and fields.card_kind(found.get("node_type"), found.get("doc_type")) == fields.CHECK:
             gate_lock.require_unlocked(flow_id, node_key)             # the gate's own lock
@@ -281,8 +283,11 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             flow_access.invalidate_merge_targets(group)
         return {**_payload(flow_id, node, stored, user_id, group.get("project_id")), "clamped": clamped}
 
-    return _with_merge_targets(group, flow_access.with_flow_guard(flow_id, body),
-                               keep=keep_merge_targets and name != fields.MERGE_TARGET_BRANCH.name)
+    answer = flow_access.with_flow_guard(flow_id, body)
+    if jobs:
+        from flowgate.flow.graph.engine.run import service as run_service  # noqa: PLC0415 — the run stack on use
+        run_service.run_jobs(jobs)
+    return _with_merge_targets(group, answer, keep=keep_merge_targets and name != fields.MERGE_TARGET_BRANCH.name)
 
 
 def _check_merge_target(group: dict, node_key: str, branch: str) -> None:
@@ -335,9 +340,10 @@ def _push_on(flow_id: str, node_key: str, user_id: Optional[str]) -> bool:
     return changed
 
 
-def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str]) -> dict:
+def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], jobs: list) -> dict:
     """inside the Flow guard: Hold on (true) / off (false or null: the default, no row). Not the card
-    settings lock — the Graph run's rules (``hold.require_settable``): any card, also one open / in review."""
+    settings lock — the Graph run's rules (``hold.require_settable``): any card, also one open / in review.
+    ``jobs``: the release's post-commit jobs, run by the caller after the guard."""
     flow_id = group["group_id"]
     if value is not None and not isinstance(value, bool):
         raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
@@ -352,6 +358,19 @@ def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str]) 
         repository.remove(flow_id, node_key, fields.HOLD.name)
     if on != before:
         hold.changed(flow_id, group.get("project_id"), node_key, on, user_id)
+        from flowgate.flow.graph.run import run_state as engine
+        run = None if on else engine.active_run(flow_id)
+        if run:  # F154-6: a release settles the run (``discard.change``), so a running run opens the card at once
+            from flowgate.flow.graph.run.execution import settle
+            started: list = []      # the openings' AI / command starts, kept only when the settlement went through
+            try:
+                settle.settle_run(engine.load_context(run, group.get("project_id"), user_id, started))
+            except engine.GraphApiError:
+                raise
+            except Exception:  # noqa: BLE001 — the release stands; the next settlement opens the card
+                _log.warning("hold release could not settle run %s", run["run_id"], exc_info=True)
+            else:
+                jobs.extend(started)
     return _payload(flow_id, node, repository.values(flow_id, node_key), user_id, group.get("project_id"))
 
 

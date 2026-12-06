@@ -107,6 +107,7 @@ export default {
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
       discard: '폐기…',
       discard_cancel: '폐기 취소',
+      delete: '삭제',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '실행 중에는 바꿀 수 없음',

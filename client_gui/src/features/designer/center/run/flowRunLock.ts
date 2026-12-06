@@ -91,7 +91,7 @@ export function editLockOf(run: Pick<FlowRunInfo, 'status' | 'nodeRuns'> | null 
   return known ? null : 'unknown'
 }
 
-type NodeRunFacts = Pick<FlowRunNodeInfo, 'status' | 'integrationStatus' | 'runningExecutionCount' | 'requestedExecutionCount' | 'nodeRunning'>
+type NodeRunFacts = Pick<FlowRunNodeInfo, 'status' | 'integrationStatus' | 'runningExecutionCount' | 'requestedExecutionCount' | 'nodeRunning' | 'discarded'>
 
 /** The run read's node runs of the nodes `graph` shows, by node key (a node added to the draft has none). */
 function runNodesOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<string, FlowRunNodeInfo> {
@@ -113,11 +113,12 @@ function nodeRunsOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<
   return out
 }
 
-/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run). */
+/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run; F154-6: not a discarded card). */
 export function protectedNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Set<string> {
   const out = new Set<string>()
   for (const [id, nodeRun] of nodeRunsOf(graph, run)) {
-    if (PROTECTED_NODE_STATES.includes(nodeRun.status)) out.add(id)
+    const discarded = typeof nodeRun.discarded === 'boolean' ? nodeRun.discarded : graph.discards?.[id] === true
+    if (PROTECTED_NODE_STATES.includes(nodeRun.status) && !discarded) out.add(id)
   }
   return out
 }
