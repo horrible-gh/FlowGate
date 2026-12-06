@@ -15,12 +15,14 @@ export interface FlowArchiveDeps {
   readonly runPhase: ComputedRef<DesignerRunPhase>
   /** Bumped so the Project Explorer re-reads its tree. */
   readonly explorerRefreshToken: Ref<number>
+  /** F150-2: the Project Explorer re-reads that Project's root when it is not the active tab's. */
+  refreshExplorerRoot(pid: string, tokenRoot: string | null): void
   menuToast(message: string | (() => string), tone: 'success' | 'warning' | 'danger'): void
   renameFlowTab(pid: string, flowId: string, name: string): void
 }
 
 export function useFlowArchive(deps: FlowArchiveDeps) {
-  const { center, projectId, runPhase, explorerRefreshToken, menuToast, renameFlowTab } = deps
+  const { center, projectId, runPhase, explorerRefreshToken, refreshExplorerRoot, menuToast, renameFlowTab } = deps
   const projectStore = useProjectStore()
   const { t, te } = useI18n()
   const archiveState = ref<FlowArchiveState | null>(null)
@@ -52,8 +54,8 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
     center.activeRunStatus.value.run?.status, center.activeRunStatus.value.run?.idleReason,
     center.activeRunStatus.value.run?.lastEventSeq], () => { void refreshArchiveState() }, { immediate: true })
 
-  async function changeArchive(flowId: string, archived: boolean) {
-    const pid = projectId.value
+  // F150-2: `pid` is the Flow's own Project (the row menu's); the toolbar's active Flow defaults to the active tab's.
+  async function changeArchive(flowId: string, archived: boolean, pid: string | null = projectId.value) {
     if (!pid || projectStore.archiveBusy[flowId]) return
     try {
       if (archived && archiveRunActiveFor(flowId)) return
@@ -61,7 +63,10 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
       // F148-3: the Flow's tab follows the answer while it is open in its Project, whichever Project is active now.
       if (center.state.tabs.some((tab) => tab.projectId === pid && tab.flowId === flowId)) center.setFlowArchived(flowId, result.archived)
       // Supersede any tree read started before this change; it must not unlock the archived Flow.
+      // The token bumped in refreshArchiveTree re-reads only the active tab's root; the Flow's own root reads again too.
+      const tokenRoot = projectId.value
       await refreshArchiveTree(pid)
+      refreshExplorerRoot(pid, tokenRoot)
     } catch {
       menuToast(() => t('gui.designer.archive.failed'), 'warning')
       void refreshArchiveState()
@@ -69,24 +74,30 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   }
   // v02test.0083: a Flow that is not completed (`completed === false`, or absent) is archived only after one confirmation.
   const archiveConfirmFlowId = ref<string | null>(null)
+  let archiveConfirmProjectId: string | null = null
   async function archiveCompleted(flowId: string): Promise<boolean> {
     if (center.state.activeFlowId === flowId && archiveState.value) return archiveState.value.completed
     return (await projectStore.readFlowArchive(flowId)).completed
   }
-  async function archiveFlow(flowId: string) {
+  async function archiveFlow(flowId: string, pid: string | null = projectId.value) {
     if (archiveRunActiveFor(flowId)) return
     let completed: boolean
     try { completed = await archiveCompleted(flowId) } catch {
       menuToast(() => t('gui.designer.archive.failed'), 'warning')
       return
     }
-    if (completed) await changeArchive(flowId, true)
-    else archiveConfirmFlowId.value = flowId
+    if (completed) await changeArchive(flowId, true, pid)
+    else {
+      archiveConfirmProjectId = pid
+      archiveConfirmFlowId.value = flowId
+    }
   }
   function confirmArchive() {
     const flowId = archiveConfirmFlowId.value
+    const pid = archiveConfirmProjectId
     archiveConfirmFlowId.value = null
-    if (flowId) void changeArchive(flowId, true)
+    archiveConfirmProjectId = null
+    if (flowId) void changeArchive(flowId, true, pid)
   }
   function archiveActiveFlow() {
     const flowId = center.state.activeFlowId
