@@ -396,8 +396,6 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     removeNodes,
     paste,
     removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
-    /** a new Flow's default node at , not offered to undo. */
-    seed: (flowId: string, spec: CanvasNodeSpec) => addNode(flowId, spec, 0, 0, false),
     /** TR0020 rev2: the Flow's editor has something saved or being saved (실행 confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),

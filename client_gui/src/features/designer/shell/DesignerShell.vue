@@ -149,6 +149,7 @@
       :open="dialog === 'flow-new'"
       :project-id="dialogProject ?? projectId"
       :group-id="flowCreateGroup ?? flowCreateGroupId"
+      with-requirement
       @update:project-id="onDialogProject"
       @close="dialog = null"
       @created="onFlowCreated"
