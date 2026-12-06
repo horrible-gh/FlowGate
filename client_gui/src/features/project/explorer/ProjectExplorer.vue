@@ -152,6 +152,7 @@
             :selection="selection"
             :active-flow-id="activeFlowId ?? null"
             :label="t('gui.designer.project_explorer.title')"
+            :activity-of="activityMarks ? flowActivity.markOf : undefined"
             @toggle="toggle"
             @select-project="onSelectProject"
             @select-group="onSelectGroup($event, single.pid)"
@@ -179,7 +180,6 @@
           :label="root.project.name"
           :active="root.pid === projectId"
           menu
-          :activity-of="activityMarks ? flowActivity.markOf : undefined"
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup($event, root.pid)"
