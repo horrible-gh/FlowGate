@@ -107,6 +107,7 @@ export default {
       time_machine: 'Rewind from here (Graph Time Machine)',
       discard: 'Discard…',
       discard_cancel: 'Undo discard',
+      delete: 'Delete',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: 'cannot change while the run runs',

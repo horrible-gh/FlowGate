@@ -448,7 +448,12 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   const editLock = (flowId: string): FlowEditLock => runMarks(flowId).lock
 
-  const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow })
+  const removeNode = (flowId: string, nodeId: string): boolean => {
+    const marks = runMarks(flowId)
+    return marks.lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
+  }
+
+  const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow, removeNode })
   const { canApproveFlow } = cards
 
   function checkConnection(flowId: string, source: string, target: string): ConnectionCheck {
@@ -804,10 +809,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     checkConnection,
     connectNodes: (flowId: string, source: string, target: string) =>
       checkConnection(flowId, source, target).ok && drafts.connect(flowId, source, target),
-    removeNode: (flowId: string, nodeId: string) => {
-      const marks = runMarks(flowId)
-      return marks.lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
-    },
+    removeNode,
     removeEdge: (flowId: string, edgeId: string) => {
       const graph = readyGraph(flowId)
       const marks = runMarks(flowId)

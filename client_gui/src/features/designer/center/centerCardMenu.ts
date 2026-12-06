@@ -45,6 +45,8 @@ export interface CenterCardDeps {
   runMarks(flowId: string): FlowRunMarks
   runStatus(flowId: string): FlowRunStatus
   refreshFlow(flowId: string): void
+  /** F154-6: the Canvas card delete (a discarded card's 삭제). */
+  removeNode?(flowId: string, nodeId: string): boolean
 }
 
 export type CenterCards = ReturnType<typeof createCenterCards>
@@ -228,7 +230,8 @@ export function createCenterCards(deps: CenterCardDeps) {
 
   function cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[] {
     const graph = readyGraph(flowId)
-    if (!graph || !graphNode(flowId, nodeId) || isFlowReadOnly(flowId)) return []
+    const node = graphNode(flowId, nodeId)
+    if (!graph || !node || isFlowReadOnly(flowId)) return []
     const { run, known } = runStatus(flowId)
     const flowRun = state.runs[flowId]
     return flowCardMenu({
@@ -246,6 +249,9 @@ export function createCenterCards(deps: CenterCardDeps) {
       canTimeMachine: runControl.canTimeMachine,
       discarded: cardDiscarded(flowId, nodeId),
       canDiscard: !!source.discardCard,
+      // F154-6: the Canvas card delete's own rule (the Canvas menu's 삭제)
+      deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
+        && !runMarks(flowId).protectedNodeIds.has(nodeId),
     })
   }
 
@@ -348,6 +354,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     if (key === 'time_machine') askTimeMachine(flowId, nodeId)
     else if (key === 'discard') askCardDiscard(flowId, nodeId)
     else if (key === 'discard_cancel') void cancelCardDiscard(flowId, nodeId)
+    else if (key === 'delete') { if (menuItemEnabled(flowId, nodeId, 'delete')) deps.removeNode?.(flowId, nodeId) }
     else void setCardHold(flowId, nodeId, key === 'hold_set')
   }
 

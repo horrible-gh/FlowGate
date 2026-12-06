@@ -29,8 +29,10 @@ def require_editable(flow_id: str, node_key=None) -> None:
         params["reason"] = "gate_git_active"
     if run["status"] in LOCKED or active:
         raise GraphApiError(409, "graph_run_locked", params)
-    if node_key is not None and any(r["node_key"] == node_key and r["status"] in PROTECTED
-                                    for r in run_store.node_runs(run["run_id"])):
+    # F154-6: a discarded card is not protected (``protect_placement``), so an idle Flow deletes it.
+    from flowgate.flow.graph.run import discard
+    if node_key is not None and node_key not in discard.discarded(flow_id) and any(
+            r["node_key"] == node_key and r["status"] in PROTECTED for r in run_store.node_runs(run["run_id"])):
         raise GraphApiError(409, "graph_node_protected", {**params, "node_key": node_key})
 
 
@@ -107,7 +109,9 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     old = {n["node_key"]: n for n in before["nodes"]}
     new = {n["node_key"]: n for n in nodes}
     rows = run_store.node_runs(run["run_id"])
-    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore)
+    from flowgate.flow.graph.run import discard
+    discarded = discard.discarded(flow_id)
+    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore) - discarded
     protected |= _unresolved_gates(flow_id, old, rows)
     if restore_missing:
         # Repair omissions only. Definitions/inputs of present protected nodes remain immutable.
@@ -128,9 +132,10 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
         edges.extend(dict(e) for e in before["edges"]
                      if e["target"] in restored and e["edge_id"] not in existing_edges)
     changed = {k for k in protected if old.get(k) != new.get(k) or k not in new}
-    def incoming(items, key):
-        return {e["edge_id"]: e for e in items if e["target"] == key}
-    changed.update(k for k in protected if incoming(before["edges"], k) != incoming(edges, k))
+    gone = discarded - set(new)     # F154-6: a deleted discarded card takes its arrows into started cards with it
+    def incoming(items, key, skip=frozenset()):
+        return {e["edge_id"]: e for e in items if e["target"] == key and e["source"] not in skip}
+    changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k))
     if changed:
         raise GraphApiError(409, "graph_node_protected", {"flow_id": flow_id,
                             "run_id": run["run_id"], "node_keys": sorted(changed)})

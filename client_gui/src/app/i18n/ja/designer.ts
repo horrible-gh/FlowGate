@@ -107,6 +107,7 @@ export default {
       time_machine: 'ここから戻す (Graph Time Machine)',
       discard: '破棄…',
       discard_cancel: '破棄を取り消す',
+      delete: '削除',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '実行中は変更できません',

@@ -98,14 +98,16 @@ export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
 export const CONNECTED_COMMANDS: readonly MenuCommand[] = Object.freeze([...CLIENT_COMMANDS, ...SERVER_COMMANDS])
 const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 
-const RUN_COMMANDS: Readonly<Record<FlowCardMenuKey, CardRunCommand>> = {
+// F154-6: a discarded card's 삭제 is not a run item here: this card menu has the Canvas card delete (node.delete).
+type RunMenuKey = Exclude<FlowCardMenuKey, 'delete'>
+const RUN_COMMANDS: Readonly<Record<RunMenuKey, CardRunCommand>> = {
   hold_set: 'node.run.holdSet',
   hold_release: 'node.run.holdRelease',
   time_machine: 'node.run.timeMachine',
   discard: 'node.run.discard',
   discard_cancel: 'node.run.discardCancel',
 }
-const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, FlowCardMenuKey>
+const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, RunMenuKey>
 
 export type ProjectRowRef =
   | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
@@ -430,15 +432,16 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
 
   /** The card's existing run menu worded as FlowCanvas worded it. */
   function runItems(flowId: string, nodeId: string): CardRunItem[] {
-    return center.cardMenu(flowId, nodeId).map((entry: FlowCardMenuItem) => {
+    return center.cardMenu(flowId, nodeId).flatMap((entry: FlowCardMenuItem) => {
+      if (entry.key === 'delete') return []
       const label = t(`gui.designer.center.card_menu.${entry.key}`)
       const reasonKey = entry.reason ? `gui.designer.center.card_menu.reasons.${entry.reason}` : ''
-      return {
+      return [{
         command: RUN_COMMANDS[entry.key],
         label: reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label,
         disabled: entry.disabled,
         danger: entry.danger,
-      }
+      }]
     })
   }
 
