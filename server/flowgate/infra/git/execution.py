@@ -273,7 +273,7 @@ def _child(ctx, p, ev, step):
     if "child_payload" not in ev:
         if step == "merge":
             state = manual_merge.merge_view(gid, p["target"])
-            if state["ahead_of_target"] == 0:
+            if manual_merge.is_nothing_to_merge(state):
                 return {}
             if not state["can_merge"]:
                 _fail((state["blocked"] or [{"code": "merge_blocked"}])[0]["code"])
@@ -283,7 +283,7 @@ def _child(ctx, p, ev, step):
             row = _merge_result(gid, p["target"])
             if row is None:
                 # Never merged into the target: nothing ahead means nothing to push, not an unreadable status.
-                if manual_merge.merge_view(gid, p["target"])["ahead_of_target"] == 0:
+                if manual_merge.is_nothing_to_merge(manual_merge.merge_view(gid, p["target"])):
                     return {}
                 _fail("merge_result_missing")
             if not row["remote"]["measured"]:
@@ -319,11 +319,11 @@ def _remaining(ctx, p, ev):
     remains = any(state["counts"].get(k) != 0 for k in ("changed", "staged", "hidden", "managed_dirty"))
     if p["scope"] != "commit":
         state = manual_merge.merge_view(gid, p["target"])
-        remains |= state["ahead_of_target"] != 0 or (not ev.get("skipped", {}).get("update") and state["work_base_behind"] != 0)
+        remains |= not manual_merge.is_nothing_to_merge(state) or (not ev.get("skipped", {}).get("update") and state["work_base_behind"] != 0)
     if p["scope"] == "push":
         _fetch(ctx, ev)
         row = _merge_result(gid, p["target"])
-        # No merge result: commits not merged yet are already counted by ahead_of_target above.
+        # No merge result: anything still to merge is already counted by is_nothing_to_merge above.
         if row is not None:
             remote = row["remote"]
             remains |= (not remote["measured"] or remote["contains_merge_commit"] is not True
