@@ -46,7 +46,7 @@
         <section class="block">
           <h3>
             {{ t('gui.ai.evaluation.task') }}
-            <Badge v-if="evaluation.evaluation_set" tone="info" size="sm">{{ evaluation.evaluation_set.name }}</Badge>
+            <Badge v-if="setBadge" tone="info" size="sm">{{ setBadge }}</Badge>
           </h3>
           <template v-if="evaluation.task.title">
             <b class="task-title">{{ evaluation.task.title }}</b>
@@ -256,6 +256,13 @@ async function saveHuman(clear: boolean): Promise<void> {
     savingHuman.value = false
   }
 }
+
+const setBadge = computed(() => {
+  const set = evaluation.value?.evaluation_set
+  if (!set) return ''
+  const parts = [set.name, set.revision != null ? t('gui.ai.evaluation.task_group_revision', { n: set.revision }) : null]
+  return parts.filter(Boolean).join(' · ')
+})
 
 function criterionLabel(key: string): string {
   return (EVALUATION_CRITERIA as readonly string[]).includes(key) ? t(`gui.ai.evaluation.criteria.${key}`) : key

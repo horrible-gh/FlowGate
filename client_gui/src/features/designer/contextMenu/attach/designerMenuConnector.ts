@@ -203,12 +203,14 @@ export interface DesignerContextMenuDeps {
     read: (flowId: string) => Promise<{ archived: boolean; eligible: boolean; reason?: string | null }>
     busy: (flowId: string) => boolean
     running?: (flowId: string) => boolean
-    archiveFlow: (flowId: string) => Promise<void>
-    restoreFlow: (flowId: string) => Promise<void>
+    /** F150-2: on the Flow's own Project (the row's), not the active tab's. */
+    archiveFlow: (projectId: string, flowId: string) => Promise<void>
+    restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
-  readonly openGroupCreate: () => void
-  /** The New Flow dialog with this Group given explicitly (the selection is left as it is). */
-  readonly openFlowCreate: (groupId: string) => void
+  /** The New Group dialog on the row's Project (F150 작업 C). */
+  readonly openGroupCreate: (projectId: string) => void
+  /** The New Flow dialog with this Project and Group given explicitly (the selection is left as it is). */
+  readonly openFlowCreate: (projectId: string, groupId: string) => void
   /** The Palette item becomes the Palette selection the next Canvas click places. */
   readonly selectPalette: (definition: PaletteItemDefinition) => void
   /** alignment · layout / alignment. */
@@ -285,6 +287,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     let archive: { archived: boolean; eligible: boolean; reason?: string | null } | null = null
     const build = () => live() ? projectTreeMenu({
       target,
+      // F150-2: only the Project root's 새 그룹 reads it; Group / Flow rows run on their own Project.
       available: { currentProject: deps.projectId() === target.projectId,
         newGroupElsewhere: target.kind === 'project' && !!actions?.newGroup, gitEnabled: deps.projectGitEnabled?.(target.projectId),
         archived: archive?.archived,
@@ -304,12 +307,12 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       if (request.command === 'project.refresh') { actions?.refresh(); return }
       if (request.command === 'project.close') { actions?.close(); return }
       if (request.command === 'project.newGroup' && deps.projectId() !== scope.projectId) { actions?.newGroup?.(); return }
-      if (deps.projectId() !== scope.projectId) return
-      if (request.command === 'project.newGroup') deps.openGroupCreate()
-      else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.groupId)
+      // F150-2: Group / Flow commands run on the row's Project (scope.projectId), whichever tab is active.
+      if (request.command === 'project.newGroup') deps.openGroupCreate(scope.projectId)
+      else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.projectId, scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)
-      else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.flowId)
-      else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.flowId)
+      else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.projectId, scope.flowId)
+      else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.projectId, scope.flowId)
       // v02gui.0027: Archive Group asks first (its window); Restore Group runs at once (the Shell reports a refusal).
       else if (request.command === 'group.archive' && scope.kind === 'group') {
         openAction({ kind: 'group.archive', projectId: scope.projectId, groupId: scope.groupId }, recheck)

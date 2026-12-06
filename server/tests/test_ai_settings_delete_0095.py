@@ -61,7 +61,9 @@ class Store:
             evaluation_set_id TEXT, evaluation_set_name TEXT, created_by TEXT, created_at TEXT, updated_at TEXT,
             task_title TEXT, task_summary TEXT, total_score INTEGER, artifacts TEXT, review_summary TEXT,
             failure_stage TEXT, reason_code TEXT, diagnostic_summary TEXT, scratch_ref TEXT,
-            started_at TEXT, finished_at TEXT, human_reviewed_at TEXT, task_instruction TEXT, target_report TEXT);
+            started_at TEXT, finished_at TEXT, human_reviewed_at TEXT, task_instruction TEXT, target_report TEXT,
+            evaluation_set_revision INTEGER, task_package TEXT);
+          CREATE TABLE ai_evaluation_sets (set_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1);
           CREATE TABLE ai_evaluation_scores (evaluation_id TEXT, criterion_key TEXT, position INTEGER,
             criterion_description TEXT, score INTEGER, rationale TEXT);
         """)

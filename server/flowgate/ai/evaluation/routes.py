@@ -19,7 +19,7 @@ import logging
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.ai.providers.repository import ai_providers
@@ -49,6 +49,22 @@ class HumanReview(BaseModel):
     comment: str | None = None
 
 
+class EvaluationBatchStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_provider_ids: list[str] = Field(min_length=1)
+    judge_provider_id: str
+    evaluation_set_id: str | None = None
+    locale: str | None = None
+
+
+class TaskFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    content: str
+
+
 class EvaluationSetInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -56,6 +72,15 @@ class EvaluationSetInput(BaseModel):
     name: str
     instruction: str
     constraints: list[str] | None = None
+    sample_files: list[TaskFile] | None = None
+    criteria: dict[str, str] | None = None
+    reset_package: bool | None = None
+
+
+class SaveAsSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
 
 
 def _error(exc: service.EvaluationError) -> JSONResponse:
@@ -92,15 +117,26 @@ def _run(fn, *args, status_code: int = 200, check=None):
         return _internal_error()
 
 
+def _check_start(user: dict, target_provider_id: str) -> None:
+    if ai_providers.get_system_row(target_provider_id) is None and any(
+            r["provider_id"] == target_provider_id for r in ai_providers.list_user(user["user_id"])):
+        raise service.EvaluationError("evaluation_user_ai_unsupported", 409)
+    _require_manage(user)
+
+
 @router.post("/ai-evaluations")
 def start_evaluation(body: EvaluationStart, user=Depends(get_current_user)):
-    def check():
-        if ai_providers.get_system_row(body.target_provider_id) is None and any(
-                r["provider_id"] == body.target_provider_id for r in ai_providers.list_user(user["user_id"])):
-            raise service.EvaluationError("evaluation_user_ai_unsupported", 409)
-        _require_manage(user)
     return _run(service.start, body.target_provider_id, body.judge_provider_id,
-                user.get("user_id"), body.locale, body.evaluation_set_id, status_code=202, check=check)
+                user.get("user_id"), body.locale, body.evaluation_set_id, status_code=202,
+                check=lambda: _check_start(user, body.target_provider_id))
+
+
+@router.post("/ai-evaluations/batch")
+def start_evaluation_batch(body: EvaluationBatchStart, user=Depends(get_current_user)):
+    return _run(service.start_batch, body.target_provider_ids, body.judge_provider_id,
+                user.get("user_id"), body.locale, body.evaluation_set_id,
+                lambda target_id: _check_start(user, target_id),
+                status_code=202, check=lambda: _require_manage(user))
 
 
 @router.get("/ai-evaluation-sets")
@@ -130,6 +166,13 @@ def evaluation_history(target_provider_id: str | None = None,
     return _run(service.history, target_provider_id, limit, cursor)
 
 
+@router.get("/ai-evaluations/groups")
+def evaluation_groups(limit: int = Query(default=20, ge=1, le=50), cursor: str | None = None,
+                      q: str | None = None, target_provider_id: str | None = None,
+                      user=Depends(get_current_user)):
+    return _run(service.groups, limit, cursor, q, target_provider_id)
+
+
 @router.get("/ai-evaluations/{evaluation_id}")
 def evaluation_detail(evaluation_id: str, user=Depends(get_current_user)):
     return _run(service.detail, evaluation_id)
@@ -138,6 +181,11 @@ def evaluation_detail(evaluation_id: str, user=Depends(get_current_user)):
 @router.post("/ai-evaluations/{evaluation_id}/cancel")
 def cancel_evaluation(evaluation_id: str, user=Depends(require_permission(_MANAGE))):
     return _run(service.cancel, evaluation_id)
+
+
+@router.post("/ai-evaluations/{evaluation_id}/save-as-set")
+def save_evaluation_as_set(evaluation_id: str, body: SaveAsSet, user=Depends(require_permission(_MANAGE))):
+    return _run(service.save_as_set, evaluation_id, body.name, user.get("user_id"), status_code=201)
 
 
 @router.put("/ai-evaluations/{evaluation_id}/human-review")

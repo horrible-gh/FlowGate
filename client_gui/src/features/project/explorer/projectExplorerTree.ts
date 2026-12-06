@@ -88,11 +88,19 @@ export interface ExplorerStateRequest {
   select: ExplorerSelection
   expand?: readonly string[]
   collapse?: readonly string[]
+  /** F150-2: the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
+  projectId?: string
   /**
    * false = the selection is set without opening the rows above it (the F5 restore gives the
    * open Groups as they were). Omitted = they are opened with it, as a File menu opening does.
    */
   reveal?: false
+}
+
+/** F150-2: the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
+export interface ExplorerRootRefresh {
+  seq: number
+  projectId: string
 }
 
 /** Display tree after the search filter, plus the ids a search needs revealed. */
