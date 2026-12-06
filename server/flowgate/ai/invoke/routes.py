@@ -1361,6 +1361,27 @@ def get_flow_ai_activity(project_id: str, request: Request):
     return JSONResponse(status_code=200, content=flow_activity.flow_ai_activity(project_id))
 
 
+@router.get("/project-activity")
+def get_project_activity(project_id: str, request: Request):
+    """F91-20: Graph run state and live chat per Flow of the project (mobile tree). Same checks as /flow-activity."""
+    auth = _require_user(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    try:
+        validate_project_id(project_id)
+    except ValueError as exc:
+        return _validation_failed([{"loc": "project_id", "msg": str(exc)}])
+    if db_projects.get_by_id(project_id) is None:
+        return JSONResponse(status_code=404, content={"code": "project_not_found",
+                                                      "message": f"Project not found: {project_id}"})
+    if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.document.read")):
+        return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                      "message": "project.document.read required"})
+    from flowgate.ai.invoke import project_activity  # noqa: PLC0415
+
+    return JSONResponse(status_code=200, content=project_activity.project_activity(project_id))
+
+
 @router.post("/resume")
 @_explicit_request
 def resume_ai_invoke(body: dict, request: Request):
