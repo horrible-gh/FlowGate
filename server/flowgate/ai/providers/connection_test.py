@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe
 from flowgate.ai.evaluation.repository import ai_evaluation_runs as repo
@@ -68,6 +68,8 @@ class ConnectionSubject:
     exec_location: str = "local"
     target_agent_id: str | None = None
     owner_user_id: str | None = None
+    # remote CLI: the connection entry remote.execute runs (no secret in it)
+    provider: dict | None = field(default=None, compare=False, repr=False)
 
 
 def _effective(project_id: str) -> dict:
@@ -104,24 +106,30 @@ def _fingerprint(project_id: str, provider_id: str, scope: str, provider: dict,
 
 
 def resolve_subject(project_id: str, provider_id: str, *, error=ConnectionTestError,
-                    fingerprint: bool = True) -> ConnectionSubject:
+                    fingerprint: bool = True, requester_user_id: str | None = None,
+                    allow_remote_cli: bool = False) -> ConnectionSubject:
     """Freeze one effective AI connection (config + credential) for a run-less execution.
     Shared with AI Evaluation, which resolves its target and judge the same way but needs no
-    staleness fingerprint (fingerprint=False)."""
+    staleness fingerprint (fingerprint=False). With requester_user_id, that user's own AI is
+    found too (scope "user"); allow_remote_cli lets a remote CLI run on its Agent."""
     view = _effective(project_id)
     scope = view["source"]
     if scope == "disabled":
         raise error("provider_unavailable", 409)
     provider = next((p for p in view["providers"] if p["id"] == provider_id), None)
+    if provider is None and requester_user_id:
+        personal = ai_settings_service.selectable_provider(None, provider_id, requester_user_id)
+        if personal is not None and personal.get("owner_scope") == "user":
+            provider, scope = personal, "user"
     if provider is None:
         stored = ai_providers.get_row(None if scope == "system" else project_id, provider_id)
         if stored is None:
             raise error("provider_not_found", 404)
         raise error("provider_disabled" if not stored.get("enabled") else "provider_unavailable", 409)
     provider = dict(provider)
-    if provider["exec_type"] == "cli" and provider.get("exec_location") == "remote":
-        # connection test, AI Evaluation and commit
-        # suggestion would run the CLI on this server; a remote CLI connection never does.
+    remote_cli = provider["exec_type"] == "cli" and provider.get("exec_location") == "remote"
+    if remote_cli and not allow_remote_cli:
+        # connection test and commit suggestion would run the CLI on this server.
         raise error("remote_cli_unsupported", 409)
     if provider["exec_type"] == "cli" and provider.get("cli_command"):
         provider["cli_command"] = ai_settings_service.normalize_cli_command(
@@ -132,24 +140,39 @@ def resolve_subject(project_id: str, provider_id: str, *, error=ConnectionTestEr
     remote_api = provider["exec_type"] == "api" and provider.get("exec_location") == "remote"
     if provider["exec_type"] == "api":
         try:
-            credential = ai_settings_service.get_provider_secret(
-                None if scope == "system" else project_id, provider_id)
+            if scope == "user":
+                credential = ai_settings_service.get_user_provider_secret(requester_user_id, provider_id)
+            else:
+                credential = ai_settings_service.get_provider_secret(
+                    None if scope == "system" else project_id, provider_id)
         except ApiKeyCryptoError as exc:
             raise error("provider_unavailable", 409) from exc
         if not credential:
             raise error("provider_unavailable", 409)
+    if scope == "user":
+        owner = requester_user_id
+    else:
+        owner = provider.get("owner_user_id") if remote_api and provider.get("owner_scope") == "user" else None
+    remote = remote_api or remote_cli
     digest = _fingerprint(project_id, provider_id, scope, provider, credential) if fingerprint else ""
     return ConnectionSubject(project_id, provider_id, scope, provider["name"],
         provider["exec_type"], provider["kind"], provider.get("cli_command"),
         provider.get("api_base_url"), provider.get("api_model"), credential,
         digest, FINGERPRINT_VERSION,
-        exec_location="remote" if remote_api else "local",
-        target_agent_id=provider.get("target_agent_id") if remote_api else None,
-        owner_user_id=provider.get("owner_user_id") if remote_api and provider.get("owner_scope") == "user" else None)
+        exec_location="remote" if remote else "local",
+        target_agent_id=provider.get("target_agent_id") if remote else None,
+        owner_user_id=owner,
+        provider=provider if remote_cli else None)
 
 
 def still_effective(subject: ConnectionSubject) -> bool:
     # Identity/enabled/effective only. Never take config or credentials from this read.
+    if subject.scope == "user":
+        try:
+            hit = ai_settings_service.selectable_provider(None, subject.provider_id, subject.owner_user_id)
+        except LookupError:
+            return False
+        return hit is not None and hit.get("owner_scope") == "user"
     try:
         view = _effective(subject.project_id)
     except LookupError:
@@ -220,10 +243,18 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
             # F130: the call runs on the connection's Agent, never from this server.
             from flowgate.ai.invoke.engine.providers import remote_api
             post = remote_api.probe_transport(subject.target_agent_id, subject.owner_user_id, handle)
+        elif subject.scope == "user":
+            # personal local API (personal_api): public addresses only
+            post = provider_api.public_http_post
         return provider_api.probe_api_completion(
             kind=subject.kind, base_url=subject.api_base_url, model=subject.api_model,
             credential=subject.credential, prompt=prompt, timeout=timeout, handle=handle,
             max_tokens=max_tokens, post=post)
+    if subject.exec_type == "cli" and subject.exec_location == "remote":
+        from flowgate.ai.invoke.engine.providers import remote_prompt
+        return remote_prompt.complete_prompt(subject.provider or {}, prompt,
+                                             owner_user_id=subject.owner_user_id,
+                                             timeout=timeout, handle=handle)
     if subject.exec_type == "cli":
         return provider_cli.probe_cli_completion(
             project_id=subject.project_id, kind=subject.kind, command=subject.cli_command,
