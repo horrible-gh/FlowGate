@@ -313,7 +313,8 @@ def _place_requirement_card(group_id: str, user_id: Optional[str], locale: str) 
             raise GraphApiError(404, "flow_not_found", {"flow_id": group_id})
         locale = locale if locale in ("ko", "ja", "en") else "ko"
         placed = chat_requirement.place(group, user_id,
-                                        {"label": default_title("root", locale, doc_type="R")}, locale)
+                                        {"doc_type": "R", "label": default_title("root", locale, doc_type="R")},
+                                        locale)
         card = placed["cards"][0]
         return {"node_key": card["node_key"], "doc_type": "R", "doc_id": card["requirement"]["doc_id"],
                 "label": card["label"], "draft_version": placed.get("draft_version")}
