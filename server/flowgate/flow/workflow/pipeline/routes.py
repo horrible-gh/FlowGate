@@ -321,6 +321,9 @@ def create_group_endpoint(
                 "details": result.get("details") or {},
             }
         raise HTTPException(status_code=result.get("http_status", 400), detail=detail)
+    from flowgate.flow.graph.canvas import canvas_events
+    canvas_events.publish_flow_tree_changed(project_id=body.project_id, flow_id=result["group_id"],
+                                            reason="flow_created", actor_user_id=current_user.get("user_id"))
     return {
         "group_id": result["group_id"],
         "created_at": result["created_at"],
@@ -368,6 +371,10 @@ def update_group_endpoint(
         message = result.get("message", "")
         status_code = 404 if "not found" in message else 400
         raise HTTPException(status_code=status_code, detail=message)
+    if body.title is not None or body.module is not None:
+        from flowgate.flow.graph.canvas import canvas_events
+        canvas_events.publish_flow_tree_changed(project_id=_group_project(group_id), flow_id=group_id,
+                                                reason="flow_updated", actor_user_id=current_user.get("user_id"))
     return {"group_id": result["group_id"], "updated_at": result["updated_at"],
             "graph_execution_limit": result["graph_execution_limit"]}
 

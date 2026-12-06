@@ -1014,9 +1014,8 @@ watch(
   () => props.refreshToken,
   (next, prev) => {
     if (next === prev) return
-    // The Designer's own changes are in the active tab's Project.
-    if (!multi.value) refresh()
-    else if (projectId.value) refreshRoot(projectId.value)
+    // F150-5: any open Project's change (another session's event too) bumps it, so every open root reads again.
+    refresh()
   },
 )
 
