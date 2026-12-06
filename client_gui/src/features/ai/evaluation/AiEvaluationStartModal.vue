@@ -61,15 +61,18 @@
 
       <div class="field">
         <span class="field-label">{{ t('gui.ai.evaluation.start_targets') }}</span>
-        <div class="target-list">
-          <label v-for="item in targetChoices" :key="item.id" class="choice">
-            <input v-model="targetIds" type="checkbox" :value="item.id" :disabled="busy" />
-            <span>{{ item.name }}</span>
-          </label>
-        </div>
+        <template v-for="group in targetGroups" :key="group.key">
+          <small v-if="grouped" class="choice-group">{{ group.label }}</small>
+          <div class="target-list">
+            <label v-for="item in group.items" :key="item.id" class="choice">
+              <input v-model="targetIds" type="checkbox" :value="item.id" :disabled="busy" />
+              <span>{{ item.name }}</span>
+            </label>
+          </div>
+        </template>
       </div>
 
-      <p v-if="providers.length < 2" class="start-note">{{ t('gui.ai.evaluation.need_two') }}</p>
+      <p v-if="judgePool.length < 2" class="start-note">{{ t('gui.ai.evaluation.need_two') }}</p>
       <p v-else-if="needsTask" class="start-error" role="alert">{{ t('gui.ai.evaluation.batch_needs_task') }}</p>
     </div>
 
@@ -102,6 +105,7 @@ type TextField = 'name' | 'instruction'
 const props = defineProps<{
   open: boolean
   providers: ProviderItem[]
+  ownProviders?: ProviderItem[]
   sets: AiEvaluationSet[]
   canManage: boolean
   mode: 'new' | 'edit' | 'add_ai'
@@ -153,8 +157,34 @@ const sourceOptions = computed(() => [
   { value: 'judge' as const, label: t('gui.ai.evaluation.start_task_judge') },
 ])
 const setOptions = computed(() => allSets.value.map((item) => ({ value: item.set_id, label: item.name })))
-const judgeOptions = computed(() => props.providers.map((p) => ({ value: p.id, label: p.name })))
-const targetChoices = computed(() => props.providers.filter((p) => p.id !== judgeId.value))
+const ownChoices = computed(() =>
+  (props.ownProviders ?? []).filter((p) => !props.providers.some((s) => s.id === p.id))
+)
+// Judge: system AI and my AI. Target: my AI, plus system AI for an administrator.
+const judgePool = computed(() => [...props.providers, ...ownChoices.value])
+const targetPool = computed(() => (props.canManage ? judgePool.value : ownChoices.value))
+const grouped = computed(() => ownChoices.value.length > 0)
+
+function choiceGroups(withSystem: boolean) {
+  return [
+    { key: 'system', label: t('gui.ai.evaluation.start_group_system'), items: withSystem ? props.providers : [] },
+    { key: 'mine', label: t('gui.ai.evaluation.start_group_mine'), items: ownChoices.value },
+  ].filter((group) => group.items.length)
+}
+
+const judgeOptions = computed(() => {
+  const toOption = (p: ProviderItem) => ({ value: p.id, label: p.name })
+  if (!grouped.value) return props.providers.map(toOption)
+  return choiceGroups(true).flatMap((group) => [
+    { value: `group:${group.key}`, label: group.label, disabled: true, muted: true },
+    ...group.items.map(toOption),
+  ])
+})
+const targetGroups = computed(() =>
+  choiceGroups(props.canManage)
+    .map((group) => ({ ...group, items: group.items.filter((p) => p.id !== judgeId.value) }))
+    .filter((group) => group.items.length)
+)
 
 const instructionOverLimit = computed(() => {
   const text = form.instruction.trim()
@@ -219,14 +249,14 @@ const canSubmit = computed(() => {
   if (busy.value) return false
   if (writing.value && (!props.canManage || hasLimitError.value)) return false
   if (saveOnly.value) return true
-  const ids = new Set(props.providers.map((p) => p.id))
-  if (!ids.has(judgeId.value) || !targetIds.value.length) return false
+  if (!judgePool.value.some((p) => p.id === judgeId.value) || !targetIds.value.length) return false
+  const ids = new Set(targetPool.value.map((p) => p.id))
   if (targetIds.value.some((id) => id === judgeId.value || !ids.has(id))) return false
   return !needsTask.value
 })
 
 function providerName(id: string): string {
-  return props.providers.find((p) => p.id === id)?.name || id
+  return judgePool.value.find((p) => p.id === id)?.name || id
 }
 
 function failureLabel(code: string): string {
@@ -266,7 +296,7 @@ function init(): void {
   setId.value = preset || props.sets[0]?.set_id || ''
   source.value = setId.value ? 'saved' : 'judge'
   fillForm(editing.value ? selectedSet.value : null)
-  judgeId.value = props.providers[0]?.id ?? ''
+  judgeId.value = judgePool.value[0]?.id ?? ''
 }
 
 watch(() => props.open, (open) => { if (open) init() }, { immediate: true })
@@ -281,9 +311,9 @@ watch(() => props.sets, () => {
   if (editing.value && formSetId.value !== setId.value && selectedSet.value) fillForm(selectedSet.value)
 })
 
-watch(() => props.providers, (list) => {
-  const ids = new Set(list.map((p) => p.id))
-  if (!ids.has(judgeId.value)) judgeId.value = list[0]?.id ?? ''
+watch([judgePool, targetPool], ([judges, targets]) => {
+  if (!judges.some((p) => p.id === judgeId.value)) judgeId.value = judges[0]?.id ?? ''
+  const ids = new Set(targets.map((p) => p.id))
   targetIds.value = targetIds.value.filter((id) => ids.has(id))
 })
 
@@ -446,6 +476,11 @@ function onClose(): void {
   gap: 6px 12px;
   max-height: 180px;
   overflow-y: auto;
+}
+
+.choice-group {
+  font-size: 11.5px;
+  color: var(--fg2-muted);
 }
 
 .field-error,

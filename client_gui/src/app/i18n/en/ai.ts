@@ -312,6 +312,8 @@ export default {
       start_submit_count: 'Start {n} evaluations',
       start_save_only: 'Save',
       batch_needs_task: 'Choose a task to evaluate two or more AIs.',
+      start_group_system: 'System AI',
+      start_group_mine: 'My AI',
     },
     groups: {
       title: 'AI Groups',
@@ -411,6 +413,7 @@ export default {
       provider_unavailable: 'This AI connection cannot be used right now. Check whether AI is on and the API key is set.',
       evaluation_same_provider: 'The target AI and the judge AI must differ.',
       evaluation_user_ai_unsupported: 'Your own AI does not run on the server yet, so it cannot be evaluated.',
+      evaluation_provider_not_owned: 'You can only evaluate your own AI.',
       forbidden: 'Only an administrator can do this.',
       evaluation_already_running: 'An evaluation with the same target and judge is already running.',
       evaluation_set_not_found: 'Task not found.',

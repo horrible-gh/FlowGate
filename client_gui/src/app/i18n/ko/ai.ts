@@ -312,6 +312,8 @@ export default {
       start_submit_count: '평가 {n}개 시작',
       start_save_only: '저장',
       batch_needs_task: '대상 AI가 둘 이상이면 과제를 골라야 합니다.',
+      start_group_system: '시스템 AI',
+      start_group_mine: '내 AI',
     },
     groups: {
       title: 'AI 그룹',
@@ -411,6 +413,7 @@ export default {
       provider_unavailable: '지금 사용할 수 없는 AI 연결입니다. AI 사용 여부와 API 키를 확인하세요.',
       evaluation_same_provider: '평가 대상 AI와 심사 AI는 서로 달라야 합니다.',
       evaluation_user_ai_unsupported: '내 AI는 아직 서버에서 실행되지 않아 평가할 수 없습니다.',
+      evaluation_provider_not_owned: '내 AI가 아닌 AI는 평가할 수 없습니다.',
       forbidden: '관리자만 할 수 있습니다.',
       evaluation_already_running: '같은 평가 대상·심사 AI 조합의 평가가 이미 진행 중입니다.',
       evaluation_set_not_found: '과제를 찾을 수 없습니다.',
