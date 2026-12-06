@@ -23,6 +23,7 @@ GET https://example.invalid/flowgate/api/v1/help (색인; help/items/{name}[/{ch
 먼저 읽기: notices, conversation/read, conversation/turn, conversation/encoding, conversation/commands
 필요할 때: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, documents/edit, documents/edit_by_id, cards/place, cards/roles, cards/run, attachments/upload_request, cards/questions, cards/recovery, question/policy
 카드 폐기·폐기 취소 요청: cards/state의 discard 주소를 씁니다.
+요구사항·버그 판단·종류 전환: cards/state의 kind_judgement·root_kind를 따릅니다.
 
 ## 자료
 ---

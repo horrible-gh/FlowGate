@@ -103,7 +103,7 @@ def test_existing_start_refuses_without_changes(env, decided, doc_type):
     {"cards": [{"doc_type": "R"}], "after": "gn_x"},
     {"cards": [{"doc_type": "R"}], "links": []},
     {"cards": [{"doc_type": "R"}], "join": "gn_x"},
-    {"cards": [{"doc_type": "B"}]},
+    {"cards": [{"doc_type": "R"}, {"doc_type": "B"}]},   # F157-3: B is a start card too, never beside R
 ])
 def test_invalid_shapes_never_touch_storage(monkeypatch, body):
     from flowgate.interaction.chat.control import service
@@ -167,4 +167,5 @@ def test_free_bug_does_not_prevent_new_requirement_document(env, decided):
 def test_schema_exposes_requirement_without_changing_work_types():
     from flowgate.interaction.chat.control import service, tools
     assert service.WORK_TYPES == ("T", "TS", "N", "D", "P", "L", "DB")
-    assert tools.PLACE_SCHEMA["properties"]["cards"]["items"]["properties"]["doc_type"]["enum"] == list(service.WORK_TYPES) + ["R"]
+    # F157-3: the bug start card (B) is placed by the same rules as R.
+    assert tools.PLACE_SCHEMA["properties"]["cards"]["items"]["properties"]["doc_type"]["enum"] == list(service.WORK_TYPES) + ["R", "B"]
