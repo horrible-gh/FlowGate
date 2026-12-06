@@ -2,14 +2,18 @@
   "locale": "ja",
   "title": "現在のFlow状態",
   "summary": "現在のFlowのキャンバスと実行状態を参照し、カードを破棄したり破棄を取り消したりします。",
-  "purpose": "カードの配置と現在の実行状態を確認するとき、ユーザーがカードの破棄や破棄の取り消しを依頼したときに使用します。",
+  "purpose": "カードの配置と現在の実行状態を確認するとき、ユーザーがカードの破棄や破棄の取り消しを依頼したときに使用します。要件・バグの種類の判断と切り替えにも使います。",
   "request": {
     "canvas": "{{route:cards.canvas}}",
     "current_run": "{{route:cards.run_current}}",
     "discard": "{{route:cards.discard}}",
     "discard_cancel": "{{route:cards.discard_cancel}}",
-    "discard_body": "任意: `{\"reason\": \"<ユーザーが述べた理由>\"}`。node_keyはcanvasの応答から取得します。discard_cancelに本文はありません。"
+    "discard_body": "任意: `{\"reason\": \"<ユーザーが述べた理由>\"}`。node_keyはcanvasの応答から取得します。discard_cancelに本文はありません。",
+    "root_kind": "{{route:cards.root_kind}}",
+    "root_kind_body": "`{\"new_type\": \"B\"}` または `{\"new_type\": \"R\"}`。doc_idを省略すると開始カードの文書です。",
+    "kind_judgement": "「要件を埋めて」と頼まれたらバグか要件かを判断して本文だけを書き、種類は変えません。🐞バグ(B): 動くべき動作が間違っている・動かない。📄要件(R): 新機能や意図的な変更。曖昧ならnone。回答の最後に判断と根拠を1行書き、最終行に `<!--fg-kind-choice doc=\"<開始カードのdoc_id>\" suggest=\"R|B|none\"-->` をそのまま付けます（ボタン表示用）。Flowが確定済み（グラフのリビジョンあり）、カードのAIの実行中、本文なしでカードだけを作るときは付けません。バグカードを作って本文を書いた後は付けます。「バグに変えて」「要件に変えて」はroot_kindで変えます。"
   },
-  "response": "読み取り専用です。保存済みの状態だけを返し、作業を開始しません。チャットから呼ぶと適用されたchat_modeも返し、edit_onceに失敗するとread_onlyになります。Flowとカードはflow_nameとcard_nameで表示します。カードの破棄を依頼されたら、言葉だけで済ませずdiscardを呼び出します。破棄・破棄の取り消しは実行・編集・一回編集のチャットでのみ行います。読み取りモードのチャットは破棄アドレスを呼び出さず（403 chat_read_mode_forbidden）、カードメニューの「破棄…」かモードの切り替えを案内します。破棄したカードは指示・報告書とともにキャンバスに灰色で残り、実行中・レビュー待ちのAI作業には終了を要求し、下のカードとFlowはこのカードを待たなくなります。discard・discard_cancelはnode_key、changed、discarded、discard_reasonを返します。破棄したカードのタイトルと、破棄の取り消しで戻せることを伝えます。",
-  "errors": "認証失敗やFlowを参照できない場合は、応答のエラーを確認します。409 graph_discard_done_node: この実行で完了したカードのため破棄できません。タイムマシン(ここから戻す)を案内します。409 graph_run_locked: 実行の停止中です。少し待って再試行します。403 flow_write_forbidden: このFlowの書き込み権限がありません。403 chat_read_mode_forbidden: 読み取りモードのチャットのため破棄していません。"
+  "response": "読み取り専用です。保存済みの状態だけを返し、作業を開始しません。チャットから呼ぶと適用されたchat_modeも返し、edit_onceに失敗するとread_onlyになります。Flowとカードはflow_nameとcard_nameで表示します。カードの破棄を依頼されたら、言葉だけで済ませずdiscardを呼び出します。破棄・破棄の取り消しは実行・編集・一回編集のチャットでのみ行います。読み取りモードのチャットは破棄アドレスを呼び出さず（403 chat_read_mode_forbidden）、カードメニューの「破棄…」かモードの切り替えを案内します。破棄したカードは指示・報告書とともにキャンバスに灰色で残り、実行中・レビュー待ちのAI作業には終了を要求し、下のカードとFlowはこのカードを待たなくなります。discard・discard_cancelはnode_key、changed、discarded、discard_reasonを返します。破棄したカードのタイトルと、破棄の取り消しで戻せることを伝えます。root_kindは開始カードの種類（R↔B）だけを変え、本文はそのままで新しいdoc_idを返します（以後のマーカーに使う）。読み取りモードのチャットは呼び出さず（403 chat_read_mode_forbidden）、「要件 ▾」バッジかモードの切り替えを案内します。",
+  "errors": "認証失敗やFlowを参照できない場合は、応答のエラーを確認します。409 graph_discard_done_node: この実行で完了したカードのため破棄できません。タイムマシン(ここから戻す)を案内します。409 graph_run_locked: 実行の停止中です。少し待って再試行します。403 flow_write_forbidden: このFlowの書き込み権限がありません。403 chat_read_mode_forbidden: 読み取りモードのチャットのため破棄していません。root_kindの拒否はコードのまま伝えます: 409 flow_owned_by_graph（Flow確定済み）、decision_taken、423 GROUP_AI_RUN_LOCKED、409 chat_cards_root_ambiguous（doc_idを指定）。"
 }
+

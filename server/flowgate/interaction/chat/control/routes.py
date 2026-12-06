@@ -169,3 +169,17 @@ async def delete_card_discard(flow_id: str, node_key: str, request: Request):
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
         return discard_tools.change(caller, node_key, False, None)
     return await run_in_threadpool(response, request, handle)
+
+
+# F157-3: the start card kind R↔B (``kind_tools``): the Inspector badge's conversion for execute / edit / edit-once
+# chats; a reading-mode chat is refused (403 chat_read_mode_forbidden) and nothing changes.
+
+@router.post("/flows/{flow_id}/root-kind")
+async def post_root_kind(flow_id: str, request: Request):
+    raw = await request.body()
+
+    def handle():
+        from flowgate.interaction.chat.control import kind_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return kind_tools.change(caller, _body(raw))
+    return await run_in_threadpool(response, request, handle)
