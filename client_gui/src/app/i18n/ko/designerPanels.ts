@@ -447,6 +447,7 @@ export default {
     group_new_title: '새 그룹',
     flow_new_title: '새 플로우',
     flow_group: '그룹',
+    project: '프로젝트',
     base_branch_loading: '브랜치 목록 불러오는 중',
     base_branch_retry: '브랜치 목록 다시 불러오기',
     base_branch_unavailable: '목록을 불러올 수 없음',

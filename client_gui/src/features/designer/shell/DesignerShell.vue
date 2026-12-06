@@ -126,25 +126,30 @@
     </DesignerBody>
     <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
+    <!-- F150 작업 C: the four dialogs are on dialogProject (their 「프로젝트」 field), not only the active tab's. -->
     <DesignerOpenDialog
       :open="dialog === 'group-open'"
       kind="group"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-group="onGroupChosen"
     />
     <DesignerOpenDialog
       :open="dialog === 'flow-open'"
       kind="flow"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-flow="onFlowChosen"
     />
-    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="projectId" @close="dialog = null" @created="onGroupCreated" />
+    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject" @close="dialog = null" @created="onGroupCreated" />
     <DesignerFlowCreateDialog
       :open="dialog === 'flow-new'"
-      :project-id="flowCreateProject ?? projectId"
+      :project-id="dialogProject ?? projectId"
       :group-id="flowCreateGroup ?? flowCreateGroupId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @created="onFlowCreated"
     />
@@ -398,7 +403,7 @@ watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
 const explorerSelection = ref<ExplorerSelection>(null)
 // F150: the target Project rule (row → Explorer selection → active tab), one function for every menu.
-const { targetProjectId } = useTargetProject({ projectId, explorerSelection })
+const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerSelection })
 // The open Groups the Project Explorer reports (update:expanded); the F5 restore keeps them.
 const explorerExpanded = ref<readonly string[]>([])
 
@@ -413,10 +418,14 @@ const fileRefreshToken = ref(0)
 
 const {
   recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer, explorerProject,
-  flowCreateGroupId, flowCreateGroup, flowCreateProject,
+  flowCreateGroupId, flowCreateGroup, dialogProject, openFileDialog, onDialogProject,
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
   explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
 } = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
+// F150 작업 C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
+watch(explorerRequest, (request) => {
+  if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
+}, { flush: 'sync' })
 
 // The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
@@ -457,11 +466,12 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.clearDesignerSession()
       return
     }
+    // F150 작업 C: the dialogs open on the target Project (Explorer selection → active tab).
     case 'group.new':
-      dialog.value = 'group-new'
+      openFileDialog('group-new', targetProjectId())
       return
     case 'group.open':
-      dialog.value = 'group-open'
+      openFileDialog('group-open', targetProjectId())
       return
     case 'group.close': {
       const selected = explorerSelection.value
@@ -469,10 +479,10 @@ function onTopCommand(command: DesignerTopCommand) {
       return
     }
     case 'flow.new':
-      dialog.value = 'flow-new'
+      openFileDialog('flow-new', targetProjectId())
       return
     case 'flow.open':
-      dialog.value = 'flow-open'
+      openFileDialog('flow-open', targetProjectId())
       return
     case 'flow.close': {
       const flowId = center.state.activeFlowId
@@ -760,11 +770,13 @@ const contextMenu = useDesignerContextMenu({
   openFlowBaseBranch: (pid, flowId) => {
     flowBaseTarget.value = { projectId: pid, flowId }
   },
-  openGroupCreate: () => onTopCommand('group.new'),
+  // F150 작업 C: a row's menu opens the dialog on that row's Project.
+  openGroupCreate: (pid) => {
+    if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)
+  },
   openFlowCreate: (pid, groupId) => {
-    flowCreateProject.value = pid
     flowCreateGroup.value = groupId
-    dialog.value = 'flow-new'
+    openFileDialog('flow-new', pid)
   },
   selectPalette: (definition) => {
     selectedPalette.value = definition
