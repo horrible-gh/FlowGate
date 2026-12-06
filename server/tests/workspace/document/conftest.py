@@ -67,3 +67,26 @@ def base_checkout(flow):
     root = paths.src_root(projects.get_by_id(flow["project_id"])["project_name"], "main")
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+@pytest.fixture
+def chat_flow(admin_user, git_remote, storage_root):
+    """A Flow whose project has a real repository and worktree, with one chat document (``chat``)."""
+    from testkit.seed import delivery_gate
+
+    project = seed.projects.create_project(admin_user)
+    flow = seed.flows.create_flow(project)
+    delivery_gate.connect_git(project, git_remote("main"))
+    delivery_gate.open_worktree(flow)
+    return {**flow, "chat": seed.conversations.create_conversation(flow, admin_user)}
+
+
+@pytest.fixture
+def start_run(live_chat, chat_flow):
+    """Start a live chat run (reading mode) of ``chat_flow``; needs the ``live_chat`` fixture imported by the test."""
+    return lambda: live_chat(chat_flow, chat_flow["chat"], mode="read_only")
+
+
+@pytest.fixture
+def chat_run(start_run):
+    return start_run()

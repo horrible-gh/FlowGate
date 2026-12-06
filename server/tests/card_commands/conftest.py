@@ -3,6 +3,7 @@ import pytest
 
 from testkit import seed, wait
 from testkit.fakes.card_commands import command_controller, lost_process_owner, no_command_tables  # noqa: F401 -- fixtures
+from testkit.fakes.card_commands_worktree import git_goes_missing  # noqa: F401 -- fixture
 from testkit.seed import card_commands, delivery_gate
 
 
