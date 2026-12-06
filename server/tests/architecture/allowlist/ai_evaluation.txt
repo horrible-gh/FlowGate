@@ -1,12 +1,1 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 10
-folder
-route DELETE /api/v1/ai-evaluation-sets/{set_id}
-route GET /api/v1/ai-evaluation-sets
-route GET /api/v1/ai-evaluations
-route GET /api/v1/ai-evaluations/{evaluation_id}
-route POST /api/v1/ai-evaluation-sets
-route POST /api/v1/ai-evaluations
-route POST /api/v1/ai-evaluations/{evaluation_id}/cancel
-route PUT /api/v1/ai-evaluation-sets/{set_id}
-route PUT /api/v1/ai-evaluations/{evaluation_id}/human-review
