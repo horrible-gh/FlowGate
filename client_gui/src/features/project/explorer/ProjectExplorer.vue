@@ -270,6 +270,7 @@ import {
   type ExplorerFlow,
   type ExplorerGroup,
   type ExplorerProject,
+  type ExplorerRootRefresh,
   type ExplorerSelection,
   type ExplorerStateRequest,
   type FilteredExplorerTree,
@@ -301,6 +302,8 @@ const props = withDefaults(
      * selection it sets is reported upward like a click.
      */
     request?: ExplorerStateRequest | null
+    /** F150-2: one open root to read again (a row menu changed a Project other than the active tab's). */
+    rootRefresh?: ExplorerRootRefresh | null
     /**
      * the Designer's own read of this Project's tree failed (the F5 restore's complete
      * tree; '' = no server message). Shown like a failed refresh over the usable tree, and its retry is the refresh,
@@ -322,6 +325,7 @@ const props = withDefaults(
     includeTerminal: false,
     toolsDisabled: false,
     request: null,
+    rootRefresh: null,
     restoreError: null,
     cardSearch: true,
   },
@@ -653,12 +657,13 @@ function withRows(rows: Record<string, boolean>, open: readonly string[], close:
 }
 
 // The rows above a selected row; it is only seen when all of them are open.
-function ancestorIdsOf(target: NonNullable<ExplorerSelection>): string[] {
+function ancestorIdsOf(target: NonNullable<ExplorerSelection>, madeIn?: string): string[] {
   if (target.kind === 'project') return []
   const found = rootOfRow(target.kind, target.id)
   if (found) return target.kind === 'group' ? [found.project.id] : [found.project.id, found.group.id]
-  // Not in a tree yet (a Group / Flow created a moment ago): the active tab's Project.
-  return projectId.value ? [projectNodeId(projectId.value)] : []
+  // Not in a tree yet (a Group / Flow created a moment ago): the Project it was made in, else the active tab's.
+  const pid = madeIn ?? projectId.value
+  return pid ? [projectNodeId(pid)] : []
 }
 
 // Whether the active search still shows that row (a row not in the tree yet is not shown).
@@ -1055,12 +1060,20 @@ watch(
   () => props.request,
   (request) => {
     if (!request) return
-    const open = [...(request.expand ?? []), ...(request.select && request.reveal !== false ? ancestorIdsOf(request.select) : [])]
+    const open = [...(request.expand ?? []), ...(request.select && request.reveal !== false ? ancestorIdsOf(request.select, request.projectId) : [])]
     const close = request.collapse ?? []
     expanded.value = withRows(expanded.value, open, close)
     if (request.select) clearSearchHiding(request.select)
     if (isSearching.value) searchOverrides.value = withRows(searchOverrides.value, open, close)
     selection.value = request.select
+  },
+)
+
+// F150-2: that Project's root reads again; a folded root reads when it is opened.
+watch(
+  () => props.rootRefresh,
+  (next) => {
+    if (next) refreshRoot(next.projectId)
   },
 )
 

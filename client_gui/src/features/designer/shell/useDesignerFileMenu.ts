@@ -26,6 +26,7 @@ import {
   projectNodeId,
   type ExplorerFlow,
   type ExplorerGroup,
+  type ExplorerRootRefresh,
   type ExplorerSelection,
   type ExplorerStateRequest,
   type ProjectExplorerFlowEvent,
@@ -72,6 +73,21 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     layout.activeLeftMode = 'project'
   }
 
+  // F150-2: a menu changed Project `pid`. `explorerRefreshToken` re-reads the active tab's root as before; another
+  // Project's root is asked by name (refreshExplorerRoot). A folded root reads when it is opened.
+  const explorerRootRefresh = ref<ExplorerRootRefresh | null>(null)
+  let explorerRootRefreshSeq = 0
+
+  /** `tokenRoot`: the root the last token bump re-read (the active tab's Project at that moment). */
+  function refreshExplorerRoot(pid: string | null, tokenRoot: string | null = projectId.value) {
+    if (pid && pid !== tokenRoot) explorerRootRefresh.value = { seq: ++explorerRootRefreshSeq, projectId: pid }
+  }
+
+  function refreshExplorerFor(pid: string | null) {
+    explorerRefreshToken.value += 1
+    refreshExplorerRoot(pid)
+  }
+
   // The display tree of the current Project as the Explorer derives it, from the store's cache
   // (the Explorer has read it by the time a Group / Flow can be opened). Null before that.
   function explorerProject(pid: string) {
@@ -111,7 +127,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     center.openFlow(payload, seedNode ? { seedNode } : undefined)
     projectStore.recordRecentFlow({ id: payload.flowId, name: payload.flowName, projectId: payload.projectId, groupId: payload.groupId })
     projectStore.recordRecentGroup({ id: payload.groupId, name: groupNameOf(payload.projectId, payload.groupId, groupName), projectId: payload.projectId })
-    if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId] })
+    if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId], projectId: payload.projectId })
   }
 
   function onActivateFlow(payload: ProjectExplorerFlowEvent) {
@@ -121,7 +137,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   // Opening a Group: it is selected in the Project Explorer and its Flow list unfolded.
   function openGroup(group: { id: string; name: string }, pid: string) {
     projectStore.recordRecentGroup({ id: group.id, name: group.name, projectId: pid })
-    requestExplorer({ select: { kind: 'group', id: group.id }, expand: [group.id] })
+    requestExplorer({ select: { kind: 'group', id: group.id }, expand: [group.id], projectId: pid })
   }
 
   function onGroupChosen(group: ExplorerGroup) {
@@ -145,10 +161,11 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   }
 
   function onFlowCreated(created: DesignerCreatedFlow) {
+    // F150-2: the Project the dialog was opened on (a Group row's), else the active tab's.
+    const pid = flowCreateProject.value ?? projectId.value
     dialog.value = null
-    const pid = projectId.value
     if (!pid) return
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     openFlow(
       { projectId: pid, groupId: created.groupId, flowId: created.id, flowName: created.title },
       true,
@@ -171,8 +188,13 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   // flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).
   const flowCreateGroup = ref<string | null>(null)
+  // F150-2: that Group row's Project (null = the active tab's).
+  const flowCreateProject = ref<string | null>(null)
   watch(dialog, (next) => {
-    if (next !== 'flow-new') flowCreateGroup.value = null
+    if (next !== 'flow-new') {
+      flowCreateGroup.value = null
+      flowCreateProject.value = null
+    }
   })
 
   function onOpenRecent(request: DesignerRecentRequest) {
@@ -236,10 +258,14 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   return {
     recent,
     explorerRequest,
+    explorerRootRefresh,
+    refreshExplorerRoot,
+    refreshExplorerFor,
     requestExplorer,
     explorerProject,
     flowCreateGroupId,
     flowCreateGroup,
+    flowCreateProject,
     onActivateFlow,
     onGroupChosen,
     onFlowChosen,
