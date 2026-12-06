@@ -75,7 +75,7 @@ export default {
       catalog_load_failed: '목록 불러오기 실패',
       compose_failed: '커맨드를 조합하지 못했습니다.',
       format_invalid: '형식 오류',
-      executable_invalid: '실행 파일은 공백 없는 경로 하나로 입력하세요.',
+      executable_invalid: '형식 오류',
       field_target_agent: '대상 에이전트',
       agent_load_failed: '에이전트 목록을 불러오지 못했습니다.',
       agent_none: '사용할 수 있는 에이전트가 없습니다.',

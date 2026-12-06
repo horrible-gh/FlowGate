@@ -299,11 +299,6 @@ export default {
         disposed: 'Cannot upload to a disposed flow',
         failed: 'Could not upload the image',
       },
-      hint: {
-        uploading: 'You can send once the images have uploaded',
-        checking: 'Checking the images. You can send once that is done',
-        unusable: 'Retry or remove the failed or gone images to send',
-      },
     },
     settings: {
       title: 'Chat settings',

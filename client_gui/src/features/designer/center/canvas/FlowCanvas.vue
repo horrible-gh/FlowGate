@@ -329,7 +329,7 @@ const emit = defineEmits<{
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 /** The first display and 화면 맞춤 fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
@@ -570,7 +570,7 @@ const cardMenuItems = computed<ContextMenuItem[]>(() => {
     const label = t(`gui.designer.center.card_menu.${entry.key}`)
     return {
       key: entry.key,
-      label: entry.reason ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
+      label: entry.reason && te(`gui.designer.center.card_menu.reasons.${entry.reason}`) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
       disabled: entry.disabled,
       danger: entry.danger,
     }

@@ -110,7 +110,6 @@ export default {
       delete: 'Delete',
       with_reason: '{label} — {reason}',
       reasons: {
-        run_locked: 'cannot change while the run runs',
         run_unknown: 'run status not confirmed yet',
         done_node: 'done card',
         run_not_idle: 'only while the run is idle',

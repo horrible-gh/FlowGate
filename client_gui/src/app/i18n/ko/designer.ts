@@ -110,7 +110,6 @@ export default {
       delete: '삭제',
       with_reason: '{label} — {reason}',
       reasons: {
-        run_locked: '실행 중에는 바꿀 수 없음',
         run_unknown: '실행 상태 확인 전',
         done_node: '완료된 카드',
         run_not_idle: '실행이 멈춰 있을 때만 가능',
