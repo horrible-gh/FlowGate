@@ -87,4 +87,28 @@ describe('AI list: my remote CLI row whose saved connection changed (F155)', () 
     expect(document.body.textContent).toContain('My Remote CLI: 확인 불가 — 저장된 설정이 바뀌어 실행하지 않음')
     wrapper.unmount()
   })
+
+  it('words a skipped API row in a toast too, and still announces no API success', async () => {
+    vi.spyOn(api, 'fetchSystemAi').mockResolvedValue({ providers: [], default_provider_id: null, updated_at: null })
+    vi.spyOn(api, 'fetchMyAi').mockResolvedValue({ providers: [myApi], default_provider_id: null, updated_at: null })
+    vi.spyOn(settingsApi, 'listPersonalAgents').mockResolvedValue([])
+    vi.spyOn(settingsApi, 'listSystemAgents').mockResolvedValue([])
+    postRequest.mockResolvedValue({ data: { status: 'skipped', reason: 'provider_changed', exec_type: 'cli' } })
+    setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+    const wrapper = mount(AiProvidersPanel, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+    const card = () => wrapper.findAll('.provider-card').find((c) => c.text().includes('My GPT'))!
+    await card().find('button[aria-label="실행 확인"]').trigger('click')
+    await flushPromises()
+    const probeCall = postRequest.mock.calls.find(([url]) => String(url).includes('/test-provider'))!
+    expect(probeCall[1]).toEqual({ exec_type: 'api', exec_location: 'local' })
+    expect(document.body.textContent).toContain('My GPT: 확인 불가 — 저장된 설정이 바뀌어 실행하지 않음')
+    // A successful API probe stays on the badge only (F130), as before.
+    postRequest.mockResolvedValue({ data: { status: 'ok', exec_type: 'api' } })
+    await card().find('button[aria-label="실행 확인"]').trigger('click')
+    await flushPromises()
+    expect(card().text()).toContain('실행 확인됨')
+    expect(document.body.textContent).not.toContain('My GPT: 실행 확인됨')
+    wrapper.unmount()
+  })
 })

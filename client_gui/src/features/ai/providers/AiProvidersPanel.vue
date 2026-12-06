@@ -718,6 +718,10 @@ function probeSkipLabel(reason: string | null | undefined): string {
   return key ? `${t('gui.ai.owned.probe_skipped')} — ${t(key)}` : t('gui.ai.owned.probe_skipped')
 }
 
+function isRemoteCli(provider: ProviderItem): boolean {
+  return provider.exec_type === 'cli' && provider.exec_location === 'remote'
+}
+
 // F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
 async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
@@ -732,9 +736,11 @@ async function runProbe(provider: ProviderItem, owner: Row['owner']) {
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}${detail}`, 'danger')
     } else if (result.status === 'api_failed') {
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
-    } else if (provider.exec_type === 'cli' && provider.exec_location === 'remote') {
-      if (result.status === 'ok') pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)
-      else if (result.status === 'skipped') pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
+    } else if (result.status === 'skipped' && (provider.exec_type === 'api' || isRemoteCli(provider))) {
+      // F155: an API row skipped (provider_changed, api_key_not_set, ...) says why too, like a remote CLI row.
+      pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
+    } else if (result.status === 'ok' && isRemoteCli(provider)) {
+      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')

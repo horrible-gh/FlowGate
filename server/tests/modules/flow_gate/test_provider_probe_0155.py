@@ -146,3 +146,41 @@ def test_real_rows_that_did_not_change_or_are_not_mine_stay_unavailable(real_row
     assert probe("usr_owner", "aip_missing", REMOTE_CLI_SHOWN)["reason"] == "provider_unavailable"
     assert probe("usr_owner", "aip_l")["reason"] == "provider_unavailable"
     assert calls == []
+
+
+# ── F155-12 follow-up: a skipped answer names the saved row's exec_type, not a fixed "api" ──────
+
+def test_skipped_answer_carries_the_saved_rows_exec_type(saved):
+    box, calls = saved
+    # My API row saved as a remote CLI: the saved row is a CLI.
+    result = provider_probe.probe_user_api("usr_owner", "aip_r", {"exec_type": "api", "exec_location": "local"})
+    assert result["reason"] == "provider_changed" and result["exec_type"] == "cli"
+    # A remote CLI that actually ran keeps cli.
+    assert provider_probe.probe_user_api("usr_owner", "aip_r", REMOTE_CLI_SHOWN)["exec_type"] == "cli"
+    # An API row without a key: the saved row is an API connection.
+    box["row"] = {**REMOTE_CLI, "exec_type": "api", "exec_location": "local", "api_key_set": False}
+    result = provider_probe.probe_user_api("usr_owner", "aip_r", {"exec_type": "api", "exec_location": "local"})
+    assert result["reason"] == "api_key_not_set" and result["exec_type"] == "api"
+    assert calls == ["aip_r"]
+
+
+def test_skipped_answer_without_a_readable_own_row_has_no_exec_type(monkeypatch):
+    from flowgate.account.settings.ai import service
+
+    def broken(project, pid, user):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(service, "selectable_provider", broken)
+    result = provider_probe.probe_user_api("usr_owner", "aip_r", REMOTE_CLI_SHOWN)
+    assert result["reason"] == "internal_error" and result["exec_type"] == ""
+    monkeypatch.setattr(service, "selectable_provider", lambda project, pid, user: None)
+    result = provider_probe.probe_user_api("usr_owner", "aip_r")
+    assert result["reason"] == "provider_unavailable" and result["exec_type"] == ""
+
+
+def test_real_provider_changed_names_the_saved_local_cli(real_rows):
+    save, calls = real_rows
+    save("aip_l", "usr_owner", "cli", "local")
+    result = provider_probe.probe_user_api("usr_owner", "aip_l", {"exec_type": "api", "exec_location": "local"})
+    assert result["reason"] == "provider_changed" and result["exec_type"] == "cli"
+    assert provider_probe.probe_user_api("usr_owner", "aip_missing", REMOTE_CLI_SHOWN)["exec_type"] == ""
+    assert calls == []
