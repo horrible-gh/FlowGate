@@ -44,11 +44,17 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 | `seed.conversations.create_conversation(flow, owner, title=None)` | conversation (CH) create response |
 | `seed.tokens.issue_worker_token(document, user, ai_run_id=None)` | worker edit token (`raw_token`, `token_id`) |
 | `seed.providers.register_provider(name=None, kind="custom")` | enabled system CLI provider view row (`id`, `name`); runs reach `ai_executor` only |
+| `seed.workspace_document_requests.create_request(flow, data=..., filename=..., note=None, requested_by=None, node_key=None, target=None, run_id=None)` | stored attachment-request row staged for the Flow |
+| `seed.workspace_document_requests.drop_staged_file(row)` / `tamper_staged_file(row, data)` / `link_staged_dir(row, elsewhere)` | damage the staged copy of a pending request from outside the server |
+| `seed.workspace_document_requests.close_flow(flow, "archived"\|"deleted")` | archive or soft-delete the Flow row |
 
 ## Other helpers
 
 - `testkit.questions`: question service steps for the question package tests (`ask`, `person_answers`, `claim`,
   `responder_answers`, `fail`, `escalate`, `container_status`, `responder`).
+- `testkit.fakes.command_queue`: `command_controller` runs the command queue's controller thread for one test, as on a started server, so a queued command is admitted and run (card_commands, delivery/verify, interaction/chat and workspace/document tests use it).
+- `testkit.fakes.workspace_document_url`: `web` fixture, a fake web for URL import: `web.serve(url, text, status=, content_type=, headers=, broken=)`, `web.resolve(host, address)`, `web.requested`.
+- `testkit.fakes.workspace_document_requests`: `failing_copy(error)` makes the next attachment-request approvals fail while copying; `broken_bulk_lookup()` makes a bulk approval's same-name lookup raise.
 - `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
   `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.
 - `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time; `testkit.ports.connect()`

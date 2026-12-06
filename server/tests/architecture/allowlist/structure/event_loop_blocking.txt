@@ -1,4 +1,5 @@
 # Blocking calls reachable on the event loop from an async handler: <path>::<handler><TAB><number of calls>. Entries are only removed.
+# ceiling: 5
 flowgate/flow/workflow/pipeline/routes.py::document_review_transition_rpc	5
 flowgate/flow/workflow/pipeline/routes.py::update_rejection_reason_endpoint	1
 flowgate/flow/workflow/pipeline/routes.py::update_rejection_reason_rpc	1

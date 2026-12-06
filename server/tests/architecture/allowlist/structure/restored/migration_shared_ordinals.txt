@@ -1,5 +1,6 @@
 # Migration files whose ordinal another file of the same engine also carries today: <engine>/<file name><TAB>1.
 # Lines may only be removed; a new file takes a free ordinal or a letter (089a_), never a listed ordinal.
+# ceiling: 378
 sqlite/089_tokens_revoke_claim.sql	1
 sqlite/089_user_ui_settings.sql	1
 sqlite/094_ai_invoke_provider_selection.sql	1

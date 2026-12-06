@@ -1,4 +1,5 @@
 # Modules on an import-time cycle: <module><TAB><number of modules in its cycle>. Entries are only removed.
+# ceiling: 57
 flowgate.account.settings.repository.system_settings	57
 flowgate.account.settings.system.runtime_values	57
 flowgate.ai.invoke.repository.project_ai_leases	57

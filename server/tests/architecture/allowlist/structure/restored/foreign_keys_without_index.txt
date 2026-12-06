@@ -1,3 +1,4 @@
 # Foreign keys to documents/groups that lead no index in the latest SQLite schema: <table>.<column><TAB>1.
 # Lines may only be removed: add the index in a new migration of every engine.
+# ceiling: 1
 graph_recovery_inputs.group_id	1

@@ -10,7 +10,7 @@ from testkit.seed import documents, flow_workflow_locks, flow_workplan
 
 @pytest.fixture
 def saved_once(client, plan):
-    """``plan`` after one save that put a note on ``T#1`` (revision 1; revision 0 is kept as a restore point)."""
+    """``plan`` after one save that put a note on its first T step (revision 1; revision 0 is kept as a restore point)."""
     body = copy.deepcopy(flow_workplan.read_body(plan))
     flow_workplan.step(body, "T#1")["note"] = "Use the staging data."
     response = client.put(f"/api/v1/documents/{plan['doc_id']}/work-plan", json={"base_revision_no": 0, "body": body})
@@ -109,7 +109,7 @@ def restore(client, plan, revision_no=0, base=1):
 
 
 def assert_kept(client, plan):
-    """The plan still holds the body of the save (note on ``T#1``) at revision 1."""
+    """The plan still holds the body of the save (note on its first T step) at revision 1."""
     assert flow_workplan.step(flow_workplan.read_body(plan), "T#1")["note"] == "Use the staging data."
     assert client.get(f"/api/v1/documents/{plan['doc_id']}/work-plan").json()["revision_no"] == 1
 

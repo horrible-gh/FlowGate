@@ -1,24 +1,11 @@
-"""Stand-ins for the card_commands tests: the command queue controller and a database without the command tables.
+"""Stand-ins for the card_commands tests: a database without the command tables and a command that loses its owner.
 
-A card's commands run through the command queue, whose controller thread a started server runs; the controller
-fixture does the same for a test. The missing-tables fixture leaves the test's own copy of the migrated database as a
+The missing-tables fixture leaves the test's own copy of the migrated database as a
 server that has not applied migration 216 leaves it.
 """
 from __future__ import annotations
 
 import pytest
-
-
-@pytest.fixture
-def command_controller():
-    """The controller of the command queue runs: a queued card command is admitted and started."""
-    from flowgate.infra.process import command_queue
-
-    command_queue.start()
-    try:
-        yield
-    finally:
-        command_queue.shutdown()
 
 
 @pytest.fixture

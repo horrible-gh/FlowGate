@@ -5,6 +5,11 @@ RULES = {
     "duplicate_definitions", "event_loop_blocking", "import_cycles", "import_direction",
     "internal_comment_rows", "korean_comment_rows", "port_stdlib_imports",
 }
+# Baselines of the restored structure checks live one folder down: allowlist/structure/restored/.
+RESTORED_RULES = {
+    "document_raw_writes", "foreign_keys_without_index", "icon_attribution_gaps",
+    "migration_shared_ordinals", "worker_write_routes_unreviewed",
+}
 
 
 @pytest.fixture
@@ -75,4 +80,11 @@ def test_every_structure_allowlist_belongs_to_a_rule_and_is_well_formed(ratchet)
     files = sorted(ratchet.folder.glob("*.txt"))
 
     assert {path.stem for path in files} <= RULES
+    assert [path.name for path in files if ratchet.parse(path.read_text(encoding="utf-8"))[1]] == []
+
+
+def test_every_restored_allowlist_belongs_to_a_rule_and_is_well_formed(ratchet):
+    files = sorted((ratchet.folder / "restored").glob("*.txt"))
+
+    assert {path.stem for path in files} <= RESTORED_RULES
     assert [path.name for path in files if ratchet.parse(path.read_text(encoding="utf-8"))[1]] == []

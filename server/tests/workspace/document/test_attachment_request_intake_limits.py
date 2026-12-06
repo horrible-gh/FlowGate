@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from testkit.fakes.interaction_chat import command_controller, live_chat  # noqa: F401 -- fixtures
+from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
+from testkit.fakes.interaction_chat import live_chat  # noqa: F401 -- fixture
 from testkit.seed import delivery_gate
 
 MIB = 1024 * 1024

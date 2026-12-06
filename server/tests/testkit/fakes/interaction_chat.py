@@ -84,18 +84,6 @@ class LiveChatRun:
 
 
 @pytest.fixture
-def command_controller():
-    """The controller thread of the command queue runs, as on a started server: a queued command is admitted and run."""
-    from flowgate.infra.process import command_queue
-
-    command_queue.start()
-    try:
-        yield
-    finally:
-        command_queue.shutdown()
-
-
-@pytest.fixture
 def short_approval_wait(monkeypatch):
     """The longest an API-provider command waits for the user's approval is one second instead of fifteen minutes."""
     from flowgate.interaction.chat.session import contracts
