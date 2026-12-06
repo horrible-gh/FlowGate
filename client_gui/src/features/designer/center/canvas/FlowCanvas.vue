@@ -14,7 +14,7 @@
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
        flowgate.v02.0059 T#1 (0011-CH contract A / B): in the Toolbar's [선택] mode (`select-mode`) a
        drag on the empty Canvas selects the cards in its rectangle, a card click adds / removes it,
-       the wheel (and the MiniMap) pans, and dragging a selected card moves the selection together.
+       the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
        `move-step` (the density's) while it is dragged and where it is dropped; none = 자율형.
@@ -91,7 +91,7 @@
       :zoom-on-double-click="false"
       :disable-keyboard-a11y="true"
       :pan-on-drag="!selectMode"
-      :pan-on-scroll="selectMode"
+      :pan-on-scroll="false"
       :zoom-on-scroll="true"
       :zoom-on-pinch="true"
       @init="onInit"
@@ -313,6 +313,10 @@ const emit = defineEmits<{
   'cancel-placement': []
   'node-connect': [connection: { source: string; target: string }]
   'node-remove': [nodeId: string]
+  /** F154-7: Delete / Backspace on a multi-selection. */
+  'nodes-remove': [nodeIds: string[]]
+  /** F154-7: Ctrl / Cmd + C · X · V on the selected cards. */
+  'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
   /** flowgate.v02.0056 F2-1: a card's [승인]. */
@@ -325,7 +329,7 @@ const emit = defineEmits<{
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 /** The first display and 화면 맞춤 fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
@@ -566,7 +570,7 @@ const cardMenuItems = computed<ContextMenuItem[]>(() => {
     const label = t(`gui.designer.center.card_menu.${entry.key}`)
     return {
       key: entry.key,
-      label: entry.reason ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
+      label: entry.reason && te(`gui.designer.center.card_menu.reasons.${entry.reason}`) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
       disabled: entry.disabled,
       danger: entry.danger,
     }
@@ -772,6 +776,16 @@ function onKeydown(event: KeyboardEvent) {
     emit('undo')
     return
   }
+  // F154-7: copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase()
+    const command = key === 'c' || event.code === 'KeyC' ? 'copy' : key === 'x' || event.code === 'KeyX' ? 'cut' : key === 'v' || event.code === 'KeyV' ? 'paste' : null
+    if (command && (command === 'paste' || !window.getSelection()?.toString())) {
+      event.preventDefault()
+      emit('card-edit', command, [...selection.value])
+      return
+    }
+  }
   if (!props.editable) return
   if ((event.key === 'Delete' || event.key === 'Backspace') && props.selectedNodeId) {
     const node = props.graph.nodes.find((n) => n.id === props.selectedNodeId)
@@ -779,6 +793,9 @@ function onKeydown(event: KeyboardEvent) {
       event.preventDefault()
       emit('node-remove', node.id)
     }
+  } else if ((event.key === 'Delete' || event.key === 'Backspace') && selection.value.length > 1) {
+    event.preventDefault()
+    emit('nodes-remove', [...selection.value])
   }
 }
 

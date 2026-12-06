@@ -512,6 +512,23 @@ function onTopCommand(command: DesignerTopCommand) {
       if (flowId !== null) center.redoEdit(flowId)
       return
     }
+    // F154-7: 잘라내기 / 복사 / 삭제 on the open Flow's selected cards, 붙여넣기 of the copied ones (the Canvas menu's paths).
+    case 'edit.cut':
+    case 'edit.copy':
+    case 'edit.delete': {
+      const flowId = center.state.activeFlowId
+      const ids = center.activeView.value?.selectedNodeIds ?? []
+      if (flowId === null || !ids.length) return
+      if (command === 'edit.copy') center.copyNodes(flowId, ids)
+      else if (command === 'edit.cut') center.cutNodes(flowId, ids)
+      else center.removeNodes(flowId, ids)
+      return
+    }
+    case 'edit.paste': {
+      const flowId = center.state.activeFlowId
+      if (flowId !== null) center.pasteNodes(flowId)
+      return
+    }
     // flowgate.v02.0059 T#1 (0011-CH contract A): [선택] toggles the Center session's selection mode;
     // the Edit menu's 전체 선택 selects every card of the open Flow in that mode (same Selection).
     case 'edit.select-mode':

@@ -121,7 +121,7 @@
             </span>
             <div class="name-box">
               <div class="name-title-row">
-                <b>{{ row.item.name }}</b>
+                <b>{{ row.item.name }}<template v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)"> *</template></b>
                 <i
                   v-if="row.owner === 'system' && systemDefaultId === row.item.id"
                   class="mode-icon system-default"
@@ -150,9 +150,6 @@
                   <AiIcon :name="row.item.exec_type === 'cli' ? 'terminal' : 'cloud'" />
                 </i>
                 <span class="role" :class="getKindToneClass(row.item.kind)">{{ row.item.kind }}</span>
-                <Badge v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)" tone="warning" size="sm">
-                  {{ t('gui.ai.providers.credential_required') }}
-                </Badge>
                 <Badge v-if="probeBadge(row.item.id)" :tone="probeBadge(row.item.id)!.tone" size="sm">
                   {{ probeBadge(row.item.id)!.label }}
                 </Badge>

@@ -507,6 +507,8 @@ export interface DesignerMenuTargets {
   canRedo?: boolean
   /** how many cards of the open Flow are selected (alignment 2+, equal distribution 3+). */
   selectedCount?: number
+  /** F154-7: copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
+  canPaste?: boolean
   /** a run command of the open Flow is being answered (every run command waits). */
   runBusy?: boolean
   /** A Stop request is awaiting its response; show progress immediately. */
@@ -570,6 +572,9 @@ export function isMenuCommandEnabled(
   if (targets.readOnly && (cmd.startsWith('run.') || (cmd.startsWith('edit.') && !['edit.select-all', 'edit.select-mode', 'edit.copy'].includes(cmd)))) return false
   if (cmd === 'edit.undo') return targets.canUndo !== false
   if (cmd === 'edit.redo') return targets.canRedo !== false
+  // F154-7: 잘라내기 / 복사 / 삭제 need a selected card, 붙여넣기 copied cards of this Flow.
+  if (cmd === 'edit.cut' || cmd === 'edit.copy' || cmd === 'edit.delete') return targets.selectedCount === undefined || targets.selectedCount > 0
+  if (cmd === 'edit.paste') return targets.canPaste !== false
   const minimum = arrangeSelectionMinimum(cmd)
   if (minimum !== null) return (targets.selectedCount ?? 0) >= minimum
   if (cmd.startsWith('run.')) {
