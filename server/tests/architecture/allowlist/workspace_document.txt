@@ -1,5 +1,5 @@
 # Known gaps of this package. Entries are only removed, never added.
-# ceiling: 43
+# ceiling: 42
 route DELETE /api/v1/groups/{group_id}/git/archive
 route GET /api/v1/attachment-requests
 route GET /api/v1/attachment-requests/counts
@@ -15,7 +15,6 @@ route GET /api/v1/documents/{doc_id}/test-document
 route GET /api/v1/projects/{project_id}/attachment-request-settings
 route GET /api/v1/projects/{project_id}/files/src-content
 route GET /api/v1/projects/{project_id}/git/archives
-route GET /api/v1/projects/{project_id}/git/groups/{group_id}/blob
 route GET /api/v1/settings/attachment-requests
 route PATCH /api/v1/documents/workflow
 route PATCH /api/v1/documents/{doc_id}/root-type

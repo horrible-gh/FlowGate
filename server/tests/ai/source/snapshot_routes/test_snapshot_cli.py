@@ -20,9 +20,10 @@ def error_of(body):
 def test_status_reports_a_stored_state_and_never_allows_current_worktree_claims(worker_client, run, state):
     row = ai_source.create_snapshot(run, status=state, reason="not needed")
 
-    status, body = status_of(worker_client, row)
+    response = worker_client.get(f"/api/v1/snapshots/cli/{row['snapshot_id']}/status")
+    body = response.json()
 
-    assert status == 200 and body["ok"] is True
+    assert response.status_code == 200 and body["ok"] is True
     assert body["snapshot"]["status"] == state and body["snapshot"]["snapshot_id"] == row["snapshot_id"]
     assert body["snapshot"]["run_id"] == run["run_id"] and body["snapshot"]["stale"] is False
     assert body["snapshot"]["current_worktree_validation_allowed"] is False

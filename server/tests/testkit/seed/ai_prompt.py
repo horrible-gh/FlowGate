@@ -30,7 +30,7 @@ def references_section(text: str) -> str:
 
 
 def short_id(doc: dict) -> str:
-    """``TR0007``: the type code and the zero-padded number of a document."""
+    """The type code and the zero-padded number of a document, as the prompt writes them: the code, then four digits."""
     return f"{doc['type_code']}{doc['seq']:04d}"
 
 
