@@ -184,7 +184,7 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.item.exec_type === 'api' || (row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote')"
+                  v-if="row.item.exec_type === 'api' || (row.item.exec_type === 'cli' && (row.item.exec_location === 'remote' || row.owner === 'system'))"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
@@ -475,7 +475,8 @@ function canReorder(): boolean {
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {
-  // Only failures are announced, plus the one change the card does not show: the fallback order moving with my order.
+  // Only failures are announced, plus what the card does not show: the fallback order moving with my order and an
+  // (AG) probe's answer or skip reason.
   if (tone !== 'danger' && !announce) return
   toasts.value = [...toasts.value, { id: `ai-owned-${Date.now()}-${Math.random()}`, message, tone, duration: 3500 }]
 }
@@ -702,7 +703,8 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   const result = probeResults.value[providerId]
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
-  if (result.status === 'command_failed') return { tone: 'danger', label: t('gui.ai.owned.probe_failed') }
+  // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
+  if (result.status === 'command_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
   if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
@@ -713,6 +715,12 @@ function probeReasonLabel(reason: string | null | undefined): string {
   return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
 }
 
+// Why an (AG) probe could not start on its Agent (provider_disabled, provider_unavailable, provider_changed, ...).
+function probeSkipLabel(reason: string | null | undefined): string {
+  const key = reason ? [`gui.ai.evaluation.reason.${reason}`, `gui.ai.errors.${reason}`].find((k) => te(k)) : undefined
+  return key ? `${t('gui.ai.owned.probe_skipped')} — ${t(key)}` : t('gui.ai.owned.probe_skipped')
+}
+
 // F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
 async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
@@ -721,12 +729,15 @@ async function runProbe(provider: ProviderItem, owner: Row['owner']) {
     const result = owner === 'user' ? await probeMyAi(provider) : await probeSystemAi(provider)
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
-    // The card badge shows the result; only a failed command is also announced.
+    // The card badge shows the result; a failure is also announced, and so is an (AG) answer or skip.
     if (result.status === 'command_failed') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
-      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_failed')}${detail}`, 'danger')
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}${detail}`, 'danger')
     } else if (result.status === 'api_failed') {
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
+    } else if (provider.exec_type === 'cli' && provider.exec_location === 'remote') {
+      if (result.status === 'ok') pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)
+      else if (result.status === 'skipped') pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')
