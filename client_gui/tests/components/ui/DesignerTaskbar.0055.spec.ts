@@ -124,7 +124,7 @@ describe('taskbar window lifecycle', () => {
   it('lists the AI 관리 cards, theme and agents cards by group and opens the AI 관리 window on 내 AI without leaving the page', async () => {
     const { wrapper, router } = bar(); await tick()
     await wrapper.get('.menu-trigger').trigger('click'); await tick()
-    expect(wrapper.findAll('.menu-card').map(c => c.attributes('data-card'))).toEqual(['my-ai', 'ai-other', 'ai-policy', 'theme', 'agents', 'account', 'security'])
+    expect(wrapper.findAll('.menu-card').map(c => c.attributes('data-card'))).toEqual(['my-ai', 'ai-other', 'ai-policy', 'preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.findAll('.menu-group-label').map(l => l.text())).toEqual([i18n.global.t('gui.taskbar.group_ai'), i18n.global.t('gui.taskbar.group_settings')])
     const card = () => wrapper.get('[data-card="my-ai"]')
     expect(card().attributes('data-card-state')).toBe('closed')

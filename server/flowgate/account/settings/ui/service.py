@@ -1,5 +1,6 @@
-"""Per-user, non-chat UI settings — the finished-card retention and the
-Designer's three dock sizes (see "Designer dock sizes" below).
+"""Per-user, non-chat UI settings — the finished-card retention, the
+Designer's three dock sizes (see "Designer dock sizes" below), its taskbar style and its
+six font size values (see "Designer font size" below).
 
 Three things live here and nowhere else:
 
@@ -32,6 +33,8 @@ from typing import Any, Optional
 from flowgate.account.settings.repository import user_designer_layout as designer_layout_store
 from flowgate.account.settings.repository import user_ui_settings as ui_settings_store
 from flowgate.account.settings.repository import user_designer_theme as designer_theme_store
+from flowgate.account.settings.repository import user_designer_font_scale as font_scale_store
+from flowgate.account.settings.repository import user_designer_view as designer_view_store
 from flowgate.infra.db.connection import now_iso
 from flowgate.workspace.voice import preferences as voice_preferences
 
@@ -76,7 +79,47 @@ DESIGNER_SIZE_FIELDS = {
 TASKBAR_STYLE_FIELD = "designer_taskbar_style"
 TASKBAR_STYLE_DOMAIN = ("flowgate", "modern", "dock", "classic")
 TASKBAR_STYLE_DEFAULT = "flowgate"
-PATCH_FIELDS = (RETENTION_FIELD, *DESIGNER_SIZE_FIELDS, TASKBAR_STYLE_FIELD, *voice_preferences.DEFAULTS)
+
+# ── Designer font size (flowgate.v02test.0160 F160-3) ───────────────────────
+# The Preferences window's six rows: 전체 and the chat / document / panel / code / terminal areas, in percent. A
+# closed list like the retention (membership, never a clamp); the screen draws the list from ``domain()``. They live in
+# their own table (migration 226) so a font size never creates the retention row.
+FONT_SCALE_DOMAIN = (85, 90, 100, 110, 120, 135, 150)
+FONT_SCALE_DEFAULT = 100
+# field -> stored column
+FONT_SCALE_FIELDS = {
+    "designer_font_scale_all": "scale_all",
+    "designer_font_scale_chat": "scale_chat",
+    "designer_font_scale_document": "scale_document",
+    "designer_font_scale_panel": "scale_panel",
+    "designer_font_scale_code": "scale_code",
+    "designer_font_scale_terminal": "scale_terminal",
+}
+# ── Designer tab visibility and start density (flowgate.v02test.0160 F160-4) ─
+# The Preferences window's 탭 보이기 / 배치 밀도 tabs. Each of the five tabs has its own boolean ("hidden", default False = shown),
+# so no list-valued field is needed; the start density is a closed list like the retention (membership, never a clamp).
+# ``freeform`` is the server's name for the Designer's "free" density (no card step). They live in their own table
+# (migration 227) so hiding a tab or choosing a density never creates the retention row.
+TAB_HIDDEN_DEFAULT = False
+# field -> stored column
+TAB_HIDDEN_FIELDS = {
+    "designer_tab_hidden_project": "hide_project",
+    "designer_tab_hidden_file": "hide_file",
+    "designer_tab_hidden_palette": "hide_palette",
+    "designer_tab_hidden_conversation": "hide_conversation",
+    "designer_tab_hidden_git": "hide_git",
+}
+START_DENSITY_FIELD = "designer_start_density"
+START_DENSITY_DOMAIN = ("wide", "normal", "narrow", "freeform")
+START_DENSITY_DEFAULT = "normal"
+START_DENSITY_COLUMN = "start_density"
+# field -> stored column, for everything the user_designer_view row holds.
+DESIGNER_VIEW_FIELDS = {**TAB_HIDDEN_FIELDS, START_DENSITY_FIELD: START_DENSITY_COLUMN}
+# The font and view fields come last so the field an existing multi-field request reports stays the same.
+PATCH_FIELDS = (
+    RETENTION_FIELD, *DESIGNER_SIZE_FIELDS, TASKBAR_STYLE_FIELD, *voice_preferences.DEFAULTS, *FONT_SCALE_FIELDS,
+    *DESIGNER_VIEW_FIELDS,
+)
 
 
 def resolve_taskbar_style(user_id: Optional[str]) -> str:
@@ -112,6 +155,8 @@ def defaults() -> dict:
         **designer_size_defaults(),
         TASKBAR_STYLE_FIELD: TASKBAR_STYLE_DEFAULT,
         **voice_preferences.DEFAULTS,
+        **font_scale_defaults(),
+        **designer_view_defaults(),
         "updated_at": None,
     }
 
@@ -130,10 +175,100 @@ def domain() -> dict:
             field: {"min": minimum, "max": maximum}
             for field, (_column, _default, minimum, maximum) in DESIGNER_SIZE_FIELDS.items()
         },
+        **{field: list(FONT_SCALE_DOMAIN) for field in FONT_SCALE_FIELDS},
+        **{field: [False, True] for field in TAB_HIDDEN_FIELDS},
+        START_DENSITY_FIELD: list(START_DENSITY_DOMAIN),
     }
 
 
+def font_scale_defaults() -> dict:
+    """The Designer font size of somebody who never changed it (100 everywhere)."""
+    return {field: FONT_SCALE_DEFAULT for field in FONT_SCALE_FIELDS}
+
+
+def normalize_font_scale(value: Any) -> int:
+    """Repair a stored font size on the way out: anything outside the closed list is the default."""
+    if value is None or isinstance(value, bool) or not isinstance(value, int):
+        return FONT_SCALE_DEFAULT
+    return value if value in FONT_SCALE_DOMAIN else FONT_SCALE_DEFAULT
+
+
+def read_font_scales(user_id: Optional[str]) -> tuple[dict, bool]:
+    """(the six font size values, whether the store could be read).  Never fails and never writes.
+
+    No row and a strange stored value are answers (100); an unreadable store is not: the values are still the
+    defaults so nothing stops working, but ``False`` lets the envelope say so (``unavailable``), so the
+    Preferences window offers a retry instead of taking 100 as the saved size and drawing it.
+    """
+    if not user_id:
+        return font_scale_defaults(), True
+    try:
+        row = font_scale_store.get(user_id)
+    except Exception:
+        _log.warning("designer font scale unavailable; answering defaults (user_id=%s)", user_id)
+        return font_scale_defaults(), False
+    if row is None:
+        return font_scale_defaults(), True
+    return {field: normalize_font_scale(row.get(column)) for field, column in FONT_SCALE_FIELDS.items()}, True
+
+
+def resolve_font_scales(user_id: Optional[str]) -> dict:
+    """The six font size values for a user.  Never fails and never writes (the Designer size rule)."""
+    return read_font_scales(user_id)[0]
+
+
+def designer_view_defaults() -> dict:
+    """The tab visibility and start density of somebody who never changed them (every tab shown, start at normal)."""
+    return {
+        **{field: TAB_HIDDEN_DEFAULT for field in TAB_HIDDEN_FIELDS},
+        START_DENSITY_FIELD: START_DENSITY_DEFAULT,
+    }
+
+
+def normalize_tab_hidden(value: Any) -> bool:
+    """Repair a stored hidden flag on the way out: 0 / 1 (or a bool) mean what they say, anything else is "shown"."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    return TAB_HIDDEN_DEFAULT
+
+
+def normalize_start_density(value: Any) -> str:
+    """Repair a stored start density on the way out: anything outside the closed list is the default."""
+    if isinstance(value, str) and value in START_DENSITY_DOMAIN:
+        return value
+    return START_DENSITY_DEFAULT
+
+
+def read_designer_view(user_id: Optional[str]) -> tuple[dict, bool]:
+    """(the five tab flags and the start density, whether the store could be read).  Never fails and never writes.
+
+    Same contract as ``read_font_scales``: no row and a strange stored value are answers (shown / normal); an unreadable
+    store is not — the values are still the defaults so nothing stops working, but ``False`` lets the envelope say so
+    (``unavailable``) and the Preferences window offer a retry instead of drawing the defaults as the saved choice.
+    """
+    if not user_id:
+        return designer_view_defaults(), True
+    try:
+        row = designer_view_store.get(user_id)
+    except Exception:
+        _log.warning("designer view unavailable; answering defaults (user_id=%s)", user_id)
+        return designer_view_defaults(), False
+    if row is None:
+        return designer_view_defaults(), True
+    view = {field: normalize_tab_hidden(row.get(column)) for field, column in TAB_HIDDEN_FIELDS.items()}
+    view[START_DENSITY_FIELD] = normalize_start_density(row.get(START_DENSITY_COLUMN))
+    return view, True
+
+
+def resolve_designer_view(user_id: Optional[str]) -> dict:
+    """The tab visibility and start density for a user.  Never fails and never writes."""
+    return read_designer_view(user_id)[0]
+
+
 def designer_size_defaults() -> dict:
+
     """The Designer sizes of somebody who never dragged a panel (280 / 300 / 320)."""
     return {field: spec[1] for field, spec in DESIGNER_SIZE_FIELDS.items()}
 
@@ -192,27 +327,40 @@ def resolve_ui_settings(user_id: Optional[str]) -> tuple[dict, bool]:
     (DB0004 §2-4).  Reading also never creates a row — that absence is the answer to
     "has this person ever saved" (DB0004 §5-2).
     """
+    settings, is_default, _unavailable = _resolve(user_id)
+    return settings, is_default
+
+
+def _resolve(user_id: Optional[str]) -> tuple[dict, bool, list]:
+    """``resolve_ui_settings`` plus the settings fields whose store could not be read (answered with defaults)."""
     if not user_id:
         # Nobody to look up.  Same treatment as somebody who has never saved, rather
         # than a second definition of the default living somewhere else.
-        return defaults(), True
+        return defaults(), True, []
 
     # ``is_default`` and ``updated_at`` are the retention row's alone; the Designer sizes
     # come from their own row and do not change either.
     row = ui_settings_store.get(user_id)
+    font_scales, font_scales_read = read_font_scales(user_id)
+    designer_view, designer_view_read = read_designer_view(user_id)
+    unavailable = [] if font_scales_read else list(FONT_SCALE_FIELDS)
+    if not designer_view_read:
+        unavailable += list(DESIGNER_VIEW_FIELDS)
     sizes = {
         **resolve_designer_sizes(user_id),
         TASKBAR_STYLE_FIELD: resolve_taskbar_style(user_id),
         **voice_preferences.resolve(user_id),
+        **font_scales,
+        **designer_view,
     }
     if row is None:
-        return {**defaults(), **sizes}, True
+        return {**defaults(), **sizes}, True, unavailable
 
     return {
         RETENTION_FIELD: normalize_retention_minutes(row.get(RETENTION_FIELD)),
         **sizes,
         "updated_at": row.get("updated_at"),
-    }, False
+    }, False, unavailable
 
 
 def resolve_ui_settings_safe(user_id: Optional[str]) -> dict:
@@ -251,6 +399,20 @@ def validate_patch(patch: dict) -> None:
         if field in voice_preferences.DEFAULTS:
             if not voice_preferences.valid(field, value):
                 raise UiSettingsError(field, f"Invalid {field} value.")
+            continue
+        if field in TAB_HIDDEN_FIELDS:
+            if not isinstance(value, bool):
+                raise UiSettingsError(field, f"{field} must be true or false.")
+            continue
+        if field == START_DENSITY_FIELD:
+            if not isinstance(value, str) or value not in START_DENSITY_DOMAIN:
+                raise UiSettingsError(field, f"{field} must be one of: {', '.join(START_DENSITY_DOMAIN)}.")
+            continue
+        if field in FONT_SCALE_FIELDS:
+            if isinstance(value, bool) or not isinstance(value, int) or value not in FONT_SCALE_DOMAIN:
+                raise UiSettingsError(
+                    field, f"{field} must be one of " + ", ".join(str(v) for v in FONT_SCALE_DOMAIN) + "."
+                )
             continue
         if value is None:
             raise UiSettingsError(field, f"{field} must not be null.")
@@ -306,12 +468,40 @@ def save_ui_settings(user_id: Optional[str], patch: dict) -> dict:
         )
     if TASKBAR_STYLE_FIELD in patch and user_id:
         designer_theme_store.save(user_id, patch[TASKBAR_STYLE_FIELD], now_iso())
+    font_scales = {FONT_SCALE_FIELDS[key]: value for key, value in patch.items() if key in FONT_SCALE_FIELDS}
+    if font_scales and user_id:
+        font_scale_store.upsert(
+            user_id,
+            columns=font_scales,
+            unset_columns={column: FONT_SCALE_DEFAULT for column in FONT_SCALE_FIELDS.values()},
+            updated_at=now_iso(),
+        )
+    view = {
+        # 0 / 1 in the table; the API speaks booleans.
+        DESIGNER_VIEW_FIELDS[key]: int(value) if key in TAB_HIDDEN_FIELDS else value
+        for key, value in patch.items()
+        if key in DESIGNER_VIEW_FIELDS
+    }
+    if view and user_id:
+        designer_view_store.upsert(
+            user_id,
+            columns=view,
+            unset_columns={
+                **{column: int(TAB_HIDDEN_DEFAULT) for column in TAB_HIDDEN_FIELDS.values()},
+                START_DENSITY_COLUMN: START_DENSITY_DEFAULT,
+            },
+            updated_at=now_iso(),
+        )
     return settings_response(user_id)
 
 
 def settings_response(user_id: Optional[str]) -> dict:
-    """The envelope both /me/ui-settings verbs answer with."""
-    settings, is_default = resolve_ui_settings(user_id)
+    """The envelope both /me/ui-settings verbs answer with.
+
+    ``unavailable`` lists the settings fields whose store could not be read and that therefore carry the default
+    rather than a saved value (the six font size fields and the tab visibility / start density fields can be listed; empty when everything was read).
+    """
+    settings, is_default, unavailable = _resolve(user_id)
     stored_defaults = defaults()
     stored_defaults.pop("updated_at", None)
     return {
@@ -320,6 +510,7 @@ def settings_response(user_id: Optional[str]) -> dict:
         "is_default": is_default,
         "defaults": stored_defaults,
         "domain": domain(),
+        "unavailable": unavailable,
     }
 
 
@@ -338,6 +529,8 @@ def settings_response_safe(user_id: Optional[str]) -> dict:
             "ok": True,
             "settings": defaults(),
             "is_default": True,
-            "defaults": {RETENTION_FIELD: RETENTION_DEFAULT_MINUTES, **designer_size_defaults(), TASKBAR_STYLE_FIELD: TASKBAR_STYLE_DEFAULT, **voice_preferences.DEFAULTS},
+            "defaults": {RETENTION_FIELD: RETENTION_DEFAULT_MINUTES, **designer_size_defaults(), TASKBAR_STYLE_FIELD: TASKBAR_STYLE_DEFAULT, **voice_preferences.DEFAULTS, **font_scale_defaults(), **designer_view_defaults()},
             "domain": domain(),
+            # Nothing was read: the font size and tab / density fields carry defaults, not saved values (the window offers a retry).
+            "unavailable": [*FONT_SCALE_FIELDS, *DESIGNER_VIEW_FIELDS],
         }

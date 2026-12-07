@@ -68,6 +68,8 @@ export const MENU_CARD_ICONS = {
   'ai-other': KIND_ICONS.settings,
   // v02test.0096 AI 관리 · 방침 (질의 and later policies): a speech balloon with two lines
   'ai-policy': 'M4 5h16v11h-9l-4 4v-4H4z M8 9h8 M8 12h5',
+  // F160-4 환경설정: a gear — a ring with eight teeth
+  preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
   // two sliders
   settings: KIND_ICONS.settings,
   // a circle split down the middle, one half striped

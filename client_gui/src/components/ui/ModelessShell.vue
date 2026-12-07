@@ -12,7 +12,7 @@
       @mousedown="bringToFront"
       @keydown.esc="onEscape"
     >
-      <div class="ui-modeless-titlebar" @mousedown="onTitlebarMouseDown">
+      <div class="ui-modeless-titlebar" :style="titleZoomStyle" @mousedown="onTitlebarMouseDown">
         <span class="ui-modeless-title">
           <slot name="header">{{ title }}</slot>
         </span>
@@ -33,7 +33,7 @@
           </IconButton>
         </span>
       </div>
-      <div v-show="!isMinimized" class="ui-modeless-body">
+      <div v-show="!isMinimized" class="ui-modeless-body" :style="bodyZoomStyle">
         <slot />
       </div>
       <div
@@ -57,6 +57,7 @@ import { modelessStyle, modelessTaskbarHeight, registerModeless, unregisterModel
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { useDevice } from '../../core/device'
+import { areaZoom, uiZoom, zoomStyle, type FontScaleRegion } from '../../core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
@@ -85,6 +86,10 @@ const props = withDefaults(
     minimizeLabel?: string
     restoreLabel?: string
     closeLabel?: string
+    // F160-3: the Designer font size area the window's content belongs to (documents, code). The title bar and the body
+    // follow 전체 while a Designer is on screen; the body also follows this area's value. The panel itself is never
+    // zoomed, so its place and size stay in viewport px and dragging / resizing are unchanged.
+    fontArea?: FontScaleRegion
   }>(),
   {
     title: '',
@@ -104,6 +109,7 @@ const props = withDefaults(
     minimizeLabel: undefined,
     restoreLabel: undefined,
     closeLabel: undefined,
+    fontArea: undefined,
   },
 )
 
@@ -122,6 +128,9 @@ function controlName(key: string, last: string): string {
 const minimizeName = computed(() => props.minimizeLabel ?? controlName('gui.common.minimize', 'Minimize'))
 const restoreName = computed(() => props.restoreLabel ?? controlName('gui.common.restore', 'Restore'))
 const closeName = computed(() => props.closeLabel ?? controlName('gui.common.close', 'Close'))
+
+const titleZoomStyle = computed(() => zoomStyle(uiZoom.value))
+const bodyZoomStyle = computed(() => zoomStyle(uiZoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
 
 const panelRef = ref<HTMLElement | null>(null)
 const registryId = Symbol('modeless')

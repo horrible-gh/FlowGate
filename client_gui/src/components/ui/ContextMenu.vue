@@ -35,9 +35,14 @@
 // It only ever knows `key`/`label`/`disabled`/`danger` -- the caller maps a
 // selected `key` to whatever Designer/Git/Project action it means via the `select` event;
 // this component never hardcodes an action name.
+//
+// F160-3: opened from the Designer, the menu carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere). Its
+// place stays in viewport px (the pointer, kept inside the window by its measured rect) and is divided by that zoom
+// only when drawn (`popupPx`).
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
+import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 export interface ContextMenuItem {
   key: string
@@ -63,12 +68,16 @@ const menuPos = ref({ left: 0, top: 0 })
 const zIndex = ref(0)
 const focusOwnerId = ref<string | undefined>(undefined)
 
-const menuStyle = computed(() => ({
-  position: 'fixed' as const,
-  left: `${menuPos.value.left}px`,
-  top: `${menuPos.value.top}px`,
-  zIndex: zIndex.value,
-}))
+const menuStyle = computed(() => {
+  const zoom = popupZoom()
+  return {
+    position: 'fixed' as const,
+    left: popupPx(menuPos.value.left, zoom),
+    top: popupPx(menuPos.value.top, zoom),
+    zIndex: zIndex.value,
+    ...zoomStyle(zoom),
+  }
+})
 
 let triggerElement: HTMLElement | null = null
 

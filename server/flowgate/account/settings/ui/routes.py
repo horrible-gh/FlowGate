@@ -45,6 +45,20 @@ class UiSettingsPatch(BaseModel):
     voice_service: Any = None
     voice_model: Any = None
     voice_realtime: Any = None
+    # The Designer's six font size values, in percent (F160-3).
+    designer_font_scale_all: Any = None
+    designer_font_scale_chat: Any = None
+    designer_font_scale_document: Any = None
+    designer_font_scale_panel: Any = None
+    designer_font_scale_code: Any = None
+    designer_font_scale_terminal: Any = None
+    # The Designer's tab visibility (true = hidden) and the layout density it starts in (F160-4).
+    designer_tab_hidden_project: Any = None
+    designer_tab_hidden_file: Any = None
+    designer_tab_hidden_palette: Any = None
+    designer_tab_hidden_conversation: Any = None
+    designer_tab_hidden_git: Any = None
+    designer_start_density: Any = None
 
 
 def _invalid_request(exc: ui_settings_service.UiSettingsError) -> JSONResponse:
