@@ -8,7 +8,9 @@ import {
   APPROVE_APPLY_FAILED,
   APPROVE_TERMINAL,
   isResolving,
+  lastProvider,
   REJECT_REASON_MAX,
+  rememberPriorProvider,
   rememberProvider,
   type ForceCleanupTarget,
   type GitApproveAttempt,
@@ -52,6 +54,10 @@ export function createGitSessionActions(core: GitSessionCore) {
     return act(card, 'ai', async () => {
       try {
         const runId = await src().startConflictAi(target.groupId, target.mergeId, providerId)
+        if (providerId) {
+          const before = state.aiProviderId ?? lastProvider(state.projectId)
+          if (before && before !== providerId) rememberPriorProvider(state.projectId, target.mergeId, before)
+        }
         state.aiProviderId = providerId
         state.aiOutcome = null
         if (providerId) rememberProvider(state.projectId, providerId)

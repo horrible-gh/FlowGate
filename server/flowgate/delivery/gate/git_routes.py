@@ -2028,7 +2028,7 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
     from flowgate.infra.git import execution
     try:
         return {"ok": True, "result": {"execution": execution.start(
-            group_id, **body.model_dump(), user_id=_user_id(user))}}
+            group_id, **body.model_dump())}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 
@@ -2058,6 +2058,13 @@ class MergeResultPushBody(BaseModel):
 
     merge_id: int | None = None
     merge_commit: str | None = None
+
+
+class MergeRollbackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    expected_local_tip: str | None = None
+    target_branch: str | None = None
 
 
 class FetchRefsBody(BaseModel):
@@ -2111,6 +2118,30 @@ def post_group_merge_result_push(group_id: str, body: MergeResultPushBody, user=
     try:
         return {"ok": True, "result": manual_merge.request_result_push(
             group_id, body.merge_id, body.merge_commit)}
+    except GitServiceError as exc:
+        return _manual_guard(exc)
+
+
+@router.get("/groups/{group_id}/git/merge-result/rollback")
+def get_group_merge_rollback(group_id: str, target: Optional[str] = None, user=Depends(get_current_user)):
+    denied = _check_group_permission(user, group_id, "project.git.read")
+    if denied is not None:
+        return denied
+    from flowgate.delivery.gate.merge.branches import rollback
+    try:
+        return {"ok": True, "result": rollback.preview(group_id, target)}
+    except GitServiceError as exc:
+        return _manual_guard(exc)
+
+
+@router.post("/groups/{group_id}/git/merge-result/rollback")
+def post_group_merge_rollback(group_id: str, body: MergeRollbackBody, user=Depends(get_current_user)):
+    denied = _check_group_permission(user, group_id, "project.git.merge")
+    if denied is not None:
+        return denied
+    from flowgate.delivery.gate.merge.branches import rollback
+    try:
+        return {"ok": True, "result": rollback.execute(group_id, body.expected_local_tip, body.target_branch)}
     except GitServiceError as exc:
         return _manual_guard(exc)
 

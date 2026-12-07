@@ -722,6 +722,40 @@ export interface MergeResultPushResult {
   phase: string | null
 }
 
+export interface MergeRollbackCommit {
+  sha: string
+  subject: string
+  merge: boolean
+  groupId: string | null
+  commitCount: number | null
+}
+
+export interface MergeRollbackFlow {
+  groupId: string
+  commitCount: number
+}
+
+/** GET /groups/{gid}/git/merge-result/rollback: what only the local target branch has. */
+export interface MergeRollbackView {
+  targetBranch: string
+  available: boolean
+  reason: string | null
+  localTip: string | null
+  /** The server lists at most 200 first-parent commits (newest first); the rest are cut from `commits`. */
+  commits: MergeRollbackCommit[]
+  /** True when `commits` is cut: more commits leave the target than are listed. */
+  commitsTruncated: boolean
+  /** Every commit the target loses (merged-in commits included), not only the listed ones. null = not given. */
+  aheadCount: number | null
+  otherFlows: MergeRollbackFlow[]
+}
+
+/** POST /groups/{gid}/git/merge-result/rollback. */
+export interface MergeRollbackResult {
+  targetBranch: string
+  removedCount: number
+}
+
 // ── Fetch-only refresh (E12) ───────────────────────────────────────────────────────────
 
 /** A local branch against its remote-tracking ref. null = not measured. */

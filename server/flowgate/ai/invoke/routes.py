@@ -802,12 +802,30 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             ).format(files=files)
             return contract + base
         if body.action_scope == "resolve_conflict":
+            from flowgate.delivery.gate.merge import conflict as conflict_service
             base = _standard_mention(raw_token, scratch_dir)
             if not base:
                 return None
-            return invoke_mention_service.prepend_messages_section(
-                base, body.messages or [], locale,
-            )
+            from flowgate.ai.invoke.engine.admission import CONFLICT_MENTION_MAX_CHARS
+            messages = list(body.messages or [])
+            mention = invoke_mention_service.prepend_messages_section(base, messages, locale)
+            # F161-7: the commit list is guidance only. It gets whatever room the admission
+            # limit leaves after the mention without it, so adding it can never turn an
+            # acceptable prompt into conflict_prompt_too_large; with no room it is left out.
+            probe = invoke_mention_service.prepend_messages_section(base, messages + ["x"], locale)
+            room = CONFLICT_MENTION_MAX_CHARS - len(mention) - (len(probe) - len(mention) - 1)
+            commits = conflict_service.update_conflict_commits(
+                group_id, int(body.merge_id), max_chars=room,
+            ) if room > 0 else ""
+            if commits:
+                with_commits = invoke_mention_service.prepend_messages_section(
+                    base, messages + [commits], locale,
+                )
+                if len(with_commits) <= CONFLICT_MENTION_MAX_CHARS:
+                    return with_commits
+                logger.warning("resolve_conflict commit list dropped: over limit group=%s merge=%s",
+                               group_id, body.merge_id)
+            return mention
         if body.action_scope == "next_step_message":
             base = _standard_mention(raw_token, scratch_dir, ref_doc_ids=body.selected_docs)
             if not base:

@@ -48,6 +48,8 @@ import type {
   ManualMergeResult,
   ManualMergeView,
   MergeResultPushResult,
+  MergeRollbackResult,
+  MergeRollbackView,
   MergeResultsView,
   RefsFetchResult,
   WorktreeCommitResult,
@@ -67,6 +69,8 @@ export interface GitWorktreeSource {
   loadExecution?(groupId: string): Promise<GitExecution | null>
   reconstruct?(groupId: string): Promise<{ status: string; mergeId: number | null }>
   syncRemote?(groupId: string, target: string): Promise<{ status: string; mergeId: number | null }>
+  loadMergeRollback?(groupId: string, target: string | null): Promise<MergeRollbackView>
+  rollbackMerge?(groupId: string, target: string | null, expectedLocalTip: string): Promise<MergeRollbackResult>
   updateFromBase?(groupId: string): Promise<{ status: string; mergeId: number | null }>
 
   /** E1 — files split into Stage / working changes, tokens, floor, ownership and blockers. */
@@ -196,6 +200,8 @@ export function createHttpGitSource(): GitSource {
       loadExecution: api.fetchGitExecution,
       reconstruct: api.reconstructWorktree,
       syncRemote: api.syncWorktreeRemote,
+      loadMergeRollback: api.fetchMergeRollback,
+      rollbackMerge: api.rollbackMergeResult,
       loadStatus: api.fetchWorktreeStatus,
       stage: api.stageWorktree,
       unstage: api.unstageWorktree,

@@ -17,6 +17,7 @@ from flowgate.infra.git.locks import instance_registry
 from flowgate.infra.git.worktree import manual as manual
 from flowgate.delivery.gate.merge.branches import manual as manual_merge
 from flowgate.delivery.gate.merge.finalize import service as finalize
+from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge import commit_suggest
 from flowgate.infra.git import remote_refresh
 from flowgate.delivery.gate.publish import base as base_publish
@@ -32,10 +33,6 @@ UPDATE_SKIP = frozenset(("git_error", "base_dirty", "base_diverged", "merge_conf
     "group_work_base_source_rewritten", "group_work_base_record_failed"))
 WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
-# F161-3: an update (받아오기) conflict starts the AI resolver at once and the run follows it.
-CONFLICT_AI_NOT_STARTED, CONFLICT_AI_FAILED = "conflict_ai_not_started", "conflict_ai_failed"
-_RESOLVER_SETTLE_POLLS = 3  # the run's end is written on its session just after it leaves the registry
-_COMMITS_PER_SIDE, _SUBJECT_CHARS = 5, 100
 # flowgate.v02test.0128: a passing remote / network failure is retried where every git command runs
 # (``infra.git.command._run_git``, REMOTE_RETRY_DELAYS), for every step of a run alike - the fetch of
 # the update step as much as the fetch around a push. F120's own retry loop around the push fetch is gone (the
@@ -83,14 +80,12 @@ def view(job):
     result = _json(job.get("result"))
     waiting_on = ev.get("merge_id") if status not in jobs.TERMINAL_STATUSES else None
     conflict_ai = _conflict_ai(job["group_id"], waiting_on) if waiting_on else None
-    if not waiting_on and job.get("last_error_code") == CONFLICT_AI_FAILED:
-        conflict_ai = (ev.get("resolver") or {}).get("attempt")
     return {"conflictAi": conflict_ai,
         "jobId": job["job_id"], "scope": p["scope"], "target": p.get("target"),
         "steps": p["steps"], "completed": completed, "cursor": len(completed),
         "status": (result.get("status", "complete") if status == "succeeded" else
                    "stopped" if status in ("failed", "cancelled", "recovery_required") else "running"),
-        "error": job.get("last_error_code"), "detail": ev.get("detail"),
+        "error": job.get("last_error_code"), "detail": ev.get("detail"), "pushReject": ev.get("push_reject"),
         "skipped": ev.get("skipped", {}), "skippedDetail": ev.get("skipped_detail", {}),
         "mergeId": ev.get("merge_id"),
         "jobStatus": status, "childJobId": ev.get("child_id")}
@@ -103,7 +98,7 @@ def latest(group_id):
 
 
 def start(group_id, *, scope, target=None, message="", provider_id=None,
-          paths=None, all=False, request_id, resume_from=None, commit_remaining=False, user_id=None):
+          paths=None, all=False, request_id, resume_from=None, commit_remaining=False):
     if scope not in STEPS or bool(paths is not None) == bool(all) or (paths is not None and not paths):
         raise GitServiceError(422, "invalid_request", "Choose a scope and files")
     project_id = gs._project_of_group(group_id)
@@ -130,6 +125,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
         skipped = {}
         skipped_detail = {}
         retry_sync = False
+        merged_id = None
         if resume_from:
             old = store.get_job(resume_from)
             if not old or old.get("group_id") != group_id or old.get("kind") != KIND or old["status"] not in jobs.TERMINAL_STATUSES:
@@ -139,9 +135,15 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             completed = list(_json(old.get("evidence")).get("completed", []))
             skipped = _json(old.get("evidence")).get("skipped", {})
             skipped_detail = _json(old.get("evidence")).get("skipped_detail", {})
-            retry_sync = old.get("last_error_code") == "push_rejected"
+            retry_sync = (_json(old.get("evidence")).get("push_reject") or {}).get("kind") == "remote_ahead"
+            merged_id = _json(old.get("evidence")).get("merged_id")
             if commit_remaining:
                 completed = []
+            elif "merge" in completed and target and _rolled_back(group_id, target, merged_id):
+                # F161-10: a rolled-back merge is merged again before the push.
+                completed = [s for s in completed if s not in ("merge", "push")]
+            if "merge" not in completed:
+                merged_id = None
         state = manual.worktree_status(group_id)
         if not state["worktree_available"]:
             raise GitServiceError(409, "git_unavailable", "Worktree is unavailable")
@@ -150,7 +152,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
             provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
             worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
-            skipped_detail=skipped_detail, retry_sync=retry_sync, requested_by=user_id,
+            skipped_detail=skipped_detail, retry_sync=retry_sync, merged_id=merged_id,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
         cr = store.create_or_get_job(KIND, project_id, request, group_id=group_id,
                                     payload=payload, wake=False)
@@ -195,7 +197,7 @@ def _fetch(ctx, ev):
 
 def _advance(ctx, ev, step):
     ev["completed"] = [*ev.get("completed", []), step]
-    for key in ("child_id", "child_payload", "merge_id", "commit", "update", "detail", "resolver"):
+    for key in ("child_id", "child_payload", "merge_id", "commit", "update", "detail"):
         ev.pop(key, None)
     _save(ctx, "next", ev)
 
@@ -269,6 +271,14 @@ def _sync(ctx, p, ev):
     return True
 
 
+def _rolled_back(group_id, target, merged_id):
+    """F161-10: whether the merge this run completed (else the target's latest) was rolled back."""
+    if merged_id is not None:
+        row, _ = merge_target.manual_merge_standing(group_id, merged_id)
+        return bool(row and row["rolled_back"])
+    return merge_target.latest_manual_rolled_back(group_id, target)
+
+
 def _merge_result(group_id, target):
     """The target's latest completed manual merge row, or None when the Flow never merged into it."""
     return next((r for r in manual_merge.merge_results_view(group_id)["results"]
@@ -287,6 +297,10 @@ def _child(ctx, p, ev, step):
             child = dict(action=manual_merge.MANUAL_MERGE, git_action="merge_only", target_branch=p["target"])
         else:
             _fetch(ctx, ev)
+            if _rolled_back(gid, p["target"], ev.get("merged_id")) and (
+                    ev.get("merged_id") is not None
+                    or not manual_merge.is_nothing_to_merge(manual_merge.merge_view(gid, p["target"]))):
+                _fail("merge_target_moved")
             row = _merge_result(gid, p["target"])
             if row is None:
                 # Never merged into the target: nothing ahead means nothing to push, not an unreadable status.
@@ -316,6 +330,9 @@ def _child(ctx, p, ev, step):
         _wait(ctx, ev, job.get("last_error_code"))
         return None
     if job["status"] != "succeeded":
+        reject = _json(job.get("evidence")).get("push_reject")
+        if reject:
+            ev["push_reject"] = reject
         _fail(job.get("last_error_code") or "request_failed")
     return _json(job.get("result")).get("result", {})
 
@@ -338,170 +355,12 @@ def _remaining(ctx, p, ev):
     return bool(remains)
 
 
-_RESOLVER_BRIEF = ("Git 실행의 받아오기(기준 브랜치 → Flow 브랜치) 병합에서 난 충돌이다. 기다리는 사람이 없다. "
-                   "양쪽 의도를 살려 남은 충돌을 모두 해결해 제출한다. 남은 충돌이 0이 되면 서버가 병합 커밋을 "
-                   "만들고 실행을 이어간다.")
-
-
-def _conflict_commits(ctx, merge_id):
-    """For every remaining file, the commits that changed it on each side since the merge base
-    (``base..HEAD`` / ``base..MERGE_HEAD``, path-limited, one line each, bounded per side)."""
-    from flowgate.delivery.gate.merge import conflict
-    _, _, _, root = manual._context(ctx.job["group_id"], required=False)
-    theirs = gs._rev_parse(root, "MERGE_HEAD") if root is not None else None
-    if not theirs:
-        return ""
-
-    def git(args):
-        proc = gs._run_git(args, cwd=root, timeout=gs.GIT_READ_TIMEOUT_SEC)
-        return conflict._git_text(proc.stdout) if proc.returncode == 0 else ""
-    base = git(["merge-base", "HEAD", theirs]).strip()
-    if not base:
-        return ""
-    lines = [f"양쪽에서 파일을 바꾼 커밋 (병합 기준점 {base[:10]} 이후, 쪽마다 최근 {_COMMITS_PER_SIDE}개까지)"]
-    for path in gs.db_git.remaining_conflicts(merge_id):
-        store.ensure_lease(ctx)  # many files must not outlive the run's lease
-        lines.append(f"- `{path}`")
-        for label, tip in (("우리 쪽(HEAD)", "HEAD"), ("상대 쪽(MERGE_HEAD)", theirs)):
-            rows = git(["--literal-pathspecs", "log", f"-n{_COMMITS_PER_SIDE + 1}", "--format=%h %s",
-                        f"{base}..{tip}", "--", conflict._real_path(path)]).splitlines()
-            shown = "; ".join(row[:_SUBJECT_CHARS] for row in rows[:_COMMITS_PER_SIDE])
-            lines.append(f"  - {label}: {shown or '없음'}{' …' if len(rows) > _COMMITS_PER_SIDE else ''}")
-    return "\n".join(lines)
-
-
-def _resolver_messages(ctx, merge_id):
-    try:
-        commits = _conflict_commits(ctx, merge_id)
-    except store.LeaseLost:
-        raise
-    except Exception:  # noqa: BLE001 - guidance only
-        _log.warning("git_execution conflict commits unreadable: merge=%s", merge_id, exc_info=True)
-        commits = ""
-    return [_RESOLVER_BRIEF] + ([commits] if commits else [])
-
-
-def _resolver_run(gid, merge_id):
-    """The live resolve_conflict run of this Group's session, or None."""
-    from flowgate.ai.invoke import service as ai
-    from flowgate.ai.invoke.repository import group_ai_leases
-    run = ai._active_run_for_group(gid)
-    if run and run.get("action_scope") == "resolve_conflict" and str(run.get("merge_id")) == str(merge_id):
-        return run["run_id"]
-    lease = group_ai_leases.get_active(gid)
-    if (lease and lease.get("action_scope") == "resolve_conflict"
-            and ai.get_run_record(str(lease.get("run_id"))) is None):
-        return lease["run_id"]  # another process's run; a Group has one open conflict session
-    return None
-
-
-def _resolver_live(gid, run_id):
-    from flowgate.ai.invoke import service as ai
-    from flowgate.ai.invoke.repository import group_ai_leases
-    if ai.is_run_live(run_id):
-        return True
-    lease = group_ai_leases.get_active(gid)
-    return bool(lease and lease.get("run_id") == run_id)
-
-
-def _start_resolver(ctx, p, ev, merge_id):
-    """The resolve_conflict run of update session ``merge_id``: the one already on it, else a new
-    one on the server's own AI choice (no provider named). One that cannot start fails the run."""
-    from urllib.parse import urlsplit
-    from fastapi import HTTPException
-    from starlette.requests import Request
-    from flowgate.ai.invoke import service as ai
-    from flowgate.delivery.gate.git_routes import _resolve_conflict_mention_builder
-    from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url
-    from flowgate.workspace.project.repository import groups
-    gid, project_id = ctx.job["group_id"], ctx.job["project_id"]
-    run_id = _resolver_run(gid, merge_id)
-    if run_id:
-        return run_id
-    group = groups.get_by_id(gid) or {}
-    user = p.get("requested_by") or group.get("owner_id")
-    code = "resolver_user_missing"
-    if user:
-        base = api_base_url(user)
-        parsed = urlsplit(base)
-        request = Request({"type": "http", "method": "POST", "scheme": parsed.scheme,
-                           "server": (parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)),
-                           "path": parsed.path, "root_path": "", "query_string": b"", "headers": []})
-        try:
-            result = ai.start_run(
-                project_id=project_id, module=group.get("module"), group_id=gid, doc_ref="",
-                action_scope="resolve_conflict", mode="single", continuation_target_seq=None,
-                continuation_review_mode=False, continuation_instruction_mode=None,
-                continuation_locale="ko", issued_to=user, api_base_url=base, merge_id=merge_id,
-                mention_builder=_resolve_conflict_mention_builder(
-                    group_id=gid, project_id=project_id, merge_id=merge_id, request=request,
-                    locale="ko", messages=_resolver_messages(ctx, merge_id)))
-            if (result or {}).get("run_id"):
-                return result["run_id"]
-            code = "run_not_started"
-        except HTTPException as exc:
-            detail = exc.detail if isinstance(exc.detail, dict) else {}
-            code = str(detail.get("code") or f"http_{exc.status_code}")
-            run_id = _resolver_run(gid, merge_id) if code == "run_in_progress" else None
-            if run_id:
-                return run_id
-        except GitServiceError as exc:
-            code = exc.code
-        except Exception as exc:  # noqa: BLE001 - said on the run, never a silent wait
-            _log.warning("git_execution conflict AI start failed: job=%s merge=%s", ctx.job_id, merge_id, exc_info=True)
-            code = type(exc).__name__
-    ev["detail"] = code
-    _log.warning("git_execution conflict AI not started: job=%s merge=%s code=%s", ctx.job_id, merge_id, code)
-    _fail(CONFLICT_AI_NOT_STARTED)
-
-
-def _resolve_or_wait(ctx, p, ev, session):
-    """F161-3: an open update (받아오기) conflict session is handed to the AI resolver, never waited
-    on silently: start (or join) its run, wait while it works, and fail the run when it cannot
-    start or ended with conflicts left. The session stays open for the window's [AI 해결]/[중단]."""
-    if (ev.get("sync_conflict") or not session or session["status"] != "open"
-            or gs.db_git.session_kind(session) != gs.db_git.SESSION_KIND_GROUP_UPDATE):
-        _wait(ctx, ev, "merge_conflict")
-        return
-    merge_id = int(session["merge_id"])
-    resolver = ev.setdefault("resolver", {})
-    run_id = resolver.get("run_id")
-    if not run_id:
-        resolver["run_id"] = _start_resolver(ctx, p, ev, merge_id)
-        _wait(ctx, ev, "merge_conflict")
-        return
-    if _resolver_live(ctx.job["group_id"], run_id):
-        _wait(ctx, ev, "merge_conflict")
-        return
-    from flowgate.delivery.gate.merge import conflict
-    session = gs.db_git.get_session(merge_id)
-    if not session or session["status"] != "open":
-        _wait(ctx, ev, "merge_conflict")  # settled as the run ended; the next pass follows it
-        return
-    attempt = conflict.resolver_attempt(session) or {}
-    if attempt.get("run_id") != run_id or attempt.get("state") != "failed":
-        resolver["settle_polls"] = resolver.get("settle_polls", 0) + 1
-        if resolver["settle_polls"] <= _RESOLVER_SETTLE_POLLS:
-            _wait(ctx, ev, "merge_conflict")
-            return
-        attempt = {}
-    code = attempt.get("code") or "no_resolution"
-    resolver["attempt"] = {"state": "failed", "runId": run_id, "code": code,
-                           "reason": attempt.get("reason_summary"), "path": attempt.get("path"),
-                           "lines": attempt.get("lines") or [], "lineCount": attempt.get("line_count") or 0,
-                           "provider": attempt.get("provider"),
-                           "remaining": len(gs.db_git.remaining_conflicts(merge_id))}
-    ev["detail"] = code
-    _log.warning("git_execution conflict AI ended unresolved: job=%s merge=%s run=%s code=%s",
-                 ctx.job_id, merge_id, run_id, code)
-    _fail(CONFLICT_AI_FAILED)
-
-
 def run(ctx, entry):
     p, ev = _json(ctx.job["payload"]), _json(ctx.job.get("evidence"))
     ev.setdefault("completed", p.get("completed", []))
     ev.setdefault("skipped", p.get("skipped", {}))
     ev.setdefault("skipped_detail", p.get("skipped_detail", {}))
+    ev.setdefault("merged_id", p.get("merged_id"))
     step = None
     try:
         if ctx.job["phase"] == "conflict":
@@ -513,13 +372,15 @@ def run(ctx, entry):
                 failure = conflict.update_record_failure(session)
                 _fail(failure["code"] if failure and failure.get("code") else "merge_aborted")
             if session["status"] == "open":
-                _resolve_or_wait(ctx, p, ev, session)
+                _wait(ctx, ev, "merge_conflict")
                 return
             if ev.pop("sync_conflict", False):
                 ev["sync_done"] = True
                 ev.pop("merge_id", None)
                 _save(ctx, "push", ev)
             else:
+                if p["steps"][len(ev["completed"])] == "merge":
+                    ev["merged_id"] = ev["merge_id"]
                 _advance(ctx, ev, p["steps"][len(ev["completed"])])
         while len(ev["completed"]) < len(p["steps"]):
             store.ensure_lease(ctx)
@@ -550,10 +411,12 @@ def run(ctx, entry):
                 result = _child(ctx, p, ev, step)
                 if result is None:
                     return
+                if step == "merge" and result.get("status") == "merged" and result.get("merge_id"):
+                    ev["merged_id"] = result["merge_id"]
             if result.get("status") == "conflict":
                 ev["merge_id"] = result["merge_id"]
                 _save(ctx, "conflict", ev)
-                _resolve_or_wait(ctx, p, ev, gs.db_git.get_session(ev["merge_id"]))
+                _wait(ctx, ev, "merge_conflict")
                 return
             _advance(ctx, ev, step)
         _save(ctx, "verify", ev)
