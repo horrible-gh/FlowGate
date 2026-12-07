@@ -21,11 +21,11 @@
           role="tab"
           class="gx-resolver-file"
           :aria-selected="item.path === file?.path ? 'true' : 'false'"
-          :data-state="item.conflictCount > 0 ? 'open' : 'done'"
+          :data-state="item.resolved ? 'done' : 'open'"
           :data-path="item.path"
           @click="select(item.path)"
         >
-          <span class="gx-file-st" :class="item.conflictCount > 0 ? 'st-c' : 'st-m'">{{ item.conflictCount > 0 ? 'C' : 'M' }}</span>
+          <span class="gx-file-st" :class="item.resolved ? 'st-m' : 'st-c'">{{ item.resolved ? 'M' : 'C' }}</span>
           <span class="gx-file-nm">{{ item.path }}</span>
         </button>
       </div></aside>
@@ -36,7 +36,7 @@
       <p v-if="allDone" class="gx-resolver-done" data-test="git-resolver-all-done">{{ t('gui.git.resolver.all_done') }}</p>
 
       <template v-if="file">
-        <p v-if="file.conflictCount === 0" class="gx-desc" data-test="git-resolver-file-done">{{ t('gui.git.resolver.file_done', { path: file.path }) }}</p>
+        <p v-if="file.resolved" class="gx-desc" data-test="git-resolver-file-done">{{ t('gui.git.resolver.file_done', { path: file.path }) }}</p>
         <p v-else-if="!segments || !chunks.length" class="gx-notice" data-test="git-resolver-malformed">{{ t('gui.git.resolver.malformed') }}</p>
         <div v-else class="gx-resolver-body" data-test="git-resolver-body">
           <template v-for="(segment, index) in segments" :key="index">
@@ -134,9 +134,9 @@ watch(
 )
 const file = computed(() => {
   const files = conflict.value?.files ?? []
-  return files.find((f) => f.path === selected.value) ?? files.find((f) => f.conflictCount > 0) ?? files[0] ?? null
+  return files.find((f) => f.path === selected.value) ?? files.find((f) => !f.resolved) ?? files[0] ?? null
 })
-const allDone = computed(() => !!conflict.value && conflict.value.files.length > 0 && conflict.value.files.every((f) => f.conflictCount === 0))
+const allDone = computed(() => !!conflict.value && conflict.value.files.length > 0 && conflict.value.files.every((f) => f.resolved))
 const segments = computed(() => (file.value && file.value.conflictCount > 0 ? splitConflictSegments(file.value.content) : null))
 const chunks = computed(() => conflictChunks(segments.value))
 const oursLabel = computed(() => conflict.value?.targetBranch ?? conflict.value?.baseBranch ?? 'HEAD')
