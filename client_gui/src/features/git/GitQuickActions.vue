@@ -94,7 +94,7 @@
             <span v-if="index" class="ar">→</span>
             <span v-if="step === 'commit'" class="st gq-files" :class="{ skip: !selectedCount }" role="button" tabindex="0" :aria-expanded="filesOpen" @click="filesOpen = !filesOpen" @keydown.enter="filesOpen = !filesOpen"><span>{{ words.files }} <b>{{ selectedCount }}</b>/<span data-test="git-worktree-summary-changed">{{ wt.state.status?.counts.changed ?? '—' }}</span></span></span>
             <span v-else-if="step === 'update'" class="st"><span>{{ words.update }}<template v-if="behind">{{ ' ' }}<b>{{ behind }}</b></template></span></span>
-            <span v-else-if="step === 'merge'" class="st" :class="{ skip: !mergeTodo }" :title="mergeTip"><span>{{ wt.state.mergeTarget ?? '—' }}<template v-if="emptyMerges">{{ ' ' + words.nothingToMerge }}</template><template v-else-if="ahead !== 0"><template v-if="aheadCommits !== 0 || !aheadMerges">{{ ' ' }}<b data-test="git-summary-merge-ahead">{{ aheadCommits ?? '—' }}</b></template><template v-if="aheadMerges">{{ ' ' }}<span class="gq-mc" :class="{ only: aheadCommits === 0 }" data-test="git-summary-merge-merges"><GitIcon name="merge" :size="11" />{{ aheadMerges }}</span></template></template></span></span>
+            <span v-else-if="step === 'merge'" class="st" :class="{ skip: !mergeTodo }" :title="summaryMergeTip"><span>{{ wt.state.mergeTarget ?? '—' }}<template v-if="emptyMerges">{{ ' ' + words.nothingToMerge }}</template><template v-else-if="ahead !== 0">{{ ' ' }}<b data-test="git-summary-merge-ahead">{{ summaryAhead ?? '—' }}</b></template></span></span>
             <span v-else class="st" :class="{ skip: !pushTodo }"><span>origin<template v-if="unpushed > 0">{{ ' ' }}<b data-test="git-summary-push-ahead">{{ unpushed }}</b></template></span></span>
           </template>
         </div>
@@ -354,6 +354,13 @@ const mergeTip = computed(() => {
   if (emptyMerges.value) return words.value.mergeSame.replace('{n}', String(aheadMerges.value || (ahead.value ?? 0))).replace('{target}', target)
   if (ahead.value !== 0 && aheadCommits.value === 0 && aheadMerges.value > 0) return words.value.mergeChanges.replace('{n}', String(aheadMerges.value)).replace('{target}', target)
   return undefined
+})
+// flowgate.v02test.0162: the summary line shows one number like its neighbours — the non-merge commits, or the
+// merge commits when they are all there is. The split stays in the 병합 row and in this cell's tooltip.
+const summaryAhead = computed<number | null>(() => aheadCommits.value === 0 && aheadMerges.value > 0 ? aheadMerges.value : aheadCommits.value)
+const summaryMergeTip = computed(() => {
+  if (mergeTip.value || ahead.value === 0 || !aheadCommits.value || !aheadMerges.value) return mergeTip.value
+  return `${words.value.commits} ${aheadCommits.value} · ${words.value.mergeCommits} ${aheadMerges.value}`
 })
 const unpushed = computed(() => wt.pushRow.value?.remote.localAheadCount ?? 0)
 const mergeTodo = computed(() => (mergeNothing.value ? 0 : ahead.value ?? 1) + (selectedCount.value ? 1 : 0) + (behind.value ? 1 : 0))
@@ -620,9 +627,6 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .chain .st.bad { color:#ffb3bf; background:rgba(255,100,120,.16) }
 .chain .st.skip { color:#4a5d77; background:transparent }
 .chain .st.skip b { color:inherit }
-.gq-mc { display:inline-flex; align-items:center; gap:1px; color:#8ea3bd; font-weight:600 }
-.gq-mc.only { color:#fff }
-.chain .st.skip .gq-mc { color:inherit }
 .chain .ar { color:#4a5d77 }
 .gq-files { cursor:pointer }
 .bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
