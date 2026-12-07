@@ -17,6 +17,7 @@ from flowgate.infra.git.locks import instance_registry
 from flowgate.infra.git.worktree import manual as manual
 from flowgate.delivery.gate.merge.branches import manual as manual_merge
 from flowgate.delivery.gate.merge.finalize import service as finalize
+from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge import commit_suggest
 from flowgate.infra.git import remote_refresh
 from flowgate.delivery.gate.publish import base as base_publish
@@ -130,6 +131,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
         skipped = {}
         skipped_detail = {}
         retry_sync = False
+        merged_id = None
         if resume_from:
             old = store.get_job(resume_from)
             if not old or old.get("group_id") != group_id or old.get("kind") != KIND or old["status"] not in jobs.TERMINAL_STATUSES:
@@ -140,8 +142,14 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             skipped = _json(old.get("evidence")).get("skipped", {})
             skipped_detail = _json(old.get("evidence")).get("skipped_detail", {})
             retry_sync = (_json(old.get("evidence")).get("push_reject") or {}).get("kind") == "remote_ahead"
+            merged_id = _json(old.get("evidence")).get("merged_id")
             if commit_remaining:
                 completed = []
+            elif "merge" in completed and target and _rolled_back(group_id, target, merged_id):
+                # F161-10: a rolled-back merge is merged again before the push.
+                completed = [s for s in completed if s not in ("merge", "push")]
+            if "merge" not in completed:
+                merged_id = None
         state = manual.worktree_status(group_id)
         if not state["worktree_available"]:
             raise GitServiceError(409, "git_unavailable", "Worktree is unavailable")
@@ -150,7 +158,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
             provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
             worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
-            skipped_detail=skipped_detail, retry_sync=retry_sync, requested_by=user_id,
+            skipped_detail=skipped_detail, retry_sync=retry_sync, merged_id=merged_id, requested_by=user_id,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
         cr = store.create_or_get_job(KIND, project_id, request, group_id=group_id,
                                     payload=payload, wake=False)
@@ -269,6 +277,14 @@ def _sync(ctx, p, ev):
     return True
 
 
+def _rolled_back(group_id, target, merged_id):
+    """F161-10: whether the merge this run completed (else the target's latest) was rolled back."""
+    if merged_id is not None:
+        row, _ = merge_target.manual_merge_standing(group_id, merged_id)
+        return bool(row and row["rolled_back"])
+    return merge_target.latest_manual_rolled_back(group_id, target)
+
+
 def _merge_result(group_id, target):
     """The target's latest completed manual merge row, or None when the Flow never merged into it."""
     return next((r for r in manual_merge.merge_results_view(group_id)["results"]
@@ -287,6 +303,10 @@ def _child(ctx, p, ev, step):
             child = dict(action=manual_merge.MANUAL_MERGE, git_action="merge_only", target_branch=p["target"])
         else:
             _fetch(ctx, ev)
+            if _rolled_back(gid, p["target"], ev.get("merged_id")) and (
+                    ev.get("merged_id") is not None
+                    or not manual_merge.is_nothing_to_merge(manual_merge.merge_view(gid, p["target"]))):
+                _fail("merge_target_moved")
             row = _merge_result(gid, p["target"])
             if row is None:
                 # Never merged into the target: nothing ahead means nothing to push, not an unreadable status.
@@ -505,6 +525,7 @@ def run(ctx, entry):
     ev.setdefault("completed", p.get("completed", []))
     ev.setdefault("skipped", p.get("skipped", {}))
     ev.setdefault("skipped_detail", p.get("skipped_detail", {}))
+    ev.setdefault("merged_id", p.get("merged_id"))
     step = None
     try:
         if ctx.job["phase"] == "conflict":
@@ -523,6 +544,8 @@ def run(ctx, entry):
                 ev.pop("merge_id", None)
                 _save(ctx, "push", ev)
             else:
+                if p["steps"][len(ev["completed"])] == "merge":
+                    ev["merged_id"] = ev["merge_id"]
                 _advance(ctx, ev, p["steps"][len(ev["completed"])])
         while len(ev["completed"]) < len(p["steps"]):
             store.ensure_lease(ctx)
@@ -553,6 +576,8 @@ def run(ctx, entry):
                 result = _child(ctx, p, ev, step)
                 if result is None:
                     return
+                if step == "merge" and result.get("status") == "merged" and result.get("merge_id"):
+                    ev["merged_id"] = result["merge_id"]
             if result.get("status") == "conflict":
                 ev["merge_id"] = result["merge_id"]
                 _save(ctx, "conflict", ev)
