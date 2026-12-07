@@ -41,6 +41,14 @@ export interface DesignerLayoutState {
   rightCollapsed: boolean
   rightWidth: number
   bottomHeight: number
+  /**
+   * F160-4: every tab of the left / right Dock is turned off in the Preferences window, so the Dock is folded (drawn as its
+   * rail) whatever `leftCollapsed` / `rightCollapsed` say — they keep the person's own choice, so turning a tab on again
+   * puts the Dock back as it was. The Shell sets these from the saved tab choice; they are not part of
+   * DESIGNER_LAYOUT_DEFAULTS, so Window › Reset window layout leaves them alone.
+   */
+  leftTabsOff?: boolean
+  rightTabsOff?: boolean
 }
 
 /** Width of a collapsed Dock (the rail that keeps the expand button). */
@@ -206,12 +214,54 @@ export function fitBottomHeight(height: number, columnHeight: number): number {
   return Math.min(height, Math.max(DESIGNER_BOTTOM_MIN_HEIGHT, Math.round(columnHeight - DESIGNER_WORKSPACE_MIN_HEIGHT)))
 }
 
+/** Whether the left Dock is drawn as its rail: collapsed by the person, or with every tab turned off (F160-4). */
+export function leftFolded(layout: DesignerLayoutState): boolean {
+  return layout.leftCollapsed || layout.leftTabsOff === true
+}
+
+/** Whether the right Dock is drawn as its rail: collapsed by the person, or with every tab turned off (F160-4). */
+export function rightFolded(layout: DesignerLayoutState): boolean {
+  return layout.rightCollapsed || layout.rightTabsOff === true
+}
+
 /** Width the Body gives the left column for the current state. */
 export function leftColumnWidth(layout: DesignerLayoutState): number {
-  return layout.leftCollapsed ? DESIGNER_RAIL_WIDTH : layout.leftWidth
+  return leftFolded(layout) ? DESIGNER_RAIL_WIDTH : layout.leftWidth
 }
 
 /** Width the Body gives the right column for the current state. */
 export function rightColumnWidth(layout: DesignerLayoutState): number {
-  return layout.rightCollapsed ? DESIGNER_RAIL_WIDTH : layout.rightWidth
+  return rightFolded(layout) ? DESIGNER_RAIL_WIDTH : layout.rightWidth
+}
+
+// --- tab visibility (F160-4) ---------------------------------------------------------------------
+// The tabs the person turned off in the Preferences window (true = hidden). A hidden tab is not drawn and cannot be chosen;
+// `activeLeftMode` / `activeRightTool` keep what the person chose, so the tab comes back to its place when turned on again.
+
+/** The five tabs by name — the left Explorer modes and the right Tool Panel tools. */
+export type DesignerTabKey = DesignerLeftMode | DesignerRightTool
+
+/** Which tabs are turned off (a tab left out is shown). */
+export type DesignerHiddenTabs = Readonly<Partial<Record<DesignerTabKey, boolean>>>
+
+/** The left Explorer modes still shown, in display order. */
+export function visibleLeftModes(hidden: DesignerHiddenTabs): DesignerLeftMode[] {
+  return DESIGNER_LEFT_MODES.filter((mode) => hidden[mode] !== true)
+}
+
+/** The right Tool Panel tools still shown, in display order. */
+export function visibleRightTools(hidden: DesignerHiddenTabs): DesignerRightTool[] {
+  return DESIGNER_RIGHT_TOOLS.filter((tool) => hidden[tool] !== true)
+}
+
+/** The Explorer mode to show: the chosen one, or the first one still shown when the chosen one is turned off. */
+export function shownLeftMode(chosen: DesignerLeftMode, hidden: DesignerHiddenTabs): DesignerLeftMode {
+  const visible = visibleLeftModes(hidden)
+  return visible.includes(chosen) ? chosen : (visible[0] ?? chosen)
+}
+
+/** The Tool Panel tool to show: the chosen one, or the first one still shown when the chosen one is turned off. */
+export function shownRightTool(chosen: DesignerRightTool, hidden: DesignerHiddenTabs): DesignerRightTool {
+  const visible = visibleRightTools(hidden)
+  return visible.includes(chosen) ? chosen : (visible[0] ?? chosen)
 }

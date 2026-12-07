@@ -82,6 +82,7 @@ import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { projectWindowUi } from '@/features/project/windowState'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
+import { openPreferencesWindow, preferencesWindowUi } from '@/features/settings/preferences/preferencesWindow'
 
 // hasFlow: a Flow is open, so the Flow buttons (attachments, terminal) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
@@ -179,15 +180,17 @@ function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
 // v02test.0096 F96-3: the AI group's three cards (내 AI / 기타 설정 / 방침) open ONE AI 관리 window on their tab; when the
 // window is already open (or minimized) the card switches it to that tab and brings it to the front.
 type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
-type CardKey = AiCardKey | 'theme' | 'agents' | 'account' | 'security'
+// F160-4: 「환경설정」 is the first card of 내 설정; it opens the Designer's Preferences window (the same one File › 환경설정…
+// opens, state in preferencesWindow.ts), not one of the windows this bar mounts — so it has no WindowKey.
+type CardKey = AiCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
 type WindowKey = 'ai' | 'theme' | 'agents' | 'account' | 'security'
 const AI_CARD_TABS: Record<AiCardKey, AiWindowTab> = { 'my-ai': 'ai', 'ai-other': 'other', 'ai-policy': 'policy' }
 const isAiCard = (key: CardKey): key is AiCardKey => key in AI_CARD_TABS
-const windowOf = (key: CardKey): WindowKey => (isAiCard(key) ? 'ai' : key)
+const windowOf = (key: Exclude<CardKey, 'preferences'>): WindowKey => (isAiCard(key) ? 'ai' : key)
 // Each icon is a line path (MENU_CARD_ICONS), not a font symbol.
 const menuGroups: { key: string; label: string; icon: string; color: string; cards: { key: CardKey; icon: string; title: string; body: string }[] }[] = [
   { key: 'ai', label: 'gui.taskbar.group_ai', icon: MENU_CARD_ICONS.ai, color: '#a78bfa', cards: [{ key: 'my-ai', icon: MENU_CARD_ICONS['my-ai'], title: 'gui.taskbar.my_ai', body: 'gui.taskbar.my_ai_desc' }, { key: 'ai-other', icon: MENU_CARD_ICONS['ai-other'], title: 'gui.aiManage.cards.other', body: 'gui.aiManage.cards.other_desc' }, { key: 'ai-policy', icon: MENU_CARD_ICONS['ai-policy'], title: 'gui.aiManage.cards.policy', body: 'gui.aiManage.cards.policy_desc' }] },
-  { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
+  { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'preferences', icon: MENU_CARD_ICONS.preferences, title: 'gui.taskbar.preferences', body: 'gui.taskbar.preferences_desc' }, { key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
 ]
 const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false }, theme: { open: false, minimized: false }, agents: { open: false, minimized: false }, account: { open: false, minimized: false }, security: { open: false, minimized: false } })
 const aiTab = ref<AiWindowTab>('ai')
@@ -195,12 +198,15 @@ const windowRefs: Partial<Record<WindowKey, { bringToFront?: () => void } | null
 function setWindowRef(key: WindowKey, el: unknown) { windowRefs[key] = el as { bringToFront?: () => void } | null }
 // An AI card shows the window's state only while the window is on its tab.
 function cardState(key: CardKey) {
+  if (key === 'preferences') return !preferencesWindowUi.open ? 'closed' : preferencesWindowUi.minimized ? 'minimized' : 'open'
   const win = windows[windowOf(key)]
   if (!win.open || (isAiCard(key) && AI_CARD_TABS[key] !== aiTab.value)) return 'closed'
   return win.minimized ? 'minimized' : 'open'
 }
 function openCard(key: CardKey) {
   close()
+  // Opens the Preferences window, or brings the open (or minimized) one back to the front — never a second window.
+  if (key === 'preferences') { openPreferencesWindow(); return }
   if (isAiCard(key)) aiTab.value = AI_CARD_TABS[key]
   const win = windowOf(key)
   if (!windows[win].open) { windows[win].open = true; return }

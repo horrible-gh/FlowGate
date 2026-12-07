@@ -50,7 +50,7 @@ describe('dock taskbar style', () => {
     expect(wrapper.element.contains(panel)).toBe(true)
     expect(wrapper.find('[data-test="dock-backdrop"]').exists()).toBe(true)
     expect(wrapper.find('.menu-board').exists()).toBe(false)
-    expect([...panel!.querySelectorAll('.dock-tile')].map(b => b.getAttribute('data-card'))).toEqual(['my-ai', 'ai-other', 'ai-policy', 'theme', 'agents', 'account', 'security'])
+    expect([...panel!.querySelectorAll('.dock-tile')].map(b => b.getAttribute('data-card'))).toEqual(['my-ai', 'ai-other', 'ai-policy', 'preferences', 'theme', 'agents', 'account', 'security'])
     // One row holds all seven tiles, with no group headings; a single line parts the two groups.
     expect(panel!.querySelectorAll('.dock-grid-tiles')).toHaveLength(1)
     expect(panel!.querySelectorAll('[data-test="dock-grid-divider"]')).toHaveLength(1)

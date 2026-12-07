@@ -11,8 +11,9 @@
 // older than a change still waiting in the queue), and a read answer skips every row that has a save waiting or that
 // was changed or confirmed after the read was sent.
 import { reactive } from 'vue'
-import { getRequest, patchRequest } from '@shared/api'
+import { patchRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
+import { readUiSettings } from './uiSettingsRead'
 import {
   FONT_SCALE_AREAS,
   FONT_SCALE_DEFAULT,
@@ -68,7 +69,8 @@ export function loadFontScale(): Promise<void> {
   const sent = ++clock
   reading = (async () => {
     try {
-      const body = (await getRequest<FontScaleSettingsResponse>(UI_SETTINGS_PATH))?.data
+      // Shared with the tab visibility / start density read (designerViewSettings.ts): one request for both.
+      const body = await readUiSettings<FontScaleSettingsResponse>()
       if (FONT_SCALE_AREAS.some((area) => unreadable(body, area))) {
         // The stored sizes could not be read; the defaults in the answer are not the saved values.
         fontScaleSettings.loadFailed = true

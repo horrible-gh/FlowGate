@@ -13,12 +13,13 @@
         <div :id="`preferences-pane-${preferencesWindowUi.tab}`" class="pref-pane" role="tabpanel"
           :aria-labelledby="`preferences-tab-${preferencesWindowUi.tab}`" :data-test="`preferences-pane-${preferencesWindowUi.tab}`">
           <FontScalePanel v-if="preferencesWindowUi.tab === 'font'" />
-          <!-- 탭 보이기 · 배치 밀도: their places only — the next card (F160-4) fills them. -->
+          <TabVisibilityPanel v-else-if="preferencesWindowUi.tab === 'tabs'" />
+          <DensityPanel v-else-if="preferencesWindowUi.tab === 'density'" />
         </div>
       </div>
       <div class="pref-foot">
         <span class="pref-note">{{ t('gui.settings.preferences.note') }}</span>
-        <button type="button" class="pref-button" data-test="preferences-font-reset-all" :disabled="allDefault" @click="resetAllFontScale">{{ t('gui.settings.preferences.reset_all') }}</button>
+        <button v-if="preferencesWindowUi.tab === 'font'" type="button" class="pref-button" data-test="preferences-font-reset-all" :disabled="allDefault" @click="resetAllFontScale">{{ t('gui.settings.preferences.reset_all') }}</button>
         <button type="button" class="pref-button" data-test="preferences-close" @click="closePreferencesWindow">{{ t('gui.settings.preferences.close') }}</button>
       </div>
     </div>
@@ -27,13 +28,15 @@
 
 <script setup lang="ts">
 // 환경설정 (F160-3): a modeless window — moved by its title bar, the screen behind stays usable — with three tabs:
-// 글꼴 크기 / 탭 보이기 / 배치 밀도. This card fills 글꼴 크기 only; the other two tabs are empty places for F160-4.
+// 글꼴 크기 / 탭 보이기 (F160-4) / 배치 밀도 (F160-4). [글꼴 모두 원래대로] belongs to the 글꼴 크기 tab, so only that tab shows it.
 // Open / close state is preferencesWindow.ts's, so every place that opens it reaches this one window.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { FONT_SCALE_AREAS, FONT_SCALE_DEFAULT, fontScale } from '@/core/display/fontScale'
+import DensityPanel from './DensityPanel.vue'
 import FontScalePanel from './FontScalePanel.vue'
+import TabVisibilityPanel from './TabVisibilityPanel.vue'
 import { resetAllFontScale } from './fontScaleSettings'
 import { PREFERENCES_TABS, closePreferencesWindow, preferencesWindowUi } from './preferencesWindow'
 
