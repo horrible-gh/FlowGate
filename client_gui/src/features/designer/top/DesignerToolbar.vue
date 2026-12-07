@@ -20,20 +20,24 @@
        the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
        question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
        Run state and command handling remain unchanged. -->
+  <!-- F160-6: `is-condensed` — the tools do not fit the toolbar's width (전체 150% in a 1600px window): icons only, the
+       label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
   <div
+    ref="toolbarRoot"
     class="designer-toolbar"
-    :class="{ 'is-unavailable': disabled }"
+    :class="{ 'is-unavailable': disabled, 'is-condensed': condensed }"
+    :data-condensed="condensed ? 'true' : undefined"
     role="toolbar"
     :aria-label="t('gui.designer.top.toolbar_label')"
     :aria-disabled="disabled ? 'true' : undefined"
     data-test="designer-toolbar"
   >
     <div class="designer-tool-group" data-test="designer-tool-group">
-      <button type="button" class="designer-tool" data-test="designer-tool" data-command="edit.undo" :disabled="disabled || !canUndo" @click="emit('command', 'edit.undo')">
+      <button type="button" class="designer-tool" data-test="designer-tool" data-command="edit.undo" :disabled="disabled || !canUndo" :title="condensed ? t('gui.designer.top.tools.undo') : undefined" @click="emit('command', 'edit.undo')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L3 9l4 4" /><path d="M3 9h9a5 5 0 0 1 0 10h-2" /></svg>
         <span>{{ t('gui.designer.top.tools.undo') }}</span>
       </button>
-      <button type="button" class="designer-tool" data-test="designer-tool" data-command="edit.redo" :disabled="disabled || !canRedo" @click="emit('command', 'edit.redo')">
+      <button type="button" class="designer-tool" data-test="designer-tool" data-command="edit.redo" :disabled="disabled || !canRedo" :title="condensed ? t('gui.designer.top.tools.redo') : undefined" @click="emit('command', 'edit.redo')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 5l4 4-4 4" /><path d="M17 9H8a5 5 0 0 0 0 10h2" /></svg>
         <span>{{ t('gui.designer.top.tools.redo') }}</span>
       </button>
@@ -65,6 +69,7 @@
           aria-haspopup="menu"
           :aria-expanded="arrangeOpen ? 'true' : 'false'"
           :disabled="disabled"
+          :title="condensed ? t('gui.designer.top.tools.arrange') : undefined"
           @click="toggleArrange"
           @keydown.esc="arrangeOpen = false"
         >
@@ -108,7 +113,7 @@
         class="designer-tool"
         :class="{ 'is-running': run.key === 'stopping' }"
         :disabled="disabled || !run.enabled || (runRefused && run.command !== 'run.stop')"
-        :title="runRefused && run.command !== 'run.stop' ? runRefusedReason || undefined : undefined"
+        :title="runRefused && run.command !== 'run.stop' && runRefusedReason ? runRefusedReason : condensed ? t(`gui.designer.top.tools.${run.label}`) : undefined"
         data-test="designer-tool-run"
         :data-run="run.key"
         :data-command="run.command"
@@ -135,19 +140,19 @@
     </div>
 
     <div class="designer-tool-group" data-test="designer-tool-group">
-      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.fit" :disabled="disabled" @click="emit('command', 'view.fit')">
+      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.fit" :disabled="disabled" :title="condensed ? t('gui.designer.top.tools.zoom_fit') : undefined" @click="emit('command', 'view.fit')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg>
         <span>{{ t('gui.designer.top.tools.zoom_fit') }}</span>
       </button>
-      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-out" :disabled="disabled" @click="emit('command', 'view.zoom-out')">
+      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-out" :disabled="disabled" :title="condensed ? t('gui.designer.top.tools.zoom_out') : undefined" @click="emit('command', 'view.zoom-out')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M7 10h6" /></svg>
         <span>{{ t('gui.designer.top.tools.zoom_out') }}</span>
       </button>
-      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-in" :disabled="disabled" @click="emit('command', 'view.zoom-in')">
+      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-in" :disabled="disabled" :title="condensed ? t('gui.designer.top.tools.zoom_in') : undefined" @click="emit('command', 'view.zoom-in')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M7 10h6M10 7v6" /></svg>
         <span>{{ t('gui.designer.top.tools.zoom_in') }}</span>
       </button>
-      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-reset" :disabled="disabled" @click="emit('command', 'view.zoom-reset')">
+      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-reset" :disabled="disabled" :title="condensed ? t('gui.designer.top.tools.zoom_reset') : undefined" @click="emit('command', 'view.zoom-reset')">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5v3.5h3.5" /></svg>
         <span>{{ t('gui.designer.top.tools.zoom_reset') }}</span>
       </button>
@@ -213,13 +218,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { words } from '@/features/flowAttachments/words'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
-import { zoomOf } from '@/core/display/fontScale'
+import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -357,11 +362,21 @@ function toggleArrange() {
     arrangeOpen.value = false
     return
   }
-  const rect = arrangeButton.value?.getBoundingClientRect()
-  // F160-3: the drop-down is fixed inside the Designer, which the 전체 font size zooms — viewport px / that zoom.
-  const zoom = zoomOf(arrangeButton.value)
-  arrangeStyle.value = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
+  placeArrange()
   arrangeOpen.value = true
+}
+
+// Puts the drop-down under its button. F160-6: also while it is open, whenever the button may have moved — the toolbar
+// switching between its full and condensed layouts, its width, tools or 전체 changing (fitToolbar), the toolbar being
+// scrolled. The style is only replaced when the place changed, so a re-render that calls this again settles.
+function placeArrange(): void {
+  const button = arrangeButton.value
+  const rect = button?.getBoundingClientRect()
+  // F160-3: the drop-down is fixed inside the Designer, which the 전체 font size zooms — viewport px / that zoom.
+  const zoom = zoomOf(button)
+  const next: Record<string, string> = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
+  const current = arrangeStyle.value
+  if (next.top !== current.top || next.left !== current.left) arrangeStyle.value = next
 }
 
 function closeArrange(refocus = false) {
@@ -380,6 +395,53 @@ function onDocumentPointerDown(event: Event) {
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
+
+// F160-6: the tool groups never shrink (`flex: none`), so at 전체 150% in a 1600px window (about 1067 CSS px) they ran past
+// the toolbar's right edge — [터미널] cut off, a sideways scrollbar. When they do not fit, the toolbar is drawn condensed
+// (`is-condensed`, styles below) instead. Whether they fit is always measured on the full layout, so the toolbar looks as
+// it did whenever it fits, and goes back to the full layout as soon as the room is there again.
+const toolbarRoot = ref<HTMLElement | null>(null)
+const condensed = ref(false)
+
+function fitToolbar(): void {
+  const bar = toolbarRoot.value
+  if (!bar) return
+  // The full layout is measured with the condensed class off for one synchronous layout — it is put back before
+  // anything is painted, and the class list ends as Vue's binding left it. Any overflow counts: scrollWidth beyond
+  // clientWidth by even 1px is a toolbar that scrolls sideways in the full layout (no tolerance for rounding).
+  const wasCondensed = bar.classList.contains('is-condensed')
+  if (wasCondensed) bar.classList.remove('is-condensed')
+  const overflows = bar.scrollWidth > bar.clientWidth
+  if (wasCondensed) bar.classList.add('is-condensed')
+  if (condensed.value !== overflows) condensed.value = overflows
+  // An open 정렬 / 배치 drop-down follows its button. When the layout switches here, the re-render that follows calls
+  // this again (onUpdated) and places it on the new layout.
+  if (arrangeOpen.value) placeArrange()
+}
+
+function onToolbarScroll(): void {
+  if (arrangeOpen.value) placeArrange()
+}
+
+// Measured again when the toolbar's width changes (window), when its tools change (run phase, Q-answer line, [터미널],
+// language — every re-render) and when 전체 changes (the zoom may leave the width on screen as it was, which a
+// ResizeObserver need not report, while the toolbar's own px change).
+let toolbarObserver: ResizeObserver | null = null
+onMounted(() => {
+  fitToolbar()
+  if (typeof ResizeObserver !== 'undefined' && toolbarRoot.value) {
+    toolbarObserver = new ResizeObserver(() => fitToolbar())
+    toolbarObserver.observe(toolbarRoot.value)
+  }
+  toolbarRoot.value?.addEventListener('scroll', onToolbarScroll, { passive: true })
+})
+onUpdated(fitToolbar)
+watch(uiZoom, fitToolbar, { flush: 'post' })
+onBeforeUnmount(() => {
+  toolbarObserver?.disconnect?.()
+  toolbarObserver = null
+  toolbarRoot.value?.removeEventListener('scroll', onToolbarScroll)
+})
 </script>
 
 <style scoped>
@@ -735,5 +797,43 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   box-sizing: border-box;
   border: 1.5px solid currentColor;
   border-radius: 3px;
+}
+
+/* F160-6: the tools do not fit the toolbar's width — icons only, narrower buttons, gaps and density radios. The label
+   stays in the button as its accessible name (only taken out of sight) and is the tooltip (`title`). Same heights, so
+   the band and the drop-downs under the buttons stay where they are. */
+.designer-toolbar.is-condensed {
+  gap: 4px;
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.designer-toolbar.is-condensed .designer-tool-group {
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.designer-toolbar.is-condensed .designer-tool {
+  position: relative;
+  width: auto;
+  min-width: 36px;
+  padding: 0 4px;
+}
+
+.designer-toolbar.is-condensed .designer-tool > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+.designer-toolbar.is-condensed .designer-tool-density button {
+  width: 32px;
 }
 </style>
