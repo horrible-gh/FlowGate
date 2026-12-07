@@ -13,10 +13,16 @@ same executor a real run uses (`process_runner.popen_kwargs`, shell=True), feeds
 on stdin as UTF-8 bytes (the invoke path's contract — args are forbidden, cp932 truncation,
 ), waits a few seconds, and reports what happened:
 
+    - login_required : the CLI says it has no login or the login expired (see
+                       `login_required_in`); not a wrong command, the operator has to log in
+                       as the service user.
     - command_failed : exited non-zero quickly (e.g. codex's platform-specific
                        `--sandbox` rejecting Windows — the review H1). stderr tail is the
                        diagnostic the operator could not otherwise see.
-    - ok             : exited 0 within the window.
+    - ok             : exited 0 within the window AND printed the model answer (the one-time
+                       token the default prompt asks for; with a caller-supplied prompt, any
+                       non-blank stdout). A command that exits 0 without an answer (help or
+                       version text, no output) is `command_failed` / `no_response`.
     - launched       : still running at timeout (killed). The binary resolved and did not
                        fail immediately — the most a short probe can confirm for an
                        interactive CLI.
@@ -32,6 +38,8 @@ new ability — saving already lets that principal register an arbitrary shell c
 from __future__ import annotations
 
 import logging
+import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -52,16 +60,46 @@ PROBE_TIMEOUT_SEC = 12
 # invoke path already keeps, but a little roomier for interactive diagnosis.
 OUTPUT_TAIL_CHARS = 2000
 # Fed on stdin when the form carries no prompt. Codex / Copilot exit non-zero on an empty stdin
-# ("No prompt provided"), so an empty probe reported every non-Claude CLI as broken
-#.
-DEFAULT_PROBE_PROMPT = "hi"
+# ("No prompt provided"), so an empty probe reported every non-Claude CLI as broken.
+# {token} is random per test: finding it in stdout shows a model answered this prompt, which
+# help / version text printed by a command that ignores stdin never does.
+DEFAULT_PROBE_PROMPT = "Reply with exactly this text and nothing else: {token}"
+
+
+def _answered(stdout: str, token: str) -> bool:
+    """A model answer was printed: the token when we asked for one, else any non-blank output."""
+    return (token in stdout) if token else bool((stdout or "").strip())
+
+# `login_required` rules. Only clear "no login / login expired" wording counts, so a wrong flag
+# or a missing binary stays `command_failed`. Not verified against the real CLIs (none could be
+# run here); a miss falls back to `command_failed`, never to a pass.
+_LOGIN_RULES = tuple(re.compile(p, re.IGNORECASE) for p in (
+    r"\bnot\s+(?:currently\s+)?(?:logged|signed)\s*in\b",
+    r"\bnot\s+authenticated\b",
+    r"\b(?:please|must|need\s+to)\s+(?:log|sign)[\s-]*in\b",
+    r"\brun\s+[`'\"]?(?:/login\b|(?:claude|codex|copilot|gh|agy|gemini)\s+(?:auth\s+)?login\b)",
+    r"\b(?:log[\s-]?in|sign[\s-]?in|authentication)\s+(?:is\s+)?required\b",
+    r"\bunauthori[sz]ed\b",
+    r"\b(?:login|session|credentials?|auth(?:entication)?\s+token|access\s+token|oauth\s+token)\s+(?:has\s+|have\s+)?(?:expired|is\s+invalid|are\s+invalid)\b",
+    r"\binvalid\s+(?:credentials|authentication)\b",
+))
+# 126/127: the shell could not run / find the command; no login text can apply.
+_NOT_RUNNABLE_EXIT = (126, 127)
+
+
+def login_required_in(stdout: str, stderr: str, exit_code: "int | None") -> bool:
+    """True when the output of a failed (or hung) CLI launch clearly asks for a login."""
+    if exit_code == 0 or exit_code in _NOT_RUNNABLE_EXIT:
+        return False
+    text = f"{stderr or ''}\n{stdout or ''}"
+    return any(rule.search(text) for rule in _LOGIN_RULES)
 
 
 def probe_provider(form: dict) -> dict:
     """Run one connection test for the given editor form values.
 
     `form` keys: exec_type, kind, cli_command, api_base_url, prompt (all optional; an empty
-    prompt falls back to DEFAULT_PROBE_PROMPT).
+    prompt falls back to DEFAULT_PROBE_PROMPT with a fresh token).
     Never raises — every failure mode is reported in the returned dict so the UI always has
     something to show.
     """
@@ -126,7 +164,12 @@ def probe_provider(form: dict) -> dict:
 
     from flowgate.ai.invoke.engine.providers.cli import _agy_exit, _cli_stdin
 
-    prompt = _cli_stdin(kind, form.get("prompt") or DEFAULT_PROBE_PROMPT)
+    token = ""
+    prompt_text = form.get("prompt") or ""
+    if not prompt_text.strip():
+        token = "fg-probe-" + secrets.token_hex(6)
+        prompt_text = DEFAULT_PROBE_PROMPT.format(token=token)
+    prompt = _cli_stdin(kind, prompt_text)
 
     # A throwaway scratch dir as cwd, so a command that writes files does not touch the
     # project tree. The env mirrors the three keys the invoke path injects (with harmless
@@ -167,6 +210,13 @@ def probe_provider(form: dict) -> dict:
         "stderr_tail": (stderr or "")[-OUTPUT_TAIL_CHARS:],
     }
 
+    if login_required_in(stdout or "", stderr or "", exit_code):
+        return {**result, "launched": False, "status": "login_required",
+                "reason": "login_required",
+                "message": (
+                    "The CLI has no valid login on this host (not logged in or expired). "
+                    "Log in as the service user, then test again."
+                )}
     if timed_out:
         # Still running when we pulled the plug: the binary resolved and did not fail fast.
         # For an interactive CLI waiting on a model, this is the healthy signal — and it is
@@ -183,8 +233,15 @@ def probe_provider(form: dict) -> dict:
                     f"(then stopped). It did not fail immediately.{waiting}"
                 )}
     if exit_code == 0:
+        if not _answered(stdout or "", token):
+            # Exit 0 is not a connection: help / version text or silence is no model answer.
+            return {**result, "launched": True, "status": "command_failed", "reason": "no_response",
+                    "message": (
+                        f"Command exited 0 under {host_shell} but printed no model answer to the "
+                        f"test prompt, so the AI connection is not confirmed."
+                    )}
         return {**result, "launched": True, "status": "ok",
-                "message": f"Command exited 0 under {host_shell}."}
+                "message": f"Command exited 0 under {host_shell} and answered."}
     return {**result, "launched": False, "status": "command_failed",
             "reason": "command_failed",
             "message": (

@@ -110,6 +110,8 @@ class Settings(BaseSettings):
     # here so Pydantic accepts the same .env used by the systemd entry point.
     FLOWGATE_PORT: int = 8089
     FLOWGATE_BIND_HOST: str = "0.0.0.0"
+    # stg.py starts the install app until setup writes INSTALL_LOCK=true (F143).
+    INSTALL_LOCK: bool = False
 
     # Reload is for development. Keep one worker while SSE uses an in-process
     # publisher; events do not cross worker boundaries.

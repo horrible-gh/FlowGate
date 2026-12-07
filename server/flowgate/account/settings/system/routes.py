@@ -5,6 +5,8 @@ GET   /api/v1/system/settings/storage-root — configured/effective storage root
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
 GET   /api/v1/system/storage-root — stored vs effective storage root
+GET   /api/v1/system/first-run-checklist — what is left to set up after the first login (F143-5)
+PATCH /api/v1/system/first-run-checklist — dismiss / skip / acknowledge / permission-prompt answer
 GET   /api/v1/system/command-limits — command execution limits (F127-3)
 PATCH /api/v1/system/command-limits — save command execution limits
 GET   /api/v1/system/command-limits/status — running / waiting / 7-day peak per line
@@ -20,7 +22,7 @@ from pydantic import BaseModel, Field
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.workspace.document.attachments import read_limit as attach_read_limit
 from flowgate.account.settings.system.service import get_all, get_system_info, set_values
-from flowgate.account.settings.system import runtime_service, startup_service
+from flowgate.account.settings.system import first_run_checklist, runtime_service, startup_service
 from flowgate.infra.storage.paths import describe_storage_root, get_storage_root_info
 
 router = APIRouter(prefix="/system", tags=["SystemSettings"])
@@ -95,6 +97,30 @@ def update_settings(body: SettingsPatch, user=Depends(require_permission("system
             )
         raise HTTPException(status_code=422, detail=str(exc))
     return {"updated": results}
+
+
+class FirstRunChecklistPatch(BaseModel):
+    dismissed: bool | None = None
+    skip: dict[str, bool] | None = Field(None, description="optional item key -> skipped")
+    acknowledge: list[str] | None = None
+    permission_confirm: Literal["on", "off"] | None = None
+
+
+@router.get("/first-run-checklist")
+def get_first_run_checklist(user=Depends(require_permission("system.settings.manage"))):
+    """F143-5: what is left to set up (AI connection test required), one state for the system."""
+    return first_run_checklist.describe(user.get("user_id"))
+
+
+@router.patch("/first-run-checklist")
+def patch_first_run_checklist(
+    body: FirstRunChecklistPatch, user=Depends(require_permission("system.settings.manage")),
+):
+    try:
+        first_run_checklist.update(body.model_dump(exclude_unset=True), user.get("user_id"))
+    except first_run_checklist.ChecklistError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code})
+    return first_run_checklist.describe(user.get("user_id"))
 
 
 class RuntimeSettingsPatch(BaseModel):

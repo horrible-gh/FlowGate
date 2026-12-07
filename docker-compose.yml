@@ -38,6 +38,9 @@ services:
       # then the settings it saved on the data volume apply.
       SECRET_KEY: ${SECRET_KEY:-}
       FLOWGATE_STORAGE_DIR: /data
+      # Tells the first-run checklist the restart policy above (a process in a container cannot
+      # read it). Keep it equal to `restart:` of this service.
+      FLOWGATE_RESTART_POLICY: unless-stopped
       # DB selection — default sqlite3 (no external server). For a bundled DB,
       # set DB_TYPE=postgres or mysql and start with the matching --profile.
       DB_TYPE: ${DB_TYPE:-sqlite3}
