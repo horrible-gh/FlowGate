@@ -53,6 +53,16 @@ def apply(group_id, project_id, root, cfg, state, pinned):
         conflicts = gs._unmerged_paths(root)
         if proc.returncode and conflicts:
             gs.db_git.add_session_files(merge_id, conflicts)
+            # F161-2: the same session record as an ordinary update - conflict kinds and the
+            # line-ending-only separation (no side is chosen); nothing left -> committed now.
+            from flowgate.delivery.gate.merge.conflict import settle_new_update_session
+            eol, committed = settle_new_update_session(group_id, merge_id, root, cfg)
+            if committed is not None:
+                return {"ok": True, "result": {
+                    "status": "updated", "branch": state.get("branch"),
+                    "source_ref": pinned["source_ref"], "source_sha": source,
+                    "result_head": committed.get("result_head"),
+                    "merge_id": merge_id, "eol_only_paths": eol.get("eol_only") or []}}
             return {"ok": True, "result": {"status": "conflict", "merge_id": merge_id,
                     "source_ref": pinned["source_ref"], "source_sha": source, "conflict_files": conflicts}}
         if proc.returncode:
@@ -70,5 +80,7 @@ def apply(group_id, project_id, root, cfg, state, pinned):
         if merging.returncode == 0:
             _git(root, ["merge", "--abort"])
         restore(root, context)
-        gs.db_git.close_session(merge_id, "aborted")
+        # a failed auto-commit / record (F161-2) has already closed it as aborted
+        if (gs.db_git.get_session(merge_id) or {}).get("status") == "open":
+            gs.db_git.close_session(merge_id, "aborted")
         raise
