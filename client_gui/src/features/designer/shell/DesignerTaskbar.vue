@@ -81,6 +81,7 @@ import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { projectWindowUi } from '@/features/project/windowState'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
+import { uiZoom, zoomOf } from '@/core/display/fontScale'
 
 // hasFlow: a Flow is open, so the Flow buttons (attachments, terminal) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
@@ -132,10 +133,12 @@ async function showTip(target: EventTarget | null, text: string) {
   if (!(target instanceof HTMLElement) || !bar || !text) return
   const rect = target.getBoundingClientRect()
   const barRect = bar.getBoundingClientRect()
-  tip.value = { text, left: rect.left + rect.width / 2 - barRect.left }
+  // F160-3: the taskbar is inside the Designer, which the 전체 font size zooms — viewport px / that zoom are its px.
+  const zoom = zoomOf(bar)
+  tip.value = { text, left: (rect.left + rect.width / 2 - barRect.left) / zoom }
   await nextTick()
   const half = (tipEl.value?.offsetWidth ?? 0) / 2
-  if (tip.value && half) tip.value.left = Math.max(half + 4, Math.min(tip.value.left, barRect.width - half - 4))
+  if (tip.value && half) tip.value.left = Math.max(half + 4, Math.min(tip.value.left, barRect.width / zoom - half - 4))
 }
 function hideTip() { tip.value = null }
 function tipFor(text: string) {
@@ -270,14 +273,16 @@ function placeSub() {
   const lineRect = line.getBoundingClientRect()
   const listRect = (line.parentElement ?? line).getBoundingClientRect()
   const barTop = root.value?.getBoundingClientRect().top ?? window.innerHeight
+  // F160-3: measured in viewport px; the sub-menu's own sizes and its place are px of the zoomed Designer.
+  const zoom = zoomOf(pane)
   const gap = 8
   const maxHeight = Math.max(120, barTop - gap * 2)
-  const width = sub.offsetWidth
+  const width = sub.offsetWidth * zoom
   // Full content height plus borders, even if an earlier placement capped it.
-  const height = Math.min(sub.scrollHeight + sub.offsetHeight - sub.clientHeight, maxHeight)
+  const height = Math.min((sub.scrollHeight + sub.offsetHeight - sub.clientHeight) * zoom, maxHeight)
   const left = Math.max(gap, Math.min(listRect.right - 2, window.innerWidth - width - gap))
   const top = Math.max(gap, Math.min(lineRect.top - 1, barTop - height))
-  classicSubPos.value = { left: `${left - paneRect.left}px`, top: `${top - paneRect.top}px`, maxHeight: `${maxHeight}px` }
+  classicSubPos.value = { left: `${(left - paneRect.left) / zoom}px`, top: `${(top - paneRect.top) / zoom}px`, maxHeight: `${maxHeight / zoom}px` }
 }
 function classicKey(event: KeyboardEvent) {
   const active = document.activeElement as HTMLElement | null
@@ -301,6 +306,8 @@ function classicKey(event: KeyboardEvent) {
 }
 watch(popup, (value) => { if (value !== 'menu') closeGroup() })
 watch(modelessStyle, () => closeGroup())
+// F160-3: 전체 changes the bar's height on screen without changing its own px (no resize is observed).
+watch(uiZoom, () => { void nextTick(measure) })
 
 let observer: ResizeObserver | null = null
 function measure() {

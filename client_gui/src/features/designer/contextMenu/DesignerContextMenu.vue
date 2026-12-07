@@ -56,6 +56,7 @@ import type { CommandRequest, MenuAction, MenuItem, MenuSubmenu } from './types'
 import { contextMenuMessages } from './messages'
 import { menuPosition, submenuPosition } from './position'
 import { isRelayedPress } from './gesture'
+import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const props = defineProps<{ host: DesignerMenuHost }>()
 const emit = defineEmits<{ request: [request: CommandRequest]; open: [generation: number]; close: [generation: number] }>()
@@ -70,9 +71,12 @@ const activeSubmenu = computed(() => {
   return item?.kind === 'submenu' ? item : null
 })
 const submenuId = computed(() => 'designer-context-sub-' + session.value?.generation)
-const styleAt = (position: { x: number; y: number }) => ({
-  left: position.x + 'px', top: position.y + 'px', zIndex: session.value?.zIndex,
-})
+// F160-3: the menu follows the Designer's 전체 font size. Its places are worked out in viewport px (the measured
+// sizes include the zoom) and divided by the zoom only here, where they become the zoomed panel's own px.
+const styleAt = (position: { x: number; y: number }) => {
+  const zoom = uiZoom.value
+  return { left: position.x / zoom + 'px', top: position.y / zoom + 'px', zIndex: session.value?.zIndex, ...zoomStyle(zoom) }
+}
 const panels = computed(() => [
   { level: 0, generation: session.value?.generation, items: session.value?.model.items ?? [], style: styleAt(mainPosition.value) },
   ...(activeSubmenu.value ? [{ level: 1, generation: session.value?.generation, items: activeSubmenu.value.children, style: styleAt(subPosition.value) }] : []),

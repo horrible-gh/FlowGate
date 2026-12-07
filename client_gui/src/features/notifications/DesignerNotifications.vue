@@ -39,6 +39,7 @@ import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
 import { cardMergeItems, qaOpenItems, qaRead, type CardMergeItem, type QaOpenItem } from '@/features/document'
 import { countLabel, notificationCounts } from './notificationCounts'
 import type { QaResponderRow } from './flowAiActivity'
+import { zoomOf } from '@/core/display/fontScale'
 const displayQuestions = ref<QaOpenItem[]>([])
 const questions = ref<QaOpenItem[] | null>(null), questionsError = ref(false), refreshKey = ref(0)
 const props = withDefaults(defineProps<{ projectId: string | null; project: ExplorerProject | null; anchor: HTMLElement | null; qaResponders?: readonly QaResponderRow[] }>(), { qaResponders: () => [] })
@@ -152,7 +153,11 @@ function outside(event: PointerEvent) {
 function place() {
   const rect = props.anchor?.getBoundingClientRect()
   if (!rect) return
-  position.value = { left: `${Math.max(8, Math.min(rect.left, window.innerWidth - Math.min(480, window.innerWidth - 16) - 8))}px`, top: `${rect.bottom + 6}px` }
+  // F160-3: the panel is fixed inside the Designer, which the 전체 font size zooms: the viewport px are divided by that
+  // zoom (the panel's own width, min(480px, 100vw - 16px), is zoomed px too).
+  const zoom = zoomOf(props.anchor)
+  const viewport = window.innerWidth / zoom
+  position.value = { left: `${Math.max(8, Math.min(rect.left / zoom, viewport - Math.min(480, viewport - 16) - 8))}px`, top: `${(rect.bottom + 6) / zoom}px` }
 }
 async function focusTab() { await nextTick(); panel.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus() }
 function tabKey(event: KeyboardEvent) {

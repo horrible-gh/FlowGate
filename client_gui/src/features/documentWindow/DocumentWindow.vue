@@ -1,5 +1,6 @@
 <template>
   <ModelessShell kind-color="#4ba3ff"
+    font-area="document"
     :badge="documentNumberBadge(win.shown)"
     ref="shell"
     :open="true"

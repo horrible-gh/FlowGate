@@ -17,7 +17,8 @@
        the one Designer context menu (contextMenu/) is installed here — its host and view, and the
        connectors the five areas reach through inject; a chosen command runs through the paths below.
        (2-B): the windows of its 11 existing server commands are mounted here too (the connector's). -->
-  <div class="designer-shell" data-test="designer-shell" @keydown.esc="selectedPalette = null">
+  <!-- F160-3: 전체 (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
+  <div class="designer-shell" data-test="designer-shell" :style="shellZoomStyle" @keydown.esc="selectedPalette = null">
     <FlowAttachmentHost ref="attachmentHost" :key="projectStore.designerSessionOwner ?? ''"
       :flow-id="center.state.activeFlowId" :project-id="projectId"
       :title="center.state.tabs.find(tab => tab.flowId === center.state.activeFlowId)?.name ?? ''"
@@ -157,6 +158,8 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
+    <!-- F160-3: File › 환경설정… (and the taskbar card, F160-4) open this one window. -->
+    <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -291,6 +294,10 @@ import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
+import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow.vue'
+import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
+import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
+import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
   /** File › Designer 닫기: the App Shell leaves the Designer (this Shell owns no router). */
@@ -301,6 +308,12 @@ const projectStore = useProjectStore()
 const { t } = useI18n()
 
 const layout = reactive(createDesignerLayout())
+
+// F160-3: the Designer font size. 전체 counts only while a Designer is on screen; the saved values are read on entry.
+const leaveFontScale = enterDesignerFontScale()
+const shellZoomStyle = computed(() => zoomStyle(uiZoom.value))
+onMounted(() => { void loadFontScale() })
+onBeforeUnmount(leaveFontScale)
 
 const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBottom, resetWindowLayout } = useDockSizes(layout)
 
@@ -506,6 +519,9 @@ function onTopCommand(command: DesignerTopCommand) {
     }
     case 'window.reset-layout':
       resetWindowLayout()
+      return
+    case 'designer.preferences':
+      openPreferencesWindow()
       return
     case 'designer.close':
       // an explicit close is not an F5 — the snapshot goes, and neither a waiting restore nor

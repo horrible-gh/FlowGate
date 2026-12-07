@@ -40,7 +40,7 @@
       v-show="terminalFillActive"
       ref="terminalFillPlace"
       class="designer-terminal-fill"
-      :style="{ top: `${tabBarBottom}px` }"
+      :style="{ top: `${tabBarBottom}px`, ...unzoomStyle() }"
       data-test="designer-terminal-fill"
     />
   </div>
@@ -64,6 +64,7 @@ import DesignerResizeHandle from './DesignerResizeHandle.vue'
 import { provide } from 'vue'
 import DesignerWorkspace from './DesignerWorkspace.vue'
 import { fitBottomHeight } from './designerLayout'
+import { fontScale, unzoomStyle, uiZoom } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
@@ -372,6 +373,9 @@ function measureTabBar(): void {
   tabBarBottom.value = column && bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom - column.getBoundingClientRect().top)) : 0
 }
 watch(terminalFillActive, (on) => { if (on) void nextTick(measureTabBar) })
+// F160-3: the place undoes the Designer's 전체 zoom (xterm.js draws its own size, 13 × 전체 × 터미널), so its `top` is in
+// viewport px — measured again when 전체 or 패널 (the tab strip's own zoom) changes the tab strip's height.
+watch(() => uiZoom.value * fontScale.panel, () => { if (terminalFillActive.value) void nextTick(measureTabBar) })
 onMounted(() => terminalFill?.setTarget(terminalFillPlace.value))
 onBeforeUnmount(() => terminalFill?.setTarget(null))
 

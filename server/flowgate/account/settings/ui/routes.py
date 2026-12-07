@@ -45,6 +45,13 @@ class UiSettingsPatch(BaseModel):
     voice_service: Any = None
     voice_model: Any = None
     voice_realtime: Any = None
+    # The Designer's six font size values, in percent (F160-3).
+    designer_font_scale_all: Any = None
+    designer_font_scale_chat: Any = None
+    designer_font_scale_document: Any = None
+    designer_font_scale_panel: Any = None
+    designer_font_scale_code: Any = None
+    designer_font_scale_terminal: Any = None
 
 
 def _invalid_request(exc: ui_settings_service.UiSettingsError) -> JSONResponse:

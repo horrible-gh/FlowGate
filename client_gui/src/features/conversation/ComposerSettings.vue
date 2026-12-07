@@ -161,6 +161,7 @@ import ComposerDurationInput from './ComposerDurationInput.vue'
 import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
 import { useFloatingWindow } from './floatingWindow'
+import { trackFontScale, zoomOf } from '@/core/display/fontScale'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, SendAction } from './types'
 
 type SettingsTab = 'chat' | 'voice' | 'ai'
@@ -203,12 +204,18 @@ const open = ref(false)
 // F96-8: `height` is only the estimate for the first placement; the window is as tall as the open tab (capped at the
 // screen, where the body scrolls) unless the person resized it with the grip.
 const win = useFloatingWindow({ width: 360, height: 300, minWidth: 280, minHeight: 160 })
-const winStyle = computed(() => ({
-  left: `${win.rect.x}px`,
-  top: `${win.rect.y}px`,
-  width: `${win.rect.width}px`,
-  ...(win.sized.value ? { height: `${win.rect.height}px` } : { maxHeight: `${win.maxHeight.value}px` }),
-}))
+// F160-3: the window is fixed inside the chat, which the Designer font size zooms (전체 × 대화). Its place and size are
+// kept in viewport px (pointer, screen) and divided by that zoom here, so it stays under the pointer and on screen.
+const winStyle = computed(() => {
+  trackFontScale()
+  const zoom = zoomOf(rootEl.value)
+  return {
+    left: `${win.rect.x / zoom}px`,
+    top: `${win.rect.y / zoom}px`,
+    width: `${win.rect.width / zoom}px`,
+    ...(win.sized.value ? { height: `${win.rect.height / zoom}px` } : { maxHeight: `${win.maxHeight.value / zoom}px` }),
+  }
+})
 
 // The rendered height goes back to the window logic, so a taller tab (or an opened voice list) stays on screen.
 let sizeObserver: ResizeObserver | null = null

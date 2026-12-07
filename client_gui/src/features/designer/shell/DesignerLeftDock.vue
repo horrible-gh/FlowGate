@@ -49,7 +49,8 @@
       @collapse="emit('collapse')"
     />
 
-    <div v-show="!collapsed" class="designer-left-explorers" data-test="designer-left-explorers">
+    <!-- F160-3: the explorers are the 패널 area of the Designer font size (the mode tabs above follow 전체 only). -->
+    <div v-show="!collapsed" class="designer-left-explorers" :style="areaZoomStyle('panel')" data-test="designer-left-explorers">
       <ProjectExplorer
         v-if="mountedModes.project"
         v-show="mode === 'project'"
@@ -98,6 +99,7 @@ import type {
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
 import type { DesignerLeftMode } from './designerLayout'
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
