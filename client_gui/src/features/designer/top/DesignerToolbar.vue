@@ -147,6 +147,10 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M7 10h6M10 7v6" /></svg>
         <span>{{ t('gui.designer.top.tools.zoom_in') }}</span>
       </button>
+      <button type="button" class="designer-tool is-compact" data-test="designer-tool" data-command="view.zoom-reset" :disabled="disabled" @click="emit('command', 'view.zoom-reset')">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5v3.5h3.5" /></svg>
+        <span>{{ t('gui.designer.top.tools.zoom_reset') }}</span>
+      </button>
       <select
         class="designer-tool-zoom"
         :value="String(zoom)"

@@ -307,6 +307,7 @@ export default {
       zoom_fit: '画面に合わせる',
       zoom_out: '縮小',
       zoom_in: '拡大',
+      zoom_reset: '実際のサイズ',
       zoom_value: 'ズーム率',
       zoom_preset: 'ズーム率を選択',
       density: '配置密度 — カードをドラッグで動かす間隔（自由配置: 間隔なし）',

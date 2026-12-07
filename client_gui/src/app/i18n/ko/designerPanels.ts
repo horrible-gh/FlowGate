@@ -316,6 +316,7 @@ export default {
       zoom_fit: '화면 맞춤',
       zoom_out: '축소',
       zoom_in: '확대',
+      zoom_reset: '원래대로',
       zoom_value: '확대/축소 비율',
       zoom_preset: '확대/축소 비율 선택',
       density: '배치 밀도 — 카드를 끌어 옮기는 간격 (자율형: 간격 없음)',

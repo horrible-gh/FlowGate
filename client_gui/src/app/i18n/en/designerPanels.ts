@@ -308,6 +308,7 @@ export default {
       zoom_fit: 'Fit',
       zoom_out: 'Zoom Out',
       zoom_in: 'Zoom In',
+      zoom_reset: 'Actual Size',
       zoom_value: 'Zoom level',
       zoom_preset: 'Choose zoom level',
       density: 'Layout density — the step a dragged card moves in (Freeform: none)',
