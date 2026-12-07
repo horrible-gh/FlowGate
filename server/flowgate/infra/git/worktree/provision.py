@@ -294,7 +294,7 @@ def _report(job: dict) -> str:
         _record_attempt(project_id, "blocked", code, p.get("trigger") or "", "none")
         _note_worktree_failure(code)  # v02test.0021: transient, told apart by the caller
     else:
-        _gs._fail_worktree(project_id, group_id, branch, code)
+        _gs._fail_worktree(project_id, group_id, None if code == "legacy_branch_present" else branch, code)
     return FAILED
 
 
@@ -536,6 +536,7 @@ def _register(ctx: store.JobContext, s: _Slot) -> None:
                     s.wt_path.rmdir()        # an empty leftover; `worktree add` wants it gone
                 except OSError:
                     raise _transient("worktree_path_not_free")
+            _run_m(ctx, s, ["worktree", "prune"])
             proc = _run_m(ctx, s, verdict)
             if proc.returncode != 0:
                 _log.warning("worktree add failed for %s: %s", s.group_id,

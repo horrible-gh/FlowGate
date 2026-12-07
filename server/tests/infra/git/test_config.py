@@ -200,8 +200,6 @@ class ReportedCircularImport(Exception):
     """The one failure the xfail below documents; any other failure stays a real failure."""
 
 
-@pytest.mark.xfail(strict=True, raises=ReportedCircularImport,
-                   reason="server bug: a flowgate.infra.git module imported before flowgate.infra.db fails with a circular import")
 @pytest.mark.parametrize("module", ["flowgate.infra.git.config", "flowgate.infra.git.locks.instance_registry"])
 def test_git_module_can_be_imported_on_its_own(module):
     server = Path(flowgate.__file__).resolve().parents[1]

@@ -9,8 +9,6 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from flowgate.workspace.project.repository import projects as db_projects
-
 from flowgate.infra.git.credentials import (
     GIT_AUTHOR_EMAIL_MAX,
     GIT_AUTHOR_NAME_MAX,
@@ -372,3 +370,6 @@ def ensure_origin_matches_config(base_root: Path, repo_url: str) -> None:
             "failed to sync base checkout origin with the configured repo_url",
             diagnostic=_gs._last_line(proc.stderr),
         )
+
+
+from flowgate.workspace.project.repository import projects as db_projects
