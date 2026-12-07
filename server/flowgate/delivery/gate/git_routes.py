@@ -969,6 +969,8 @@ class ResolveFile(BaseModel):
     # `supersede` would be dropped silently before reaching resolve_conflicts.
     supersede: Optional[ResolveSupersede] = None
     companion_files: Optional[list[ResolveCompanion]] = None
+    # F161-2: resolve by `git rm` (only a conflict one side deleted); alone, never with content.
+    delete: Optional[bool] = None
 
 
 class ResolveBody(BaseModel):
@@ -1174,8 +1176,46 @@ def _resolve_conflict_mention_builder(
         )
         if not base:
             return None
+        kinds = _conflict_kinds_section(merge_id, locale)
+        if kinds:
+            base = base + invoke_mention_service.SECTION_SEPARATOR + kinds
         return invoke_mention_service.prepend_messages_section(base, messages, locale)
     return _builder
+
+
+_CONFLICT_KINDS_TEXT = {
+    "ko": ("충돌 종류", {"both": "양쪽 변경", "deleted_ours": "우리 쪽(HEAD) 삭제 · 상대 쪽 수정",
+                      "deleted_theirs": "상대 쪽 삭제 · 우리 쪽(HEAD) 수정"},
+           "한쪽 삭제 충돌은 남길지 지울지 정한다. 지우면 내용 대신 "
+           "{\"path\": \"<경로>\", \"delete\": true}로 삭제로 해결을 보낸다."),
+    "en": ("Conflict kinds", {"both": "changed on both sides", "deleted_ours": "deleted on ours (HEAD), modified on theirs",
+                              "deleted_theirs": "deleted on theirs, modified on ours (HEAD)"},
+           "For a one-side delete, decide whether to keep or delete the file. To delete it, send "
+           "{\"path\": \"<path>\", \"delete\": true} instead of content."),
+    "ja": ("衝突の種類", {"both": "両側で変更", "deleted_ours": "こちら側(HEAD)で削除・相手側で修正",
+                       "deleted_theirs": "相手側で削除・こちら側(HEAD)で修正"},
+           "片側削除の衝突は残すか消すかを決める。消す場合は内容の代わりに "
+           "{\"path\": \"<パス>\", \"delete\": true} で削除による解決を送る。"),
+}
+
+
+def _conflict_kinds_section(merge_id: int, locale: Optional[str]) -> str:
+    """F161-2: the open session files' conflict kinds for the resolver; "" when none is known."""
+    from flowgate.delivery.gate.merge import conflict as conflict_service
+    try:
+        session = git_service.db_git.get_session(merge_id)
+        kinds = git_service.db_git.session_context(session).get(conflict_service.CONFLICT_KINDS_KEY) or {}
+        remaining = git_service.db_git.remaining_conflicts(merge_id)
+    except Exception:  # noqa: BLE001 — guidance only
+        return ""
+    rows = [(path, kinds[path]) for path in remaining if path in kinds]
+    if not rows:
+        return ""
+    header, labels, delete_line = _CONFLICT_KINDS_TEXT.get(locale or "", _CONFLICT_KINDS_TEXT["en"])
+    lines = [f"- `{path}`: {kind} ({labels.get(kind, kind)})" for path, kind in rows]
+    if any(kind in conflict_service.DELETE_RESOLVABLE_KINDS for _path, kind in rows):
+        lines.append(delete_line)
+    return f"## {header}\n---\n" + "\n".join(lines)
 
 
 def _start_resolve_conflict_run(
@@ -1987,7 +2027,8 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
         return _error_response(422, "invalid_request_id", "request_id must be a UUID")
     from flowgate.infra.git import execution
     try:
-        return {"ok": True, "result": {"execution": execution.start(group_id, **body.model_dump())}}
+        return {"ok": True, "result": {"execution": execution.start(
+            group_id, **body.model_dump(), user_id=_user_id(user))}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 

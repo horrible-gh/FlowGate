@@ -237,6 +237,70 @@ def separate_eol_conflicts(root: Path, paths: list[str]) -> dict:
         return {"eol_only": eol_only, "renormalized": renormalized}
 
 
+# F161-2: how each session file conflicts, kept on the session. ``ours`` is the worktree's HEAD.
+CONFLICT_KINDS_KEY = "conflict_kinds"
+DELETED_PATHS_KEY = "deleted_paths"
+KIND_BOTH, KIND_DELETED_OURS, KIND_DELETED_THEIRS = "both", "deleted_ours", "deleted_theirs"
+DELETE_RESOLVABLE_KINDS = (KIND_DELETED_OURS, KIND_DELETED_THEIRS)
+
+
+_UNMERGED_XY = frozenset(("DD", "AU", "UD", "UA", "DU", "AA", "UU"))
+_SIDE_OF_XY = {"DU": KIND_DELETED_OURS, "UD": KIND_DELETED_THEIRS}
+
+
+def _real_path(path: str) -> str:
+    """The real worktree path behind a session row. A group-update session keeps Git's
+    ``diff --name-only`` line, which is C-quoted for a non-ASCII or special-character
+    name (``core.quotePath``); every other row is already the real path."""
+    from flowgate.delivery.gate.merge.branches.manual import _git_unquote
+    return _git_unquote(path) or path
+
+
+def _unmerged_kinds(root: Path) -> dict[str, str]:
+    """``{real path: KIND_*}`` of the merge in progress in ``root``; {} when unreadable.
+    NUL-separated status, so a quoted name never becomes the key."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        proc = _gs._run_git(["status", "--porcelain=v1", "-z", "--untracked-files=no"],
+                            cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
+    except Exception:  # noqa: BLE001 — a label only
+        return {}
+    if proc.returncode != 0:
+        return {}
+    out = proc.stdout.decode("utf-8", "surrogateescape") if isinstance(proc.stdout, bytes) else (proc.stdout or "")
+    fields, kinds, i = out.split("\0"), {}, 0
+    while i < len(fields):
+        entry = fields[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        xy, path = entry[:2], entry[3:]
+        if xy[0] in "RC":
+            i += 1  # a rename / copy is followed by its origin path
+        if xy in _UNMERGED_XY:
+            kinds[path] = _SIDE_OF_XY.get(xy, KIND_BOTH)
+    return kinds
+
+
+def _conflict_kinds(root: Path, paths) -> dict[str, str]:
+    """``{session path: KIND_*}`` of the unmerged ``paths`` in ``root``, keyed by the session's
+    own spelling and matched on the real Git path (a quoted row and its file are one key)."""
+    live = _unmerged_kinds(root)
+    kinds = {}
+    for path in paths:
+        kind = live.get(_real_path(path))
+        if kind:
+            kinds[path] = kind
+    return kinds
+
+
+def session_conflict_kind(session: Optional[dict], root: Path, path: str) -> Optional[str]:
+    """The kind recorded on the session, else read from the worktree (an older session)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    recorded = _gs.db_git.session_context(session).get(CONFLICT_KINDS_KEY) or {}
+    return recorded.get(path) or _conflict_kinds(root, [path]).get(path)
+
+
 def apply_eol_separation(merge_id: int, root: Path) -> dict:
     """``separate_eol_conflicts`` over a session's files, recorded on the session: an
     EOL-only file is marked resolved and listed in ``context["eol_only_paths"]`` so the
@@ -246,11 +310,14 @@ def apply_eol_separation(merge_id: int, root: Path) -> dict:
 
     try:
         paths = [row["path"] for row in _gs.db_git.session_files(merge_id)]
+        # F161-2: read before separation stages the EOL-only files.
+        kinds = _conflict_kinds(root, paths)
         outcome = separate_eol_conflicts(root, paths)
         for path in outcome["eol_only"]:
             _gs.db_git.mark_file_resolved(merge_id, path)
         session = _gs.db_git.get_session(merge_id)
         context = _gs.db_git.session_context(session)
+        context[CONFLICT_KINDS_KEY] = kinds
         context["eol_only_paths"] = outcome["eol_only"]
         context["eol_renormalized_paths"] = outcome["renormalized"]
         _gs.db_git.set_session_context(merge_id, context)
@@ -1627,6 +1694,8 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
     # (a resolution submission, an abort) bumps the sweep TTL; opening the screen used to
     # restart the 24 h clock every time, so a stuck session could never age out.
     state = (_gs.db_git.get_state(group_id) if group_id else None) or {}
+    context = _gs.db_git.session_context(session)
+    kinds = context.get(CONFLICT_KINDS_KEY) or {}
     files = []
     for row in _gs.db_git.session_files(merge_id):
         path = row["path"]
@@ -1637,9 +1706,10 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
             "conflict_count": sum(
                 1 for l in content.splitlines() if _gs._CONFLICT_OPEN_RE.match(l)
             ),
+            # F161-2: both | deleted_ours | deleted_theirs; None for a session opened before.
+            "kind": kinds.get(path),
         })
     kind = _gs.db_git.session_kind(session)
-    context = _gs.db_git.session_context(session)
     baseline = context.get("resolver_baseline") or {}
     target_branch = (
         merge_target.resolve_session_target(session).target_branch
@@ -1665,6 +1735,8 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
         # session files that differed only in line endings and were already
         # merged on normalised text (apply_eol_separation) — nothing to resolve there.
         "eol_only_paths": list(context.get("eol_only_paths") or []),
+        # F161-2: session files resolved by deleting them.
+        "deleted_paths": list(context.get(DELETED_PATHS_KEY) or []),
         # (additive): the last failed abort/cleanup of this
         # session — {trigger, reason (git's last stderr line), returncode, at} — or None.
         "abort_failure": context.get("abort_failure"),
@@ -1697,6 +1769,46 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
     }
 
 
+def _git_text(value) -> str:
+    return value.decode("utf-8", "surrogateescape") if isinstance(value, bytes) else (value or "")
+
+
+def _delete_session_file(root: Path, path: str, target: Optional[Path]) -> None:
+    """F161-2: ``git rm`` exactly one session file (resolve by deleting it).
+
+    The session row is turned into the real Git path and handed to Git as a LITERAL
+    pathspec (``--literal-pathspecs``, no ``-r``), so ``*``, ``?``, ``[`` or ``:(...)`` in a
+    file name can never select another file. The index must hold that one path before
+    the removal, and ``git rm`` must report exactly that one path after it."""
+    from flowgate.delivery.gate.merge import review as _gs
+    real = _real_path(path)
+    if target is None:
+        raise GitServiceError(422, "invalid_request", f"unsafe path: '{path}'")
+    listed = _gs._run_git(["--literal-pathspecs", "ls-files", "-z", "--stage", "--", real],
+                          cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
+    if listed.returncode != 0:
+        raise GitServiceError(500, "git_error", "Git command failed",
+                              diagnostic=_gs._last_line(listed.stderr))
+    indexed = {entry.split("\t", 1)[1] for entry in _git_text(listed.stdout).split("\0") if "\t" in entry}
+    if indexed != {real}:
+        raise GitServiceError(
+            409, "conflict_session_changed",
+            f"'{path}' is not the one indexed file to delete; reload the session",
+            {"files": [{"path": path, "matched": len(indexed)}]},
+        )
+    proc = document_write_ports.write_gate("paths", [target], lambda: _gs._run_git(
+        ["--literal-pathspecs", "rm", "-f", "--", real], cwd=root,
+    ))
+    if proc.returncode != 0:
+        raise GitServiceError(500, "git_error", "Git command failed",
+                              diagnostic=_gs._last_line(proc.stderr))
+    removed = [line for line in _git_text(proc.stdout).splitlines() if line.startswith("rm '")]
+    if removed != [f"rm '{real}'"]:
+        _log.warning("git rm removed an unexpected set: path=%r removed=%d", path, len(removed))
+        raise GitServiceError(500, "git_error", "git rm did not remove exactly the one session file",
+                              diagnostic=f"removed {len(removed)} paths")
+
+
 def _apply_conflict_resolution_locked(
     group_id: Optional[str],
     merge_id: int,
@@ -1708,6 +1820,7 @@ def _apply_conflict_resolution_locked(
     *,
     expected_project_id: str,
     companion_sources: Optional[dict[str, str]] = None,
+    deletions: Optional[list[str]] = None,
 ) -> dict:
     """Apply a validated conflict submission inside the session's workspace lock.
 
@@ -1796,6 +1909,15 @@ def _apply_conflict_resolution_locked(
                     f"'{path}' changed after conflict validation; reload the session",
                 )
             locked_staged.append((path, target, content, original))
+        deletions = list(deletions or [])
+        for path in deletions:
+            if path not in session_paths or session_conflict_kind(session, root, path) not in DELETE_RESOLVABLE_KINDS:
+                raise GitServiceError(
+                    409, "conflict_session_changed",
+                    f"'{path}' can no longer be resolved by deleting it; reload the session",
+                )
+            if resolve_in_root(root, _real_path(path)) is None:
+                raise GitServiceError(422, "invalid_request", f"unsafe path: '{path}'")
 
         for path, target, content, _original in locked_staged:
             _write_resolved_file(root, path, target, content)
@@ -1810,6 +1932,23 @@ def _apply_conflict_resolution_locked(
                 )
             if path in session_paths:
                 _gs.db_git.mark_file_resolved(merge_id, path)
+
+        for path in deletions:
+            _delete_session_file(root, path, resolve_in_root(root, _real_path(path)))
+            _gs.db_git.mark_file_resolved(merge_id, path)
+        # F161-2: ``deleted_paths`` follows the files: a file written again is no longer
+        # resolved by deleting it (paths are unique per request, so the two never overlap).
+        written = {p for p, *_ in locked_staged}
+        if deletions or written:
+            context = _gs.db_git.session_context(session)
+            previous_deleted = list(context.get(DELETED_PATHS_KEY) or [])
+            deleted_now = [p for p in previous_deleted if p not in written] + [
+                p for p in deletions if p not in previous_deleted
+            ]
+            if deleted_now != previous_deleted:
+                context[DELETED_PATHS_KEY] = deleted_now
+                _gs.db_git.set_session_context(merge_id, context)
+                session = _gs.db_git.get_session(merge_id)
 
         if companion_sources:
             context = _gs.db_git.session_context(session)
@@ -1833,7 +1972,7 @@ def _apply_conflict_resolution_locked(
                 _gs.db_git.set_session_context(merge_id, context)
                 session = _gs.db_git.get_session(merge_id)
 
-        if locked_staged and is_branch_merge:
+        if (locked_staged or deletions) and is_branch_merge:
             from flowgate.delivery.gate.merge.branches import merge as _branch_merge
             _branch_merge.note_resolution_submitted(session, resolver_run_id)
             session = _gs.db_git.get_session(merge_id)
@@ -1852,7 +1991,9 @@ def _apply_conflict_resolution_locked(
             session = _gs.db_git.get_session(merge_id)
 
         remaining = _gs.db_git.remaining_conflicts(merge_id)
-        if not complete or remaining:
+        # F161-2: an update (받아오기) commits as soon as nothing is left, `complete` or not.
+        is_update = _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE
+        if remaining or (not complete and not is_update):
             result = {
                 "ok": True,
                 "result": {
@@ -1862,34 +2003,17 @@ def _apply_conflict_resolution_locked(
                     "remaining_conflicts": remaining,
                 },
             }
-        elif _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE:
-            update_context = _gs.db_git.session_context(session)
-            proc = _gs._run_git(
-                [*_gs._GIT_IDENT, "commit", "-m", "Merge updated base into group"],
-                cwd=root,
-                author_env=_author_env_from_cfg(cfg),
-            )
-            if proc.returncode != 0:
-                raise GitServiceError(
-                    500, "git_error", "Git command failed",
-                    diagnostic=_gs._last_line(proc.stderr),
-                )
-            head = _gs._run_git(["rev-parse", "--short", "HEAD"], cwd=root)
-            merge_commit = (head.stdout or "").strip() or None
-            recorded = _record_group_update_resolution(
-                group_id, merge_id, root, update_context, cfg,
-            )
-            if not update_context.get("reconstruct_head"):
-                _gs.db_git.close_session(merge_id, "done")
+        elif is_update:
+            committed = commit_group_update(group_id, merge_id, root, cfg)
             result = {
                 "ok": True,
                 "result": {
                     "status": "updated",
-                    "merge_commit": merge_commit,
+                    "merge_commit": committed["merge_commit"],
                     "pushed": False,
                     "remaining_conflicts": [],
-                    "source_ref": recorded.get("source_ref"),
-                    "source_sha": recorded.get("source_sha"),
+                    "source_ref": committed.get("source_ref"),
+                    "source_sha": committed.get("source_sha"),
                 },
             }
         elif _gs.db_git.session_kind(session) in _gs.db_git.TR_SESSION_KINDS:
@@ -1965,6 +2089,81 @@ def _apply_conflict_resolution_locked(
         )
     assert result is not None
     return result
+
+
+def commit_group_update(group_id: Optional[str], merge_id: int, root: Path, cfg: dict) -> dict:
+    """Commit an update session with no conflict left, record it and close the session.
+    The caller holds the Group's G. Returns ``{merge_commit, source_ref, source_sha, result_head}``."""
+    from flowgate.delivery.gate.merge import review as _gs
+    update_context = _gs.db_git.session_context(_gs.db_git.get_session(merge_id))
+    proc = _gs._run_git(
+        [*_gs._GIT_IDENT, "commit", "-m", "Merge updated base into group"],
+        cwd=root,
+        author_env=_author_env_from_cfg(cfg),
+    )
+    if proc.returncode != 0:
+        raise GitServiceError(
+            500, "git_error", "Git command failed",
+            diagnostic=_gs._last_line(proc.stderr),
+        )
+    head = _gs._run_git(["rev-parse", "--short", "HEAD"], cwd=root)
+    merge_commit = (head.stdout or "").strip() or None
+    recorded = _record_group_update_resolution(
+        group_id, merge_id, root, update_context, cfg,
+    )
+    if not update_context.get("reconstruct_head"):
+        _gs.db_git.close_session(merge_id, "done")
+    return {
+        "merge_commit": merge_commit,
+        "source_ref": recorded.get("source_ref"),
+        "source_sha": recorded.get("source_sha"),
+        "result_head": recorded.get("result_head"),
+    }
+
+
+AUTO_COMMIT_FAILURE_KEY = "auto_commit_failure"
+
+
+def settle_new_update_session(group_id: Optional[str], merge_id: int, root: Path, cfg: dict) -> tuple[dict, Optional[dict]]:
+    """F161-2: what every newly opened update session (받아오기 and its reconstruction) goes
+    through. Records each file's conflict kind and separates line-ending-only files
+    (``apply_eol_separation``); when no conflict is left, commits at once
+    (``commit_group_update``) so the run does not wait on an empty session.
+
+    Returns ``(eol outcome, committed or None)``. A failed commit never leaves an open
+    session with nothing to resolve: a failed record has already undone the merge and
+    closed the session; a failed ``git commit`` undoes the merge here (``merge --abort``,
+    and the reconstruction's original tip), keeps why on the session, closes it as
+    aborted, and the error goes up to the caller - and from there to the Git run."""
+    from flowgate.delivery.gate.merge import review as _gs
+    eol = _gs.apply_eol_separation(merge_id, root) or {}
+    # "nothing left" needs a session that holds files, every one of them resolved.
+    if not _gs.db_git.session_files(merge_id) or _gs.db_git.remaining_conflicts(merge_id):
+        return eol, None
+    try:
+        return eol, commit_group_update(group_id, merge_id, root, cfg)
+    except Exception as exc:
+        session = _gs.db_git.get_session(merge_id)
+        if (session or {}).get("status") != "open":
+            raise
+        context = _gs.db_git.session_context(session)
+        _log.warning("update auto-commit failed merge=%s group=%s code=%s",
+                     merge_id, group_id, getattr(exc, "code", None), exc_info=True)
+        try:
+            if _gs._rev_parse(root, "MERGE_HEAD"):
+                _gs._abort_merge(root, reason="update_auto_commit_failed")
+            if context.get("reconstruct_head"):
+                from flowgate.delivery.gate.merge.finalize.reconstruct import restore
+                restore(root, context)
+        finally:
+            from flowgate.infra.db.connection import now_iso
+            context[AUTO_COMMIT_FAILURE_KEY] = {
+                "code": str(getattr(exc, "code", None) or "git_error"),
+                "reason": getattr(exc, "diagnostic", None), "at": now_iso(),
+            }
+            _gs.db_git.set_session_context(merge_id, context)
+            _gs.db_git.close_session(merge_id, "aborted")
+        raise
 
 
 UPDATE_RECORD_FAILURE_KEY = "update_record_failure"
@@ -2212,6 +2411,30 @@ def _resolve_conflicts_checked(
     submitted_paths = [f.get("path") for f in files or []]
     if len(set(submitted_paths)) != len(submitted_paths):
         raise GitServiceError(422, "invalid_request", "duplicate resolution path")
+    # F161-2: "resolve by deleting" - only for a conflict one side deleted, never with content.
+    deletions: list[str] = []
+    for f in files or []:
+        if not f.get("delete"):
+            continue
+        path = f["path"]
+        if any(f.get(key) is not None for key in ("content", "chunks", "supersede", "companion_files")):
+            raise GitServiceError(
+                422, "invalid_request",
+                f"'{path}': send delete alone, without content, chunks, supersede or companion_files",
+            )
+        if path not in session_paths:
+            raise GitServiceError(
+                422, "invalid_request", f"'{path}' is not part of merge session {merge_id}"
+            )
+        kind = session_conflict_kind(session, root, path)
+        if kind not in DELETE_RESOLVABLE_KINDS:
+            raise GitServiceError(
+                422, "delete_not_allowed",
+                f"'{path}' was not deleted by one side (kind: {kind or 'unknown'}); resolve it with content",
+                {"files": [{"path": path, "kind": kind}]},
+            )
+        deletions.append(path)
+    files = [f for f in files or [] if not f.get("delete")]
     for f in files or []:
         companions = f.get("companion_files") or []
         if not isinstance(companions, list):
@@ -2395,6 +2618,7 @@ def _resolve_conflicts_checked(
         resolver_run_id,
         expected_project_id=project_id,
         companion_sources=companion_sources,
+        deletions=deletions,
     )
 
 

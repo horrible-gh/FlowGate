@@ -297,7 +297,7 @@ describe('Designer initial state — no work target right after entry (0039 T#3)
 
     const file = await openMenu(w, 'file')
     expect(commandStates(file)).toEqual({
-      enabled: ['project.new', 'project.open', 'project.close', 'group.new', 'group.open', 'flow.new', 'flow.open', 'designer.close'],
+      enabled: ['project.new', 'project.open', 'project.close', 'group.new', 'group.open', 'flow.new', 'flow.open', 'designer.preferences', 'designer.close'],
       disabled: ['group.close', 'flow.close'],
     })
     const subs = file.findAll('[data-test="designer-menu-sub"]')
@@ -518,10 +518,11 @@ describe('designerTop model — work target (0039 T#3)', () => {
   )
 
   // targets are the Project context, a chosen Group and the open Flow.
-  it('without any target only 새 Project / Project 열기… / Designer 닫기 and Help stay enabled', () => {
+  it('without any target only 새 Project / Project 열기… / 환경설정… / Designer 닫기 and Help stay enabled', () => {
     expect(commands.filter((cmd) => isMenuCommandEnabled(cmd, null, NO_MENU_TARGETS))).toEqual([
       'project.new',
       'project.open',
+      'designer.preferences',
       'designer.close',
       'window.reset-layout',
       'help.shortcuts',
@@ -542,6 +543,7 @@ describe('designerTop model — work target (0039 T#3)', () => {
       'group.open',
       'flow.new',
       'flow.open',
+      'designer.preferences',
       'designer.close',
       'window.reset-layout',
       'help.shortcuts',
