@@ -48,11 +48,18 @@ def get_answer_form(
     doc_pk: int,
     current_user: dict = Depends(get_current_user),
 ):
-    """Returns answer form data for the Q document (process_service.get_answer_form_data)."""
+    """Returns answer form data for the Q document (process_service.get_answer_form_data).
+
+    The caller needs ``project.document.read`` on the Q document's stored project."""
+    from flowgate.account.identity.rbac import access
+    from flowgate.workspace.document.repository import documents as documents_repo
     from flowgate.workspace.document.workflow import process as process_service
     result = process_service.get_answer_form_data(doc_pk)
     if result is None:
         return _fail(404, f"Document not found: {doc_pk}")
+    doc = documents_repo.get_document_by_pk(doc_pk) or {}
+    if not access.can(current_user, doc.get("project_id"), "project.document.read"):
+        return _fail(403, "You do not have permission to perform this action")
     return JSONResponse(content=result)
 
 
