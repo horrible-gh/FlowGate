@@ -9,7 +9,7 @@ import {
   type WorktreeTicket,
   type WorktreeWrite,
 } from './gitWorktreeModel'
-import type { WorktreeNotice, WorktreeSelection } from './types'
+import type { MergeRollbackResult, MergeRollbackView, WorktreeNotice, WorktreeSelection } from './types'
 
 export interface WorktreeExecutionDeps {
   ticket(): WorktreeTicket | null
@@ -173,5 +173,25 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
     })
   }
 
-  return { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase }
+  async function previewRollback(target: string | null): Promise<MergeRollbackView> {
+    const held = ticket()
+    const api = wsrc()
+    if (!held || !api?.loadMergeRollback) throw new Error('rollback_unavailable')
+    const view = await api.loadMergeRollback(held.groupId, target)
+    if (!isCurrent(held)) throw new Error('context_changed')
+    return view
+  }
+
+  async function rollbackMerge(target: string | null, expectedLocalTip: string): Promise<MergeRollbackResult> {
+    const held = ticket()
+    const api = wsrc()
+    if (!held || !api?.rollbackMerge || git.state.mergeReadOnly || state.forbidden) throw new Error('rollback_unavailable')
+    try {
+      return await api.rollbackMerge(held.groupId, target, expectedLocalTip)
+    } finally {
+      if (isCurrent(held)) afterRemote({ e1: true, e8: true, e10: true })
+    }
+  }
+
+  return { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase, previewRollback, rollbackMerge }
 }
