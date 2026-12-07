@@ -9,6 +9,8 @@ import type {
   ManualMergeTarget,
   ManualMergeView,
   MergeResultRow,
+  MergeRollbackResult,
+  MergeRollbackView,
   MergeResultsView,
   WorktreeNotice,
   WorktreeSelection,
@@ -192,6 +194,8 @@ export interface GitWorktreeSession {
   execute(scope: GitExecutionScope, selection?: WorktreeSelection, resume?: boolean, commitRemaining?: boolean): Promise<void>
   updateFromBase(): Promise<void>
   reconstruct(): Promise<void>
+  previewRollback(target: string | null): Promise<MergeRollbackView>
+  rollbackMerge(target: string | null, expectedLocalTip: string): Promise<MergeRollbackResult>
   refresh(): void
   /** The current context while the gate is open; null otherwise. */
   ticket(): WorktreeTicket | null

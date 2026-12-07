@@ -14,7 +14,9 @@ import {
   fitBottomHeight,
   fitDockWidths,
   leftColumnWidth,
+  leftFolded,
   rightColumnWidth,
+  rightFolded,
   sameDockSizes,
   type DesignerDockSizes,
   type DesignerFitKeep,
@@ -71,21 +73,21 @@ export function useDockSizes(layout: DesignerLayoutState) {
   // A drag starts from the size on screen, which a small window may be drawing smaller than the chosen one — the
   // bounds are therefore judged against what is drawn, and the dragged size becomes the chosen one.
   function shownWidths(bodyWidth: number): { left: number; right: number } {
-    return fitDockWidths(leftColumnWidth(layout), rightColumnWidth(layout), !layout.leftCollapsed, !layout.rightCollapsed, bodyWidth, fitKeep.value)
+    return fitDockWidths(leftColumnWidth(layout), rightColumnWidth(layout), !leftFolded(layout), !rightFolded(layout), bodyWidth, fitKeep.value)
   }
 
   function onResizeLeft(width: number, bodyWidth: number): void {
     const shown = shownWidths(bodyWidth)
     sizesTouched = true
     fitKeep.value = 'left'
-    layout.leftWidth = clampLeftWidth({ ...layout, leftWidth: shown.left, rightWidth: layout.rightCollapsed ? layout.rightWidth : shown.right }, width, bodyWidth)
+    layout.leftWidth = clampLeftWidth({ ...layout, leftWidth: shown.left, rightWidth: rightFolded(layout) ? layout.rightWidth : shown.right }, width, bodyWidth)
   }
 
   function onResizeRight(width: number, bodyWidth: number): void {
     const shown = shownWidths(bodyWidth)
     sizesTouched = true
     fitKeep.value = 'right'
-    layout.rightWidth = clampRightWidth({ ...layout, rightWidth: shown.right, leftWidth: layout.leftCollapsed ? layout.leftWidth : shown.left }, width, bodyWidth)
+    layout.rightWidth = clampRightWidth({ ...layout, rightWidth: shown.right, leftWidth: leftFolded(layout) ? layout.leftWidth : shown.left }, width, bodyWidth)
   }
 
   function onResizeBottom(height: number, columnHeight: number): void {

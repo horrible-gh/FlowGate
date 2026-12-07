@@ -117,6 +117,8 @@ export async function createFlow(input: CreateFlowInput): Promise<CreatedFlow> {
       parent_id: null,
       priority: null,
       ...(input.workBaseRef !== undefined ? { work_base_ref: input.workBaseRef } : {}),
+      // F157-2: the server places the requirement start card before it answers (desktop New Flow only).
+      ...(input.withRequirement === true ? { with_requirement: true } : {}),
     })
     return {
       id: response.data.group_id,

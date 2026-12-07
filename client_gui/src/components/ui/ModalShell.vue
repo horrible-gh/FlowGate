@@ -12,7 +12,7 @@
         ref="surfaceRef"
         class="ui-modal-surface"
         :class="[`ui-modal-surface--${size}`, surfaceClass]"
-        :style="{ zIndex: surfaceZIndex }"
+        :style="surfaceStyle"
         :data-modal-focus-scope="instanceId"
         :role="role"
         aria-modal="true"
@@ -47,6 +47,7 @@ import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { lockBodyScroll, unlockBodyScroll } from '../../core/overlay/scrollLock'
 import { isTopmostModal, nextModalInstanceId, popOpenModal, pushOpenModal } from '../../core/overlay/modalStack'
+import { popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 export type ModalCloseReason = 'escape' | 'backdrop'
@@ -91,6 +92,15 @@ const overlayZIndex = ref(0)
 // unrelated allocation (e.g. a ContextMenu opened from inside this modal, the earlier implementation)
 // could land on that same "+1" value and tie with this surface instead of clearing it.
 const surfaceZIndex = ref(0)
+// F160-3: opened from the Designer, the dialog carries the Designer's 전체 font size zoom (1 elsewhere). It stays centred
+// by the overlay (which is not zoomed); its height cap is divided by the zoom so it still fits the browser window.
+const surfaceStyle = computed(() => {
+  const zoom = popupZoom()
+  const zoomed = zoomStyle(zoom)
+  return 'zoom' in zoomed
+    ? { zIndex: surfaceZIndex.value, ...zoomed, maxHeight: `calc((100vh - 48px) / ${zoom})` }
+    : { zIndex: surfaceZIndex.value }
+})
 
 /* ───────────────────────────────── ARIA ─────────────────────────────────── */
 // Detected rather than assumed: a caller that skips the header slot (or renders a

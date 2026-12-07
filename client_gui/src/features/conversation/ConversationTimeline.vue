@@ -64,6 +64,8 @@
           :checkpoint-kind="isCheckpointItem(item) ? checkpointKindOf : null"
           :checkpoint-busy="checkpointBusy"
           :my-participant-key="myParticipantKey"
+          :kind-choice="item.key === kindChoiceKey"
+          @kind-choice-close="closeKindChoice(item.key)"
           @mutate="(seq, body, done, version) => emit('mutate', seq, body, done, version)"
           :class="{ 'is-unsent': isUnsent(item) }"
           @retry="item.localId && emit('retry', item.localId)"
@@ -104,6 +106,7 @@ import { useI18n } from 'vue-i18n'
 import TimelineActivity from './TimelineActivity.vue'
 import TimelineAttachments from './TimelineAttachments.vue'
 import TimelineMessage from './TimelineMessage.vue'
+import { kindChoiceCandidate, kindChoiceSuperseded } from './kindChoice'
 import type { TimelineItem } from './timeline'
 import type { CheckpointKind, CommandDecision, WorkChangeActivity } from './types'
 
@@ -128,6 +131,11 @@ const props = defineProps<{
   canCheckpoint?: boolean
   checkpointBusy?: boolean
   myParticipantKey?: string | null
+  /**
+   * flowgate.v02test.0157 F157-4: the card kind choice row is not drawn now — the chat's AI call or the Flow runs.
+   * (Read only is `readOnly`; whether the card may switch at all is the container's host, asked by the message.)
+   */
+  kindChoiceBlocked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -151,6 +159,31 @@ const localMessages = computed(() =>
 )
 
 const checkpointKindOf = computed<CheckpointKind>(() => (props.checkpointKind === 'exclude' ? 'exclude' : 'include'))
+
+// flowgate.v02test.0157 F157-4: the one message that may draw the card kind choice row — the latest AI answer with a
+// marker when no person's message follows it. A row closed (그대로, a switch) or passed by a person's message is never
+// drawn again while this log lives, even if that message is deleted later; nothing of it is stored on the server.
+const kindChoiceClosed = ref(new Set<string>())
+const kindChoiceId = (key: string) => `${props.chatId ?? ''}\n${key}`
+
+function closeKindChoice(key: string): void {
+  if (kindChoiceClosed.value.has(kindChoiceId(key))) return
+  kindChoiceClosed.value = new Set([...kindChoiceClosed.value, kindChoiceId(key)])
+}
+
+watch(
+  () => kindChoiceSuperseded(props.items),
+  (keys) => {
+    for (const key of keys) closeKindChoice(key)
+  },
+  { immediate: true },
+)
+
+const kindChoiceKey = computed<string | null>(() => {
+  if (props.readOnly || props.kindChoiceBlocked) return null
+  const key = kindChoiceCandidate(props.items)
+  return key && !kindChoiceClosed.value.has(kindChoiceId(key)) ? key : null
+})
 
 function isCheckpointItem(item: TimelineItem): boolean {
   return item.kind === 'message' && props.checkpointSeq != null && item.turn.seq === props.checkpointSeq && !item.pending

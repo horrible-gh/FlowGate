@@ -89,7 +89,7 @@
               <button type="button" class="gx-btn primary" :disabled="!actionable || (providers.length > 0 && !picked)" data-test="git-conflict-ai-start" @click="start">
                 {{ t('gui.git.conflict.ai_start') }}
               </button>
-              <button type="button" class="gx-btn ghost" @click="pickerOpen = false">{{ t('gui.git.conflict.ai_close') }}</button>
+              <button type="button" class="gx-btn ghost" @click="closePicker">{{ t('gui.git.conflict.ai_close') }}</button>
             </div>
           </div>
         </div>
@@ -119,6 +119,10 @@
   </section>
 </template>
 
+<script lang="ts">
+const dismissedPickers = new Set<string>()
+</script>
+
 <script setup lang="ts">
 // merge conflict card. `unsupported` is the TR-revert (or
 // unknown) conflict this screen does not process: title and one line, no buttons (§3.7).
@@ -130,10 +134,12 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 import { useI18n } from 'vue-i18n'
 import { useDevice } from '@/core/device'
+import { zoomOf } from '@/core/display/fontScale'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
 import { FILE_PREVIEW, useGitPanel } from './gitSession'
+import { isResolving, lastProvider, priorProvider } from './gitSessionModel'
 
 defineProps<{ unsupported?: boolean }>()
 const { t } = useI18n()
@@ -239,9 +245,34 @@ const noticeText = computed(() => {
   return notice ? t(`gui.git.notice.${notice.code}`, { ...(notice.params ?? {}) }) : null
 })
 
+const execution = computed(() => worktree?.state.execution ?? null)
+const aiFailed = computed(() => !!failedAttempt.value || execution.value?.conflictAi?.state === 'failed')
+const autoPickKey = computed(() => {
+  const run = execution.value
+  if (!run || run.status !== 'running' || run.mergeId == null || run.conflictAi?.state === 'running' || isResolving(session.state.ai)) return null
+  if (!aiFailed.value && run.steps[run.cursor] !== 'update') return null
+  const attemptRun = failedAttempt.value?.runId ?? (run.conflictAi?.state === 'failed' ? run.conflictAi.runId : null)
+  return `${run.mergeId}:${attemptRun ?? (aiFailed.value ? 'failed' : '')}`
+})
+const failedProviderId = computed(() => {
+  if (!aiFailed.value) return null
+  const named = failedAttempt.value?.provider ?? execution.value?.conflictAi?.provider ?? null
+  const hit = named ? providers.value.find((p) => p.id === named || p.name === named)?.id : null
+  return hit ?? session.state.aiProviderId ?? lastProvider(session.state.projectId)
+})
+const initialPick = computed(() => {
+  const preferred = session.preferredProviderId.value
+  const failed = failedProviderId.value
+  if (!failed || preferred !== failed) return preferred
+  // The failed AI was just saved as the last choice; the one that was in force right before this merge's latest run comes back first.
+  const prior = priorProvider(session.state.projectId, session.pendingRow.value?.mergeId ?? null)
+  if (prior && prior !== failed && providers.value.some((p) => p.id === prior)) return prior
+  const fallback = session.defaultProviderId.value
+  return (fallback && fallback !== failed ? fallback : providers.value.find((p) => p.id !== failed)?.id) ?? preferred
+})
 const providerSearch = ref('')
 const filteredProviders = computed(() => [...providers.value]
-  .sort((a, b) => Number(b.id === session.preferredProviderId.value) - Number(a.id === session.preferredProviderId.value))
+  .sort((a, b) => Number(b.id === initialPick.value) - Number(a.id === initialPick.value))
   .filter(p => p.name.toLowerCase().includes(providerSearch.value.toLowerCase())))
 const pickerOpen = ref(false)
 // Pulled left (arrow kept on the button) only when the panel edge would cut the popover.
@@ -251,34 +282,48 @@ function fitPicker(): void {
   if (!node) return
   const box = node.getBoundingClientRect()
   const edge = (node.closest('.designer-right-pane') ?? document.documentElement).getBoundingClientRect().right - 8
-  const shift = Math.max(0, Math.round(box.right - edge))
+  // F160-3: measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
+  const shift = Math.max(0, Math.round((box.right - edge) / zoomOf(node)))
   pickerShift.value = shift ? { transform: `translateX(-${shift}px)`, '--gx-arrow-x': `${16 + shift}px` } : {}
 }
 const picked = ref<string | null>(null)
 const picker = ref<HTMLElement | null>(null)
 const pickButton = ref<HTMLElement | null>(null)
 
-function togglePicker(): void {
-  if (pickerOpen.value) {
-    pickerOpen.value = false
-    return
-  }
+function openPicker(): void {
   session.ensureProviders()
-  picked.value = session.preferredProviderId.value
+  picked.value = initialPick.value
   pickerOpen.value = true
 }
+function closePicker(): void {
+  if (!pickerOpen.value) return
+  pickerOpen.value = false
+  if (autoPickKey.value) dismissedPickers.add(autoPickKey.value)
+}
+function togglePicker(): void {
+  if (pickerOpen.value) closePicker()
+  else openPicker()
+}
 
-// The list may answer after the popover opened: start on the preferred AI then.
 watch(
-  () => session.preferredProviderId.value,
+  () => initialPick.value,
   (id) => {
     if (pickerOpen.value && !picked.value) picked.value = id
   },
 )
+watch(
+  [autoPickKey, actionable],
+  ([key, ok], [prevKey]) => {
+    if (!key || !ok || dismissedPickers.has(key)) return
+    if (!pickerOpen.value) openPicker()
+    else if (key !== prevKey) picked.value = initialPick.value
+  },
+  { immediate: true },
+)
 
 function start(): void {
   const providerId = providers.value.length ? picked.value : null
-  pickerOpen.value = false
+  closePicker()
   void session.startAi('conflict', providerId)
 }
 
@@ -286,10 +331,10 @@ function start(): void {
 function onDocumentDown(event: MouseEvent): void {
   const node = event.target as Node | null
   if (!node || picker.value?.contains(node) || pickButton.value?.contains(node)) return
-  pickerOpen.value = false
+  closePicker()
 }
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') pickerOpen.value = false
+  if (event.key === 'Escape') closePicker()
 }
 watch(pickerOpen, (open) => {
   if (open) {
@@ -303,7 +348,7 @@ watch(pickerOpen, (open) => {
     document.removeEventListener('mousedown', onDocumentDown)
     document.removeEventListener('keydown', onKey)
   }
-})
+}, { immediate: true })
 watch(actionable, (value) => {
   if (!value) pickerOpen.value = false
 })

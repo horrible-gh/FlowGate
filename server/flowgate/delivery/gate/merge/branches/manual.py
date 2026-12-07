@@ -28,12 +28,17 @@ from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.publish import base as base_publish
 from flowgate.delivery.gate.merge.finalize import service as finalize
 from flowgate.delivery.gate.publish import finalize as finalize_publish
+from flowgate.delivery.gate.publish import push_reject
+from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git.credentials import GitServiceError
-from flowgate.infra.git.refs import _ahead_of_base, _full_sha_matches, _is_ancestor, _rev_parse, _unpushed_local_merge_of
+from flowgate.infra.git.refs import (
+    _ahead_commits, _ahead_merges, _ahead_of_base, _full_sha_matches, _is_ancestor, _merge_changes_tree,
+    _rev_parse, _unpushed_local_merge_of,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -180,17 +185,46 @@ def _readonly_target(group_id: str, project_id: str, cfg: dict,
     )
 
 
+def merge_measure(base_root: Path, target_branch: str, branch: str) -> dict:
+    """What merging ``branch`` into ``target_branch`` brings: all, non-merge and merge
+    commits ahead, and whether the target tree would change (None = cannot tell)."""
+    target_ref = f"refs/heads/{target_branch}"
+    ahead = _ahead_of_base(base_root, target_ref, branch)
+    if ahead == 0:
+        return {"ahead_of_target": 0, "ahead_commits": 0, "ahead_merges": 0, "content_changes": False}
+    return {
+        "ahead_of_target": ahead,
+        "ahead_commits": _ahead_commits(base_root, target_ref, branch),
+        "ahead_merges": _ahead_merges(base_root, target_ref, branch),
+        "content_changes": _merge_changes_tree(base_root, target_ref, branch),
+    }
+
+
+def is_nothing_to_merge(measure: dict) -> bool:
+    """The one "nothing to merge" rule: no commit ahead, or no non-merge commit ahead and
+    a target tree the merge leaves unchanged. Unknown values count as something to merge."""
+    if measure.get("ahead_of_target") == 0:
+        return True
+    return measure.get("ahead_commits") == 0 and measure.get("content_changes") is False
+
+
 def merge_need(project_id: str, group_id: str, cfg: dict, state: dict, base_root: Path,
-               target: merge_target.MergeTargetContext) -> tuple[int, Optional[str]]:
+               target: merge_target.MergeTargetContext,
+               measure: Optional[dict] = None) -> tuple[int, Optional[str]]:
     """``(ahead_of_target, recovery_merge_commit)``; raises the §3-6(5) refusals."""
     gs = _gs()
     branch = state["branch"]
     base_branch = merge_target.project_base_branch(cfg)
-    ahead = _ahead_of_base(base_root, f"refs/heads/{target.target_branch}", branch)
+    if measure is None:
+        measure = merge_measure(base_root, target.target_branch, branch)
+    ahead = measure["ahead_of_target"]
     if ahead is None:
         raise GitServiceError(409, "invalid_state", "commits to merge cannot be counted",
                               details={"reason": "ahead_unmeasurable"})
     if ahead > 0:
+        if is_nothing_to_merge(measure):
+            raise GitServiceError(409, "nothing_to_merge", "merging would leave the target unchanged",
+                                  details={"reason": "merge_commits_only"})
         return ahead, None
     work_base_ref = gs.resolve_group_work_base_ref(project_id, group_id, config=cfg)
     recovery = (
@@ -293,20 +327,21 @@ def _judge(group_id: str, requested: Optional[str], *, collect: bool, readonly: 
     except GitServiceError as exc:
         fail(exc)
     info["uncommitted"] = summary
-    ahead, recovery = None, None
+    ahead, recovery, measure = None, None, None
     if target is not None:                                                 # 12
         try:
-            ahead, recovery = merge_need(project_id, group_id, cfg, state, base_root, target)
+            measure = merge_measure(base_root, target.target_branch, state["branch"])
+            ahead, recovery = merge_need(project_id, group_id, cfg, state, base_root, target, measure)
         except GitServiceError as exc:
             if exc.code == "nothing_to_merge":
-                ahead = 0
+                ahead = (measure or {}).get("ahead_of_target") or 0
             fail(exc)
         if target.is_project_base:                                         # 13
             try:
                 gs.guard_base_free(project_id)
             except GitServiceError as exc:
                 fail(exc)
-    info.update(ahead=ahead, recovery=recovery)
+    info.update(ahead=ahead, recovery=recovery, measure=measure)
     if blocked or target is None or ahead is None:
         return None, blocked, info
     return Admission(project_id, cfg, state, base_root, wt_path, target, ahead, recovery,
@@ -367,6 +402,8 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
     ac_id = finalize._group_ac_doc_id(group_id)
     ac_doc = finalize.db_documents.get_by_id(ac_id) if ac_id else None
     work_base_ref = merge_target.default_target_of_group(project_id, group_id, cfg)
+    ahead = info.get("ahead")
+    measure = {**(info.get("measure") or {}), "ahead_of_target": ahead}
     result = {
         "can_merge": adm is not None and not blocked,
         "blocked": blocked,
@@ -376,8 +413,11 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
         "default_target": work_base_ref,
         "targets": _target_candidates(project_id, cfg, info.get("base_root"), work_base_ref),
         "preview": None, "commit_count": None, "floor_error": None, "work_base_behind": None,
-        "ahead_of_target": info.get("ahead"),
-        "merge_needed": bool(info.get("ahead")) or info.get("recovery") is not None,
+        "ahead_of_target": ahead,
+        "ahead_commits": measure.get("ahead_commits"),
+        "ahead_merges": measure.get("ahead_merges"),
+        "content_changes": measure.get("content_changes"),
+        "merge_needed": (bool(ahead) and not is_nothing_to_merge(measure)) or info.get("recovery") is not None,
         "recovery": info.get("recovery") is not None,
         "uncommitted": None,
         "graph": info.get("graph"),
@@ -747,6 +787,9 @@ def _require_standing(group_id: str, merge_id, merge_commit: str) -> dict:
         raise GitServiceError(409, "merge_result_missing",
                               "merge_id is not a completed manual merge of this group",
                               details={"merge_id": merge_id})
+    if row["rolled_back"]:
+        raise GitServiceError(409, "merge_target_moved", "the merge was rolled back from the target branch",
+                              details={"target_branch": row["target_branch"], "reason": "rolled_back"})
     if latest is not None and latest["merge_id"] != row["merge_id"]:
         raise GitServiceError(409, "stale_target", "a newer manual merge of this target exists",
                               details={"reason": "superseded", "merge_id": row["merge_id"],
@@ -932,14 +975,16 @@ def _pin_and_push(ctx: store.JobContext, p: dict, base_root: Path, phase: str) -
         if landed is None:
             raise base_publish._transient("push_result_unknown")
         if not landed:
-            diagnostic = (proc.stderr or "").lower()
-            code = "push_rejected"
-            if any(word in diagnostic for word in ("protected branch", "pre-receive hook declined", "branch policy")):
-                code = "push_protected_branch"
-            elif any(word in diagnostic for word in ("authentication failed", "permission denied", "access denied", "403", "could not read username", "publickey", "not allowed to push")):
-                code = "push_authentication_required"
+            remote = f"refs/remotes/origin/{branch}"
+            ahead, local_ahead = push_reject.measure(
+                base_root, remote if gs._ref_exists(base_root, remote) else None, h1, f"refs/heads/{branch}")
+            reject = push_reject.build(proc, redact.secrets_of(cfg), remote_ahead=ahead, local_ahead=local_ahead)
+            store.ensure_lease(ctx)
+            base_publish._phase(ctx, "planned", push_reject=reject)
+            _log.warning("merge result push rejected: job=%s kind=%s", ctx.job_id, reject["kind"])
             raise finalize_publish._fail(GitServiceError(
-                500, code, "Git push was rejected", diagnostic=gs._last_line(proc.stderr)))
+                500, push_reject.error_code(proc.stderr), "Git push was rejected",
+                diagnostic=gs._last_line(proc.stderr)))
     base_publish._phase(ctx, "pushed", remote_head=h1, already_published=False)
 
 

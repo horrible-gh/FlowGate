@@ -80,6 +80,7 @@
             role="menuitemradio"
             class="designer-menu-item"
             :aria-checked="windowState.activeTabs.includes(entry.tab) ? 'true' : 'false'"
+            :disabled="windowState.hiddenTabs?.includes(entry.tab) === true"
             data-test="designer-menu-tab"
             :data-tab="entry.tab"
             @click="choose(() => emit('show-tab', entry.tab))"

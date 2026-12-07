@@ -25,7 +25,9 @@
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
+    <!-- F160-3: the Flow tabs follow the 패널 font size (on top of 전체, which the Designer root carries). -->
     <FlowTabStrip
+      :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
       :active-flow-id="center.state.activeFlowId"
       :run-states="tabRunStates"
@@ -40,7 +42,8 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <div class="designer-center-canvas-area">
+    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's 전체 font size zoom. -->
+    <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState
           v-if="!load || load.status === 'loading'"
@@ -152,6 +155,7 @@ import RevisionNotice from './RevisionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
+import { areaZoomStyle, unzoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession

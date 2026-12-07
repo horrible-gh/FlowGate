@@ -93,6 +93,14 @@ export default {
         preview_failed: 'プレビューを読み込めませんでした。',
         preview_none: 'プレビューできないファイルです。ダウンロードして確認してください。',
       },
+      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      kind_choice: {
+        group: 'カードの種類の選択',
+        requirement: '要件',
+        bug: 'バグ',
+        keep: 'そのまま',
+        suggested: 'AI が判断した種類',
+      },
     },
     command: {
       title: 'コマンド実行リクエスト',
@@ -369,6 +377,8 @@ export default {
       create_group_disposed: '廃棄されたフローには新しいチャットを作成できません',
       command_already_handled: 'すでに処理されたコマンド実行リクエストです',
       command_decision_forbidden: 'このコマンド実行リクエストを決定する権限がありません',
+      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      kind_choice_failed: 'カードの種類を変更できませんでした',
     },
   },
 }

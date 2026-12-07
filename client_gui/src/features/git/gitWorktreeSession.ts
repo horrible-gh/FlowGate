@@ -49,6 +49,7 @@ import {
   type WorktreeTicket,
 } from './gitWorktreeModel'
 import type { ManualMergeResult, WorktreeNotice } from './types'
+import { nothingToMerge } from './mergeNeed'
 import { createWorktreeExecution } from './worktreeExecution'
 import { createWorktreeFileActions } from './worktreeFileActions'
 import type { WorktreeButton } from './worktreeReasons'
@@ -195,7 +196,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
   } = createWorktreeViews(git, state, wsrc)
   const core: WorktreeCore = { git, options, state, marks, src, wsrc, projectId, groupId, gateOpen }
   const { pendingReads, applyAfter, flushReads, requestReads } = createWorktreeReads(core)
-  const { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase } = createWorktreeExecution(core, {
+  const { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase, previewRollback, rollbackMerge } = createWorktreeExecution(core, {
     ticket,
     isCurrent,
     reportError,
@@ -503,7 +504,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     return {
       target,
       e8Seq: state.mergeSeq,
-      ahead: view.aheadOfTarget ?? 0,
+      ahead: nothingToMerge(view) ? 0 : view.aheadOfTarget ?? 0,
       recovery: view.recovery,
       push: state.pushAfterMerge,
       ticket: held,
@@ -696,6 +697,8 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     execute,
     updateFromBase,
     reconstruct,
+    previewRollback,
+    rollbackMerge,
     refresh,
     ticket,
     isCurrent,

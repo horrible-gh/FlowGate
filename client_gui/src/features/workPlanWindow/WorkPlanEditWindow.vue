@@ -2,6 +2,7 @@
 <!-- @third-party Lucide: https://github.com/lucide-icons/lucide; ISC (including upstream inherited notices). Full text: third_party/licenses/lucide-LICENSE.txt at repository root. -->
 <template>
   <ModelessShell kind-color="#e7a244"
+    font-area="document"
     ref="shell"
     :open="true"
     :initial-x="Math.min(win.x, Math.max(0, viewportWidth - initialWidth - 16))"

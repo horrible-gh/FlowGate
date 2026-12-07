@@ -17,7 +17,8 @@
        the one Designer context menu (contextMenu/) is installed here — its host and view, and the
        connectors the five areas reach through inject; a chosen command runs through the paths below.
        (2-B): the windows of its 11 existing server commands are mounted here too (the connector's). -->
-  <div class="designer-shell" data-test="designer-shell" @keydown.esc="selectedPalette = null">
+  <!-- F160-3: 전체 (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
+  <div class="designer-shell" data-test="designer-shell" :style="shellZoomStyle" @keydown.esc="selectedPalette = null">
     <FlowAttachmentHost ref="attachmentHost" :key="projectStore.designerSessionOwner ?? ''"
       :flow-id="center.state.activeFlowId" :project-id="projectId"
       :title="center.state.tabs.find(tab => tab.flowId === center.state.activeFlowId)?.name ?? ''"
@@ -67,8 +68,8 @@
       :class="{ 'is-awaiting-sizes': !sizesReady }"
       :left-width="leftColumnWidth(layout)"
       :right-width="rightColumnWidth(layout)"
-      :left-resizable="!layout.leftCollapsed"
-      :right-resizable="!layout.rightCollapsed"
+      :left-resizable="!leftFolded(layout)"
+      :right-resizable="!rightFolded(layout)"
       :fit-keep="fitKeep"
       @resize-left="onResizeLeft"
       @resize-right="onResizeRight"
@@ -78,8 +79,9 @@
         <DesignerLeftDock
           :project-id="projectId"
           :active-flow="activeFlowRef"
-          :mode="layout.activeLeftMode"
-          :collapsed="layout.leftCollapsed"
+          :mode="shownLeft"
+          :modes="leftModes"
+          :collapsed="leftFolded(layout)"
           :unselected="!hasWorkTarget"
           :explorer-request="explorerRequest"
           :explorer-root-refresh="explorerRootRefresh"
@@ -112,12 +114,14 @@
         <DesignerRightDock
           :project-id="projectId"
           :active-flow="activeFlowRef"
-          :tool="layout.activeRightTool"
-          :collapsed="layout.rightCollapsed"
+          :tool="shownRight"
+          :tools="rightTools"
+          :collapsed="rightFolded(layout)"
           :unselected="!hasWorkTarget"
           :selected-palette-id="selectedPalette?.itemId ?? null"
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
+          :kind-choice="chatKindChoice"
           @update:tool="layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
           @palette-drag-start="selectedPalette = null"
@@ -149,12 +153,15 @@
       :open="dialog === 'flow-new'"
       :project-id="dialogProject ?? projectId"
       :group-id="flowCreateGroup ?? flowCreateGroupId"
+      with-requirement
       @update:project-id="onDialogProject"
       @close="dialog = null"
       @created="onFlowCreated"
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
+    <!-- F160-3: File › 환경설정… (and the taskbar card, F160-4) open this one window. -->
+    <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -244,7 +251,7 @@ import { denialLines } from '@shared/permissions/denial'
 import { isCompletedNoop, type AckRun } from '../center/run/completedCommandAck'
 import { AiRoleSetupModeless } from '@/features/ai'
 import { RunResultDetailWindow, RunResultWindow } from '@/features/ai'
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DesignerTaskbar from './DesignerTaskbar.vue'
 import type { TaskbarPin } from './taskbarIcons'
@@ -266,6 +273,8 @@ import {
   arrangeSelectionMinimum,
   autoLayoutDirectionOf,
   createDesignerTopState,
+  densityFromStart,
+  type DesignerDensity,
   isMenuCommandEnabled,
   nextRunPhase,
   type DesignerArrangeCommand,
@@ -278,9 +287,13 @@ import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
 import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
-import { createDesignerLayout, leftColumnWidth, rightColumnWidth } from './designerLayout'
+import {
+  createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
+  shownLeftMode, shownRightTool, visibleLeftModes, visibleRightTools,
+} from './designerLayout'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
+import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
 import { useDesignerTopBand } from './useDesignerTopBand'
 import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
@@ -288,6 +301,11 @@ import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
+import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow.vue'
+import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
+import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
+import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
+import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
   /** File › Designer 닫기: the App Shell leaves the Designer (this Shell owns no router). */
@@ -299,10 +317,44 @@ const { t } = useI18n()
 
 const layout = reactive(createDesignerLayout())
 
+// F160-3: the Designer font size. 전체 counts only while a Designer is on screen; the saved values are read on entry.
+const leaveFontScale = enterDesignerFontScale()
+const shellZoomStyle = computed(() => zoomStyle(uiZoom.value))
+onMounted(() => { void loadFontScale() })
+onBeforeUnmount(leaveFontScale)
+
+// F160-4: the tabs turned off in Preferences › 탭 보이기. A Dock draws only its tabs still on; with every tab of a Dock off the
+// Dock is folded (layout.leftTabsOff / rightTabsOff) — `layout.leftCollapsed` / `activeLeftMode` etc. keep the person's own
+// choice, so turning a tab on again puts it back in its place.
+const leftModes = computed(() => visibleLeftModes(hiddenTabs))
+const rightTools = computed(() => visibleRightTools(hiddenTabs))
+const shownLeft = computed(() => shownLeftMode(layout.activeLeftMode, hiddenTabs))
+const shownRight = computed(() => shownRightTool(layout.activeRightTool, hiddenTabs))
+watchEffect(() => {
+  layout.leftTabsOff = leftModes.value.length === 0
+  layout.rightTabsOff = rightTools.value.length === 0
+})
 const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBottom, resetWindowLayout } = useDockSizes(layout)
 
-const top = reactive(createDesignerTopState())
-
+// F160-4: the Designer starts in the density saved in Preferences › 배치 밀도 (normal until chosen). The saved value is read
+// on entry. The first successful read after the Shell opened — the opening read, or a later retry when that one failed —
+// puts the density it found on the screen, once, and only when the person has not picked a density (View menu, Toolbar)
+// meanwhile: a pick is told by the pick itself (`onDensity`), not by comparing values, so picking the opening density
+// again counts. A change of the start density in Preferences waits for the next opening: once the person has made one
+// since the Shell opened, the read answer is not used at all — checked when the answer is applied, not when the read was
+// sent, because a read sent earlier can still be answered after the server took that change and then holds it (the
+// answer alone cannot tell the stored choice from the new pick). The value on the Preferences screen is never copied
+// here. The current density (View menu, Toolbar) is still never saved.
+const top = reactive(createDesignerTopState(densityFromStart(startDensity.value)))
+const startChangesAtOpening = startDensityChangeCount()
+let densityPicked = false
+const stopStartRead = watch(() => startDensityRead.reads, () => {
+  const read = startDensityRead.value
+  if (read === null) return
+  stopStartRead()
+  if (!densityPicked && startDensityChangeCount() === startChangesAtOpening) top.density = densityFromStart(read)
+})
+onMounted(() => { void loadDesignerView() })
 const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
@@ -333,6 +385,18 @@ provide(Symbol.for('flowgate.designer.terminalFill'), {
 })
 
 const hasWorkTarget = computed(() => activeFlowRef.value !== null)
+
+// flowgate.v02test.0157 F157-4: the chat's card kind choice row (📄요구사항 · 🐞버그 · 그대로) is decided by the Inspector
+// badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
+// part that knows both the Center session and the Conversation.
+const chatKindChoice = useChatKindChoice({
+  flow: (flowId) => {
+    const load = center.state.graphs[flowId]
+    if (load?.status !== 'ready') return null
+    return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
+  },
+  refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
+})
 
 const selectedPalette = ref<PaletteItemDefinition | null>(null)
 
@@ -408,8 +472,15 @@ const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerS
 const explorerExpanded = ref<readonly string[]>([])
 
 const {
-  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep,
+  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
+
+// F160-4: a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
+function onDensity(level: DesignerDensity) {
+  densityPicked = true
+  stopStartRead()
+  pickDensity(level)
+}
 
 // Bumped after a Group / Flow was created so the Explorer re-reads the tree it shows.
 const explorerRefreshToken = ref(0)
@@ -491,6 +562,9 @@ function onTopCommand(command: DesignerTopCommand) {
     }
     case 'window.reset-layout':
       resetWindowLayout()
+      return
+    case 'designer.preferences':
+      openPreferencesWindow()
       return
     case 'designer.close':
       // an explicit close is not an F5 — the snapshot goes, and neither a waiting restore nor
