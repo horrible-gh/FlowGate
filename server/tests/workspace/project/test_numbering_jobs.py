@@ -55,8 +55,6 @@ def test_job_that_fails_validation_ends_failed_with_the_reason(client, project, 
     assert status["status"] == "failed" and status["error_message"] == failed["error_message"]
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: the recovery after a failed validation restores each group "
-                                        "under its old id, which no row has any more, so the new id stays")
 def test_job_that_fails_validation_leaves_the_group_ids_as_they_were(client, project, tmp_path):
     from flowgate.workspace.project.numbering import migration_service
 
@@ -281,8 +279,6 @@ def test_job_whose_new_width_does_not_match_the_setting_ends_failed_for_every_ta
     assert "Validation failed" in failed["error_message"] and f"'{target}'" in failed["error_message"]
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: the recovery after a failed validation restores each row under "
-                                        "its old id, which no row has any more, so the new id stays")
 @pytest.mark.parametrize("target", sorted(TARGETS))
 def test_job_that_fails_validation_leaves_the_subgroup_and_document_ids_as_they_were(
         client, admin_user, project, tmp_path, storage_root, target):
@@ -296,3 +292,19 @@ def test_job_that_fails_validation_leaves_the_subgroup_and_document_ids_as_they_
     migration_service.process_job(job["id"], backup_dir=tmp_path / "backup")
 
     assert entity_ids(target, project) == before
+
+
+def test_job_whose_snapshot_cannot_be_saved_ends_failed_without_changing_any_id(client, project, tmp_path):
+    from flowgate.workspace.project.numbering import migration_service
+
+    numbered.create_numbered_group(project, "0001")
+    use_group_width(client, project["project_id"], 5)
+    job = queue_group_job(client, project["project_id"])
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+
+    failed = migration_service.process_job(job["id"], backup_dir=blocker / "backup")
+
+    assert failed["status"] == "failed" and failed["finished_at"]
+    assert "Backup failed" in failed["error_message"]
+    assert group_ids(project) == ["0001"]
