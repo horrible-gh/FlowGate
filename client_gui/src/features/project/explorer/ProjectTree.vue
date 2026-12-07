@@ -17,18 +17,23 @@
       :project="project"
       :expanded="isExpanded(project.id)"
       :selected="isSelected('project', project.id)"
+      :active="active"
+      :menu="menu"
       @select="emit('select-project', $event)"
       @toggle="emit('toggle', $event)"
-      @contextmenu="emit('context', $event, { kind: 'project' })"
+      @contextmenu="emit('context', $event, { kind: 'project', more: true })"
+      @menu="emit('context', $event, { kind: 'project', more: true })"
     >
+      <slot name="notice" />
+      <slot v-if="$slots.status" name="status" />
       <li
-        v-if="project.groups.length === 0"
+        v-else-if="project.groups.length === 0"
         role="none"
         class="explorer-hint explorer-hint--group"
         data-test="project-explorer-no-groups"
       >{{ t('gui.designer.project_explorer.no_groups') }}</li>
       <GroupRow
-        v-for="group in project.groups"
+        v-for="group in $slots.status ? [] : project.groups"
         :key="group.id"
         :group="group"
         :expanded="isExpanded(group.id)"
@@ -51,6 +56,7 @@
           :label-width="group.flowLabelWidth"
           :selected="isSelected('flow', flow.id)"
           :active="flow.id === activeFlowId"
+          :activity="activityOf?.(flow.id) ?? null"
           @select="emit('select-flow', $event)"
           @activate="emit('activate-flow', $event)"
           @contextmenu="emit('context', $event, { kind: 'flow', flow })"
@@ -67,9 +73,10 @@ import FlowRow from './FlowRow.vue'
 import GroupRow from './GroupRow.vue'
 import ProjectRow from './ProjectRow.vue'
 import type { ExplorerFlow, ExplorerGroup, ExplorerProject, ExplorerSelection } from './projectExplorerTree'
+import type { FlowActivityMark } from './useProjectFlowActivity'
 
 /** the row a right click hit. */
-type ExplorerContextRow = { kind: 'project' } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow }
+type ExplorerContextRow = { kind: 'project'; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow }
 
 const props = defineProps<{
   project: ExplorerProject
@@ -77,6 +84,12 @@ const props = defineProps<{
   selection: ExplorerSelection
   activeFlowId: string | null
   label: string
+  /** F148-5: this root is the active tab's Project. */
+  active?: boolean
+  /** F148-5: the root has a ⋯ menu (one root of several). */
+  menu?: boolean
+  /** F91-19: a Flow's run / chat marks; absent = no marks. */
+  activityOf?: (flowId: string) => FlowActivityMark | null
 }>()
 
 const emit = defineEmits<{
@@ -104,7 +117,9 @@ function isSelected(kind: 'project' | 'group' | 'flow', id: string): boolean {
 // the focused row itself (ExplorerRowFrame).
 function onKeydown(e: KeyboardEvent) {
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
-  const rows = Array.from(rootEl.value?.querySelectorAll<HTMLElement>('[data-explorer-row]') ?? [])
+  // F148-5: across every root of the Explorer.
+  const scope = rootEl.value?.closest<HTMLElement>('[data-explorer-roots]') ?? rootEl.value
+  const rows = Array.from(scope?.querySelectorAll<HTMLElement>('[data-explorer-row]') ?? [])
   if (rows.length === 0) return
   const current = rows.indexOf(document.activeElement as HTMLElement)
   let next = current

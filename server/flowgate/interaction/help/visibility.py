@@ -13,7 +13,14 @@ def decide_visibility(name, ctx):
         if name in LEGACY_ORDER:
             return _legacy_visibility(name, ctx)
         return Decision(False, "unknown_item")
+    # F91: for a chat called from the mobile screen the card surface is not part of help at all -- the same
+    # answer as a name that never existed, in the index and on a direct call (account.identity.tokens.client_device).
+    from flowgate.account.identity.tokens import client_device
+    if client_device.help_hidden(name, ctx.get("token_rec")):
+        return Decision(False, "unknown_item")
     name = canonical(name)
+    if client_device.help_hidden(name, ctx.get("token_rec")):
+        return Decision(False, "unknown_item")
     spec = definition(name)
     if spec is None or name.startswith("mention/"):
         return Decision(False, "unknown_item")

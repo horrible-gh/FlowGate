@@ -14,7 +14,8 @@
     data-test="designer-bottom-dock"
     :style="{ height: `${height}px`, gridTemplateColumns: DESIGNER_BOTTOM_DOCK_COLUMNS }"
   >
-    <div class="designer-bottom-main" data-test="designer-bottom-main">
+    <!-- F160-3: the Inspector (card properties and its tabs) is the 패널 area of the Designer font size. -->
+    <div class="designer-bottom-main" :style="areaZoomStyle('panel')" data-test="designer-bottom-main">
       <DesignerInspector
         :selection="inspector?.selection() ?? null"
         :unselected="unselected"
@@ -52,6 +53,7 @@ import type { FlowGraph, FlowGraphNode } from '../center/graph/flowGraph'
 import DesignerInspector from '../inspector/DesignerInspector.vue'
 import DesignerMiniMap from '../minimap/DesignerMiniMap.vue'
 import { DESIGNER_BOTTOM_DOCK_COLUMNS } from './designerLayout'
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 /** what the Minimap draws — the active Flow's ready Graph and Canvas view. */
 interface BottomDockMiniMap {

@@ -127,8 +127,9 @@ class Settings(BaseSettings):
 
     # Canonical origin for EXTERNAL CLI providers, not the browser/operator URL.
     # Origin only (scheme://host[:port]); conversation/help/document/inbox paths
-    # are appended from the operator base. When unset, the resolver uses loopback
-    # with the operator's explicit port or FLOWGATE_PORT (normally 8089). A local
+    # are appended from the operator base. When unset, the resolver uses plain-http
+    # loopback: the explicit port of an http operator origin, otherwise (https, i.e.
+    # a TLS proxy in front, or no port) FLOWGATE_PORT (normally 8089). A local
     # deployment should normally use http://127.0.0.1:8089. Invalid configured
     # values fail fast rather than risking bearer-token delivery to another origin.
     FLOWGATE_AGENT_API_BASE: str | None = None

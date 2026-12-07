@@ -34,6 +34,8 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
+  /** F160-3: File › 환경설정… — opens the Preferences window (always available). */
+  | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
   | 'edit.redo'
@@ -160,6 +162,15 @@ export const DENSITY_MOVE_STEP: Readonly<Record<DesignerDensity, number | null>>
   free: null,
 })
 
+/**
+ * F160-4: the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
+ * freeform) as the Designer's density. `freeform` is the server's name for `free`; anything else unknown is `normal`.
+ */
+export function densityFromStart(value: string): DesignerDensity {
+  if (value === 'freeform') return 'free'
+  return DESIGNER_DENSITIES.find((density) => density === value) ?? 'normal'
+}
+
 /** Independent display areas: shown / hidden, drawn as check items (0001-R §3.5). */
 export type DesignerWindowPanel = 'left' | 'right' | 'inspector' | 'minimap'
 
@@ -178,6 +189,8 @@ export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])
 export interface DesignerWindowState {
   panels: Readonly<Record<DesignerWindowPanel, boolean>>
   activeTabs: readonly DesignerWindowTab[]
+  /** F160-4: the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
+  hiddenTabs?: readonly DesignerWindowTab[]
 }
 
 /** Global search scopes (0001-R §2.2). */
@@ -244,6 +257,7 @@ export const DESIGNER_MENUS: readonly DesignerMenu[] = [
       { kind: 'recent', recent: 'flow', label: 'flow_recent' },
       item('flow.close', 'flow_close'),
       separator,
+      item('designer.preferences', 'designer_preferences'),
       item('designer.close', 'designer_close'),
     ],
   },
@@ -358,16 +372,17 @@ export function runButtonPhase(run: DesignerRunHoldFacts | null | undefined): De
 const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>(['run.next', 'run.all', 'run.resume'])
 
 /**
- * Screen state of the top band, owned by one DesignerShell like its layout. Never persisted, so every Designer —
- * a newly created Project's too — starts at the density normal.
+ * Screen state of the top band, owned by one DesignerShell like its layout. The current density is never persisted (the
+ * View menu changes this screen only); a Designer starts at the density the person chose in the Preferences window
+ * (F160-4, `designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
  */
 export interface DesignerTopState {
   runPhase: DesignerRunPhase
   density: DesignerDensity
 }
 
-export function createDesignerTopState(): DesignerTopState {
-  return { runPhase: 'idle', density: 'normal' }
+export function createDesignerTopState(density: DesignerDensity = 'normal'): DesignerTopState {
+  return { runPhase: 'idle', density }
 }
 
 /**
@@ -507,6 +522,8 @@ export interface DesignerMenuTargets {
   canRedo?: boolean
   /** how many cards of the open Flow are selected (alignment 2+, equal distribution 3+). */
   selectedCount?: number
+  /** F154-7: copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
+  canPaste?: boolean
   /** a run command of the open Flow is being answered (every run command waits). */
   runBusy?: boolean
   /** A Stop request is awaiting its response; show progress immediately. */
@@ -527,12 +544,13 @@ export const NO_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: fal
 
 /**
  * Commands that never wait for a target (0039 confirmed design 15-designer-shell-initial-state-v7):
- * creating / opening a Project, closing the Designer, Help and the Header entries. The Window
+ * creating / opening a Project, the Preferences window (F160-3), closing the Designer, Help and the Header entries. The Window
  * menu stays available as a whole, its one command (Reset Window Layout) included.
  */
 const ALWAYS_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>([
   'project.new',
   'project.open',
+  'designer.preferences',
   'designer.close',
   'window.reset-layout',
   'help.shortcuts',
@@ -570,6 +588,9 @@ export function isMenuCommandEnabled(
   if (targets.readOnly && (cmd.startsWith('run.') || (cmd.startsWith('edit.') && !['edit.select-all', 'edit.select-mode', 'edit.copy'].includes(cmd)))) return false
   if (cmd === 'edit.undo') return targets.canUndo !== false
   if (cmd === 'edit.redo') return targets.canRedo !== false
+  // F154-7: 잘라내기 / 복사 / 삭제 need a selected card, 붙여넣기 copied cards of this Flow.
+  if (cmd === 'edit.cut' || cmd === 'edit.copy' || cmd === 'edit.delete') return targets.selectedCount === undefined || targets.selectedCount > 0
+  if (cmd === 'edit.paste') return targets.canPaste !== false
   const minimum = arrangeSelectionMinimum(cmd)
   if (minimum !== null) return (targets.selectedCount ?? 0) >= minimum
   if (cmd.startsWith('run.')) {

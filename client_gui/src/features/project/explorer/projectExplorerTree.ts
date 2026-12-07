@@ -88,11 +88,19 @@ export interface ExplorerStateRequest {
   select: ExplorerSelection
   expand?: readonly string[]
   collapse?: readonly string[]
+  /** F150-2: the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
+  projectId?: string
   /**
    * false = the selection is set without opening the rows above it (the F5 restore gives the
    * open Groups as they were). Omitted = they are opened with it, as a File menu opening does.
    */
   reveal?: false
+}
+
+/** F150-2: the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
+export interface ExplorerRootRefresh {
+  seq: number
+  projectId: string
 }
 
 /** Display tree after the search filter, plus the ids a search needs revealed. */
@@ -241,6 +249,16 @@ function idNames(id: ExplorerIdQuery | null, flow: ExplorerFlow, group: Explorer
   if (id.project !== undefined && id.project !== projectKey) return false
   if (id.module !== undefined && id.module !== group.moduleName.toLocaleLowerCase()) return false
   return flowNumberOf(flow) === id.flowNo
+}
+
+/** F148-5: a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
+export function isExplorerIdQuery(query: string): boolean {
+  return parseExplorerId(query) !== null
+}
+
+/** F148-5: the active tab's Project first, the other open Projects in their order. */
+export function activeProjectFirst<T>(items: readonly T[], projectOf: (item: T) => string, activeProjectId: string | null): T[] {
+  return [...items.filter((item) => projectOf(item) === activeProjectId), ...items.filter((item) => projectOf(item) !== activeProjectId)]
 }
 
 /** `project:flowgate` -> `flowgate` (lower case), the project part of a full display id. */

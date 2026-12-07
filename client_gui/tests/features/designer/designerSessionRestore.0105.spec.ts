@@ -182,8 +182,9 @@ function seed(partial: Record<string, unknown>) {
   sessionStorage.setItem(
     KEY,
     JSON.stringify({
-      v: 1,
+      v: 2,
       projectId: 'p',
+      projects: [{ projectId: 'p', expandedGroupIds: [] }],
       explorer: { selection: null, expandedGroupIds: [] },
       tabs: [],
       activeFlowId: null,
@@ -194,7 +195,7 @@ function seed(partial: Record<string, unknown>) {
   )
 }
 
-const tab = (flowId: string, name = flowId, groupId: string | null = null) => ({ flowId, name, groupId })
+const tab = (flowId: string, name = flowId, groupId: string | null = null, projectId = 'p') => ({ projectId, flowId, name, groupId })
 const stored = () => {
   const raw = sessionStorage.getItem(KEY)
   return raw ? JSON.parse(raw) : null
@@ -449,7 +450,7 @@ describe('F5 restore of the Designer screen (NR 0101-0003 §5.5)', () => {
     sessionStorage.setItem(KEY, '{not json')
     await reload()
     expect(useProjectStore().currentProjectId).toBeNull()
-    seed({ v: 2 })
+    seed({ v: 3 })
     await reload()
     expect(useProjectStore().currentProjectId).toBeNull()
     expect(treeReads(true)).toHaveLength(0)
@@ -714,7 +715,7 @@ describe('Q #510 contract and browser tab isolation (NR 0101-0003 §5.5 / §5.6)
     expect(explorerRow(w, 'UI 개선').attributes('aria-expanded')).toBe('false')
   })
 
-  it('two browser tabs (P, Q): each F5 restores its own Project; nothing is shared through localStorage', async () => {
+  it('two browser tabs (P, Q): each F5 restores its own Project from its own sessionStorage', async () => {
     let w = await mountShell('p')
     await doubleClick(w, 'UI 개선')
     await doubleClick(w, 'Designer v0.2')
@@ -725,7 +726,6 @@ describe('Q #510 contract and browser tab isolation (NR 0101-0003 §5.5 / §5.6)
     await doubleClick(w, 'm')
     await doubleClick(w, 'Beta Flow')
     const tabQ = sessionStorage.getItem(KEY)
-    expect(Object.keys(localStorage).filter((key) => key.includes('designer'))).toEqual([])
 
     sessionStorage.setItem(KEY, tabP!)
     w = await reload()

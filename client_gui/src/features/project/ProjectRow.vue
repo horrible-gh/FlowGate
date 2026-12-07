@@ -16,6 +16,7 @@
       <span class="project-row-info">
         <span class="project-row-name-line">
           <span class="project-row-name">{{ project.name }}</span>
+          <Badge v-if="opened" size="sm" data-test="project-row-opened">{{ t('gui.project.row.opened') }}</Badge>
         </span>
         <span v-if="project.description" class="project-row-desc">{{ project.description }}</span>
       </span>
@@ -47,12 +48,15 @@
 // non-interactive <li>.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Badge from '../../components/ui/Badge.vue'
 import Button from '../../components/ui/Button.vue'
 import type { Project } from './types'
 
 const props = defineProps<{
   project: Project
   selected: boolean
+  /** F148-5: the Project is open in the Designer's Explorer (「열림」). */
+  opened?: boolean
 }>()
 const emit = defineEmits<{ select: [project: Project]; open: [project: Project] }>()
 const { t } = useI18n()

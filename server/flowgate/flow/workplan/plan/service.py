@@ -598,7 +598,9 @@ def _copy(table: dict, locale: str, key: str) -> str:
     return entry.get(locale) or entry.get(FALLBACK_LOCALE) or key
 
 
-def _error(code: str, loc: str, key: Optional[str] = None, **params) -> dict:
+def _error(code: str, loc: str, key: Optional[str] = None, /, **params) -> dict:
+    # Positional-only: messages such as unknown_type_code/unit_mismatch take a ``code`` param (the
+    # document type), which must land in ``params`` rather than collide with the error code.
     return {"loc": loc, "key": key, "code": code, "params": params}
 
 

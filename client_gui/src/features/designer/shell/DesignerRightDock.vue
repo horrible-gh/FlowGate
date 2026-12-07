@@ -63,14 +63,17 @@
       </Tabs>
     </header>
 
+    <!-- F160-3: each pane is its Designer font size area — Palette and Git 패널, the Conversation 대화 (the tab row
+         above follows 전체 only). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
-      <div v-if="mountedTools.palette" v-show="!unselected && tool === 'palette'" class="designer-right-pane" data-test="designer-right-pane-palette">
+      <div v-if="mountedTools.palette" v-show="!unselected && tool === 'palette'" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
         <PalettePanel :selected-item-id="selectedPaletteId" @select="emit('palette-select', $event)" @drag-start="emit('palette-drag-start')" />
       </div>
       <div
         v-if="mountedTools.conversation"
         v-show="!unselected && tool === 'conversation'"
         class="designer-right-pane is-fill"
+        :style="areaZoomStyle('chat')"
         data-test="designer-right-pane-conversation"
       >
         <ConversationPanel
@@ -84,11 +87,12 @@
           :attachments-open="flowAttachmentUi.currentOpen"
           :attachments-pending="attachmentsPending"
           :focus-attachment="focusAttachment"
+          :kind-choice="kindChoice"
           @toggle-attachments="flowAttachmentUi.toggle?.()"
           :active="!collapsed && !unselected && tool === 'conversation'"
         />
       </div>
-      <div v-if="mountedTools.git" v-show="!unselected && tool === 'git'" class="designer-right-pane" data-test="designer-right-pane-git">
+      <div v-if="mountedTools.git" v-show="!unselected && tool === 'git'" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-git">
         <DesignerGitPanel
           :project-id="partProjectId"
           :flow="partFlow"
@@ -107,7 +111,7 @@ import { computed, getCurrentInstance, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
-import { ConversationPanel } from '@/features/conversation'
+import { ConversationPanel, type KindChoiceHost } from '@/features/conversation'
 import { DesignerGitPanel } from '@/features/git'
 import { useProjectStore, type FlowRef, type ProjectEventSubscription } from '@/features/project'
 // v02test.0074: the chat's file chips go to a file's row of the attachment window through this (the chat itself never
@@ -122,12 +126,15 @@ import type { PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_RIGHT_TOOLS, type DesignerRightTool } from './designerLayout'
 import { setGitTabActivity } from '../center/gitTabActivity'
 import { refreshFlowTabConflicts } from '../center/flowTabConflicts'
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
     projectId: string | null
     activeFlow: FlowRef | null
     tool: DesignerRightTool
+    /** F160-4: the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good. */
+    tools?: readonly DesignerRightTool[]
     collapsed: boolean
     selectedPaletteId?: string | null
     /** No work target yet: tabs unavailable, no part shown. */
@@ -138,8 +145,10 @@ const props = withDefaults(
     flowRunning?: boolean
     /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
     gitStationRequest?: number
+    /** flowgate.v02test.0157 F157-4: the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
+    kindChoice?: KindChoiceHost
   }>(),
-  { unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0 },
+  { tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0, kindChoice: undefined },
 )
 
 const emit = defineEmits<{
@@ -151,7 +160,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const tabs = computed<TabItem[]>(() =>
-  DESIGNER_RIGHT_TOOLS.map((tool) => ({
+  props.tools.map((tool) => ({
     key: tool,
     label: t(`gui.designer.shell.tool_${tool}`),
     disabled: props.unselected,
@@ -159,7 +168,7 @@ const tabs = computed<TabItem[]>(() =>
 )
 
 function onSelect(key: string) {
-  const tool = DESIGNER_RIGHT_TOOLS.find((k) => k === key)
+  const tool = props.tools.find((k) => k === key)
   if (tool) emit('update:tool', tool)
 }
 

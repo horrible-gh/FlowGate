@@ -28,7 +28,7 @@ const systemProviders: ProviderItem[] = [
 function mockApis() {
   vi.spyOn(api, 'fetchVisibleSystemAi').mockResolvedValue({ providers: systemProviders, default_provider_id: 'p1' })
   vi.spyOn(api, 'fetchMyAi').mockResolvedValue({ providers: [], default_provider_id: null, updated_at: null })
-  vi.spyOn(api, 'fetchEvaluationHistory').mockResolvedValue({ items: [], next_cursor: null })
+  vi.spyOn(api, 'fetchEvaluationGroups').mockResolvedValue({ items: [], next_cursor: null })
 }
 
 async function mountView() {

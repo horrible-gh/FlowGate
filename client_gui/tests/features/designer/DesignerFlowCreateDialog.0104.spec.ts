@@ -145,6 +145,7 @@ describe('remote branch import', () => {
 
   it.each([
     [{ status: 409, data: { detail: { code: 'branch_name_exists', message: 'local branch already exists' } } }, '같은 이름의 로컬 브랜치(feature/remote)가 이미 있어 가져오지 않았습니다.'],
+    [{ status: 409, data: { detail: { code: 'branch_name_reserved_namespace', message: 'fg/ is reserved' } } }, 'fg/ 로 시작하는 이름은 FlowGate 전용이라 가져올 수 없습니다.'],
     [{ status: 409, data: { detail: { code: 'branch_import_failed', message: 'Could not fetch the remote branch' } } }, '원격 브랜치를 가져오지 못했습니다. 원격 연결을 확인하세요.'],
   ])('shows one localized line when import fails, never the server words', async (response, text) => {
     get.mockImplementation(remoteOptions(true, () => false))
@@ -678,5 +679,33 @@ describe('option sharing and adapter contract', () => {
     await store.createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow' })
     await store.loadWorkBaseOptions('p')
     expect(optionReads()).toHaveLength(2)
+  })
+})
+
+describe('F157-2 the requirement card is made by the server on create', () => {
+  const groupPosts = () => post.mock.calls.filter(([url]) => url === '/api/v1/groups').map(([, body]) => body)
+
+  it('the dialog given with-requirement (the desktop Shell) sends with_requirement: true', async () => {
+    open({ withRequirement: true })
+    await flushPromises()
+    await click('submit')
+    expect(groupPosts()).toEqual([expect.objectContaining({ title: '새 플로우', with_requirement: true })])
+  })
+
+  it('the dialog without it (the mobile picker) sends no with_requirement', async () => {
+    open()
+    await flushPromises()
+    await click('submit')
+    expect(groupPosts()).toHaveLength(1)
+    expect(groupPosts()[0]).not.toHaveProperty('with_requirement')
+  })
+
+  it('createFlow sends with_requirement only for withRequirement: true', async () => {
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow', withRequirement: true })
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow', withRequirement: false })
+    await createFlow({ projectId: 'p', moduleName: 'm', title: 'Flow' })
+    expect(groupPosts()[0]).toEqual(expect.objectContaining({ with_requirement: true }))
+    expect(groupPosts()[1]).not.toHaveProperty('with_requirement')
+    expect(groupPosts()[2]).not.toHaveProperty('with_requirement')
   })
 })

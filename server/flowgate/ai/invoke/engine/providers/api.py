@@ -46,9 +46,10 @@ def _resolve_agent_api_base(
     question, "what address can this server use to reach itself?", and now get the
     same answer. The browser/operator origin remains in the stored run and in the
     help text/prompts a person reads. A configured agent origin wins; otherwise the
-    operator scheme and explicit port are retained while the host becomes loopback.
-    When the operator origin has no explicit port, the trusted local
-    ``FLOWGATE_PORT`` is used.
+    host becomes loopback and the scheme is always http (this server has no TLS
+    listener). A plain-http operator origin keeps its explicit port; an https one
+    (a TLS proxy in front) or one without an explicit port uses the trusted local
+    ``FLOWGATE_PORT``.
 
     ``ignore_configured_override``: skips the ``FLOWGATE_AGENT_API_BASE``
     branch entirely, as if it were unset, so a caller that already caught this
@@ -113,13 +114,20 @@ def _resolve_agent_api_base(
         path = parts.path.rstrip("/")
         return urlunsplit((agent.scheme, netloc, path, parts.query, ""))
 
-    port = operator_port
+    # This server only ever listens in plain http on FLOWGATE_PORT; it has no TLS
+    # listener of its own. An https operator origin therefore means a TLS-terminating
+    # proxy sits in front, and both its scheme and its explicit port belong to that
+    # proxy, not to this process: dialing https://127.0.0.1:<port> hits the plain
+    # listener (or the proxy's port) and fails the TLS handshake. Loopback is reached
+    # as http on FLOWGATE_PORT in that case. A plain-http operator origin keeps its
+    # explicit port, as before.
+    port = operator_port if parts.scheme == "http" else None
     if port is None:
         port = int(_settings.FLOWGATE_PORT)
         if not 1 <= port <= 65535:
             raise ValueError("FLOWGATE_PORT must be between 1 and 65535")
     path = parts.path.rstrip("/")
-    return urlunsplit((parts.scheme, f"127.0.0.1:{port}", path, parts.query, ""))
+    return urlunsplit(("http", f"127.0.0.1:{port}", path, parts.query, ""))
 
 
 def _sanitize_diagnostic_base(url: Optional[str]) -> Optional[str]:

@@ -93,6 +93,14 @@ export default {
         preview_failed: 'Could not load the preview.',
         preview_none: 'This file cannot be previewed. Download it to check.',
       },
+      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      kind_choice: {
+        group: 'Card kind',
+        requirement: 'Requirement',
+        bug: 'Bug',
+        keep: 'Keep as is',
+        suggested: 'The kind the AI judged',
+      },
     },
     command: {
       title: 'Command request',
@@ -299,11 +307,6 @@ export default {
         disposed: 'Cannot upload to a disposed flow',
         failed: 'Could not upload the image',
       },
-      hint: {
-        uploading: 'You can send once the images have uploaded',
-        checking: 'Checking the images. You can send once that is done',
-        unusable: 'Retry or remove the failed or gone images to send',
-      },
     },
     settings: {
       title: 'Chat settings',
@@ -374,6 +377,8 @@ export default {
       create_group_disposed: 'A disposed Flow cannot get a new chat',
       command_already_handled: 'This command request was already handled',
       command_decision_forbidden: 'You may not decide this command request',
+      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      kind_choice_failed: 'Could not change the card kind',
     },
   },
 }

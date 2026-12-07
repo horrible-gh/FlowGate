@@ -31,7 +31,7 @@ import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../graph/flowGraphSource'
 import { checkConnection, type ConnectionCheck } from './connectionRules'
 import { createDraftActions } from './draftActions'
-import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel } from './draftModel'
+import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel, type DraftNode } from './draftModel'
 import { PLACEMENT_REFUSALS, createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
 import type { NodeMove, NodePlacement } from './editHistory'
 import type { EditCommand } from './graphEditCommands'
@@ -57,7 +57,7 @@ export interface DraftEditState {
 export interface DraftHost {
   readonly source: FlowGraphSource
   canWrite?(flowId: string): boolean
-  projectId(): string | null
+  projectId(flowId: string): string | null
   /** The ready Graph of an open Flow, else null. */
   graph(flowId: string): FlowGraph | null
   /** Shows an edited Graph (the Graph stays the session's; its Selection keeps only Nodes it holds). */
@@ -242,7 +242,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   /** A Graph read was shown: (re)start the Flow's editor from it, or drop it. */
   function graphLoaded(flowId: string, graph: FlowGraph) {
-    const pid = host.projectId()
+    const pid = host.projectId(flowId)
     const editable = graph.draft?.editable === true && !!host.source.saveDraft && pid !== null
     const existing = editors.get(flowId)
     const kept = carried.get(flowId)
@@ -282,6 +282,50 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     show(flowId, editor)
     mirror(flowId)
     return true
+  }
+
+  /** F154-7: several commands as one edit (one undo entry). */
+  function runAll(flowId: string, commands: readonly EditCommand[]): boolean {
+    if (host.canWrite?.(flowId) === false) return false
+    const editor = editors.get(flowId)
+    if (!editor || !editor.applyAll(commands)) return false
+    const state = stateOf(flowId)
+    state.check = null
+    state.notice = null
+    show(flowId, editor)
+    mirror(flowId)
+    return true
+  }
+
+  /** F154-7: removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
+  function removeNodes(flowId: string, nodeIds: readonly string[]): string[] {
+    const keys = new Set(editors.get(flowId)?.model().nodes.map((n) => n.key) ?? [])
+    const removed = [...new Set(nodeIds)].filter((id) => keys.has(id))
+    return removed.length && runAll(flowId, removed.map((key): EditCommand => ({ type: 'remove_node', key }))) ? removed : []
+  }
+
+  /**
+   * F154-7: copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
+   * were copied from; the answer maps it to the new key, or null when nothing was placed.
+   */
+  function paste(
+    flowId: string,
+    nodes: ReadonlyArray<{ readonly from: string; readonly node: Omit<DraftNode, 'key' | 'isNew'> }>,
+    edges: ReadonlyArray<{ readonly source: string; readonly target: string }>,
+  ): Record<string, string> | null {
+    const editor = editors.get(flowId)
+    if (!editor || !nodes.length) return null
+    const keys: Record<string, string> = {}
+    const commands: EditCommand[] = nodes.map(({ from, node }) => {
+      keys[from] = editor.newKey()
+      return { type: 'add_node', node: { ...node, key: keys[from], isNew: true } }
+    })
+    for (const edge of edges) {
+      if (keys[edge.source] && keys[edge.target] && edge.source !== edge.target) {
+        commands.push({ type: 'connect', edge: { key: editor.newKey(), isNew: true, source: keys[edge.source], target: keys[edge.target] } })
+      }
+    }
+    return runAll(flowId, commands) ? keys : null
   }
 
   function addNode(flowId: string, spec: CanvasNodeSpec, x: number, y: number, undoable = true): boolean {
@@ -349,9 +393,9 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     check,
     connect,
     removeNode: (flowId: string, nodeId: string) => run(flowId, { type: 'remove_node', key: nodeId }),
+    removeNodes,
+    paste,
     removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
-    /** a new Flow's default node at , not offered to undo. */
-    seed: (flowId: string, spec: CanvasNodeSpec) => addNode(flowId, spec, 0, 0, false),
     /** TR0020 rev2: the Flow's editor has something saved or being saved (실행 confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),

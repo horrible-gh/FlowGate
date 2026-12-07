@@ -652,6 +652,7 @@ def _settle(run, provider, kind, result, launched, role_invocations):
         err_text = mask(err_text)
     run["stdout_tail"] = out_text[-OUTPUT_TAIL_BYTES:]
     run["stderr_tail"] = err_text[-OUTPUT_TAIL_BYTES:]
+    run["stdout_truncated"] = bool(result.get("stdout_truncated"))
     run["exit_code"] = exit_code if not timed_out else None
     if timed_out:
         run["timed_out"] = True
@@ -674,10 +675,27 @@ def _recover_last_message(run: dict, kind: str, out_text: str) -> None:
     """codex's --output-last-message file is a server path; remotely, stdout is the source."""
     from flowgate.ai.invoke.engine import oracle
     from flowgate.ai.invoke.engine.providers.cli import _cli_last_message
-    message = _cli_last_message("claude" if kind == "codex" else kind, out_text,
-                                Path("__remote_no_last_message_file__"))
+    rule = "claude" if kind == "codex" else kind
+    mask = _variable_mask(run)
+    message = _cli_last_message(rule, out_text, Path("__remote_no_last_message_file__"))
     if message:
         # decoded from structured output: masked again before it is kept
-        message = _variable_mask(run)(message)
+        message = mask(message)
     run["last_message"] = oracle._truncate_front(message)
+    if run.get("title_only"):
+        full = _untrimmed_last_message(rule, out_text)
+        run["last_message_full"] = mask(full) if full else full
     run["last_message_received"] = bool(message)
+
+
+def _untrimmed_last_message(rule: str, out_text: str) -> Optional[str]:
+    """Run-less copy: the block fallback reads the whole stdout, not its OUTPUT_TAIL_BYTES tail."""
+    from flowgate.ai.invoke.engine.providers.cli import _cli_last_message, _copilot_last_message
+    if rule in ("claude", "gemini"):
+        return _cli_last_message(rule, out_text, Path("__remote_no_last_message_file__"))
+    if rule == "copilot":
+        message = _copilot_last_message(out_text)
+        if message is not None:
+            return message
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", out_text) if b.strip()]
+    return blocks[-1] if blocks else None

@@ -3,7 +3,7 @@
     <section v-show="visible && !designer && !onTaskbar" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
       tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-terminal-window" :data-flow-id="flowId"
       :data-minimized="minimized ? 'true' : undefined" @pointerdown="emit('focus')">
-      <header class="ft-head" @pointerdown="startDrag" @dblclick="toggleMinimize">
+      <header class="ft-head" :style="chromeZoom" @pointerdown="startDrag" @dblclick="toggleMinimize">
         <span class="ft-head-square" aria-hidden="true">&gt;_</span>
         <span class="ft-title">{{ w.title }}</span>
         <span class="ft-flow" :title="title">{{ title }}</span>
@@ -32,7 +32,7 @@
         <Teleport :to="fillTarget ?? 'body'" :disabled="!designer || !fillTarget">
         <div v-show="!designer || visible" class="ft-body" :class="{ 'is-designer': designer }" data-test="flow-terminal-body"
           :data-flow-id="flowId" :data-designer="designer ? 'true' : undefined" @pointerdown="designer && emit('focus')">
-        <header v-if="designer" class="ft-fill-head" data-test="flow-terminal-designer-head">
+        <header v-if="designer" class="ft-fill-head" :style="chromeZoom" data-test="flow-terminal-designer-head">
           <span class="ft-head-square" aria-hidden="true">&gt;_</span>
           <span class="ft-title">{{ w.title }}</span>
           <span class="ft-fill-label">{{ w.cwd }}</span>
@@ -45,17 +45,17 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </Button>
         </header>
-        <p v-if="cardRunning && !ended" class="ft-band" role="status" data-test="flow-terminal-card-running">{{ w.cardRunning }}</p>
+        <p v-if="cardRunning && !ended" class="ft-band" :style="chromeZoom" role="status" data-test="flow-terminal-card-running">{{ w.cardRunning }}</p>
         <div class="ft-screen-wrap">
           <div ref="screen" class="ft-screen" data-test="flow-terminal-screen" />
-          <p v-if="!connected && !ended" class="ft-connecting" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
-          <div v-if="ended" class="ft-ended" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
+          <p v-if="!connected && !ended" class="ft-connecting" :style="chromeZoom" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
+          <div v-if="ended" class="ft-ended" :style="chromeZoom" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
             <strong>{{ w.ended }}</strong>
             <small>{{ endedDetail }}</small>
             <small v-if="ended.message" class="ft-ended-message" data-test="flow-terminal-ended-message">{{ ended.message }}</small>
             <Button variant="primary" size="sm" data-test="flow-terminal-reopen" @click="emit('reopen')">{{ w.reopen }}</Button>
           </div>
-          <div v-if="confirming" class="ft-confirm" role="alertdialog" :aria-label="w.confirmTitle" data-test="flow-terminal-confirm">
+          <div v-if="confirming" class="ft-confirm" :style="chromeZoom" role="alertdialog" :aria-label="w.confirmTitle" data-test="flow-terminal-confirm">
             <div class="ft-confirm-card">
               <h3>{{ w.confirmTitle }}</h3>
               <p>{{ w.confirmBody }}</p>
@@ -109,6 +109,7 @@ import { inputFrame, parseServerMessage, resizeFrame, type ExitReason, type Serv
 import { initialTerminalRect } from './placement'
 import { TERMINAL_FONT, TERMINAL_THEME } from './theme'
 import { wordsFor } from './words'
+import { terminalFontSize, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const props = defineProps<{
   flowId: string; title: string; session: TerminalSession; position: number
@@ -128,6 +129,10 @@ const root = ref<HTMLElement | null>(null)
 const screen = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex }))
+// F160-3: the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's 전체
+// font size zoom, in the window and in the Designer area alike (that area undoes the Designer's zoom for the xterm screen,
+// whose text follows `terminalFontSize`). The window box itself is not zoomed, so dragging and resizing stay in viewport px.
+const chromeZoom = computed(() => zoomStyle(uiZoom.value))
 const first = initialTerminalRect(innerWidth, innerHeight, props.position)
 place.x = first.x; place.y = first.y
 const minimized = ref(false)
@@ -238,7 +243,7 @@ async function loadScreen() {
   ])
   if (disposed || !screen.value) return
   const created = new TerminalClass({
-    cursorBlink: true, fontFamily: TERMINAL_FONT, fontSize: 13, lineHeight: 1.15, scrollback: 5000,
+    cursorBlink: true, fontFamily: TERMINAL_FONT, fontSize: terminalFontSize.value, lineHeight: 1.15, scrollback: 5000,
     theme: TERMINAL_THEME, allowProposedApi: false,
   })
   fit = new FitClass()
@@ -324,6 +329,16 @@ function shutdown() {
 }
 
 watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
+// F160-3: the Designer font size (13 × 전체 × 터미널) reaches an open terminal too: new cell size, fitted again, and the
+// shell gets the new rows / columns.
+watch(terminalFontSize, (size) => {
+  if (!term || term.options.fontSize === size) return
+  term.options.fontSize = size
+  void nextTick(() => {
+    fitNow(true)
+    if (term) send(resizeFrame(term.cols, term.rows))
+  })
+})
 // Moved into / out of the Designer area: the window comes back unminimized, the screen is fitted to its new place and
 // the shell gets the rows / columns (sent again even when they happen to be the same).
 watch(() => props.designer && !!props.fillTarget, async () => {

@@ -630,6 +630,10 @@ export interface ManualMergeView {
   floorError: WorktreeBodyError | null
   // Merge need against the requested (or default) target.
   aheadOfTarget: number | null
+  // aheadOfTarget split into non-merge / merge commits, and whether merging changes the target; null = unknown.
+  aheadCommits?: number | null
+  aheadMerges?: number | null
+  contentChanges?: boolean | null
   mergeNeeded: boolean
   // A merge already in the local target but not on its remote is what a merge would publish.
   recovery: boolean

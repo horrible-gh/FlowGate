@@ -164,6 +164,9 @@ class AiInvokeStartRequest(BaseModel):
     # (ai_invoke_runs.client_provider_origin) so a run on an unexpected AI can be traced to the
     # screen path that chose it. Chat only; it never changes which provider runs.
     client_provider_origin: Optional[str] = None
+    # the screen this chat call was made from -- mobile (the phone / tablet screen) or desktop. Fixed on the
+    # chat token; a mobile-screen chat works in the chat alone (flowgate.account.identity.tokens.client_device). Chat only.
+    client_device: Optional[str] = None
 
 
 # the values client_provider_origin may take.
@@ -563,6 +566,13 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
         elif body.client_provider_origin not in CLIENT_PROVIDER_ORIGINS:
             errors.append({"loc": "client_provider_origin",
                            "msg": "must be one of " + ", ".join(sorted(CLIENT_PROVIDER_ORIGINS))})
+    if body.client_device is not None:
+        from flowgate.account.identity.tokens import client_device as chat_client_device
+        if body.action_scope != "chat":
+            errors.append({"loc": chat_client_device.FIELD, "msg": "only available for action_scope=chat"})
+        elif body.client_device not in chat_client_device.VALUES:
+            errors.append({"loc": chat_client_device.FIELD,
+                           "msg": "must be one of " + ", ".join(sorted(chat_client_device.VALUES))})
     if errors:
         return _validation_failed(errors)
 
@@ -754,6 +764,8 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 source_access=_chat_token_rec.get("source_access"),
                 # "execute" for an execute-mode chat token.
                 command_access=_chat_token_rec.get("command_access"),
+                # the screen the call was made from, as fixed on the token ("mobile": no card surface).
+                client_device=_chat_token_rec.get("client_device"),
                 # this token belongs to a live run, so the CLI
                 # provider is told how to request commands for it (chat run hook port).
                 command_execution=True,
@@ -1158,6 +1170,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             review_intent=(body.review_intent if body.action_scope == "review" else None),
             capability_warning_ack=body.capability_warning_ack,
             client_provider_origin=body.client_provider_origin,
+            client_device=body.client_device,
         )
     except HTTPException as exc:
         if recovery_exec_id:
@@ -1359,6 +1372,27 @@ def get_flow_ai_activity(project_id: str, request: Request):
     from flowgate.ai.invoke import flow_activity  # noqa: PLC0415
 
     return JSONResponse(status_code=200, content=flow_activity.flow_ai_activity(project_id))
+
+
+@router.get("/project-activity")
+def get_project_activity(project_id: str, request: Request):
+    """F91-20: Graph run state and live chat per Flow of the project (mobile tree). Same checks as /flow-activity."""
+    auth = _require_user(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    try:
+        validate_project_id(project_id)
+    except ValueError as exc:
+        return _validation_failed([{"loc": "project_id", "msg": str(exc)}])
+    if db_projects.get_by_id(project_id) is None:
+        return JSONResponse(status_code=404, content={"code": "project_not_found",
+                                                      "message": f"Project not found: {project_id}"})
+    if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.document.read")):
+        return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                      "message": "project.document.read required"})
+    from flowgate.ai.invoke import project_activity  # noqa: PLC0415
+
+    return JSONResponse(status_code=200, content=project_activity.project_activity(project_id))
 
 
 @router.post("/resume")

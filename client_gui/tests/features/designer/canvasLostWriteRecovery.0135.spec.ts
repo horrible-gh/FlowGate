@@ -174,9 +174,7 @@ function dataTransfer(itemId: string, label: string) {
   return transfer as unknown as DataTransfer
 }
 
-const SEED = { nodeType: 'document', docType: 'R', paletteItemId: null, label: '요구사항', kind: 'requirement' }
-
-async function open(flow: ServerFlow, options: { seed?: boolean; beforeOpen?: () => void } = {}) {
+async function open(flow: ServerFlow, options: { beforeOpen?: () => void } = {}) {
   server.flows[FLOW] = flow
   setActivePinia(createPinia())
   const store = useProjectStore()
@@ -208,7 +206,7 @@ async function open(flow: ServerFlow, options: { seed?: boolean; beforeOpen?: ()
   sessions.push(center)
   center.setProject('p')
   options.beforeOpen?.()
-  center.openFlow({ projectId: 'p', flowId: FLOW, flowName: FLOW }, options.seed ? { seedNode: SEED } : undefined)
+  center.openFlow({ projectId: 'p', flowId: FLOW, flowName: FLOW })
   await settle()
   return center
 }
@@ -232,9 +230,13 @@ function stored() {
 }
 
 describe('cards stay on screen after Canvas writes that lost their answer (flowgate.v02.0135 T#4)', () => {
-  it('new Flow: the seed card save is lost, a title event arrives first, then the late commit shows the card', async () => {
-    // the Shell opens a just created Flow with its 요구사항 seed card; its first draft save gets no answer
-    const center = await open({ draftVersion: 0, cards: [], edges: [] }, { seed: true, beforeOpen: () => server.draftModes.push('lost') })
+  it('empty Flow: the first card save is lost, a title event arrives first, then the late commit shows the card', async () => {
+    // F157-2: a just created Flow no longer gets a screen-side seed card (the server makes it); the first card a person
+    // drops on an empty Flow takes the same path — its first draft save gets no answer
+    const center = await open({ draftVersion: 0, cards: [], edges: [] })
+    server.draftModes.push('lost')
+    expect(center.dropOnCanvas(FLOW, dataTransfer('task', '구현'), 0, 0)).toBe(true)
+    await settle()
     // the re-read after the failed save: not committed yet -> the card is gone from the screen (the stg symptom)
     expect(screen(center).cards).toEqual([])
     expect(server.pendingCount()).toBe(1)
@@ -244,7 +246,7 @@ describe('cards stay on screen after Canvas writes that lost their answer (flowg
     expect(deliver(server.commit())).toBe(FLOW) // the late commit (stg: +2.5 min) is read again
     await settle()
     expect(screen(center)).toEqual(stored())
-    expect(screen(center).cards).toEqual([{ id: 'gn_1', title: '요구사항', x: 0, y: 0 }])
+    expect(screen(center).cards.map((card) => [card.id, card.title])).toEqual([['gn_1', '구현']])
   })
 
   it('existing Flow: a lost move and a lost card add, the move commit arrives first, then the draft commit', async () => {

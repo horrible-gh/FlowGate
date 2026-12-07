@@ -930,8 +930,19 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
                          "source_ref": source_ref, "source_sha": source_sha,
                          "floor_before": floor_before},
             )
-            # line-ending-only conflicts need no resolver.
-            _gs.apply_eol_separation(merge_id, wt_path)
+            # F161-2: conflict kinds + line-ending-only separation; nothing left -> committed now,
+            # so the run does not wait on the session. A failed commit undoes the merge, closes
+            # the session as aborted and raises here (the Git run gets the error, never a
+            # "conflict" whose files are all resolved).
+            from flowgate.delivery.gate.merge.conflict import settle_new_update_session
+            eol, committed = settle_new_update_session(group_id, merge_id, wt_path, cfg)
+            if committed is not None:
+                return {"ok": True, "result": {
+                    "status": "updated", "branch": state.get("branch"),
+                    "source_ref": source_ref, "source_sha": source_sha,
+                    "result_head": committed.get("result_head"),
+                    "merge_id": merge_id, "eol_only_paths": eol.get("eol_only") or [],
+                }}
             # flowgate.v02test.0068: an update conflict is announced like a merge conflict, so the
             # open Git tab reads the conflict card at once instead of on the next tab switch.
             _gs._emit("git_merge_conflict", project_id, group_id, {
@@ -2435,7 +2446,8 @@ def reopen_group_git(
                 project_name = _gs._project_name(project_id)
                 if not project_name:
                     raise GitServiceError(409, "terminal_reprovision_failed", "project name missing")
-                branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+                branch = (str(state.get("branch") or "").strip()
+                          or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
                 refused = _terminal_preflight(cfg, project_id, project_name, group_id, branch,
                                               terminal_commit_sha)
                 if refused:
@@ -2513,7 +2525,8 @@ def finish_terminal_reopen(session: Optional[dict]) -> Optional[dict]:
     try:
         cfg = _gs.db_git.get_config(project_id) or {}
         project_name = _gs._project_name(project_id)
-        branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+        branch = (str((_gs.db_git.get_state(group_id) or {}).get("branch") or "").strip()
+                  or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
         if project_name and _base_checkout_ready(cfg, project_name):
             job = worktree_provision.create(cfg, project_id, project_name, group_id, branch,
                                             "timemachine_reopen", start_point)

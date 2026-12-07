@@ -3,13 +3,12 @@
 // the open Groups), the Flow tabs in order, the active Flow and the left / right panel tabs. Same boundary rule
 // as currentProjectStorage.ts / recentStorage.ts: no other module reads or writes this key.
 //
-// sessionStorage, not localStorage: it survives an F5 but not a new browser tab or a restart (the v02.0040
-// "opened in this session" sense), and every browser tab keeps its own, so two tabs never overwrite each other.
-// The key follows the per-user rule `flowgate.user.<username>.…` (conversation/drafts.ts, core/auth/logout.ts),
+// F148-6: kept in this browser tab's sessionStorage (an F5) and under the same key in localStorage, without the run
+// result watches (a new tab or a browser restart; written only when this tab's screen changed, so it is the tab changed last). The key follows the per-user rule `flowgate.user.<username>.…` (conversation/drafts.ts, core/auth/logout.ts),
 // so a logout clears it with the user's other keys. A stored value of another schema or one that does not
 // parse is read as nothing. Best effort: a storage failure never blocks the screen.
 
-export const DESIGNER_SESSION_VERSION = 1
+export const DESIGNER_SESSION_VERSION = 2
 
 export interface DesignerSessionSelection {
   kind: 'project' | 'group' | 'flow'
@@ -23,6 +22,7 @@ export interface DesignerSessionExplorer {
 }
 
 export interface DesignerSessionTab {
+  projectId: string
   flowId: string
   name: string
   groupId: string | null
@@ -30,7 +30,10 @@ export interface DesignerSessionTab {
 
 export interface DesignerSessionSnapshot {
   v: typeof DESIGNER_SESSION_VERSION
+  /** The active tab's Project; `explorer` is its Group context. */
   projectId: string
+  /** F148-6: the open Projects in order, each with its open Groups. */
+  projects: DesignerSessionProject[]
   explorer: DesignerSessionExplorer
   tabs: DesignerSessionTab[]
   activeFlowId: string | null
@@ -48,6 +51,11 @@ export interface DesignerSessionSnapshot {
    */
   runWatches?: DesignerSessionRunWatch[]
   runSeen?: DesignerSessionRunSeen[]
+}
+
+export interface DesignerSessionProject {
+  projectId: string
+  expandedGroupIds: string[]
 }
 
 /** one watched command — its Flow, run, start sequence once known and the run's event before it. */
@@ -96,14 +104,25 @@ function toTabs(value: unknown): DesignerSessionTab[] | undefined {
   if (!Array.isArray(value)) return undefined
   const tabs: DesignerSessionTab[] = []
   for (const tab of value) {
-    if (!isRecord(tab) || !isText(tab.flowId) || typeof tab.name !== 'string') return undefined
+    if (!isRecord(tab) || !isText(tab.projectId) || !isText(tab.flowId) || typeof tab.name !== 'string') return undefined
     if (tab.groupId !== null && !isText(tab.groupId)) return undefined
-    tabs.push({ flowId: tab.flowId, name: tab.name, groupId: tab.groupId })
+    tabs.push({ projectId: tab.projectId, flowId: tab.flowId, name: tab.name, groupId: tab.groupId })
   }
   return tabs
 }
 
-/** The stored snapshot of schema v1, or null (none, another schema, unreadable). Pure apart from the read. */
+function toProjects(value: unknown): DesignerSessionProject[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const projects: DesignerSessionProject[] = []
+  for (const entry of value) {
+    if (!isRecord(entry) || !isText(entry.projectId)) return undefined
+    if (!Array.isArray(entry.expandedGroupIds) || !entry.expandedGroupIds.every(isText)) return undefined
+    projects.push({ projectId: entry.projectId, expandedGroupIds: [...entry.expandedGroupIds] })
+  }
+  return projects
+}
+
+/** The stored snapshot of the current schema, or null (none, another schema, unreadable). Pure apart from the read. */
 export function parseDesignerSession(raw: string | null): DesignerSessionSnapshot | null {
   if (!raw) return null
   let value: unknown
@@ -115,11 +134,13 @@ export function parseDesignerSession(raw: string | null): DesignerSessionSnapsho
   if (!isRecord(value) || value.v !== DESIGNER_SESSION_VERSION || !isText(value.projectId)) return null
   const explorer = toExplorer(value.explorer)
   const tabs = toTabs(value.tabs)
-  if (!explorer || !tabs || !isText(value.leftMode) || !isText(value.rightTool)) return null
+  const projects = toProjects(value.projects)
+  if (!explorer || !tabs || !projects || !isText(value.leftMode) || !isText(value.rightTool)) return null
   if (value.activeFlowId !== null && !isText(value.activeFlowId)) return null
   const snapshot: DesignerSessionSnapshot = {
     v: DESIGNER_SESSION_VERSION,
     projectId: value.projectId,
+    projects,
     explorer,
     tabs,
     activeFlowId: value.activeFlowId,
@@ -185,26 +206,55 @@ function toPending(value: unknown): DesignerSessionPending | undefined {
   return pending
 }
 
-export function readDesignerSession(username: string): DesignerSessionSnapshot | null {
+export interface DesignerSessionRead {
+  snapshot: DesignerSessionSnapshot
+  /** F148-6: read from localStorage (this browser tab had none). */
+  local: boolean
+}
+
+function readFrom(storage: () => Storage, username: string): DesignerSessionSnapshot | null {
   try {
-    return parseDesignerSession(sessionStorage.getItem(designerSessionKey(username)))
+    return parseDesignerSession(storage().getItem(designerSessionKey(username)))
   } catch {
     return null
   }
 }
 
-export function writeDesignerSession(username: string, snapshot: DesignerSessionSnapshot): void {
+export function readDesignerSession(username: string): DesignerSessionRead | null {
+  const own = readFrom(() => sessionStorage, username)
+  if (own) return { snapshot: own, local: false }
+  const shared = readFrom(() => localStorage, username)
+  return shared ? { snapshot: shared, local: true } : null
+}
+
+/** This browser tab's snapshot (sessionStorage); with `shared`, localStorage too. */
+export function writeDesignerSession(username: string, snapshot: DesignerSessionSnapshot, shared = true): void {
   try {
     sessionStorage.setItem(designerSessionKey(username), JSON.stringify(snapshot))
+  } catch {
+    /* best effort */
+  }
+  if (shared) writeSharedDesignerSession(username, snapshot)
+}
+
+/** F148-6: the localStorage snapshot only. */
+export function writeSharedDesignerSession(username: string, snapshot: DesignerSessionSnapshot): void {
+  const shared: DesignerSessionSnapshot = { ...snapshot }
+  delete shared.runWatches
+  delete shared.runSeen
+  try {
+    localStorage.setItem(designerSessionKey(username), JSON.stringify(shared))
   } catch {
     /* best effort */
   }
 }
 
 export function clearDesignerSession(username: string): void {
-  try {
-    sessionStorage.removeItem(designerSessionKey(username))
-  } catch {
-    /* best effort */
+  for (const storage of [() => sessionStorage, () => localStorage]) {
+    try {
+      storage().removeItem(designerSessionKey(username))
+    } catch {
+      /* best effort */
+    }
   }
 }

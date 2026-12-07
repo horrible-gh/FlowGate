@@ -17,6 +17,18 @@
     <template #default>
       <Alert v-if="submitError" :id="errorId" tone="danger" class="dfm-alert" data-test="designer-flow-create-error">{{ submitErrorText }}</Alert>
       <form ref="formElement" class="dfm-form" data-test="designer-flow-create" @submit.prevent="submit">
+        <!-- F150 작업 C: another Project re-reads the Group and base-branch lists (the watch on projectId below). -->
+        <div class="dfm-field">
+          <label class="dfm-label" for="dfc-project">{{ t('gui.designer.file_menu.project') }}</label>
+          <div class="dfm-control" :class="{ 'is-disabled': projectLocked }">
+            <Select id="dfc-project" :model-value="projectId ?? ''" :options="projectOptions" :disabled="projectLocked"
+              data-test="designer-flow-create-project" @update:model-value="emit('update:projectId', $event)" />
+            <svg class="dfm-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+
         <div class="dfm-field">
           <label class="dfm-label" for="dfc-group">{{ t('gui.designer.file_menu.flow_group') }}</label>
           <div class="dfm-control" :class="{ 'is-disabled': loading, 'has-error': showGroupError }">
@@ -152,15 +164,29 @@ const props = defineProps<{
   projectId: string | null
   /** Group preselected when the dialog opens (the Explorer's chosen Group / the active Flow's). */
   groupId?: string | null
+  /**
+   * F157-2: the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
+   * false (Vue boolean prop casting): only the desktop Shell passes true, the mobile picker (MobileFlowPicker.vue)
+   * does not.
+   */
+  withRequirement?: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
   created: [flow: DesignerCreatedFlow]
+  /** F150 작업 C: the 「프로젝트」 field changed; the Flow is created in the `projectId` the Shell gives back. */
+  'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
+// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+const projectOptions = computed<SelectOption[]>(() => {
+  const ids = projectStore.openProjectIds
+  const pid = props.projectId
+  return (pid && !ids.includes(pid) ? [pid, ...ids] : [...ids]).map((id) => ({ value: id, label: projectStore.projectNameOf(id) ?? id }))
+})
 
 const errorId = 'designer-flow-create-error'
 const formElement = ref<HTMLFormElement | null>(null)
@@ -213,6 +239,7 @@ const flatBranches = computed(() => [...localBranches.value, ...remoteBranches.v
 function importFailureText(error: unknown, name: string): string {
   const { status, code } = (error ?? {}) as { status?: number | null; code?: string | null }
   if (code === 'branch_name_exists') return t('gui.designer.file_menu.import_exists', { name })
+  if (code === 'branch_name_reserved_namespace') return t('gui.designer.file_menu.import_reserved')
   if (status === 403) return t('gui.designer.file_menu.import_permission')
   return t('gui.designer.file_menu.import_failed')
 }
@@ -244,6 +271,7 @@ watch(workBaseRef, next => {
 })
 
 const baseBusy = computed(() => baseState.value === 'unknown' || baseState.value === 'loading')
+const projectLocked = computed(() => submitting.value || importing.value)
 const baseTriggerDisabled = computed(() => baseState.value !== 'ready-enabled' || submitting.value || importing.value)
 const basePlaceholder = computed(() => t(baseBusy.value
   ? 'gui.designer.file_menu.loading'
@@ -419,12 +447,11 @@ watch(
     if (opening || projectChanged) {
       groupId.value = props.groupId ?? ''
       groupPicked.value = false
-    }
-    if (opening) {
-      title.value = t('gui.designer.file_menu.flow_new_title')
+      // F150 작업 C: another Project starts from its own default base branch.
       workBaseRef.value = ''
       selectedOnce = false
     }
+    if (opening) title.value = t('gui.designer.file_menu.flow_new_title')
     branchOptions.value = []
     submitError.value = null
     attemptedSubmit.value = false
@@ -460,6 +487,7 @@ async function submit() {
     const created = await projectStore.createFlow({
       projectId: pid, moduleName: group.moduleName, title: title.value.trim(),
       ...(baseState.value === 'ready-enabled' ? { workBaseRef: workBaseRef.value } : {}),
+      ...(props.withRequirement === true ? { withRequirement: true } : {}),
     })
     if (myGeneration !== generation) return
     emit('created', { id: created.id, title: created.title, groupId: group.id, groupName: group.name })

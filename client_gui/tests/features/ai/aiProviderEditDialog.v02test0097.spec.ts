@@ -23,7 +23,16 @@ const GEMINI_45 = 'agy --output-format stream-json --dangerously-skip-permission
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T | null
 const select = (id: string) => $<HTMLSelectElement>(`#${id}`)!
-const options = (id: string) => Array.from(($<HTMLDataListElement>(`#${id}-suggestions`) ?? select(id)).options).filter((o) => !o.hidden).map((o) => ({ value: o.value, label: o.textContent?.trim(), disabled: o.disabled }))
+const options = (id: string) => Array.from(select(id).options).filter((o) => !o.hidden).map((o) => ({ value: o.value, label: o.textContent?.trim(), disabled: o.disabled }))
+// 버전 · 모델 · 추론도 are Combobox inputs: the whole list renders only while the field is open.
+async function comboOptions(id: string) {
+  select(id).dispatchEvent(new Event('click'))
+  await flushPromises()
+  const items = Array.from(select(id).closest('.ui-combobox')!.querySelectorAll<HTMLElement>('.ui-combobox-option')).map((o) => ({ value: o.textContent?.trim(), label: o.textContent?.trim() }))
+  select(id).dispatchEvent(new Event('blur'))
+  await flushPromises()
+  return items
+}
 const field = (id: string) => select(id).closest('.form-group') as HTMLElement
 const save = () => $<HTMLButtonElement>('.dialog-actions .ui-btn--primary')!
 const nameInput = () => $<HTMLInputElement>('#provider-name')!
@@ -130,9 +139,9 @@ describe('layout (F108-4)', () => {
     expect(mocks.catalog).toHaveBeenCalled()
     expect(options('provider-kind').map((o) => o.label)).toEqual(['Claude', 'Codex', 'Gemini', '사용자 정의'])
     await choose('provider-kind', 'codex')
-    expect(options('provider-version').map((o) => o.value)).toEqual(['6.2', '6.1'])
-    expect(options('provider-model-name').map((o) => o.label)).toEqual(['Luna', 'Terra', 'Sol', 'Astra'])
-    expect(options('provider-effort').map((o) => o.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect((await comboOptions('provider-version')).map((o) => o.value)).toEqual(['6.2', '6.1'])
+    expect((await comboOptions('provider-model-name')).map((o) => o.label)).toEqual(['luna', 'terra', 'sol', 'astra'])
+    expect((await comboOptions('provider-effort')).map((o) => o.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
   })
 
   it('has no description text, placeholder or auto/manual mark next to the name', async () => {
@@ -247,8 +256,30 @@ describe('composition', () => {
     await type($<HTMLInputElement>('#provider-executable')!, 'claude|cat')
     await new Promise((resolve) => setTimeout(resolve, 350))
     await flushPromises()
-    expect(document.body.textContent).toContain('실행 파일은 공백 없는 경로 하나로 입력하세요.')
+    // executable_invalid and format_invalid read the same, so the executable branch is proven by the
+    // field itself: only composeState === 'invalid_executable' marks #provider-executable invalid.
+    const executable = $<HTMLInputElement>('#provider-executable')!
+    expect(executable.getAttribute('aria-invalid')).toBe('true')
+    expect(executable.classList.contains('is-invalid')).toBe(true)
+    // TS9: the 형식 오류 sits right under the wrong field, not in the top .form-error.
+    const error = $('#provider-executable-error')!
+    expect(error.textContent?.trim()).toBe('형식 오류')
+    expect(field('provider-executable').contains(error)).toBe(true)
+    expect(executable.getAttribute('aria-describedby')).toBe('provider-executable-error')
+    expect($('.form-error')?.textContent ?? '').not.toContain('형식 오류')
     expect(save().disabled).toBe(true)
+  })
+
+  it('shows 형식 오류 right under 추론도 for a malformed value, not in the top error, and clears it once fixed', async () => {
+    await open(null)
+    await choose('provider-effort', 'high;echo')
+    const error = $('#provider-effort-error')!
+    expect(error.textContent?.trim()).toBe('형식 오류')
+    expect(field('provider-effort').contains(error)).toBe(true)
+    expect($('.form-error')?.textContent ?? '').not.toContain('형식 오류')
+    expect(save().disabled).toBe(true)
+    await choose('provider-effort', 'high')
+    expect($('#provider-effort-error')).toBeNull()
   })
 
   it('without 직접 편집 there is only the preview line, which follows the selection', async () => {

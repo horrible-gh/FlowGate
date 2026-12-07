@@ -26,8 +26,9 @@ import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
-import type { FlowRunMarks } from './run/flowRunLock'
-import type { DesignerCenterState, FlowRunStatus } from './centerSessionTypes'
+import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
+import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
+import { flowTabProject } from './flowTabs'
 //
 // F137: a card's discard (카드 폐기). 폐기… opens a confirmation (`cardDiscard`, shown once, reason optional); its
 // [폐기] calls the source's `discardCard` and closes on success, or shows the server's refusal. 폐기 취소 takes it back at
@@ -44,6 +45,8 @@ export interface CenterCardDeps {
   runMarks(flowId: string): FlowRunMarks
   runStatus(flowId: string): FlowRunStatus
   refreshFlow(flowId: string): void
+  /** F154-6: the Canvas card delete (a discarded card's 삭제). */
+  removeNode?(flowId: string, nodeId: string): boolean
 }
 
 export type CenterCards = ReturnType<typeof createCenterCards>
@@ -55,23 +58,23 @@ export function createCenterCards(deps: CenterCardDeps) {
   async function approveNode(flowId: string, nodeId: string): Promise<boolean> {
     const graph = readyGraph(flowId)
     const node = graph?.nodes.find(item => item.id === nodeId)
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (!graph || !node || !projectId || !canApproveFlow(flowId)) return false
     const target = toInspectorTarget({ projectId, graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, runMarks(flowId).nodeRuns.get(nodeId)) } })
     if (!target) return false
     const ok = await approveGateTarget(target)
-    if (state.projectId === projectId) refreshFlow(flowId)
+    if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
   async function cancelGateNode(flowId: string, nodeId: string, attemptId: string): Promise<boolean> {
     const graph = readyGraph(flowId)
     const node = graph?.nodes.find(item => item.id === nodeId)
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (!graph || !node || !projectId || !canApproveFlow(flowId)) return false
     const target = toInspectorTarget({ projectId, graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, runMarks(flowId).nodeRuns.get(nodeId)) } })
     if (!target) return false
     const ok = await cancelGateTarget(target, attemptId)
-    if (state.projectId === projectId) refreshFlow(flowId)
+    if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
   // flowgate.v02gui.0002 B: a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
@@ -162,16 +165,16 @@ export function createCenterCards(deps: CenterCardDeps) {
 
   /** The source's discard write; null when it was refused (the dialog then shows why) or the tab moved on. */
   async function writeDiscard(flowId: string, nodeId: string, on: boolean, reason: string | null, seq: number): Promise<boolean | null> {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (projectId === null || !source.discardCard) return null
     try {
       const discarded = await source.discardCard(projectId, flowId, nodeId, on, reason)
-      if (state.projectId !== projectId) return null
+      if (flowTabProject(state, flowId) !== projectId) return null
       keepDiscard(flowId, nodeId, discarded)
       refreshFlow(flowId)
       return discarded
     } catch (error) {
-      if (state.projectId !== projectId) return null
+      if (flowTabProject(state, flowId) !== projectId) return null
       const refusal = error as { code?: string | null; message?: string } | null
       if (!state.cardDiscard || state.cardDiscard.seq === seq) {
         state.cardDiscard = { seq, flowId, nodeId, phase: 'failed', action: on ? 'discard' : 'cancel',
@@ -181,9 +184,64 @@ export function createCenterCards(deps: CenterCardDeps) {
     }
   }
 
+  // F154-7: a multi-card command's 「… N · 제외 M」, only when it left cards out.
+  let tallySeq = 0
+  function tellTally(kind: CardEditTally['kind'], done: number, skipped: number) {
+    if (skipped > 0) state.cardEditTally = { seq: ++tallySeq, kind, done, skipped }
+  }
+
+  /** F154-7: the one 폐기 confirmation of a multi-selection (the cards whose 폐기… is enabled now). */
+  function askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean {
+    if (state.cardDiscard?.phase === 'running') return false
+    const ids = [...new Set(nodeIds)]
+    const eligible = ids.filter((nodeId) => menuItemEnabled(flowId, nodeId, 'discard'))
+    if (!eligible.length) {
+      tellTally('discard', 0, ids.length)
+      return false
+    }
+    discardSeq += 1
+    state.cardDiscard = { seq: discardSeq, flowId, nodeId: eligible[0], phase: 'confirm', action: 'discard', errorCode: null,
+      errorMessage: null, nodeIds: eligible, skipped: ids.length - eligible.length }
+    return true
+  }
+
+  /** F154-7: each card of the confirmation through the existing discard write; a refused card is left out. */
+  async function confirmDiscardNodes(asked: FlowCardDiscardDialog, nodeIds: readonly string[], reason: string | null): Promise<boolean> {
+    state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
+    const { flowId } = asked
+    const projectId = flowTabProject(state, flowId)
+    let done = 0
+    if (projectId !== null && source.discardCard) {
+      for (const nodeId of nodeIds) {
+        if (flowTabProject(state, flowId) !== projectId) break
+        try {
+          const discarded = await source.discardCard(projectId, flowId, nodeId, true, reason)
+          if (flowTabProject(state, flowId) !== projectId) break
+          keepDiscard(flowId, nodeId, discarded)
+          if (discarded) done += 1
+        } catch {
+          // left out
+        }
+      }
+      if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
+    }
+    if (state.cardDiscard?.seq === asked.seq) state.cardDiscard = null
+    tellTally('discard', done, nodeIds.length - done + (asked.skipped ?? 0))
+    return done > 0
+  }
+
+  /** F154-7: Hold 설정 / 해제 of each card in turn (the single card's path); a card that does not allow it is left out. */
+  async function holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void> {
+    const ids = [...new Set(nodeIds)]
+    let done = 0
+    for (const nodeId of ids) if (await setCardHold(flowId, nodeId, on)) done += 1
+    tellTally('hold', done, ids.length - done)
+  }
+
   async function confirmCardDiscard(reason: string): Promise<boolean> {
     const asked = state.cardDiscard
     if (!asked || asked.action !== 'discard' || (asked.phase !== 'confirm' && asked.phase !== 'failed')) return false
+    if (asked.nodeIds?.length) return confirmDiscardNodes(asked, asked.nodeIds, reason.trim() || null)
     state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
     const discarded = await writeDiscard(asked.flowId, asked.nodeId, true, reason.trim() || null, asked.seq)
     if (discarded === true && state.cardDiscard?.seq === asked.seq) state.cardDiscard = null
@@ -227,8 +285,9 @@ export function createCenterCards(deps: CenterCardDeps) {
 
   function cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[] {
     const graph = readyGraph(flowId)
-    if (!graph || !graphNode(flowId, nodeId) || isFlowReadOnly(flowId)) return []
-    const { run, known } = runStatus(flowId)
+    const node = graphNode(flowId, nodeId)
+    if (!graph || !node || isFlowReadOnly(flowId)) return []
+    const { run, known, gateSource } = runStatus(flowId)
     const flowRun = state.runs[flowId]
     return flowCardMenu({
       nodeStatus: cardStatus(flowId, nodeId),
@@ -245,6 +304,10 @@ export function createCenterCards(deps: CenterCardDeps) {
       canTimeMachine: runControl.canTimeMachine,
       discarded: cardDiscarded(flowId, nodeId),
       canDiscard: !!source.discardCard,
+      // F154-6: the Canvas card delete's own rule (the Canvas menu's 삭제)
+      deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
+        && !runMarks(flowId).protectedNodeIds.has(nodeId),
+      deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
     })
   }
 
@@ -252,7 +315,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     cardMenu(flowId, nodeId).some((menuItem) => menuItem.key === key && !menuItem.disabled)
 
   async function setCardHold(flowId: string, nodeId: string, on: boolean): Promise<boolean> {
-    const projectId = state.projectId
+    const projectId = flowTabProject(state, flowId)
     if (projectId === null || !menuItemEnabled(flowId, nodeId, on ? 'hold_set' : 'hold_release')) return false
     // The server's answer, told by the run control only while the request still belongs to this opening of the Flow and
     // before it reads the Flow again: kept over the Graph reads sent before it, those re-reads (and later ones) take over.
@@ -347,6 +410,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     if (key === 'time_machine') askTimeMachine(flowId, nodeId)
     else if (key === 'discard') askCardDiscard(flowId, nodeId)
     else if (key === 'discard_cancel') void cancelCardDiscard(flowId, nodeId)
+    else if (key === 'delete') { if (menuItemEnabled(flowId, nodeId, 'delete')) deps.removeNode?.(flowId, nodeId) }
     else void setCardHold(flowId, nodeId, key === 'hold_set')
   }
 
@@ -371,6 +435,9 @@ export function createCenterCards(deps: CenterCardDeps) {
     confirmCardDiscard,
     cancelCardDiscard,
     closeCardDiscard,
+    askDiscardNodes,
+    holdNodes,
+    tellTally,
     forget: (flowId: string) => { holdWrites.delete(flowId); discardWrites.delete(flowId) },
     clear: () => { holdWrites.clear(); discardWrites.clear() },
   }

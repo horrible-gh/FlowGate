@@ -101,6 +101,7 @@
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConversationParticipant } from './types'
+import { zoomOf } from '@/core/display/fontScale'
 
 const props = defineProps<{ participants: readonly ConversationParticipant[] }>()
 const { t, locale } = useI18n()
@@ -159,7 +160,9 @@ function fit(): void {
   })
   const row = rootEl.value!.getBoundingClientRect()
   const panelBottom = rootEl.value!.closest('.conv-panel')?.getBoundingClientRect().bottom ?? window.innerHeight
-  listMaxHeight.value = Math.max(0, Math.min(280, window.innerHeight - row.bottom - 8, panelBottom - row.bottom - 8))
+  // F160-3: measured in viewport px; the list's max-height is px of the chat, which the Designer font size zooms.
+  const zoom = zoomOf(rootEl.value)
+  listMaxHeight.value = Math.max(0, Math.min(280, (window.innerHeight - row.bottom - 8) / zoom, (panelBottom - row.bottom - 8) / zoom))
 }
 
 function focusEntry(index: number): void {

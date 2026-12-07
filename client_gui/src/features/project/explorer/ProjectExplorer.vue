@@ -6,10 +6,10 @@
        inside the Designer a right click on a row goes to the Designer context menu with that
        row's real ids (Project / Group / Flow) and a check of that row against the latest tree (a re-read that removed
        it closes the menu); the selection, expansion and active Flow stay as they are. -->
-  <section class="project-explorer" :aria-label="t('gui.designer.project_explorer.title')" data-test="project-explorer">
+  <section ref="sectionEl" class="project-explorer" :aria-label="t('gui.designer.project_explorer.title')" data-test="project-explorer">
     <!-- No visible title row: the surrounding Dock tab already names this view
          . Search and refresh share one compact row. -->
-    <div class="project-explorer-search" :class="{ 'is-unavailable': !projectId }">
+    <div class="project-explorer-search" :class="{ 'is-unavailable': !hasRoots }">
       <!-- flowgate.v02test.0077: Enter in the search opens what an id names — the card of `F77-12` (its Flow opened,
            the card selected), else the one Flow `F77` / `77` names. A name search keeps Enter as it was (nothing). -->
       <div class="project-explorer-search-field" @keydown.enter="onSearchEnter">
@@ -18,7 +18,7 @@
           type="text"
           :placeholder="t('gui.designer.project_explorer.search_placeholder')"
           :aria-label="t('gui.designer.project_explorer.search_placeholder')"
-          :disabled="!projectId"
+          :disabled="!hasRoots"
           data-test="project-explorer-search"
         />
         <IconButton
@@ -39,18 +39,18 @@
         size="sm"
         :label="t('gui.designer.project_explorer.refresh')"
         :title="t('gui.designer.project_explorer.refresh')"
-        :disabled="!projectId || loading || refreshing || (toolsDisabled && restoreError === null)"
+        :disabled="liveRootIds.length === 0 || anyBusy || (toolsDisabled && restoreError === null)"
         data-test="project-explorer-refresh"
         @click="refresh"
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true" :class="{ 'is-spinning': refreshing }">
+        <svg viewBox="0 0 16 16" aria-hidden="true" :class="{ 'is-spinning': anyRefreshing }">
           <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </IconButton>
     </div>
 
     <label class="project-explorer-archive-filter">
-      <input v-model="includeArchived" type="checkbox" :disabled="!projectId" data-test="project-explorer-include-archived" />
+      <input v-model="includeArchived" type="checkbox" :disabled="!hasRoots" data-test="project-explorer-include-archived" />
       {{ t('gui.designer.archive.include') }}
     </label>
 
@@ -62,27 +62,31 @@
       data-test="project-explorer-card-results"
     >
       <div class="project-explorer-cards-head">{{ t('gui.designer.project_explorer.cards') }}</div>
-      <button
-        v-for="(match, index) in cardMatches"
-        :key="`${match.flowId}:${match.nodeKey}`"
-        type="button"
-        class="project-explorer-card"
-        :class="{ 'is-first': index === 0 }"
-        :title="match.full"
-        data-test="project-explorer-card"
-        @click="openCard(match)"
-      >
-        <span class="project-explorer-card-id">{{ match.short }}</span>
-        <span class="project-explorer-card-title">{{ match.title ?? match.full }}</span>
-        <kbd v-if="index === 0" class="project-explorer-card-key">{{ t('gui.designer.project_explorer.enter_open') }}</kbd>
-      </button>
+      <!-- F148-5: the same number in several open Projects: one group per Project, the active tab's Project first. -->
+      <template v-for="group in cardGroups" :key="group.projectId">
+        <div v-if="cardGroups.length > 1" class="project-explorer-cards-project" data-test="project-explorer-card-project">{{ group.name }}</div>
+        <button
+          v-for="match in group.matches"
+          :key="`${match.projectId}:${match.flowId}:${match.nodeKey}`"
+          type="button"
+          class="project-explorer-card"
+          :class="{ 'is-first': match === cardMatches[0] }"
+          :title="match.full"
+          data-test="project-explorer-card"
+          @click="openCard(match)"
+        >
+          <span class="project-explorer-card-id">{{ match.short }}</span>
+          <span class="project-explorer-card-title">{{ match.title ?? match.full }}</span>
+          <kbd v-if="match === cardMatches[0]" class="project-explorer-card-key">{{ t('gui.designer.project_explorer.enter_open') }}</kbd>
+        </button>
+      </template>
     </div>
 
     <div class="project-explorer-body">
       <!-- flowgate.v02test.0090 F90-33 (Q 659): before 열기 there is no Project. The panel says so and its button opens
            the existing project window (the taskbar's [프로젝트 열기]); nothing is read here until a Project is open. -->
       <EmptyState
-        v-if="!projectId"
+        v-if="!hasRoots"
         compact
         :title="t('gui.designer.project_explorer.no_project')"
         data-test="project-explorer-no-project"
@@ -93,80 +97,154 @@
           </Button>
         </template>
       </EmptyState>
-      <!-- 0060: while the server is unreachable (the App Shell's banner is up) a tree that never loaded says it is
-           reconnecting instead of failing; it reads again by itself (useSelfHeal). -->
-      <LoadingState
-        v-else-if="projectId && (loading || (error !== null && offline))"
-        size="sm"
-        :label="t(reconnecting || offline ? 'gui.designer.project_explorer.reconnecting' : 'gui.designer.project_explorer.loading')"
-        data-test="project-explorer-loading"
-      />
-      <ErrorState
-        v-else-if="projectId && error !== null"
-        compact
-        :title="t('gui.designer.project_explorer.load_failed')"
-        :message="error || undefined"
-        data-test="project-explorer-error"
-      >
-        <template #action>
-          <Button size="sm" data-test="project-explorer-retry" @click="refresh">
-            {{ t('gui.designer.project_explorer.retry') }}
-          </Button>
-        </template>
-      </ErrorState>
-      <template v-else-if="projectId && loaded">
-        <!-- Same contract as the Dashboard explorer: a failed refresh
-             rides ABOVE the tree it could not replace; the last good tree stays usable. -->
-        <Alert
-          v-if="shownRefreshError !== null && !offline"
-          class="project-explorer-refresh-error"
-          tone="warning"
-          :title="t('gui.designer.project_explorer.refresh_failed')"
-          data-test="project-explorer-refresh-error"
+      <template v-else-if="!multi">
+        <!-- 0060: while the server is unreachable (the App Shell's banner is up) a tree that never loaded says it is
+             reconnecting instead of failing; it reads again by itself (useSelfHeal). -->
+        <LoadingState
+          v-if="!single || single.loading || (single.error !== null && offline)"
+          size="sm"
+          :label="t(reconnecting || offline ? 'gui.designer.project_explorer.reconnecting' : 'gui.designer.project_explorer.loading')"
+          data-test="project-explorer-loading"
+        />
+        <ErrorState
+          v-else-if="single.error !== null"
+          compact
+          :title="t('gui.designer.project_explorer.load_failed')"
+          :message="single.error || undefined"
+          data-test="project-explorer-error"
         >
-          {{ shownRefreshError }}
           <template #action>
-            <Button size="sm" variant="ghost" data-test="project-explorer-refresh-retry" @click="refresh">
+            <Button size="sm" data-test="project-explorer-retry" @click="refresh">
               {{ t('gui.designer.project_explorer.retry') }}
             </Button>
           </template>
-        </Alert>
-        <!-- A re-read over the shown tree whose GET is being re-sent says so. -->
-        <p
-          v-if="refreshing && reconnecting"
-          class="project-explorer-reconnecting"
-          role="status"
-          data-test="project-explorer-reconnecting"
-        >
-          {{ t('gui.designer.project_explorer.reconnecting') }}
-        </p>
+        </ErrorState>
+        <template v-else-if="single.loaded">
+          <!-- Same contract as the Dashboard explorer: a failed refresh
+               rides ABOVE the tree it could not replace; the last good tree stays usable. -->
+          <Alert
+            v-if="refreshErrorOf(single) !== null && !offline"
+            class="project-explorer-refresh-error"
+            tone="warning"
+            :title="t('gui.designer.project_explorer.refresh_failed')"
+            data-test="project-explorer-refresh-error"
+          >
+            {{ refreshErrorOf(single) }}
+            <template #action>
+              <Button size="sm" variant="ghost" data-test="project-explorer-refresh-retry" @click="refresh">
+                {{ t('gui.designer.project_explorer.retry') }}
+              </Button>
+            </template>
+          </Alert>
+          <!-- A re-read over the shown tree whose GET is being re-sent says so. -->
+          <p
+            v-if="single.refreshing && reconnecting"
+            class="project-explorer-reconnecting"
+            role="status"
+            data-test="project-explorer-reconnecting"
+          >
+            {{ t('gui.designer.project_explorer.reconnecting') }}
+          </p>
+          <ProjectTree
+            v-if="shownRoots[0]"
+            :project="shownRoots[0].project"
+            :expanded-ids="expandedIds"
+            :selection="selection"
+            :active-flow-id="activeFlowId ?? null"
+            :label="t('gui.designer.project_explorer.title')"
+            :activity-of="activityMarks ? flowActivity.markOf : undefined"
+            @toggle="toggle"
+            @select-project="onSelectProject"
+            @select-group="onSelectGroup($event, single.pid)"
+            @select-flow="onSelectFlow($event, single.pid)"
+            @activate-flow="onActivateFlow($event, single.pid)"
+            @context="(event, row) => onContext(event, row, single!.pid)"
+          />
+          <EmptyState
+            v-else
+            compact
+            :title="t('gui.designer.project_explorer.no_results')"
+            data-test="project-explorer-no-results"
+          />
+        </template>
+      </template>
+      <!-- F148-5: one root per open Project; the active tab's Project has the left band. A folded root reads nothing. -->
+      <div v-else class="project-explorer-roots" data-explorer-roots>
         <ProjectTree
-          v-if="filtered.project"
-          :project="filtered.project"
+          v-for="root in shownRoots"
+          :key="root.pid"
+          :project="root.project"
           :expanded-ids="expandedIds"
           :selection="selection"
           :active-flow-id="activeFlowId ?? null"
-          :label="t('gui.designer.project_explorer.title')"
+          :label="root.project.name"
+          :active="root.pid === projectId"
+          menu
           @toggle="toggle"
           @select-project="onSelectProject"
-          @select-group="onSelectGroup"
-          @select-flow="onSelectFlow"
-          @activate-flow="onActivateFlow"
-          @context="onContext"
-        />
+          @select-group="onSelectGroup($event, root.pid)"
+          @select-flow="onSelectFlow($event, root.pid)"
+          @activate-flow="onActivateFlow($event, root.pid)"
+          @context="(event, row) => onContext(event, row, root.pid)"
+        >
+          <template v-if="root.loaded && ((root.refreshError !== null && !offline) || (root.refreshing && reconnecting))" #notice>
+            <li role="none" class="project-explorer-root-note">
+              <Alert
+                v-if="root.refreshError !== null && !offline"
+                class="project-explorer-refresh-error"
+                tone="warning"
+                :title="t('gui.designer.project_explorer.refresh_failed')"
+                data-test="project-explorer-refresh-error"
+              >
+                {{ root.refreshError }}
+                <template #action>
+                  <Button size="sm" variant="ghost" data-test="project-explorer-refresh-retry" @click="refreshRoot(root.pid)">
+                    {{ t('gui.designer.project_explorer.retry') }}
+                  </Button>
+                </template>
+              </Alert>
+              <p v-else class="project-explorer-reconnecting" role="status" data-test="project-explorer-reconnecting">
+                {{ t('gui.designer.project_explorer.reconnecting') }}
+              </p>
+            </li>
+          </template>
+          <template v-if="!root.loaded" #status>
+            <li role="none" class="project-explorer-root-note">
+              <ErrorState
+                v-if="root.error !== null && !offline"
+                compact
+                :title="t('gui.designer.project_explorer.load_failed')"
+                :message="root.error || undefined"
+                data-test="project-explorer-error"
+              >
+                <template #action>
+                  <Button size="sm" data-test="project-explorer-retry" @click="refreshRoot(root.pid)">
+                    {{ t('gui.designer.project_explorer.retry') }}
+                  </Button>
+                </template>
+              </ErrorState>
+              <LoadingState
+                v-else
+                size="sm"
+                :label="t(reconnecting || offline ? 'gui.designer.project_explorer.reconnecting' : 'gui.designer.project_explorer.loading')"
+                data-test="project-explorer-loading"
+              />
+            </li>
+          </template>
+        </ProjectTree>
         <EmptyState
-          v-else
+          v-if="shownRoots.length === 0"
           compact
           :title="t('gui.designer.project_explorer.no_results')"
           data-test="project-explorer-no-results"
         />
-      </template>
+      </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRequestRecovery } from '@shared/requestRecovery'
 import { useSelfHeal } from '@shared/selfHeal'
@@ -180,24 +258,34 @@ import Input from '@/components/ui/Input.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import { useProjectStore, type CardRefMatch, type GroupTreeNode } from '@/features/project'
 import ProjectTree from './ProjectTree.vue'
+import { findFlowRefs } from '../cardRefApi'
+import { foldedProjectRoots } from './foldedProjectRoots'
+import { useProjectFlowActivity } from './useProjectFlowActivity'
 import {
+  activeProjectFirst,
   buildExplorerProject,
   filterExplorerProject,
+  isExplorerIdQuery,
+  normalizeExplorerQuery,
   parseExplorerId,
   projectNodeId,
   type ExplorerFlow,
   type ExplorerGroup,
   type ExplorerProject,
+  type ExplorerRootRefresh,
   type ExplorerSelection,
   type ExplorerStateRequest,
+  type FilteredExplorerTree,
   type ProjectExplorerFlowEvent,
   type ProjectExplorerGroupEvent,
 } from './projectExplorerTree'
 
 const props = withDefaults(
   defineProps<{
-    /** Project to show. Omitted (undefined) = follow the app's current Project. */
+    /** Project to show. Omitted (undefined) = follow the app's current Project. F148-5: with `projectIds`, the active tab's Project. */
     projectId?: string | null
+    /** F148-5: the open Projects, one root each. Omitted = the one Project of `projectId` (mobile and others). */
+    projectIds?: readonly string[] | null
     /** The Flow the Designer currently has open. Owned by the Designer, not by this part. */
     activeFlowId?: string | null
     /** Bump to force a refresh from the parent (e.g. a tree change event). */
@@ -216,6 +304,8 @@ const props = withDefaults(
      * selection it sets is reported upward like a click.
      */
     request?: ExplorerStateRequest | null
+    /** F150-2: one open root to read again (a row menu changed a Project other than the active tab's). */
+    rootRefresh?: ExplorerRootRefresh | null
     /**
      * the Designer's own read of this Project's tree failed (the F5 restore's complete
      * tree; '' = no server message). Shown like a failed refresh over the usable tree, and its retry is the refresh,
@@ -228,16 +318,21 @@ const props = withDefaults(
      * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
      */
     cardSearch?: boolean
+    /** F91-19: run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    activityMarks?: boolean
   }>(),
   {
     projectId: undefined,
+    projectIds: undefined,
     activeFlowId: null,
     refreshToken: 0,
     includeTerminal: false,
     toolsDisabled: false,
     request: null,
+    rootRefresh: null,
     restoreError: null,
     cardSearch: true,
+    activityMarks: false,
   },
 )
 
@@ -245,6 +340,8 @@ const emit = defineEmits<{
   'select-group': [payload: ProjectExplorerGroupEvent]
   'select-flow': [payload: ProjectExplorerFlowEvent]
   'activate-flow': [payload: ProjectExplorerFlowEvent]
+  /** F148-5: 새 그룹 from the root of an open Project that is not the active tab's. */
+  'new-group': [projectId: string]
   /** Every change of the user's selection, including the reset on a Project change. */
   'update:selection': [selection: ExplorerSelection]
   /** every change of the open Groups (their ids), including the reset on a Project change. */
@@ -253,6 +350,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
+const sectionEl = ref<HTMLElement | null>(null)
 
 // The Designer has no Project concept of its own: by default this is the app's
 // current Project from features/project.
@@ -260,27 +358,57 @@ const projectId = computed<string | null>(() =>
   props.projectId === undefined ? projectStore.currentProjectId : props.projectId,
 )
 
-// The canonical flat tree, exactly as the project store returns it. Everything the user
-// sees is derived from this + the query; nothing else is stored.
-const nodes = ref<GroupTreeNode[]>([])
-const loaded = ref(false)
-const loading = ref(false)
-const refreshing = ref(false)
-// `error` blocks because nothing is on screen yet; `refreshError` does not, because a tree
-// is already rendered and stays usable (same split as the Dashboard explorer).
-const error = ref<string | null>(null)
-const refreshError = ref<string | null>(null)
-const shownRefreshError = computed(() => refreshError.value ?? props.restoreError)
+// F148-5: several roots (the Designer) or the one Project of `projectId` (as before).
+const multi = computed(() => props.projectIds !== undefined && props.projectIds !== null)
+const rootIds = computed<string[]>(() => {
+  if (multi.value) return [...props.projectIds!]
+  return projectId.value ? [projectId.value] : []
+})
+const hasRoots = computed(() => rootIds.value.length > 0)
+
+// ── Roots ────────────────────────────────────────────────────────────────────
+// The canonical flat tree of each open Project, exactly as the project store returns it. Everything the user sees is
+// derived from these + the query.
+interface RootState {
+  pid: string
+  nodes: GroupTreeNode[]
+  loaded: boolean
+  loading: boolean
+  refreshing: boolean
+  // `error` blocks because nothing is on screen yet; `refreshError` does not, because a tree
+  // is already rendered and stays usable (same split as the Dashboard explorer).
+  error: string | null
+  refreshError: string | null
+  seq: number
+  // A connection-recovery signal (resync) that arrived while a read older than the
+  // signal was still in flight. If that read fails, one more read follows; if it succeeds, the signal is spent.
+  pendingRecovery: boolean
+}
+const roots = reactive<Record<string, RootState>>({})
+const single = computed<RootState | null>(() => (multi.value ? null : roots[rootIds.value[0] ?? ''] ?? null))
+
+function newRoot(pid: string): RootState {
+  return { pid, nodes: [], loaded: false, loading: false, refreshing: false, error: null, refreshError: null, seq: 0, pendingRecovery: false }
+}
+
+// The Designer's failed restore read belongs to the active tab's Project.
+function refreshErrorOf(root: RootState): string | null {
+  return root.refreshError ?? (root.pid === projectId.value ? props.restoreError : null)
+}
+
 // 0060: the App Shell shows one banner while the server is unreachable; this part keeps its last tree quietly.
 const offline = computed(() => connectionLost.value)
 
-// While the tree's GET is being re-sent (shared/api.ts GET retry) the first load and a
+const anyBusy = computed(() => rootIds.value.some((pid) => roots[pid]?.loading || roots[pid]?.refreshing))
+const anyRefreshing = computed(() => rootIds.value.some((pid) => roots[pid]?.refreshing))
+
+// While a tree's GET is being re-sent (shared/api.ts GET retry) the first load and a
 // refresh say "다시 연결하는 중…" instead of only spinning, like the File tab. Cleared when the read ends or the
-// Project changes.
+// Projects change.
 const reconnecting = useRequestRecovery(
-  () => projectId.value ?? '',
-  () => loading.value || refreshing.value,
-  (notice) => !!projectId.value && notice.path === `/api/v1/projects/${encodeURIComponent(projectId.value)}/groups/tree`,
+  () => rootIds.value.join('\n'),
+  () => anyBusy.value,
+  (notice) => rootIds.value.some((pid) => notice.path === `/api/v1/projects/${encodeURIComponent(pid)}/groups/tree`),
 )
 
 const includeArchived = ref(false)
@@ -306,26 +434,93 @@ function openProjectWindow() {
   projectStore.openDialog({ window: true })
 }
 
-const rootNodeId = computed(() => (projectId.value ? projectNodeId(projectId.value) : null))
-const projectName = computed(() =>
-  projectStore.projects.find((p) => p.id === projectId.value)?.name ?? projectId.value,
-)
+function projectNameOf(pid: string): string {
+  return projectStore.projects.find((p) => p.id === pid)?.name ?? projectStore.recentProjects.find((p) => p.id === pid)?.name ?? pid
+}
 
-const displayProject = computed<ExplorerProject | null>(() =>
-  loaded.value ? buildExplorerProject(nodes.value, rootNodeId.value, projectName.value) : null,
-)
+/** The loaded display tree of an open Project (null before its first read). */
+function displayOf(pid: string): ExplorerProject | null {
+  const root = roots[pid]
+  return root?.loaded ? buildExplorerProject(root.nodes, projectNodeId(pid), projectNameOf(pid)) : null
+}
+
+const displays = computed(() => rootIds.value.map((pid) => ({ pid, project: displayOf(pid) })))
+const treeOf = (pid: string): ExplorerProject | null => displays.value.find((display) => display.pid === pid)?.project ?? null
+
+/** Where a Group / Flow row is: its Project and the loaded tree. */
+function rootOfRow(kind: 'group' | 'flow', id: string): { pid: string; project: ExplorerProject; group: ExplorerGroup } | null {
+  for (const { pid, project } of displays.value) {
+    const group = project?.groups.find((g) => (kind === 'group' ? g.id === id : g.flows.some((flow) => flow.id === id)))
+    if (project && group) return { pid, project, group }
+  }
+  return null
+}
+
+interface ShownRoot {
+  pid: string
+  project: ExplorerProject
+  filtered: FilteredExplorerTree | null
+  /** The tree has been read (else the root shows its read state in place of its Groups). */
+  loaded: boolean
+  /** The first read failed ('' = no server message); null = not failed. */
+  error: string | null
+  /** The last re-read failed over the shown tree (or the Designer's restore read, for the active tab's Project). */
+  refreshError: string | null
+  refreshing: boolean
+}
+
+function shownRoot(pid: string, project: ExplorerProject, filtered: FilteredExplorerTree | null): ShownRoot {
+  const state = roots[pid]
+  return {
+    pid,
+    project,
+    filtered,
+    loaded: !!state?.loaded,
+    error: state?.error ?? null,
+    refreshError: state ? refreshErrorOf(state) : null,
+    refreshing: !!state?.refreshing,
+  }
+}
 
 // flowgate.v02test.0077: `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
-const filtered = computed(() => filterExplorerProject(displayProject.value, query.value, { contextFlowId: props.activeFlowId ?? null }))
+// F148-5: a number search shows the active tab's Project first. A root not read yet stays while no query hides its name.
+const shownRoots = computed<ShownRoot[]>(() => {
+  const q = normalizeExplorerQuery(query.value)
+  const list: ShownRoot[] = []
+  for (const { pid, project } of displays.value) {
+    if (project) {
+      const filtered = filterExplorerProject(project, query.value, { contextFlowId: props.activeFlowId ?? null })
+      if (filtered.project) list.push(shownRoot(pid, filtered.project, filtered))
+      continue
+    }
+    const name = projectNameOf(pid)
+    if (q && !name.toLocaleLowerCase().includes(q)) continue
+    list.push(shownRoot(pid, { id: projectNodeId(pid), name, groups: [] }, null))
+  }
+  return isExplorerIdQuery(query.value) ? activeProjectFirst(list, (root) => root.pid, projectId.value) : list
+})
+
+const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids (flowgate.v02test.0077, 0005-T §4) ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only
 // knows Flow numbers. A read starts a moment after the last key so typing `F77-12` does not ask for `F77-1` too, and
-// only the answer to the latest query is kept.
+// only the answer to the latest query is kept. F148-5: every open Project is asked; the answers are grouped by Project.
+type ProjectCardMatch = CardRefMatch & { projectId: string }
 const CARD_LOOKUP_DELAY_MS = 150
-const cardMatches = ref<CardRefMatch[]>([])
+const cardMatches = ref<ProjectCardMatch[]>([])
 let cardSeq = 0
 let cardTimer: ReturnType<typeof setTimeout> | null = null
+
+const cardGroups = computed(() => {
+  const groups: { projectId: string; name: string; matches: ProjectCardMatch[] }[] = []
+  for (const match of cardMatches.value) {
+    const group = groups.find((g) => g.projectId === match.projectId)
+    if (group) group.matches.push(match)
+    else groups.push({ projectId: match.projectId, name: projectNameOf(match.projectId), matches: [match] })
+  }
+  return groups
+})
 
 function clearCardLookup() {
   cardSeq += 1
@@ -335,40 +530,47 @@ function clearCardLookup() {
 }
 
 /** The Flows of this tree first (a card of a Flow this tree shows), then the rest in the server's order. */
-function inTreeFirst(matches: CardRefMatch[]): CardRefMatch[] {
-  const shown = new Set(displayProject.value?.groups.flatMap((group) => group.flows.map((flow) => flow.id)) ?? [])
-  return [...matches.filter((m) => shown.has(m.flowId)), ...matches.filter((m) => !shown.has(m.flowId))]
+function inTreeFirst(pid: string, matches: CardRefMatch[]): ProjectCardMatch[] {
+  const shown = new Set(treeOf(pid)?.groups.flatMap((group) => group.flows.map((flow) => flow.id)) ?? [])
+  const tagged = matches.map((m) => ({ ...m, projectId: pid }))
+  return [...tagged.filter((m) => shown.has(m.flowId)), ...tagged.filter((m) => !shown.has(m.flowId))]
 }
 
 watch(
-  [query, projectId, () => props.activeFlowId, () => props.cardSearch],
+  [query, () => rootIds.value.join('\n'), projectId, () => props.activeFlowId, () => props.cardSearch],
   () => {
     clearCardLookup()
     if (!props.cardSearch) return
-    const pid = projectId.value
     const id = parseExplorerId(query.value)
-    if (!pid || !id || id.kind === 'flow') return
+    if (!hasRoots.value || !id || id.kind === 'flow') return
     const context = id.kind === 'local' ? props.activeFlowId ?? null : null
     if (id.kind === 'local' && context === null) return
+    // `#12` is a card of the open Flow, so only its Project is asked.
+    const pids = id.kind === 'local'
+      ? (projectId.value && rootIds.value.includes(projectId.value) ? [projectId.value] : [])
+      : activeProjectFirst(rootIds.value, (pid) => pid, projectId.value)
+    if (pids.length === 0) return
     const seq = cardSeq
     const text = query.value.trim()
     cardTimer = setTimeout(() => {
       cardTimer = null
-      projectStore.findCardRefs(pid, text, context).then((matches) => {
-        if (seq === cardSeq) cardMatches.value = inTreeFirst(matches)
-      }, () => {
-        // A failed lookup shows no card; the tree's own Flow matches stay.
-        if (seq === cardSeq) cardMatches.value = []
+      void Promise.allSettled(pids.map((pid) => projectStore.findCardRefs(pid, text, context))).then((answers) => {
+        if (seq !== cardSeq) return
+        // A failed lookup shows no card of that Project; the tree's own Flow matches stay.
+        cardMatches.value = answers.flatMap((answer, index) => (answer.status === 'fulfilled' ? inTreeFirst(pids[index], answer.value) : []))
       })
     }, CARD_LOOKUP_DELAY_MS)
   },
 )
 
-/** Where a Flow is in the latest tree (the search aside), for the Group id an activation carries. */
-function locateFlow(flowId: string): ExplorerFlow | null {
-  for (const group of displayProject.value?.groups ?? []) {
-    const flow = group.flows.find((candidate) => candidate.id === flowId)
-    if (flow) return flow
+/** Where a Flow is in the latest trees (the search aside), for the Group id an activation carries. */
+function locateFlow(flowId: string, pid?: string): { flow: ExplorerFlow; pid: string } | null {
+  for (const display of displays.value) {
+    if (pid !== undefined && display.pid !== pid) continue
+    for (const group of display.project?.groups ?? []) {
+      const flow = group.flows.find((candidate) => candidate.id === flowId)
+      if (flow) return { flow, pid: display.pid }
+    }
   }
   return null
 }
@@ -378,12 +580,12 @@ function locateFlow(flowId: string): ExplorerFlow | null {
 const OPEN_CARD_EVENT = 'fg:open_card'
 
 /** Opens the card's Flow (selected here, opened by the Designer like a double click) and selects the card. */
-function openCard(match: CardRefMatch) {
-  const pid = projectId.value
+function openCard(match: ProjectCardMatch) {
+  const pid = match.projectId
   if (!pid || !props.cardSearch) return
-  const flow = locateFlow(match.flowId)
-  const flowName = flow?.name ?? match.flowId
-  if (flow) onActivateFlow(flow)
+  const located = locateFlow(match.flowId, pid)
+  const flowName = located?.flow.name ?? match.flowId
+  if (located) onActivateFlow(located.flow, pid)
   window.dispatchEvent(new CustomEvent(OPEN_CARD_EVENT, {
     detail: { projectId: pid, flowId: match.flowId, nodeKey: match.nodeKey, flowName },
   }))
@@ -397,16 +599,19 @@ function onSearchEnter(event: KeyboardEvent) {
     openCard(first)
     return
   }
-  const named = filtered.value.idMatchIds
-  if (named.length !== 1) return
-  const flow = locateFlow(named[0])
-  if (!flow) return
+  // One Flow the number names; F148-5: when several Projects have it, the one of the active tab's Project.
+  const named = shownRoots.value.flatMap((root) => (root.filtered?.idMatchIds ?? []).map((flowId) => ({ flowId, pid: root.pid })))
+  const own = named.filter((item) => item.pid === projectId.value)
+  const target = named.length === 1 ? named[0] : own.length === 1 ? own[0] : null
+  if (!target) return
+  const located = locateFlow(target.flowId, target.pid)
+  if (!located) return
   event.preventDefault()
-  onActivateFlow(flow)
+  onActivateFlow(located.flow, located.pid)
 }
 
 // ── Expansion ────────────────────────────────────────────────────────────────
-// Local to this instance: it is view state, not project context. The Project root starts
+// Local to this instance: it is view state, not project context. A Project root starts
 // open; Groups start closed.
 const expanded = ref<Record<string, boolean>>({})
 // While a query is active the matched rows' ancestors are opened automatically. A toggle
@@ -414,28 +619,30 @@ const expanded = ref<Record<string, boolean>>({})
 // exactly the tree the user had before searching.
 const searchOverrides = ref<Record<string, boolean>>({})
 
+const rootNodeIds = computed(() => new Set(rootIds.value.map(projectNodeId)))
+
 // The review reported upward like the selection (only changes), so the Designer keeps the open Groups
-// for an F5. The Project root and a search's per-query overrides are not part of it.
-watch(expanded, (rows) => emit('update:expanded', Object.keys(rows).filter((id) => rows[id] && id !== rootNodeId.value)))
+// for an F5. The Project roots and a search's per-query overrides are not part of it.
+watch(expanded, (rows) => emit('update:expanded', Object.keys(rows).filter((id) => rows[id] && !id.startsWith('project:'))))
 
 function baseExpanded(id: string): boolean {
   const value = expanded.value[id]
-  return value === undefined ? id === displayProject.value?.id : value
+  return value === undefined ? rootNodeIds.value.has(id) : value
 }
 
 function isExpanded(id: string): boolean {
   if (!isSearching.value) return baseExpanded(id)
   const override = searchOverrides.value[id]
   if (override !== undefined) return override
-  return filtered.value.revealIds.has(id) || baseExpanded(id)
+  return shownRoots.value.some((root) => root.filtered?.revealIds.has(id)) || baseExpanded(id)
 }
 
 const expandedIds = computed(() => {
   const ids = new Set<string>()
-  const project = filtered.value.project
-  if (!project) return ids
-  if (isExpanded(project.id)) ids.add(project.id)
-  for (const group of project.groups) if (isExpanded(group.id)) ids.add(group.id)
+  for (const root of shownRoots.value) {
+    if (isExpanded(root.project.id)) ids.add(root.project.id)
+    for (const group of root.project.groups) if (isExpanded(group.id)) ids.add(group.id)
+  }
   return ids
 })
 
@@ -457,21 +664,22 @@ function withRows(rows: Record<string, boolean>, open: readonly string[], close:
 }
 
 // The rows above a selected row; it is only seen when all of them are open.
-function ancestorIdsOf(target: NonNullable<ExplorerSelection>): string[] {
-  const project = displayProject.value
-  if (!project || target.kind === 'project') return []
-  if (target.kind === 'group') return [project.id]
-  const group = project.groups.find((g) => g.flows.some((flow) => flow.id === target.id))
-  return group ? [project.id, group.id] : [project.id]
+function ancestorIdsOf(target: NonNullable<ExplorerSelection>, madeIn?: string): string[] {
+  if (target.kind === 'project') return []
+  const found = rootOfRow(target.kind, target.id)
+  if (found) return target.kind === 'group' ? [found.project.id] : [found.project.id, found.group.id]
+  // Not in a tree yet (a Group / Flow created a moment ago): the Project it was made in, else the active tab's.
+  const pid = madeIn ?? projectId.value
+  return pid ? [projectNodeId(pid)] : []
 }
 
 // Whether the active search still shows that row (a row not in the tree yet is not shown).
 function isShownUnderSearch(target: NonNullable<ExplorerSelection>): boolean {
-  const project = filtered.value.project
-  if (!project) return false
-  if (target.kind === 'project') return project.id === target.id
-  if (target.kind === 'group') return project.groups.some((group) => group.id === target.id)
-  return project.groups.some((group) => group.flows.some((flow) => flow.id === target.id))
+  return shownRoots.value.some(({ project }) => {
+    if (target.kind === 'project') return project.id === target.id
+    if (target.kind === 'group') return project.groups.some((group) => group.id === target.id)
+    return project.groups.some((group) => group.flows.some((flow) => flow.id === target.id))
+  })
 }
 
 // an explicit open from the Designer's File menu (Project Open / Recent Project of
@@ -488,51 +696,54 @@ function onSelectProject(project: ExplorerProject) {
   selection.value = { kind: 'project', id: project.id }
 }
 
-function onSelectGroup(group: ExplorerGroup) {
+function onSelectGroup(group: ExplorerGroup, pid: string) {
   selection.value = { kind: 'group', id: group.id }
-  if (projectId.value) emit('select-group', { projectId: projectId.value, groupId: group.id })
+  emit('select-group', { projectId: pid, groupId: group.id })
 }
 
-function flowEvent(flow: ExplorerFlow): ProjectExplorerFlowEvent | null {
-  if (!projectId.value) return null
-  return { projectId: projectId.value, groupId: flow.groupId, flowId: flow.id, flowName: flow.name }
+function flowEvent(flow: ExplorerFlow, pid: string): ProjectExplorerFlowEvent {
+  return { projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.name }
 }
 
-function onSelectFlow(flow: ExplorerFlow) {
+function onSelectFlow(flow: ExplorerFlow, pid: string) {
   selection.value = { kind: 'flow', id: flow.id }
-  const payload = flowEvent(flow)
-  if (payload) emit('select-flow', payload)
+  emit('select-flow', flowEvent(flow, pid))
 }
 
 // the Designer context menu's project tree side, provided by the Designer Shell; null elsewhere.
 type ContextRowRef =
-  | { kind: 'project'; projectId: string }
+  | { kind: 'project'; projectId: string; more?: boolean }
   | { kind: 'group'; projectId: string; groupId: string; archived?: boolean; flowTotal?: number }
   | { kind: 'flow'; projectId: string; groupId: string; flowId: string }
 interface ProjectContextMenu {
-  project(event: MouseEvent, row: ContextRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean
+  project(event: MouseEvent, row: ContextRowRef, fallback?: HTMLElement | null, alive?: () => boolean,
+    actions?: { refresh: () => void; close: () => void; newGroup?: () => void }): boolean
 }
 const contextMenu = inject<ProjectContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
-/** The row is still in the latest tree of the Project (a search hiding it aside): a re-read may have removed it. */
+/** The row is still in the latest tree of its Project (a search hiding it aside): a re-read may have removed it. */
 function rowInTree(row: ContextRowRef): boolean {
-  const tree = displayProject.value
-  if (!tree || projectId.value !== row.projectId) return false
+  if (!rootIds.value.includes(row.projectId)) return false
   if (row.kind === 'project') return true
-  const group = tree.groups.find((candidate) => candidate.id === row.groupId)
+  const tree = treeOf(row.projectId)
+  const group = tree?.groups.find((candidate) => candidate.id === row.groupId)
   return !!group && (row.kind === 'group' || group.flows.some((flow) => flow.id === row.flowId))
 }
 
 /**
  * A right click on a row (the innermost row first), or a Group's ⋯ button (v02gui.0027: the click event, anchored at
- * the button): only the menu opens, nothing is selected or toggled.
+ * the button): only the menu opens, nothing is selected or toggled. F148-5: a root's ⋯ button opens its menu
+ * (새 그룹 · 새로 고침 · 프로젝트 닫기); F150: a right click on the root opens the same menu.
  */
-function onContext(event: MouseEvent, row: { kind: 'project' } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow }) {
-  const pid = projectId.value
+function onContext(
+  event: MouseEvent,
+  row: { kind: 'project'; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow },
+  pid: string,
+) {
   if (!contextMenu || !pid) return
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   const target: ContextRowRef = row.kind === 'project'
-    ? { kind: 'project', projectId: pid }
+    ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
     : row.kind === 'group'
       // v02gui.0027: the Group's archive state as this row shows it (the menu offers Archive Group or Restore Group).
       // v02gui.0027 (0008-T): and its server Flow count, which the Delete Group item says ahead of a delete.
@@ -540,25 +751,28 @@ function onContext(event: MouseEvent, row: { kind: 'project' } | { kind: 'group'
           ...(typeof row.group.flowTotal === 'number' ? { flowTotal: row.group.flowTotal } : {}) }
       : { kind: 'flow', projectId: pid, groupId: row.flow.groupId, flowId: row.flow.id }
   // The menu checks the row against the tree while it is open and again right before a command runs.
-  contextMenu.project(event, target, fallback, () => rowInTree(target))
+  contextMenu.project(event, target, fallback, () => rowInTree(target), {
+    refresh: () => refreshRoot(pid),
+    close: () => projectStore.closeProject(pid),
+    newGroup: () => emit('new-group', pid),
+  })
 }
 
 // Double click / Enter. The Flow is also selected (the user pointed at it), but whether it
 // becomes the ACTIVE Flow is the Designer's call — it answers through `activeFlowId`.
-function onActivateFlow(flow: ExplorerFlow) {
+// F148-5: the Flow's own Project goes with it (CenterFlowOpenRequest.projectId).
+function onActivateFlow(flow: ExplorerFlow, pid: string) {
   selection.value = { kind: 'flow', id: flow.id }
-  const payload = flowEvent(flow)
-  if (payload) emit('activate-flow', payload)
+  emit('activate-flow', flowEvent(flow, pid))
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 // Data comes from the project store's fetchGroupTree (cache + inflight join), the one tree
 // request path v0.2 screens share. The first load may answer from the store cache;
-// refresh/retry/refreshToken force a fresh read.
+// refresh/retry/refreshToken force a fresh read. F148-5: only an open (unfolded) root reads its tree and follows its
+// Project's connection; folding it stops both.
 
-let requestSeq = 0
-
-// The Project whose tree this part has switched to (set by the Project watch below). The
+// The Project whose tree this part has switched to (one-Project mode, set by the Project watch below). The
 // explicit-open watch further down acts only for this Project, so a signal raised together
 // with a Project change is left for the Project watch, whichever of the two runs first.
 let shownProjectId: string | null = null
@@ -570,59 +784,73 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message.trim() : ''
 }
 
-// A connection-recovery signal (resync) that arrived while a read older than the
-// signal was still in flight. If that read fails, one more read follows; if it succeeds, the signal is spent.
-let pendingRecovery = false
 let disposed = false
 
-async function load(force: boolean) {
-  const pid = projectId.value
-  if (!pid) return
-  const seq = ++requestSeq
-  const silent = loaded.value
+async function load(pid: string, force: boolean) {
+  const root = roots[pid]
+  if (!root) return
+  const seq = ++root.seq
+  const silent = root.loaded
   let again = false
-  if (silent) refreshing.value = true
+  if (silent) root.refreshing = true
   else {
-    loading.value = true
-    error.value = null
+    root.loading = true
+    root.error = null
   }
   try {
     const next = await projectStore.fetchGroupTree(pid, { force, includeTerminal: props.includeTerminal, includeArchived: includeArchived.value })
-    if (seq !== requestSeq || pid !== projectId.value) return
-    nodes.value = next
-    loaded.value = true
-    error.value = null
-    refreshError.value = null
+    if (roots[pid] !== root || seq !== root.seq) return
+    root.nodes = next
+    root.loaded = true
+    root.error = null
+    root.refreshError = null
   } catch (err) {
-    if (seq !== requestSeq || pid !== projectId.value) return
-    if (silent) refreshError.value = messageOf(err)
-    else error.value = messageOf(err)
-    again = pendingRecovery
+    if (roots[pid] !== root || seq !== root.seq) return
+    if (silent) root.refreshError = messageOf(err)
+    else root.error = messageOf(err)
+    again = root.pendingRecovery
   } finally {
-    if (seq === requestSeq) {
-      loading.value = false
-      refreshing.value = false
-      pendingRecovery = false
+    if (seq === root.seq) {
+      root.loading = false
+      root.refreshing = false
+      root.pendingRecovery = false
     }
   }
-  if (again && !disposed) refresh()
+  if (again && !disposed) refreshRoot(pid)
+}
+
+// The roots that read their tree and follow their Project's connection: the open ones (a search can open one).
+// The one Project of one-Project mode always does, as before.
+const liveRootIds = computed(() => (multi.value ? rootIds.value.filter((pid) => isExpanded(projectNodeId(pid))) : rootIds.value))
+
+// A folded root reads nothing here; it reads fresh when it is opened.
+function refreshRoot(pid: string) {
+  if (liveRootIds.value.includes(pid)) void load(pid, true)
 }
 
 function refresh() {
-  void load(true)
+  for (const pid of liveRootIds.value) void load(pid, true)
 }
 
 /** The tree is in a failed state: nothing shown (`error`) or the last refresh did not land (`refreshError`). */
-function failed(): boolean {
-  return error.value !== null || refreshError.value !== null
+function failed(root: RootState): boolean {
+  return root.error !== null || root.refreshError !== null
 }
 
 // 0060: a failed tree reads again by itself (5 s, 10 s, 20 s, then every 30 s) instead of waiting for a recovery
 // signal that may never come. The Designer's own failed restore read counts too: its retry is this refresh.
 useSelfHeal({
-  failed: () => !!projectId.value && (failed() || props.restoreError !== null),
-  busy: () => loading.value || refreshing.value,
-  reload: refresh,
+  failed: () => liveRootIds.value.some((pid) => {
+    const root = roots[pid]
+    return !!root && (failed(root) || (pid === projectId.value && props.restoreError !== null))
+  }),
+  busy: () => anyBusy.value,
+  reload: () => {
+    for (const pid of liveRootIds.value) {
+      const root = roots[pid]
+      if (root && (failed(root) || (pid === projectId.value && props.restoreError !== null))) void load(pid, true)
+    }
+  },
 })
 
 /**
@@ -633,70 +861,168 @@ useSelfHeal({
  * that is still in flight is followed by one more read if it fails (pendingRecovery).
  */
 function recover(pid: string) {
-  const signalSeq = requestSeq
+  const root = roots[pid]
+  if (!root) return
+  const signalSeq = root.seq
   void nextTick(() => {
-    if (disposed || pid !== projectId.value) return
-    if (requestSeq !== signalSeq) return
-    if (loading.value || refreshing.value) {
-      pendingRecovery = true
+    if (disposed || roots[pid] !== root || !subscriptions.has(pid)) return
+    if (root.seq !== signalSeq) return
+    if (root.loading || root.refreshing) {
+      root.pendingRecovery = true
       return
     }
-    if (failed()) refresh()
+    if (failed(root)) void load(pid, true)
   })
 }
 
-// This part follows the connection on its own instead of relying on the Designer's
-// archive-tree subscription. No event names: a group_view_refresh already reaches this part through the Designer's
-// `refreshToken`, so listening to it here would read the tree twice. Re-subscribed per Project, released on unmount.
+// One-Project mode: a Project change starts the tree over (selection, expansion, search, archive filter). Set up
+// before the root reads below, so the new Project's first read already has the reset archive filter.
 watch(
   projectId,
-  (pid, _prev, onCleanup) => {
-    pendingRecovery = false
-    if (!pid) return
-    onCleanup(projectStore.subscribeProjectEvents(pid, { events: [], event: () => {}, resync: () => recover(pid) }))
+  (pid, prev) => {
+    if (multi.value || (prev !== undefined && prev === pid)) return
+    shownProjectId = pid
+    selection.value = null
+    expanded.value = {}
+    searchOverrides.value = {}
+    query.value = ''
+    includeArchived.value = false
+    // The Dialog's one-shot explicit-open signal: taken (and so cleared) here, and only a
+    // signal for this very Project becomes the initial selection, which the selection watch
+    // reports upward like a click. Without it the tree starts unselected.
+    const opened = projectStore.takeExplicitOpen()
+    if (pid && opened === pid) selection.value = { kind: 'project', id: projectNodeId(pid) }
   },
   { immediate: true },
 )
+
+// This part follows the connection on its own instead of relying on the Designer's
+// archive-tree subscription. No event names: a group_view_refresh already reaches this part through the Designer's
+// `refreshToken`, so listening to it here would read the tree twice. One subscription per open root, released when
+// the root is folded or closed, and on unmount.
+const subscriptions = new Map<string, () => void>()
+// Roots read once: opening one again reads it fresh (nothing followed it while it was folded).
+const readOnce = new Set<string>()
+
+function stopRoot(pid: string) {
+  subscriptions.get(pid)?.()
+  subscriptions.delete(pid)
+  const root = roots[pid]
+  if (!root) return
+  root.seq += 1
+  root.loading = false
+  root.refreshing = false
+  root.pendingRecovery = false
+}
+
+watch(
+  [() => liveRootIds.value.join('\n'), () => rootIds.value.join('\n'), () => props.includeTerminal, includeArchived],
+  ([key], prev) => {
+    const live = key ? key.split('\n') : []
+    const variantChanged = !!prev && (prev[2] !== props.includeTerminal || prev[3] !== includeArchived.value)
+    for (const pid of Object.keys(roots)) {
+      if (rootIds.value.includes(pid)) continue
+      stopRoot(pid)
+      readOnce.delete(pid)
+      delete roots[pid]
+    }
+    for (const pid of [...subscriptions.keys()]) if (!live.includes(pid)) stopRoot(pid)
+    for (const pid of live) {
+      if (!roots[pid]) roots[pid] = newRoot(pid)
+      if (!subscriptions.has(pid)) {
+        subscriptions.set(pid, projectStore.subscribeProjectEvents(pid, { events: [], event: () => {}, resync: () => recover(pid) }))
+        void load(pid, readOnce.has(pid))
+        readOnce.add(pid)
+      } else if (variantChanged) void load(pid, true)
+    }
+  },
+  { immediate: true },
+)
+
+// F148-5: the folded roots, so the Designer's own tree subscription (useFlowArchive) stops for them too.
+const foldedHere = new Set<string>()
+watch(
+  [() => liveRootIds.value.join('\n'), () => rootIds.value.join('\n')],
+  () => {
+    const folded = multi.value ? rootIds.value.filter((pid) => !liveRootIds.value.includes(pid)) : []
+    for (const pid of [...foldedHere]) {
+      if (folded.includes(pid)) continue
+      foldedHere.delete(pid)
+      foldedProjectRoots.delete(pid)
+    }
+    for (const pid of folded) {
+      foldedHere.add(pid)
+      foldedProjectRoots.add(pid)
+    }
+  },
+  { immediate: true },
+)
+
+// F148-5: a Flow number (`F77`) is asked of every open Project. A root whose tree lacks a Flow the server names reads
+// again; a folded one opens for this search.
+let flowSeq = 0
+let flowTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearFlowLookup() {
+  flowSeq += 1
+  if (flowTimer !== null) clearTimeout(flowTimer)
+  flowTimer = null
+}
+
+function hasFlow(pid: string, flowId: string): boolean {
+  return !!treeOf(pid)?.groups.some((group) => group.flows.some((flow) => flow.id === flowId))
+}
+
+watch([query, () => rootIds.value.join('\n')], () => {
+  clearFlowLookup()
+  const id = parseExplorerId(query.value)
+  if (!multi.value || !id || id.kind !== 'flow') return
+  const seq = flowSeq
+  const text = query.value.trim()
+  const pids = [...rootIds.value]
+  flowTimer = setTimeout(() => {
+    flowTimer = null
+    void Promise.allSettled(pids.map((pid) => findFlowRefs(pid, text))).then((answers) => {
+      if (seq !== flowSeq || disposed) return
+      answers.forEach((answer, index) => {
+        const pid = pids[index]
+        if (answer.status !== 'fulfilled' || !rootIds.value.includes(pid)) return
+        if (answer.value.every((flowId) => hasFlow(pid, flowId))) return
+        if (liveRootIds.value.includes(pid)) {
+          refreshRoot(pid)
+          return
+        }
+        if (searchOverrides.value[projectNodeId(pid)] === false) return
+        readOnce.add(pid)
+        searchOverrides.value = { ...searchOverrides.value, [projectNodeId(pid)]: true }
+      })
+    })
+  }, CARD_LOOKUP_DELAY_MS)
+})
 
 onBeforeUnmount(() => {
   disposed = true
-  pendingRecovery = false
+  for (const pid of [...subscriptions.keys()]) stopRoot(pid)
+  for (const pid of foldedHere) foldedProjectRoots.delete(pid)
+  foldedHere.clear()
   clearCardLookup()
+  clearFlowLookup()
 })
 
-watch(
-  [projectId, () => props.includeTerminal, includeArchived],
-  ([pid], prev) => {
-    const projectChanged = !prev || prev[0] !== pid
-    if (projectChanged) {
-      shownProjectId = pid
-      requestSeq += 1
-      nodes.value = []
-      loaded.value = false
-      loading.value = false
-      refreshing.value = false
-      error.value = null
-      refreshError.value = null
-      selection.value = null
-      expanded.value = {}
-      searchOverrides.value = {}
-      query.value = ''
-      includeArchived.value = false
-      // The Dialog's one-shot explicit-open signal: taken (and so cleared) here, and only a
-      // signal for this very Project becomes the initial selection, which the selection watch
-      // reports upward like a click. Without it the tree starts unselected.
-      const opened = projectStore.takeExplicitOpen()
-      if (pid && opened === pid) selection.value = { kind: 'project', id: projectNodeId(pid) }
-    }
-    if (pid) void load(!projectChanged)
-  },
-  { immediate: true },
-)
+// F148-5: a closed root takes its selection with it.
+watch(rootNodeIds, (ids) => {
+  const selected = selection.value
+  if (!multi.value || !selected) return
+  const inOpenRoot = selected.kind === 'project' ? ids.has(selected.id) : rootOfRow(selected.kind, selected.id) !== null
+  if (!inOpenRoot) selection.value = null
+})
 
 watch(
   () => props.refreshToken,
   (next, prev) => {
-    if (next !== prev) refresh()
+    if (next === prev) return
+    // F150-5: any open Project's change (another session's event too) bumps it, so every open root reads again.
+    refresh()
   },
 )
 
@@ -705,15 +1031,28 @@ watch(
 // runs; the one-shot signal is taken here instead and selects the Project root the same way.
 // A signal for another Project is not touched: the Project watch takes it when it switches.
 // A search with no result hides the root row too, so such a search is cleared first.
+// F148-5: with several roots, 열기 adds the root (or finds the open one); the root is unfolded, selected and
+// scrolled into view. No tab is closed.
+// The signal can come before the new root reaches `projectIds`, so the roots are watched too.
 watch(
-  () => projectStore.explicitOpenProjectId,
-  (opened) => {
-    if (opened === null || opened !== shownProjectId || opened !== projectId.value) return
+  [() => projectStore.explicitOpenProjectId, () => rootIds.value.join('\n')],
+  ([opened]) => {
+    if (opened === null) return
+    if (multi.value ? !rootIds.value.includes(opened) : opened !== shownProjectId || opened !== projectId.value) return
     projectStore.takeExplicitOpen()
     const root = { kind: 'project' as const, id: projectNodeId(opened) }
     clearSearchHiding(root)
+    if (multi.value) expanded.value = { ...expanded.value, [root.id]: true }
     selection.value = root
+    if (multi.value) {
+      void nextTick(() => {
+        const rows = Array.from(sectionEl.value?.querySelectorAll<HTMLElement>('[data-row-id]') ?? [])
+        const row = rows.find((el) => el.dataset.rowId === root.id)
+        row?.scrollIntoView({ block: 'nearest' })
+      })
+    }
   },
+  { immediate: true },
 )
 
 // the Designer's request — rows to open / close (expansion is this part's
@@ -727,7 +1066,7 @@ watch(
   () => props.request,
   (request) => {
     if (!request) return
-    const open = [...(request.expand ?? []), ...(request.select && request.reveal !== false ? ancestorIdsOf(request.select) : [])]
+    const open = [...(request.expand ?? []), ...(request.select && request.reveal !== false ? ancestorIdsOf(request.select, request.projectId) : [])]
     const close = request.collapse ?? []
     expanded.value = withRows(expanded.value, open, close)
     if (request.select) clearSearchHiding(request.select)
@@ -736,7 +1075,27 @@ watch(
   },
 )
 
-defineExpose({ refresh })
+// F150-2: that Project's root reads again; a folded root reads when it is opened.
+watch(
+  () => props.rootRefresh,
+  (next) => {
+    if (next) refreshRoot(next.projectId)
+  },
+)
+
+// F148-5: a Group made from another Project's root: that root opens and reads again, and the Group is selected.
+function showCreatedGroup(pid: string, groupId: string) {
+  if (!rootIds.value.includes(pid)) return
+  const target = { kind: 'group' as const, id: groupId }
+  const live = subscriptions.has(pid)
+  if (!live) readOnce.add(pid)
+  clearSearchHiding(target)
+  expanded.value = withRows(expanded.value, [projectNodeId(pid), groupId], [])
+  selection.value = target
+  if (live) refreshRoot(pid)
+}
+
+defineExpose({ refresh, showCreatedGroup })
 </script>
 
 <style scoped src="./projectExplorer.css"></style>

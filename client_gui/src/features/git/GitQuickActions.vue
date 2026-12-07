@@ -54,7 +54,7 @@
             <span v-if="index" class="ar">→</span>
             <span v-if="step === 'commit'" class="st gq-files" :class="{ skip: !selectedCount }" role="button" tabindex="0" :aria-expanded="filesOpen" @click="filesOpen = !filesOpen" @keydown.enter="filesOpen = !filesOpen"><span>{{ words.files }} <b>{{ selectedCount }}</b>/<span data-test="git-worktree-summary-changed">{{ wt.state.status?.counts.changed ?? '—' }}</span></span></span>
             <span v-else-if="step === 'update'" class="st"><span>{{ words.update }}<template v-if="behind">{{ ' ' }}<b>{{ behind }}</b></template></span></span>
-            <span v-else-if="step === 'merge'" class="st" :class="{ skip: !mergeTodo }"><span>{{ wt.state.mergeTarget ?? '—' }}<template v-if="ahead !== 0">{{ ' ' }}<b data-test="git-summary-merge-ahead">{{ ahead ?? '—' }}</b></template></span></span>
+            <span v-else-if="step === 'merge'" class="st" :class="{ skip: !mergeTodo }" :title="mergeTip"><span>{{ wt.state.mergeTarget ?? '—' }}<template v-if="emptyMerges">{{ ' ' + words.nothingToMerge }}</template><template v-else-if="ahead !== 0"><template v-if="aheadCommits !== 0 || !aheadMerges">{{ ' ' }}<b data-test="git-summary-merge-ahead">{{ aheadCommits ?? '—' }}</b></template><template v-if="aheadMerges">{{ ' ' }}<span class="gq-mc" :class="{ only: aheadCommits === 0 }" data-test="git-summary-merge-merges"><GitIcon name="merge" :size="11" />{{ aheadMerges }}</span></template></template></span></span>
             <span v-else class="st" :class="{ skip: !pushTodo }"><span>origin<template v-if="unpushed > 0">{{ ' ' }}<b data-test="git-summary-push-ahead">{{ unpushed }}</b></template></span></span>
           </template>
         </div>
@@ -110,7 +110,7 @@
       <div class="act" :class="{ off: !mergeOn && open !== 'merge' }">
         <div class="atop">
           <span class="aico"><GitIcon name="merge" :size="16" /></span><b>{{ words.merge }}</b>
-          <span class="ad"><template v-if="rowLock">{{ rowLock }}</template><template v-else-if="mergeRefusedText"><span data-test="git-merge-refused">{{ mergeRefusedText }}</span></template><template v-else-if="ahead !== 0">{{ words.commits }} <em data-test="git-worktree-summary-merge">{{ ahead ?? '—' }}</em> → {{ wt.state.mergeTarget ?? '—' }}<template v-if="dirty"> · <i>{{ words.dirtyExcluded.replace('{n}', String(dirty)) }}</i></template></template><template v-else><span data-test="git-worktree-summary-merge" hidden>0</span>{{ words.noMerge }}</template></span>
+          <span class="ad"><template v-if="rowLock">{{ rowLock }}</template><template v-else-if="mergeRefusedText"><span data-test="git-merge-refused">{{ mergeRefusedText }}</span></template><template v-else-if="emptyMerges"><span data-test="git-worktree-summary-merge" hidden>0</span><span :title="mergeTip">{{ words.noMergeChange }}</span></template><template v-else-if="ahead !== 0"><span :title="mergeTip"><template v-if="aheadCommits !== 0 || !aheadMerges">{{ words.commits }} <em data-test="git-worktree-summary-merge">{{ aheadCommits ?? '—' }}</em></template><template v-if="aheadMerges"><template v-if="aheadCommits !== 0"> · </template>{{ words.mergeCommits }} <em data-test="git-worktree-summary-merges">{{ aheadMerges }}</em></template></span> → {{ wt.state.mergeTarget ?? '—' }}<template v-if="dirty"> · <i>{{ words.dirtyExcluded.replace('{n}', String(dirty)) }}</i></template></template><template v-else><span data-test="git-worktree-summary-merge" hidden>0</span>{{ words.noMerge }}</template></span>
           <span v-if="wt.state.busy === 'merge'" class="spin"><GitIcon name="spin" /></span>
           <button v-else type="button" class="ib" :class="{ pri: open === 'merge' }" data-test="git-open-merge" :disabled="!mergeOn" :title="words.merge" :aria-label="words.merge" @click="toggleOpen('merge')"><GitIcon name="merge" /></button>
         </div>
@@ -123,7 +123,7 @@
             </div>
           </template>
           <div class="bar">
-            <span class="ad">{{ words.commits }} <em>{{ ahead ?? '—' }}</em> → {{ wt.state.mergeTarget ?? '—' }}</span>
+            <span class="ad"><template v-if="aheadCommits !== 0 || !aheadMerges">{{ words.commits }} <em>{{ aheadCommits ?? '—' }}</em></template><template v-if="aheadMerges"><template v-if="aheadCommits !== 0"> · </template>{{ words.mergeCommits }} <em>{{ aheadMerges }}</em></template> → {{ wt.state.mergeTarget ?? '—' }}</span>
             <button type="button" class="ib" data-test="git-worktree-entry" data-tab="merge" :title="words.mergeDetails" :aria-label="words.mergeDetails" @click="emit('details', 'merge')"><GitIcon name="diff" /></button>
             <button type="button" class="ib pri" data-test="git-action-merge" :disabled="lockedBase || wt.reasons.value.merge.disabled" :title="words.merge" :aria-label="words.merge" @click="mergeNow"><GitIcon name="ok" /></button>
             <button type="button" class="ib gh2" :title="words.close" :aria-label="words.close" @click="open = null"><GitIcon name="x" /></button>
@@ -169,15 +169,16 @@ import GitReviewCard from './GitReviewCard.vue'
 import GitIcon from './GitIcon.vue'
 import { executionSteps, type GitConflictAi, type GitExecutionScope } from './gitExecution'
 import type { WorktreeFile, WorktreeSelection } from './types'
+import { nothingToMerge } from './mergeNeed'
 type Fix = 'settings' | 'station' | 'status' | 'files' | 'merge'
 type Row = 'commit' | 'merge' | 'push'
 const emit = defineEmits<{ details: [tab: 'files' | 'merge' | 'status']; settings: []; station: [] }>()
 const { worktree: wt } = useGitWorktree()
 const { session } = useGitPanel()
 const { locale, t } = useI18n()
-const ko: Record<string, string> = { targetSearch: '브랜치 찾기', fileDetails: '파일 상세', mergeDetails: '병합 상세', syncPush: '원격 반영 후 푸시', scope: '실행 범위', commitScope: '커밋만', mergeScope: '병합까지', pushScope: '푸시까지', execute: '실행', running: '실행 중', files: '파일', message: '커밋 메시지 · 비우면 AI 작성', commitMessage: '커밋 메시지', target: '대상', search: '파일 찾기', all: '전체 선택', individual: '개별 실행', commit: '커밋', update: '받아오기', merge: '병합', push: '푸시', continue: '계속', retry: '다시 시도', cancelRun: '중단', complete: '완료', remaining: '완료 · 남은 변경 있음', stoppedAt: '{step}에서 멈춤', waitConflict: '{step} 충돌 · 아래 카드에서 해결하면 이어서 진행', waitClosed: '{step} 충돌 · 상태 확인 중', waitAi: '{step} 충돌 · AI 해결 중', waitAiFailed: '{step} 충돌 · AI 해결 실패 · {why}', aiWhyDropped: '한쪽 변경이 빠짐', aiWhyLines: '빠진 줄 {n}개', aiWhyMarkers: '충돌 표시가 남음', aiWhyEnded: '해결하지 못하고 끝남', aiWhyCancelled: '중지됨', stopped: '알 수 없는 이유', code: '코드', commitFirst: '커밋 필요', commitContinue: '커밋하고 계속', close: '닫기', changedFiles: '변경 파일', noCommit: '커밋할 파일 없음', baseChanged: '베이스 변경', noFetch: '받을 커밋 없음', commits: '커밋', dirtyExcluded: '미커밋 파일 {n} 제외', noMerge: '병합할 커밋 없음', toPush: '푸시할 커밋', noPush: '푸시할 커밋 없음', baseTag: '베이스', just: '방금', lockBusy: '실행 중', lockConflict: '충돌 해결 중', lockUnknown: '지금 Git 작업 불가', sessionOpen: '열린 Git 세션', sessionHint: '이 세션을 끝내야 커밋·받아오기·병합·푸시 가능', sessionAbort: '세션 중단', sessionAbortSure: '중단 확인 · 한 번 더', sessionRefused: '중단 안 됨', fix_settings: 'Git 설정 열기', fix_station: 'Git 스테이션 열기', fix_status: '상태 보기', fix_files: '파일 보기', fix_merge: '병합 상세', updateSkipped: '받아오기 건너뜀' }
-const en: Record<string, string> = { targetSearch: 'Find branches', fileDetails: 'File details', mergeDetails: 'Merge details', syncPush: 'Sync remote and push', scope: 'Scope', commitScope: 'Commit', mergeScope: 'Through merge', pushScope: 'Through push', execute: 'Run', running: 'Running', files: 'Files', message: 'Commit message · AI writes if blank', commitMessage: 'Commit message', target: 'Target', search: 'Find files', all: 'Select all', individual: 'Individual actions', commit: 'Commit', update: 'Update', merge: 'Merge', push: 'Push', continue: 'Continue', retry: 'Retry', cancelRun: 'Stop', complete: 'Done', remaining: 'Done · changes remain', stoppedAt: 'Stopped at {step}', waitConflict: '{step} conflict · resolve it in the card below and the run continues', waitClosed: '{step} conflict · checking', waitAi: '{step} conflict · AI resolving', waitAiFailed: '{step} conflict · AI failed · {why}', aiWhyDropped: 'one side was dropped', aiWhyLines: '{n} lines missing', aiWhyMarkers: 'conflict markers left', aiWhyEnded: 'ended unresolved', aiWhyCancelled: 'stopped', stopped: 'Unknown reason', code: 'Code', commitFirst: 'commit first', commitContinue: 'Commit and continue', close: 'Close', changedFiles: 'Changed files', noCommit: 'Nothing to commit', baseChanged: 'Base changes', noFetch: 'Nothing to update', commits: 'Commits', dirtyExcluded: '{n} uncommitted excluded', noMerge: 'Nothing to merge', toPush: 'To push', noPush: 'Nothing to push', baseTag: 'base', just: 'Just now', lockBusy: 'Running', lockConflict: 'Resolving conflict', lockUnknown: 'Git actions unavailable now', sessionOpen: 'Open Git session', sessionHint: 'End this session to commit, update, merge or push', sessionAbort: 'Abort session', sessionAbortSure: 'Confirm abort · press again', sessionRefused: 'Abort refused', fix_settings: 'Open Git settings', fix_station: 'Open Git station', fix_status: 'View status', fix_files: 'View files', fix_merge: 'Merge details', updateSkipped: 'Update skipped' }
-const ja: Record<string, string> = { targetSearch: 'ブランチを検索', fileDetails: 'ファイル詳細', mergeDetails: 'マージ詳細', syncPush: 'リモートを反映してプッシュ', scope: '実行範囲', commitScope: 'コミットのみ', mergeScope: 'マージまで', pushScope: 'プッシュまで', execute: '実行', running: '実行中', files: 'ファイル', message: 'コミットメッセージ · 空欄なら AI が作成', commitMessage: 'コミットメッセージ', target: '対象', search: 'ファイルを検索', all: 'すべて選択', individual: '個別実行', commit: 'コミット', update: '取り込み', merge: 'マージ', push: 'プッシュ', continue: '続行', retry: '再試行', cancelRun: '中断', complete: '完了', remaining: '完了 · 未反映の変更あり', stoppedAt: '{step}で停止', waitConflict: '{step}の競合 · 下のカードで解決すると続行', waitClosed: '{step}の競合 · 状態を確認中', waitAi: '{step}の競合 · AI が解決中', waitAiFailed: '{step}の競合 · AI 解決失敗 · {why}', aiWhyDropped: '片側の変更が欠落', aiWhyLines: '欠落 {n} 行', aiWhyMarkers: '競合マーカーが残存', aiWhyEnded: '解決できずに終了', aiWhyCancelled: '停止', stopped: '原因不明', code: 'コード', commitFirst: 'コミット必要', commitContinue: 'コミットして続行', close: '閉じる', changedFiles: '変更ファイル', noCommit: 'コミットするファイルなし', baseChanged: 'ベース変更', noFetch: '取り込むコミットなし', commits: 'コミット', dirtyExcluded: '未コミット {n} 件を除外', noMerge: 'マージするコミットなし', toPush: 'プッシュするコミット', noPush: 'プッシュするコミットなし', baseTag: 'ベース', just: 'たった今', lockBusy: '実行中', lockConflict: '競合を解決中', lockUnknown: '今は Git 作業不可', sessionOpen: '開いている Git セッション', sessionHint: 'このセッションを終えるとコミット・取り込み・マージ・プッシュ可能', sessionAbort: 'セッション中断', sessionAbortSure: '中断を確認 · もう一度', sessionRefused: '中断できない', fix_settings: 'Git 設定を開く', fix_station: 'Git ステーションを開く', fix_status: '状態を見る', fix_files: 'ファイルを見る', fix_merge: 'マージ詳細', updateSkipped: '取り込みスキップ' }
+const ko: Record<string, string> = { targetSearch: '브랜치 찾기', fileDetails: '파일 상세', mergeDetails: '병합 상세', syncPush: '원격 반영 후 푸시', scope: '실행 범위', commitScope: '커밋만', mergeScope: '병합까지', pushScope: '푸시까지', execute: '실행', running: '실행 중', files: '파일', message: '커밋 메시지 · 비우면 AI 작성', commitMessage: '커밋 메시지', target: '대상', search: '파일 찾기', all: '전체 선택', individual: '개별 실행', commit: '커밋', update: '받아오기', merge: '병합', push: '푸시', continue: '계속', retry: '다시 시도', cancelRun: '중단', complete: '완료', remaining: '완료 · 남은 변경 있음', stoppedAt: '{step}에서 멈춤', waitConflict: '{step} 충돌 · 아래 카드에서 해결하면 이어서 진행', waitClosed: '{step} 충돌 · 상태 확인 중', waitAi: '{step} 충돌 · AI 해결 중', waitAiFailed: '{step} 충돌 · AI 해결 실패 · {why}', aiWhyDropped: '한쪽 변경이 빠짐', aiWhyLines: '빠진 줄 {n}개', aiWhyMarkers: '충돌 표시가 남음', aiWhyEnded: '해결하지 못하고 끝남', aiWhyCancelled: '중지됨', stopped: '알 수 없는 이유', code: '코드', commitFirst: '커밋 필요', commitContinue: '커밋하고 계속', close: '닫기', changedFiles: '변경 파일', noCommit: '커밋할 파일 없음', baseChanged: '베이스 변경', noFetch: '받을 커밋 없음', commits: '커밋', dirtyExcluded: '미커밋 파일 {n} 제외', noMerge: '병합할 커밋 없음', nothingToMerge: '병합할 것 없음', noMergeChange: '병합할 변경 없음', mergeCommits: '머지 커밋', mergeSame: '머지 커밋 {n}개 · 병합해도 {target} 내용이 같음', mergeChanges: '머지 커밋 {n} · 병합하면 {target} 내용이 바뀜', toPush: '푸시할 커밋', noPush: '푸시할 커밋 없음', baseTag: '베이스', just: '방금', lockBusy: '실행 중', lockConflict: '충돌 해결 중', lockUnknown: '지금 Git 작업 불가', sessionOpen: '열린 Git 세션', sessionHint: '이 세션을 끝내야 커밋·받아오기·병합·푸시 가능', sessionAbort: '세션 중단', sessionAbortSure: '중단 확인 · 한 번 더', sessionRefused: '중단 안 됨', fix_settings: 'Git 설정 열기', fix_station: 'Git 스테이션 열기', fix_status: '상태 보기', fix_files: '파일 보기', fix_merge: '병합 상세', updateSkipped: '받아오기 건너뜀' }
+const en: Record<string, string> = { targetSearch: 'Find branches', fileDetails: 'File details', mergeDetails: 'Merge details', syncPush: 'Sync remote and push', scope: 'Scope', commitScope: 'Commit', mergeScope: 'Through merge', pushScope: 'Through push', execute: 'Run', running: 'Running', files: 'Files', message: 'Commit message · AI writes if blank', commitMessage: 'Commit message', target: 'Target', search: 'Find files', all: 'Select all', individual: 'Individual actions', commit: 'Commit', update: 'Update', merge: 'Merge', push: 'Push', continue: 'Continue', retry: 'Retry', cancelRun: 'Stop', complete: 'Done', remaining: 'Done · changes remain', stoppedAt: 'Stopped at {step}', waitConflict: '{step} conflict · resolve it in the card below and the run continues', waitClosed: '{step} conflict · checking', waitAi: '{step} conflict · AI resolving', waitAiFailed: '{step} conflict · AI failed · {why}', aiWhyDropped: 'one side was dropped', aiWhyLines: '{n} lines missing', aiWhyMarkers: 'conflict markers left', aiWhyEnded: 'ended unresolved', aiWhyCancelled: 'stopped', stopped: 'Unknown reason', code: 'Code', commitFirst: 'commit first', commitContinue: 'Commit and continue', close: 'Close', changedFiles: 'Changed files', noCommit: 'Nothing to commit', baseChanged: 'Base changes', noFetch: 'Nothing to update', commits: 'Commits', dirtyExcluded: '{n} uncommitted excluded', noMerge: 'Nothing to merge', nothingToMerge: 'Nothing to merge', noMergeChange: 'No changes to merge', mergeCommits: 'Merge commits', mergeSame: '{n} merge commits · merging leaves {target} unchanged', mergeChanges: 'Merge commits {n} · merging changes {target}', toPush: 'To push', noPush: 'Nothing to push', baseTag: 'base', just: 'Just now', lockBusy: 'Running', lockConflict: 'Resolving conflict', lockUnknown: 'Git actions unavailable now', sessionOpen: 'Open Git session', sessionHint: 'End this session to commit, update, merge or push', sessionAbort: 'Abort session', sessionAbortSure: 'Confirm abort · press again', sessionRefused: 'Abort refused', fix_settings: 'Open Git settings', fix_station: 'Open Git station', fix_status: 'View status', fix_files: 'View files', fix_merge: 'Merge details', updateSkipped: 'Update skipped' }
+const ja: Record<string, string> = { targetSearch: 'ブランチを検索', fileDetails: 'ファイル詳細', mergeDetails: 'マージ詳細', syncPush: 'リモートを反映してプッシュ', scope: '実行範囲', commitScope: 'コミットのみ', mergeScope: 'マージまで', pushScope: 'プッシュまで', execute: '実行', running: '実行中', files: 'ファイル', message: 'コミットメッセージ · 空欄なら AI が作成', commitMessage: 'コミットメッセージ', target: '対象', search: 'ファイルを検索', all: 'すべて選択', individual: '個別実行', commit: 'コミット', update: '取り込み', merge: 'マージ', push: 'プッシュ', continue: '続行', retry: '再試行', cancelRun: '中断', complete: '完了', remaining: '完了 · 未反映の変更あり', stoppedAt: '{step}で停止', waitConflict: '{step}の競合 · 下のカードで解決すると続行', waitClosed: '{step}の競合 · 状態を確認中', waitAi: '{step}の競合 · AI が解決中', waitAiFailed: '{step}の競合 · AI 解決失敗 · {why}', aiWhyDropped: '片側の変更が欠落', aiWhyLines: '欠落 {n} 行', aiWhyMarkers: '競合マーカーが残存', aiWhyEnded: '解決できずに終了', aiWhyCancelled: '停止', stopped: '原因不明', code: 'コード', commitFirst: 'コミット必要', commitContinue: 'コミットして続行', close: '閉じる', changedFiles: '変更ファイル', noCommit: 'コミットするファイルなし', baseChanged: 'ベース変更', noFetch: '取り込むコミットなし', commits: 'コミット', dirtyExcluded: '未コミット {n} 件を除外', noMerge: 'マージするコミットなし', nothingToMerge: 'マージするものなし', noMergeChange: 'マージする変更なし', mergeCommits: 'マージコミット', mergeSame: 'マージコミット {n} 件 · マージしても {target} の内容は同じ', mergeChanges: 'マージコミット {n} · マージすると {target} の内容が変わる', toPush: 'プッシュするコミット', noPush: 'プッシュするコミットなし', baseTag: 'ベース', just: 'たった今', lockBusy: '実行中', lockConflict: '競合を解決中', lockUnknown: '今は Git 作業不可', sessionOpen: '開いている Git セッション', sessionHint: 'このセッションを終えるとコミット・取り込み・マージ・プッシュ可能', sessionAbort: 'セッション中断', sessionAbortSure: '中断を確認 · もう一度', sessionRefused: '中断できない', fix_settings: 'Git 設定を開く', fix_station: 'Git ステーションを開く', fix_status: '状態を見る', fix_files: 'ファイルを見る', fix_merge: 'マージ詳細', updateSkipped: '取り込みスキップ' }
 // Why a run stopped, in words, with what can be done about it on this screen.
 const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
   base_dirty: { ko: '베이스에 커밋 안 한 수정 파일 있음', en: 'Base has uncommitted edits', ja: 'ベースに未コミットの変更あり', fixes: ['status'] },
@@ -300,8 +301,21 @@ const mergeRefusedText = computed(() => session.state.mergeReadOnly ? (session.s
 const dirty = computed(() => wt.state.status?.counts.changed ?? 0)
 const behind = computed<number | null>(() => wt.state.merge?.workBaseBehind ?? null)
 const ahead = computed<number | null>(() => wt.state.merge?.aheadOfTarget ?? null)
+// Non-merge / merge commits; without the server's split the whole count stays the non-merge one.
+const split = computed(() => wt.state.merge?.aheadCommits != null && wt.state.merge.aheadMerges != null)
+const aheadCommits = computed<number | null>(() => split.value ? wt.state.merge!.aheadCommits! : ahead.value)
+const aheadMerges = computed(() => split.value ? wt.state.merge!.aheadMerges! : 0)
+const mergeNothing = computed(() => !!wt.state.merge && nothingToMerge(wt.state.merge))
+// Only merge commits that leave the target unchanged.
+const emptyMerges = computed(() => mergeNothing.value && ahead.value !== 0)
+const mergeTip = computed(() => {
+  const target = wt.state.mergeTarget ?? '—'
+  if (emptyMerges.value) return words.value.mergeSame.replace('{n}', String(aheadMerges.value || (ahead.value ?? 0))).replace('{target}', target)
+  if (ahead.value !== 0 && aheadCommits.value === 0 && aheadMerges.value > 0) return words.value.mergeChanges.replace('{n}', String(aheadMerges.value)).replace('{target}', target)
+  return undefined
+})
 const unpushed = computed(() => wt.pushRow.value?.remote.localAheadCount ?? 0)
-const mergeTodo = computed(() => (ahead.value ?? 1) + (selectedCount.value ? 1 : 0) + (behind.value ? 1 : 0))
+const mergeTodo = computed(() => (mergeNothing.value ? 0 : ahead.value ?? 1) + (selectedCount.value ? 1 : 0) + (behind.value ? 1 : 0))
 const pushTodo = computed(() => unpushed.value + mergeTodo.value)
 const idleSteps = computed(() => executionSteps(scope.value))
 function reasonText(code: string | null | undefined): string | null {
@@ -355,7 +369,7 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 // The base count is local knowledge: only a fetch learns of new remote commits, so 받아오기 stays
 // usable at 0 (the row is dimmed, as the mockup's 「받을 커밋 없음」).
 const updateOn = computed(() => !disabled.value && !dirty.value)
-const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled)
+const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled && !(mergeNothing.value && !wt.state.merge?.recovery))
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
 // flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
 function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
@@ -487,6 +501,9 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .chain .st.bad { color:#ffb3bf; background:rgba(255,100,120,.16) }
 .chain .st.skip { color:#4a5d77; background:transparent }
 .chain .st.skip b { color:inherit }
+.gq-mc { display:inline-flex; align-items:center; gap:1px; color:#8ea3bd; font-weight:600 }
+.gq-mc.only { color:#fff }
+.chain .st.skip .gq-mc { color:inherit }
 .chain .ar { color:#4a5d77 }
 .gq-files { cursor:pointer }
 .bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
@@ -550,20 +567,37 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-notice b { color:#b9c9db; font-weight:600 }
 .gq-notice.is-warn b { color:#ffc072 }
 .gq-notice.is-error b { color:#ff96a6 }
-/* F91: phones and tablets (`data-device` other than desktop): rows and buttons at least 44px. */
-html[data-device]:not([data-device='desktop']) .mseg button,
+/* F91 / F91-17 (phones, tablets): 44px only on inputs; buttons 32px (segments 30px) with a 44px ::after; file rows 34px. */
+html[data-device]:not([data-device='desktop']) .inp,
+html[data-device]:not([data-device='desktop']) .pick { min-height:44px; font-size:16px }
+html[data-device]:not([data-device='desktop']) .li { min-height:34px }
+html[data-device]:not([data-device='desktop']) .one,
+html[data-device]:not([data-device='desktop']) .bar,
+html[data-device]:not([data-device='desktop']) .sub { gap:12px }
+html[data-device]:not([data-device='desktop']) .sub { margin-top:12px }
+html[data-device]:not([data-device='desktop']) .mseg { overflow:visible }
+html[data-device]:not([data-device='desktop']) .mseg button { position:relative; height:30px; min-width:44px }
+html[data-device]:not([data-device='desktop']) .mseg button:first-child { border-radius:5px 0 0 5px }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child { border-radius:0 5px 5px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button::after { content:''; position:absolute; inset:-7px -1px -7px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child::after { inset:-7px 0 }
 html[data-device]:not([data-device='desktop']) .big,
-html[data-device]:not([data-device='desktop']) .inp,
-html[data-device]:not([data-device='desktop']) .pick,
 html[data-device]:not([data-device='desktop']) .tb,
-html[data-device]:not([data-device='desktop']) .gq-link { min-height:44px }
-html[data-device]:not([data-device='desktop']) .inp,
-html[data-device]:not([data-device='desktop']) .pick { font-size:16px }
-html[data-device]:not([data-device='desktop']) .li { min-height:44px }
-html[data-device]:not([data-device='desktop']) .fold,
-html[data-device]:not([data-device='desktop']) .gq-files { min-height:44px; display:flex; align-items:center }
-html[data-device]:not([data-device='desktop']) .atop { min-height:44px }
+html[data-device]:not([data-device='desktop']) .gq-link { position:relative; height:32px }
+html[data-device]:not([data-device='desktop']) .tb { min-width:44px }
+html[data-device]:not([data-device='desktop']) .gq-link { min-width:32px }
+html[data-device]:not([data-device='desktop']) .gq-files { position:relative; display:inline-flex; align-items:center; min-height:32px }
+html[data-device]:not([data-device='desktop']) .fold { position:relative; min-height:32px }
 html[data-device]:not([data-device='desktop']) .ib,
-html[data-device]:not([data-device='desktop']) .ib.sm,
-html[data-device]:not([data-device='desktop']) .gq-diff { min-width:44px; min-height:44px }
+html[data-device]:not([data-device='desktop']) .ib.sm { position:relative; width:32px; height:32px }
+html[data-device]:not([data-device='desktop']) .big::after,
+html[data-device]:not([data-device='desktop']) .tb::after,
+html[data-device]:not([data-device='desktop']) .gq-link::after,
+html[data-device]:not([data-device='desktop']) .gq-files::after,
+html[data-device]:not([data-device='desktop']) .fold::after,
+html[data-device]:not([data-device='desktop']) .ib::after { content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%) }
+/* The diff button in a file row: 28px wide and as high as the row inside its bottom border (34 − 1 = 33px, stretched);
+   the area is 44px wide and as high, so it never reaches the row above or below. */
+html[data-device]:not([data-device='desktop']) .gq-diff { position:relative; align-self:stretch; min-width:28px }
+html[data-device]:not([data-device='desktop']) .gq-diff::after { content:''; position:absolute; inset:0 -8px }
 </style>

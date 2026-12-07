@@ -1,6 +1,8 @@
 <template>
   <div class="gw-folder" data-test="git-folder" :data-folder="folder.folder" :data-open="folder.open ? 'true' : 'false'">
-    <div class="gw-folder-head">
+    <!-- On a phone or tablet the head is a <label> of its checkbox: its padding and the gap before the fold button press
+         the checkbox; the fold button keeps its own action (F91-17). Its children stay the checkbox and the fold button. -->
+    <component :is="isDesktop ? 'div' : 'label'" class="gw-folder-head">
       <!-- v27 `gw-dir-select`: its own control, apart from the fold button; all / some / none of the
            folder's selectable files (folded or past the limit included). -->
       <input
@@ -26,7 +28,7 @@
         <span class="gw-folder-name">{{ label }}</span>
         <span class="gw-folder-count" data-test="git-folder-count">{{ folder.count }}</span>
       </button>
-    </div>
+    </component>
     <template v-if="folder.open">
       <GitChangeRow v-for="row in folder.rows" :key="row.file.path" :row="row" />
       <button v-if="folder.remaining > 0" type="button" class="gw-more" data-test="git-folder-more" @click="wt.showMore(folder.key)">
@@ -45,6 +47,7 @@
 // Stage "해제" stay the selection bar's, and each path still goes by its own `can*` flags.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import GitChangeRow from './GitChangeRow.vue'
 import { useGitWorktree } from './gitWorktreeSession'
 import { folderSelection, WORKTREE_FOLDER_PAGE, type WorktreeFolderView } from './worktreeList'
@@ -52,6 +55,7 @@ import { folderSelection, WORKTREE_FOLDER_PAGE, type WorktreeFolderView } from '
 const props = defineProps<{ folder: WorktreeFolderView }>()
 
 const { t } = useI18n()
+const { isDesktop } = useDevice()
 const { worktree: wt } = useGitWorktree()
 
 const label = computed(() => props.folder.folder || t('gui.git.worktree.root_folder'))

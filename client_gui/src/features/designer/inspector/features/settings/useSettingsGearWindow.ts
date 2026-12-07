@@ -1,4 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { popupPx, popupZoom, zoomStyle } from '@/core/display/fontScale'
 
 export function useSettingsGearWindow() {
   /** The one ⚙ window open now (its AI role), or null; a card opens with none. */
@@ -54,15 +55,19 @@ export function useSettingsGearWindow() {
   /** The open window's place in the browser window (px), or null while it is first measured (drawn hidden). */
   const gearBox = ref<{ left: number; width: number; top: number | null; bottom: number | null; maxHeight: number | null } | null>(null)
   const gearWidth = ref<number>(GEAR_WIDTH)
+  // F160-3: the window carries the Designer's 전체 font size zoom (`popupZoom`); every place and size above is in viewport
+  // px (GEAR_WIDTH grows with the zoom) and is divided by that zoom when drawn (`popupPx`).
   const gearStyle = computed(() => {
+    const zoom = popupZoom()
     const box = gearBox.value
-    if (!box) return { left: '0px', top: '0px', width: `${gearWidth.value}px`, visibility: 'hidden' as const }
+    if (!box) return { left: '0px', top: '0px', width: popupPx(gearWidth.value, zoom), visibility: 'hidden' as const, ...zoomStyle(zoom) }
     return {
-      left: `${box.left}px`,
-      width: `${box.width}px`,
-      top: box.top !== null ? `${box.top}px` : undefined,
-      bottom: box.bottom !== null ? `${box.bottom}px` : undefined,
-      maxHeight: box.maxHeight !== null ? `${box.maxHeight}px` : undefined,
+      left: popupPx(box.left, zoom),
+      width: popupPx(box.width, zoom),
+      top: box.top !== null ? popupPx(box.top, zoom) : undefined,
+      bottom: box.bottom !== null ? popupPx(box.bottom, zoom) : undefined,
+      maxHeight: box.maxHeight !== null ? popupPx(box.maxHeight, zoom) : undefined,
+      ...zoomStyle(zoom),
     }
   })
   /**
@@ -114,14 +119,16 @@ export function useSettingsGearWindow() {
     const viewWidth = window.innerWidth || document.documentElement.clientWidth
     const viewHeight = window.innerHeight || document.documentElement.clientHeight
     const at = row.getBoundingClientRect()
-    const width = Math.max(0, Math.min(GEAR_WIDTH, viewWidth - 2 * GEAR_EDGE))
+    const zoom = popupZoom()
+    const width = Math.max(0, Math.min(GEAR_WIDTH * zoom, viewWidth - 2 * GEAR_EDGE))
     const left = Math.max(GEAR_EDGE, Math.min(at.right, viewWidth - GEAR_EDGE) - width)
     // measured at its own height first: no cap, at its final width (a label may wrap), so the window can be seen whole
     if (gearBox.value) gearBox.value = { ...gearBox.value, left, width, maxHeight: null }
     else gearWidth.value = width
     await nextTick()
     if (turn !== gearPlacing || gearPopNow() !== pop) return
-    const full = pop.offsetHeight
+    // its drawn height in viewport px (offsetHeight is in its own, unzoomed px)
+    const full = zoom === 1 ? pop.offsetHeight : pop.getBoundingClientRect().height
     gearContent = pop.scrollHeight
     // 0032-TR: the edges the window grows from, kept inside the browser window (a row scrolled out of sight above or
     // below no longer puts the window, or the room it counts, outside it)

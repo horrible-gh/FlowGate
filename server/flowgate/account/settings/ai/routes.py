@@ -323,12 +323,26 @@ def put_my_ai_providers(body: UserAiSettingsPut, user=Depends(get_current_user))
         raise _validation_error(exc)
 
 
+class MyProviderProbeIn(BaseModel):
+    """F155: the row the screen showed; a saved connection that no longer matches is not run."""
+
+    exec_type: str | None = None
+    exec_location: str | None = None
+
+
 @router.post("/me/ai-providers/{provider_id}/test-provider")
-def test_my_ai_provider(provider_id: str, user=Depends(get_current_user)):
+def test_my_ai_provider(
+    provider_id: str,
+    body: MyProviderProbeIn | None = None,
+    user=Depends(get_current_user),
+):
     """F130: 실행 확인 of one of the caller's own saved API connections (one baseline prompt with
     its stored key: a local API from this server toward a public address only, a remote API on
     its Agent). Another user's AI is never tried. Diagnostic only — never persists anything."""
-    return _probe.probe_user_api(user["user_id"], provider_id)
+    # F155: the body names the row the screen showed (exec_type / exec_location); if the saved
+    # connection changed meanwhile, nothing is run (skipped / provider_changed).
+    expected = body.model_dump(exclude_none=True) if body is not None else None
+    return _probe.probe_user_api(user["user_id"], provider_id, expected)
 
 
 @router.put("/me/ai-default")

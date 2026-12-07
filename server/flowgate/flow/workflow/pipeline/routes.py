@@ -205,6 +205,10 @@ class GroupCreateRequest(BaseModel):
     # Durable first-worktree source. Immutable after group creation; omitted
     # legacy callers resolve through project_git_config.base_branch.
     work_base_ref: Optional[str] = None
+    # F157-2: true = the server also places the Flow's requirement (R) start card (its R document and the Graph
+    # draft's start card) before answering; a failure fails the whole create. Only the desktop "New Flow" sends
+    # it; mobile / API / chat creates leave it false and get no card.
+    with_requirement: bool = False
 
 
 class GroupUpdateRequest(BaseModel):
@@ -290,14 +294,58 @@ def list_groups_endpoint(
     return {"groups": enriched, "total": len(enriched)}
 
 
+def _place_requirement_card(group_id: str, user_id: Optional[str], locale: str) -> dict:
+    """F157-2: the new Flow's requirement (R) start card, placed by the server in the create request.
+
+    The same card the chat's R placement makes (``chat_control.requirement.place``: one guarded draft save of a
+    ``document`` / ``R`` / palette ``requirement`` card named by the root default title, with its own R document on
+    the requirement line). Any failure rolls the Flow back: the guarded save is one transaction (nothing of the card
+    stays), and the just created group row is soft-deleted (``deleted_at``, as ``archive_group_endpoint``) so no
+    card-less Flow is left behind. The refusal is raised as the create's HTTP error.
+    """
+    from flowgate.flow.graph.canvas.flow_default_names import default_title
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.interaction.chat.control import requirement as chat_requirement
+
+    try:
+        group = db_groups.get_by_id(group_id)
+        if group is None:
+            raise GraphApiError(404, "flow_not_found", {"flow_id": group_id})
+        locale = locale if locale in ("ko", "ja", "en") else "ko"
+        placed = chat_requirement.place(group, user_id,
+                                        {"doc_type": "R", "label": default_title("root", locale, doc_type="R")},
+                                        locale)
+        card = placed["cards"][0]
+        return {"node_key": card["node_key"], "doc_type": "R", "doc_id": card["requirement"]["doc_id"],
+                "label": card["label"], "draft_version": placed.get("draft_version")}
+    except Exception as exc:
+        try:
+            db_groups.update(group_id, {"deleted_at": now_iso()})
+        except Exception:  # noqa: BLE001 -- the refusal below is what the caller must see
+            import logging
+            logging.getLogger(__name__).warning("[create_group] %s: rollback after a failed requirement card "
+                                                "failed", group_id, exc_info=True)
+        if isinstance(exc, GraphApiError):
+            raise HTTPException(status_code=exc.status, detail={
+                "code": exc.code, "message": exc.message or "The Flow's requirement card could not be created.",
+                "details": exc.params or {}}) from exc
+        raise HTTPException(status_code=500, detail={
+            "code": "flow_requirement_card_failed",
+            "message": "The Flow's requirement card could not be created; the Flow was not created.",
+            "details": {"flow_id": group_id}}) from exc
+
+
 @router.post("/groups", status_code=201)
 def create_group_endpoint(
     body: GroupCreateRequest,
     current_user: dict = Depends(get_current_user),
+    request: Request = None,
 ) -> dict[str, Any]:
     """Create a new group (D017 r1 Step 1 / T191).
 
     Automatically reserve group_id when omitted.
+    F157-2: ``with_requirement`` true also places the requirement start card (``_place_requirement_card``); the
+    answer then carries it as ``requirement``. A failure there fails the create (no Flow is left).
     Permission: project.group.manage
     """
     user_permissions = _project_permissions(current_user, body.project_id)
@@ -321,12 +369,22 @@ def create_group_endpoint(
                 "details": result.get("details") or {},
             }
         raise HTTPException(status_code=result.get("http_status", 400), detail=detail)
-    return {
+    requirement = None
+    if body.with_requirement:
+        locale = (request.headers.get("x-locale") if request is not None else None) or "ko"
+        requirement = _place_requirement_card(result["group_id"], current_user.get("user_id"), locale)
+    from flowgate.flow.graph.canvas import canvas_events
+    canvas_events.publish_flow_tree_changed(project_id=body.project_id, flow_id=result["group_id"],
+                                            reason="flow_created", actor_user_id=current_user.get("user_id"))
+    response = {
         "group_id": result["group_id"],
         "created_at": result["created_at"],
         "work_base_ref": result.get("work_base_ref"),
         "effective_work_base_ref": result.get("effective_work_base_ref"),
     }
+    if requirement is not None:
+        response["requirement"] = requirement
+    return response
 
 
 @router.put("/groups/{group_id}")
@@ -368,6 +426,10 @@ def update_group_endpoint(
         message = result.get("message", "")
         status_code = 404 if "not found" in message else 400
         raise HTTPException(status_code=status_code, detail=message)
+    if body.title is not None or body.module is not None:
+        from flowgate.flow.graph.canvas import canvas_events
+        canvas_events.publish_flow_tree_changed(project_id=_group_project(group_id), flow_id=group_id,
+                                                reason="flow_updated", actor_user_id=current_user.get("user_id"))
     return {"group_id": result["group_id"], "updated_at": result["updated_at"],
             "graph_execution_limit": result["graph_execution_limit"]}
 

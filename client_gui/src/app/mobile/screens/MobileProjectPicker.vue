@@ -1,27 +1,57 @@
 <template>
   <div class="mpick" data-test="mobile-projects">
     <MobileHeader :title="t('title')" :back-label="t('back')" @back="ctx.showHome('home')">
-      <Button v-if="canCreate" type="button" variant="primary" size="sm" class="mpick-new" data-test="mobile-project-new" @click="createOpen = true">
-        {{ t('new_project') }}
-      </Button>
+      <!-- Mockup screen 3: an icon-only ＋ in the header, shown to administrators only. -->
+      <IconButton
+        v-if="canCreate"
+        variant="ghost"
+        size="lg"
+        class="mpick-new"
+        :label="t('new_project')"
+        :title="t('new_project')"
+        data-test="mobile-project-new"
+        @click="createOpen = true"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M12 5v14" /><path d="M5 12h14" />
+        </svg>
+      </IconButton>
     </MobileHeader>
     <!-- With no Project and no right to create one there is nothing to search: only the note shows. -->
     <div v-if="!noProjectsNoRight" class="mpick-search" data-test="mobile-project-search">
       <Input v-model="query" type="search" :placeholder="t('search')" :aria-label="t('search')" autocomplete="off" />
     </div>
-    <div class="mpick-body">
+    <div ref="bodyEl" class="mpick-body">
       <p v-if="noProjectsNoRight" class="mpick-only-note" data-test="mobile-project-none">{{ t('none_no_right') }}</p>
       <template v-else>
-        <ProjectList
-          :projects="filtered"
-          :loading="projectStore.loading"
-          :error="projectStore.error"
-          :has-any-projects="projectStore.projects.length > 0"
-          :selected-id="selectedId"
-          @retry="projectStore.fetchProjects()"
-          @select="selectedId = $event.id"
-          @open="open"
-        />
+        <div v-if="projectStore.loading" class="mpick-state">
+          <LoadingState :label="tg('gui.project.list.loading')" />
+        </div>
+        <div v-else-if="projectStore.error !== null" class="mpick-state">
+          <ErrorState :title="tg('gui.project.list.load_failed')" :message="projectStore.error || undefined">
+            <template #action>
+              <Button variant="secondary" size="sm" @click="projectStore.fetchProjects()">{{ tg('gui.common.retry') }}</Button>
+            </template>
+          </ErrorState>
+        </div>
+        <div v-else-if="filtered.length === 0" class="mpick-state">
+          <EmptyState
+            v-if="projectStore.projects.length === 0"
+            :title="tg('gui.project.list.empty_title')"
+            :description="tg('gui.project.list.empty_description')"
+          />
+          <EmptyState v-else :title="tg('gui.project.list.no_match_title')" :description="tg('gui.project.list.no_match_description')" />
+        </div>
+        <ul v-else class="mpick-list" :aria-label="tg('gui.project.list.aria')" data-test="mobile-project-list">
+          <MobileProjectRow
+            v-for="project in filtered"
+            :key="project.id"
+            :project="project"
+            :current="project.id === projectStore.currentProjectId"
+            :highlighted="project.id === highlightId"
+            @open="open"
+          />
+        </ul>
         <p v-if="showLock" class="mpick-lock" data-test="mobile-project-lock">
           <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
           {{ t('ask_admin') }}
@@ -33,12 +63,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import ErrorState from '@/components/ui/ErrorState.vue'
+import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
+import LoadingState from '@/components/ui/LoadingState.vue'
 import { useCurrentUser } from '@/core/auth/currentUser'
-import { ProjectCreateDialog, ProjectList, useProjectStore, type Project } from '@/features/project'
+import { ProjectCreateDialog, useProjectStore, type Project } from '@/features/project'
 import MobileHeader from '../MobileHeader.vue'
+import MobileProjectRow from './MobileProjectRow.vue'
 import { useMobileContext } from '../mobileContext'
 import { useMobileMessages } from '../mobileMessages'
 
@@ -47,7 +83,7 @@ const t = useMobileMessages('projects', {
     title: '프로젝트 열기',
     back: '홈으로',
     search: '프로젝트 이름, 설명 검색',
-    new_project: '+ 새 프로젝트',
+    new_project: '새 프로젝트',
     ask_admin: '새 프로젝트는 관리자에게 요청하세요.',
     none_no_right: '프로젝트가 없습니다. 관리자에게 새 프로젝트 생성을 요청하세요.',
   },
@@ -55,7 +91,7 @@ const t = useMobileMessages('projects', {
     title: 'Open project',
     back: 'Back to home',
     search: 'Search project name or description',
-    new_project: '+ New project',
+    new_project: 'New project',
     ask_admin: 'Ask an administrator for a new project.',
     none_no_right: 'There are no projects. Ask an administrator to create one.',
   },
@@ -63,12 +99,14 @@ const t = useMobileMessages('projects', {
     title: 'プロジェクトを開く',
     back: 'ホームへ',
     search: 'プロジェクト名・説明を検索',
-    new_project: '+ 新規プロジェクト',
+    new_project: '新規プロジェクト',
     ask_admin: '新しいプロジェクトは管理者に依頼してください。',
     none_no_right: 'プロジェクトがありません。管理者に新しいプロジェクトの作成を依頼してください。',
   },
 })
 
+// Loading / error / empty wording is the PC project list's own.
+const { t: tg } = useI18n()
 const ctx = useMobileContext()
 const projectStore = useProjectStore()
 const { user } = useCurrentUser()
@@ -80,8 +118,10 @@ const noProjectsNoRight = computed(() => loaded.value && !canCreate.value && pro
 const showLock = computed(() => loaded.value && !canCreate.value)
 
 const query = ref('')
-const selectedId = ref<string | null>(null)
 const createOpen = ref(false)
+const bodyEl = ref<HTMLElement | null>(null)
+const highlightId = ref<string | null>(null)
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const filtered = computed<Project[]>(() => {
   const q = query.value.trim().toLowerCase()
@@ -97,15 +137,32 @@ function open(project: Project): void {
   ctx.showHome('flows')
 }
 
+function clearHighlightTimer(): void {
+  if (highlightTimer !== null) clearTimeout(highlightTimer)
+  highlightTimer = null
+}
+
+// A new Project is only flashed in the list; it opens when tapped.
 function onCreated(project: Project): void {
   createOpen.value = false
   query.value = ''
-  selectedId.value = project.id
+  highlightId.value = project.id
+  clearHighlightTimer()
+  highlightTimer = setTimeout(() => {
+    highlightId.value = null
+    highlightTimer = null
+  }, 2000)
+  void nextTick(() => {
+    const rows = bodyEl.value?.querySelectorAll<HTMLElement>('[data-project-id]') ?? []
+    Array.from(rows).find((el) => el.dataset.projectId === project.id)?.scrollIntoView({ block: 'nearest' })
+  })
 }
 
 onMounted(() => {
   void projectStore.fetchProjects()
 })
+
+onBeforeUnmount(clearHighlightTimer)
 </script>
 
 <style scoped>
@@ -116,9 +173,14 @@ onMounted(() => {
   flex-direction: column;
 }
 
-.mpick-new {
+/* Same 44px touch target as the header's back button; the ＋ itself is drawn at 60%.
+   Scoped under .mpick so it outranks IconButton's own size/colour classes whatever the style order. */
+.mpick .mpick-new {
   flex: none;
-  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--fg2-control-radius);
+  color: var(--fg2-blue);
 }
 
 .mpick-search {
@@ -134,17 +196,17 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 12px 16px;
+  padding: 0 0 16px;
 }
 
-.mpick-body :deep(.project-list-wrap) {
-  max-height: none;
-  overflow: visible;
+.mpick-state {
+  padding: 0 12px;
 }
 
-.mpick-body :deep(.project-row-main),
-.mpick-body :deep(.project-row-open) {
-  min-height: 44px;
+.mpick-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .mpick-lock,
@@ -152,7 +214,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 12px 4px 0;
+  margin: 12px 16px 0;
   font-size: var(--fg2-fs-sub);
   color: var(--fg2-text-3);
 }

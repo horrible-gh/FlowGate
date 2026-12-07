@@ -3,7 +3,7 @@
     <section ref="root" class="fa-window" :class="{ focused, 'not-current': !current }" :style="placeStyle"
       tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-attachment-window" :data-flow-id="flowId"
       @pointerdown="emit('focus')" @keydown="keyDown">
-      <header class="fa-head" @pointerdown="startDrag">
+      <header class="fa-head" :style="chromeZoom" @pointerdown="startDrag">
         <span class="fa-head-square"><FaIcon name="clip" /></span>
         <span class="fa-title">{{ w.title }}</span>
         <span class="fa-flow" :title="title">{{ title }}</span>
@@ -12,7 +12,7 @@
           @pointerdown.stop @click="close"><FaIcon name="close" :size="13" /></Button>
       </header>
 
-      <div class="fa-tools">
+      <div class="fa-tools" :style="chromeZoom">
         <label class="fa-search"><FaIcon name="search" :size="13" />
           <input v-model="search" :placeholder="w.search" :aria-label="w.search" autocomplete="off" data-test="flow-attachment-search" />
         </label>
@@ -22,7 +22,7 @@
         <input ref="input" type="file" multiple hidden @change="pick" />
       </div>
       <!-- 0074 item 3: origin chips with counts (counts follow the search), the shown count and the order menu. -->
-      <div class="fa-filters">
+      <div class="fa-filters" :style="chromeZoom">
         <div class="fa-chips" role="group" :aria-label="w.chipsLabel">
           <Button v-for="chip in ORIGIN_FILTERS" :key="chip" variant="secondary" size="sm" class="fa-chip" :class="{ active: filter === chip }"
             :aria-pressed="filter === chip" :data-test="`flow-attachment-filter-${chip}`" @click="filter = chip">
@@ -36,7 +36,7 @@
         </select>
       </div>
 
-      <div class="fa-selection">
+      <div class="fa-selection" :style="chromeZoom">
         <label class="fa-select-all">
           <input type="checkbox" class="fa-box" :checked="allSelected" :indeterminate="someSelected" :disabled="!visibleLive.length"
             :aria-label="w.allLabel" data-test="flow-attachment-select-all" @change="selectAll" />{{ w.all }}
@@ -44,7 +44,7 @@
         <span class="fa-selected">{{ w.selected(visibleSelected.length) }}</span>
       </div>
 
-      <div v-if="errorLines.length" class="fa-errors" data-test="flow-attachment-errors">
+      <div v-if="errorLines.length" class="fa-errors" :style="chromeZoom" data-test="flow-attachment-errors">
         <p v-for="line in errorLines" :key="line.key" class="fa-error" role="alert" data-test="flow-attachment-error">
           <span class="fa-error-text">{{ line.text }}</span>
           <Button variant="ghost" size="sm" class="fa-error-close" :title="w.closeError" :aria-label="w.closeError" data-test="flow-attachment-error-close"
@@ -52,11 +52,11 @@
         </p>
       </div>
 
-      <p v-if="flow.currentFile" class="fa-count fa-progress" role="status" data-test="flow-attachment-progress">
+      <p v-if="flow.currentFile" class="fa-count fa-progress" :style="chromeZoom" role="status" data-test="flow-attachment-progress">
         {{ w.uploadProgress(flow.currentFile.name, flow.pendingCount) }}
       </p>
 
-      <div class="fa-body">
+      <div class="fa-body" :style="chromeZoom">
         <div ref="list" class="fa-list" data-test="flow-attachment-list">
           <AttachmentRequestItem v-for="request in requests" :key="request.id" :request="request" :disabled="readOnly" @decided="reload" />
           <!-- 0074 item 4: the whole row selects (Shift = range over the shown rows); only its buttons do not. -->
@@ -123,7 +123,7 @@
         </div>
       </div>
 
-      <div v-if="collision" class="fa-conflict" data-test="flow-attachment-conflict">
+      <div v-if="collision" class="fa-conflict" :style="chromeZoom" data-test="flow-attachment-conflict">
         <div class="fa-conflict-card">
           <h3>{{ w.conflictTitle }}</h3>
           <p :title="title">{{ collision.file.name }}</p>
@@ -161,6 +161,7 @@ import { FaIcon } from './icons'
 import { FOCUS_HIGHLIGHT_MS } from './focus'
 import { ORIGIN_FILTERS, SORT_KEYS, countByOrigin, matchesOrigin, rangeKeys, readSort, sortFiles, writeSort, type OriginFilter, type SortKey } from './listView'
 import { initialRect } from './placement'
+import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 import Button from '@/components/ui/Button.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
 import { toAttachmentRequest, type AttachmentRequest } from '@/features/document'
@@ -180,6 +181,9 @@ const list = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 // R5: the ring's duration is UNDO_MS itself (one number for the timer and the border).
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex, '--fa-undo-ms': `${UNDO_MS}ms` }))
+// F160-3: every part of the window (title bar, tools, list, bar, name conflict card) carries the Designer's 전체 font
+// size zoom; the window box itself is not zoomed, so its place, size and dragging stay in viewport px.
+const chromeZoom = computed(() => zoomStyle(uiZoom.value))
 // First place and size (0074 item 5-2): 720 × 600, or the viewport minus 25 px, kept fully on screen.
 const first = initialRect(innerWidth, innerHeight, props.position)
 place.x = first.x; place.y = first.y

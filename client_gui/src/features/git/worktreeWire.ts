@@ -235,6 +235,9 @@ export function toManualMergeView(raw: Record<string, unknown>): ManualMergeView
     floorError: bodyError(raw.floor_error),
     ...('work_base_behind' in raw ? { workBaseBehind: num(raw.work_base_behind) } : {}),
     aheadOfTarget: num(raw.ahead_of_target),
+    aheadCommits: num(raw.ahead_commits),
+    aheadMerges: num(raw.ahead_merges),
+    contentChanges: flagOrNull(raw.content_changes),
     mergeNeeded: flag(raw.merge_needed),
     recovery: flag(raw.recovery),
     uncommitted: uncommitted

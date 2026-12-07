@@ -3,7 +3,8 @@
 With a git repository a line is a branch and a worktree:
 
 - line 1 is the Flow branch and its group worktree, as before;
-- line N (N >= 2) is the branch ``<Flow branch>_0N`` (``line_model.line_suffix``) checked out in a worktree of its own
+- line N (N >= 2) is the branch ``fg/line/<module>/<number>/0N`` of a ``fg/flow/<module>/<number>`` Flow branch, or
+  ``<Flow branch>_0N`` of an older one (``worktree.service.line_branch_name``), checked out in a worktree of its own
   beside the group worktree (``src_root(<project>, <line branch>)``).
 
 Branching (called by ``workspace._materialize`` under the attempt's Git locks, G and M included): an
@@ -52,7 +53,6 @@ release dispatch of ``result.merge``), and at the server start for every complet
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -63,29 +63,28 @@ from flowgate.flow.graph.model import line_model
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.store import definition_store, line_store
 from flowgate.infra.git.locks import manager as locks
+from flowgate.infra.git.worktree import service as worktree_names
 
 log = logging.getLogger(__name__)
 
 FIRST_LINE = line_model.FIRST_LINE
-_SUFFIX = re.compile(r"_(\d{2,})")
 _MARKER_KEYS = ("line_no", "line_branch", "line_head")
 
 
 # -- names ------------------------------------------------------------------------------------------------------------
 
 def branch_of(flow_branch: str, line_no: Optional[int]) -> str:
-    """The branch of a line: the Flow branch for line 1, ``<Flow branch>_0N`` for line N."""
-    return flow_branch + (line_model.line_suffix(line_no) or "")
+    """The branch of a line: the Flow branch for line 1; for line N ``fg/line/<module>/<number>/0N`` of a
+    ``fg/flow/...`` Flow branch, ``<Flow branch>_0N`` of an older one."""
+    if line_no is None or line_no <= FIRST_LINE:
+        return flow_branch
+    return worktree_names.line_branch_name(flow_branch, line_no)
 
 
 def line_no_of(flow_branch: str, name: str) -> Optional[int]:
     """The line number a branch name stands for (N >= 2), else None. Only the exact name ``branch_of`` gives counts
-    (``_002`` or ``_2`` is not a line branch)."""
-    if not flow_branch or not name.startswith(flow_branch):
-        return None
-    found = _SUFFIX.fullmatch(name[len(flow_branch):])
-    number = int(found.group(1)) if found else None
-    return number if number and number > FIRST_LINE and branch_of(flow_branch, number) == name else None
+    (``_002``, ``_2``, ``/002`` or ``/2`` is not a line branch)."""
+    return worktree_names.line_branch_no(flow_branch, name)
 
 
 def _flow_branch(flow_id: str) -> str:
@@ -337,7 +336,7 @@ def _repo_of(project_id: str, flow_id: str) -> tuple[Optional[Path], str]:
 def line_branches(repo: Path, flow_branch: str) -> list[tuple[int, str, str]]:
     """``[(line number, branch, tip)]`` of the Flow's existing line branches, by number."""
     listed = git._run_git(["for-each-ref", "--format=%(refname:short) %(objectname)",
-                           "refs/heads/" + flow_branch + "_*"], cwd=repo)
+                           worktree_names.line_branch_pattern(flow_branch)], cwd=repo)
     if listed.returncode:
         return []
     found = []

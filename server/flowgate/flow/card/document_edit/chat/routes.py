@@ -1,5 +1,5 @@
 """CLI chat HTTP transport. Manual body parsing keeps authentication ahead of 422."""
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit.chat import (
@@ -11,6 +11,10 @@ from flowgate.flow.card.document_edit.chat import (
 
 router = APIRouter(prefix="/chat", tags=["ChatCardDocumentEdit"])
 BASE = "/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document"
+# F91: the card-addressed routes (a card's slot document, card questions) are absent for a mobile-screen chat
+# token (plain 404). The doc_id routes below stay: that chat still reads and edits documents directly.
+from flowgate.account.identity.tokens import client_device  # noqa: E402
+CARD_ONLY = [Depends(client_device.guard)]
 
 
 def _bearer(request):
@@ -18,14 +22,14 @@ def _bearer(request):
     return raw[7:].strip() if raw.startswith("Bearer ") else None
 
 
-@router.get(BASE)
+@router.get(BASE, dependencies=CARD_ONLY)
 def get_document(flow_id: str, node_key: str, slot: str, request: Request):
     return legacy.run(request, lambda: chat_adapter.chat_read(
         chat_authz.CLI, token_raw=_bearer(request),
         coords={"flow_id": flow_id, "node_key": node_key, "slot": slot}))
 
 
-@router.post(BASE + "/revisions")
+@router.post(BASE + "/revisions", dependencies=CARD_ONLY)
 async def post_revision(flow_id: str, node_key: str, slot: str, request: Request):
     raw = await request.body()
     return await run_in_threadpool(legacy.run, request, lambda: chat_adapter.chat_edit(
@@ -56,13 +60,13 @@ async def post_document(request: Request):
 
 
 # card questions (Q) of the chat's Flow — list, and answer on the user's behalf.
-@router.get("/questions")
+@router.get("/questions", dependencies=CARD_ONLY)
 def get_questions(request: Request):
     return legacy.run(request, lambda: chat_questions.chat_list_questions(
         chat_authz.CLI, token_raw=_bearer(request), query=dict(request.query_params)))
 
 
-@router.post("/questions/{doc_id}/items/{item_id}/answers")
+@router.post("/questions/{doc_id}/items/{item_id}/answers", dependencies=CARD_ONLY)
 async def post_question_answer(doc_id: str, item_id: str, request: Request):
     raw = await request.body()
     return await run_in_threadpool(legacy.run, request, lambda: chat_questions.chat_answer_question(

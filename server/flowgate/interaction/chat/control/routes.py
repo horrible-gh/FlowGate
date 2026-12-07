@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
 from flowgate.flow.graph.http import envelope
@@ -17,9 +17,11 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.ai.invoke import response_slim as ai_response_slim
 
 from flowgate.interaction.chat.control import authz, card_roles, placement_roles, service, recovery
+from flowgate.account.identity.tokens import client_device
 from flowgate.interaction.chat.runtime import card_followup
 
-router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"])
+# F91: every address here is the card surface; for a mobile-screen chat token it is absent (plain 404).
+router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"], dependencies=[Depends(client_device.guard)])
 
 
 def response(request, handler, status=200):
@@ -166,4 +168,18 @@ async def delete_card_discard(flow_id: str, node_key: str, request: Request):
         from flowgate.interaction.chat.control import discard_tools
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
         return discard_tools.change(caller, node_key, False, None)
+    return await run_in_threadpool(response, request, handle)
+
+
+# F157-3: the start card kind R↔B (``kind_tools``): the Inspector badge's conversion for execute / edit / edit-once
+# chats; a reading-mode chat is refused (403 chat_read_mode_forbidden) and nothing changes.
+
+@router.post("/flows/{flow_id}/root-kind")
+async def post_root_kind(flow_id: str, request: Request):
+    raw = await request.body()
+
+    def handle():
+        from flowgate.interaction.chat.control import kind_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return kind_tools.change(caller, _body(raw))
     return await run_in_threadpool(response, request, handle)

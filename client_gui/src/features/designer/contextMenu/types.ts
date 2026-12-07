@@ -25,7 +25,9 @@ export const COMMANDS = [
 /** `group.archive` / `group.restore` (the Group's display-only archive) are outside the 40 too. */
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
 /** F116-5: `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
-export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine'
+/** F148-5: `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
+/** F154-7: a multi-selection's Hold 설정 / Hold 해제 / 폐기… as well. */
+export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard'
 /** 0006-D §5.3 follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
@@ -40,7 +42,8 @@ export type MenuItemCommand = MenuCommand | CardRunCommand
 export type ConnectedCommands = ReadonlySet<MenuItemCommand> | readonly MenuItemCommand[]
 export interface Point { readonly x: number; readonly y: number }
 export type ProjectTarget =
-  | { readonly kind: 'project'; readonly projectId: string }
+  /** `more` (F148-5): opened from the root's ⋯ button. */
+  | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
   /** `archived` (v02gui.0027): the Group's archive state as its row shows it; absent = not archived. */
   /** `flowTotal` (v02gui.0027 0008-T): every Flow of the Group on the server as its row knows it; absent = unknown. */
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }

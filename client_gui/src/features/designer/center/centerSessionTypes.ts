@@ -65,6 +65,31 @@ export interface FlowCardDiscardDialog {
   readonly action: 'discard' | 'cancel'
   readonly errorCode: string | null
   readonly errorMessage: string | null
+  /** F154-7: a multi-selection's 폐기… — every card it discards (`nodeId` is the first) and the cards left out. */
+  readonly nodeIds?: readonly string[]
+  readonly skipped?: number
+}
+
+/** F154-7: what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
+export interface CardEditTally {
+  readonly seq: number
+  readonly kind: 'delete' | 'apply' | 'hold' | 'discard'
+  readonly done: number
+  readonly skipped: number
+}
+
+/** F154-7: the values the shared settings window of a multi-selection may set. */
+export const MULTI_CARD_SETTINGS_FIELDS = ['run_ai', 'review_ai', 'instruction_ai', 'time_limit_sec', 'restart', 'review_count'] as const
+export type MultiCardSettingsField = typeof MULTI_CARD_SETTINGS_FIELDS[number]
+/** A field left out keeps each card's own value. */
+export type MultiCardSettingsValues = Partial<Record<MultiCardSettingsField, unknown>>
+
+/** F154-7: the shared settings window of a multi-selection (`running` while the values are written). */
+export interface MultiCardSettingsDialog {
+  readonly seq: number
+  readonly flowId: string
+  readonly nodeIds: readonly string[]
+  readonly running: boolean
 }
 
 /** a Flow's run status as the screen acts on it. */
@@ -113,6 +138,7 @@ export interface CenterFlowOpenRequest {
 }
 
 export interface DesignerCenterState {
+  /** F148-2: the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
   tabs: FlowTabsState['tabs']
   activeFlowId: string | null
@@ -135,6 +161,10 @@ export interface DesignerCenterState {
   discards: Record<string, Record<string, boolean>>
   /** F137: the open card discard confirmation, or null. */
   cardDiscard: FlowCardDiscardDialog | null
+  /** F154-7: the latest multi-card command that left cards out, or null. */
+  cardEditTally?: CardEditTally | null
+  /** F154-7: the open shared settings window, or null. */
+  multiSettings?: MultiCardSettingsDialog | null
 }
 
 export interface DesignerCenterSession {
@@ -145,6 +175,8 @@ export interface DesignerCenterSession {
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
   /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
+  /** F148-2: the active tab's project (null: no tab). */
+  readonly activeProjectId: ComputedRef<string | null>
   readonly activeGraphLoad: ComputedRef<FlowGraphLoad | null>
   readonly activeView: ComputedRef<DeepReadonly<CanvasViewState> | null>
   /** the selected Node with its Flow's Graph and the project, or null. */
@@ -160,17 +192,21 @@ export interface DesignerCenterSession {
    */
   readonly canvasSize: ComputedRef<CanvasSize | null>
 
-  /** Sets the current project; a different project clears every tab, Graph and view. */
+  /** F148-2: the project shown while no tab is active. Tabs, Graphs and drafts stay. */
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
-   * `seedNode` — a just created Flow's default node (see above).
+   * F157-2: a just created Flow opens the same way — its 요구사항 start card is made by the server.
    */
-  openFlow(request: CenterFlowOpenRequest, options?: { seedNode?: CanvasNodeSpec }): void
+  openFlow(request: CenterFlowOpenRequest): void
   /** Activates an open tab (tab click / arrow keys). Never re-reads the Graph. */
   activateFlow(flowId: string): void
+  /** F150: renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
+  renameFlow(flowId: string, name: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
+  /** F148-2: closes the tabs of one project only (closeFlow each). */
+  closeProjectTabs(projectId: string): void
   /**
    * moves an open tab to `toIndex` in screen order (tab drag / Alt+←→). Only the order changes —
    * the active tab, Graphs and views stay; the Designer session storage keeps the new order.
@@ -343,6 +379,30 @@ export interface DesignerCenterSession {
   cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean>
   /** F137: closes the confirmation (not while its request is answered). */
   closeCardDiscard(): void
+
+  // F154-7: card edit commands and multi-selection commands (centerCardEdit.ts).
+  /** The latest multi-card command that left cards out (the Shell shows it once), or null. */
+  readonly cardEditTally: ComputedRef<DeepReadonly<CardEditTally> | null>
+  /** Removes the deletable cards among `nodeIds` as one edit (one undo); the rest are left out. */
+  removeNodes(flowId: string, nodeIds: readonly string[]): { readonly done: number; readonly skipped: number }
+  /** Copies the cards (kind, title, card settings) and the arrows between them; whether anything was copied. */
+  copyNodes(flowId: string, nodeIds: readonly string[]): boolean
+  /** 복사 + 삭제. */
+  cutNodes(flowId: string, nodeIds: readonly string[]): boolean
+  /** The copied cards can be pasted on this Flow now (the Flow they were copied from, editable). */
+  canPaste(flowId: string): boolean
+  /** Puts the copied cards as new cards a little off where they were (one undo). */
+  pasteNodes(flowId: string): boolean
+  /** Hold 설정 (true) / 해제 (false) of every card among `nodeIds` that allows it, one by one. */
+  holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void>
+  /** Opens the one 폐기 confirmation of the cards among `nodeIds` that allow it. Whether it opened. */
+  askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean
+  /** The shared settings window, or null. */
+  readonly multiSettings: ComputedRef<DeepReadonly<MultiCardSettingsDialog> | null>
+  openMultiSettings(flowId: string, nodeIds: readonly string[]): boolean
+  /** Writes the values given to every card of the window (each card one by one); closes it. */
+  applyMultiSettings(values: MultiCardSettingsValues): Promise<void>
+  closeMultiSettings(): void
 
   // a card's own title (graph/nodeTitle.ts).
   /** The source saves card titles (the Canvas opens a card's title for editing). */

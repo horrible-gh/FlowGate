@@ -13,7 +13,8 @@ A line is the run of cards one branch keeps. The server computes it from the arr
   changes nothing. Arrows without a recorded sequence follow, in stored order.
 - The order lines come into being follows the arrows, never the stored order of the cards: the cards are visited in a
   breadth-first topological order whose queue is fed through each card's outgoing arrows in connection order.
-- A card is on the line its incoming arrow carries; a card taking arrows of two or more lines continues the lowest.
+- A card is on the line its incoming arrow carries; a join card is on the nearest line its incoming lines branched
+  from; other cards continue the lowest.
 - A card with arrows of two or more lines is a join. Only a join card (``JOIN_NODE_TYPE``) may take them
   (requirement 3.4); any other card (a confirm card included) is a violation the Canvas marks "use a join card".
 - A pinned line (``pins``: line number -> the line's first card) keeps its number: while the card is in the definition
@@ -135,6 +136,7 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
 
     line_of: dict[str, Optional[int]] = {}
     fed: dict[str, list] = {k: [] for k in keys}        # the lines the arrows reaching a card carry
+    parent: dict[int, int] = {}
 
     def settle(key: str, number) -> None:
         """``number``: an int, or a callable that draws a new line (not drawn for a pinned card)."""
@@ -145,8 +147,24 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
         line_of[key] = number
         result.heads.setdefault(number, key)
 
+    def ancestors(number: int) -> list:
+        chain: list = []
+        while number is not None and number not in chain:
+            chain.append(number)
+            number = parent.get(number)
+        return chain
+
     def fed_line(key: str):
-        return min(fed[key]) if fed[key] else new_line
+        if not fed[key]:
+            return new_line
+        numbers = set(fed[key])
+        if types.get(key) == JOIN_NODE_TYPE and len(numbers) >= 2:
+            chains = [ancestors(n) for n in sorted(numbers)]
+            common = set(chains[0]).intersection(*chains[1:])
+            for number in chains[0]:
+                if number in common:
+                    return number
+        return min(fed[key])
 
     starts = [k for k in keys if not in_edges[k]]
     connected = [k for k in starts if out_edges[k]]
@@ -186,8 +204,10 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
                 carried = line_of[key]
             elif target in pinned_line_of:
                 carried = pinned_line_of[target]
+                parent.setdefault(carried, line_of[key])
             else:
                 carried = new_line()
+                parent.setdefault(carried, line_of[key])
             result.edge_line[_edge_ref(edge_id, key, target)] = carried
             fed[target].append(carried)
             remaining[target] -= 1
