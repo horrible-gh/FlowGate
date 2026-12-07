@@ -930,8 +930,19 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
                          "source_ref": source_ref, "source_sha": source_sha,
                          "floor_before": floor_before},
             )
-            # line-ending-only conflicts need no resolver.
-            _gs.apply_eol_separation(merge_id, wt_path)
+            # F161-2: conflict kinds + line-ending-only separation; nothing left -> committed now,
+            # so the run does not wait on the session. A failed commit undoes the merge, closes
+            # the session as aborted and raises here (the Git run gets the error, never a
+            # "conflict" whose files are all resolved).
+            from flowgate.delivery.gate.merge.conflict import settle_new_update_session
+            eol, committed = settle_new_update_session(group_id, merge_id, wt_path, cfg)
+            if committed is not None:
+                return {"ok": True, "result": {
+                    "status": "updated", "branch": state.get("branch"),
+                    "source_ref": source_ref, "source_sha": source_sha,
+                    "result_head": committed.get("result_head"),
+                    "merge_id": merge_id, "eol_only_paths": eol.get("eol_only") or [],
+                }}
             # flowgate.v02test.0068: an update conflict is announced like a merge conflict, so the
             # open Git tab reads the conflict card at once instead of on the next tab switch.
             _gs._emit("git_merge_conflict", project_id, group_id, {

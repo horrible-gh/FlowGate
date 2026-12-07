@@ -38,6 +38,15 @@ export interface GitExecution {
   // flowgate.v02test.0068: the AI resolver of the conflict session this run waits on (`mergeId`): running, or
   // failed (it ended with conflicts left) with the server's refusal code and the lines it lost. null = none.
   conflictAi?: GitConflictAi | null
+  pushReject?: GitPushReject | null
+}
+/** `pushReject` of the server's execution view; absent on an older server. */
+export interface GitPushReject {
+  kind: 'remote_ahead' | 'network' | 'auth' | 'workflow' | 'protected_branch' | 'rule' | 'large_file' | 'other'
+  retryable?: boolean
+  lines?: readonly string[]
+  links?: readonly string[]
+  localAhead?: number | null
 }
 export interface GitConflictAi {
   state: 'running' | 'failed'

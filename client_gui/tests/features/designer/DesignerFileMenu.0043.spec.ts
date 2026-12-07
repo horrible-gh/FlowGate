@@ -235,7 +235,7 @@ describe('File menu availability (0043 0001-R §3)', () => {
     const w = await mountShell()
     const file = await openMenu(w, 'file')
     expect(commandStates(file)).toEqual({
-      enabled: ['project.new', 'project.open', 'project.close', 'group.new', 'group.open', 'flow.new', 'flow.open', 'designer.close'],
+      enabled: ['project.new', 'project.open', 'project.close', 'group.new', 'group.open', 'flow.new', 'flow.open', 'designer.preferences', 'designer.close'],
       disabled: ['group.close', 'flow.close'],
     })
     expect(file.findAll('[data-test="designer-menu-sub"]').map((el) => [el.attributes('data-sub'), isDisabled(el)])).toEqual([
@@ -261,7 +261,7 @@ describe('File menu availability (0043 0001-R §3)', () => {
 
     await chooseCommand(w, 'project.close')
     const file = await openMenu(w, 'file')
-    expect(commandStates(file).enabled).toEqual(['project.new', 'project.open', 'designer.close'])
+    expect(commandStates(file).enabled).toEqual(['project.new', 'project.open', 'designer.preferences', 'designer.close'])
     expect(file.findAll('[data-test="designer-menu-sub"]').map((el) => [el.attributes('data-sub'), isDisabled(el)])).toEqual([
       ['recent-project', false],
       ['recent-group', true],

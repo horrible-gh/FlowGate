@@ -94,6 +94,8 @@ import type {
   ManualMergeResult,
   ManualMergeView,
   MergeResultPushResult,
+  MergeRollbackResult,
+  MergeRollbackView,
   MergeResultsView,
   RefsFetchResult,
   WorktreeCommitResult,
@@ -759,6 +761,32 @@ export async function pushMergeResult(groupId: string, mergeId: number, mergeCom
     jobId: idOrNull(raw.job_id),
     phase: str(raw.phase),
   }
+}
+
+/** Rollback of the local merges origin did not take: preview, then run with the tip the preview showed. */
+export async function fetchMergeRollback(groupId: string, target: string | null): Promise<MergeRollbackView> {
+  const raw = await resultOf(() => target
+    ? getRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`, { target })
+    : getRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`))
+  return {
+    targetBranch: str(raw.target_branch) ?? target ?? '',
+    available: flag(raw.available),
+    reason: str(raw.reason),
+    localTip: str(raw.local_tip),
+    commitsTruncated: flag(raw.commits_truncated),
+    aheadCount: num(raw.local_ahead_count),
+    commits: records(raw.commits).map(c => ({
+      sha: str(c.sha) ?? '', subject: strOrNull(c.subject) ?? '', merge: flag(c.merge), groupId: str(c.group_id), commitCount: num(c.commit_count),
+    })),
+    otherFlows: records(raw.other_flows).map(f => ({ groupId: str(f.group_id) ?? '', commitCount: num(f.commit_count) ?? 0 })),
+  }
+}
+
+export async function rollbackMergeResult(groupId: string, target: string | null, expectedLocalTip: string): Promise<MergeRollbackResult> {
+  const body: Record<string, unknown> = { expected_local_tip: expectedLocalTip }
+  if (target) body.target_branch = target
+  const raw = await resultOf(() => postRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`, body))
+  return { targetBranch: str(raw.target_branch) ?? target ?? '', removedCount: num(raw.removed_count) ?? 0 }
 }
 
 // ── Fetch-only refresh (E12) ──

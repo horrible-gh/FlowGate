@@ -11,7 +11,10 @@
 // its overflow never clips it. It sits under `below` (default: the anchor) with its up arrow pointing at the anchor's
 // middle, kept inside the window. The host owns `open` (its pointer and keyboard focus) and points at it with
 // aria-describedby = `id`; the bubble itself takes no pointer.
+// F160-3: opened from the Designer, the bubble carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere); its
+// place and arrow are worked out in viewport px and divided by that zoom when drawn (`popupPx`).
 import { computed, nextTick, ref, watch } from 'vue'
+import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 const props = defineProps<{ open: boolean; anchor: HTMLElement | null; below?: HTMLElement | null; id?: string; dataTest?: string }>()
 
@@ -26,12 +29,14 @@ function place(): void {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
   const b = (props.below ?? anchor).getBoundingClientRect()
+  const zoom = popupZoom()
   const center = a.left + a.width / 2
-  const width = el.value?.offsetWidth ?? 0
+  // its drawn width in viewport px (offsetWidth is in its own, unzoomed px)
+  const width = (zoom === 1 ? el.value?.offsetWidth : el.value?.getBoundingClientRect().width) ?? 0
   const maxLeft = Math.max(MARGIN, window.innerWidth - MARGIN - width)
-  const left = Math.min(Math.max(MARGIN, center - ARROW_INSET), maxLeft)
-  const arrow = width > 0 ? Math.min(Math.max(10, center - left), width - 10) : Math.max(10, center - left)
-  pos.value = { top: b.bottom + GAP, left, arrow }
+  const left = Math.min(Math.max(MARGIN, center - ARROW_INSET * zoom), maxLeft)
+  const arrow = width > 0 ? Math.min(Math.max(10 * zoom, center - left), width - 10 * zoom) : Math.max(10 * zoom, center - left)
+  pos.value = { top: b.bottom + GAP * zoom, left, arrow }
 }
 
 watch(() => [props.open, props.anchor] as const, async ([open]) => {
@@ -41,7 +46,15 @@ watch(() => [props.open, props.anchor] as const, async ([open]) => {
   place()                                   // again with its own width, to keep it inside the window
 }, { immediate: true })
 
-const style = computed(() => ({ top: `${pos.value.top}px`, left: `${pos.value.left}px`, '--fg-tip-arrow': `${pos.value.arrow}px` }))
+const style = computed(() => {
+  const zoom = popupZoom()
+  return {
+    top: popupPx(pos.value.top, zoom),
+    left: popupPx(pos.value.left, zoom),
+    '--fg-tip-arrow': popupPx(pos.value.arrow, zoom),
+    ...zoomStyle(zoom),
+  }
+})
 </script>
 
 <style>

@@ -5,6 +5,7 @@
     :title="name"
     kind="document"
     kind-color="var(--fg2-blue)"
+    font-area="code"
     :initial-x="initial.x"
     :initial-y="initial.y"
     :initial-width="initial.width"

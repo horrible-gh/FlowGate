@@ -31,6 +31,7 @@
         size="sm"
         :label="t('gui.designer.shell.expand_left')"
         :title="t('gui.designer.shell.expand_left')"
+        :disabled="modes.length === 0"
         data-test="designer-left-expand"
         @click="emit('expand')"
       >
@@ -38,18 +39,20 @@
           <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </IconButton>
-      <span class="designer-left-rail-mode" data-test="designer-left-rail-mode">{{ t(`gui.designer.shell.mode_${mode}`) }}</span>
+      <span v-if="modes.length" class="designer-left-rail-mode" data-test="designer-left-rail-mode">{{ t(`gui.designer.shell.mode_${mode}`) }}</span>
     </div>
 
     <ExplorerModeTabs
       v-show="!collapsed"
       :model-value="mode"
+      :modes="modes"
       :disabled="unselected"
       @update:model-value="emit('update:mode', $event)"
       @collapse="emit('collapse')"
     />
 
-    <div v-show="!collapsed" class="designer-left-explorers" data-test="designer-left-explorers">
+    <!-- F160-3: the explorers are the 패널 area of the Designer font size (the mode tabs above follow 전체 only). -->
+    <div v-show="!collapsed" class="designer-left-explorers" :style="areaZoomStyle('panel')" data-test="designer-left-explorers">
       <ProjectExplorer
         v-if="mountedModes.project"
         v-show="mode === 'project'"
@@ -97,7 +100,8 @@ import type {
 } from '@/features/project/explorer/projectExplorerTree'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
-import type { DesignerLeftMode } from './designerLayout'
+import { DESIGNER_LEFT_MODES, type DesignerLeftMode } from './designerLayout'
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
@@ -107,6 +111,8 @@ const props = withDefaults(
     collapsed: boolean
     /** No work target yet: navigation chrome unavailable, tree still usable. */
     unselected?: boolean
+    /** F160-4: the Explorer modes still shown (the others are turned off in the Preferences window); none = the Dock is folded for good. */
+    modes?: readonly DesignerLeftMode[]
     /** What the Designer asks the Project Explorer to select / open / close (0043). */
     explorerRequest?: ExplorerStateRequest | null
     /** F150-2: one open root the Project Explorer reads again (a row menu changed another Project). */
@@ -118,7 +124,7 @@ const props = withDefaults(
     /** the F5 restore's failed tree read, shown with the Project Explorer's retry. */
     restoreError?: string | null
   }>(),
-  { unselected: false, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, fileRefreshToken: 0, restoreError: null },
+  { unselected: false, modes: () => DESIGNER_LEFT_MODES, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, fileRefreshToken: 0, restoreError: null },
 )
 
 const emit = defineEmits<{

@@ -1,0 +1,98 @@
+"""Graph AI node start: a starter that records the start jobs a run hands out instead of starting AI.
+
+The run's document executor hands an AI card's work to one starter (``engine.nodes.dispatch``'s
+``set_ai_starter`` seam, called after the commit). The fake records each job, so a run's openings can be
+checked without the AI invoke stack; ``fail_next`` makes the next start raise (the node records
+``ai_invoke_failed``).
+"""
+from __future__ import annotations
+
+import pytest
+
+
+class RecordingStarter:
+    def __init__(self):
+        self.jobs: list[dict] = []
+        self._failures: list[Exception] = []
+
+    def fail_next(self, error: Exception | None = None) -> "RecordingStarter":
+        self._failures.append(error or RuntimeError("provider unavailable"))
+        return self
+
+    def __call__(self, job: dict):
+        self.jobs.append(job)
+        if self._failures:
+            raise self._failures.pop(0)
+        return {"ok": True, "run_id": f"aiv_fake_{len(self.jobs)}"}
+
+    @property
+    def node_keys(self) -> list[str]:
+        return [job["node_key"] for job in self.jobs]
+
+
+@pytest.fixture
+def ai_starts():
+    """A ``RecordingStarter`` wired as the Graph AI node starter for this test."""
+    from flowgate.flow.graph.engine.nodes import dispatch
+
+    fake = RecordingStarter()
+    previous = dispatch.set_ai_starter(fake)
+    try:
+        yield fake
+    finally:
+        dispatch.set_ai_starter(previous)
+
+
+class RecordingStopHandler:
+    def __init__(self):
+        self.calls: list[tuple] = []
+        self.error: Exception | None = None
+
+    def __call__(self, flow_id: str, run_id: str, reason: str) -> None:
+        self.calls.append((flow_id, run_id, reason))
+        if self.error is not None:
+            raise self.error
+
+
+@pytest.fixture
+def run_stop_handler():
+    """A recording handler on the run-stop port (``ports.run_stop_hooks``) for this test; set ``.error`` to make it raise."""
+    from flowgate.flow.graph.ports import run_stop_hooks
+
+    handler = RecordingStopHandler()
+    previous = run_stop_hooks._handler
+    run_stop_hooks.register(handler)
+    try:
+        yield handler
+    finally:
+        run_stop_hooks.register(previous)
+
+
+@pytest.fixture
+def unwired_execution_hooks():
+    """The Graph execution port (``ports.graph_execution_hooks``) with no handler, as before the start sequence."""
+    from flowgate.flow.graph.ports import graph_execution_hooks
+
+    previous = graph_execution_hooks._handler
+    graph_execution_hooks.unregister()
+    try:
+        yield graph_execution_hooks
+    finally:
+        graph_execution_hooks.register(previous)
+
+
+@pytest.fixture
+def undecided_policy():
+    """``undecided_policy(key)`` makes the system default of the Graph policy ``key`` undecided for this test, as it
+    was before its rule was decided (``model.policies.set_system_default``); the decided default comes back after."""
+    from flowgate.flow.graph.model import policies
+
+    previous: dict[str, tuple[str, str]] = {}
+
+    def make(key: str) -> None:
+        old = policies.set_system_default(key, policies.UNDECIDED, policies.UNDECIDED_IMPL_VERSION)
+        previous.setdefault(key, old)
+
+    yield make
+    for key, (value, version) in previous.items():
+        policies.set_system_default(key, value, version)

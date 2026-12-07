@@ -15,7 +15,7 @@ import subprocess
 import korean_comment_baseline as syntax
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = "server/tests/architecture/internal_comment_baseline.txt"
+BASELINE = "server/tests/architecture/baseline/internal_comment_baseline.txt"
 # A bare number is ambiguous; recognize it only in an explicit work reference.
 INTERNAL_ID = re.compile(
     r"\bflowgate\.(?:v02\w*|default)\.\d{4}(?:\.\d{4}-[A-Z]+)?\b"
@@ -128,7 +128,8 @@ def main():
         print("".join(rows[args.offset:args.offset + args.limit]), end="")
         return 0
     if not baseline_path.exists():
-        raise ValueError("Internal-reference baseline is missing")
+        print(f"Internal-reference baseline is missing: {BASELINE}; create it from --dump-baseline pages")
+        return 1
     messages = differences(findings, baseline)
     if messages:
         print("\n".join(messages))

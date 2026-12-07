@@ -18,7 +18,11 @@
           <span class="why" data-test="git-stop-reason" :title="plan.error ? words.code + ': ' + plan.error + (plan.detail ? ' · ' + plan.detail : '') : undefined">{{ resultTitle }} · {{ resultText }}</span>
           <button v-for="fix in stopFixes" :key="fix" type="button" class="tb gq-ghost" :data-test="'git-fix-' + fix" @click="runFix(fix)">{{ words['fix_' + fix] }}</button>
           <button v-if="plan.error === 'uncommitted_changes'" type="button" class="tb" :disabled="disabled" @click="commitRemaining">{{ words.commitContinue }}</button>
-          <button v-if="plan.error !== 'merge_conflict' || !conflict" type="button" class="tb" data-test="git-retry" :disabled="disabled" @click="execute(true)">{{ plan.error === 'push_rejected' ? words.syncPush : plan.error === 'merge_conflict' ? words.continue : words.retry }}</button>
+          <template v-if="sameReject && rb?.phase !== 'done'">
+            <button type="button" class="tb gq-ghost" data-test="git-reject-rollback" :disabled="disabled || session.state.mergeReadOnly || rb?.phase === 'loading' || rb?.phase === 'busy'" @click="openRollback">{{ words.rbOpen }}</button>
+            <button v-if="rejectLink" type="button" class="tb gq-ghost" data-test="git-reject-link" @click="openLink">{{ words.rejLink }}</button>
+          </template>
+          <button v-if="(plan.error !== 'merge_conflict' || !conflict) && rejectKind !== 'auth' && rb?.phase !== 'done'" type="button" class="tb" data-test="git-retry" :disabled="disabled" @click="execute(true)">{{ retryLabel }}</button>
           <button type="button" class="ib sm gh2" data-test="git-cancel" :title="words.cancelRun" :aria-label="words.cancelRun" @click="wt.clearExecution()"><GitIcon name="x" :size="13" /></button>
         </div>
         <!-- flowgate.v02test.0068: the server run waits on a conflict session (받아오기 or 병합). Say so instead of
@@ -27,6 +31,42 @@
           <span v-if="plan.conflictAi?.state === 'running'" class="spin"><GitIcon name="spin" :size="13" /></span>
           <span class="why" :title="waitTitle">{{ waitText }}</span>
         </div>
+        <template v-if="paused">
+          <p v-if="sameReject" class="gq-rejnote" data-test="git-reject-same">{{ rejectKind === 'workflow' ? words.rejWorkflow : words.rejSame }}</p>
+          <details v-if="rejectLines.length" class="gq-rejlines" data-test="git-reject-lines">
+            <summary>{{ words.rejLines }}</summary>
+            <div v-for="(line, i) in rejectLines" :key="i" class="ln">{{ line }}</div>
+          </details>
+          <div v-if="rb" class="gq-rb" role="group" data-test="git-rollback" :data-phase="rb.phase">
+            <template v-if="rb.phase === 'loading'"><span class="spin"><GitIcon name="spin" :size="12" /></span> {{ words.rbLoading }}</template>
+            <template v-else-if="rb.phase === 'done'">
+              <b data-test="git-rollback-done">{{ words.rbDone.replace('{target}', rb.target) }}</b>
+              <span data-test="git-rollback-next">{{ words.rbNext }}</span>
+            </template>
+            <template v-else-if="rb.phase === 'failed' || !rb.view">
+              <b data-test="git-rollback-failed">{{ words.rbFailed }} · {{ rb.why }}</b>
+              <button type="button" class="tb gq-ghost" @click="rb = null">{{ words.close }}</button>
+            </template>
+            <template v-else>
+              <b>{{ words.rbTitle.replace(/\{target\}/g, rb.target) }}</b>
+              <div class="rbh">{{ words.rbRemoved }}</div>
+              <div v-if="rb.view.commitsTruncated" class="rbwarn" role="alert" data-test="git-rollback-truncated">{{ rollbackTruncatedText }}</div>
+              <ul data-test="git-rollback-commits">
+                <li v-for="c in rb.view.commits" :key="c.sha"><code>{{ c.sha.slice(0, 7) }}</code> {{ c.subject }}<template v-if="c.merge"> · {{ c.groupId ?? '' }}<template v-if="c.commitCount != null"> · {{ words.rbCommits.replace('{n}', String(c.commitCount)) }}</template></template></li>
+              </ul>
+              <div class="rbh">{{ words.rbKept }}</div>
+              <div data-test="git-rollback-kept">{{ words.rbKeptText }}</div>
+              <template v-if="rb.view.otherFlows.length">
+                <div class="rbh">{{ words.rbOthers }}</div>
+                <ul data-test="git-rollback-others"><li v-for="f in rb.view.otherFlows" :key="f.groupId">{{ f.groupId }} · {{ words.rbCommits.replace('{n}', String(f.commitCount)) }}</li></ul>
+              </template>
+              <div class="bar">
+                <button type="button" class="tb gq-danger" data-test="git-rollback-confirm" :disabled="rb.phase === 'busy'" @click="runRollback">{{ words.rbConfirm }}</button>
+                <button type="button" class="tb gq-ghost" :disabled="rb.phase === 'busy'" @click="rb = null">{{ words.close }}</button>
+              </div>
+            </template>
+          </div>
+        </template>
         <template v-if="hostsCard">
           <GitConflictCard v-if="session.groupCard.value === 'conflict' || session.groupCard.value === 'unsupported'" :unsupported="session.groupCard.value === 'unsupported'" />
           <GitAiResolvingCard v-else-if="session.groupCard.value === 'ai'" />
@@ -168,7 +208,8 @@ import GitAiResolvingCard from './GitAiResolvingCard.vue'
 import GitReviewCard from './GitReviewCard.vue'
 import GitIcon from './GitIcon.vue'
 import { executionSteps, type GitConflictAi, type GitExecutionScope } from './gitExecution'
-import type { WorktreeFile, WorktreeSelection } from './types'
+import { worktreeErrorOf } from './api'
+import type { MergeRollbackView, WorktreeFile, WorktreeSelection } from './types'
 import { nothingToMerge } from './mergeNeed'
 type Fix = 'settings' | 'station' | 'status' | 'files' | 'merge'
 type Row = 'commit' | 'merge' | 'push'
@@ -176,9 +217,9 @@ const emit = defineEmits<{ details: [tab: 'files' | 'merge' | 'status']; setting
 const { worktree: wt } = useGitWorktree()
 const { session } = useGitPanel()
 const { locale, t } = useI18n()
-const ko: Record<string, string> = { targetSearch: '브랜치 찾기', fileDetails: '파일 상세', mergeDetails: '병합 상세', syncPush: '원격 반영 후 푸시', scope: '실행 범위', commitScope: '커밋만', mergeScope: '병합까지', pushScope: '푸시까지', execute: '실행', running: '실행 중', files: '파일', message: '커밋 메시지 · 비우면 AI 작성', commitMessage: '커밋 메시지', target: '대상', search: '파일 찾기', all: '전체 선택', individual: '개별 실행', commit: '커밋', update: '받아오기', merge: '병합', push: '푸시', continue: '계속', retry: '다시 시도', cancelRun: '중단', complete: '완료', remaining: '완료 · 남은 변경 있음', stoppedAt: '{step}에서 멈춤', waitConflict: '{step} 충돌 · 아래 카드에서 해결하면 이어서 진행', waitClosed: '{step} 충돌 · 상태 확인 중', waitAi: '{step} 충돌 · AI 해결 중', waitAiFailed: '{step} 충돌 · AI 해결 실패 · {why}', aiWhyDropped: '한쪽 변경이 빠짐', aiWhyLines: '빠진 줄 {n}개', aiWhyMarkers: '충돌 표시가 남음', aiWhyEnded: '해결하지 못하고 끝남', aiWhyCancelled: '중지됨', stopped: '알 수 없는 이유', code: '코드', commitFirst: '커밋 필요', commitContinue: '커밋하고 계속', close: '닫기', changedFiles: '변경 파일', noCommit: '커밋할 파일 없음', baseChanged: '베이스 변경', noFetch: '받을 커밋 없음', commits: '커밋', dirtyExcluded: '미커밋 파일 {n} 제외', noMerge: '병합할 커밋 없음', nothingToMerge: '병합할 것 없음', noMergeChange: '병합할 변경 없음', mergeCommits: '머지 커밋', mergeSame: '머지 커밋 {n}개 · 병합해도 {target} 내용이 같음', mergeChanges: '머지 커밋 {n} · 병합하면 {target} 내용이 바뀜', toPush: '푸시할 커밋', noPush: '푸시할 커밋 없음', baseTag: '베이스', just: '방금', lockBusy: '실행 중', lockConflict: '충돌 해결 중', lockUnknown: '지금 Git 작업 불가', sessionOpen: '열린 Git 세션', sessionHint: '이 세션을 끝내야 커밋·받아오기·병합·푸시 가능', sessionAbort: '세션 중단', sessionAbortSure: '중단 확인 · 한 번 더', sessionRefused: '중단 안 됨', fix_settings: 'Git 설정 열기', fix_station: 'Git 스테이션 열기', fix_status: '상태 보기', fix_files: '파일 보기', fix_merge: '병합 상세', updateSkipped: '받아오기 건너뜀' }
-const en: Record<string, string> = { targetSearch: 'Find branches', fileDetails: 'File details', mergeDetails: 'Merge details', syncPush: 'Sync remote and push', scope: 'Scope', commitScope: 'Commit', mergeScope: 'Through merge', pushScope: 'Through push', execute: 'Run', running: 'Running', files: 'Files', message: 'Commit message · AI writes if blank', commitMessage: 'Commit message', target: 'Target', search: 'Find files', all: 'Select all', individual: 'Individual actions', commit: 'Commit', update: 'Update', merge: 'Merge', push: 'Push', continue: 'Continue', retry: 'Retry', cancelRun: 'Stop', complete: 'Done', remaining: 'Done · changes remain', stoppedAt: 'Stopped at {step}', waitConflict: '{step} conflict · resolve it in the card below and the run continues', waitClosed: '{step} conflict · checking', waitAi: '{step} conflict · AI resolving', waitAiFailed: '{step} conflict · AI failed · {why}', aiWhyDropped: 'one side was dropped', aiWhyLines: '{n} lines missing', aiWhyMarkers: 'conflict markers left', aiWhyEnded: 'ended unresolved', aiWhyCancelled: 'stopped', stopped: 'Unknown reason', code: 'Code', commitFirst: 'commit first', commitContinue: 'Commit and continue', close: 'Close', changedFiles: 'Changed files', noCommit: 'Nothing to commit', baseChanged: 'Base changes', noFetch: 'Nothing to update', commits: 'Commits', dirtyExcluded: '{n} uncommitted excluded', noMerge: 'Nothing to merge', nothingToMerge: 'Nothing to merge', noMergeChange: 'No changes to merge', mergeCommits: 'Merge commits', mergeSame: '{n} merge commits · merging leaves {target} unchanged', mergeChanges: 'Merge commits {n} · merging changes {target}', toPush: 'To push', noPush: 'Nothing to push', baseTag: 'base', just: 'Just now', lockBusy: 'Running', lockConflict: 'Resolving conflict', lockUnknown: 'Git actions unavailable now', sessionOpen: 'Open Git session', sessionHint: 'End this session to commit, update, merge or push', sessionAbort: 'Abort session', sessionAbortSure: 'Confirm abort · press again', sessionRefused: 'Abort refused', fix_settings: 'Open Git settings', fix_station: 'Open Git station', fix_status: 'View status', fix_files: 'View files', fix_merge: 'Merge details', updateSkipped: 'Update skipped' }
-const ja: Record<string, string> = { targetSearch: 'ブランチを検索', fileDetails: 'ファイル詳細', mergeDetails: 'マージ詳細', syncPush: 'リモートを反映してプッシュ', scope: '実行範囲', commitScope: 'コミットのみ', mergeScope: 'マージまで', pushScope: 'プッシュまで', execute: '実行', running: '実行中', files: 'ファイル', message: 'コミットメッセージ · 空欄なら AI が作成', commitMessage: 'コミットメッセージ', target: '対象', search: 'ファイルを検索', all: 'すべて選択', individual: '個別実行', commit: 'コミット', update: '取り込み', merge: 'マージ', push: 'プッシュ', continue: '続行', retry: '再試行', cancelRun: '中断', complete: '完了', remaining: '完了 · 未反映の変更あり', stoppedAt: '{step}で停止', waitConflict: '{step}の競合 · 下のカードで解決すると続行', waitClosed: '{step}の競合 · 状態を確認中', waitAi: '{step}の競合 · AI が解決中', waitAiFailed: '{step}の競合 · AI 解決失敗 · {why}', aiWhyDropped: '片側の変更が欠落', aiWhyLines: '欠落 {n} 行', aiWhyMarkers: '競合マーカーが残存', aiWhyEnded: '解決できずに終了', aiWhyCancelled: '停止', stopped: '原因不明', code: 'コード', commitFirst: 'コミット必要', commitContinue: 'コミットして続行', close: '閉じる', changedFiles: '変更ファイル', noCommit: 'コミットするファイルなし', baseChanged: 'ベース変更', noFetch: '取り込むコミットなし', commits: 'コミット', dirtyExcluded: '未コミット {n} 件を除外', noMerge: 'マージするコミットなし', nothingToMerge: 'マージするものなし', noMergeChange: 'マージする変更なし', mergeCommits: 'マージコミット', mergeSame: 'マージコミット {n} 件 · マージしても {target} の内容は同じ', mergeChanges: 'マージコミット {n} · マージすると {target} の内容が変わる', toPush: 'プッシュするコミット', noPush: 'プッシュするコミットなし', baseTag: 'ベース', just: 'たった今', lockBusy: '実行中', lockConflict: '競合を解決中', lockUnknown: '今は Git 作業不可', sessionOpen: '開いている Git セッション', sessionHint: 'このセッションを終えるとコミット・取り込み・マージ・プッシュ可能', sessionAbort: 'セッション中断', sessionAbortSure: '中断を確認 · もう一度', sessionRefused: '中断できない', fix_settings: 'Git 設定を開く', fix_station: 'Git ステーションを開く', fix_status: '状態を見る', fix_files: 'ファイルを見る', fix_merge: 'マージ詳細', updateSkipped: '取り込みスキップ' }
+const ko: Record<string, string> = { targetSearch: '브랜치 찾기', fileDetails: '파일 상세', mergeDetails: '병합 상세', syncPush: '원격 반영 후 푸시', scope: '실행 범위', commitScope: '커밋만', mergeScope: '병합까지', pushScope: '푸시까지', execute: '실행', running: '실행 중', files: '파일', message: '커밋 메시지 · 비우면 AI 작성', commitMessage: '커밋 메시지', target: '대상', search: '파일 찾기', all: '전체 선택', individual: '개별 실행', commit: '커밋', update: '받아오기', merge: '병합', push: '푸시', continue: '계속', retry: '다시 시도', cancelRun: '중단', complete: '완료', remaining: '완료 · 남은 변경 있음', stoppedAt: '{step}에서 멈춤', waitConflict: '{step} 충돌 · AI를 골라 해결하면 이어서 진행', waitConflictN: '{step} 충돌 {n}개 · AI를 골라 해결하면 이어서 진행', waitClosed: '{step} 충돌 · 상태 확인 중', waitAi: '{step} 충돌 · AI 해결 중', waitAiFailed: '{step} 충돌 · AI 해결 실패 · {why}', aiWhyDropped: '한쪽 변경이 빠짐', aiWhyLines: '빠진 줄 {n}개', aiWhyMarkers: '충돌 표시가 남음', aiWhyEnded: '해결하지 못하고 끝남', aiWhyCancelled: '중지됨', stopped: '알 수 없는 이유', code: '코드', commitFirst: '커밋 필요', commitContinue: '커밋하고 계속', close: '닫기', changedFiles: '변경 파일', noCommit: '커밋할 파일 없음', baseChanged: '베이스 변경', noFetch: '받을 커밋 없음', commits: '커밋', dirtyExcluded: '미커밋 파일 {n} 제외', noMerge: '병합할 커밋 없음', nothingToMerge: '병합할 것 없음', noMergeChange: '병합할 변경 없음', mergeCommits: '머지 커밋', mergeSame: '머지 커밋 {n}개 · 병합해도 {target} 내용이 같음', mergeChanges: '머지 커밋 {n} · 병합하면 {target} 내용이 바뀜', toPush: '푸시할 커밋', noPush: '푸시할 커밋 없음', baseTag: '베이스', just: '방금', lockBusy: '실행 중', lockConflict: '충돌 해결 중', lockUnknown: '지금 Git 작업 불가', sessionOpen: '열린 Git 세션', sessionHint: '이 세션을 끝내야 커밋·받아오기·병합·푸시 가능', sessionAbort: '세션 중단', sessionAbortSure: '중단 확인 · 한 번 더', sessionRefused: '중단 안 됨', fix_settings: 'Git 설정 열기', fix_station: 'Git 스테이션 열기', fix_status: '상태 보기', fix_files: '파일 보기', fix_merge: '병합 상세', updateSkipped: '받아오기 건너뜀', rejRemoteAhead: '푸시 거절됨 · 원격에 새 커밋', rejNetwork: '푸시 실패 · 연결 끊김', rejAuth: '푸시 권한 없음 · 인증 정보 확인', rejHead: '푸시 거절됨 · {why}', rej_protected_branch: '보호 브랜치', rej_rule: '저장소 규칙 위반', rej_large_file: '파일 크기 제한 초과', rej_other: '원격이 거절함', rej_workflow: '토큰에 Workflows 권한 없음', rejSame: '다시 시도해도 같은 이유로 거절됩니다', rejWorkflow: 'GitHub 토큰에서 Workflows 권한을 켠 뒤 [다시 푸시]', rejLines: '거절 줄', rejLink: '거절 이유 링크 열기', pushAgain: '다시 푸시', rbOpen: '로컬 병합 되돌리기', rbTitle: '로컬 병합 되돌리기 · {target} → origin/{target}', rbRemoved: '빼는 병합', rbKept: '그대로 두는 것', rbKeptText: 'Flow 브랜치 · 빼는 커밋은 백업 ref에 남음', rbOthers: '같이 빠지는 다른 Flow 병합', rbCommits: '커밋 {n}개', rbTruncated: '목록에는 앞의 {shown}개만 표시됨 · 되돌리면 표시되지 않은 커밋까지 모두 빠짐 (빠지는 커밋 전체 {total}개)', rbTruncatedNoTotal: '목록에는 앞의 {shown}개만 표시됨 · 되돌리면 표시되지 않은 커밋까지 모두 빠짐', rbConfirm: '되돌리기', rbLoading: '미리보기 불러오는 중', rbFailed: '되돌리지 못함', rbDone: '로컬 병합 되돌림 · {target} = 원격', rbNext: 'Flow에서 고친 뒤 [푸시까지]를 다시 실행', rb_remote_branch_missing: '원격에 이 브랜치가 없음', rb_not_ahead: '로컬이 원격보다 앞서지 않음', rb_not_fast_forward: '원격에도 새 커밋이 있어 되돌릴 수 없음', rb_absorbed_by_flow: '다른 Flow가 이미 받아가서 되돌릴 수 없음', rb_local_tip_changed: '미리보기 뒤 로컬 브랜치가 바뀜 · 다시 열기', rb_untracked_in_way: '추적하지 않는 파일이 막고 있음', rb_target_worktree_dirty: '대상 브랜치 작업 트리에 변경 있음', rb_git_busy: '다른 Git 작업 중' }
+const en: Record<string, string> = { targetSearch: 'Find branches', fileDetails: 'File details', mergeDetails: 'Merge details', syncPush: 'Sync remote and push', scope: 'Scope', commitScope: 'Commit', mergeScope: 'Through merge', pushScope: 'Through push', execute: 'Run', running: 'Running', files: 'Files', message: 'Commit message · AI writes if blank', commitMessage: 'Commit message', target: 'Target', search: 'Find files', all: 'Select all', individual: 'Individual actions', commit: 'Commit', update: 'Update', merge: 'Merge', push: 'Push', continue: 'Continue', retry: 'Retry', cancelRun: 'Stop', complete: 'Done', remaining: 'Done · changes remain', stoppedAt: 'Stopped at {step}', waitConflict: '{step} conflict · pick an AI to resolve it and the run continues', waitConflictN: '{step} conflict · {n} left · pick an AI to resolve it and the run continues', waitClosed: '{step} conflict · checking', waitAi: '{step} conflict · AI resolving', waitAiFailed: '{step} conflict · AI failed · {why}', aiWhyDropped: 'one side was dropped', aiWhyLines: '{n} lines missing', aiWhyMarkers: 'conflict markers left', aiWhyEnded: 'ended unresolved', aiWhyCancelled: 'stopped', stopped: 'Unknown reason', code: 'Code', commitFirst: 'commit first', commitContinue: 'Commit and continue', close: 'Close', changedFiles: 'Changed files', noCommit: 'Nothing to commit', baseChanged: 'Base changes', noFetch: 'Nothing to update', commits: 'Commits', dirtyExcluded: '{n} uncommitted excluded', noMerge: 'Nothing to merge', nothingToMerge: 'Nothing to merge', noMergeChange: 'No changes to merge', mergeCommits: 'Merge commits', mergeSame: '{n} merge commits · merging leaves {target} unchanged', mergeChanges: 'Merge commits {n} · merging changes {target}', toPush: 'To push', noPush: 'Nothing to push', baseTag: 'base', just: 'Just now', lockBusy: 'Running', lockConflict: 'Resolving conflict', lockUnknown: 'Git actions unavailable now', sessionOpen: 'Open Git session', sessionHint: 'End this session to commit, update, merge or push', sessionAbort: 'Abort session', sessionAbortSure: 'Confirm abort · press again', sessionRefused: 'Abort refused', fix_settings: 'Open Git settings', fix_station: 'Open Git station', fix_status: 'View status', fix_files: 'View files', fix_merge: 'Merge details', updateSkipped: 'Update skipped', rejRemoteAhead: 'Push rejected · remote has new commits', rejNetwork: 'Push failed · connection lost', rejAuth: 'No push permission · check credentials', rejHead: 'Push rejected · {why}', rej_protected_branch: 'protected branch', rej_rule: 'repository rule violation', rej_large_file: 'file size limit exceeded', rej_other: 'rejected by the remote', rej_workflow: 'token lacks the Workflows permission', rejSame: 'Retrying is rejected for the same reason', rejWorkflow: 'Turn on the Workflows permission of the GitHub token, then [Push again]', rejLines: 'Rejection lines', rejLink: 'Open rejection link', pushAgain: 'Push again', rbOpen: 'Roll back local merge', rbTitle: 'Roll back local merge · {target} → origin/{target}', rbRemoved: 'Merges taken out', rbKept: 'Left as is', rbKeptText: 'Flow branches · the removed commits stay in a backup ref', rbOthers: 'Merges of other Flows removed with them', rbCommits: '{n} commits', rbTruncated: 'Only the first {shown} are listed · rolling back also removes the commits not shown (all {total} commits leave)', rbTruncatedNoTotal: 'Only the first {shown} are listed · rolling back also removes the commits not shown', rbConfirm: 'Roll back', rbLoading: 'Reading preview', rbFailed: 'Not rolled back', rbDone: 'Local merge rolled back · {target} = remote', rbNext: 'Fix it in the Flow, then run [Through push] again', rb_remote_branch_missing: 'The remote has no such branch', rb_not_ahead: 'Local is not ahead of the remote', rb_not_fast_forward: 'The remote has new commits too, cannot roll back', rb_absorbed_by_flow: 'Another Flow already took these commits, cannot roll back', rb_local_tip_changed: 'The local branch changed after the preview · open again', rb_untracked_in_way: 'Untracked files are in the way', rb_target_worktree_dirty: 'The target branch worktree has changes', rb_git_busy: 'Another Git operation running' }
+const ja: Record<string, string> = { targetSearch: 'ブランチを検索', fileDetails: 'ファイル詳細', mergeDetails: 'マージ詳細', syncPush: 'リモートを反映してプッシュ', scope: '実行範囲', commitScope: 'コミットのみ', mergeScope: 'マージまで', pushScope: 'プッシュまで', execute: '実行', running: '実行中', files: 'ファイル', message: 'コミットメッセージ · 空欄なら AI が作成', commitMessage: 'コミットメッセージ', target: '対象', search: 'ファイルを検索', all: 'すべて選択', individual: '個別実行', commit: 'コミット', update: '取り込み', merge: 'マージ', push: 'プッシュ', continue: '続行', retry: '再試行', cancelRun: '中断', complete: '完了', remaining: '完了 · 未反映の変更あり', stoppedAt: '{step}で停止', waitConflict: '{step}の競合 · AI を選んで解決すると続行', waitConflictN: '{step}の競合 {n}件 · AI を選んで解決すると続行', waitClosed: '{step}の競合 · 状態を確認中', waitAi: '{step}の競合 · AI が解決中', waitAiFailed: '{step}の競合 · AI 解決失敗 · {why}', aiWhyDropped: '片側の変更が欠落', aiWhyLines: '欠落 {n} 行', aiWhyMarkers: '競合マーカーが残存', aiWhyEnded: '解決できずに終了', aiWhyCancelled: '停止', stopped: '原因不明', code: 'コード', commitFirst: 'コミット必要', commitContinue: 'コミットして続行', close: '閉じる', changedFiles: '変更ファイル', noCommit: 'コミットするファイルなし', baseChanged: 'ベース変更', noFetch: '取り込むコミットなし', commits: 'コミット', dirtyExcluded: '未コミット {n} 件を除外', noMerge: 'マージするコミットなし', nothingToMerge: 'マージするものなし', noMergeChange: 'マージする変更なし', mergeCommits: 'マージコミット', mergeSame: 'マージコミット {n} 件 · マージしても {target} の内容は同じ', mergeChanges: 'マージコミット {n} · マージすると {target} の内容が変わる', toPush: 'プッシュするコミット', noPush: 'プッシュするコミットなし', baseTag: 'ベース', just: 'たった今', lockBusy: '実行中', lockConflict: '競合を解決中', lockUnknown: '今は Git 作業不可', sessionOpen: '開いている Git セッション', sessionHint: 'このセッションを終えるとコミット・取り込み・マージ・プッシュ可能', sessionAbort: 'セッション中断', sessionAbortSure: '中断を確認 · もう一度', sessionRefused: '中断できない', fix_settings: 'Git 設定を開く', fix_station: 'Git ステーションを開く', fix_status: '状態を見る', fix_files: 'ファイルを見る', fix_merge: 'マージ詳細', updateSkipped: '取り込みスキップ', rejRemoteAhead: 'プッシュ拒否 · リモートに新しいコミット', rejNetwork: 'プッシュ失敗 · 接続が切断', rejAuth: 'プッシュ権限なし · 認証情報を確認', rejHead: 'プッシュ拒否 · {why}', rej_protected_branch: '保護ブランチ', rej_rule: 'リポジトリのルール違反', rej_large_file: 'ファイルサイズ上限超過', rej_other: 'リモートが拒否', rej_workflow: 'トークンに Workflows 権限なし', rejSame: '再試行しても同じ理由で拒否されます', rejWorkflow: 'GitHub トークンの Workflows 権限を有効にしてから [再プッシュ]', rejLines: '拒否の行', rejLink: '拒否理由のリンクを開く', pushAgain: '再プッシュ', rbOpen: 'ローカルマージを取り消す', rbTitle: 'ローカルマージを取り消す · {target} → origin/{target}', rbRemoved: '外すマージ', rbKept: 'そのまま残すもの', rbKeptText: 'Flow ブランチ · 外すコミットはバックアップ ref に残る', rbOthers: '一緒に外れる他の Flow のマージ', rbCommits: 'コミット {n} 件', rbTruncated: '一覧には先頭の {shown} 件のみ表示 · 取り消すと表示されていないコミットもすべて外れる (外れるコミット全体 {total} 件)', rbTruncatedNoTotal: '一覧には先頭の {shown} 件のみ表示 · 取り消すと表示されていないコミットもすべて外れる', rbConfirm: '取り消す', rbLoading: 'プレビューを読み込み中', rbFailed: '取り消せない', rbDone: 'ローカルマージを取り消し · {target} = リモート', rbNext: 'Flow で直してから [プッシュまで] を再実行', rb_remote_branch_missing: 'リモートにこのブランチがない', rb_not_ahead: 'ローカルがリモートより進んでいない', rb_not_fast_forward: 'リモートにも新しいコミットがあり取り消せない', rb_absorbed_by_flow: '他の Flow が取り込み済みで取り消せない', rb_local_tip_changed: 'プレビュー後にローカルブランチが変わった · 開き直す', rb_untracked_in_way: '未追跡ファイルが妨げている', rb_target_worktree_dirty: '対象ブランチの作業ツリーに変更あり', rb_git_busy: '別の Git 作業中' }
 // Why a run stopped, in words, with what can be done about it on this screen.
 const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
   base_dirty: { ko: '베이스에 커밋 안 한 수정 파일 있음', en: 'Base has uncommitted edits', ja: 'ベースに未コミットの変更あり', fixes: ['status'] },
@@ -215,7 +256,7 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   request_failed: { ko: '요청 실패', en: 'Request failed', ja: 'リクエスト失敗' },
   push_authentication_required: { ko: '푸시 권한 없음 · 인증 정보 확인', en: 'No push permission · check credentials', ja: 'プッシュ権限なし · 認証情報を確認', fixes: ['settings'] },
   push_protected_branch: { ko: '보호 브랜치 · 푸시 불가', en: 'Protected branch · cannot push', ja: '保護ブランチ · プッシュ不可' },
-  push_rejected: { ko: '푸시 거절됨 · 원격에 새 커밋', en: 'Push rejected · remote has new commits', ja: 'プッシュ拒否 · リモートに新しいコミット' },
+  push_rejected: { ko: '푸시 거절됨', en: 'Push rejected', ja: 'プッシュ拒否' },
   merge_conflict: { ko: '충돌 · 위에서 해결 후 계속', en: 'Conflict · resolve above, then continue', ja: '競合 · 上で解決して続行' },
   uncommitted_changes: { ko: '커밋 안 한 파일 있음', en: 'Uncommitted files present', ja: '未コミットのファイルあり', fixes: ['files'] },
   commit_message_required: { ko: '커밋 메시지 필요 (AI 작성 꺼짐)', en: 'Commit message required (AI writing off)', ja: 'コミットメッセージが必要 (AI 作成オフ)' },
@@ -353,7 +394,7 @@ async function abortSession() {
     wt.refresh()
   }
 }
-watch(() => [wt.ticket()?.groupId, openSession.value?.mergeId] as const, () => { abortAsk.value = false; abortRefused.value = '' })
+watch([() => wt.ticket()?.groupId, () => openSession.value?.mergeId], () => { abortAsk.value = false; abortRefused.value = '' })
 const lockText = computed(() => {
   if (openSession.value) {
     const id = openSession.value.mergeId !== null ? ` #${openSession.value.mergeId}` : ''
@@ -409,7 +450,14 @@ const waitText = computed(() => {
   // ended with the conflict left the run box says that it FAILED and why, instead of a wait that never ends.
   if (ai?.state === 'running') return words.value.waitAi.replace('{step}', name)
   if (ai?.state === 'failed') return words.value.waitAiFailed.replace('{step}', name).replace('{why}', aiWhy(ai))
-  return (conflict.value ? words.value.waitConflict : words.value.waitClosed).replace('{step}', name)
+  if (!conflict.value) return words.value.waitClosed.replace('{step}', name)
+  const left = openConflicts.value
+  return (left == null ? words.value.waitConflict : words.value.waitConflictN.replace('{n}', String(left))).replace('{step}', name)
+})
+const openConflicts = computed(() => {
+  const found = session.state.conflict
+  if (!found || found.mergeId !== plan.value?.mergeId) return null
+  return found.files.filter(f => !f.resolved).length
 })
 function aiWhy(ai: Readonly<GitConflictAi>): string {
   const w = words.value
@@ -425,8 +473,79 @@ const waitTitle = computed(() => {
   if (ai?.state !== 'failed') return undefined
   return [`${words.value.code}: ${ai.code ?? '—'}`, ai.path, ...(ai.lines ?? [])].filter(Boolean).join('\n')
 })
-const resultText = computed(() => stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
-const stopFixes = computed<Fix[]>(() => stopReason(plan.value)?.fixes || [])
+const rejectKind = computed(() => paused.value && plan.value?.steps[plan.value.cursor] === 'push' ? plan.value.pushReject?.kind ?? null : null)
+const sameReject = computed(() => ['workflow', 'protected_branch', 'rule', 'large_file', 'other'].includes(rejectKind.value ?? ''))
+const rejectLines = computed(() => rejectKind.value ? plan.value?.pushReject?.lines ?? [] : [])
+const rejectLink = computed(() => rejectKind.value ? (plan.value?.pushReject?.links ?? []).find(l => l.startsWith('https://')) ?? null : null)
+const rejectText = computed(() => {
+  const kind = rejectKind.value
+  const w = words.value
+  if (!kind) return null
+  if (kind === 'remote_ahead') return w.rejRemoteAhead
+  if (kind === 'network') return w.rejNetwork
+  if (kind === 'auth') return w.rejAuth
+  return w.rejHead.replace('{why}', w['rej_' + kind])
+})
+const retryLabel = computed(() => {
+  const w = words.value
+  if (rejectKind.value) return rejectKind.value === 'remote_ahead' ? w.syncPush : sameReject.value ? w.pushAgain : w.retry
+  return plan.value?.error === 'push_rejected' ? w.syncPush : plan.value?.error === 'merge_conflict' ? w.continue : w.retry
+})
+const resultText = computed(() => rejectText.value ?? stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
+const stopFixes = computed<Fix[]>(() => rejectKind.value ? (rejectKind.value === 'auth' ? ['settings'] : []) : stopReason(plan.value)?.fixes || [])
+function openLink() {
+  if (rejectLink.value) window.open(rejectLink.value, '_blank', 'noopener,noreferrer')
+}
+type Rollback = { phase: 'loading' | 'ask' | 'busy' | 'failed' | 'done'; target: string; view?: MergeRollbackView; why?: string }
+const rb = ref<Rollback | null>(null)
+// The server cuts the listed commits at 200: say so, with how many leave the target in all, before [되돌리기] can be pressed.
+const rollbackTruncatedText = computed(() => {
+  const view = rb.value?.view
+  if (!view) return ''
+  const shown = String(view.commits.length)
+  return view.aheadCount != null
+    ? words.value.rbTruncated.replace('{shown}', shown).replace('{total}', String(view.aheadCount))
+    : words.value.rbTruncatedNoTotal.replace('{shown}', shown)
+})
+function rollbackWhy(code: string | null | undefined, reason: string | null | undefined): string {
+  const w = words.value
+  return w['rb_' + (reason ?? '')] ?? w['rb_' + (code ?? '')] ?? reasonText(code) ?? ([code, reason].filter(Boolean).join(' · ') || w.stopped)
+}
+function rollbackFailure(error: unknown): string {
+  const f = worktreeErrorOf(error)
+  return rollbackWhy(f.network ? 'network' : f.code, f.details.reason)
+}
+async function openRollback() {
+  if (rb.value?.phase === 'loading' || rb.value?.phase === 'busy') return
+  const gid = wt.ticket()?.groupId
+  const target = plan.value?.target ?? wt.state.mergeTarget ?? null
+  rb.value = { phase: 'loading', target: target ?? '' }
+  try {
+    const view = await wt.previewRollback(target)
+    if (wt.ticket()?.groupId !== gid) return
+    rb.value = view.available && view.localTip
+      ? { phase: 'ask', target: view.targetBranch || target || '', view }
+      : { phase: 'failed', target: view.targetBranch || target || '', why: rollbackWhy(null, view.reason) }
+  } catch (error) {
+    if (wt.ticket()?.groupId === gid) rb.value = { phase: 'failed', target: target ?? '', why: rollbackFailure(error) }
+  }
+}
+async function runRollback() {
+  const cur = rb.value
+  const tip = cur?.view?.localTip
+  if (!cur || cur.phase !== 'ask' || !tip) return
+  const gid = wt.ticket()?.groupId
+  rb.value = { ...cur, phase: 'busy' }
+  try {
+    const result = await wt.rollbackMerge(cur.view?.targetBranch || null, tip)
+    if (wt.ticket()?.groupId === gid) rb.value = { phase: 'done', target: result.targetBranch || cur.target }
+  } catch (error) {
+    if (wt.ticket()?.groupId === gid) rb.value = { phase: 'failed', target: cur.target, why: rollbackFailure(error) }
+  }
+}
+// Per-source watch: a getter returning a fresh array fires on every execution poll (~2.5s) even when nothing
+// changed, which closed the rollback preview / done line right after it opened.
+watch([() => wt.ticket()?.groupId, () => plan.value?.jobId], () => { rb.value = null })
 // The result of an individual update / merge / push, as the mockup's 「방금 · …」 line.
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]
@@ -538,6 +657,15 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-link.gq-danger { color:#ff96a6 }
 .gq-link:disabled { opacity:.35; cursor:not-allowed; text-decoration:none }
 .gq-refused { font-size:11.5px; color:#ff96a6; padding:0 2px; word-break:break-word }
+.gq-rejnote { margin:0; font-size:11.5px; color:#ffc072; padding:0 2px }
+.gq-rejlines { font-size:11.5px; color:#b9c9db; padding:0 2px }
+.gq-rejlines summary { cursor:pointer; color:#8ea3bd }
+.gq-rejlines .ln { font-family:monospace; word-break:break-all; padding-left:10px }
+.gq-rb { display:flex; flex-direction:column; gap:5px; border:1px solid #2a3a52; border-radius:6px; background:#0d1726; padding:7px 9px; font-size:11.5px; color:#cfdced }
+.gq-rb ul { margin:0; padding-left:16px; max-height:150px; overflow:auto }
+.gq-rb code { color:#7cc0ff }
+.gq-rb .rbh { color:#8ea3bd; margin-top:2px }
+.gq-rb .rbwarn { color:#ffd27a; border:1px solid #6b5426; border-radius:4px; background:#2a2110; padding:4px 6px }
 .res.ok { color:#5fe3b3 } .res.left { color:#ffc072 }
 .ad { flex:1; min-width:0; font-size:11.5px; color:#b9c9db; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .ad em { font-style:normal; color:#fff; font-weight:700 }
