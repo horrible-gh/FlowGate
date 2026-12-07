@@ -58,12 +58,18 @@ onMounted(() => { void loadFontScale() })
 </script>
 
 <style scoped>
-.font-scale { display: flex; flex-direction: column; }
-.font-scale-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed var(--fg2-line); }
+.font-scale { display: flex; flex-direction: column; container-type: inline-size; }
+/* F160-7: the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so 「전체」 broke into 「전/체」). */
+.font-scale-row { display: grid; grid-template-columns: minmax(4.5em, 1fr) auto 64px auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed var(--fg2-line); }
+/* A narrow pane: the name and its help take a line of their own and the stepper, 「약 Npx」 and [원래대로] sit under it. */
+@container (max-width: 330px) {
+  .font-scale-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .font-scale-name { grid-column: 1 / -1; }
+}
 .font-scale-row:hover { background: color-mix(in srgb, var(--fg2-text) 4%, transparent); border-radius: 5px; }
 .font-scale-row.is-all { border-bottom-style: solid; }
 .font-scale-name { display: flex; flex-direction: column; min-width: 0; }
-.font-scale-label { font-weight: 700; color: var(--fg2-text); }
+.font-scale-label { font-weight: 700; color: var(--fg2-text); white-space: nowrap; }
 .font-scale-help { font-size: 10.5px; color: var(--fg2-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .font-scale-stepper { display: inline-flex; align-items: center; border: 1px solid var(--fg2-line-strong); border-radius: 6px; overflow: hidden; }
 .font-scale-step { width: 26px; height: 24px; border: 0; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; font-size: 13px; cursor: pointer; }
