@@ -247,6 +247,7 @@ export default {
       flow_open: 'フローを開く…',
       flow_recent: '最近のフロー',
       flow_close: 'フローを閉じる',
+      designer_preferences: '環境設定…',
       designer_close: 'デザイナーを閉じる',
       recent_empty: '最近の項目はありません',
       undo: '元に戻す',

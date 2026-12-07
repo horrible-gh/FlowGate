@@ -219,6 +219,7 @@ import { words } from '@/features/flowAttachments/words'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
+import { zoomOf } from '@/core/display/fontScale'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -357,7 +358,9 @@ function toggleArrange() {
     return
   }
   const rect = arrangeButton.value?.getBoundingClientRect()
-  arrangeStyle.value = rect ? { top: `${Math.round(rect.bottom + 4)}px`, left: `${Math.round(rect.left)}px` } : {}
+  // F160-3: the drop-down is fixed inside the Designer, which the 전체 font size zooms — viewport px / that zoom.
+  const zoom = zoomOf(arrangeButton.value)
+  arrangeStyle.value = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
   arrangeOpen.value = true
 }
 

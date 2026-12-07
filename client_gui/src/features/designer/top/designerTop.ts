@@ -34,6 +34,8 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
+  /** F160-3: File › 환경설정… — opens the Preferences window (always available). */
+  | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
   | 'edit.redo'
@@ -160,6 +162,15 @@ export const DENSITY_MOVE_STEP: Readonly<Record<DesignerDensity, number | null>>
   free: null,
 })
 
+/**
+ * F160-4: the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
+ * freeform) as the Designer's density. `freeform` is the server's name for `free`; anything else unknown is `normal`.
+ */
+export function densityFromStart(value: string): DesignerDensity {
+  if (value === 'freeform') return 'free'
+  return DESIGNER_DENSITIES.find((density) => density === value) ?? 'normal'
+}
+
 /** Independent display areas: shown / hidden, drawn as check items (0001-R §3.5). */
 export type DesignerWindowPanel = 'left' | 'right' | 'inspector' | 'minimap'
 
@@ -178,6 +189,8 @@ export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])
 export interface DesignerWindowState {
   panels: Readonly<Record<DesignerWindowPanel, boolean>>
   activeTabs: readonly DesignerWindowTab[]
+  /** F160-4: the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
+  hiddenTabs?: readonly DesignerWindowTab[]
 }
 
 /** Global search scopes (0001-R §2.2). */
@@ -244,6 +257,7 @@ export const DESIGNER_MENUS: readonly DesignerMenu[] = [
       { kind: 'recent', recent: 'flow', label: 'flow_recent' },
       item('flow.close', 'flow_close'),
       separator,
+      item('designer.preferences', 'designer_preferences'),
       item('designer.close', 'designer_close'),
     ],
   },
@@ -358,16 +372,17 @@ export function runButtonPhase(run: DesignerRunHoldFacts | null | undefined): De
 const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>(['run.next', 'run.all', 'run.resume'])
 
 /**
- * Screen state of the top band, owned by one DesignerShell like its layout. Never persisted, so every Designer —
- * a newly created Project's too — starts at the density normal.
+ * Screen state of the top band, owned by one DesignerShell like its layout. The current density is never persisted (the
+ * View menu changes this screen only); a Designer starts at the density the person chose in the Preferences window
+ * (F160-4, `designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
  */
 export interface DesignerTopState {
   runPhase: DesignerRunPhase
   density: DesignerDensity
 }
 
-export function createDesignerTopState(): DesignerTopState {
-  return { runPhase: 'idle', density: 'normal' }
+export function createDesignerTopState(density: DesignerDensity = 'normal'): DesignerTopState {
+  return { runPhase: 'idle', density }
 }
 
 /**
@@ -529,12 +544,13 @@ export const NO_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: fal
 
 /**
  * Commands that never wait for a target (0039 confirmed design 15-designer-shell-initial-state-v7):
- * creating / opening a Project, closing the Designer, Help and the Header entries. The Window
+ * creating / opening a Project, the Preferences window (F160-3), closing the Designer, Help and the Header entries. The Window
  * menu stays available as a whole, its one command (Reset Window Layout) included.
  */
 const ALWAYS_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>([
   'project.new',
   'project.open',
+  'designer.preferences',
   'designer.close',
   'window.reset-layout',
   'help.shortcuts',

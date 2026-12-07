@@ -41,8 +41,10 @@ const props = withDefaults(
     modelValue: DesignerLeftMode
     /** True while the Designer has no work target. */
     disabled?: boolean
+    /** F160-4: the modes still shown (the others are turned off in the Preferences window); all by default. */
+    modes?: readonly DesignerLeftMode[]
   }>(),
-  { disabled: false },
+  { disabled: false, modes: () => DESIGNER_LEFT_MODES },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [mode: DesignerLeftMode]; collapse: [] }>()
@@ -50,11 +52,11 @@ const emit = defineEmits<{ 'update:modelValue': [mode: DesignerLeftMode]; collap
 const { t } = useI18n()
 
 const tabs = computed<TabItem[]>(() =>
-  DESIGNER_LEFT_MODES.map((mode) => ({ key: mode, label: t(`gui.designer.shell.mode_${mode}`), disabled: props.disabled })),
+  props.modes.map((mode) => ({ key: mode, label: t(`gui.designer.shell.mode_${mode}`), disabled: props.disabled })),
 )
 
 function onSelect(key: string) {
-  const mode = DESIGNER_LEFT_MODES.find((m) => m === key)
+  const mode = props.modes.find((m) => m === key)
   if (mode) emit('update:modelValue', mode)
 }
 </script>
