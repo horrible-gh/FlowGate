@@ -63,14 +63,17 @@
       </Tabs>
     </header>
 
+    <!-- F160-3: each pane is its Designer font size area — Palette and Git 패널, the Conversation 대화 (the tab row
+         above follows 전체 only). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
-      <div v-if="mountedTools.palette" v-show="!unselected && tool === 'palette'" class="designer-right-pane" data-test="designer-right-pane-palette">
+      <div v-if="mountedTools.palette" v-show="!unselected && tool === 'palette'" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
         <PalettePanel :selected-item-id="selectedPaletteId" @select="emit('palette-select', $event)" @drag-start="emit('palette-drag-start')" />
       </div>
       <div
         v-if="mountedTools.conversation"
         v-show="!unselected && tool === 'conversation'"
         class="designer-right-pane is-fill"
+        :style="areaZoomStyle('chat')"
         data-test="designer-right-pane-conversation"
       >
         <ConversationPanel
@@ -89,7 +92,7 @@
           :active="!collapsed && !unselected && tool === 'conversation'"
         />
       </div>
-      <div v-if="mountedTools.git" v-show="!unselected && tool === 'git'" class="designer-right-pane" data-test="designer-right-pane-git">
+      <div v-if="mountedTools.git" v-show="!unselected && tool === 'git'" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-git">
         <DesignerGitPanel
           :project-id="partProjectId"
           :flow="partFlow"
@@ -123,6 +126,7 @@ import type { PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_RIGHT_TOOLS, type DesignerRightTool } from './designerLayout'
 import { setGitTabActivity } from '../center/gitTabActivity'
 import { refreshFlowTabConflicts } from '../center/flowTabConflicts'
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{

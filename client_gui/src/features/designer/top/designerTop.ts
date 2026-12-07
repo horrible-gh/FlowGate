@@ -34,6 +34,8 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
+  /** F160-3: File › 환경설정… — opens the Preferences window (always available). */
+  | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
   | 'edit.redo'
@@ -244,6 +246,7 @@ export const DESIGNER_MENUS: readonly DesignerMenu[] = [
       { kind: 'recent', recent: 'flow', label: 'flow_recent' },
       item('flow.close', 'flow_close'),
       separator,
+      item('designer.preferences', 'designer_preferences'),
       item('designer.close', 'designer_close'),
     ],
   },
@@ -529,12 +532,13 @@ export const NO_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: fal
 
 /**
  * Commands that never wait for a target (0039 confirmed design 15-designer-shell-initial-state-v7):
- * creating / opening a Project, closing the Designer, Help and the Header entries. The Window
+ * creating / opening a Project, the Preferences window (F160-3), closing the Designer, Help and the Header entries. The Window
  * menu stays available as a whole, its one command (Reset Window Layout) included.
  */
 const ALWAYS_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>([
   'project.new',
   'project.open',
+  'designer.preferences',
   'designer.close',
   'window.reset-layout',
   'help.shortcuts',

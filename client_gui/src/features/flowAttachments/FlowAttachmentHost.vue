@@ -5,7 +5,7 @@
     @focus="focus(win.id)" @close="close(win.id)" />
   <Teleport to="body">
     <div v-if="dropping && dropping.kind !== 'blocked'" class="fa-drop-overlay" data-test="flow-attachment-drop-overlay" aria-live="polite">
-      <div class="fa-drop-card">
+      <div class="fa-drop-card" :style="dropZoom">
         <span class="fa-drop-symbol"><FaIcon name="upload" :size="31" /></span>
         <strong>{{ w.dropTitle }}</strong>
         <div class="fa-drop-target"><FaIcon name="flow" :size="17" /><b>{{ title || flowId }}</b></div>
@@ -15,7 +15,7 @@
     <!-- 0074 TR0014: a file that cannot go anywhere says so before it is let go. pointer-events: none, so the
          element under the pointer (e.g. the chat input's image drop) still gets the drop. -->
     <div v-else-if="blockedReason" class="fa-drop-overlay blocked" data-test="flow-attachment-drop-blocked" :data-reason="blockedReason" aria-live="polite">
-      <div class="fa-drop-card">
+      <div class="fa-drop-card" :style="dropZoom">
         <span class="fa-drop-symbol"><FaIcon name="close" :size="31" /></span>
         <strong>{{ w.dropBlocked(w.dropBlockReason[blockedReason]) }}</strong>
       </div>
@@ -38,6 +38,10 @@ import { registerAttachmentFocus } from './focus'
 import { connectReadOnly, enqueueUpload } from './operations'
 import { flowAttachmentUi } from './state'
 import { wordsFor, type DropBlock } from './words'
+import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+
+// F160-3: the drop card carries the Designer's 전체 font size zoom (the full-screen overlay around it does not).
+const dropZoom = computed(() => zoomStyle(uiZoom.value))
 
 // isArchived: the Designer's definite archive state of a Flow (null = not known yet). While
 // this Host is mounted the Flow work manager also follows it (a fast path: the Designer already reads this state), so a

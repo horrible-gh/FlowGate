@@ -1,5 +1,5 @@
 <template>
-  <section v-if="target" class="gw-diff" data-test="git-center-diff" :data-state="session.state.load" :data-path="target.path">
+  <section v-if="target" class="gw-diff" :style="areaZoomStyle('code')" data-test="git-center-diff" :data-state="session.state.load" :data-path="target.path">
     <div class="gw-diff-nav">
       <button type="button" class="gw-diff-back" data-test="git-center-diff-back" @click="emit('back')">‹ {{ t('gui.git.centerDiff.back') }}</button>
     </div>
@@ -54,6 +54,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { diffLines } from '@/features/conversation'
 import type { GitCenterDiffSession } from './gitCenterDiff'
+// F160-3: the Git diff is the 코드 area of the Designer font size.
+import { areaZoomStyle } from '@/core/display/fontScale'
 
 /** Lines drawn at most; the rest is counted (the Conversation diff's bound). */
 const CENTER_DIFF_MAX_LINES = 2000

@@ -248,6 +248,7 @@ export default {
       flow_open: 'Open Flow…',
       flow_recent: 'Recent Flows',
       flow_close: 'Close Flow',
+      designer_preferences: 'Preferences…',
       designer_close: 'Close Designer',
       recent_empty: 'No recent items',
       undo: 'Undo',

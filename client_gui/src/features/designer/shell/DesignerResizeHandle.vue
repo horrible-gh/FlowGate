@@ -3,6 +3,7 @@
        CenterColumn place over the line between a Dock and the Center; it reports where the
        pointer wants that Dock's size to be and owns no size itself. -->
   <div
+    ref="handle"
     class="designer-resize-handle"
     :class="`is-${axis}`"
     role="separator"
@@ -16,8 +17,9 @@
 // is the shared single-axis resize interaction SplitPane / ResizablePane use. The value is
 // the Dock size the parent passed in; the parent clamps what this handle reports against its
 // own measured size and the layout bounds (designerLayout.ts), so nothing here is clamped.
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { createAxisResize } from '../../../core/interaction/axisResize'
+import { zoomOf } from '@/core/display/fontScale'
 
 const props = defineProps<{
   /** `x` resizes a width (vertical line), `y` a height (horizontal line). */
@@ -32,9 +34,13 @@ const props = defineProps<{
 // when the Shell saves the sizes.
 const emit = defineEmits<{ resize: [size: number]; 'resize-end': [] }>()
 
+const handle = ref<HTMLElement | null>(null)
+
+// F160-3: the Dock sizes are px inside the Designer, which the 전체 font size zooms; the pointer moves in viewport
+// px, so it is divided by that zoom and the Dock edge stays under the pointer.
 const drag = createAxisResize({
   getValue: () => props.size,
-  getPointerPos: (event) => props.grow * (props.axis === 'x' ? event.clientX : event.clientY),
+  getPointerPos: (event) => props.grow * (props.axis === 'x' ? event.clientX : event.clientY) / zoomOf(handle.value),
   clamp: (value) => value,
   onChange: (value) => emit('resize', value),
   onEnd: () => emit('resize-end'),

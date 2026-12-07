@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="{ zIndex: hostZIndex }">
+    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="{ zIndex: hostZIndex, ...zoomStyle(popupZoom()) }">
       <Toast
         v-for="item in toasts"
         :key="item.id"
@@ -26,6 +26,8 @@
 import { ref, watch } from 'vue'
 import Toast, { type ToastTone } from './Toast.vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
+// F160-3: shown over the Designer, the toasts carry its 전체 font size zoom (1 elsewhere).
+import { popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 export interface ToastHostItem {
   id: string | number

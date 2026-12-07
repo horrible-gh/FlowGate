@@ -130,6 +130,7 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 import { useI18n } from 'vue-i18n'
 import { useDevice } from '@/core/device'
+import { zoomOf } from '@/core/display/fontScale'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
@@ -251,7 +252,8 @@ function fitPicker(): void {
   if (!node) return
   const box = node.getBoundingClientRect()
   const edge = (node.closest('.designer-right-pane') ?? document.documentElement).getBoundingClientRect().right - 8
-  const shift = Math.max(0, Math.round(box.right - edge))
+  // F160-3: measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
+  const shift = Math.max(0, Math.round((box.right - edge) / zoomOf(node)))
   pickerShift.value = shift ? { transform: `translateX(-${shift}px)`, '--gx-arrow-x': `${16 + shift}px` } : {}
 }
 const picked = ref<string | null>(null)
