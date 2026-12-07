@@ -6,6 +6,7 @@ apply after this boundary. Database work never runs on the event loop.
 """
 from __future__ import annotations
 
+import email.message
 import json
 from pathlib import Path
 
@@ -113,6 +114,18 @@ def authenticate(raw, *, replay=False, machine=False):
     return {"user": user, "worker": token}
 
 
+def fastapi_reads_json(content_type):
+    """Mirror FastAPI's body parsing: no Content-Type, application/json or application/*+json."""
+    if not content_type:
+        return True
+    message = email.message.Message()
+    message["content-type"] = content_type
+    if message.get_content_maintype() != "application":
+        return False
+    subtype = message.get_content_subtype()
+    return subtype == "json" or subtype.endswith("+json")
+
+
 def check_projects(identity, values, permission):
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups, projects
@@ -195,7 +208,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 values += list(request.query_params.multi_items())
                 # Only JSON request objects carry source target identifiers here;
                 # multipart uploads retain their route's existing resource checks.
-                if request.headers.get("content-type", "").split(";", 1)[0] == "application/json":
+                # Read the body whenever FastAPI would parse it as JSON, so a
+                # missing or variant Content-Type cannot hide a body target.
+                if fastapi_reads_json(request.headers.get("content-type")):
                     try:
                         body = await request.json()
                     except (ValueError, UnicodeDecodeError):
