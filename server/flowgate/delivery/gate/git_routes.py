@@ -2027,7 +2027,8 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
         return _error_response(422, "invalid_request_id", "request_id must be a UUID")
     from flowgate.infra.git import execution
     try:
-        return {"ok": True, "result": {"execution": execution.start(group_id, **body.model_dump())}}
+        return {"ok": True, "result": {"execution": execution.start(
+            group_id, **body.model_dump(), user_id=_user_id(user))}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 
