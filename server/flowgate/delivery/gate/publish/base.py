@@ -50,7 +50,8 @@ from typing import Optional
 from flowgate.infra.db import operation_job as db
 from flowgate.infra.db.connection import get_store, now_iso
 
-from flowgate.delivery.gate.publish import approval_freeze
+from flowgate.delivery.gate.publish import approval_freeze, push_reject
+from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.jobs import runner as runner
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
@@ -429,6 +430,10 @@ def _push(ctx: store.JobContext, op: _Op) -> None:
                 if remote is _READ_ERROR:
                     raise _transient("push_result_unknown")
                 if remote != h1:
+                    ahead, local_ahead = push_reject.measure(op.repo, remote or None, h1, h1)
+                    store.ensure_lease(ctx)
+                    _phase(ctx, ctx.job["phase"], push_reject=push_reject.build(
+                        proc, redact.secrets_of(cfg), remote_ahead=ahead, local_ahead=local_ahead))
                     raise _fail(GitServiceError(500, "push_rejected", "Git push was rejected",
                                                 diagnostic=_gs._last_line(proc.stderr)))
             else:

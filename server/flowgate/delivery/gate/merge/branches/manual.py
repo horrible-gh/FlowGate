@@ -28,6 +28,8 @@ from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.publish import base as base_publish
 from flowgate.delivery.gate.merge.finalize import service as finalize
 from flowgate.delivery.gate.publish import finalize as finalize_publish
+from flowgate.delivery.gate.publish import push_reject
+from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
@@ -970,14 +972,16 @@ def _pin_and_push(ctx: store.JobContext, p: dict, base_root: Path, phase: str) -
         if landed is None:
             raise base_publish._transient("push_result_unknown")
         if not landed:
-            diagnostic = (proc.stderr or "").lower()
-            code = "push_rejected"
-            if any(word in diagnostic for word in ("protected branch", "pre-receive hook declined", "branch policy")):
-                code = "push_protected_branch"
-            elif any(word in diagnostic for word in ("authentication failed", "permission denied", "access denied", "403", "could not read username", "publickey", "not allowed to push")):
-                code = "push_authentication_required"
+            remote = f"refs/remotes/origin/{branch}"
+            ahead, local_ahead = push_reject.measure(
+                base_root, remote if gs._ref_exists(base_root, remote) else None, h1, f"refs/heads/{branch}")
+            reject = push_reject.build(proc, redact.secrets_of(cfg), remote_ahead=ahead, local_ahead=local_ahead)
+            store.ensure_lease(ctx)
+            base_publish._phase(ctx, "planned", push_reject=reject)
+            _log.warning("merge result push rejected: job=%s kind=%s", ctx.job_id, reject["kind"])
             raise finalize_publish._fail(GitServiceError(
-                500, code, "Git push was rejected", diagnostic=gs._last_line(proc.stderr)))
+                500, push_reject.error_code(proc.stderr), "Git push was rejected",
+                diagnostic=gs._last_line(proc.stderr)))
     base_publish._phase(ctx, "pushed", remote_head=h1, already_published=False)
 
 

@@ -90,7 +90,7 @@ def view(job):
         "steps": p["steps"], "completed": completed, "cursor": len(completed),
         "status": (result.get("status", "complete") if status == "succeeded" else
                    "stopped" if status in ("failed", "cancelled", "recovery_required") else "running"),
-        "error": job.get("last_error_code"), "detail": ev.get("detail"),
+        "error": job.get("last_error_code"), "detail": ev.get("detail"), "pushReject": ev.get("push_reject"),
         "skipped": ev.get("skipped", {}), "skippedDetail": ev.get("skipped_detail", {}),
         "mergeId": ev.get("merge_id"),
         "jobStatus": status, "childJobId": ev.get("child_id")}
@@ -139,7 +139,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             completed = list(_json(old.get("evidence")).get("completed", []))
             skipped = _json(old.get("evidence")).get("skipped", {})
             skipped_detail = _json(old.get("evidence")).get("skipped_detail", {})
-            retry_sync = old.get("last_error_code") == "push_rejected"
+            retry_sync = (_json(old.get("evidence")).get("push_reject") or {}).get("kind") == "remote_ahead"
             if commit_remaining:
                 completed = []
         state = manual.worktree_status(group_id)
@@ -316,6 +316,9 @@ def _child(ctx, p, ev, step):
         _wait(ctx, ev, job.get("last_error_code"))
         return None
     if job["status"] != "succeeded":
+        reject = _json(job.get("evidence")).get("push_reject")
+        if reject:
+            ev["push_reject"] = reject
         _fail(job.get("last_error_code") or "request_failed")
     return _json(job.get("result")).get("result", {})
 
