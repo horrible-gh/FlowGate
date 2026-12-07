@@ -75,7 +75,7 @@
             </section>
           </template>
         </div>
-        <div v-if="file.conflictCount > 0 && chunks.length" class="gx-resolver-foot">
+        <div v-if="!file.resolved && chunks.length" class="gx-resolver-foot">
           <span class="gx-reason" data-test="git-resolver-progress">{{ t('gui.git.resolver.progress', { done: decided, total: chunks.length }) }}</span>
           <button type="button" class="gx-btn primary" :disabled="locked || decided < chunks.length" data-test="git-resolver-save" @click="save">
             {{ t('gui.git.resolver.save') }}
@@ -145,7 +145,7 @@ const theirsLabel = computed(() => conflict.value?.branch ?? t('gui.git.resolver
 const resolving = computed(() => session.groupCard.value === 'ai')
 const locked = computed(() => !session.canMerge.value || !session.conflictActionable.value || resolving.value)
 const lockedText = computed(() => {
-  if (!file.value || file.value.conflictCount === 0) return null
+  if (!file.value || file.value.resolved) return null
   if (resolving.value) return t('gui.git.resolver.ai_running')
   if (session.state.mergeReadOnly) return session.state.mergeReason ?? t(session.state.readOnly ? 'gui.git.conflict.blocked.read_only' : 'gui.git.conflict.blocked.merge_read_only')
   if (session.state.forbidden) return t('gui.git.conflict.blocked.forbidden')
@@ -238,7 +238,7 @@ async function save(): Promise<void> {
     // nothing to clean
   }
   // Next file still open, if any.
-  const next = conflict.value?.files.find((f) => f.conflictCount > 0 && f.path !== current.path)
+  const next = conflict.value?.files.find((f) => !f.resolved && f.path !== current.path)
   if (next) selected.value = next.path
 }
 </script>
