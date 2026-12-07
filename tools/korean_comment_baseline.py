@@ -18,7 +18,7 @@ import subprocess
 import tokenize
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = "server/tests/architecture/korean_comment_baseline.txt"
+BASELINE = "server/tests/architecture/baseline/korean_comment_baseline.txt"
 HANGUL = re.compile(r"[\u3131-\u318e\uac00-\ud7a3]")
 QUOTED = re.compile(r'''"([^"\n]+)"|(?<![A-Za-z0-9])'([^'\n]+)'|「([^」\n]+)」|\[([^\]\n]+)\]''')
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "dist", "__pycache__", ".pytest_cache"}
@@ -31,7 +31,8 @@ EXCLUDED = {
     "tools/gen_seed_045.py",
 }
 # The Korean app dictionary is split into part files merged by client_gui/src/app/i18n/ko.ts.
-EXCLUDED_PREFIXES = ("client_gui/src/app/i18n/ko/",)
+# work/ holds the archived earlier server tests; they are reference material, not source.
+EXCLUDED_PREFIXES = ("client_gui/src/app/i18n/ko/", "work/")
 
 
 def excluded(path: str) -> bool:
@@ -263,6 +264,9 @@ def main():
         update_baseline(path, counts(findings))
         print(f"Recorded {len(findings)} Korean comment/document lines")
         return 0
+    if not path.exists():
+        print(f"Korean comment baseline is missing: {BASELINE}; create it with --write")
+        return 1
     messages = differences(findings, load_baseline(path.read_text(encoding="utf-8")))
     if messages:
         print("\n".join(messages))

@@ -1,0 +1,17 @@
+# Imports outside the standard library in the port (registry) modules, which are meant to be leaves: <path>::<module><TAB><number of imports>. Entries are only removed.
+# ceiling: 15
+flowgate/ai/invoke/chat_run_hooks.py::flowgate.ai.prompt.prompt_selection	2
+flowgate/ai/invoke/run_end_hooks.py::flowgate.flow.graph.ports	1
+flowgate/flow/card/identity/node_title_hooks.py::flowgate.ai.prompt	1
+flowgate/flow/card/identity/node_title_hooks.py::flowgate.ai.prompt.mention	1
+flowgate/flow/graph/model/run_scope_ports.py::flowgate.flow.graph.model.graph_model	1
+flowgate/flow/graph/ports/card_document_ports.py::fastapi	1
+flowgate/flow/graph/ports/graph_source_hooks.py::fastapi	1
+flowgate/flow/graph/ports/graph_source_hooks.py::flowgate.flow.graph.http.graph_messages	1
+flowgate/flow/graph/ports/graph_source_hooks.py::flowgate.flow.graph.ports.graph_execution_hooks	1
+flowgate/flow/graph/ports/graph_source_hooks.py::flowgate.flow.graph.store	1
+flowgate/flow/graph/ports/graph_source_hooks.py::flowgate.infra.db.connection	1
+flowgate/flow/graph/ports/graph_source_hooks.py::flowgate.workspace.project.repository.groups	1
+flowgate/flow/graph/ports/graph_validation_ports.py::flowgate.flow.graph.model.graph_model	1
+flowgate/flow/graph/ports/graph_validation_ports.py::flowgate.flow.graph.model.graph_validator	1
+flowgate/flow/graph/ports/run_stop_hooks.py::flowgate.infra.db.connection	1
