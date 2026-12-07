@@ -88,26 +88,46 @@ def _backup_db_snapshot(project_id: str, backup_dir: Path) -> Path:
     return snap_path
 
 
-def _restore_from_snapshot(snapshot_path: Path) -> None:
+def _new_renames() -> dict:
+    return {"group": {}, "subgroup": {}, "document": {}, "moves": []}
+
+
+def _restore_moves(project_id: str, renames: dict) -> None:
+    from flowgate.infra.storage import filesystem as fs
+
+    def move_back():
+        for src, dst in reversed(renames["moves"]):
+            if dst.exists() and not src.exists():
+                fs.safe_rename(dst, src)
+
+    document_write_ports.write_gate("project", project_id, move_back)
+
+
+def _restore_from_snapshot(snapshot_path: Path, renames: Optional[dict] = None) -> None:
     """Restore group, subgroup, and document codes from the backup JSON."""
     store = get_store()
     data = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    renames = renames or _new_renames()
 
-    with document_write_ports.write_gate("inventory", "scope", "restore_numbering", snapshot=data):
+    with document_write_ports.write_gate("inventory", "scope", "restore_numbering", snapshot=data,
+                                          renames=renames["document"]):
         for grp in data.get("groups", []):
+            current = renames["group"].get(grp["group_id"], grp["group_id"])
             store._execute(
                 "UPDATE groups SET group_id=?, updated_at=? WHERE group_id=?",
-                [grp["group_id"], now_iso(), grp["group_id"]],
+                [grp["group_id"], now_iso(), current],
             )
         for sg in data.get("sub_groups", []):
+            current = renames["subgroup"].get(sg["sub_group_id"], sg["sub_group_id"])
             store._execute(
                 "UPDATE sub_groups SET sub_group_id=?, updated_at=? WHERE sub_group_id=?",
-                [sg["sub_group_id"], now_iso(), sg["sub_group_id"]],
+                [sg["sub_group_id"], now_iso(), current],
             )
         for doc in data.get("documents", []):
+            current = renames["document"].get(doc["doc_id"], doc["doc_id"])
             store._execute(
                 "UPDATE documents SET doc_id=?, file_path=?, updated_at=? WHERE doc_id=?",
-                [doc["doc_id"], doc.get("file_path"), now_iso(), doc["doc_id"]],
+                [doc["doc_id"], doc.get("file_path"), now_iso(), current],
             )
 
 
@@ -116,6 +136,7 @@ def _apply_reformat(
     target: str,
     from_width: int,
     to_width: int,
+    renames: Optional[dict] = None,
 ) -> int:
     """Reformat DB codes and filesystem paths to the new digit width.
 
@@ -125,14 +146,16 @@ def _apply_reformat(
         Number of changed entities.
     """
     return document_write_ports.write_gate("project", project_id,
-        lambda: _apply_non_card_reformat(project_id, target, from_width, to_width))
+        lambda: _apply_non_card_reformat(project_id, target, from_width, to_width, renames))
 
 
-def _apply_non_card_reformat(project_id, target, from_width, to_width):
+def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=None):
     from flowgate.infra.storage import filesystem as fs
 
     store = get_store()
     affected = 0
+    if renames is None:
+        renames = _new_renames()
 
     if target == "group":
         rows = store._fetch_all(
@@ -149,12 +172,14 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width):
                 "UPDATE groups SET group_id=?, updated_at=? WHERE group_id=?",
                 [new_id, now_iso(), old_id],
             )
+            renames["group"][old_id] = new_id
             # Rename in the filesystem
             from flowgate.infra.storage.paths import project_root as get_proj_root
             src = get_proj_root(project_id) / old_id
             dst = get_proj_root(project_id) / new_id
             if src.exists():
                 fs.safe_rename(src, dst)
+                renames["moves"].append((src, dst))
             affected += 1
 
     elif target == "subgroup":
@@ -178,6 +203,7 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width):
                 "UPDATE sub_groups SET sub_group_id=?, updated_at=? WHERE sub_group_id=?",
                 [new_id, now_iso(), old_id],
             )
+            renames["subgroup"][old_id] = new_id
             affected += 1
 
     elif target == "document":
@@ -210,11 +236,13 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width):
                 new_path = to_storage_relative(dst, project_id)
                 if src.exists():
                     fs.safe_rename(src, dst)
+                    renames["moves"].append((src, dst))
 
             store._execute(
                 "UPDATE documents SET doc_id=?, file_path=?, updated_at=? WHERE doc_id=?",
                 [new_id, new_path, now_iso(), old_id],
             )
+            renames["document"][old_id] = new_id
             affected += 1
 
     return affected
@@ -256,19 +284,24 @@ def process_job(job_id: int, backup_dir: Optional[Path] = None) -> dict:
                 storage_root = Path(".")
             backup_dir = storage_root / "_backup" / "numbering"
 
-        snap_path: Optional[Path] = None
         try:
             snap_path = _backup_db_snapshot(project_id, backup_dir)
-        except Exception:
-            pass  # Continue even if backup fails (warning only)
+        except Exception as exc:
+            return db_jobs.update(job_id, {
+                "status": "failed",
+                "error_message": f"Backup failed: {exc}"[:500],
+                "finished_at": now_iso(),
+            })
 
         # 2. Reformat
+        renames = _new_renames()
         try:
             affected = _apply_reformat(
                 project_id,
                 job["target"],
                 job["from_width"],
                 job["to_width"],
+                renames,
             )
 
             # 3. Validation
@@ -286,11 +319,14 @@ def process_job(job_id: int, backup_dir: Optional[Path] = None) -> dict:
 
         except Exception as exc:
             # 4. Recovery
-            if snap_path and snap_path.exists():
-                try:
-                    _restore_from_snapshot(snap_path)
-                except Exception:
-                    pass
+            try:
+                _restore_moves(project_id, renames)
+            except Exception:
+                pass
+            try:
+                _restore_from_snapshot(snap_path, renames)
+            except Exception:
+                pass
 
             return db_jobs.update(job_id, {
                 "status": "failed",
