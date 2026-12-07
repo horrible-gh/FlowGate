@@ -35,7 +35,8 @@ import {
   type DesignerWindowState,
   type DesignerWindowTab,
 } from '../top/designerTop'
-import type { DesignerLayoutState } from './designerLayout'
+import { leftFolded, rightFolded, shownLeftMode, shownRightTool, type DesignerLayoutState } from './designerLayout'
+import { DESIGNER_TAB_KEYS, hiddenTabs } from '@/features/settings/preferences/designerViewSettings'
 import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '@/features/notifications/flowAiActivity'
 
 export interface DesignerTopBandDeps {
@@ -79,18 +80,27 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const zoom = computed(() => zoomPercent(center.activeView.value?.viewport?.zoom))
 
   // Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
+  // F160-4: a panel whose tabs are all turned off (Preferences › 탭 보이기) is folded and shows as hidden; the tab shown is
+  // the chosen one unless that one is turned off; the turned-off tabs' rows are unavailable.
   const windowState = computed<DesignerWindowState>(() => ({
-    panels: { left: !layout.leftCollapsed, right: !layout.rightCollapsed, inspector: true, minimap: true },
-    activeTabs: [layout.activeLeftMode, layout.activeRightTool],
+    panels: { left: !leftFolded(layout), right: !rightFolded(layout), inspector: true, minimap: true },
+    activeTabs: [shownLeftMode(layout.activeLeftMode, hiddenTabs), shownRightTool(layout.activeRightTool, hiddenTabs)].filter((tab) => !hiddenTabs[tab]),
+    hiddenTabs: DESIGNER_TAB_KEYS.filter((tab) => hiddenTabs[tab]),
   }))
 
+  // A panel with every tab turned off stays folded: there is nothing to show in it.
   function onTogglePanel(panel: DesignerWindowPanel) {
-    if (panel === 'left') layout.leftCollapsed = !layout.leftCollapsed
-    else if (panel === 'right') layout.rightCollapsed = !layout.rightCollapsed
+    if (panel === 'left') {
+      if (layout.leftTabsOff !== true) layout.leftCollapsed = !layout.leftCollapsed
+    } else if (panel === 'right') {
+      if (layout.rightTabsOff !== true) layout.rightCollapsed = !layout.rightCollapsed
+    }
   }
 
-  // A tab move opens its panel when hidden, then switches to that tab (0001-R §3.5).
+  // A tab move opens its panel when hidden, then switches to that tab (0001-R §3.5). A tab turned off in the Preferences
+  // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
   function onShowTab(tab: DesignerWindowTab) {
+    if (hiddenTabs[tab]) return
     if (tab === 'project' || tab === 'file') {
       layout.leftCollapsed = false
       layout.activeLeftMode = tab

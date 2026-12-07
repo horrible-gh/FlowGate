@@ -445,7 +445,7 @@ export default {
     transfer_owner_team_kept: 'They stay in the {team} team.',
     owner_transferred: 'Ownership transferred.',
   },
-  // F160-3: the Designer's Preferences window (File › Preferences…) — the Font size tab; Tab visibility · Layout density are F160-4's.
+  // F160-3 / F160-4: the Designer's Preferences window (File › Preferences…, taskbar menu › Preferences) — Font size · Tab visibility · Layout density.
   preferences: {
     title: 'Preferences',
     tabs_label: 'Preferences sections',
@@ -473,6 +473,28 @@ export default {
       snippet_note: 'Code snippets in chat and documents follow that area. Canvas cards follow the Canvas zoom.',
       loading: 'Loading saved font sizes…',
       load_failed: 'Could not load the saved font sizes.',
+      retry: 'Retry',
+      save_failed: 'Could not save; the last saved value is back.',
+    },
+    visibility: {
+      intro: 'Choose which tabs show on screen. Turning one off removes it at once; turning it on puts it back in its place.',
+      left: 'Left panel',
+      right: 'Right panel',
+      names: { project: 'Project Explorer', file: 'File Explorer', palette: 'Palette', conversation: 'Chat', git: 'Git' },
+      folded: 'Every tab of this panel is off, so the panel is folded.',
+      loading: 'Loading saved tab settings…',
+      load_failed: 'Could not load the saved tab settings.',
+      retry: 'Retry',
+      save_failed: 'Could not save; the last saved value is back.',
+    },
+    density: {
+      intro: 'Choose the layout density the Designer starts in when you open it.',
+      options: { wide: 'Wide', normal: 'Normal', narrow: 'Narrow', freeform: 'Freeform' },
+      step: 'A dragged card snaps to a {step} step.',
+      step_none: 'A card stays exactly where you drop it (no step).',
+      current_note: 'The current density you change in the View menu is not saved. The value chosen here applies the next time you open the Designer.',
+      loading: 'Loading the saved start density…',
+      load_failed: 'Could not load the saved start density.',
       retry: 'Retry',
       save_failed: 'Could not save; the last saved value is back.',
     },

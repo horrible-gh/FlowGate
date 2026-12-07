@@ -133,6 +133,8 @@ const props = withDefaults(
     projectId: string | null
     activeFlow: FlowRef | null
     tool: DesignerRightTool
+    /** F160-4: the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good. */
+    tools?: readonly DesignerRightTool[]
     collapsed: boolean
     selectedPaletteId?: string | null
     /** No work target yet: tabs unavailable, no part shown. */
@@ -146,7 +148,7 @@ const props = withDefaults(
     /** flowgate.v02test.0157 F157-4: the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
   }>(),
-  { unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0, kindChoice: undefined },
+  { tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false, gitStationRequest: 0, kindChoice: undefined },
 )
 
 const emit = defineEmits<{
@@ -158,7 +160,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const tabs = computed<TabItem[]>(() =>
-  DESIGNER_RIGHT_TOOLS.map((tool) => ({
+  props.tools.map((tool) => ({
     key: tool,
     label: t(`gui.designer.shell.tool_${tool}`),
     disabled: props.unselected,
@@ -166,7 +168,7 @@ const tabs = computed<TabItem[]>(() =>
 )
 
 function onSelect(key: string) {
-  const tool = DESIGNER_RIGHT_TOOLS.find((k) => k === key)
+  const tool = props.tools.find((k) => k === key)
   if (tool) emit('update:tool', tool)
 }
 
