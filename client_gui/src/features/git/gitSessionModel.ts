@@ -243,6 +243,29 @@ export function rememberProvider(projectId: string | null, providerId: string): 
   }
 }
 
+// The choice that was in force right before the latest AI run of a merge started, kept per project so a failed run can fall
+// back to it. startAi overwrites the remembered AI with the one being started, which would otherwise lose it.
+const PRIOR_PROVIDER_KEY = 'flowgate.git.conflictAi.prior.'
+export function priorProvider(projectId: string | null, mergeId: number | null): string | null {
+  if (!projectId || mergeId == null) return null
+  try {
+    const raw = globalThis.localStorage?.getItem(PRIOR_PROVIDER_KEY + projectId) ?? ''
+    const cut = raw.indexOf(':')
+    return cut > 0 && raw.slice(0, cut) === String(mergeId) ? raw.slice(cut + 1) || null : null
+  } catch {
+    return null
+  }
+}
+/** Each run start replaces it, so it always names the choice in force just before the latest run (not the first one). */
+export function rememberPriorProvider(projectId: string | null, mergeId: number, providerId: string): void {
+  if (!projectId) return
+  try {
+    globalThis.localStorage?.setItem(PRIOR_PROVIDER_KEY + projectId, `${mergeId}:${providerId}`)
+  } catch {
+    // the hint is optional
+  }
+}
+
 export function conflictWindowId(groupId: string, mergeId: number): string {
   return `conflict:${groupId}:${mergeId}`
 }
