@@ -19,8 +19,9 @@ _LARGE_FILE = ("gh001", "large files detected", "exceeds github's file size limi
 _RULE = ("gh013", "repository rule violation", "push protection", "push cannot contain secrets")
 # F144: GitHub refuses a push that touches .github/workflows/ when the token lacks the Workflows
 # permission ("refusing to allow a Personal Access Token / GitHub App / OAuth App to create or update
-# workflow ... without `workflow` scope"). Both words must be there.
-_WORKFLOW = ("refusing to allow", "workflow")
+# workflow ... without `workflow` scope"). Only that phrase counts: a branch or file name that merely
+# contains "workflow" next to another "refusing to allow ..." refusal must stay its own kind.
+_WORKFLOW = re.compile(r"refusing to allow an? [^\n()]{1,80}? to create or update workflow")
 # A bare "403" may sit inside a pushed sha; after the hook phrases only the explicit forms count.
 _AUTH_LATE = tuple(w for w in AUTH_WORDS if w != "403") + ("returned error: 403", "permission to ")
 _LINK = re.compile(r"https://[^\s'\"<>()\[\]]+")
@@ -54,7 +55,7 @@ def kind_of(proc: subprocess.CompletedProcess, remote_ahead: Optional[bool]) -> 
     cause = getattr(proc, "cause", None) or git_failure_cause(proc)
     if remote_ahead or (remote_ahead is None and _has(text, _REMOTE_AHEAD)):
         return "remote_ahead"
-    if all(w in text for w in _WORKFLOW):
+    if _WORKFLOW.search(text):
         return "workflow"
     if cause in ("network", "timeout"):
         return "network"
