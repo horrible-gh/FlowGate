@@ -54,6 +54,8 @@ TARGET_RECORD_KEY = "merge_target"
 # Top-level mirror of the target branch; the earlier implementation's branch-delete guard reads this key.
 TARGET_BRANCH_KEY = "target_branch"
 ATTEMPT_STATE_KEY = "attempt_state"
+# F161-10: a completed manual merge taken back out of the local target (not merged any more).
+ROLLED_BACK_KEY = "rolled_back"
 
 ATTEMPT_IN_PROGRESS = "in_progress"
 ATTEMPT_CONFLICT = "conflict"
@@ -1989,19 +1991,49 @@ def _manual_result_row(session: Optional[dict]) -> Optional[dict]:
         "recovered": bool(result.get("recovered") or rec.get(RECOVERY_MERGE_COMMIT_KEY)),
         "completed_at": context.get("attempt_closed_at"),
         "started_at": rec.get("started_at"),
+        "rolled_back": bool(context.get(ROLLED_BACK_KEY)),
     }
 
 
-def manual_merge_results(group_id: str) -> list[dict]:
-    """: the latest completed manual merge attempt of each target branch
-    of the group, newest completion first. Read from the existing attempt rows."""
+def _latest_manual_rows(group_id: str) -> dict[str, dict]:
+    """The latest completed manual merge attempt of each target branch, rolled back or not."""
     from flowgate.delivery.gate.merge import review as _gs
     latest: dict[str, dict] = {}
     for session in _gs.db_git.sessions_by_group(group_id):      # newest merge_id first
         row = _manual_result_row(session)
         if row is not None and row["target_branch"] not in latest:
             latest[row["target_branch"]] = row
-    return sorted(latest.values(), key=lambda r: (r["completed_at"] or "", r["merge_id"]), reverse=True)
+    return latest
+
+
+def manual_merge_results(group_id: str) -> list[dict]:
+    """: the latest completed manual merge attempt of each target branch
+    of the group, newest completion first. Read from the existing attempt rows.
+    A target whose latest attempt was rolled back has no merge result (an older one is not used)."""
+    rows = [r for r in _latest_manual_rows(group_id).values() if not r["rolled_back"]]
+    return sorted(rows, key=lambda r: (r["completed_at"] or "", r["merge_id"]), reverse=True)
+
+
+def latest_manual_rolled_back(group_id: str, branch: str) -> bool:
+    """Whether the group's newest completed manual merge into ``branch`` was rolled back."""
+    row = _latest_manual_rows(group_id).get(branch)
+    return bool(row and row["rolled_back"])
+
+
+def manual_records_of_target(project_id: str, branch: str) -> list[dict]:
+    """Every completed manual merge attempt into ``branch`` of any group of the project."""
+    from flowgate.delivery.gate.merge import review as _gs
+    out = []
+    for state in _gs.db_git.list_states_of_project_any(project_id):
+        for session in _gs.db_git.sessions_by_group(state["group_id"]):
+            row = _manual_result_row(session)
+            if row is not None and row["target_branch"] == branch:
+                out.append(row)
+    return out
+
+
+def mark_manual_rolled_back(merge_id: int, record: Optional[dict]) -> None:
+    _update_context(merge_id, **{ROLLED_BACK_KEY: record})
 
 
 def manual_merge_standing(group_id: str, merge_id) -> tuple[Optional[dict], Optional[dict]]:
@@ -2017,9 +2049,7 @@ def manual_merge_standing(group_id: str, merge_id) -> tuple[Optional[dict], Opti
     row = _manual_result_row(session)
     if row is None:
         return None, None
-    latest = next((r for r in manual_merge_results(group_id)
-                   if r["target_branch"] == row["target_branch"]), None)
-    return row, latest
+    return row, _latest_manual_rows(group_id).get(row["target_branch"])
 
 
 def recorded_manual_merge(group_id: str, branch: str, merge_commit: str) -> Optional[int]:

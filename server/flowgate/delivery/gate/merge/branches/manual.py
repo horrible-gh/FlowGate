@@ -787,6 +787,9 @@ def _require_standing(group_id: str, merge_id, merge_commit: str) -> dict:
         raise GitServiceError(409, "merge_result_missing",
                               "merge_id is not a completed manual merge of this group",
                               details={"merge_id": merge_id})
+    if row["rolled_back"]:
+        raise GitServiceError(409, "merge_target_moved", "the merge was rolled back from the target branch",
+                              details={"target_branch": row["target_branch"], "reason": "rolled_back"})
     if latest is not None and latest["merge_id"] != row["merge_id"]:
         raise GitServiceError(409, "stale_target", "a newer manual merge of this target exists",
                               details={"reason": "superseded", "merge_id": row["merge_id"],
