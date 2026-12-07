@@ -426,3 +426,48 @@ def test_save_needs_an_agent_that_reports_ai_api(env, monkeypatch):
     assert check("agt_noapi", exec_type="cli") == "agt_noapi"       # remote CLI keeps its old rule
     saved = {"p1": {"exec_type": "api", "exec_location": "remote", "target_agent_id": "agt_noapi"}}
     assert check("agt_noapi", existing=saved) == "agt_noapi"        # unchanged assignment is kept
+
+
+# ── run-less calls (실행 확인 / AI Evaluation / title) and the periodic supervisor ──
+
+def test_probe_call_survives_a_supervisor_tick_while_the_agent_works(env):
+    """A probe id has no run record. The supervisor used to take its Job for an orphan
+    mid-flight (cancel requested + retrieval handed over), so every AI Evaluation on a
+    remote API connection ended as remote_result_unavailable."""
+    from flowgate.ai.invoke.engine.providers import remote_supervisor
+    seen = {}
+
+    def answer(job, config):
+        remote_supervisor.tick()            # one 15 s tick lands while the Agent runs curl
+        row = env.store._fetch_one("SELECT cancel_requested, retrieval_state, retrieval_owner FROM agent_jobs "
+                                   "WHERE job_id=?", [job["job_id"]])
+        seen.update(row, live=remote_supervisor._live_owner(row["retrieval_owner"]))
+        return ok_chat("survived the tick")(job, config)
+
+    CurlAgent(env, "agt_api", answer)
+    outcome = provider_api.probe_api_completion(
+        kind="openai", base_url=BASE, model="m", credential=KEY, prompt="hi", timeout=10,
+        handle=rt.ProbeHandle(), post=remote_api.probe_transport("agt_api", None, None))
+    assert seen["live"] is True and not seen["cancel_requested"] and seen["retrieval_state"] == "pending"
+    assert outcome.kind == rt.PROBE_OK and outcome.text == "survived the tick"
+    row = rows(env)[0]
+    assert row["retrieval_state"] == "collected" and row["stdout"] is None
+    # Released with the result: the owner is no longer held, so a later orphan is still swept.
+    assert jobs.retrieval_held_in_process(row["retrieval_owner"]) is False
+    assert remote_supervisor._live_owner(row["retrieval_owner"]) is False
+
+
+def test_retrieval_hold_is_per_process_and_counted():
+    owner = jobs.retrieval_owner_for("probe_hold_0130")
+    assert jobs.retrieval_held_in_process(owner) is False
+    with jobs.holding_retrieval(owner):
+        with jobs.holding_retrieval(owner):
+            assert jobs.retrieval_held_in_process(owner) is True
+        assert jobs.retrieval_held_in_process(owner) is True
+    assert jobs.retrieval_held_in_process(owner) is False
+    with pytest.raises(RuntimeError):
+        with jobs.holding_retrieval(owner):
+            raise RuntimeError("watch failed")
+    assert jobs.retrieval_held_in_process(owner) is False
+    # An owner written by another process is never "held here".
+    assert jobs.retrieval_held_in_process("proc_previous:probe_hold_0130") is False
