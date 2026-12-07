@@ -264,7 +264,7 @@ import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
 import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
-import { openAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
+import { openAiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
 import type { CommandDecision, TimelineActivityEntry } from './types'
 
 const props = defineProps<{
@@ -588,3 +588,64 @@ async function copyError(): Promise<void> {
 </script>
 
 <style scoped src="./timelineActivity.css"></style>
+
+<style>
+/* F91-13: PC-like sizes (buttons 28px, file rows 26px), 44px ::after touch areas; the card no longer clips them. */
+html[data-device]:not([data-device='desktop']) .tl-act {
+  overflow: visible;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-act-btn {
+  position: relative;
+  height: 28px;
+  min-width: 40px;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-act-btn::after {
+  content: '';
+  position: absolute;
+  inset: -9px -3px; /* 1px border: at least 44×44 */
+}
+
+html[data-device]:not([data-device='desktop']) .tl-act-actions {
+  margin-top: 10px;
+}
+
+/* A file row is one full-width target; its area only closes the 2px gap to the next row. */
+html[data-device]:not([data-device='desktop']) .tl-change-file {
+  position: relative;
+  min-height: 26px;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-change-file::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy {
+  position: relative;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy::after {
+  content: '';
+  position: absolute;
+  inset: -14px; /* 1px border + 13px = 44×44 */
+}
+
+/* In the card head the area is moved down so it reaches only 4px above the card. */
+html[data-device]:not([data-device='desktop']) .tl-act-head .tl-copy::after {
+  inset: -11px -14px -17px;
+}
+
+/* A status line with ⧉ is 36px, so the areas reach 4px past it (half the 8px gap to the next item). */
+html[data-device]:not([data-device='desktop']) .tl-status .tl-copy {
+  margin-block: 5px;
+}
+
+/* ⧉ right after a button: 15px apart, so the button's area (2px out) and ⧉'s (13px out) only meet. */
+html[data-device]:not([data-device='desktop']) .tl-act-btn + .tl-copy,
+html[data-device]:not([data-device='desktop']) .tl-act-btn + .tl-sr + .tl-copy {
+  margin-left: 9px;
+}
+</style>

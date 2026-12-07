@@ -38,6 +38,43 @@ def _ahead_of_base(base_root: Path, base_branch: str, branch: str) -> Optional[i
         return None
 
 
+def _ahead_count(base_root: Path, base_branch: str, branch: str, flag: str) -> Optional[int]:
+    from flowgate.delivery.gate.merge import review as _gs
+    proc = _gs._run_git(["rev-list", "--count", flag, f"{base_branch}..{branch}"], cwd=base_root)
+    if proc.returncode != 0:
+        return None
+    try:
+        return int((proc.stdout or "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _ahead_commits(base_root: Path, base_branch: str, branch: str) -> Optional[int]:
+    """Non-merge commits on `branch` not yet on `base_branch`; None when uncountable."""
+    return _ahead_count(base_root, base_branch, branch, "--no-merges")
+
+
+def _ahead_merges(base_root: Path, base_branch: str, branch: str) -> Optional[int]:
+    """Merge commits on `branch` not yet on `base_branch`; None when uncountable."""
+    return _ahead_count(base_root, base_branch, branch, "--merges")
+
+
+def _merge_changes_tree(base_root: Path, base_branch: str, branch: str) -> Optional[bool]:
+    """Whether merging `branch` into `base_branch` changes its tree: True when the merge
+    tree differs or conflicts, False when identical, None when it cannot be measured."""
+    from flowgate.delivery.gate.merge import review as _gs
+    proc = _gs._run_git(["merge-tree", "--write-tree", base_branch, branch], cwd=base_root)
+    if proc.returncode == 1:
+        return True
+    if proc.returncode != 0:
+        return None
+    merged = (proc.stdout or "").strip().split("\n", 1)[0].strip()
+    target = _rev_parse(base_root, f"{base_branch}^{{tree}}")
+    if not merged or not target:
+        return None
+    return merged != target
+
+
 def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> Optional[bool]:
     """``merge-base --is-ancestor``: True/False, None when git cannot answer."""
     from flowgate.delivery.gate.merge import review as _gs

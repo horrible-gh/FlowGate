@@ -37,6 +37,8 @@ import {
   fetchFlowGitExecution,
   fetchMergeReviewFileDiff,
   fetchProjectGitStatus,
+  fetchSourceFileSize,
+  fetchSourceFileText,
   sourceMutationRefusal,
   suggestProjectSlug,
   uploadSourceFiles as uploadSourceFilesApi,
@@ -61,7 +63,11 @@ import {
 } from './flowRunApi'
 import { fetchFlowCommandResult, type FlowCommandResult } from './commandResultApi'
 import { subscribeFlowCanvasChanges as subscribeFlowCanvasChangesApi, type FlowCanvasChangeHandlers } from './flowCanvasEvents'
-import { subscribeProjectEvents as subscribeProjectEventsApi, type ProjectEventSubscription } from './projectEvents'
+import {
+  isProjectStreamOpen as isProjectStreamOpenApi,
+  subscribeProjectEvents as subscribeProjectEventsApi,
+  type ProjectEventSubscription,
+} from './projectEvents'
 
 export function createSourceEntry(projectId: string, flowId: string, kind: 'folder' | 'file', parentPath: string, name: string): Promise<void> {
   return createSourceEntryApi(projectId, flowId, kind, parentPath, name)
@@ -101,6 +107,14 @@ export function loadProjectGitStatus(projectId: string): Promise<ProjectGitStatu
 
 export function loadFlowFileTree(projectId: string, groupId: string): Promise<FlowFileTree> {
   return fetchFlowFileTree(projectId, groupId)
+}
+
+export function loadSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
+  return fetchSourceFileSize(projectId, groupId, path)
+}
+
+export function loadSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
+  return fetchSourceFileText(projectId, groupId, path)
 }
 
 export function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
@@ -216,4 +230,9 @@ export function subscribeFlowCanvasChanges(projectId: string, handlers: FlowCanv
 // (projectEvents.ts, one EventSource per project). Returns the unsubscribe.
 export function subscribeProjectEvents(projectId: string, subscription: ProjectEventSubscription): () => void {
   return subscribeProjectEventsApi(projectId, subscription)
+}
+
+// F91-19: whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
+export function isProjectStreamOpen(projectId: string): boolean {
+  return isProjectStreamOpenApi(projectId)
 }

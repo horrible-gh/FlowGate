@@ -55,10 +55,13 @@ describe('v0.2 Dashboard / App Shell structure (T0011)', () => {
       './components/ConnectionBanner.vue',
       './components/Sidebar.vue',
       './components/Topbar.vue',
-      // The merge windows mount (features/designer's public surface).
-      '@/features/designer',
       '@/features/documentWindow',
+      '@/features/licenses',
       '@/features/project',
+      // The Q&A windows opened outside the Designer (notifications).
+      '@/features/qna',
+      // The merge windows load with the Designer (defineAsyncComponent).
+      'vue',
       'vue-router',
     ].sort())
   })
@@ -84,11 +87,11 @@ describe('v0.2 Dashboard / App Shell structure (T0011)', () => {
     }
   })
 
-  it('components/ (domain-free shared UI) holds only its README and the T0004 ui/ primitives', () => {
+  it('components/ holds only its README, the T0004 ui/ primitives and the shared explorer/, inspector/ and flow/ parts', () => {
     const files = filesUnder(join(SRC, 'components')).map(rel)
     expect(files).toContain('components/README.md')
     for (const file of files) {
-      expect(file === 'components/README.md' || file.startsWith('components/ui/')).toBe(true)
+      expect(file === 'components/README.md' || /^components\/(ui|explorer|inspector|flow)\//.test(file), file).toBe(true)
     }
   })
 

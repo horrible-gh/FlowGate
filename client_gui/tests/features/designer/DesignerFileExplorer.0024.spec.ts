@@ -142,7 +142,7 @@ async function settle() {
 async function mountExplorer(props: Record<string, unknown> = {}, pinia: Pinia = createPinia()) {
   setActivePinia(pinia)
   const wrapper = mount(DesignerFileExplorer, {
-    props: { projectId: PID, flow: FLOW_A, groupLabel: '인증', ...props },
+    props: { projectId: PID, flow: FLOW_A, ...props },
     global: { plugins: [i18n, pinia] },
   })
   mounted.push(wrapper)
@@ -160,13 +160,19 @@ async function expand(w: VueWrapper, path: string) {
 }
 
 describe('Designer File Explorer — tree, scope and interaction', () => {
-  it('shows the active Flow tree with its scope, folders first, and expands/collapses by click and keys', async () => {
+  it('shows the active Flow tree, folders first, and expands/collapses by click and keys', async () => {
     const w = await mountExplorer()
-    // the active Flow name is not repeated above the tree.
-    expect(w.find('[data-test="dfx-scope-name"]').exists()).toBe(false)
+    // F152: no scope line (Group / branch / state) above the tree; the root row keeps only the
+    // project icon and name, without the gray branch / commit text.
+    expect(w.find('[data-test="dfx-scope"]').exists()).toBe(false)
+    expect(w.get('[data-test="dfx-root"]').attributes('aria-label')).toBe(i18n.global.t('gui.designer.file_explorer.root_label'))
+    expect(w.get('[data-test="dfx-root-name"]').text()).toBe(PID)
+    expect(w.find('[data-test="dfx-root-branch"]').exists()).toBe(false)
+    expect(w.find('[data-test="dfx-root-commit"]').exists()).toBe(false)
+    expect(w.get('[data-test="dfx-root"]').attributes('title')).toBeUndefined()
+    expect(w.text()).not.toContain('c0ffee')
     expect(w.text()).not.toContain('로그인 오류 수정')
-    expect(w.get('[data-test="dfx-scope-group"]').text()).toBe('인증')
-    expect(w.get('[data-test="dfx-scope-branch"]').text()).toBe('flow-0001')
+    expect(w.text()).not.toContain('flow-0001')
     expect(rowPaths(w)).toEqual(['docs', 'src', 'README.md'])
     expect(w.get('[role="tree"]').exists()).toBe(true)
 
@@ -325,6 +331,45 @@ describe('Designer File Explorer — 변경됨 against the configured project Ba
     expect(rowPaths(w)).toEqual(['docs', 'src'])
   })
 
+  it('opens nothing while the change list failed, then opens the diff a changed file needs once it answers', async () => {
+    server.changes = () => 'fail'
+    const w = await mountExplorer()
+    await expand(w, 'src')
+    // Without the comparison the row has no badge, which does not make it unchanged.
+    expect(row(w, 'src/app.ts').find('[data-test="dfx-status"]').exists()).toBe(false)
+    await row(w, 'src/app.ts').trigger('dblclick')
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')).toBeUndefined()
+    expect(w.get('[data-test="dfx-open-unconfirmed"]').text()).toContain('app.ts')
+    server.changes = defaultServer().changes
+    await w.get('[data-test="dfx-open-retry"]').trigger('click')
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')![0][0]).toMatchObject({ status: 'M', baseBranch: 'v0.2' })
+    expect(w.find('[data-test="dfx-open-unconfirmed"]').exists()).toBe(false)
+  })
+
+  it('holds an open asked before the change list answers and runs it on the answer', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const answer = getRequest.getMockImplementation()!
+    getRequest.mockImplementation(async (url: string, params?: Record<string, unknown>) => {
+      if (String(url).endsWith('/changes')) await gate
+      return answer(url, params)
+    })
+    const w = await mountExplorer()
+    await expand(w, 'src')
+    await row(w, 'src/new.ts').trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')).toBeUndefined()
+    release()
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')![0][0]).toMatchObject({ status: 'A', baseBranch: 'v0.2' })
+  })
+
   it('says so when nothing changed against the Base', async () => {
     server.changes = (base) => ({ base_branch: base ?? null, changes: [] })
     const w = await mountExplorer()
@@ -343,8 +388,6 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
   it('is writable only with a writable slot, a confirmed idle AI state and no readonly/busy prop', async () => {
     const w = await mountExplorer()
     expect((await selectIntent(w)).canMutate).toBe(true)
-    expect(w.find('[data-test="dfx-scope-readonly"]').exists()).toBe(false)
-    expect(w.find('[data-test="dfx-scope-busy"]').exists()).toBe(false)
   })
 
   it.each([
@@ -355,11 +398,10 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
     ['AI activity unknown', () => { server.active = 'fail' }, {}, 'readonly'],
     ['readonly prop', () => {}, { readonly: true }, 'readonly'],
     ['busy prop', () => {}, { busy: true }, 'busy'],
-  ] as const)('locks mutation when %s', async (_name, arrange, props, flag) => {
+  ] as const)('locks mutation when %s', async (_name, arrange, props) => {
     arrange()
     const w = await mountExplorer(props)
     expect((await selectIntent(w)).canMutate).toBe(false)
-    expect(w.find(`[data-test="dfx-scope-${flag}"]`).exists()).toBe(true)
   })
 
   it('drops the previous writable state when switching to a Flow whose status cannot be read', async () => {
@@ -373,7 +415,6 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
     await row(w, 'lib/search.ts').trigger('click')
     const all = w.emitted('select')!
     expect((all[all.length - 1][0] as { canMutate: boolean }).canMutate).toBe(false)
-    expect(w.find('[data-test="dfx-scope-readonly"]').exists()).toBe(true)
   })
 
   it('drops write access when a refresh of the same Flow cannot confirm it', async () => {

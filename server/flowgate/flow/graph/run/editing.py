@@ -12,11 +12,15 @@ from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 LOCKED = frozenset({"running", "paused", "stopping"})
 PROTECTED = frozenset({"done", "open", "review"})
+# F154-8: run statuses that still take a save which only deletes discarded cards.
+DISCARD_DELETE = frozenset({"running", "paused"})
 
 
-def require_editable(flow_id: str, node_key=None) -> None:
+def require_editable(flow_id: str, node_key=None, *, definition=None, candidate=None):
     """Inside the Flow guard; node_key adds the always-protected card check. the earlier implementation: an unfinished Graph Time Machine
-    operation refuses every edit (409 ``graph_time_machine_in_progress``)."""
+    operation refuses every edit (409 ``graph_time_machine_in_progress``).
+    F154-8 ``definition`` (nodes, edges): True when a running / paused run takes it (``discard_deletion``).
+    F154-8 ``candidate`` (node keys, edge ids of a save request): True when it may only delete discarded cards."""
     from flowgate.flow.graph.time_machine.operation import require_no_operation
     require_no_operation(flow_id)
     run = run_store.current_run(flow_id)
@@ -28,10 +32,44 @@ def require_editable(flow_id: str, node_key=None) -> None:
     if active:
         params["reason"] = "gate_git_active"
     if run["status"] in LOCKED or active:
+        if (definition is not None and not active and run["status"] in DISCARD_DELETE
+                and discard_deletion(flow_id, run, *definition)):
+            return True
+        if (candidate is not None and not active and run["status"] in DISCARD_DELETE
+                and discard_candidate(flow_id, run, *candidate)):
+            return True
         raise GraphApiError(409, "graph_run_locked", params)
-    if node_key is not None and any(r["node_key"] == node_key and r["status"] in PROTECTED
-                                    for r in run_store.node_runs(run["run_id"])):
+    # F154-6: a discarded card is not protected (``protect_placement``), so an idle Flow deletes it.
+    from flowgate.flow.graph.run import discard
+    if node_key is not None and node_key not in discard.discarded(flow_id) and any(
+            r["node_key"] == node_key and r["status"] in PROTECTED for r in run_store.node_runs(run["run_id"])):
         raise GraphApiError(409, "graph_node_protected", {**params, "node_key": node_key})
+
+
+def discard_deletion(flow_id: str, run: dict, nodes: list, edges: list) -> bool:
+    """F154-8: the only change from the run's execution revision is deleted discarded cards and their arrows."""
+    before = definition_store.revision(flow_id, int(run["revision_no"]))
+    if before is None:
+        return False
+    from flowgate.flow.graph.run import discard
+    gone = {n["node_key"] for n in before["nodes"]} - {n["node_key"] for n in nodes}
+    if not gone or not gone <= discard.discarded(flow_id):
+        return False
+    kept = {n["node_key"]: n for n in before["nodes"] if n["node_key"] not in gone}
+    arrows = {e["edge_id"]: e for e in before["edges"] if e["source"] not in gone and e["target"] not in gone}
+    return kept == {n["node_key"]: n for n in nodes} and arrows == {e["edge_id"]: e for e in edges}
+
+
+def discard_candidate(flow_id: str, run: dict, node_keys: set, edge_ids: set) -> bool:
+    """F154-8: a save request's keys only drop discarded cards of the execution revision (no new card or arrow)."""
+    before = definition_store.revision(flow_id, int(run["revision_no"]))
+    if before is None:
+        return False
+    from flowgate.flow.graph.run import discard
+    keys = {n["node_key"] for n in before["nodes"]}
+    gone = keys - node_keys
+    return (bool(gone) and gone <= discard.discarded(flow_id) and node_keys <= keys
+            and edge_ids <= {e["edge_id"] for e in before["edges"]})
 
 
 def _unresolved_gates(flow_id: str, old: dict, rows: list) -> set:
@@ -89,11 +127,14 @@ def settings_locked(flow_id: str, node_key: str) -> bool:
     return False
 
 
-def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False) -> None:
+def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False,
+                       ignore=frozenset()) -> None:
     """Compare against the execution revision, never the mutable draft/latest revision.
 
     Called before draft side effects as well as confirmation and revision adoption.
     Retired identities cannot reappear; retained pending nodes may freely change.
+    F146 ``ignore``: started cards the caller puts back to pending before the definition is used
+    (``revision.protect_run_definition``); they are judged as pending cards. An unresolved gate is never ignored.
     """
     run = run if run is not None else run_store.current_run(flow_id)
     if not run:
@@ -104,7 +145,9 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     old = {n["node_key"]: n for n in before["nodes"]}
     new = {n["node_key"]: n for n in nodes}
     rows = run_store.node_runs(run["run_id"])
-    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED}
+    from flowgate.flow.graph.run import discard
+    discarded = discard.discarded(flow_id)
+    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore) - discarded
     protected |= _unresolved_gates(flow_id, old, rows)
     if restore_missing:
         # Repair omissions only. Definitions/inputs of present protected nodes remain immutable.
@@ -125,9 +168,10 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
         edges.extend(dict(e) for e in before["edges"]
                      if e["target"] in restored and e["edge_id"] not in existing_edges)
     changed = {k for k in protected if old.get(k) != new.get(k) or k not in new}
-    def incoming(items, key):
-        return {e["edge_id"]: e for e in items if e["target"] == key}
-    changed.update(k for k in protected if incoming(before["edges"], k) != incoming(edges, k))
+    gone = discarded - set(new)     # F154-6: a deleted discarded card takes its arrows into started cards with it
+    def incoming(items, key, skip=frozenset()):
+        return {e["edge_id"]: e for e in items if e["target"] == key and e["source"] not in skip}
+    changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k))
     if changed:
         raise GraphApiError(409, "graph_node_protected", {"flow_id": flow_id,
                             "run_id": run["run_id"], "node_keys": sorted(changed)})
@@ -164,7 +208,7 @@ def current_actor() -> str:
     return _ACTOR.get()
 
 
-def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None) -> None:
+def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None, ignore=frozenset()) -> None:
     """Refuse a new arrow out of a card whose next card has started (409 ``graph_anchor_closed``).
 
     Called next to ``protect_definition`` at the same three points: a draft save, a draft confirmation and the run's
@@ -181,7 +225,13 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     before = definition_store.revision(flow_id, int(run["revision_no"]))
     if before is None:
         raise GraphApiError(409, "revision_not_found", {"flow_id": flow_id})
+    # F146: a discarded card is never waited for (F137, ``discard``), so it closes no card before it either: its
+    # node run keeps its open / review state, but it is left out of the started next cards here.
+    from flowgate.flow.graph.run import discard
     started = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
+    started -= discard.discarded(flow_id)
+    # F146 ``ignore``: started cards the caller puts back to pending first (``revision.protect_run_definition``).
+    started -= set(ignore)
     if not started:
         return
     old_pairs = {(e["source"], e["target"]) for e in before["edges"]}

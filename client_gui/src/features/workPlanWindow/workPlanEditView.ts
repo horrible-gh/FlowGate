@@ -1,12 +1,12 @@
 import type { SelectOption } from '@/components/ui/Select.vue'
-import { DEFAULT_PALETTE_ITEMS } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS } from '@/features/palette/paletteCatalog'
 import { unitOf } from './workPlanCards'
 import { clone, instructionTypeOf, type WorkPlanEditBody, type WorkPlanEditQuantity, type WorkPlanEditStep } from './workPlanDraft'
 
 // --- Type icons -----------------------------------------------------------------------------------
 
 export interface WorkPlanTypeIcon {
-  /** A Palette glyph key (designer/palette/paletteIcons.ts paletteIconPath). */
+  /** A Palette glyph key (features/palette/paletteIcons.ts paletteIconPath). */
   readonly icon: string
   /** The Palette accent of the type, or null (no Palette item: the window's muted color). */
   readonly accent: string | null

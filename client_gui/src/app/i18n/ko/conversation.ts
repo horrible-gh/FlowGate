@@ -93,6 +93,14 @@ export default {
         preview_failed: '미리보기를 불러오지 못했습니다.',
         preview_none: '미리 볼 수 없는 파일입니다. 다운로드해서 확인해 주세요.',
       },
+      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      kind_choice: {
+        group: '카드 종류 선택',
+        requirement: '요구사항',
+        bug: '버그',
+        keep: '그대로',
+        suggested: 'AI가 판단한 종류',
+      },
     },
     command: {
       title: '명령 실행 요청',
@@ -262,6 +270,7 @@ export default {
       // flowgate.v02.0061 T#14 — the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
       manual_copy_title: '클립보드에 복사하지 못했습니다. 아래 내용을 직접 복사하세요.',
+      more_tools: '도구 더 보기',
       manual_copy_again: '다시 복사',
     },
     // flowgate.v02test.0029 — message images: pasted / dropped into the composer, shown on the message.
@@ -297,11 +306,6 @@ export default {
         forbidden: '이미지를 올릴 권한이 없습니다',
         disposed: '폐기된 흐름에는 올릴 수 없습니다',
         failed: '이미지를 올리지 못했습니다',
-      },
-      hint: {
-        uploading: '이미지 업로드가 끝나면 보낼 수 있습니다',
-        checking: '이미지를 확인하는 중입니다. 확인이 끝나면 보낼 수 있습니다',
-        unusable: '실패했거나 사라진 이미지는 다시 시도하거나 빼야 보낼 수 있습니다',
       },
     },
     settings: {
@@ -373,6 +377,8 @@ export default {
       create_group_disposed: '폐기된 플로우에는 새 채팅을 만들 수 없습니다',
       command_already_handled: '이미 처리된 명령 실행 요청입니다',
       command_decision_forbidden: '이 명령 실행 요청을 결정할 권한이 없습니다',
+      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      kind_choice_failed: '카드 종류를 바꾸지 못했습니다',
     },
   },
 }

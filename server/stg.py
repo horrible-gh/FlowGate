@@ -56,6 +56,12 @@ def _env_int(name: str, default: int) -> int:
 
 if __name__ == "__main__":
     import uvicorn
+    import install_app
+
+    if not install_app.install_locked():
+        # FR-1: no .env or no INSTALL_LOCK=true -> install app (config cannot be imported yet).
+        install_app.serve((os.environ.get("FLOWGATE_BIND_HOST") or "0.0.0.0").strip(), _listen_port())
+        sys.exit(0)
     # reload=True ran the dev file-watcher in
     # production — deploy/flowgate.service runs this file. Reload is now opt-in
     # (FLOWGATE_RELOAD=true for dev; import-string form kept so it still works)

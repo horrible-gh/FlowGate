@@ -24,11 +24,15 @@
       :title="headerTitle"
       :flow-running="flowRunning || session.flowRunning.value"
       :chat-running="session.running.value"
+      :list-icon="chatListIcon"
       @select="session.selectChat"
       @rename="start.rename"
       @create="onCreate"
       @reload="session.reloadChats"
-    />
+    >
+      <!-- F91-4: the container's own middle of the head row (see ConversationHeader's `title` slot). -->
+      <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
+    </ConversationHeader>
     <ConversationParticipants :participants="state.participants" />
     <Alert
       v-if="state.notice"
@@ -55,6 +59,7 @@
       :can-checkpoint="checkpointMode && session.supportsChatDocSettings && !inputReadOnly && !!state.activeChatId"
       :checkpoint-busy="state.savingCheckpoint"
       :my-participant-key="state.myParticipantKey"
+      :kind-choice-blocked="session.running.value || flowRunning || session.flowRunning.value"
       :reply-now="replyNowView"
       @mutate="session.mutateTurn"
       @reply-now="session.replyNow"
@@ -152,7 +157,7 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
-import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type WorkChangeActivity } from './types'
+import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -182,8 +187,15 @@ const props = withDefaults(
      * name of a message's file chip calls it. Resolves false when the file or the window is not there.
      */
     focusAttachment?: (flowId: string, key: string) => Promise<boolean>
+    /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
+    chatListIcon?: 'menu' | 'message'
+    /**
+     * flowgate.v02test.0157 F157-4: the card kind choice row's host (whether a card may switch now, and the switch).
+     * Without it an answer's kind marker is still hidden, but no row is drawn (e.g. the mobile screen).
+     */
+    kindChoice?: KindChoiceHost
   }>(),
-  { source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
+  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined, kindChoice: undefined },
 )
 
 // The server's "no" for changing this project's documents (a chat is one): the input, send and the message menus go off
@@ -215,6 +227,12 @@ const session = createConversationSession({
   onAutoCopyMention: () => void copyMention(true),
 })
 const state = session.state
+// flowgate.v02test.0157 F157-4: a message's kind choice row asks the container's host; a refused switch shows the
+// server's code in the notice.
+provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
+  host: () => props.kindChoice ?? null,
+  failed: (code) => session.notify('danger', 'kind_choice_failed', code),
+})
 // a request block reads the activities again after a bulk call (a failed one too).
 provide(ATTACHMENT_REQUEST_REFRESH, () => session.recover({ activities: true }))
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })

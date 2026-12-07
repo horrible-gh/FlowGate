@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    _create_install_admin()  # F143 FR-5; after the migrations (config import) and bootstrap
     _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
     # open EventSource keeps its response generator running forever, and uvicorn
@@ -200,6 +201,21 @@ def install_server_logs() -> None:
 install_server_logs()
 
 
+def _create_install_admin() -> None:
+    """The administrator the install wizard left in a one-time file. On failure the file stays
+    for the next start and the login screen shows a notice (login-options)."""
+    try:
+        import install_admin
+
+        created, message = install_admin.create_pending()
+    except Exception as exc:
+        created, message = False, f"[install] administrator setup failed: {type(exc).__name__}"
+    if created is True:
+        logger.info(message)
+    elif created is False:
+        logger.error(message)
+
+
 def _recover_command_cards() -> None:
     """Command card runs a dead server left running are closed as interrupted, never resumed. Runs once the
     bootstrap above (lifespan) has finished, as the last step of the old startup sequence did."""
@@ -223,7 +239,7 @@ import os as _os
 from typing import Optional as _Optional
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from .client_fallback import api_aware_fallback
+from .client_fallback import api_aware_fallback, is_install_path
 
 _CLIENT_GUI_DIST = _os.path.normpath(
     _os.path.join(_os.path.dirname(__file__), "..", "..", "client_gui", "dist")
@@ -315,6 +331,8 @@ async def _serve_client(full_path: str, request: Request):
     if _CTX and (full_path == _CTX or full_path.startswith(f"{_CTX}/")):
         return _not_found()
     if full_path == "api" or full_path.startswith("api/"):
+        return _not_found()
+    if is_install_path(full_path):
         return _not_found()
 
     # v0.1's old addresses (bookmarks, links in old documents) — whether or not a build is

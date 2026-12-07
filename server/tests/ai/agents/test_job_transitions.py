@@ -125,6 +125,19 @@ def test_a_report_longer_than_the_output_limit_is_stored_clipped_and_still_idemp
     assert collected["stderr"] == "short"
 
 
+@pytest.mark.parametrize("stdout_truncated, stderr_truncated", [(True, False), (False, True)])
+def test_the_collected_result_carries_the_truncation_the_agent_reported(agent, stdout_truncated, stderr_truncated):
+    run_id = "run_truncated"
+    job = agent_seed.claimed(agent, start_it=True, run_id=run_id)
+    agent_seed.report(agent["credential"], job, "DONE", stdout="s", stdout_truncated=stdout_truncated,
+                      stderr_truncated=stderr_truncated)
+
+    collected = AgentJobService().collect_ai_result(job["job_id"], job["attempt_id"], retrieval_owner_for(run_id))
+
+    assert (collected["collected"], collected["stdout_truncated"], collected["stderr_truncated"]) == (
+        True, stdout_truncated, stderr_truncated)
+
+
 def test_two_reports_that_differ_only_in_the_clipped_tail_conflict(agent):
     job = agent_seed.claimed(agent, start_it=True)
     body = "x" * agent_jobs.OUTPUT_LIMIT_BYTES

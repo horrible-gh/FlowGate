@@ -15,8 +15,8 @@ vi.mock('@/features/document/api/attachmentRequests', async (importOriginal) => 
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { useProjectStore } from '@/features/project'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
-import { useFlowAttachmentPending } from '@/features/designer/flowAttachments/pendingCount'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
+import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
 import DesignerRightDock from '@/features/designer/shell/DesignerRightDock.vue'
 
 registerAppMessages(i18n)

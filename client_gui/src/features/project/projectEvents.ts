@@ -38,6 +38,13 @@ export interface ProjectEventSubscription {
   event(frame: ProjectEventFrame): void
   /** The stream (re)connected after a drop: events may be missing, read again what is shown. */
   resync?(): void
+  /**
+   * F91-19: the stream now carries this subscription — the server hears its events from here on. Called once, on the
+   * first open after subscribing that does not resync it (a resync covers the same gap). Not called when the stream was
+   * already open at subscribe time: a read started after subscribing then sees everything the stream will not deliver.
+   * A subscriber that reads before the stream opens uses it to close the gap between that read and the server's start.
+   */
+  live?(): void
 }
 
 interface Hub {
@@ -49,6 +56,8 @@ interface Hub {
   opened: boolean
   /** A connection attempt failed before any stream of the hub opened: the first open resyncs too. */
   missed: boolean
+  /** Subscribers that joined while the stream was not open and have not seen an open since (their `live`). */
+  waiting: Set<ProjectEventSubscription>
   /** The access token the current stream carries in its URL. */
   token: string
 }
@@ -128,9 +137,15 @@ function connect(projectId: string, hub: Hub) {
   es.addEventListener('open', () => {
     if (hub.stream !== es) return
     // The first open is the subscribers' initial read moment; any later one follows a drop (or a replacement).
-    if (hub.opened || hub.missed) resyncAll(hub)
+    const resync = hub.opened || hub.missed
+    const waiting = [...hub.waiting]
+    hub.waiting.clear()
     hub.opened = true
     hub.missed = false
+    if (resync) resyncAll(hub)
+    for (const sub of waiting) {
+      if (hub.subscribers.has(sub) && sub.live && !(resync && sub.resync)) notify(() => sub.live!())
+    }
   })
   for (const sub of hub.subscribers) for (const type of sub.events) listen(hub, es, type)
   es.addEventListener('error', () => {
@@ -223,7 +238,17 @@ function close(projectId: string, hub: Hub) {
   hub.retry = null
   hub.stream?.close()
   hub.stream = null
+  hub.waiting.clear()
   if (hubs.size === 0) watchConnection(false)
+}
+
+/**
+ * F91-19: whether the project's stream is open now and nothing waits to replace it — the state in which a connection
+ * signal (online, focus, a shown tab) resyncs the subscribers at once instead of reconnecting. False without a hub.
+ */
+export function isProjectStreamOpen(projectId: string): boolean {
+  const hub = hubs.get(projectId)
+  return hub !== undefined && healthy(hub)
 }
 
 /**
@@ -238,16 +263,20 @@ export function subscribeProjectEvents(projectId: string, subscription: ProjectE
     events: [...subscription.events],
     event: (frame) => subscription.event(frame),
     resync: subscription.resync ? () => subscription.resync!() : undefined,
+    live: subscription.live ? () => subscription.live!() : undefined,
   }
   let hub = hubs.get(projectId)
   if (!hub) {
-    hub = { subscribers: new Set(), listening: new Set(), stream: null, retry: null, opened: false, missed: false, token: '' }
+    hub = { subscribers: new Set(), listening: new Set(), stream: null, retry: null, opened: false, missed: false, waiting: new Set(), token: '' }
     hubs.set(projectId, hub)
     hub.subscribers.add(sub)
+    hub.waiting.add(sub)
     watchConnection(true)
     connect(projectId, hub)
   } else {
     hub.subscribers.add(sub)
+    // Joining a stream that is not open (first connect, browser retry, reopen wait): its next open is this one's start.
+    if (!healthy(hub)) hub.waiting.add(sub)
     // A stream waiting to reopen picks the new names up when it connects.
     if (hub.stream && hub.retry === null) for (const type of sub.events) listen(hub, hub.stream, type)
   }
@@ -257,6 +286,7 @@ export function subscribeProjectEvents(projectId: string, subscription: ProjectE
     if (!active) return
     active = false
     owner.subscribers.delete(sub)
+    owner.waiting.delete(sub)
     if (owner.subscribers.size === 0) close(projectId, owner)
   }
 }

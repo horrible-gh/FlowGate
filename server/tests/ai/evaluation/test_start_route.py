@@ -35,7 +35,8 @@ def test_start_with_a_set_names_the_set(client, evaluation_run, target, judge):
     response = client.post("/api/v1/ai-evaluations", json=start_body(target, judge, evaluation_set_id=saved["set_id"]))
 
     assert response.status_code == 202
-    assert response.json()["evaluation_set"] == {"set_id": saved["set_id"], "name": "Fixed task"}
+    assert response.json()["evaluation_set"] == {"set_id": saved["set_id"], "name": "Fixed task", "revision": 1,
+                                                 "stale": False}
 
 
 def test_start_while_the_pair_is_running_is_refused_and_names_the_running_one(client, evaluation_run, target, judge):
@@ -91,12 +92,13 @@ def test_start_with_an_unknown_set_is_not_found(client, target, judge):
     assert response.status_code == 404 and error_of(response)["code"] == "evaluation_set_not_found"
 
 
-def test_start_of_a_users_own_ai_is_refused_as_unsupported(client, admin_user, judge):
+def test_start_of_my_own_ai_without_a_key_is_refused_as_unavailable(client, admin_user, evaluation_run, judge):
     own = groups_seed.create_personal_provider(admin_user)
 
     response = client.post("/api/v1/ai-evaluations", json=start_body(own, judge))
 
-    assert response.status_code == 409 and error_of(response)["code"] == "evaluation_user_ai_unsupported"
+    assert response.status_code == 409 and error_of(response)["code"] == "provider_unavailable"
+    assert evaluation_run.transport.calls == []
 
 
 def test_start_needs_system_settings_permission(api_client, worker_user, evaluation_run, target, judge):

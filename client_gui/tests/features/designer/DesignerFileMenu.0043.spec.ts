@@ -511,8 +511,10 @@ describe('Flow commands', () => {
     expect(postRequest).not.toHaveBeenCalled()
     await typeIn('[data-test="designer-flow-create-title"]', 'Scheduler')
     await clickIn('[data-test="designer-flow-create-submit"]')
+    // F157-2: the desktop 「새 플로우」 asks the server for the Flow's 요구사항 start card in the same create.
     expect(postRequest).toHaveBeenCalledWith('/api/v1/groups', {
       project_id: 'p', title: 'Scheduler', module: 'core', parent_id: null, priority: null, work_base_ref: 'v0.2',
+      with_requirement: true,
     })
     expect(document.querySelector('[data-test="designer-flow-create"]')).toBeNull()
     expect(treeRequests().length).toBe(treeReadsBefore + 1)
@@ -704,7 +706,7 @@ describe('features/designer/fileMenu structure', () => {
   })
 
   it('imports only vue / vue-i18n, ui primitives, the features/project surface and the Explorer tree model', () => {
-    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/, /^@\/features\/project$/, /^\.\.\/projectExplorer\/projectExplorerTree$/]
+    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/, /^@\/features\/project$/, /^@\/features\/project\/explorer\/projectExplorerTree$/]
     for (const name of readdirSync(DIR)) {
       const src = readFileSync(join(DIR, name), 'utf8')
       for (const spec of importsOf(src)) expect(allowed.some((re) => re.test(spec)), `${name}: ${spec}`).toBe(true)

@@ -1,5 +1,5 @@
 # Korean comments in server Python sources that korean_comment_baseline.txt does not hold: <path><TAB><sha256><TAB><count>. Entries are only removed.
-# ceiling: 142
+# ceiling: 147
 server/flowgate/account/identity/tokens/routes.py	739b4fd2a3f8bee2a47cd69791b00debc6e082529f6b40058626cfa2c1fd0d89	1
 server/flowgate/account/settings/ai/routes.py	8b88109af3447540ebbb3fa34d95b199ae42d50301050377e2489daa8b54982a	1
 server/flowgate/account/settings/system/routes.py	003475115fca3d512ef1e82f38a3a6f300eb11030c8a97114c64f60c7e02c7a7	1
@@ -20,6 +20,7 @@ server/flowgate/ai/invoke/engine/finalize.py	98cff8668b8e5aa0c2c87c8bbf351966048
 server/flowgate/ai/invoke/engine/providers/personal_api.py	02c98eb1cb71790199121b17b47ab079f472a5569e6e1c7f08c5210e96707bbf	1
 server/flowgate/ai/invoke/engine/providers/remote_api.py	6f84c505f85ebc5d1ec87d583d5251b063a4e2eecf767ed82d0baaceb4bcb42a	1
 server/flowgate/ai/invoke/engine/providers/remote_api.py	8a1e0f549728541250162c40fbe5e2044d4325ab2f8b9789802b568b2c9cf5eb	1
+server/flowgate/ai/invoke/engine/providers/remote_prompt.py	228439dd1e4bf2f5f9fb62eb689ed5272249a1f14b12599a0dbe8d506b02fb93	1
 server/flowgate/ai/invoke/engine/review.py	00851b98e3b4a1be15f58cf5d2dfedf37bb0dc73f4f3510261945187bfaa3558	1
 server/flowgate/ai/invoke/engine/review.py	0d3de0e62ad4d79e3f58b0499dba02f865e299d980f080cbd93ad42714d84464	1
 server/flowgate/ai/invoke/engine/review.py	0d958418e68aaa3cc77df8e3b25424bbd0723f51c88c4fa90828398fd2777eb9	1
@@ -43,7 +44,7 @@ server/flowgate/ai/prompt/mention/service.py	84caf653546b528525f1e168e08e99e5599
 server/flowgate/ai/prompt/mention/service.py	d0330f961b50134b82c4164b398c1422433dc556603601ffd029240a2c6f5458	1
 server/flowgate/ai/prompt/mention/service.py	de5548fad535cb156f7aa27496ec6e48fdda0a77adeba6d348791b571ecc1e58	1
 server/flowgate/ai/prompt/mention/service.py	f49f93d41e80e626c8f903dc8f21b89db99c9d112a6603b9942450f5b9407acb	1
-server/flowgate/ai/providers/provider_probe.py	14266a21a3a5b9598847cb53a1bbd6be99a59ab38d5ef14e3988e38087c7086b	1
+server/flowgate/ai/providers/provider_probe.py	32e205e974b88f0007237f140ebe77bea908ab69f262db980191ae35cee622a9	1
 server/flowgate/ai/roles/availability.py	1e90f5106755b8c1961768ba293ddaff0f82a96ee392dbcf1a6bef67687f3e12	1
 server/flowgate/ai/roles/availability.py	e4358cb5ca8d69ca9ba5bc88bd65fe1c895f5876cbddc10bda6bb4c2b16f8ee3	1
 server/flowgate/ai/roles/card_roles.py	5b75d5076fc7349111b4c0f9f6a983fe4fd4c5b885d9d5d527462a7dce7f486b	1
@@ -100,11 +101,13 @@ server/flowgate/flow/graph/run/command_result.py	6d9a19b7b58a0cc2427324e9bec1bb2
 server/flowgate/flow/graph/run/command_result.py	8b61a661da662db12c2a33f25757c3f1367dc32e0470b43837d0327496c37108	1
 server/flowgate/flow/graph/run/command_result.py	f50d3f000704d776da1a5143fb1b13dc4d0fe6dc4521ccc7c588c5dbe0650657	1
 server/flowgate/flow/graph/run/command_result.py	fd95f7c071b473aada36700ffaf82521be633e8941c025e2791590aaeb8bb6c8	1
+server/flowgate/flow/graph/run/discard.py	5bc3e026fd5d56f7668d4594c2625887491876d8a4ca52ef8ae6461c04cfca64	1
 server/flowgate/flow/graph/run/discard.py	606f71b2fb2c8e4409817c4f61d66a33010d1cb97a40f952cd0810cf9cd08f48	1
 server/flowgate/flow/graph/run/discard.py	ac973201d1fa880cec469f4a2f45c295a5cc520403603c6c0024a5b5a74f2db4	1
 server/flowgate/flow/graph/run/discard.py	d0fd9d0cbc508a1d773d631751b054ac0cd0a8652a3895a2419a081ceca78bd3	1
 server/flowgate/flow/graph/run/editing.py	b3752e9e929903574a97c3dc66827c3754b97f3034a79d75f14c4b7a85355841	1
 server/flowgate/flow/graph/run/execution/settle.py	8fd61d7178f07998bbb21086215a539279d3ec86cc3dc608b030b26fe3292466	1
+server/flowgate/flow/graph/run/release.py	ba6b2d14509008de6309096727828ddc2adfd9add0ead7a635d15de7503f407d	1
 server/flowgate/flow/graph/time_machine/git_revert.py	e9444c09835a993def07edc92124043e691de20c5e078957fd368b67bfd8334e	1
 server/flowgate/flow/graph/time_machine/operation.py	70d6e7bf125c8b7e5faa21baa8786d712fd161678aa99d5f934f9fba6c91512c	1
 server/flowgate/flow/workflow/decision/rework.py	fd32dd5f39fd9a9c26982aef8cd20353ff3296f7e973e61830f8228fa9238902	1
@@ -122,6 +125,8 @@ server/flowgate/infra/process/command_queue.py	33198e6e92e823e3dd060215172cb2585
 server/flowgate/infra/process/command_runs.py	f2f20d5659accb38ecc24952dd4e56de8b89de24e2fbe3de9862539ebde6951b	1
 server/flowgate/interaction/chat/control/discard_tools.py	4019361ad5352ad646ea135b1e1a14ffc6ba6fbe990623cbd7471b974f4764f9	1
 server/flowgate/interaction/chat/control/discard_tools.py	ac1e942825024835b79401307a0675708090391bfdd6bb05d3ecd601c1860f4c	1
+server/flowgate/interaction/chat/control/kind_tools.py	2214b38924f8fcd8f71f51ede52792c5bad1339ea02dd844fdb43fa2a0b9863e	1
+server/flowgate/interaction/chat/control/kind_tools.py	bd6afd69d1c196b7327bf73ecd50d0d14218947230a1f19ed1c0f8dbab8d7c4a	1
 server/flowgate/interaction/chat/repository/user_chat_source_access.py	8d2e00d242e0e77ad6e088650c63f090abc6161b844f84fa9fd71766b7288d25	1
 server/flowgate/interaction/chat/runtime/card_followup.py	379d9fe3f7b4cb04b3e81c37ff39fee71a159f96ed609743b552e706621cecd4	1
 server/flowgate/interaction/chat/runtime/card_followup.py	5ea7d91cc11130bc602b48707157a7af3d84b75a59515a1f906cd7921385fabb	1

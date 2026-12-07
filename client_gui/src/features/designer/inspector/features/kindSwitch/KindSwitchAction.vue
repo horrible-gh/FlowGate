@@ -68,7 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../../../components/ui/Dropdown.vue'
-import InspectorReason from '../../parts/InspectorReason.vue'
+import InspectorReason from '../../../../../components/inspector/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import type { KindSwitchKind } from './kindSwitchModel'
 import { useKindSwitch } from './useKindSwitch'

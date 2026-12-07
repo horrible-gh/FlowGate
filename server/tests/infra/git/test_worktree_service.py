@@ -203,13 +203,25 @@ def test_initial_sync_resets_the_slot_to_the_fork_commit_once(provisioned):
 
 
 @pytest.mark.parametrize("project_id, module, group_id, expected", [
+    ("proj1", "none", "proj1.none.0007", "fg/flow/none/0007"),
+    ("Proj A", "Core/UI", "ProjA.Core.0012", "fg/flow/core-ui/0012"),
+    ("a", "b--c", "a.b.0003", "fg/flow/b-c/0003"),
+    ("-x", "m", "x.m.0001", "fg/flow/m/0001"),
+    ("flowgate", "My Mod", "flowgate.My Mod.0115", "fg/flow/my-mod/0115"),
+])
+def test_work_branch_name_is_made_of_module_and_group_number(project_id, module, group_id, expected):
+    assert service.worktree_branch_name(project_id, module, group_id) == expected
+
+
+@pytest.mark.parametrize("project_id, module, group_id, expected", [
     ("proj1", "none", "proj1.none.0007", "proj1_none_0007"),
     ("Proj A", "Core/UI", "ProjA.Core.0012", "proj-a_core-ui_0012"),
     ("a", "b--c", "a.b.0003", "a_b-c_0003"),
     ("-x", "m", "x.m.0001", "x_m_0001"),
+    ("flowgate", "default", "flowgate.default.0115", "flowgate_default_0115"),
 ])
-def test_work_branch_name_is_made_of_project_module_and_group_number(project_id, module, group_id, expected):
-    assert service.worktree_branch_name(project_id, module, group_id) == expected
+def test_legacy_branch_name_is_made_of_project_module_and_group_number(project_id, module, group_id, expected):
+    assert service.legacy_worktree_branch_name(project_id, module, group_id) == expected
 
 
 @pytest.mark.parametrize("raw", ["", "---", "a..b"])

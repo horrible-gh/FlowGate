@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLOW_NODE_KINDS } from '@/features/designer/center/canvas/flowNodeKinds'
+import { FLOW_NODE_KINDS } from '@/features/palette/flowNodeKinds'
 import {
   DEFAULT_PALETTE_COLOR,
   DEFAULT_PALETTE_ITEMS,
@@ -11,8 +11,8 @@ import {
   readPaletteDragData,
   writePaletteDragData,
   type CustomPaletteItem,
-} from '@/features/designer/palette/paletteCatalog'
-import { DEFAULT_PALETTE_ICON, PALETTE_ICON_CHOICES, paletteIconPath } from '@/features/designer/palette/paletteIcons'
+} from '@/features/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ICON, PALETTE_ICON_CHOICES, paletteIconPath } from '@/features/palette/paletteIcons'
 
 // Palette model: default items, grouping, user-defined item
 // creation and the drag payload.

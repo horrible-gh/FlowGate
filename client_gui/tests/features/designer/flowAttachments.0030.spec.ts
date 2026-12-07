@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createUndoQueue } from '@/features/designer/flowAttachments/undo'
+import { createUndoQueue } from '@/features/flowAttachments/undo'
 
 afterEach(() => vi.useRealTimers())
 describe('Flow attachment undo (delete at once, ↶ for five seconds)', () => {

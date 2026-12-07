@@ -1,10 +1,12 @@
 """AI read transport. Only two GET routes; v1 remains user-only."""
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.read import authz, service
+from flowgate.account.identity.tokens import client_device
 
-router = APIRouter(prefix="/api/v2/ai", tags=["AiGraphRead"])
+# F91: for a mobile-screen chat token these addresses are absent (plain 404); card workers are untouched.
+router = APIRouter(prefix="/api/v2/ai", tags=["AiGraphRead"], dependencies=[Depends(client_device.guard)])
 
 
 def response(request, handler):

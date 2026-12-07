@@ -5,6 +5,18 @@
   min-height: 240px;
 }
 
+/* 내 AI on a phone: pick, avatar, name, switch; the pick gets a 44px touch area (the switch is made 44px by the screen). */
+.provider-card.is-basic {
+  grid-template-columns: 17px 36px minmax(0, 1fr) auto;
+  min-height: 64px;
+}
+
+.provider-card.is-basic .radio::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
+}
+
 .count-hint {
   margin-left: auto;
   white-space: nowrap;

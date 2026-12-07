@@ -47,6 +47,7 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 | `seed.workspace_document_requests.create_request(flow, data=..., filename=..., note=None, requested_by=None, node_key=None, target=None, run_id=None)` | stored attachment-request row staged for the Flow |
 | `seed.workspace_document_requests.drop_staged_file(row)` / `tamper_staged_file(row, data)` / `link_staged_dir(row, elsewhere)` | damage the staged copy of a pending request from outside the server |
 | `seed.workspace_document_requests.close_flow(flow, "archived"\|"deleted")` | archive or soft-delete the Flow row |
+| `seed.ai_invoke_activity.graph_run(flow, status)` | a Graph run of the Flow stored with any status (`stopping`, legacy `stopped` / `completed` included), holding its Flow |
 
 ## Other helpers
 
@@ -54,7 +55,11 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
   `responder_answers`, `fail`, `escalate`, `container_status`, `responder`).
 - `testkit.fakes.command_queue`: `command_controller` runs the command queue's controller thread for one test, as on a started server, so a queued command is admitted and run (card_commands, delivery/verify, interaction/chat and workspace/document tests use it).
 - `testkit.fakes.workspace_document_url`: `web` fixture, a fake web for URL import: `web.serve(url, text, status=, content_type=, headers=, broken=)`, `web.resolve(host, address)`, `web.requested`.
+- `testkit.seed.flow_graph_release`: run states a Graph run cannot be driven into by the tests (`ran`, `started`, `set_status`, `merging`, `attempt`), written into the run rows.
+- `testkit.fakes.flow_workflow_requirement`: `failing_requirement_card` fixture, `.refuse(status, code)` / `.crash()` make the requirement card of a Flow create fail; `.flow_ids` lists the Flows it was placed on.
 - `testkit.fakes.workspace_document_requests`: `failing_copy(error)` makes the next attachment-request approvals fail while copying; `broken_bulk_lookup()` makes a bulk approval's same-name lookup raise.
+- `testkit.fakes.ai_provider_probe`: `unreadable_own_rows` fixture, reading a user's own AI row raises (`.reads` lists the asked ids); `testkit.seed.ai_provider_probe.clear_own_target_agent(user, provider_id)` drops the target Agent of a user's saved remote row.
+- `testkit.seed.flow_workflow_ownership`: `own_branch(flow, branch)` records a ledger branch for a Flow, `set_project_base_branch(project, branch)` / `disable_git(project)` change the stored Git config (work base ownership tests).
 - `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
   `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.
 - `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time; `testkit.ports.connect()`

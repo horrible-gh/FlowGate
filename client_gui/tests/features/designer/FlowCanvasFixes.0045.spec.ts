@@ -21,14 +21,14 @@ import { registerAppMessages } from '@/app/i18n'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
 import { NODE_CARD_HEIGHT, NODE_CARD_WIDTH, edgeAnchors, facingSide, nodeRect } from '@/features/designer/center/canvas/edgeGeometry'
 import FlowEdgePath from '@/features/designer/center/canvas/FlowEdgePath.vue'
-import { DESIGN_DOC_TYPE_ICONS, DESIGN_DOC_TYPE_LABELS, flowNodeKindDisplay, flowNodeKindLabelKey } from '@/features/designer/center/canvas/flowNodeKinds'
+import { DESIGN_DOC_TYPE_ICONS, DESIGN_DOC_TYPE_LABELS, flowNodeKindDisplay, flowNodeKindLabelKey } from '@/features/palette/flowNodeKinds'
 import { toVueFlowEdges, toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
-import { createDesignerCenterSession, type CanvasNodeSpec, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
+import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import { isEdgeProgressed, progressedEdgeIds } from '@/features/designer/center/graph/edgeProgress'
 import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
-import { DEFAULT_PALETTE_ITEMS } from '@/features/designer/palette/paletteCatalog'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { DEFAULT_PALETTE_ITEMS } from '@/features/palette/paletteCatalog'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import DesignerToolbar from '@/features/designer/top/DesignerToolbar.vue'
 
 registerAppMessages(i18n)
@@ -61,7 +61,6 @@ const node = (id: string, state: string | null, extra: Partial<FlowGraphNode> = 
   id, kind: 'task', title: id, state, x: 0, y: 0, movable: true, ...extra,
 })
 
-const REQUIREMENT: CanvasNodeSpec = { nodeType: 'document', docType: 'R', paletteItemId: null, label: '요구사항', kind: 'requirement' }
 
 /**
  * A draft next to two documents: the execution edge doc:r (done) -> doc:t (in progress) is
@@ -532,7 +531,7 @@ describe('FlowCanvas (flowgate.v02.0045 T0019)', () => {
   })
 })
 
-describe('A new Flow starts with one 요구사항 node (item 2)', () => {
+describe('A new Flow starts with one 요구사항 node (item 2; F157-2: made by the server)', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
@@ -575,47 +574,25 @@ describe('A new Flow starts with one 요구사항 node (item 2)', () => {
     return load?.status === 'ready' ? load.graph.nodes : []
   }
 
-  it('adds and saves the default node to a just created, empty Flow — not offered to undo', async () => {
-    const { session, drafts, layouts } = setup(empty())
-    session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' }, { seedNode: REQUIREMENT })
-    await vi.runAllTimersAsync()
-    expect(drafts).toHaveLength(1)
-    expect(drafts[0].version).toBe(0)
-    expect(drafts[0].content.nodes.map((n) => [n.nodeType, n.docType, n.label, n.isNew])).toEqual([['document', 'R', '요구사항', true]])
-    expect(drafts[0].content.edges).toEqual([])
-    expect(shownNodes(session).map((n) => [n.id, n.kind, n.title, n.structureEditable])).toEqual([['gn_seed0', 'requirement', '요구사항', true]])
-    expect(layouts).toEqual([{ positions: [{ nodeId: 'gn_seed0', x: 0, y: 0 }], viewport: null }])
-    expect(session.activeEdit.value?.canUndo).toBe(false)
-  })
-
-  it('never adds a second node: not to a Flow with nodes, a saved draft, a read-only Flow or a Flow just opened', async () => {
-    const cases: FlowGraph[] = [
-      empty({ nodes: [{ id: 'doc:r', kind: 'requirement', title: 'R', state: 'done', x: 0, y: 0, movable: true }] }),
-      empty({ draft: { version: 3, editable: true, confirmable: true, blockedReason: null, baseRevisionNo: null } }),
-      empty({ ownership: 'v01', draft: null }),
-    ]
-    for (const graph of cases) {
-      const { session, drafts } = setup(graph)
-      session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' }, { seedNode: REQUIREMENT })
-      await vi.runAllTimersAsync()
-      expect(drafts).toEqual([])
-      expect(shownNodes(session)).toEqual(graph.nodes)
-    }
-    const plain = setup(empty())
-    plain.session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' })
-    await vi.runAllTimersAsync()
-    expect(plain.drafts).toEqual([])
-    expect(shownNodes(plain.session)).toEqual([])
-  })
-
-  it('adds it once: reading the Flow again or reopening an open tab does not add another', async () => {
+  // F157-2: the desktop 「새 플로우」 create asks the server for the 요구사항 start card (`with_requirement`); the screen
+  // never adds a default node to a just opened Flow any more.
+  it('adds nothing to a just created, empty Flow: no draft save from the screen', async () => {
     const { session, drafts } = setup(empty())
-    session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' }, { seedNode: REQUIREMENT })
+    session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' })
     await vi.runAllTimersAsync()
-    session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' }, { seedNode: REQUIREMENT })
+    expect(drafts).toEqual([])
+    expect(shownNodes(session)).toEqual([])
+  })
+
+  it('shows the 요구사항 card the server made with the Flow, without saving anything', async () => {
+    const created = empty({ nodes: [{ id: 'gn_r', kind: 'requirement', title: '요구사항', state: null, x: 0, y: 0, movable: true }] })
+    const { session, drafts } = setup(created)
+    session.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' })
+    await vi.runAllTimersAsync()
     session.retryGraph('f1')
     await vi.runAllTimersAsync()
-    expect(drafts).toHaveLength(1)
+    expect(drafts).toEqual([])
+    expect(shownNodes(session).map((n) => [n.id, n.kind, n.title])).toEqual([['gn_r', 'requirement', '요구사항']])
   })
 })
 

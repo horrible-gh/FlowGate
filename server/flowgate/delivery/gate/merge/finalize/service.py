@@ -2435,7 +2435,8 @@ def reopen_group_git(
                 project_name = _gs._project_name(project_id)
                 if not project_name:
                     raise GitServiceError(409, "terminal_reprovision_failed", "project name missing")
-                branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+                branch = (str(state.get("branch") or "").strip()
+                          or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
                 refused = _terminal_preflight(cfg, project_id, project_name, group_id, branch,
                                               terminal_commit_sha)
                 if refused:
@@ -2513,7 +2514,8 @@ def finish_terminal_reopen(session: Optional[dict]) -> Optional[dict]:
     try:
         cfg = _gs.db_git.get_config(project_id) or {}
         project_name = _gs._project_name(project_id)
-        branch = worktree_branch_name(project_id, _gs._module_of(group_id), group_id)
+        branch = (str((_gs.db_git.get_state(group_id) or {}).get("branch") or "").strip()
+                  or worktree_branch_name(project_id, _gs._module_of(group_id), group_id))
         if project_name and _base_checkout_ready(cfg, project_name):
             job = worktree_provision.create(cfg, project_id, project_name, group_id, branch,
                                             "timemachine_reopen", start_point)

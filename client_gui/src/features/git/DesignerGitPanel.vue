@@ -51,6 +51,7 @@
       :confirm-label="pendingConfirm?.confirmLabel ?? t('gui.git.confirm.ok')"
       :cancel-label="t('gui.git.confirm.cancel')"
       :danger="pendingConfirm?.danger ?? false"
+      touch-targets
       @confirm="onConfirm"
       @cancel="closeConfirm"
     />
@@ -108,7 +109,7 @@ import { createGitCenterDiff } from './gitCenterDiff'
 import { createHttpGitSource, type GitSource } from './gitSource'
 import { createGitSession, GIT_PANEL_CONTEXT, type GitConfirmRequest } from './gitSession'
 import { createGitWorktreeSession, GIT_WORKTREE_CONTEXT, WORKTREE_REFRESH_EVENTS, type WorktreeTicket } from './gitWorktreeSession'
-import { useInspectorEvents } from '../designer/inspector/useInspectorResource'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
 import type { GitExecutionStep, GitTabActivity } from './gitExecution'
 import type {
   GitBadge,

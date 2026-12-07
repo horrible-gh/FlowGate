@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     FLOWGATE_RELOAD: bool = False
     FLOWGATE_WORKERS: int = 1
 
+    # Install lock read by stg.py / install_app (F143 FR-1); declared so the same .env loads.
+    # Plain str: the app does not use it, so no value may block boot.
+    INSTALL_LOCK: str = ""
+
     # run schema migrations + backfill scan at every
     # boot. Set false on remote-DB deployments where boot latency matters and
     # migrations are applied at deploy time instead.
@@ -123,8 +127,9 @@ class Settings(BaseSettings):
 
     # Canonical origin for EXTERNAL CLI providers, not the browser/operator URL.
     # Origin only (scheme://host[:port]); conversation/help/document/inbox paths
-    # are appended from the operator base. When unset, the resolver uses loopback
-    # with the operator's explicit port or FLOWGATE_PORT (normally 8089). A local
+    # are appended from the operator base. When unset, the resolver uses plain-http
+    # loopback: the explicit port of an http operator origin, otherwise (https, i.e.
+    # a TLS proxy in front, or no port) FLOWGATE_PORT (normally 8089). A local
     # deployment should normally use http://127.0.0.1:8089. Invalid configured
     # values fail fast rather than risking bearer-token delivery to another origin.
     FLOWGATE_AGENT_API_BASE: str | None = None

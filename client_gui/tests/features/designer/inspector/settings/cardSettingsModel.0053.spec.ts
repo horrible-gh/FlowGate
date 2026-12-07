@@ -24,7 +24,7 @@ import {
   cardSettingsValueOf,
   type CardSettingsFacts,
 } from '@/features/designer/inspector/features/settings/cardSettingsModel'
-import messages from '@/features/designer/inspector/features/settings/messages'
+import messages from '@/features/ai/cardSettings/messages'
 
 const NODE: CardSettingsFacts = {
   cardKind: 'run',

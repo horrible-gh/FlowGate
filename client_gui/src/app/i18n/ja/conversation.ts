@@ -93,6 +93,14 @@ export default {
         preview_failed: 'プレビューを読み込めませんでした。',
         preview_none: 'プレビューできないファイルです。ダウンロードして確認してください。',
       },
+      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      kind_choice: {
+        group: 'カードの種類の選択',
+        requirement: '要件',
+        bug: 'バグ',
+        keep: 'そのまま',
+        suggested: 'AI が判断した種類',
+      },
     },
     command: {
       title: 'コマンド実行リクエスト',
@@ -262,6 +270,7 @@ export default {
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'このフローの Graph 実行中（実行中・一時停止中・停止中）または実行状態の確認前は、読み取りモードへの切り替えのみ可能です',
       manual_copy_title: 'クリップボードにコピーできませんでした。下の内容を手動でコピーしてください。',
+      more_tools: 'その他のツール',
       manual_copy_again: 'もう一度コピー',
     },
     // message images: pasted / dropped into the composer, shown on the message.
@@ -297,11 +306,6 @@ export default {
         forbidden: '画像をアップロードする権限がありません',
         disposed: '破棄されたフローにはアップロードできません',
         failed: '画像をアップロードできませんでした',
-      },
-      hint: {
-        uploading: '画像のアップロードが終わると送信できます',
-        checking: '画像を確認しています。確認が終わると送信できます',
-        unusable: '失敗または消えた画像は、再試行するか外すと送信できます',
       },
     },
     settings: {
@@ -373,6 +377,8 @@ export default {
       create_group_disposed: '廃棄されたフローには新しいチャットを作成できません',
       command_already_handled: 'すでに処理されたコマンド実行リクエストです',
       command_decision_forbidden: 'このコマンド実行リクエストを決定する権限がありません',
+      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      kind_choice_failed: 'カードの種類を変更できませんでした',
     },
   },
 }

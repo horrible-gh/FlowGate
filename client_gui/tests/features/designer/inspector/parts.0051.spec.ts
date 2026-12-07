@@ -11,13 +11,13 @@ import InspectorBlock from '@/features/designer/inspector/parts/InspectorBlock.v
 import InspectorControlRow from '@/features/designer/inspector/parts/InspectorControlRow.vue'
 import InspectorLockNote from '@/features/designer/inspector/parts/InspectorLockNote.vue'
 import InspectorOriginBadge from '@/features/designer/inspector/parts/InspectorOriginBadge.vue'
-import InspectorPaneState from '@/features/designer/inspector/parts/InspectorPaneState.vue'
+import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorReviewBadge from '@/features/designer/inspector/parts/InspectorReviewBadge.vue'
 import InspectorRunSettings from '@/features/designer/inspector/parts/InspectorRunSettings.vue'
 import InspectorSegment from '@/features/designer/inspector/parts/InspectorSegment.vue'
 import InspectorSlotList from '@/features/designer/inspector/parts/InspectorSlotList.vue'
 import InspectorSlotRow from '@/features/designer/inspector/parts/InspectorSlotRow.vue'
-import InspectorStatusChip from '@/features/designer/inspector/parts/InspectorStatusChip.vue'
+import InspectorStatusChip from '@/components/inspector/InspectorStatusChip.vue'
 import { prepareInspectorI18n } from './support/inspectorSupport'
 
 const i18n = prepareInspectorI18n()

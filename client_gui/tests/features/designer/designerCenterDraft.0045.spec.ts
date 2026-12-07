@@ -17,7 +17,7 @@ import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping
 import { createDesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource, FlowLayoutChange } from '@/features/designer/center/graph/flowGraphSource'
-import { paletteNodeSpec, readPaletteDragData, writePaletteDragData, DEFAULT_PALETTE_ITEMS, paletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { paletteNodeSpec, readPaletteDragData, writePaletteDragData, DEFAULT_PALETTE_ITEMS, paletteItemDefinition } from '@/features/palette/paletteCatalog'
 
 const unassigned = (version = 0, extra: Partial<FlowGraph> = {}): FlowGraph => ({
   flowId: 'f1',

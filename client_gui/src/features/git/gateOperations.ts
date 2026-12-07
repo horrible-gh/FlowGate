@@ -3,8 +3,8 @@ import { randomUuid } from '@shared/utils/uuid'
 import { computed, inject, ref, shallowRef, watch, type InjectionKey } from 'vue'
 import { documentErrorOf, runCurrentRead, runGateReceiptsRead, runGateRecover, type RunCurrent, type RunGateState, type RunGateRecoveryRequest } from '@/features/document'
 import { checkOperationErrorKey } from '@/features/document'
-import { useInspectorEvents } from '../designer/inspector/useInspectorResource'
-import { useGateRecoveryRefresh } from '../designer/resources/useGateRecoveryRefresh'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
+import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
 export interface GateOperation { runId: string; nodeKey: string; gate: RunGateState }
 /**
  * how an accepted retry  ended once the decision failed again: `same` = the same error code

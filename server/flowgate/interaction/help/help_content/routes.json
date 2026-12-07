@@ -343,5 +343,11 @@
     "method": "DELETE",
     "path": "/flows/{flow_id}/nodes/{node_key}/discard",
     "api": "v2/chat"
+  },
+  "cards.root_kind": {
+    "method": "POST",
+    "path": "/flows/{flow_id}/root-kind",
+    "api": "v2/chat"
   }
 }
+

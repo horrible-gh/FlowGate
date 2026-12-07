@@ -13,6 +13,11 @@ asked after the commit. From there it rides the integration of ``result.merge`` 
   branch (line 1: the Flow branch in the group worktree; line N: its own worktree) with ``git merge --no-ff``, one line
   at a time under G, in line order. A line branch that does not exist (a line with no card of its own, a line whose
   cards never worked in a worktree) has nothing to merge; one the target already holds is skipped (a retried join).
+  v02test.0150: then every predecessor result (``workspace._inputs``: what the card after the join would otherwise
+  have started from) that neither the join card's branch nor a line branch still to merge holds -- a result that
+  never reached its line branch, a line branch that is gone -- is merged by its commit the same way (``missing``,
+  ``RESULT_LINE``). The join card is never done while one of them is outside its branch: ``finish`` checks it again
+  and fails the join (``join_input_missing``, the cards named) instead.
   The join card's own line N >= 2 with no branch yet (its cards so far confirm cards only, or none) gets one at the
   line's start commit (``_line_start``: what its first worktree card would have started from), pinned and made as a
   card's preparation does (``lines.reserve`` / ``lines.ensure``), before the incoming lines are merged into it.
@@ -62,6 +67,8 @@ JOIN_REASON = "join"            # the integration reason of a join card's reques
 NEXT_LINE = "join_next"         # a session's commit merged one line; the drain asks the next one
 PAUSED_REASON = "join_paused"   # the run stopped opening between two lines; the rest waits for the drain
 EVENT = "join_merged"           # the frontier's node event that makes an open join card done
+INPUT_MISSING = "join_input_missing"   # the end found a predecessor's result outside the join card's branch
+RESULT_LINE = 0                 # the "line" of a predecessor's result merged by its commit (no line branch holds it)
 WORKTREE, DOCUMENT_ONLY = "worktree", "document_only"
 
 PENDING, INTEGRATING = result_merge.PENDING, result_merge.INTEGRATING
@@ -195,8 +202,21 @@ def _tip(repo: Path, branch: str) -> Optional[str]:
     return git._rev_parse(repo, "refs/heads/" + branch + "^{commit}")
 
 
-def remaining(found: Target) -> list[tuple[int, str, str]]:
-    """``[(number, branch, tip)]`` of the incoming lines the join card's branch does not hold yet, by number."""
+def missing(row: dict, found: Target) -> list[tuple[str, str, str]]:
+    """``[(node_key, attempt_id, commit)]`` of the predecessor results (``workspace._inputs``) the join card's branch
+    does not hold. [] while that branch does not exist yet (a line N >= 2 none of whose cards worked in a worktree:
+    nothing is merged into it, and the card after the join takes the predecessors' results itself)."""
+    if not found.merges or not _tip(found.repo, found.branch):
+        return []
+    held = "refs/heads/" + found.branch
+    return [(key, attempt_id, sha) for key, attempt_id, sha in workspace._inputs(row)
+            if git._is_ancestor(found.repo, sha, held) is not True]
+
+
+def remaining(found: Target, row: Optional[dict] = None) -> list[tuple[int, str, str]]:
+    """``[(number, branch, tip)]`` of the incoming lines the join card's branch does not hold yet, by number. With the
+    join card's attempt ``row``: then ``(RESULT_LINE, node_key, commit)`` of each predecessor result neither that
+    branch nor one of those lines holds (``missing``), by node key, a commit once."""
     if not found.merges:
         return []
     out = []
@@ -204,6 +224,13 @@ def remaining(found: Target) -> list[tuple[int, str, str]]:
         tip = _tip(found.repo, branch)
         if tip and git._is_ancestor(found.repo, tip, "refs/heads/" + found.branch) is not True:
             out.append((number, branch, tip))
+    if row is not None:
+        tips = [tip for _number, _branch, tip in out]
+        for key, _attempt_id, sha in missing(row, found):
+            if any(sha == tip or git._is_ancestor(found.repo, sha, tip) is True for tip in tips):
+                continue
+            tips.append(sha)
+            out.append((RESULT_LINE, key, sha))
     return out
 
 
@@ -251,13 +278,15 @@ def _begin(attempt_id: str, flow_id: str, tip: str, expect) -> bool:
     return result_merge.with_flow_guard(flow_id, body)
 
 
-def _trailer(row: dict, number: int, tip: str) -> str:
-    return f"FlowGate-Attempt: {row['attempt_id']}\nFlowGate-Join-Line: {number}\nFlowGate-Join-Input: {tip}"
+def _trailer(row: dict, number: int, tip: str, branch: str = "") -> str:
+    source = f"FlowGate-Join-Node: {branch}" if number == RESULT_LINE else f"FlowGate-Join-Line: {number}"
+    return f"FlowGate-Attempt: {row['attempt_id']}\n{source}\nFlowGate-Join-Input: {tip}"
 
 
 def _merge_line(row: dict, found: Target, number: int, branch: str, tip: str) -> tuple[str, object]:
-    """Under G, one incoming line: ``(INTEGRATED, merge commit)``, ``(CONFLICT, merge_id)`` (kept as the group's
-    session), ``(PENDING, reason)`` or ``(FAILED, reason)`` -- the boundaries of ``result_merge._merge``."""
+    """Under G, one incoming line -- or one predecessor result by its commit (``RESULT_LINE``: ``branch`` is its node
+    key): ``(INTEGRATED, merge commit)``, ``(CONFLICT, merge_id)`` (kept as the group's session), ``(PENDING,
+    reason)`` or ``(FAILED, reason)`` -- the boundaries of ``result_merge._merge``."""
     flow_id = row["group_id"]
     lock = git_commit._acquire_group_lock(found.project_id, flow_id, result_merge.HOLDER, no_wait=True)
     if lock is None:
@@ -289,8 +318,9 @@ def _merge_line(row: dict, found: Target, number: int, branch: str, tip: str) ->
             return INTEGRATED, git._rev_parse(root, "HEAD")      # merged already (a retried join)
         if git._dirty(root, include_untracked=False):
             return FAILED, "group_worktree_dirty"
-        subject = f"Merge line branch '{branch}' into {found.branch}"
-        body = _trailer(row, number, tip)
+        subject = (f"Merge result of card '{branch}' into {found.branch}" if number == RESULT_LINE
+                   else f"Merge line branch '{branch}' into {found.branch}")
+        body = _trailer(row, number, tip, branch)
         try:
             files = branches.merge_no_ff(root, tip, subject + "\n\n" + body, branch, found.branch)
         except GitServiceError as exc:
@@ -338,7 +368,7 @@ def integrate(attempt_id: str) -> str:
         # under G (``lines.reserve``, as a card's preparation does)
         result_merge.with_flow_guard(row["group_id"], lambda: lines.reserve(row))
     expect = (PENDING,)
-    for number, branch, tip in remaining(found):
+    for number, branch, tip in remaining(found, row):
         if not _begin(attempt_id, row["group_id"], tip, expect):
             if expect == (INTEGRATING,) and result_merge._set(attempt_id, PENDING, PAUSED_REASON, (INTEGRATING,)):
                 return PENDING
@@ -376,8 +406,9 @@ def integrate(attempt_id: str) -> str:
 
 def finish(attempt_id: str, _integrated: Optional[str], expect) -> str:
     """``result_merge._finish`` of a join card's attempt: an incoming line still to merge (a session's commit merged
-    one) -> ``pending`` again for the drain (``NEXT_LINE``); else, in one Flow guard, ``integrated`` with the target's
-    tip as its result and the node done (``join_merged``), then the merged lines closed outside the guard."""
+    one) -> ``pending`` again for the drain (``NEXT_LINE``); a predecessor result still outside the target ->
+    ``failed`` (``INPUT_MISSING``, never done); else, in one Flow guard, ``integrated`` with the target's tip as its
+    result and the node done (``join_merged``), then the merged lines closed outside the guard."""
     from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
     row = workspace.attempt(attempt_id)
     if not row:
@@ -385,8 +416,15 @@ def finish(attempt_id: str, _integrated: Optional[str], expect) -> str:
     found = target(row)
     head, merged = None, []
     if found.merges:
-        if remaining(found):
+        if remaining(found, row):
             return PENDING if result_merge._set(attempt_id, PENDING, NEXT_LINE, expect) else SKIPPED
+        lost = missing(row, found)
+        if lost:
+            # never done with a predecessor's result outside its branch: the card shows the failed merge instead
+            log.error("Graph join found results outside %s attempt=%s: %s", found.branch, attempt_id, lost)
+            extra = {"join_missing": [{"node_key": key, "attempt_id": prior, "commit": sha}
+                                      for key, prior, sha in lost]}
+            return FAILED if result_merge._set(attempt_id, FAILED, INPUT_MISSING, expect, extra) else SKIPPED
         head = _tip(found.repo, found.branch)
         merged = [number for number, _branch in found.incoming]
     jobs: list = []

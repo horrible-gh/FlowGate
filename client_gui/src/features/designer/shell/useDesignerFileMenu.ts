@@ -4,6 +4,7 @@
 //     opens the Dialog (with the create child for New Project) or opens the recent Project the way
 //     "열기" does; the Explorer selects the opened Project through the same explicit-open signal.
 //   · Project Close — the store clears the current Project; Explorers and Center follow (0042).
+//   F150 작업 C: the four Group / Flow dialogs below have a 「프로젝트」 field (dialogProject) and act on that Project.
 //   · New Group / Group Open… / Recent Group — the Group is selected and opened (its Flow list unfolded)
 //     in the Project Explorer; a new Group is created through the store and the tree re-read.
 //   · Group Close — the Group chosen in the Explorer is folded and the selection cleared. The
@@ -17,19 +18,19 @@
 // Project / Group / Flow entries are recorded in the store when a Project is opened and when
 // this Shell opens a Group or Flow; the Group / Flow lists show the current Project's entries.
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
-import type { CanvasNodeSpec, DesignerCenterSession } from '../center/designerCenterSession'
+import type { DesignerCenterSession } from '../center/designerCenterSession'
 import type { DesignerCreatedFlow } from '../fileMenu/DesignerFlowCreateDialog.vue'
 import {
   buildExplorerProject,
   projectNodeId,
   type ExplorerFlow,
   type ExplorerGroup,
+  type ExplorerRootRefresh,
   type ExplorerSelection,
   type ExplorerStateRequest,
   type ProjectExplorerFlowEvent,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import type { DesignerRecentLists, DesignerRecentRequest } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
 
@@ -50,10 +51,8 @@ export interface DesignerFileMenuDeps {
 export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   const { center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken } = deps
   const projectStore = useProjectStore()
-  const { t } = useI18n()
 
-  // The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the current
-  // Project only (a Flow of another Project could not be opened in this Center anyway).
+  // The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the active tab's Project only.
   const recent = computed<DesignerRecentLists>(() => {
     const pid = projectId.value
     return {
@@ -71,6 +70,21 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     explorerRequest.value = { ...request, seq: ++explorerRequestSeq }
     // The result is in the Project Explorer: bring that Explorer to the front of the left Dock.
     layout.activeLeftMode = 'project'
+  }
+
+  // F150-2: a menu changed Project `pid`. `explorerRefreshToken` re-reads the active tab's root as before; another
+  // Project's root is asked by name (refreshExplorerRoot). A folded root reads when it is opened.
+  const explorerRootRefresh = ref<ExplorerRootRefresh | null>(null)
+  let explorerRootRefreshSeq = 0
+
+  /** `tokenRoot`: the root the last token bump re-read (the active tab's Project at that moment). */
+  function refreshExplorerRoot(pid: string | null, tokenRoot: string | null = projectId.value) {
+    if (pid && pid !== tokenRoot) explorerRootRefresh.value = { seq: ++explorerRootRefreshSeq, projectId: pid }
+  }
+
+  function refreshExplorerFor(pid: string | null) {
+    explorerRefreshToken.value += 1
+    refreshExplorerRoot(pid)
   }
 
   // The display tree of the current Project as the Explorer derives it, from the store's cache
@@ -93,26 +107,36 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     )
   }
 
-  // Default Group for New Flow: the Group chosen in the Explorer, else the active Flow's Group.
+  // F150 작업 C: the Project the four File menu dialogs are on — set when one opens (the target Project rule),
+  // changed by their 「프로젝트」 field; their result is created / opened in it. Null = the active tab's.
+  const dialogProject = ref<string | null>(null)
+  const dialogProjectId = (): string | null => dialogProject.value ?? projectId.value
+
+  function openFileDialog(kind: Exclude<FileMenuDialog, null>, pid: string | null) {
+    dialogProject.value = pid
+    dialog.value = kind
+  }
+
+  // Default Group for New Flow, in the dialog's Project: the Group chosen in the Explorer, else the active Flow's Group.
   const flowCreateGroupId = computed<string | null>(() => {
-    const pid = projectId.value
+    const pid = dialogProjectId()
     if (!pid) return null
     const selected = explorerSelection.value
-    if (selected?.kind === 'group') return selected.id
+    if (selected?.kind === 'group') return explorerGroup(pid, selected.id) ? selected.id : null
     const flowId = activeFlowRef.value?.groupId ?? null
-    if (flowId === null) return null
+    if (flowId === null || center.activeProjectId.value !== pid) return null
     return explorerProject(pid)?.groups.find((group) => group.flows.some((flow) => flow.id === flowId))?.id ?? null
   })
 
   // Every way of opening a Flow ends here — the Explorer's double click / Enter (`reveal` false:
   // the Explorer already shows that selection), Flow Open…, Recent Flow and a new Flow (`groupName`:
-  // the name the create dialog showed, since the tree cache is being re-read at that moment). The
-  // Center session ignores an activation for another Project.
-  function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string, seedNode?: CanvasNodeSpec) {
-    center.openFlow(payload, seedNode ? { seedNode } : undefined)
+  // the name the create dialog showed, since the tree cache is being re-read at that moment). F148-3: a Flow of any
+  // Project opens as one more tab.
+  function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string) {
+    center.openFlow(payload)
     projectStore.recordRecentFlow({ id: payload.flowId, name: payload.flowName, projectId: payload.projectId, groupId: payload.groupId })
     projectStore.recordRecentGroup({ id: payload.groupId, name: groupNameOf(payload.projectId, payload.groupId, groupName), projectId: payload.projectId })
-    if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId] })
+    if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId], projectId: payload.projectId })
   }
 
   function onActivateFlow(payload: ProjectExplorerFlowEvent) {
@@ -122,59 +146,57 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   // Opening a Group: it is selected in the Project Explorer and its Flow list unfolded.
   function openGroup(group: { id: string; name: string }, pid: string) {
     projectStore.recordRecentGroup({ id: group.id, name: group.name, projectId: pid })
-    requestExplorer({ select: { kind: 'group', id: group.id }, expand: [group.id] })
+    requestExplorer({ select: { kind: 'group', id: group.id }, expand: [group.id], projectId: pid })
   }
 
   function onGroupChosen(group: ExplorerGroup) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (pid) openGroup(group, pid)
   }
 
   function onFlowChosen(flow: ExplorerFlow) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (pid) openFlow({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.name }, true)
   }
 
   function onGroupCreated(created: CreatedGroup) {
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (!pid) return
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     openGroup({ id: created.id, name: created.title }, pid)
   }
 
+  // F157-2: the new Flow already has its 요구사항 start card — the Shell's create dialog asks the server for it
+  // (`with-requirement`) and the server places it before answering. The tab only opens the Flow; nothing is added here.
   function onFlowCreated(created: DesignerCreatedFlow) {
+    // The dialog's Project; the new tab makes it the active one (F148-2).
+    const pid = dialogProjectId()
     dialog.value = null
-    const pid = projectId.value
     if (!pid) return
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     openFlow(
       { projectId: pid, groupId: created.groupId, flowId: created.id, flowName: created.title },
       true,
       created.groupName,
-      defaultFlowNode(),
     )
-  }
-
-  // flowgate.v02.0045 T0019: a new Flow starts with one 요구사항 node on its Canvas (a document node of
-  // the root type R, L0009 §2.5.1), added to its Graph draft by the Center session.
-  function defaultFlowNode(): CanvasNodeSpec {
-    return {
-      nodeType: 'document',
-      docType: 'R',
-      paletteItemId: null,
-      label: t('gui.designer.center.node_kinds.requirement'),
-      kind: 'requirement',
-    }
   }
 
   // flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).
   const flowCreateGroup = ref<string | null>(null)
   watch(dialog, (next) => {
     if (next !== 'flow-new') flowCreateGroup.value = null
+    if (next === null) dialogProject.value = null
   })
+
+  /** The 「프로젝트」 field: the lists follow the new Project; a Group named for the old one is dropped. */
+  function onDialogProject(pid: string) {
+    if (pid === dialogProjectId()) return
+    dialogProject.value = pid
+    flowCreateGroup.value = null
+  }
 
   function onOpenRecent(request: DesignerRecentRequest) {
     if (request.kind === 'project') {
@@ -207,7 +229,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
    * was active stays active.
    */
   function followRenamedFlowTabs(pid: string, renamed: Record<string, string>) {
-    const moved = center.state.tabs.filter((tab) => renamed[tab.flowId])
+    const moved = center.state.tabs.filter((tab) => tab.projectId === pid && renamed[tab.flowId])
     if (!moved.length) return
     const active = center.state.activeFlowId
     for (const tab of moved) {
@@ -218,12 +240,16 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     if (nextActive !== null && center.state.tabs.some((tab) => tab.flowId === nextActive)) center.activateFlow(nextActive)
   }
 
-  /** A renamed Flow's open tab takes the new name through the Center's open path; the active tab stays the active one. */
+  /**
+   * A renamed Flow's open tab takes the new name in place; the active tab stays the active one.
+   * F150: not through the Center's open path any more. That path made the tab active for a moment, so the active
+   * Project went to the tab's Project and back; the Designer's Project watch (useDesignerRestore) took each change and
+   * sent the Explorer a request without a selection. Every tree read of a Project with open tabs (opening its folded
+   * root, another session's change) so dropped the Explorer selection, and the File menu fell back to the active tab.
+   */
   function renameFlowTab(pid: string, flowId: string, name: string) {
-    if (!center.state.tabs.some((tab) => tab.flowId === flowId)) return
-    const active = center.state.activeFlowId
-    center.openFlow({ projectId: pid, flowId, flowName: name })
-    if (active !== null && active !== flowId) center.activateFlow(active)
+    if (!center.state.tabs.some((tab) => tab.flowId === flowId && tab.projectId === pid)) return
+    center.renameFlow(flowId, name)
   }
 
   /** v02gui.0027: the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
@@ -237,10 +263,16 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   return {
     recent,
     explorerRequest,
+    explorerRootRefresh,
+    refreshExplorerRoot,
+    refreshExplorerFor,
     requestExplorer,
     explorerProject,
     flowCreateGroupId,
     flowCreateGroup,
+    dialogProject,
+    openFileDialog,
+    onDialogProject,
     onActivateFlow,
     onGroupChosen,
     onFlowChosen,

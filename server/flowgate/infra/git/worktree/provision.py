@@ -110,6 +110,7 @@ class _Slot:
     trigger: str
     plan: dict            # fetched record: mode, sha, fork_ref ({} before fetched)
     start_point: str = ""  # terminal reopen's C1 (unit 7d); "" for a plain provision
+    legacy_branch: str = ""  # pre-``fg/`` name of a group without a ledger name; never forked beside
 
 
 def _payload(job: dict) -> dict:
@@ -126,7 +127,8 @@ def _slot_of(job: dict) -> _Slot:
         raise _permanent("provision_slot_unresolved")
     return _Slot(job["project_id"], job["group_id"], p["branch"], Path(p["wt_path"]),
                  Path(p["base_root"]), p.get("work_base_ref") or "", p.get("trigger") or "",
-                 dict(_evidence(job).get("plan") or {}), p.get("start_point") or "")
+                 dict(_evidence(job).get("plan") or {}), p.get("start_point") or "",
+                 p.get("legacy_branch") or "")
 
 
 def _git(repo: Path, args: list, **kw):
@@ -210,7 +212,8 @@ def _inherited_start_point(group_id: str) -> str:
 
 
 def create(cfg: dict, project_id: str, project_name: str, group_id: str, branch: str,
-           trigger: str, start_point: Optional[str] = None) -> Optional[dict]:
+           trigger: str, start_point: Optional[str] = None,
+           legacy_branch: Optional[str] = None) -> Optional[dict]:
     """Register (or join) the Group's provision job; None when the store refused. An
     active job is joined whatever it was created for: one slot, one provision."""
     from flowgate.delivery.gate.merge import review as _gs
@@ -233,6 +236,8 @@ def create(cfg: dict, project_id: str, project_name: str, group_id: str, branch:
     if start_point:
         payload["start_point"] = start_point
         req["start_point"] = start_point
+    if legacy_branch:
+        payload["legacy_branch"] = legacy_branch
     cr = store.create_or_get_job(KIND, project_id, req, group_id=group_id, payload=payload,
                                  wake=False)
     if not cr.ok:
@@ -242,12 +247,13 @@ def create(cfg: dict, project_id: str, project_name: str, group_id: str, branch:
 
 
 def provision(cfg: dict, project_id: str, project_name: str, group_id: str, branch: str,
-              trigger: str, start_point: Optional[str] = None) -> str:
+              trigger: str, start_point: Optional[str] = None,
+              legacy_branch: Optional[str] = None) -> str:
     """ensure_worktree's job path. 'ok' | 'failed'; never raises; never inside a DB
     transaction. A failure is recorded the old way (_fail_worktree) so status reads and
     the TR2 retryable mapping see it."""
     from flowgate.delivery.gate.merge import review as _gs
-    job = create(cfg, project_id, project_name, group_id, branch, trigger, start_point)
+    job = create(cfg, project_id, project_name, group_id, branch, trigger, start_point, legacy_branch)
     if job is None:
         _gs._fail_worktree(project_id, group_id, branch, "provision_job_store_error")
         return FAILED
@@ -442,6 +448,14 @@ def _plan(s: _Slot) -> dict:
         raise _transient("ref_check_failed")
     if remote:
         return {"mode": "track", "sha": remote, "new": True}
+    if s.legacy_branch:
+        # The fetch may have brought the pre-fg/ branch: no new branch beside it (the next request takes it).
+        for ref in (f"refs/heads/{s.legacy_branch}", f"refs/remotes/origin/{s.legacy_branch}"):
+            found = _rev(s.base_root, ref)
+            if found is _READ_ERROR:
+                raise _transient("ref_check_failed")
+            if found:
+                raise _permanent("legacy_branch_present")
     fork_ref = _worktree_start_point(s.base_root, s.work_base_ref)
     fork_sha = _gs._rev_parse(s.base_root, f"{fork_ref}^{{commit}}")
     if not fork_sha:

@@ -1,4 +1,4 @@
-import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { COMMANDS, type MenuAction, type MenuItem, type MenuTarget } from '@/features/designer/contextMenu/types'
 import { projectTreeMenu } from '@/features/designer/contextMenu/projectTreeMenu'
 import { fileExplorerMenu, type FileAvailability } from '@/features/designer/contextMenu/fileExplorerMenu'

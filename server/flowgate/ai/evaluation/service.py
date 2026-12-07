@@ -31,12 +31,14 @@ There is no suitable/unsuitable verdict here. "Does the connection answer at all
 separate AI connection test (ai_connection_test_service).
 
 Evaluation sets fix the task instruction/constraints so several AIs can be compared on the same
-task; the judge still lays out the Scratch and writes the standard. A person may add a human
+task. A set with fixed starting files and criteria skips the judge's preparation; an unfixed set
+is fixed from the first completed run. A person may add a human
 review to a completed evaluation; the human score, when given, is the final score.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
 
+import copy
 import hashlib
 import json
 import logging
@@ -47,7 +49,7 @@ import unicodedata
 import uuid
 from pathlib import Path, PurePosixPath
 
-from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe
+from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe, publish_event_threadsafe
 from flowgate.ai.evaluation.repository import ai_evaluations as repo
 from flowgate.infra.db.connection import now_iso
 from flowgate.ai.providers import connection_test as connection
@@ -80,16 +82,21 @@ OUTPUT_DIR = "output"
 MAX_CONSTRAINTS = 20
 MAX_TASK_FILES = 20
 MAX_TASK_FILE_CHARS = 64_000
+# Judge-written instruction; a set saved from an evaluation keeps it whole.
+TASK_INSTRUCTION_MAX = 12_000
 MAX_ARTIFACT_FILES = 60
 MAX_ARTIFACT_READ_BYTES = 256 * 1024
 ARTIFACT_EXCERPT_CHARS = 4_000
 REVIEW_ARTIFACT_BUDGET_CHARS = 60_000
+# Starting-file contents put into the prompt of a target that cannot read the Scratch.
+TARGET_FILE_BUDGET_CHARS = 200_000
 # Evaluation set input. client_gui features/ai/limits.ts mirrors
 # these values so the dialog can reject the same input before it is sent.
 SET_NAME_MAX = 200
 SET_INSTRUCTION_MAX = 4000
 SET_CONSTRAINT_MAX = 4000
 SET_CONSTRAINTS_MAX = 100
+SET_CRITERION_MAX = 1000
 _PATH_PART = re.compile(r"[A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,99}\Z")
 _SKIPPED_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 _LANGUAGES = {"ko": "Korean", "en": "English", "ja": "Japanese"}
@@ -123,7 +130,32 @@ def _artifacts(row: dict) -> list[dict]:
         return []
 
 
-def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
+def _evaluation_set_ref(row: dict) -> dict | None:
+    if not row.get("evaluation_set_id"):
+        return None
+    revision, current = row.get("evaluation_set_revision"), row.get("evaluation_set_current_revision")
+    return {"set_id": row["evaluation_set_id"], "name": row.get("evaluation_set_name"), "revision": revision,
+            "stale": revision is not None and current is not None and revision < current}
+
+
+def _can_cancel(row: dict, viewer: tuple[str | None, bool] | None) -> bool:
+    """viewer = (user_id, holds system.settings.manage). An administrator, or the creator of an
+    evaluation with a user's own AI, may cancel it while it runs."""
+    if viewer is None or row["lifecycle"] not in repo.ACTIVE:
+        return False
+    user_id, manager = viewer
+    return manager or (bool(row.get("user_ai")) and user_id is not None and row.get("created_by") == user_id)
+
+
+def _visible_row(evaluation_id: str, viewer: tuple[str | None, bool] | None) -> dict:
+    row = repo.get(evaluation_id)
+    if row is None or not repo.is_visible(row, viewer[0] if viewer else None):
+        raise EvaluationError("evaluation_not_found", 404)
+    return row
+
+
+def _public(row: dict, scores: list[dict] | None, *, full: bool,
+            viewer: tuple[str | None, bool] | None = None) -> dict:
     human = None
     if row.get("human_reviewed_at"):
         human = {"score": row.get("human_score"), "comment": row.get("human_comment"),
@@ -137,8 +169,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
         "total_score": row.get("total_score"),
         "final_score": repo.final_score(row),
         "human_review": human,
-        "evaluation_set": ({"set_id": row.get("evaluation_set_id"), "name": row.get("evaluation_set_name")}
-                           if row.get("evaluation_set_id") else None),
+        "evaluation_set": _evaluation_set_ref(row),
         "review_summary": row.get("review_summary"),
         "scores": [{"key": s["criterion_key"], "description": s.get("criterion_description"),
                     "score": s.get("score"), "rationale": s.get("rationale")} for s in (scores or [])],
@@ -147,6 +178,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool) -> dict:
         "scratch_ref": row.get("scratch_ref"),
         "created_at": row.get("created_at"), "started_at": row.get("started_at"),
         "finished_at": row.get("finished_at"),
+        "can_cancel": _can_cancel(row, viewer),
     }
     if full:
         result["task"]["instruction"] = row.get("task_instruction")
@@ -164,6 +196,11 @@ def _emit(kind: str, row: dict | None) -> None:
                "evaluation_id": row["evaluation_id"], "target_provider_id": row["target_provider_id"],
                "judge_provider_id": row["judge_provider_id"], "lifecycle": row["lifecycle"],
                "total_score": row.get("total_score")}
+    if row.get("user_ai"):
+        # Only its creator may see an evaluation with a user's own AI.
+        if row.get("created_by"):
+            publish_event_threadsafe(FlowEvent("ai_evaluation." + kind, payload, row["created_by"]))
+        return
     broadcast_event_threadsafe(FlowEvent("ai_evaluation." + kind, payload, "*"))
 
 
@@ -171,7 +208,8 @@ def _emit(kind: str, row: dict | None) -> None:
 
 @synchronized
 def start(target_id: str, judge_id: str, created_by: str | None,
-          locale: str | None = None, set_id: str | None = None) -> dict:
+          locale: str | None = None, set_id: str | None = None, shared: dict | None = None,
+          viewer: tuple[str | None, bool] | None = None) -> dict:
     if not isinstance(target_id, str) or not isinstance(judge_id, str) or not target_id or not judge_id:
         raise EvaluationError("invalid_request", 422)
     if target_id == judge_id:
@@ -187,8 +225,10 @@ def start(target_id: str, judge_id: str, created_by: str | None,
     with _RUNS_LOCK:
         from flowgate.infra.db import request_cache
         request_cache.invalidate()
-        target = connection.resolve_subject(SCOPE, target_id, error=EvaluationError, fingerprint=False)
-        judge = connection.resolve_subject(SCOPE, judge_id, error=EvaluationError, fingerprint=False)
+        target = connection.resolve_subject(SCOPE, target_id, error=EvaluationError, fingerprint=False,
+                                            requester_user_id=created_by, allow_remote_cli=True)
+        judge = connection.resolve_subject(SCOPE, judge_id, error=EvaluationError, fingerprint=False,
+                                           requester_user_id=created_by, allow_remote_cli=True)
         try:
             row = repo.create_pending(target_id=target_id, target_name=target.name,
                                       judge_id=judge_id, judge_name=judge.name, created_by=created_by,
@@ -197,6 +237,7 @@ def start(target_id: str, judge_id: str, created_by: str | None,
             raise EvaluationError("evaluation_already_running", 409, exc.evaluation_id) from exc
         try:
             state = {"handle": probe.ProbeHandle(), "target": target, "judge": judge, "set": evaluation_set,
+                     "shared": shared,
                      "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English")}
             _RUNS[row["evaluation_id"]] = state
             _emit("updated", row)
@@ -207,13 +248,50 @@ def start(target_id: str, judge_id: str, created_by: str | None,
             repo.finish(row["evaluation_id"], lifecycle="failed", reason_code="internal_error",
                         failure_stage="pending")
             raise
-    return _public(row, [], full=True)
+    return _public(row, [], full=True, viewer=viewer)
 
 
-def cancel(evaluation_id: str) -> dict:
+def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str | None = None,
+                set_id: str | None = None, check=None,
+                viewer: tuple[str | None, bool] | None = None) -> dict:
+    """Start one evaluation per target; each runs on its own worker, so all run at once.
+    `check(target_id)` is the caller's per-target admission check (raises EvaluationError)."""
+    if (not isinstance(target_ids, list) or not target_ids
+            or any(not isinstance(item, str) or not item for item in target_ids)):
+        raise EvaluationError("invalid_request", 422)
+    targets = list(dict.fromkeys(target_ids))
+    if len(targets) > 1 and not set_id:
+        raise EvaluationError("evaluation_set_required", 422)
+    if set_id and repo.get_set(set_id) is None:
+        raise EvaluationError("evaluation_set_not_found", 404)
+    # On an unfixed set the batch shares one judge preparation, so every target gets the same task.
+    shared = {"lock": threading.Lock(), "task": None} if set_id else None
+    started, failed = [], []
+    for target_id in targets:
+        try:
+            if check is not None:
+                check(target_id)
+            started.append(start(target_id, judge_id, created_by, locale, set_id, shared=shared,
+                                 viewer=viewer))
+        except EvaluationError as exc:
+            failed.append({"target_provider_id": target_id, "code": exc.code})
+        except Exception:
+            logger.exception("AI evaluation batch start failed for %s", target_id)
+            failed.append({"target_provider_id": target_id, "code": "internal_error"})
+    return {"started": started, "failed": failed}
+
+
+def cancel(evaluation_id: str, viewer: tuple[str | None, bool] | None = None) -> dict:
+    """viewer None = a server-internal call; otherwise an administrator, or the creator of an
+    evaluation with a user's own AI."""
     row = repo.get(evaluation_id)
     if row is None:
         raise EvaluationError("evaluation_not_found", 404)
+    if viewer is not None and not viewer[1]:
+        if not repo.is_visible(row, viewer[0]):
+            raise EvaluationError("evaluation_not_found", 404)
+        if not row.get("user_ai") or row.get("created_by") != viewer[0]:
+            raise EvaluationError("forbidden", 403)
     stage = row["lifecycle"]
     # DB first: if completion/failure already won, this loses with 409 and interrupts nothing.
     if not repo.finish(evaluation_id, lifecycle="cancelled", reason_code="cancelled_by_user",
@@ -225,21 +303,22 @@ def cancel(evaluation_id: str) -> dict:
         state["handle"].cancel()
     row = repo.get(evaluation_id)
     _emit("cancelled", row)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+    if viewer is not None and not repo.is_visible(row, viewer[0]):
+        # An administrator may stop another user's own-AI evaluation, but its task, answer, work
+        # products and scores stay visible to its creator only: the reply carries just the outcome.
+        return {"evaluation_id": evaluation_id, "lifecycle": row["lifecycle"], "can_cancel": False}
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
-def detail(evaluation_id: str) -> dict:
-    row = repo.get(evaluation_id)
-    if row is None:
-        raise EvaluationError("evaluation_not_found", 404)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+def detail(evaluation_id: str, viewer: tuple[str | None, bool] | None = None) -> dict:
+    row = _visible_row(evaluation_id, viewer)
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
-def human_review(evaluation_id: str, score, comment, reviewer_id: str | None) -> dict:
+def human_review(evaluation_id: str, score, comment, reviewer_id: str | None,
+                 viewer: tuple[str | None, bool] | None = None) -> dict:
     """Human reviewer's score (0-100) and comment on a completed evaluation. Both empty = clear."""
-    row = repo.get(evaluation_id)
-    if row is None:
-        raise EvaluationError("evaluation_not_found", 404)
+    row = _visible_row(evaluation_id, viewer if viewer is not None else (reviewer_id, True))
     if row["lifecycle"] != "completed":
         raise EvaluationError("evaluation_not_completed", 409)
     if score is not None and (isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100):
@@ -252,7 +331,7 @@ def human_review(evaluation_id: str, score, comment, reviewer_id: str | None) ->
         raise EvaluationError("evaluation_not_completed", 409)
     row = repo.get(evaluation_id)
     _emit("updated", row)
-    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True)
+    return _public(row, repo.scores([evaluation_id]).get(evaluation_id), full=True, viewer=viewer)
 
 
 def _cursor(value: str | None) -> tuple[str, str] | None:
@@ -264,23 +343,81 @@ def _cursor(value: str | None) -> tuple[str, str] | None:
     return created_at, evaluation_id
 
 
-def history(target_id: str | None, limit: int, cursor: str | None) -> dict:
+def history(target_id: str | None, limit: int, cursor: str | None,
+            viewer: tuple[str | None, bool] | None = None) -> dict:
     try:
-        rows = repo.history(target_id=target_id, limit=limit + 1, before=_cursor(cursor))
+        rows = repo.history(target_id=target_id, limit=limit + 1, before=_cursor(cursor),
+                            viewer_id=viewer[0] if viewer else None)
     except ValueError as exc:
         raise EvaluationError("invalid_request", 422) from exc
     page, more = rows[:limit], len(rows) > limit
     scores = repo.scores([row["evaluation_id"] for row in page])
-    return {"items": [_public(row, scores.get(row["evaluation_id"]), full=False) for row in page],
+    return {"items": [_public(row, scores.get(row["evaluation_id"]), full=False, viewer=viewer)
+                      for row in page],
             "next_cursor": f"{page[-1]['created_at']}|{page[-1]['evaluation_id']}" if more else None}
 
 
-def summary(limit: int = 5) -> dict:
-    """Overview section: recent scores, running count and last evaluation time."""
-    recent = history(None, limit, None)["items"]
+def _group_cursor(value: str | None) -> tuple[str, str] | None:
+    if value is None:
+        return None
+    latest_at, sep, key = value.partition("|")
+    if not sep or not latest_at or not key.startswith(("aies_", "aie_")):
+        raise ValueError("invalid cursor")
+    return latest_at, key
+
+
+def groups(limit: int, cursor: str | None, q: str | None = None, target_id: str | None = None,
+           viewer: tuple[str | None, bool] | None = None) -> dict:
+    """Evaluations grouped per set (all its evaluations) or one per set-less evaluation,
+    newest activity first."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise EvaluationError("invalid_request", 422)
+    if q is not None and not isinstance(q, str):
+        raise EvaluationError("invalid_request", 422)
+    q = (q or "").strip()[:SET_NAME_MAX] or None
+    try:
+        keys = repo.group_keys(limit=limit + 1, before=_group_cursor(cursor), q=q, target_id=target_id,
+                               viewer_id=viewer[0] if viewer else None)
+    except ValueError as exc:
+        raise EvaluationError("invalid_request", 422) from exc
+    page, more = keys[:limit], len(keys) > limit
+    set_ids = [key["group_key"] for key in page if key["kind"] == "set"]
+    adhoc_ids = [key["group_key"] for key in page if key["kind"] != "set"]
+    sets = {set_id: repo.get_set(set_id) for set_id in set_ids}
+    rows = repo.evaluations_for_groups(set_ids, adhoc_ids, target_id, viewer_id=viewer[0] if viewer else None)
+    scores = repo.scores([row["evaluation_id"] for row in rows])
+    by_set: dict[str, list[dict]] = {set_id: [] for set_id in set_ids}
+    by_id: dict[str, dict] = {}
+    for row in rows:
+        item = _public(row, scores.get(row["evaluation_id"]), full=False, viewer=viewer)
+        if row.get("evaluation_set_id") in by_set:
+            by_set[row["evaluation_set_id"]].append(item)
+        else:
+            by_id[row["evaluation_id"]] = item
+    items = []
+    for key in page:
+        if key["kind"] == "set":
+            row = sets.get(key["group_key"])
+            if row is None:
+                continue
+            items.append({"kind": "set", "set": _set_public(row), "title": row["name"],
+                          "latest_at": key["latest_at"], "evaluations": by_set[key["group_key"]]})
+        elif key["group_key"] in by_id:
+            item = by_id[key["group_key"]]
+            items.append({"kind": "adhoc", "set": None, "title": item["task"]["title"],
+                          "latest_at": key["latest_at"], "evaluations": [item]})
+    last = page[-1] if page else None
+    return {"items": items,
+            "next_cursor": f"{last['latest_at']}|{last['group_key']}" if more and last else None}
+
+
+def summary(limit: int = 5, viewer_id: str | None = None) -> dict:
+    """Overview section: recent scores, running count and last evaluation time.
+    Without viewer_id only system-AI evaluations are counted."""
+    recent = history(None, limit, None, (viewer_id, False))["items"]
     completed = [item for item in recent if item["lifecycle"] == "completed"]
     return {
-        "active": repo.active_count(),
+        "active": repo.active_count(viewer_id),
         "recent": [{key: item[key] for key in ("evaluation_id", "target", "judge", "lifecycle",
                                                  "total_score", "final_score", "human_review",
                                                  "evaluation_set", "scores", "review_summary",
@@ -291,12 +428,12 @@ def summary(limit: int = 5) -> dict:
     }
 
 
-def latest_by_target(provider_ids: list[str]) -> dict[str, dict]:
+def latest_by_target(provider_ids: list[str], viewer_id: str | None = None) -> dict[str, dict]:
     """Latest completed evaluation per target AI connection (group member scores)."""
     return {row["target_provider_id"]: {"evaluation_id": row["evaluation_id"],
                                         "total_score": repo.final_score(row),
                                         "finished_at": row["finished_at"]}
-            for row in repo.latest_completed(provider_ids)}
+            for row in repo.latest_completed(provider_ids, viewer_id)}
 
 
 # ── Evaluation sets ──────────────────────────────────────────────────────────────
@@ -309,10 +446,40 @@ def _set_constraints(row: dict) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
+def _set_files(row: dict) -> list[dict] | None:
+    try:
+        value = json.loads(row["sample_files"]) if row.get("sample_files") is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(value, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("content"), str)
+            for item in value):
+        return None
+    return [{"path": item["path"], "content": item["content"]} for item in value]
+
+
+def _set_criteria(row: dict) -> dict | None:
+    try:
+        value = json.loads(row["criteria"]) if row.get("criteria") is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(value, dict) or not all(isinstance(value.get(key), str) for key in CRITERION_KEYS):
+        return None
+    return {key: value[key] for key in CRITERION_KEYS}
+
+
+def _set_package(row: dict) -> tuple[list[dict], dict] | None:
+    """(files, criteria) when the set is fixed, otherwise None."""
+    files, criteria = _set_files(row), _set_criteria(row)
+    return (files, criteria) if files is not None and criteria is not None else None
+
+
 def _set_public(row: dict) -> dict:
+    files, criteria = _set_files(row), _set_criteria(row)
     return {"set_id": row["set_id"], "name": row["name"], "instruction": row["instruction"],
-            "constraints": _set_constraints(row), "created_at": row["created_at"],
-            "updated_at": row["updated_at"]}
+            "constraints": _set_constraints(row), "sample_files": files, "criteria": criteria,
+            "revision": row.get("revision") or 1, "fixed": files is not None and criteria is not None,
+            "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 
 def list_sets() -> dict:
@@ -329,13 +496,82 @@ def _text_error(field: str, value, limit: int) -> dict | None:
     return None
 
 
-def _set_fields(data: dict, own_id: str | None = None) -> dict:
+def _files_value(value, errors: list[dict]) -> str | None:
+    if not isinstance(value, list):
+        errors.append({"field": "sample_files", "reason": "invalid_type"})
+        return None
+    if len(value) > MAX_TASK_FILES:
+        errors.append({"field": "sample_files", "reason": "too_many", "max": MAX_TASK_FILES})
+        return None
+    seen, kept = set(), []
+    for index, item in enumerate(value):
+        if not isinstance(item, dict) or not isinstance(item.get("content"), str):
+            errors.append({"field": "sample_files", "index": index, "reason": "invalid_type"})
+            continue
+        try:
+            path = _safe_path(item.get("path"))
+        except _StageFailed:
+            errors.append({"field": "sample_files", "index": index, "reason": "invalid_path"})
+            continue
+        if path in seen:
+            errors.append({"field": "sample_files", "index": index, "reason": "duplicate"})
+        elif len(item["content"]) > MAX_TASK_FILE_CHARS:
+            errors.append({"field": "sample_files", "index": index, "reason": "too_long",
+                           "max": MAX_TASK_FILE_CHARS})
+        seen.add(path)
+        kept.append({"path": path, "content": item["content"]})
+    return json.dumps(kept, ensure_ascii=False)
+
+
+def _criteria_value(value, errors: list[dict]) -> str | None:
+    if not isinstance(value, dict):
+        errors.append({"field": "criteria", "reason": "invalid_type"})
+        return None
+    for key in value:
+        if key not in CRITERION_KEYS:
+            errors.append({"field": "criteria", "key": key, "reason": "unknown"})
+    kept = {}
+    for key in CRITERION_KEYS:
+        error = _text_error("criteria", value.get(key), SET_CRITERION_MAX)
+        if error:
+            errors.append({**error, "key": key})
+        else:
+            kept[key] = value[key].strip()
+    return json.dumps(kept, ensure_ascii=False)
+
+
+def _package_fields(data: dict, current: dict | None, errors: list[dict]) -> dict:
+    """sample_files / criteria to write: absent keys keep the current value, reset_package clears
+    both. A set ends up with both fixed or neither."""
+    reset = data.get("reset_package")
+    if reset is not None and not isinstance(reset, bool):
+        errors.append({"field": "reset_package", "reason": "invalid_type"})
+        return {}
+    given = {name: data[name] for name in ("sample_files", "criteria") if data.get(name) is not None}
+    if reset:
+        for name in given:
+            errors.append({"field": name, "reason": "conflict"})
+        return {"sample_files": None, "criteria": None}
+    out = {}
+    if "sample_files" in given:
+        out["sample_files"] = _files_value(given["sample_files"], errors)
+    if "criteria" in given:
+        out["criteria"] = _criteria_value(given["criteria"], errors)
+    for name, other in (("sample_files", "criteria"), ("criteria", "sample_files")):
+        if name in given and other not in given and (current or {}).get(other) is None:
+            errors.append({"field": other, "reason": "required"})
+    return out
+
+
+def _set_fields(data: dict, own_id: str | None = None, current: dict | None = None,
+                instruction_max: int = SET_INSTRUCTION_MAX) -> dict:
     """Validate and normalize one evaluation set. Every rejected field is reported (no early stop)
     so the dialog can show which field failed and why. Blank constraints are dropped before the
     count/length rules apply, the same way the dialog drops empty rows."""
     name, instruction, constraints = data.get("name"), data.get("instruction"), data.get("constraints")
     errors = [error for error in (_text_error("name", name, SET_NAME_MAX),
-                                  _text_error("instruction", instruction, SET_INSTRUCTION_MAX)) if error]
+                                  _text_error("instruction", instruction, instruction_max)) if error]
+    package = _package_fields(data, current, errors)
     kept: list[str] = []
     if constraints is None:
         constraints = []
@@ -361,7 +597,7 @@ def _set_fields(data: dict, own_id: str | None = None) -> dict:
     if same is not None and same["set_id"] != own_id:
         raise EvaluationError("evaluation_set_name_conflict", 409)
     return {"name": name, "name_key": key, "name_key_hash": digest, "instruction": instruction.strip(),
-            "constraints": json.dumps(kept, ensure_ascii=False)}
+            "constraints": json.dumps(kept, ensure_ascii=False), **package}
 
 
 def create_set(data: dict, created_by: str | None) -> dict:
@@ -372,10 +608,44 @@ def create_set(data: dict, created_by: str | None) -> dict:
 
 
 def update_set(set_id: str, data: dict) -> dict:
-    if repo.get_set(set_id) is None:
+    current = repo.get_set(set_id)
+    if current is None:
         raise EvaluationError("evaluation_set_not_found", 404)
-    repo.update_set(set_id, _set_fields(data, set_id))
+    instruction = data.get("instruction")
+    # A set saved from an evaluation may hold a longer judge instruction; keeping it unchanged is allowed.
+    kept = isinstance(instruction, str) and instruction.strip() == current["instruction"]
+    row = _set_fields(data, set_id, current, TASK_INSTRUCTION_MAX if kept else SET_INSTRUCTION_MAX)
+    after = {**current, **row}
+    changed = (bool(data.get("reset_package"))
+               or row["instruction"] != current["instruction"]
+               or json.loads(row["constraints"]) != _set_constraints(current)
+               or _set_files(after) != _set_files(current)
+               or _set_criteria(after) != _set_criteria(current))
+    repo.update_set(set_id, row, bump=changed)
     return _set_public(repo.get_set(set_id))
+
+
+def save_as_set(evaluation_id: str, name, created_by: str | None) -> dict:
+    """Turn a completed set-less evaluation's task package into a fixed set (revision 1)
+    and link the evaluation to it."""
+    row = _visible_row(evaluation_id, (created_by, True))
+    try:
+        package = json.loads(row.get("task_package") or "null")
+    except (TypeError, ValueError):
+        package = None
+    if (row["lifecycle"] != "completed" or row.get("evaluation_set_current_revision") is not None
+            or not isinstance(package, dict)):
+        raise EvaluationError("evaluation_not_saveable", 409)
+    fields = _set_fields({"name": name, "instruction": package.get("instruction"),
+                          "constraints": package.get("constraints"),
+                          "sample_files": package.get("files"), "criteria": package.get("criteria")},
+                         instruction_max=TASK_INSTRUCTION_MAX)
+    fields.update(set_id="aies_" + uuid.uuid4().hex, created_by=created_by)
+    try:
+        repo.create_set_from_evaluation(fields, evaluation_id, row.get("evaluation_set_id"))
+    except repo.NotSaveable as exc:
+        raise EvaluationError("evaluation_not_saveable", 409) from exc
+    return _set_public(repo.get_set(fields["set_id"]))
 
 
 def delete_set(set_id: str) -> dict:
@@ -410,10 +680,22 @@ def _call(subject, prompt: str, handle, timeout: float, scratch: Path, run_id: s
     if outcome.kind == probe.PROBE_CANCELLED:
         raise probe.ProbeCancelled()
     if outcome.kind != probe.PROBE_OK:
-        raise _StageFailed(connection.FAILURE_REASON.get(outcome.kind, "internal_error"))
+        raise _StageFailed(_failure_reason(outcome))
     if not outcome.text.strip():
         raise _StageFailed("empty_response")
     return outcome.text
+
+
+_REASON_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
+
+
+def _failure_reason(outcome) -> str:
+    """An Agent-side failure keeps its own code (remote_agent_offline, ...; a remote API leg
+    reports "code: reason")."""
+    code = (outcome.detail or "").partition(":")[0].strip()
+    if _REASON_CODE.fullmatch(code):
+        return code
+    return connection.FAILURE_REASON.get(outcome.kind, "internal_error")
 
 
 SCRATCH_ATTEMPTS = 5
@@ -441,6 +723,33 @@ def _create_eval_scratch() -> tuple[str, Path, str]:
     raise _StageFailed("scratch_unavailable")
 
 
+def _fix_set(evaluation_set: dict, task: dict) -> None:
+    """Fix an unfixed set with the files/criteria of its first completed run (revision unchanged)."""
+    try:
+        repo.fix_set_package(
+            evaluation_set["set_id"], evaluation_set.get("revision") or 1,
+            sample_files=json.dumps(task["files"], ensure_ascii=False),
+            criteria=json.dumps({key: task["criteria"][key] for key in CRITERION_KEYS}, ensure_ascii=False))
+    except Exception:
+        logger.exception("AI evaluation set %s could not be fixed", evaluation_set["set_id"])
+
+
+def _shared_task(shared: dict | None, handle, prepare) -> dict:
+    """The first evaluation of a batch prepares the task; the others wait and reuse it.
+    If that preparation fails, the next waiting evaluation prepares instead."""
+    if shared is None:
+        return prepare()
+    while not shared["lock"].acquire(timeout=1):
+        if handle.cancelled:
+            raise probe.ProbeCancelled()
+    try:
+        if shared["task"] is None:
+            shared["task"] = prepare()
+        return copy.deepcopy(shared["task"])
+    finally:
+        shared["lock"].release()
+
+
 def _worker(evaluation_id: str, state: dict) -> None:
     handle, target, judge = state["handle"], state["target"], state["judge"]
     stage, scratch, run_id, execution_nonce = "pending", None, None, None
@@ -457,12 +766,21 @@ def _worker(evaluation_id: str, state: dict) -> None:
         if not _advance(evaluation_id, "preparing", scratch_ref=run_id, started_at=now_iso()):
             return
         fixed = state.get("set")
-        task = _parse_task(_call(judge, _prepare_prompt(state["language"], root, fixed), handle,
-                                 PREPARE_TIMEOUT_SEC, scratch, run_id, execution_nonce), fixed=bool(fixed))
-        if fixed:
-            # An evaluation set fixes the task; the judge only adds files and the standard.
-            task["instruction"] = fixed["instruction"]
-            task["constraints"] = list(fixed["constraints"])
+        package = _set_package(fixed) if fixed else None
+        if package:
+            # A fixed set brings its own files and standard: no judge preparation.
+            instruction = fixed["instruction"]
+            task = {"title": fixed["name"][:200], "summary": instruction.strip().splitlines()[0][:160],
+                    "instruction": instruction, "files": package[0],
+                    "constraints": list(fixed["constraints"]), "criteria": package[1]}
+        else:
+            task = _shared_task(state.get("shared") if fixed else None, handle, lambda: _parse_task(
+                _call(judge, _prepare_prompt(state["language"], root, fixed), handle,
+                      PREPARE_TIMEOUT_SEC, scratch, run_id, execution_nonce), fixed=bool(fixed)))
+            if fixed:
+                # An evaluation set fixes the task; the judge only adds files and the standard.
+                task["instruction"] = fixed["instruction"]
+                task["constraints"] = list(fixed["constraints"])
         baseline = _materialize(workspace, task)
         repo.write_criteria(evaluation_id, [{"key": key, "description": task["criteria"][key]}
                                             for key in CRITERION_KEYS])
@@ -470,12 +788,13 @@ def _worker(evaluation_id: str, state: dict) -> None:
         # 4. The target performs the task inside the Scratch.
         stage = "running"
         if not _advance(evaluation_id, "running", task_title=task["title"],
-                        task_summary=task["summary"], task_instruction=task["instruction"]):
+                        task_summary=task["summary"], task_instruction=task["instruction"],
+                        task_package={key: task[key] for key in ("instruction", "constraints", "files", "criteria")}):
             return
-        report = _call(target, _target_prompt(task, target.exec_type, root), handle,
+        report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
                        TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
-        if target.exec_type == "api":
-            # An API connection has no file tools: its answer is its work product.
+        if not _local_cli(target):
+            # Only a local CLI works in this Scratch: any other answer is its work product.
             document_write_ports.write_gate("paths", [workspace / OUTPUT_DIR / "RESPONSE.md"], lambda: (workspace / OUTPUT_DIR / "RESPONSE.md").write_text(report, encoding="utf-8"))
 
         # 5. Collect results / work products.
@@ -487,12 +806,14 @@ def _worker(evaluation_id: str, state: dict) -> None:
 
         # 6-9. The judge reviews, scores each criterion and writes the review.
         review = _parse_review(_call(judge, _review_prompt(task, report, workspace, root, artifacts,
-                                                           judge.exec_type, state["language"]),
+                                                           _local_cli(judge), state["language"]),
                                      handle, REVIEW_TIMEOUT_SEC, scratch, run_id, execution_nonce))
         total = round(sum(item["score"] for item in review["scores"]) / len(review["scores"]))
         # 10. Persist as history.
         if repo.complete(evaluation_id, total_score=total, review_summary=review["review"],
                          item_scores=review["scores"]):
+            if fixed and not package:
+                _fix_set(fixed, task)
             _emit("completed", repo.get(evaluation_id))
     except probe.ProbeCancelled:
         if repo.finish(evaluation_id, lifecycle="cancelled", reason_code="cancelled_by_user",
@@ -563,8 +884,13 @@ Reply with ONLY one JSON object, no prose before or after it:
 File paths are relative to `{root}/{SAMPLE_DIR}/`, use '/' and never '..'."""
 
 
-def _target_prompt(task: dict, exec_type: str, root: str) -> str:
-    if exec_type == "api":
+def _local_cli(subject) -> bool:
+    """A CLI on this server can read and write the evaluation Scratch; an API or a remote CLI cannot."""
+    return subject.exec_type == "cli" and subject.exec_location != "remote"
+
+
+def _target_prompt(task: dict, local_cli: bool, root: str) -> str:
+    if not local_cli:
         mode = ("You cannot run commands or edit files in this mode. Give your complete solution in this "
                 "reply: include every file you would create or change as a fenced code block preceded by "
                 f"its path under `{root}/{OUTPUT_DIR}/` or `{root}/{SAMPLE_DIR}/`, then describe how you "
@@ -574,7 +900,11 @@ def _target_prompt(task: dict, exec_type: str, root: str) -> str:
                 f"`{root}/{CONSTRAINTS_FILE}`, work on `{root}/{SAMPLE_DIR}/` where the task needs it and "
                 f"put your deliverables in `{root}/{OUTPUT_DIR}/`. Do ALL work inside `{root}/` only. "
                 "Do not access the network or anything outside the current directory.")
-    files = "\n".join(f"- {root}/{SAMPLE_DIR}/{item['path']}" for item in task["files"]) or "- (none)"
+    if local_cli:
+        files = "\n".join(f"- {root}/{SAMPLE_DIR}/{item['path']}" for item in task["files"]) or "- (none)"
+    else:
+        # A text-answer target cannot read the Scratch: give it the starting files themselves.
+        files = _starting_files_text(task["files"], root)
     constraints = "\n".join(f"- {item}" for item in task["constraints"]) or "- (none)"
     return f"""You are being evaluated on a practical task.
 {mode}
@@ -593,8 +923,31 @@ When you are finished, reply with a concise report: what you did, which files yo
 changed, how you verified the result, and anything you could not finish."""
 
 
+def _fence(text: str) -> str:
+    """A code fence longer than any backtick run inside `text`, so the content cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
+
+
+def _starting_files_text(files: list[dict], root: str) -> str:
+    """Starting files with their contents for a target that answers in text (API, remote API,
+    remote CLI). Contents beyond TARGET_FILE_BUDGET_CHARS are named, never silently dropped."""
+    budget = TARGET_FILE_BUDGET_CHARS
+    blocks = []
+    for item in files:
+        path = f"{root}/{SAMPLE_DIR}/{item['path']}"
+        content = item.get("content") or ""
+        if len(content) > budget:
+            blocks.append(f"### {path} ({len(content)} characters, content not included: prompt budget exceeded)")
+            continue
+        budget -= len(content)
+        fence = _fence(content)
+        blocks.append(f"### {path}\n{fence}\n{content}\n{fence}")
+    return "\n\n".join(blocks) or "- (none)"
+
+
 def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifacts: list[dict],
-                   exec_type: str, language: str) -> str:
+                   local_cli: bool, language: str) -> str:
     budget = REVIEW_ARTIFACT_BUDGET_CHARS
     blocks = []
     for item in artifacts:
@@ -606,7 +959,7 @@ def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifact
         budget -= len(text)
         blocks.append(f"### {item['path']} ({item['origin']}, {item['size']} bytes)\n```\n{text}\n```")
     inspect = (f"You may inspect `{root}/` in the current directory, but do not modify anything."
-               if exec_type == "cli" else "")
+               if local_cli else "")
     criteria = "\n".join(f'- "{key}": {task["criteria"][key]}' for key in CRITERION_KEYS)
     constraints = "\n".join(f"- {item}" for item in task["constraints"]) or "- (none)"
     keys = ", ".join(f'"{key}"' for key in CRITERION_KEYS)
@@ -706,7 +1059,7 @@ def _parse_task(text: str, fixed: bool = False) -> dict:
     return {
         "title": _text(data.get("title"), 200),
         "summary": _text(data.get("summary"), 1000),
-        "instruction": _text(data.get("instruction"), 12_000),
+        "instruction": _text(data.get("instruction"), TASK_INSTRUCTION_MAX),
         "files": clean_files,
         "constraints": [_text(item, 500) for item in constraints],
         "criteria": {key: _text(criteria.get(key), 1000) for key in CRITERION_KEYS},

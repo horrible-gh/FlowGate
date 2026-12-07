@@ -82,6 +82,7 @@
           :collapsed="layout.leftCollapsed"
           :unselected="!hasWorkTarget"
           :explorer-request="explorerRequest"
+          :explorer-root-refresh="explorerRootRefresh"
           :refresh-token="explorerRefreshToken"
           :file-refresh-token="fileRefreshToken"
           :restore-error="restoreError"
@@ -117,6 +118,7 @@
           :selected-palette-id="selectedPalette?.itemId ?? null"
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
+          :kind-choice="chatKindChoice"
           @update:tool="layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
           @palette-drag-start="selectedPalette = null"
@@ -125,30 +127,36 @@
     </DesignerBody>
     <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
+    <!-- F150 작업 C: the four dialogs are on dialogProject (their 「프로젝트」 field), not only the active tab's. -->
     <DesignerOpenDialog
       :open="dialog === 'group-open'"
       kind="group"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-group="onGroupChosen"
     />
     <DesignerOpenDialog
       :open="dialog === 'flow-open'"
       kind="flow"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-flow="onFlowChosen"
     />
-    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="projectId" @close="dialog = null" @created="onGroupCreated" />
+    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject" @close="dialog = null" @created="onGroupCreated" />
     <DesignerFlowCreateDialog
       :open="dialog === 'flow-new'"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
       :group-id="flowCreateGroup ?? flowCreateGroupId"
+      with-requirement
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @created="onFlowCreated"
     />
-    <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="projectId"
-      :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="explorerRefreshToken += 1" />
+    <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
+      :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -251,10 +259,10 @@ import DesignerFlowCreateDialog from '../fileMenu/DesignerFlowCreateDialog.vue'
 import FlowBaseBranchDialog from '../fileMenu/FlowBaseBranchDialog.vue'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
-import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '../palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
-import type { ExplorerSelection } from '../projectExplorer/projectExplorerTree'
+import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
   DESIGNER_ARRANGE_GROUPS,
   arrangeSelectionMinimum,
@@ -270,17 +278,19 @@ import DesignerCenterColumn from './DesignerCenterColumn.vue'
 import DesignerLeftDock from './DesignerLeftDock.vue'
 import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
-import FlowAttachmentHost from '../flowAttachments/FlowAttachmentHost.vue'
+import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import { createDesignerLayout, leftColumnWidth, rightColumnWidth } from './designerLayout'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
+import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
 import { useDesignerTopBand } from './useDesignerTopBand'
 import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
 import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
+import { useTargetProject } from './useTargetProject'
 
 const emit = defineEmits<{
   /** File › Designer 닫기: the App Shell leaves the Designer (this Shell owns no router). */
@@ -296,7 +306,7 @@ const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBot
 
 const top = reactive(createDesignerTopState())
 
-const projectId = computed<string | null>(() => projectStore.currentProjectId)
+const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
 const projectCaps = useCapabilities(projectId)
@@ -308,8 +318,6 @@ const PERMISSION_NOTE_ACTIONS = ['project.document.update', 'project.run', 'proj
 const notificationsOpen = ref(false)
 const notificationProject = computed(() => projectId.value ? explorerProject(projectId.value) : null)
 watch([projectId, () => projectStore.designerSessionOwner], () => { notificationsOpen.value = false }, { flush: 'sync' })
-
-const { aiSetup, center } = useShellCenter(projectId)
 
 // The Project Explorer's Flow id is the v0.1 group id, which is exactly FlowRef.groupId of
 // the File Explorer — no lookup or conversion needed.
@@ -328,6 +336,18 @@ provide(Symbol.for('flowgate.designer.terminalFill'), {
 })
 
 const hasWorkTarget = computed(() => activeFlowRef.value !== null)
+
+// flowgate.v02test.0157 F157-4: the chat's card kind choice row (📄요구사항 · 🐞버그 · 그대로) is decided by the Inspector
+// badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
+// part that knows both the Center session and the Conversation.
+const chatKindChoice = useChatKindChoice({
+  flow: (flowId) => {
+    const load = center.state.graphs[flowId]
+    if (load?.status !== 'ready') return null
+    return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
+  },
+  refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
+})
 
 const selectedPalette = ref<PaletteItemDefinition | null>(null)
 
@@ -353,14 +373,27 @@ watch(hasWorkTarget, (has) => {
   }
 })
 
-// A Flow of the previous Project is never carried over: a new Project clears the Center.
-watch(
-  projectId,
-  (id) => {
-    center.setProject(id)
-  },
-  { immediate: true },
-)
+// F148-2: opening another Project keeps every tab; the store's active Project follows the active tab.
+const followActiveTab = (id: string | null): boolean => {
+  const active = center.activeProjectId.value
+  if (active === null || active === id || !projectStore.openProjectIds.includes(active)) return false
+  projectStore.activateProject(active)
+  return true
+}
+watch(() => projectStore.currentProjectId, (id) => {
+  if (!followActiveTab(id)) center.setProject(id)
+}, { immediate: true })
+watch(center.activeProjectId, () => { followActiveTab(projectStore.currentProjectId) })
+// F148-2: a newly opened tab's Project joins the open list.
+watch(() => [...new Set(center.state.tabs.map((tab) => tab.projectId))], (pids, previous) => {
+  for (const pid of pids) if (!previous?.includes(pid)) projectStore.addOpenProject(pid)
+}, { flush: 'sync', immediate: true })
+// F148-2: a Project taken out of the open list closes its tabs.
+watch(() => projectStore.openProjectIds, (ids) => {
+  for (const pid of new Set(center.state.tabs.map((tab) => tab.projectId))) {
+    if (!ids.includes(pid)) center.closeProjectTabs(pid)
+  }
+})
 
 onMounted(() => {
   projectStore.takeExplicitOpen()
@@ -384,6 +417,8 @@ watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
 // The Project Explorer's current selection, kept for Group Close (which Group to fold) and for the
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
 const explorerSelection = ref<ExplorerSelection>(null)
+// F150: the target Project rule (row → Explorer selection → active tab), one function for every menu.
+const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerSelection })
 // The open Groups the Project Explorer reports (update:expanded); the F5 restore keeps them.
 const explorerExpanded = ref<readonly string[]>([])
 
@@ -397,10 +432,15 @@ const explorerRefreshToken = ref(0)
 const fileRefreshToken = ref(0)
 
 const {
-  recent, explorerRequest, requestExplorer, explorerProject, flowCreateGroupId, flowCreateGroup,
+  recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer, explorerProject,
+  flowCreateGroupId, flowCreateGroup, dialogProject, openFileDialog, onDialogProject,
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
   explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
 } = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
+// F150 작업 C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
+watch(explorerRequest, (request) => {
+  if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
+}, { flush: 'sync' })
 
 // The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
@@ -432,15 +472,21 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'project.open':
       projectStore.openDialog()
       return
-    case 'project.close':
-      projectStore.closeCurrentProject()
+    case 'project.close': {
+      // F150: the Project of the row selected in the Explorer, else the active tab's.
+      const tabProjectIds = center.state.tabs.map((tab) => tab.projectId)
+      const target = targetProjectId()
+      if (target) projectStore.closeProject(target, tabProjectIds)
+      else projectStore.closeCurrentProject(tabProjectIds)
       projectStore.clearDesignerSession()
       return
+    }
+    // F150 작업 C: the dialogs open on the target Project (Explorer selection → active tab).
     case 'group.new':
-      dialog.value = 'group-new'
+      openFileDialog('group-new', targetProjectId())
       return
     case 'group.open':
-      dialog.value = 'group-open'
+      openFileDialog('group-open', targetProjectId())
       return
     case 'group.close': {
       const selected = explorerSelection.value
@@ -448,10 +494,10 @@ function onTopCommand(command: DesignerTopCommand) {
       return
     }
     case 'flow.new':
-      dialog.value = 'flow-new'
+      openFileDialog('flow-new', targetProjectId())
       return
     case 'flow.open':
-      dialog.value = 'flow-open'
+      openFileDialog('flow-open', targetProjectId())
       return
     case 'flow.close': {
       const flowId = center.state.activeFlowId
@@ -479,6 +525,23 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'edit.redo': {
       const flowId = center.state.activeFlowId
       if (flowId !== null) center.redoEdit(flowId)
+      return
+    }
+    // F154-7: 잘라내기 / 복사 / 삭제 on the open Flow's selected cards, 붙여넣기 of the copied ones (the Canvas menu's paths).
+    case 'edit.cut':
+    case 'edit.copy':
+    case 'edit.delete': {
+      const flowId = center.state.activeFlowId
+      const ids = center.activeView.value?.selectedNodeIds ?? []
+      if (flowId === null || !ids.length) return
+      if (command === 'edit.copy') center.copyNodes(flowId, ids)
+      else if (command === 'edit.cut') center.cutNodes(flowId, ids)
+      else center.removeNodes(flowId, ids)
+      return
+    }
+    case 'edit.paste': {
+      const flowId = center.state.activeFlowId
+      if (flowId !== null) center.pasteNodes(flowId)
       return
     }
     // flowgate.v02.0059 T#1 (0011-CH contract A): [선택] toggles the Center session's selection mode;
@@ -580,7 +643,7 @@ const restoreError = restore.restoreError
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,
   changeArchive, archiveFlow, confirmArchive, archiveActiveFlow,
-} = useFlowArchive({ center, projectId, runPhase, explorerRefreshToken, menuToast, renameFlowTab })
+} = useFlowArchive({ center, projectId, runPhase, explorerRefreshToken, refreshExplorerRoot, menuToast, renameFlowTab })
 
 // the Designer context menu and what its commands run through (see the head comment).
 // its alignment · layout / alignment are this Edit menu's alignment / layout — the same commands, rule and path.
@@ -602,7 +665,7 @@ async function changeGroupArchive(pid: string, groupId: string, archived: boolea
   if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
   const result = await attempt(() => projectStore.setGroupArchived(pid, moduleName, archived))
   if (!result.ok) return result
-  explorerRefreshToken.value += 1
+  refreshExplorerFor(pid)
   return { ok: true, value: undefined }
 }
 
@@ -617,9 +680,10 @@ const menuServer: DesignerMenuServerDeps = {
   },
   flow: (pid, flowId) => explorerProject(pid)?.groups.flatMap((group) => group.flows).find((flow) => flow.id === flowId)?.name ?? null,
   renameGroup: async (pid, groupId, title, identifier) => {
-    const group = explorerGroup(pid, groupId)
-    if (!group) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
-    const result = await attempt(() => projectStore.renameGroup(pid, group.moduleName, title, identifier))
+    // F150-2: the cached tree, else the row id's key — a change in another Project may have dropped its cached tree.
+    const moduleName = groupModuleName(pid, groupId)
+    if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
+    const result = await attempt(() => projectStore.renameGroup(pid, moduleName, title, identifier))
     if (result.ok) {
       projectStore.renameRecent('group', groupId, title)
       // v02gui.0012: an identifier change renamed the module key on the server — the Group node id
@@ -632,7 +696,7 @@ const menuServer: DesignerMenuServerDeps = {
         projectStore.rekeyRecents(newGroupId !== groupId ? { [groupId]: newGroupId } : {}, renamed)
         followRenamedFlowTabs(pid, renamed)
       }
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result.ok ? { ok: true, value: undefined } : result
   },
@@ -651,7 +715,7 @@ const menuServer: DesignerMenuServerDeps = {
     const result = await attempt(() => projectStore.deleteGroup(pid, moduleName))
     if (!result.ok) return result
     projectStore.forgetRecentGroup(groupId)
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     return { ok: true, value: undefined }
   },
   renameFlow: async (pid, _groupId, flowId, title) => {
@@ -659,7 +723,7 @@ const menuServer: DesignerMenuServerDeps = {
     if (result.ok) {
       projectStore.renameRecent('flow', flowId, title)
       renameFlowTab(pid, flowId, title)
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result
   },
@@ -669,7 +733,7 @@ const menuServer: DesignerMenuServerDeps = {
       projectStore.forgetRecentFlow(flowId)
       // The disposed Flow's open tab and Canvas close through the Center's own close (its pending saves included).
       center.closeFlow(flowId)
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result
   },
@@ -728,19 +792,23 @@ const contextMenu = useDesignerContextMenu({
     read: (flowId) => projectStore.readFlowArchive(flowId),
     busy: (flowId) => !!projectStore.archiveBusy[flowId],
     running: archiveRunActiveFor,
-    archiveFlow,
-    restoreFlow: (flowId) => changeArchive(flowId, false),
+    // F150-2: the row's Project, not the active tab's.
+    archiveFlow: (pid, flowId) => archiveFlow(flowId, pid),
+    restoreFlow: (pid, flowId) => changeArchive(flowId, false, pid),
   },
   projectGitEnabled: (pid) => projectStore.knownGitEnabled?.[pid],
   copyDocumentId: (docId) => { void copyToClipboard(docId) },
+  // F150-2: the window opens on the row's Project, whichever tab is active.
   openFlowBaseBranch: (pid, flowId) => {
-    if (projectId.value === pid) flowBaseTarget.value = { projectId: pid, flowId }
+    flowBaseTarget.value = { projectId: pid, flowId }
   },
-  openGroupCreate: () => onTopCommand('group.new'),
-  openFlowCreate: (groupId) => {
-    if (!projectId.value) return
+  // F150 작업 C: a row's menu opens the dialog on that row's Project.
+  openGroupCreate: (pid) => {
+    if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)
+  },
+  openFlowCreate: (pid, groupId) => {
     flowCreateGroup.value = groupId
-    dialog.value = 'flow-new'
+    openFileDialog('flow-new', pid)
   },
   selectPalette: (definition) => {
     selectedPalette.value = definition

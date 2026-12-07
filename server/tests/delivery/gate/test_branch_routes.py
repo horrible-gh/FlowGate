@@ -47,6 +47,7 @@ def test_created_branch_is_local_only_and_deletable(client, connected):
 
 @pytest.mark.parametrize("body, status, code", [
     ({"name": "main", "source_branch": "main"}, 409, "branch_reserved_name"),
+    ({"name": "fg/flow.1", "source_branch": "main"}, 409, "branch_name_reserved_namespace"),
     ({"name": "bad..name", "source_branch": "main"}, 422, "branch_ref_format_invalid"),
     ({"name": "fresh", "source_branch": "nowhere"}, 404, "branch_source_not_found"),
 ])
@@ -55,6 +56,17 @@ def test_branch_create_refusals(client, connected, body, status, code):
 
     assert response.status_code == status
     assert response.json()["error"]["code"] == code
+
+
+def test_fg_namespace_refusal_wins_even_when_the_name_is_the_configured_base(connected):
+    from flowgate.delivery.gate.merge.branches.catalog import validate_new_branch_name
+    from flowgate.infra.git.credentials import GitServiceError
+
+    with pytest.raises(GitServiceError) as refused:
+        validate_new_branch_name(connected["project_id"], delivery_gate.base_checkout(connected), "fg/flow.1",
+                                 "fg/flow.1")
+
+    assert (refused.value.status, refused.value.code) == (409, "branch_name_reserved_namespace")
 
 
 def test_branch_create_with_an_unknown_field_fails_validation(client, connected):

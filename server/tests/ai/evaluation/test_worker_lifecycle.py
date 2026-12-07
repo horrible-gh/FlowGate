@@ -74,7 +74,7 @@ def test_run_with_a_set_uses_the_instruction_of_the_set(client, evaluation_run, 
 
     assert body["lifecycle"] == "completed"
     assert body["task"]["instruction"] == "Reverse a string."
-    assert body["evaluation_set"] == {"set_id": saved["set_id"], "name": "Fixed"}
+    assert body["evaluation_set"] == {"set_id": saved["set_id"], "name": "Fixed", "revision": 1, "stale": False}
     assert "Reverse a string." in evaluation_run.transport.prompts[0] and "no loops" in evaluation_run.transport.prompts[0]
 
 

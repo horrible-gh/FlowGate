@@ -185,14 +185,18 @@ def accept_chat_call(run: Optional[dict], call: Any) -> Any:
     return context if ran else None
 
 
-def chat_mention_sections(api_base: str, raw_token: str, omit: tuple = (), *, situation=None) -> list[str]:
+def chat_mention_sections(api_base: str, raw_token: str, omit: tuple = (), *, situation=None,
+                          keep=None) -> list[str]:
     """CLI-provider instructions of every provided chat tool, for the chat mention.
 
-    ``omit`` names tools whose section is left out (a reading-mode chat: ``run_command``)."""
+    ``omit`` names tools whose section is left out (a reading-mode chat: ``run_command``). ``keep``, when
+    given, is the only set of tools described (a chat with no card surface)."""
     sections: list[str] = []
     from flowgate.ai.prompt.prompt_selection import ChatSituation, select_chat_guidance
     for tool in select_chat_guidance(chat_tools(None), situation or ChatSituation()):
         if not tool.get("prompt_visible", True) or tool.get("name") in omit:
+            continue
+        if keep is not None and tool.get("name") not in keep:
             continue
         builder = tool.get("cli_mention")
         if not callable(builder):

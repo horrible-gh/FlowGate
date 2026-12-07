@@ -4,7 +4,7 @@
       <div>
         <div class="page-title">{{ t('gui.ai.owned.title') }}</div>
       </div>
-      <div class="detail-actions">
+      <div v-if="!basicOnly" class="detail-actions">
         <Button
           variant="primary"
           :disabled="loading || saving || !!deleting || !!loadError || addBlocked"
@@ -67,6 +67,7 @@
               'is-dragging': dragId === row.item.id,
               'is-drag-over': overId === row.item.id && dragId !== row.item.id,
               'is-off': !row.item.enabled,
+              'is-basic': basicOnly,
             }"
             :draggable="canReorder()"
             @dragstart="onDragStart(row, $event)"
@@ -84,8 +85,8 @@
             >
               <AiIcon name="grip" />
             </button>
-            <span v-else class="grip grip--static"><AiIcon name="grip" /></span>
-            <span class="rank">{{ row.rank }}</span>
+            <span v-else-if="!basicOnly" class="grip grip--static"><AiIcon name="grip" /></span>
+            <span v-if="!basicOnly" class="rank">{{ row.rank }}</span>
 
             <!-- My default AI: my pick, or the system default while I follow it. Picking the
                  starred system default means "follow the system default". -->
@@ -120,7 +121,7 @@
             </span>
             <div class="name-box">
               <div class="name-title-row">
-                <b>{{ row.item.name }}</b>
+                <b>{{ row.item.name }}<template v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)"> *</template></b>
                 <i
                   v-if="row.owner === 'system' && systemDefaultId === row.item.id"
                   class="mode-icon system-default"
@@ -149,9 +150,6 @@
                   <AiIcon :name="row.item.exec_type === 'cli' ? 'terminal' : 'cloud'" />
                 </i>
                 <span class="role" :class="getKindToneClass(row.item.kind)">{{ row.item.kind }}</span>
-                <Badge v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)" tone="warning" size="sm">
-                  {{ t('gui.ai.providers.credential_required') }}
-                </Badge>
                 <Badge v-if="probeBadge(row.item.id)" :tone="probeBadge(row.item.id)!.tone" size="sm">
                   {{ probeBadge(row.item.id)!.label }}
                 </Badge>
@@ -170,7 +168,7 @@
               />
             </div>
 
-            <div class="row-actions">
+            <div v-if="!basicOnly" class="row-actions">
               <template v-if="canEdit(row.owner)">
                 <IconButton
                   v-if="row.owner === 'system' && systemDefaultId !== row.item.id"
@@ -183,7 +181,7 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.item.exec_type === 'api' || (row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote')"
+                  v-if="row.item.exec_type === 'api' || (row.item.exec_type === 'cli' && (row.item.exec_location === 'remote' || row.owner === 'system'))"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
@@ -313,7 +311,8 @@ import { getAvatarClass, getInitials, getKindToneClass, isModeSupported, modeKey
 const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
 // the AI 관리 screen keeps the full list.
-const props = defineProps<{ mineOnly?: boolean }>()
+// `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
+const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
 const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
@@ -469,11 +468,12 @@ const rows = computed<Row[]>(() => {
 
 // My order is mine to change for every card (system or mine); a search hides cards, so it pauses dragging.
 function canReorder(): boolean {
-  return !searchQuery.value.trim() && !saving.value && !deleting.value
+  return !props.basicOnly && !searchQuery.value.trim() && !saving.value && !deleting.value
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {
-  // Only failures are announced, plus the one change the card does not show: the fallback order moving with my order.
+  // Only failures are announced, plus what the card does not show: the fallback order moving with my order and an
+  // (AG) probe's answer or skip reason.
   if (tone !== 'danger' && !announce) return
   toasts.value = [...toasts.value, { id: `ai-owned-${Date.now()}-${Math.random()}`, message, tone, duration: 3500 }]
 }
@@ -700,7 +700,8 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   const result = probeResults.value[providerId]
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
-  if (result.status === 'command_failed') return { tone: 'danger', label: t('gui.ai.owned.probe_failed') }
+  // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
+  if (result.status === 'command_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
   if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
@@ -711,6 +712,16 @@ function probeReasonLabel(reason: string | null | undefined): string {
   return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
 }
 
+// Why an (AG) probe could not start on its Agent (provider_disabled, provider_unavailable, provider_changed, ...).
+function probeSkipLabel(reason: string | null | undefined): string {
+  const key = reason ? [`gui.ai.evaluation.reason.${reason}`, `gui.ai.errors.${reason}`].find((k) => te(k)) : undefined
+  return key ? `${t('gui.ai.owned.probe_skipped')} — ${t(key)}` : t('gui.ai.owned.probe_skipped')
+}
+
+function isRemoteCli(provider: ProviderItem): boolean {
+  return provider.exec_type === 'cli' && provider.exec_location === 'remote'
+}
+
 // F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
 async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
@@ -719,12 +730,17 @@ async function runProbe(provider: ProviderItem, owner: Row['owner']) {
     const result = owner === 'user' ? await probeMyAi(provider) : await probeSystemAi(provider)
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
-    // The card badge shows the result; only a failed command is also announced.
+    // The card badge shows the result; a failure is also announced, and so is an (AG) answer or skip.
     if (result.status === 'command_failed') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
-      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_failed')}${detail}`, 'danger')
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}${detail}`, 'danger')
     } else if (result.status === 'api_failed') {
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
+    } else if (result.status === 'skipped' && (provider.exec_type === 'api' || isRemoteCli(provider))) {
+      // F155: an API row skipped (provider_changed, api_key_not_set, ...) says why too, like a remote CLI row.
+      pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
+    } else if (result.status === 'ok' && isRemoteCli(provider)) {
+      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')

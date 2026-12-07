@@ -15,7 +15,7 @@ import DocumentsTab from '@/features/designer/inspector/features/documents/Docum
 import { DOCUMENTS_EVENTS } from '@/features/designer/inspector/features/documents/useDocuments'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { SELECTIONS, prepareInspectorI18n, targetOf } from '../support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream, type ProjectEventStream } from '../support/projectEventStream'
 

@@ -1,6 +1,6 @@
 # Migration files whose ordinal another file of the same engine also carries today: <engine>/<file name><TAB>1.
 # Lines may only be removed; a new file takes a free ordinal or a letter (089a_), never a listed ordinal.
-# ceiling: 378
+# ceiling: 384
 sqlite/089_tokens_revoke_claim.sql	1
 sqlite/089_user_ui_settings.sql	1
 sqlite/094_ai_invoke_provider_selection.sql	1
@@ -99,6 +99,8 @@ sqlite/193_ai_invoke_client_provider_origin.sql	1
 sqlite/193_message_images.sql	1
 sqlite/195_chat_context_recent.sql	1
 sqlite/195_graph_recovery.sql	1
+sqlite/200_ai_evaluation_task_package.sql	1
+sqlite/200_server_logs.sql	1
 sqlite/201_chat_card_settings_audit_verify_fields.sql	1
 sqlite/201_tr_self_check_queue.sql	1
 sqlite/207_user_designer_theme.sql	1
@@ -226,6 +228,8 @@ postgres/193_ai_invoke_client_provider_origin.sql	1
 postgres/193_message_images.sql	1
 postgres/195_chat_context_recent.sql	1
 postgres/195_graph_recovery.sql	1
+postgres/200_ai_evaluation_task_package.sql	1
+postgres/200_server_logs.sql	1
 postgres/201_chat_card_settings_audit_verify_fields.sql	1
 postgres/201_tr_self_check_queue.sql	1
 postgres/207_user_designer_theme.sql	1
@@ -351,6 +355,8 @@ mysql/193_ai_invoke_client_provider_origin.sql	1
 mysql/193_message_images.sql	1
 mysql/195_chat_context_recent.sql	1
 mysql/195_graph_recovery.sql	1
+mysql/200_ai_evaluation_task_package.sql	1
+mysql/200_server_logs.sql	1
 mysql/201_chat_card_settings_audit_verify_fields.sql	1
 mysql/201_tr_self_check_queue.sql	1
 mysql/207_user_designer_theme.sql	1

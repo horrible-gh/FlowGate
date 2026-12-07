@@ -7,8 +7,10 @@
          card; [카드로 이동] opens that card's '병합 · 충돌' tab. No resolve action is offered in this panel. -->
     <div v-if="unsupported && graphMerge" class="gx-card-handled" data-test="git-conflict-card-handled">
       <b>{{ t('gui.git.conflict.card_handled') }}</b>
-      <span>{{ t('gui.git.conflict.card_handled_desc') }}</span>
-      <div class="gx-card-handled-btns">
+      <!-- F91: a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
+      <span v-if="isDesktop">{{ t('gui.git.conflict.card_handled_desc') }}</span>
+      <span v-else data-test="git-conflict-card-handled-mobile">{{ mobileText('card_handled_mobile') }}</span>
+      <div v-if="isDesktop" class="gx-card-handled-btns">
         <button type="button" class="gx-card-handled-go" data-test="git-conflict-open-card" @click="openCard">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{{ t('gui.git.conflict.open_card') }}
         </button>
@@ -91,10 +93,10 @@
             </div>
           </div>
         </div>
-        <button type="button" class="gx-btn" :disabled="!actionable" :title="t('gui.git.conflict.manual')" :aria-label="t('gui.git.conflict.manual')" data-test="git-conflict-manual" @click="openResolver(null)">
-          {{ t('gui.git.conflict.manual') }}
+        <button type="button" class="gx-btn" :disabled="!actionable" :title="manualLabel" :aria-label="manualLabel" data-test="git-conflict-manual" @click="openResolver(null)">
+          {{ manualLabel }}
         </button>
-        <button type="button" class="gx-btn ghost" :disabled="!actionable" :title="t('gui.git.conflict.abort_hint')" :aria-label="t('gui.git.conflict.abort')" data-test="git-conflict-abort" @click="askAbort">
+        <button v-if="isDesktop" type="button" class="gx-btn ghost" :disabled="!actionable" :title="t('gui.git.conflict.abort_hint')" :aria-label="t('gui.git.conflict.abort')" data-test="git-conflict-abort" @click="askAbort">
           {{ t('gui.git.conflict.abort_short') }}
         </button>
         <button v-if="canRebuild" type="button" class="gx-btn" :disabled="!actionable || !!worktree?.state.busy" :title="rebuildLabel" :aria-label="rebuildLabel" data-test="git-conflict-reconstruct" @click="rebuild">⟳</button>
@@ -111,7 +113,7 @@
         <span data-test="git-conflict-abort-next">{{ t(isAdmin ? 'gui.git.conflict.abort_failure_admin' : 'gui.git.conflict.abort_failure_user') }}</span>
       </div>
       <p v-if="blockedText" class="gx-reason" data-test="git-conflict-blocked">{{ blockedText }}</p>
-      <GitReapproveBlock :blocked-text="blockedText" />
+      <GitReapproveBlock v-if="isDesktop" :blocked-text="blockedText" />
     </template>
     <p v-if="noticeText && noticeText !== blockedText" class="gx-notice" data-test="git-notice">{{ noticeText }}</p>
   </section>
@@ -127,6 +129,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
@@ -138,7 +141,12 @@ const ctx = useGitPanel()
 const session = ctx.session
 const worktree = inject(GIT_WORKTREE_CONTEXT, null)?.worktree
 const rebuildLabel = computed(() => t('gui.git.header.reconstruct'))
-const canRebuild = computed(() => !!worktree && !session.pendingRow.value?.finalApprovalBound && !graphMerge.value)
+// A phone or tablet only reads the conflict ([내용 보기]) and hands it to the AI; fixing it by hand, aborting the merge,
+// rebuilding the work tree, the administrator's forced clean-up, re-approval and the card's merge tab stay on the PC screen.
+const { isDesktop } = useDevice()
+const manualLabel = computed(() => t(isDesktop.value ? 'gui.git.conflict.manual' : 'gui.mobile.git.view_content'))
+const mobileText = (key: string) => t(`gui.mobile.git.${key}`)
+const canRebuild = computed(() => isDesktop.value && !!worktree && !session.pendingRow.value?.finalApprovalBound && !graphMerge.value)
 function rebuild(): void {
   const held = worktree?.ticket()
   const mergeId = session.pendingRow.value?.mergeId
@@ -172,8 +180,9 @@ const companions = computed(() => session.state.conflict?.companionFiles ?? [])
 const abortFailure = computed(() => session.state.conflict?.abortFailure ?? null)
 const isAdmin = computed(() => ctx.isAdmin?.() === true)
 const abortNotice = computed(() => session.state.notices.conflict?.code === 'abort_failed')
-const failureShown = computed(() => !!abortFailure.value?.reason && !abortNotice.value)
-const canForce = computed(() => isAdmin.value && (!!abortFailure.value || abortNotice.value))
+// Abort, force clean-up, rebuild and re-approval are PC-screen actions; their notes are not shown where the buttons are not.
+const failureShown = computed(() => isDesktop.value && !!abortFailure.value?.reason && !abortNotice.value)
+const canForce = computed(() => isDesktop.value && isAdmin.value && (!!abortFailure.value || abortNotice.value))
 const target = computed(() => {
   const conflict = session.state.conflict
   return conflict?.targetBranch ?? conflict?.baseBranch ?? session.state.status?.baseBranch ?? t('gui.git.header.base_unset')

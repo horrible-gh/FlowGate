@@ -139,3 +139,15 @@ def test_reversible_mojibake_line_is_reported_even_among_clean_lines():
 @pytest.mark.parametrize("line", ["", "plain ascii ?? ???", "Caf\u00c3\u0083\u00c2\u00a9", "\u00c3\u00ad\u00c2\u0095\u00c2\u009c\u00c3\u00aa\u00c2\u00b8\u00c2\u0080"])
 def test_line_that_does_not_shrink_when_repaired_is_not_mojibake(line):
     assert encoding_probe.line_is_mojibake(line) is False
+
+
+@pytest.mark.parametrize("text, expected, kept", [
+    (f"a\n{PROBE}\n{PROBE}", PROBE, "a"),
+    (f"a\n{PROBE}\n\n{PROBE}\n", PROBE, "a"),
+    ("a", PROBE, "a"),
+    (f"{PROBE}\nb", PROBE, f"{PROBE}\nb"),
+    ("a\nfg-probe:0000000000-?", PROBE, "a\nfg-probe:0000000000-?"),
+    (f"a\n{PROBE}", None, f"a\n{PROBE}"),
+])
+def test_strip_trailing_probes_removes_only_intact_probe_lines_at_the_end(text, expected, kept):
+    assert encoding_probe.strip_trailing_probes(text, expected) == kept

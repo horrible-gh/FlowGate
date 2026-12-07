@@ -123,8 +123,8 @@ def create(data: dict[str, Any]) -> dict:
         "continuation_target_seq, continuation_review_mode, continuation_locale, "
         "merge_id, continuation_instruction_mode, provider_id, ai_run_id, "
         "continuation_auto_approve_item_seqs, failure_origin_target_run_id, "
-        "failure_origin_before_marker, source_access, command_access) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "failure_origin_before_marker, source_access, command_access, client_device) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             data["token_id"], data["hash"], data["pepper_id"],
             data["project"], data.get("group_id"), data.get("doc_ref"),
@@ -153,6 +153,9 @@ def create(data: dict[str, Any]) -> dict:
             # (migration 185): "execute" only for a chat token issued in
             # execute mode -- commands allowed, source_access stays "read". NULL otherwise.
             data.get("command_access"),
+            # (migration 225): the screen a chat AI call was made from -- "mobile" / "desktop", NULL when not
+            # told. Fixed at issue time (flowgate.account.identity.tokens.client_device).
+            data.get("client_device"),
         ],
     )
     _invalidate_token_cache()

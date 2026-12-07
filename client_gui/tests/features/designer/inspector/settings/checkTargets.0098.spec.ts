@@ -6,7 +6,7 @@ const http = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }))
 vi.mock('@shared/api', async original => ({ ...await original<typeof import('@shared/api')>(),
   getRequest: (...a: unknown[]) => http.get(...a), patchRequest: (...a: unknown[]) => http.patch(...a), postRequest: (...a: unknown[]) => http.post(...a) }))
 import CheckSettings from '@/features/designer/inspector/features/checkSettings/CheckSettings.vue'
-import GateSettingsSummary from '@/features/designer/inspector/features/gateCard/GateSettingsSummary.vue'
+import GateSettingsSummary from '@/features/gate/GateSettingsSummary.vue'
 import { MERGE_TARGET_CACHE_MS, TARGET_RETRY_DELAYS_MS, useGateContext } from '@/features/designer/inspector/features/gateCard/useGateContext'
 import { checkTargetErrorKey } from '@/features/designer/inspector/features/checkSettings/checkSettingsModel'
 import { settingsNodeRead, toSettingsNode } from '@/features/document'

@@ -81,7 +81,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DEFAULT_CANVAS_VIEWPORT, sameViewport, type CanvasSize, type CanvasViewport } from '../center/canvasView'
-import { flowNodeKindDisplay } from '../center/canvas/flowNodeKinds'
+import { flowNodeKindDisplay } from '../../palette/flowNodeKinds'
 import { toVueFlowEdges } from '../center/canvas/vueFlowMapping'
 import type { FlowGraph } from '../center/graph/flowGraph'
 import {

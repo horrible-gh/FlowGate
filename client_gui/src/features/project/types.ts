@@ -59,6 +59,8 @@ export interface GroupTreeNode {
   number: string | null
   /** flowgate.v02test.0077: a group (v0.2 Flow) node's display number (`"F77"`), when the server sent it. Not stored. */
   flowLabel?: string | null
+  /** F150: a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
+  discarded?: boolean
 }
 
 export interface FetchGroupTreeOptions {
@@ -351,6 +353,11 @@ export interface CreateFlowInput {
   title: string
   /** Explicit selection for Git-enabled creation; omitted only for non-Git/legacy callers. */
   workBaseRef?: string
+  /**
+   * F157-2: true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).
+   * Only the desktop 「새 플로우」 sets it; mobile / other callers omit it and get no card.
+   */
+  withRequirement?: boolean
 }
 
 export interface FlowWorkBase {

@@ -145,6 +145,27 @@ def test_transient_failures_are_retried_and_a_switched_off_ai_is_not(user_client
     assert result == expected and len(policy_ai.calls) == calls
 
 
+def test_a_retry_after_a_timeout_asks_for_the_draft_now_and_keeps_that_note(user_client, provider, policy_ai):
+    from flowgate.workspace.question import policy_assistant
+
+    policy_ai.reply(ValueError("timeout"), "not json", json.dumps({"message": "ok", "choices": [], "policy": "- draft"}))
+    request_id = user_client.post("/api/v1/me/question-policy/assistant", json=start_body(provider)).json()["request_id"]
+
+    result = settle(user_client, request_id)
+
+    assert result["status"] == "completed" and result["reply"]["policy"] == "- draft" and len(policy_ai.calls) == 3
+    draft_now, reformat = policy_assistant.RETRY_NOTES["timeout"], policy_assistant.RETRY_NOTES["reply_invalid"]
+    assert draft_now not in policy_ai.prompts[0]
+    assert draft_now in policy_ai.prompts[1] and draft_now in policy_ai.prompts[2] and reformat in policy_ai.prompts[2]
+
+
+def test_a_remote_ai_gets_far_longer_than_one_reply_to_write_the_draft():
+    from flowgate.workspace.question import policy_assistant
+
+    assert policy_assistant.REMOTE_TIMEOUT >= 3 * policy_assistant.TIMEOUT
+    assert policy_assistant.REMOTE_AGENT_MARGIN > 0
+
+
 def test_an_unexpected_failure_answers_a_code_only(user_client, provider, policy_ai):
     policy_ai.reply(RuntimeError("secret internal text with sk-123"))
     request_id = user_client.post("/api/v1/me/question-policy/assistant", json=start_body(provider)).json()["request_id"]

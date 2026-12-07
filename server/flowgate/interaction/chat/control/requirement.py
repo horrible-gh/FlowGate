@@ -1,44 +1,62 @@
-"""A chat places one requirement card, in one guarded draft transaction.
+"""A chat places one start card — requirement (R) or, F157-3, bug (B) — in one guarded draft transaction.
 
 Transport authorization is shared with work placement. Never ensure a start card before
 the refusal checks: duplicate/ambiguous requests must not mutate the Flow.
+
+R and B take the same rules: the start card of a Flow with no requirement / bug start card yet, placed alone. It
+reuses the one unlinked root document of its own type, else creates an empty one; an unlinked root of the other type
+never stands in for it.
 """
 from flowgate.flow.card.documents import document_access as legacy, repository, slots
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start
+from flowgate.flow.graph.engine.root_conversion_cards import ROOT_PALETTE_IDS
 from flowgate.flow.graph.ports import card_settings_ports
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-from flowgate.flow.graph.store import definition_store
+from flowgate.flow.graph.store import definition_store, layout_store
 
 CLIENT_KEY = "tmp_chat_requirement"
+ROOT_TYPES = ("R", "B")
+START_X, START_Y = 0, 0   # F157: where a placed start card is drawn
+# F157-3: the chat's next step after a start card. The kind-choice marker (``kind_tools.MARKER``) goes only under an
+# answer that wrote the card's body, never under a card placed without one.
+NEXT = ("The {kind} card is placed. Read or write its requirement line (card document edit, slot=requirement). "
+        "When you write its body in this answer, end the answer with your bug/requirement judgement and its reason "
+        "on one line, then the kind-choice marker as the last line: {marker}. "
+        "Placed without a body: no marker. To append work cards, use this node_key as after.")
 
 
 def place(group, user_id, card, locale):
     from flowgate.interaction.chat.control.service import _definition
+    from flowgate.interaction.chat.control.kind_tools import marker
 
     flow_id = group["group_id"]
+    doc_type = card["doc_type"]
+    if doc_type not in ROOT_TYPES:
+        raise GraphApiError(422, "invalid_request", {"errors": [{"field": "cards[0].doc_type",
+                                                                 "reason": "not_one_of:" + ",".join(ROOT_TYPES)}]})
 
     def save():
         record, version = _definition(flow_id)
         existing = [n for n in record.get("nodes", [])
-                    if n.get("node_type") == "document" and n.get("doc_type") in ("R", "B")]
+                    if n.get("node_type") == "document" and n.get("doc_type") in ROOT_TYPES]
         if existing:
             raise GraphApiError(409, "chat_cards_start_exists", {
                 "flow_id": flow_id, "cards": [
                     {k: n.get(k) for k in ("node_key", "doc_type", "label")} for n in existing]})
         claimed = repository.doc_ids(flow_id)
         candidates = sorted(d["doc_id"] for d in legacy.flow_documents(flow_id)
-                            if legacy.is_alive(d, flow_id) and str(d.get("type_code") or "").upper() == "R"
+                            if legacy.is_alive(d, flow_id) and str(d.get("type_code") or "").upper() == doc_type
                             and d["doc_id"] not in claimed)
         if len(candidates) > 1:
             raise GraphApiError(409, "chat_cards_requirement_ambiguous",
-                                {"flow_id": flow_id, "doc_ids": candidates})
+                                {"flow_id": flow_id, "doc_type": doc_type, "doc_ids": candidates})
         nodes = [root_start._node_input(i, n) for i, n in enumerate(record.get("nodes", []))]
         nodes.append(dr.NodeInput(index=len(nodes), node_key=None, client_key=CLIENT_KEY,
-                                  node_type="document", doc_type="R", palette_item_id="requirement",
-                                  label=card["label"]))
+                                  node_type="document", doc_type=doc_type,
+                                  palette_item_id=ROOT_PALETTE_IDS[doc_type], label=card["label"]))
         edges = [dr.EdgeInput(index=i, edge_id=e["edge_id"], client_key=None, source=e["source"],
                               target=e["target"], condition=e.get("condition"))
                  for i, e in enumerate(record.get("edges", []))]
@@ -46,24 +64,27 @@ def place(group, user_id, card, locale):
         saved = graph_service.write_draft(group, user_id, request, None,
                                          registered_doc_types(group.get("project_id")), locale)
         key = saved["key_map"][CLIENT_KEY]
+        # F157: the start card is drawn at (0, 0), saved in this transaction, so it never falls to the auto-placed
+        # draft row (x=0, y=320) and stays put when unlinked documents appear later.
+        layout_store.save_position(flow_id, key, START_X, START_Y, user_id)
         node = next(n for n in definition_store.draft(flow_id)["nodes"] if n["node_key"] == key)
         line = next((r for r in repository.rows(flow_id, [key]) if r["slot"] == slots.REQUIREMENT), None)
-        # The palette factory reuses the single free R or creates the first root.
+        # The palette factory reuses the single free root of the card's type or creates the first root.
         # With only other roots / historical claimed roots it leaves the line empty;
-        # this explicit R placement still requires its own new empty R document.
+        # this explicit start card placement still requires its own new empty document of its type.
         if line is None:
-            slot = next(s for s in slots.card_slots("document", "R") if s.slot == slots.REQUIREMENT)
+            slot = next(s for s in slots.card_slots("document", doc_type) if s.slot == slots.REQUIREMENT)
             doc_id = candidates[0] if candidates else legacy.create_document(group, node, slot, user_id, locale=locale)
-            repository.insert(flow_id, key, slot.slot, "R", doc_id, not candidates, 0, user_id)
+            repository.insert(flow_id, key, slot.slot, doc_type, doc_id, not candidates, 0, user_id)
         else:
             doc_id = line["doc_id"]
         card_settings_ports.cards_created(group, user_id, [node])
-        root = {"node_key": key, "doc_type": "R", "doc_id": doc_id, "created": True}
+        root = {"node_key": key, "doc_type": doc_type, "doc_id": doc_id, "created": True}
+        kind = "requirement" if doc_type == "R" else "bug"
         return {"flow_id": flow_id, "draft_version": saved["draft_version"], "after": None,
-                "root": root, "cards": [{"node_key": key, "label": card["label"], "doc_type": "R",
+                "root": root, "cards": [{"node_key": key, "label": card["label"], "doc_type": doc_type,
                                          "requirement": {"slot": slots.REQUIREMENT, "doc_id": doc_id}}],
                 "gate": None, "defaults_used": [],
-                "next": "The requirement card is placed. Read or write its requirement line. "
-                        "To append work cards, use this node_key as after."}
+                "next": NEXT.format(kind=kind, marker=marker(doc_id))}
 
     return with_flow_guard(flow_id, save)

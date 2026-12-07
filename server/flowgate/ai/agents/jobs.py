@@ -473,6 +473,8 @@ class AgentJobService:
             result["collected"] = won == 1
             result["stdout"] = row.get("stdout") if won == 1 else None
             result["stderr"] = row.get("stderr") if won == 1 else None
+            result["stdout_truncated"] = bool(row.get("stdout_truncated"))
+            result["stderr_truncated"] = bool(row.get("stderr_truncated"))
             return result
 
     def release_ai_retrieval(self, job_id, attempt_id, owner):

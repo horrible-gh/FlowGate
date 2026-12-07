@@ -176,14 +176,14 @@ def test_a_host_without_a_sign_in_backend_answers_unavailable(client, anon_clien
 
     assert response.status_code == 503
     assert response.json() == {"detail": "os_login_unavailable"}
-    assert anon_client.get("/auth/login-options").json() == {"os_login": False}
+    assert anon_client.get("/auth/login-options").json() == {"os_login": False, "admin_setup_failed": False}
 
 
 def test_login_options_offer_os_login_when_the_host_has_a_backend(anon_client, os_host):
     response = anon_client.get("/auth/login-options")
 
     assert response.status_code == 200
-    assert response.json() == {"os_login": True}
+    assert response.json() == {"os_login": True, "admin_setup_failed": False}
 
 
 @pytest.mark.parametrize("name", ["", "   ", "-option", "two words", "with/slash", "with:colon", "user@host", "x" * 101],

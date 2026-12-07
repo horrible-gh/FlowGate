@@ -9,13 +9,22 @@ export function beginChatActivity(groupId: string): () => void {
   pending[groupId] = (pending[groupId] ?? 0) + 1
   return () => { pending[groupId] = Math.max(0, (pending[groupId] ?? 1) - 1) }
 }
+/** F91-19: the Flows a chat is being sent in (reactive); the project tree counts them like the tab. */
+export function chatPendingIds(): string[] {
+  return Object.keys(pending).filter((id) => (pending[id] ?? 0) > 0)
+}
 
 /**
  * `onFinish` hears every chat (CH) run of an open Flow that the server reports finished, and
  * whether it failed (finishedRunFailed), before the activity it ends is read again.
  */
-export function useFlowChatActivity(project: () => string | null, flows: () => readonly string[],
+export function useFlowChatActivity(project: () => string | null | readonly string[], flows: () => readonly string[],
   onFinish?: (groupId: string, failed: boolean) => void) {
+  // F148-3: the Projects of the open tabs (one or more), as one key.
+  const projectKey = () => {
+    const value = project()
+    return (typeof value === 'string' ? [value] : value ? [...value] : []).filter(Boolean).sort().join('\n')
+  }
   const active = reactive<Record<string, boolean>>({})
   const tickets = new Map<string, number>()
   const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
@@ -25,12 +34,12 @@ export function useFlowChatActivity(project: () => string | null, flows: () => r
   async function refresh(id: string) {
     if (reading.has(id)) { again.add(id); return }
     reading.add(id)
-    const pid = project(), ticket = (tickets.get(id) ?? 0) + 1
+    const pid = projectKey(), ticket = (tickets.get(id) ?? 0) + 1
     tickets.set(id, ticket)
     try {
       const { data } = await getRequest<{ chat_runs?: unknown[]; active?: boolean; doc_ref?: string }>(
         '/api/v1/ai-invoke/active', { group_id: id })
-      if (disposed || project() !== pid || tickets.get(id) !== ticket || !flows().includes(id)) return
+      if (disposed || projectKey() !== pid || tickets.get(id) !== ticket || !flows().includes(id)) return
       active[id] = Array.isArray(data.chat_runs) ? data.chat_runs.length > 0
         : data.active === true && typeof data.doc_ref === 'string' && data.doc_ref.endsWith('-CH')
     } catch { /* A failed read is not evidence that a chat finished. */ }
@@ -40,11 +49,19 @@ export function useFlowChatActivity(project: () => string | null, flows: () => r
     }
   }
   const refreshAll = () => { for (const id of flows()) void refresh(id) }
-  watch(project, (pid, _, cleanup) => {
+  // F148-3: a tab that stays open keeps its state; a closed one drops it whenever the tab list changes (another tab of
+  // the same Project may stay open), and a read of it still under way is not taken — reopened, it shows no chat until
+  // its new read answers.
+  function dropClosed() {
+    const open = new Set(flows())
+    for (const id of Object.keys(active)) if (!open.has(id)) delete active[id]
+    for (const id of [...tickets.keys()]) if (!open.has(id)) tickets.set(id, (tickets.get(id) ?? 0) + 1)
+  }
+  watch(projectKey, (key, _, cleanup) => {
     tickets.clear()
-    for (const key of Object.keys(active)) delete active[key]
-    if (!pid || !store) return
-    cleanup(store.subscribeProjectEvents(pid, {
+    dropClosed()
+    if (!key || !store) return
+    const stops = key.split('\n').map((pid) => store.subscribeProjectEvents(pid, {
       events: ['ai_invoke_started', 'ai_invoke_finished'],
       event: frame => {
         const id = frame.groupId ?? String(frame.payload.group_id ?? '')
@@ -60,9 +77,10 @@ export function useFlowChatActivity(project: () => string | null, flows: () => r
       },
       resync: refreshAll,
     }))
+    cleanup(() => { for (const stop of stops) stop() })
     refreshAll()
   }, { immediate: true })
-  watch(() => [...flows()], refreshAll, { immediate: true })
+  watch(() => [...flows()], () => { dropClosed(); refreshAll() }, { immediate: true })
   watch(() => ({ ...pending }), refreshAll)
   if (typeof window !== 'undefined') window.addEventListener('online', refreshAll)
   onScopeDispose(() => {

@@ -124,6 +124,16 @@ def current_run(flow_id: str) -> Optional[dict]:
     return None
 
 
+def project_active_runs(project_id: str) -> list[dict]:
+    """F91-20: ``active_run`` of every Flow of one project in one read."""
+    if not available():
+        return []
+    prefix = f"{project_id}."
+    escaped = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    rows = _all(f"SELECT {_RUN_COLUMNS} FROM graph_runs WHERE active_group_id LIKE ? ESCAPE '!'", [escaped + "%"])
+    return [_normalize(r) for r in rows if str(r.get("active_group_id") or "").startswith(prefix)]
+
+
 def run_by_id(run_id: str) -> Optional[dict]:
     """Q-R15."""
     if not available():

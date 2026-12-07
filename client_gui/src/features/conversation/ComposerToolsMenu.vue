@@ -15,6 +15,18 @@
       <span aria-hidden="true">⋯</span>
     </button>
     <div v-if="open" class="ctm-pop" role="menu" data-test="conv-more-menu" :aria-label="t('gui.conversation.composer.more')">
+      <!-- F91-10: shown only below 370px, where the composer row hides its own ⚙ button. -->
+      <button
+        type="button"
+        role="menuitem"
+        class="ctm-item ctm-item--settings"
+        data-test="conv-more-settings"
+        :disabled="settingsDisabled"
+        @click="run('open-settings')"
+      >
+        <span class="ctm-icon" aria-hidden="true">⚙</span>
+        <span>{{ t('gui.conversation.settings.title') }}</span>
+      </button>
       <button
         type="button"
         role="menuitem"
@@ -52,19 +64,21 @@ defineProps<{
   running: boolean
   mentionDisabled: boolean
   invokeDisabled: boolean
+  settingsDisabled?: boolean
 }>()
 
-const emit = defineEmits<{ 'copy-mention': []; 'invoke-ai': [] }>()
+const emit = defineEmits<{ 'copy-mention': []; 'invoke-ai': []; 'open-settings': [] }>()
 
 const { t } = useI18n()
 
 const rootEl = ref<HTMLElement | null>(null)
 const { open, toggle, close } = usePopover(rootEl)
 
-function run(action: 'copy-mention' | 'invoke-ai'): void {
+function run(action: 'copy-mention' | 'invoke-ai' | 'open-settings'): void {
   close()
   if (action === 'copy-mention') emit('copy-mention')
-  else emit('invoke-ai')
+  else if (action === 'invoke-ai') emit('invoke-ai')
+  else emit('open-settings')
 }
 </script>
 
@@ -141,6 +155,16 @@ function run(action: 'copy-mention' | 'invoke-ai'): void {
 
 .ctm-item--ai .ctm-icon {
   color: var(--fg2-violet);
+}
+
+.ctm-item--settings {
+  display: none;
+}
+
+@container (max-width: 369.98px) {
+  .ctm-item--settings {
+    display: flex;
+  }
 }
 
 .ctm-btn:focus-visible,

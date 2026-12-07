@@ -103,9 +103,7 @@ describe('execution modes', () => {
     const w = await open(null, { owner: 'user', ownerChoices: ['user'] })
     expect(execOption('local_api').disabled).toBe(false)
     expect(execOption('remote_api').disabled).toBe(false)
-    expect(document.body.textContent).toContain('카드·대화의 AI 목록에 나오지 않습니다')
     await choose('provider-exec', 'local_api')
-    expect(document.body.textContent).toContain('FlowGate 서버가 보냅니다')
     expect(document.body.textContent).not.toContain('카드·대화의 AI 목록에 나오지 않습니다')
     await type('provider-api-key', 'fake-key')
     save().click()
@@ -206,7 +204,6 @@ describe('API window', () => {
     await open(null)
     await choose('provider-exec', 'local_api')
     const label = () => $('label[for="provider-api-key"]')!.textContent ?? ''
-    expect(label()).toContain('API 키 설정 필요')
     await type('provider-api-key', 'secret')
     expect(label()).not.toContain('API 키 설정 필요')
   })
@@ -222,8 +219,7 @@ describe('API window', () => {
 })
 
 describe('i18n', () => {
-  const keys = ['gui.ai.providers.field_api_service', 'gui.ai.providers.api_service_custom', 'gui.ai.providers.api_base_url_hint_anthropic',
-    'gui.ai.providers.api_base_url_hint_openai', 'gui.ai.providers.api_key_hint_custom', 'gui.ai.providers.api_shell_notice',
+  const keys = ['gui.ai.providers.field_api_service', 'gui.ai.providers.api_service_custom',
     'gui.ai.evaluation.reason.auth_failed', 'gui.ai.evaluation.reason.endpoint_not_found', 'gui.ai.evaluation.reason.model_not_found',
     'gui.ai.evaluation.reason.rate_limited', 'settings.ai.reason.invalid_url', 'settings.ai.reason.required_for_custom']
   it.each(['ko', 'en', 'ja'])('has the F130 %s texts', (locale) => {

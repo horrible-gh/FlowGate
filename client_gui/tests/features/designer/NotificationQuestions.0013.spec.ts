@@ -4,15 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { documentRead } from '@/features/document/api/document'
-import QuestionTab from '@/features/designer/top/notifications/NotificationQuestionsTab.vue'
-import QuestionDocument from '@/features/designer/top/notifications/NotificationQuestionDocument.vue'
+import QuestionTab from '@/features/notifications/NotificationQuestionsTab.vue'
+import QuestionDocument from '@/features/notifications/NotificationQuestionDocument.vue'
 import { qaErrorOf } from '@/features/document/api/qa'
-import { qnaAiFailureKey } from '@/features/designer/inspector/features/qna/qnaModel'
+import { qnaAiFailureKey } from '@/features/qna/qnaModel'
 const mocks = vi.hoisted(() => ({ state: {} as any, open: vi.fn(), request: vi.fn(), metadata: null as any }))
-vi.mock('@/features/designer/inspector/useInspectorResource', () => ({ useInspectorResource: (options: any) => options.read === documentRead ? mocks.metadata : ({ data: { value: { content: 'Stored document body', missing: false } }, status: { value: 'ready' }, reload: vi.fn() }) }))
-vi.mock('@/features/designer/inspector/features/qna/useQna', () => ({ useQna: () => mocks.state }))
-vi.mock('@/features/designer/inspector/features/qna/useQnaWindows', () => ({ openQnaWindow: mocks.open }))
-import qnaMessages from '@/features/designer/inspector/features/qna/messages'
+vi.mock('@/features/project/useInspectorResource', () => ({ useInspectorResource: (options: any) => options.read === documentRead ? mocks.metadata : ({ data: { value: { content: 'Stored document body', missing: false } }, status: { value: 'ready' }, reload: vi.fn() }) }))
+vi.mock('@/features/qna/useQna', () => ({ useQna: () => mocks.state }))
+vi.mock('@/features/qna/useQnaWindows', () => ({ openQnaWindow: mocks.open }))
+import qnaMessages from '@/features/qna/messages'
 registerAppMessages(i18n)
 for (const locale of ['ko', 'en', 'ja'] as const) i18n.global.mergeLocaleMessage(locale, { gui: { inspector: { qna: qnaMessages[locale] } } })
 const target = { projectId: 'p', flowId: 'p.m.1', docId: 'p.m.1.0001-T' } as any

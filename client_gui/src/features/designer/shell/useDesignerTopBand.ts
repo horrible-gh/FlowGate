@@ -20,7 +20,7 @@
 // Refused run commands, [승인] and Hold are toasts (useShellToasts.ts).
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
-import type { ExplorerSelection } from '../projectExplorer/projectExplorerTree'
+import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
   DENSITY_MOVE_STEP,
   isMenuCommandEnabled,
@@ -36,7 +36,7 @@ import {
   type DesignerWindowTab,
 } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
-import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '../top/notifications/flowAiActivity'
+import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '@/features/notifications/flowAiActivity'
 
 export interface DesignerTopBandDeps {
   readonly center: DesignerCenterSession
@@ -123,6 +123,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
+    canPaste: center.state.activeFlowId !== null && center.canPaste(center.state.activeFlowId),
   }))
 
   /** Toolbar zoom preset (percent) for the open Flow's Canvas. */

@@ -79,6 +79,22 @@ def split_probe(text: Optional[str], expected: Optional[str]) -> tuple[str, str,
     return "\n".join(lines[:idx]).rstrip("\r\n"), PROBE_MATCHED, candidate
 
 
+def strip_trailing_probes(text: Optional[str], expected: Optional[str]) -> str:
+    """``text`` without any intact probe line(s) at its end.
+
+    For a sender that appends the probe itself (the API worker): a model that copied
+    the probe line into its own answer would otherwise leave two probe lines, and the
+    receiver only takes the last one off, so the copy would be stored and shown. Only
+    exact matches are removed; a damaged probe is left for the receiver to report.
+    """
+    text = text or ""
+    while True:
+        stripped, status, _received = split_probe(text, expected)
+        if status != PROBE_MATCHED:
+            return text
+        text = stripped
+
+
 def split_document_probe(
     text: Optional[str], expected: Optional[str]
 ) -> tuple[str, str, Optional[str]]:

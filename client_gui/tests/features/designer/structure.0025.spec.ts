@@ -37,9 +37,12 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
       /^@\/features\/project$/,
       /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
       /^\.\/[A-Za-z]+(\.vue)?$/,
-      /^\.\.\/projectExplorer\/ProjectExplorer\.vue$/,
-      /^\.\.\/projectExplorer\/projectExplorerTree$/,
-      /^\.\.\/fileExplorer\/DesignerFileExplorer\.vue$/,
+      /^@\/features\/project\/explorer\/ProjectExplorer\.vue$/,
+      /^@\/features\/project\/explorer\/projectExplorerTree$/,
+      // the Designer parts that live outside it: Flow attachments and notifications.
+      /^@\/features\/flowAttachments\/[A-Za-z]+(\.vue)?$/,
+      /^@\/features\/notifications\/[A-Za-z]+(\.vue)?$/,
+      /^@\/features\/files$/,
       // Designer Center: the screen and the session only.
       /^\.\.\/center\/DesignerCenter\.vue$/,
       /^\.\.\/center\/designerCenterSession$/,
@@ -47,6 +50,8 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
       /^\.\.\/center\/graph\/serverFlowGraphSource$/,
       // bottom Inspector: the Frame and the Graph Node type it is given.
       /^\.\.\/inspector\/DesignerInspector\.vue$/,
+      // flowgate.v02test.0157 F157-4: the kind switch offered from the chat (the badge's rule), handed to the Conversation.
+      /^\.\.\/inspector\/features\/kindSwitch\/useChatKindChoice$/,
       /^\.\.\/center\/graph\/flowGraph$/,
       // bottom Minimap: the part and the Canvas view types it is given.
       /^\.\.\/minimap\/DesignerMiniMap\.vue$/,
@@ -55,7 +60,7 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
       // Conversation and Git parts.
       /^\.\.\/palette\/PalettePanel\.vue$/,
       // S3 — the Shell reads a Palette drag dropped on the Canvas.
-      /^\.\.\/palette\/paletteCatalog$/,
+      /^@\/features\/palette\/paletteCatalog$/,
       /^@\/features\/conversation$/,
       /^@\/features\/git$/,
       // the v0.1 document read (features/document public surface) the Shell hands to the
@@ -110,7 +115,8 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
 
   it('the router reaches the Shell only through the features/designer public surface', () => {
     const router = read(join(SRC, 'app/router/index.ts'))
-    expect(importsOf(router)).toContain('@/features/designer')
+    expect(router).toMatch(/import\(.@\/features\/designer.\)/)
+    expect(importsOf(router)).not.toContain('@/features/designer')
     expect(router).not.toMatch(/features\/designer\/shell/)
   })
 

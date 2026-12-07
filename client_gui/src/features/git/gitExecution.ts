@@ -1,6 +1,7 @@
 import type { GitWorktreeSource } from './gitSource'
 import type { WorktreeSelection, WorktreeStatus } from './types'
 import { worktreeErrorOf } from './api'
+import { nothingToMerge } from './mergeNeed'
 
 export interface GitExecutionRequest {
   scope: GitExecutionScope
@@ -148,7 +149,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
         const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
         if (!plan.target) plan.target = view.defaultTarget
         if (!plan.target || view.aheadOfTarget === null) throw new Stopped('status_unavailable')
-        if (view.aheadOfTarget > 0) {
+        if (!nothingToMerge(view)) {
           if (!view.canMerge) throw new Stopped(view.blocked[0]?.code ?? 'merge_blocked')
           const result = await request(() => api.manualMerge(input.groupId, plan.target, false))
           if (result.status === 'conflict') throw new Stopped('merge_conflict')
@@ -168,7 +169,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
           // Never merged into the target: nothing ahead means nothing to push (the server run does the same).
           const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
           if (view.aheadOfTarget === null) throw new Stopped('status_unavailable')
-          if (view.aheadOfTarget > 0) throw new Stopped('merge_result_missing')
+          if (!nothingToMerge(view)) throw new Stopped('merge_result_missing')
         } else if (!row.remote.measured) {
           throw new Stopped('status_unavailable')
         } else if (row.remote.containsMergeCommit !== true || (row.remote.localAheadCount ?? 0) > 0) {
@@ -186,7 +187,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
     if (plan.scope !== 'commit') {
       const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
       // A passed-over 받아오기 leaves the Flow behind its base by design; that alone is not left work.
-      remains ||= view.aheadOfTarget !== 0 || (!plan.skipped?.update && view.workBaseBehind !== 0)
+      remains ||= !nothingToMerge(view) || (!plan.skipped?.update && view.workBaseBehind !== 0)
     }
     if (plan.scope === 'push') {
       await request(() => api.fetchRefs(input.projectId, input.groupId))

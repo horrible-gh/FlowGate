@@ -41,7 +41,7 @@ import { useI18n } from 'vue-i18n'
 import type { DesignerCenterSession } from '../../center/designerCenterSession'
 import type { FlowGraph } from '../../center/graph/flowGraph'
 import { isEdgeProgressed } from '../../center/graph/edgeProgress'
-import { cardCopyId } from '../../center/graph/cardIds'
+import { cardCopyId } from '@/features/project/cardIds'
 import { isEdgeProtected } from '../../center/run/flowRunLock'
 import { continueLineChoice, continueLineMovesStarted } from '../../center/canvas/lineBands'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../../center/run/flowCardMenu'
@@ -52,7 +52,7 @@ import {
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
-} from '../../palette/paletteCatalog'
+} from '@/features/palette/paletteCatalog'
 import { canvasMenu, canvasNodeTarget, type ArrangeChoice, type CardRunItem } from '../canvasMenu'
 import { attachNativeMenuBlock, openContextMenu } from '../entry'
 import { fileExplorerMenu, type FileAvailability } from '../fileExplorerMenu'
@@ -87,8 +87,13 @@ export const FIRST_STEP_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** alignment · layout / alignment through the Edit menu's alignment / layout commands. */
 export const ARRANGE_COMMANDS: readonly MenuCommand[] = Object.freeze(['canvas.arrange', 'multi.arrange'])
-/** The commands that run on client paths alone (13: 1 phase 11 + alignment 2). */
-export const CLIENT_COMMANDS: readonly MenuCommand[] = Object.freeze([...FIRST_STEP_COMMANDS, ...ARRANGE_COMMANDS])
+/** F154-7: 상세 보기, 복사 / 붙여넣기, and a multi-selection's 삭제 / 공통설정 편집 / Hold / 폐기 (the Center session's paths). */
+export const CARD_EDIT_COMMANDS: readonly MenuCommand[] = Object.freeze([
+  'node.detail', 'node.copy', 'multi.copy', 'canvas.paste', 'multi.delete', 'multi.editSettings',
+  'multi.holdSet', 'multi.holdRelease', 'multi.discard',
+])
+/** The commands that run on client paths alone (1 phase 11 + alignment 2 + F154-7 card edit). */
+export const CLIENT_COMMANDS: readonly MenuCommand[] = Object.freeze([...FIRST_STEP_COMMANDS, ...ARRANGE_COMMANDS, ...CARD_EDIT_COMMANDS])
 /** the 11 existing server contracts, run through the windows and the Shell's `server`. */
 export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
@@ -98,17 +103,19 @@ export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
 export const CONNECTED_COMMANDS: readonly MenuCommand[] = Object.freeze([...CLIENT_COMMANDS, ...SERVER_COMMANDS])
 const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 
-const RUN_COMMANDS: Readonly<Record<FlowCardMenuKey, CardRunCommand>> = {
+// F154-6: a discarded card's 삭제 is not a run item here: this card menu has the Canvas card delete (node.delete).
+type RunMenuKey = Exclude<FlowCardMenuKey, 'delete'>
+const RUN_COMMANDS: Readonly<Record<RunMenuKey, CardRunCommand>> = {
   hold_set: 'node.run.holdSet',
   hold_release: 'node.run.holdRelease',
   time_machine: 'node.run.timeMachine',
   discard: 'node.run.discard',
   discard_cancel: 'node.run.discardCancel',
 }
-const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, FlowCardMenuKey>
+const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, RunMenuKey>
 
 export type ProjectRowRef =
-  | { readonly kind: 'project'; readonly projectId: string }
+  | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
 
@@ -145,11 +152,20 @@ export interface PaletteMenuEntry {
   readonly fallback?: HTMLElement | null
 }
 
+/** F148-5: a Project root's 새로 고침 / 프로젝트 닫기 / 새 그룹 (another Project's root), run by the Explorer that shows the root. */
+export interface ProjectRootActions {
+  readonly refresh: () => void
+  readonly close: () => void
+  readonly newGroup?: () => void
+}
+
 /** What an area calls from its own contextmenu handler. Each returns whether a menu opened. */
 export interface DesignerContextMenuApi {
   /** `alive` reads the Explorer's tree of now: false once the row is gone (the menu closes, nothing runs). */
-  project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean
+  project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean
   file(event: MouseEvent, entry: FileMenuEntry): boolean
+  /** Git › 수정 확인 of a changed file opened from the File Explorer (no menu); false without the server paths. */
+  fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
   canvas(event: MouseEvent, entry: CanvasMenuEntry): boolean
   /** Installs the right-button gesture guard on the Canvas root; returns its disposer. */
@@ -187,12 +203,14 @@ export interface DesignerContextMenuDeps {
     read: (flowId: string) => Promise<{ archived: boolean; eligible: boolean; reason?: string | null }>
     busy: (flowId: string) => boolean
     running?: (flowId: string) => boolean
-    archiveFlow: (flowId: string) => Promise<void>
-    restoreFlow: (flowId: string) => Promise<void>
+    /** F150-2: on the Flow's own Project (the row's), not the active tab's. */
+    archiveFlow: (projectId: string, flowId: string) => Promise<void>
+    restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
-  readonly openGroupCreate: () => void
-  /** The New Flow dialog with this Group given explicitly (the selection is left as it is). */
-  readonly openFlowCreate: (groupId: string) => void
+  /** The New Group dialog on the row's Project (F150 작업 C). */
+  readonly openGroupCreate: (projectId: string) => void
+  /** The New Flow dialog with this Project and Group given explicitly (the selection is left as it is). */
+  readonly openFlowCreate: (projectId: string, groupId: string) => void
   /** The Palette item becomes the Palette selection the next Canvas click places. */
   readonly selectPalette: (definition: PaletteItemDefinition) => void
   /** alignment · layout / alignment. */
@@ -224,7 +242,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   /** The menu the host shows now, with what it was built from (replaced on every open). */
   const open = shallowRef<OpenMenu | null>(null)
   /** What runs: the 2-B commands only while the Shell lends their server paths. */
-  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : [])]
+  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : []), 'project.refresh', 'project.close']
   /** the one 2-B window open now (a new one replaces it). */
   const pending = shallowRef<PendingMenuAction | null>(null)
   let actionSeq = 0
@@ -261,7 +279,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
 
   // ── ① project tree ────────────────────────────────────────────────────────────────────────────
 
-  function project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean {
+  function project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean {
     const target: ProjectTarget = row
     const projectAt = deps.projectId()
     // The row must still be in the Explorer's tree (a re-read may have removed the Group / Flow) — §3.3, §3.4.
@@ -269,7 +287,9 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     let archive: { archived: boolean; eligible: boolean; reason?: string | null } | null = null
     const build = () => live() ? projectTreeMenu({
       target,
-      available: { currentProject: deps.projectId() === target.projectId, gitEnabled: deps.projectGitEnabled?.(target.projectId),
+      // F150-2: only the Project root's 새 그룹 reads it; Group / Flow rows run on their own Project.
+      available: { currentProject: deps.projectId() === target.projectId,
+        newGroupElsewhere: target.kind === 'project' && !!actions?.newGroup, gitEnabled: deps.projectGitEnabled?.(target.projectId),
         archived: archive?.archived,
         archiveEligible: archive?.eligible && !(target.kind === 'flow' && deps.archive?.running?.(target.flowId)),
         archiveBusy: target.kind === 'flow' ? deps.archive?.busy(target.flowId) : false,
@@ -282,12 +302,17 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     }) : null
     const opened = show(event, build, live, (request, recheck) => {
       const scope = request.target as ProjectTarget
-      if (!live() || deps.projectId() !== scope.projectId) return
-      if (request.command === 'project.newGroup') deps.openGroupCreate()
-      else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.groupId)
+      if (!live()) return
+      // F148-5: any open root, not only the active tab's Project.
+      if (request.command === 'project.refresh') { actions?.refresh(); return }
+      if (request.command === 'project.close') { actions?.close(); return }
+      if (request.command === 'project.newGroup' && deps.projectId() !== scope.projectId) { actions?.newGroup?.(); return }
+      // F150-2: Group / Flow commands run on the row's Project (scope.projectId), whichever tab is active.
+      if (request.command === 'project.newGroup') deps.openGroupCreate(scope.projectId)
+      else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.projectId, scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)
-      else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.flowId)
-      else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.flowId)
+      else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.projectId, scope.flowId)
+      else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.projectId, scope.flowId)
       // v02gui.0027: Archive Group asks first (its window); Restore Group runs at once (the Shell reports a refusal).
       else if (request.command === 'group.archive' && scope.kind === 'group') {
         openAction({ kind: 'group.archive', projectId: scope.projectId, groupId: scope.groupId }, recheck)
@@ -348,6 +373,15 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     }, entry.fallback)
   }
 
+  function fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean {
+    if (!deps.server) return false
+    const flowAt = center.state.activeFlowId
+    const valid = () => deps.projectId() === target.projectId && center.state.activeFlowId === flowAt && alive()
+    if (!valid()) return false
+    openAction({ kind: 'file.git.changes', projectId: target.projectId, flowId: target.flowId, path: target.path }, valid)
+    return true
+  }
+
   // ── ③ Flow tabs ───────────────────────────────────────────────────────────────────────────────
 
   const openTabIds = () => center.state.tabs.map((tab) => tab.flowId)
@@ -406,15 +440,16 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
 
   /** The card's existing run menu worded as FlowCanvas worded it. */
   function runItems(flowId: string, nodeId: string): CardRunItem[] {
-    return center.cardMenu(flowId, nodeId).map((entry: FlowCardMenuItem) => {
+    return center.cardMenu(flowId, nodeId).flatMap((entry: FlowCardMenuItem) => {
+      if (entry.key === 'delete') return []
       const label = t(`gui.designer.center.card_menu.${entry.key}`)
       const reasonKey = entry.reason ? `gui.designer.center.card_menu.reasons.${entry.reason}` : ''
-      return {
+      return [{
         command: RUN_COMMANDS[entry.key],
         label: reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label,
         disabled: entry.disabled,
         danger: entry.danger,
-      }
+      }]
     })
   }
 
@@ -431,7 +466,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       target = { kind: 'canvas', flowId: entry.flowId, screen, canvas: entry.canvas }
       return canvasMenu({
         target,
-        available: { editable, hasSaveTarget: editable, canSelectAll: deps.canSelectAll(), graphReady: true },
+        available: { editable, hasSaveTarget: editable, canSelectAll: deps.canSelectAll(), graphReady: true, canPaste: center.canPaste(entry.flowId) },
         connected: CANVAS_CONNECTED,
         definitions: cardDefinitions(),
         arrange: arrangeChoices(),
@@ -450,6 +485,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           structureEditable: node.structureEditable === true && !marks.protectedNodeIds.has(node.id),
           definitionExists: !!node.definition,
           hasCardId: cardCopyId(node.cardRef, node.document?.docId) !== null,
+          writable: !center.isFlowReadOnly(entry.flowId),
         },
         connected: CANVAS_CONNECTED,
         runItems: target.kind === 'node' ? runItems(entry.flowId, node.id) : [],
@@ -509,6 +545,21 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         if (id) deps.copyDocumentId?.(id)
       } else if (request.command in RUN_KEYS && scope.kind === 'node') {
         center.chooseCardMenu(scope.flowId, scope.nodeId, RUN_KEYS[request.command as CardRunCommand])
+      } else if (request.command === 'node.detail' && scope.kind === 'node') {
+        // F154-7: the card selected — the bottom Inspector shows the selected card.
+        center.selectNode(scope.flowId, scope.nodeId)
+      } else if (request.command === 'node.copy' && scope.kind === 'node') {
+        center.copyNodes(scope.flowId, [scope.nodeId])
+      } else if (request.command === 'canvas.paste' && scope.kind === 'canvas') {
+        center.pasteNodes(scope.flowId)
+      } else if (scope.kind === 'multi') {
+        // F154-7: the selection seen at open (alive checked it is still the one).
+        const ids = scope.selectedNodeIds
+        if (request.command === 'multi.copy') center.copyNodes(scope.flowId, ids)
+        else if (request.command === 'multi.delete') center.removeNodes(scope.flowId, ids)
+        else if (request.command === 'multi.editSettings') center.openMultiSettings(scope.flowId, ids)
+        else if (request.command === 'multi.holdSet' || request.command === 'multi.holdRelease') void center.holdNodes(scope.flowId, ids, request.command === 'multi.holdSet')
+        else if (request.command === 'multi.discard') center.askDiscardNodes(scope.flowId, ids)
       }
     }, entry.fallback)
   }
@@ -567,7 +618,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     pending.value = null
   })
 
-  const api: DesignerContextMenuApi = { project, file, tab, canvas, guardCanvas, palette }
+  const api: DesignerContextMenuApi = { project, file, fileChanges, tab, canvas, guardCanvas, palette }
   provide(DESIGNER_CONTEXT_MENU, api)
   /** the 2-B windows the Shell mounts (`<component:is="dialogs":actions="actions" />`) and their state. */
   const actions: DesignerMenuActionsHandle | null = deps.server ? {

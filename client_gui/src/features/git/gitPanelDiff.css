@@ -440,3 +440,226 @@ label.gx-chunk-label {
   padding-top: 6px;
   border-top: 1px solid var(--fg2-line);
 }
+
+/* F91: phones and tablets (`data-device` other than desktop), PC unchanged. F91-17: inputs stay 44px; buttons get a 44px ::after. */
+html[data-device]:not([data-device='desktop']) .gx-input,
+html[data-device]:not([data-device='desktop']) .gxc-row input,
+html[data-device]:not([data-device='desktop']) .gxc-row select,
+html[data-device]:not([data-device='desktop']) .gw-input,
+html[data-device]:not([data-device='desktop']) .gw-select,
+html[data-device]:not([data-device='desktop']) .gw-commit-input,
+html[data-device]:not([data-device='desktop']) .gw-diff-search {
+  min-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .gx-input,
+html[data-device]:not([data-device='desktop']) .gx-textarea,
+html[data-device]:not([data-device='desktop']) .gxc-row input,
+html[data-device]:not([data-device='desktop']) .gxc-row select,
+html[data-device]:not([data-device='desktop']) .gw-input,
+html[data-device]:not([data-device='desktop']) .gw-select,
+html[data-device]:not([data-device='desktop']) .gw-commit-input,
+html[data-device]:not([data-device='desktop']) .gw-diff-search {
+  font-size: 16px;
+}
+
+/* List rows (the diff list keeps its PC 34px). The fold button and the file name button fill the row height. A file
+   row and a folder head are a <label> here (GitChangeRow / GitChangeFolder), so their padding and gaps press the row's
+   checkbox: the whole row is pressable and the checkbox, the name and the row buttons stay separate controls. */
+html[data-device]:not([data-device='desktop']) .gx-file,
+html[data-device]:not([data-device='desktop']) .gx-files-more,
+html[data-device]:not([data-device='desktop']) .gw-folder-head,
+html[data-device]:not([data-device='desktop']) .gw-row,
+html[data-device]:not([data-device='desktop']) .gx-pick-item,
+html[data-device]:not([data-device='desktop']) .gx-resolver-file {
+  min-height: 34px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-entry { height: 34px; }
+
+html[data-device]:not([data-device='desktop']) .gw-folder-toggle,
+html[data-device]:not([data-device='desktop']) .gw-row-main {
+  align-self: stretch;
+}
+
+/* Buttons 32px high; text buttons at least 44px wide. */
+html[data-device]:not([data-device='desktop']) .gx-btn,
+html[data-device]:not([data-device='desktop']) .gx-connect-btn,
+html[data-device]:not([data-device='desktop']) .gxc-foot-btn,
+html[data-device]:not([data-device='desktop']) .gw-act,
+html[data-device]:not([data-device='desktop']) .gw-more,
+html[data-device]:not([data-device='desktop']) .gw-diff-back {
+  position: relative;
+  height: 32px;
+  min-height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .gx-btn,
+html[data-device]:not([data-device='desktop']) .gxc-foot-btn,
+html[data-device]:not([data-device='desktop']) .gw-act {
+  min-width: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-diff-pages .gw-act { min-width: 64px; }
+html[data-device]:not([data-device='desktop']) .gw-push-later .gw-act { min-width: 85px; }
+
+/* Icon buttons 32×32. */
+html[data-device]:not([data-device='desktop']) .gw-iconbtn,
+html[data-device]:not([data-device='desktop']) .gw-ai,
+html[data-device]:not([data-device='desktop']) .gw-merge-field .gw-fetch,
+html[data-device]:not([data-device='desktop']) .gx-header .gx-header-refresh.ui-icon-btn {
+  position: relative;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+/* Links: 32px high in their line. */
+html[data-device]:not([data-device='desktop']) .gw-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-win-tab {
+  position: relative;
+}
+
+/* The 44px touch area, centred on the button whatever its border: max(padding box, 44px) each way. */
+html[data-device]:not([data-device='desktop']) .gx-btn::after,
+html[data-device]:not([data-device='desktop']) .gx-connect-btn::after,
+html[data-device]:not([data-device='desktop']) .gxc-foot-btn::after,
+html[data-device]:not([data-device='desktop']) .gw-act::after,
+html[data-device]:not([data-device='desktop']) .gw-more::after,
+html[data-device]:not([data-device='desktop']) .gw-diff-back::after,
+html[data-device]:not([data-device='desktop']) .gw-iconbtn::after,
+html[data-device]:not([data-device='desktop']) .gw-ai::after,
+html[data-device]:not([data-device='desktop']) .gx-header .gx-header-refresh.ui-icon-btn::after,
+html[data-device]:not([data-device='desktop']) .gw-link::after,
+html[data-device]:not([data-device='desktop']) .gw-win-tab::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+/* Row buttons 32×32, 12px apart: the area is 44px wide and row-high (44×34), never over the next row. The row's right
+   padding is the last button's 6px, so its area ends at the row's edge. */
+html[data-device]:not([data-device='desktop']) .gw-row { padding-right: 6px; }
+
+html[data-device]:not([data-device='desktop']) .gw-row .gw-row-btns {
+  gap: 12px;
+  padding-left: 2px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-row .gw-icon {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .gw-row .gw-icon::after {
+  content: '';
+  position: absolute;
+  inset: -1px -6px;
+}
+
+/* Fetch sits at the window's right edge: its area grows to the left only, into a 12px column gap. */
+html[data-device]:not([data-device='desktop']) .gw-merge-field .gw-fetch::after {
+  left: auto;
+  right: -1px;
+  width: 44px;
+  transform: translateY(-50%);
+}
+
+/* Gaps that keep neighbouring areas apart (a 32px button's area reaches 6px past it). */
+html[data-device]:not([data-device='desktop']) .gx-header { padding-right: 6px; }
+html[data-device]:not([data-device='desktop']) .gx-card { gap: 12px; }
+html[data-device]:not([data-device='desktop']) .gx-actions { row-gap: 12px; }
+html[data-device]:not([data-device='desktop']) .gxc-footer { row-gap: 12px; }
+html[data-device]:not([data-device='desktop']) .gw-files-bulk { row-gap: 12px; }
+html[data-device]:not([data-device='desktop']) .gw-commit { gap: 6px; }
+html[data-device]:not([data-device='desktop']) .gw-count-line { padding-block: 6px; }
+html[data-device]:not([data-device='desktop']) .gw-more { margin: 6px 0; }
+html[data-device]:not([data-device='desktop']) .gw-apply { --gw-merge-gap: 12px; }
+
+/* The conflict window is for reading here: choosing a side, typing a result and saving stay on the PC screen. */
+html[data-device]:not([data-device='desktop']) .gx-chunk-picks,
+html[data-device]:not([data-device='desktop']) .gx-chunk-edit,
+html[data-device]:not([data-device='desktop']) .gx-resolver-foot {
+  display: none;
+}
+
+/* Grid columns that held a 36px / 35px button now hold a 32px one; the switch's 44px touch area is centred on it. */
+html[data-device]:not([data-device='desktop']) .gw-commit-row { grid-template-columns: minmax(0, 1fr) 32px minmax(75px, auto); }
+html[data-device]:not([data-device='desktop']) .gw-merge-field { grid-template-columns: var(--gw-merge-label) minmax(0, 1fr) 32px; }
+html[data-device]:not([data-device='desktop']) .gw-merge-switch input { top: -10px; width: 44px; height: 44px; }
+html[data-device^='phone'] .gx-chunk-sides { grid-template-columns: 1fr; }
+
+/* Git windows (ModelessShell, a Git root class in the body): like the file viewer, 32px buttons 12px apart with 44×44 areas. */
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-titlebar {
+  min-height: 44px;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-titlebar-actions {
+  gap: 12px;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-titlebar-actions [data-modeless-action] {
+  position: relative;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  font-size: 16px;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-titlebar-actions [data-modeless-action]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+/* The minimized connect window's title button. ModelessShell's title clips what overflows it (overflow: hidden), so the
+   button clips its own text and its 44px area is placed from the title, which lets it out: an overflow box does not clip
+   a box whose containing block is an ancestor of it. The title keeps the button's width; the dock look, whose title
+   otherwise fills the bar with centred text, centres it with auto margins instead. */
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-title:has(> .gxc-restore) {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: visible;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel[data-taskbar-style='dock']:has(.station, .gx-window, .gxc-body, .gw-win) .ui-modeless-title:has(> .gxc-restore) {
+  margin-inline: auto;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .gxc-restore {
+  display: block;
+  max-width: 100%;
+  min-height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.station, .gx-window, .gxc-body, .gw-win) .gxc-restore::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* A phone shows the conflict window's file list above the comparison instead of beside it, so the comparison keeps the
+   whole window width (a 190px side column would leave about 90px at 320px). The list is capped and scrolls on its own. */
+html[data-device^='phone'] .gx-resolver { flex-direction: column; gap: 8px; }
+html[data-device^='phone'] .gx-resolver-sidebar { flex: 0 0 auto; max-height: 40%; }
+html[data-device^='phone'] .gx-resolver-main { flex: 1 1 0; min-height: 0; }
