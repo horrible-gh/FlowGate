@@ -1687,6 +1687,75 @@ def _group_update_refs(kind: str, context: dict, root: Path) -> Optional[dict]:
     return {"ours": ours, "theirs": theirs} if ours else None
 
 
+_COMMITS_PER_SIDE, _SUBJECT_CHARS = 5, 100
+# room kept inside ``max_chars`` for the closing "N files left out" line.
+_COMMITS_OMITTED_RESERVE = 80
+
+
+class _CommitsUnreadable(Exception):
+    """A git read the commit list depends on failed (as opposed to an empty, valid answer)."""
+
+
+def update_conflict_commits(group_id: str, merge_id: int, *, max_chars: Optional[int] = None) -> str:
+    """F161-7: for every remaining file of an open update (받아오기) session, the commits that
+    changed it on each side since the merge base (path-limited, one line each, bounded per side).
+
+    "" for any other session kind or when no conflicted file remains. When any read the list
+    depends on fails -- MERGE_HEAD, the merge base, or one file's ``git log`` exiting non-zero --
+    a warning is logged and "" is returned: the whole list is left out rather than sent with a
+    side wrongly shown as "없음". An empty ``git log`` that exits 0 is the valid "no commit" case.
+
+    ``max_chars`` bounds the whole returned text: files are listed while they fit, the rest are
+    counted in one closing line, and "" is returned when not even the first file fits."""
+    from flowgate.delivery.gate.merge import review as _gs
+    if max_chars is not None and max_chars <= 0:
+        return ""
+    try:
+        if _gs.db_git.session_kind(_gs.db_git.get_session(merge_id)) != _gs.db_git.SESSION_KIND_GROUP_UPDATE:
+            return ""
+        _session, _cfg, _project_id, root = _session_context(group_id, merge_id)
+        paths = list(_gs.db_git.remaining_conflicts(merge_id))
+        if not paths:
+            return ""
+
+        def git(what, args):
+            proc = _gs._run_git(args, cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
+            if proc.returncode != 0:
+                raise _CommitsUnreadable(
+                    f"{what}: git exit {proc.returncode}: {_git_text(proc.stderr).strip()[:200]}")
+            return _git_text(proc.stdout)
+        theirs = git("MERGE_HEAD", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD^{commit}"]).strip()
+        if not theirs:
+            raise _CommitsUnreadable("MERGE_HEAD: empty")
+        base = git("merge-base", ["merge-base", "HEAD", theirs]).strip()
+        if not base:
+            raise _CommitsUnreadable("merge-base: empty")
+        text = f"양쪽에서 파일을 바꾼 커밋 (병합 기준점 {base[:10]} 이후, 쪽마다 최근 {_COMMITS_PER_SIDE}개까지)"
+        limit = None if max_chars is None else max_chars - _COMMITS_OMITTED_RESERVE
+        for index, path in enumerate(paths):
+            block = [f"- `{path}`"]
+            for label, tip in (("우리 쪽(HEAD)", "HEAD"), ("상대 쪽(MERGE_HEAD)", theirs)):
+                rows = git(f"log {label} {path}", [
+                    "--literal-pathspecs", "log", f"-n{_COMMITS_PER_SIDE + 1}", "--format=%h %s",
+                    f"{base}..{tip}", "--", _real_path(path)]).splitlines()
+                shown = "; ".join(row[:_SUBJECT_CHARS] for row in rows[:_COMMITS_PER_SIDE])
+                block.append(f"  - {label}: {shown or '없음'}{' …' if len(rows) > _COMMITS_PER_SIDE else ''}")
+            piece = "\n" + "\n".join(block)
+            if limit is not None and len(text) + len(piece) > limit:
+                if index == 0:
+                    _log.info("update conflict commits left out (length budget %s): group=%s merge=%s",
+                              max_chars, group_id, merge_id)
+                    return ""
+                text += f"\n- 나머지 충돌 파일 {len(paths) - index}개는 지시 길이 한도로 목록에서 뺐습니다."
+                break
+            text += piece
+        return text
+    except Exception:  # noqa: BLE001 - guidance only; _CommitsUnreadable and anything else
+        _log.warning("update conflict commits unreadable, list left out: group=%s merge=%s",
+                     group_id, merge_id, exc_info=True)
+        return ""
+
+
 def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None) -> dict:
     from flowgate.delivery.gate.merge import review as _gs
     session, cfg, _project_id, root = _gs._session_context(group_id, merge_id, **({"project_id": project_id} if project_id else {}))

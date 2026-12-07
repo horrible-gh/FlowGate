@@ -19,7 +19,6 @@ from test_fg_gate_intake_0085 import product, env, db_path, FA  # noqa: F401
 from test_fg_gate_publish_0085 import git_env, PROJECT  # noqa: F401
 from test_execution_update_conflict_0068 import (  # noqa: F401
     proj, drive, tick, waiting_on_rewrite, NAMING_BASE, NAMING_THEIRS, NAMING_OURS, KEEP_OURS,
-    resolver_working,
 )
 from flowgate.delivery.gate.merge import review as gs
 from flowgate.delivery.gate.merge import conflict
