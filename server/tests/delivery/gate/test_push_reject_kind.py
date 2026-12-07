@@ -41,6 +41,13 @@ def test_a_remote_that_went_ahead_still_wins_over_the_workflow_words():
 @pytest.mark.parametrize("stderr", (
     " ! [remote rejected] main -> main (pre-receive hook declined)\nremote: workflow check failed",
     " ! [remote rejected] main -> main (refusing to allow a push to this ref)",
+    # Another refusal whose branch or file name merely contains "workflow" is not this kind.
+    " ! [remote rejected] feature/workflow-fix -> feature/workflow-fix (refusing to allow a push to this ref)",
+    " ! [remote rejected] main -> main (refusing to allow a push to this ref)\nremote: see docs/workflow.md",
 ))
 def test_only_both_phrases_together_make_the_workflow_kind(stderr):
     assert push_reject.kind_of(_proc(stderr), False) != "workflow"
+
+
+def test_the_workflow_refusal_is_found_whatever_the_case():
+    assert push_reject.kind_of(_proc(_WORKFLOW_REFUSALS[0].upper()), False) == "workflow"
