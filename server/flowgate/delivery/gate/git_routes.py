@@ -2028,7 +2028,7 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
     from flowgate.infra.git import execution
     try:
         return {"ok": True, "result": {"execution": execution.start(
-            group_id, **body.model_dump(), user_id=_user_id(user))}}
+            group_id, **body.model_dump())}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 

@@ -20,13 +20,6 @@ from flowgate.delivery.gate.jobs import store as job_store, runner as job_runner
 from flowgate.delivery.gate.merge import conflict
 
 
-@pytest.fixture(autouse=True)
-def resolver_working(monkeypatch):
-    """F161-3: an update conflict starts the AI resolver; here one stays at work, so the run waits."""
-    monkeypatch.setattr(ex, "_start_resolver", lambda ctx, p, ev, merge_id: "run-resolver")
-    monkeypatch.setattr(ex, "_resolver_live", lambda gid, run_id: True)
-
-
 @pytest.fixture
 def proj(git_env):
     r = git_env
