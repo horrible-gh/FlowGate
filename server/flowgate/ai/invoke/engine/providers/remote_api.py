@@ -238,7 +238,6 @@ class AgentTransport:
 
     def _post(self, url, headers, body, timeout, handle) -> dict:
         from flowgate.ai.agents import jobs as agent_jobs
-        from flowgate.ai.agents.registry import AgentError
         from flowgate.workspace.project.settings.command_template import UnresolvedVariableError
 
         if self._is_cancelled(handle):
@@ -263,6 +262,15 @@ class AgentTransport:
         owner = agent_jobs.retrieval_owner_for(self.ai_run_id)
         info = {"job_id": job_id, "attempt_id": attempt_id, "target_agent_id": self.target,
                 "claimed_agent_id": None, "status": None, "workdir": mask(workdir)}
+        # Held from before enqueue until the result is released: a probe id has no run
+        # record, and the supervisor must not take this Job for an orphan while we wait.
+        with agent_jobs.holding_retrieval(owner):
+            return self._run_job(svc, owner, agent, url, headers, body, workdir, max_time, nonce,
+                                 job_id, attempt_id, info, handle)
+
+    def _run_job(self, svc, owner, agent, url, headers, body, workdir, max_time, nonce,
+                 job_id, attempt_id, info, handle) -> dict:
+        from flowgate.ai.agents.registry import AgentError
         try:
             svc.enqueue_remote_cli(
                 command_line=curl_command(agent.get("os")),

@@ -16,7 +16,9 @@ import hashlib
 import json
 import logging
 import secrets
+import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from flowgate.infra.db.connection import get_store
@@ -84,6 +86,39 @@ _AI_TERMINAL_SQL = "('DONE','FAILED','CANCELLED','TIMED_OUT','REJECTED')"
 
 def retrieval_owner_for(run_id):
     return f"{PROCESS_OWNER_PREFIX}:{run_id}"
+
+
+# Retrieval owners whose executor is waiting on its Job in this process right now. A run-less
+# caller (a remote API probe: 실행 확인, AI Evaluation, title) has no ``_runs`` record, so the
+# supervisor would otherwise treat its Job as orphaned and hand its result over mid-flight.
+_held_owners: dict[str, int] = {}
+_held_owners_lock = threading.Lock()
+
+
+@contextmanager
+def holding_retrieval(owner):
+    """Mark ``owner`` live in this process from before enqueue until its result is released."""
+    owner = str(owner or "")
+    with _held_owners_lock:
+        _held_owners[owner] = _held_owners.get(owner, 0) + 1
+    try:
+        yield owner
+    finally:
+        with _held_owners_lock:
+            left = _held_owners.get(owner, 0) - 1
+            if left > 0:
+                _held_owners[owner] = left
+            else:
+                _held_owners.pop(owner, None)
+
+
+def retrieval_held_in_process(owner):
+    """True while an executor of this process holds ``owner`` (see ``holding_retrieval``)."""
+    owner = str(owner or "")
+    if not owner.startswith(PROCESS_OWNER_PREFIX + ":"):
+        return False
+    with _held_owners_lock:
+        return _held_owners.get(owner, 0) > 0
 
 
 def _now():
