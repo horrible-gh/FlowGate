@@ -394,7 +394,7 @@ async function abortSession() {
     wt.refresh()
   }
 }
-watch(() => [wt.ticket()?.groupId, openSession.value?.mergeId] as const, () => { abortAsk.value = false; abortRefused.value = '' })
+watch([() => wt.ticket()?.groupId, () => openSession.value?.mergeId], () => { abortAsk.value = false; abortRefused.value = '' })
 const lockText = computed(() => {
   if (openSession.value) {
     const id = openSession.value.mergeId !== null ? ` #${openSession.value.mergeId}` : ''
@@ -543,7 +543,9 @@ async function runRollback() {
     if (wt.ticket()?.groupId === gid) rb.value = { phase: 'failed', target: cur.target, why: rollbackFailure(error) }
   }
 }
-watch(() => [wt.ticket()?.groupId, plan.value?.jobId] as const, () => { rb.value = null })
+// Per-source watch: a getter returning a fresh array fires on every execution poll (~2.5s) even when nothing
+// changed, which closed the rollback preview / done line right after it opened.
+watch([() => wt.ticket()?.groupId, () => plan.value?.jobId], () => { rb.value = null })
 // The result of an individual update / merge / push, as the mockup's 「방금 · …」 line.
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]
