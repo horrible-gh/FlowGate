@@ -47,6 +47,7 @@ import shlex
 import shutil
 import sys
 import threading
+import time
 from datetime import datetime
 from flowgate.ai.providers.lifecycle import synchronized
 import unicodedata
@@ -77,6 +78,9 @@ CRITERION_KEYS = tuple(key for key, _ in CRITERIA)
 
 PREPARE_TIMEOUT_SEC = 600
 TARGET_TIMEOUT_SEC = 1800
+TARGET_LIMIT_MINUTES = (30, 60, 120)
+# start()/start_batch() called without target_limit_min (the request omitted it): the 30-minute default.
+TARGET_LIMIT_OMITTED = object()
 REVIEW_TIMEOUT_SEC = 900
 MODEL_MAX_TOKENS = 8192
 INSTRUCTION_FILE = "instruction.md"
@@ -127,8 +131,9 @@ class EvaluationError(Exception):
 
 
 class _StageFailed(Exception):
-    def __init__(self, reason_code: str, diagnostic: str | None = None):
-        self.reason_code, self.diagnostic = reason_code, diagnostic
+    def __init__(self, reason_code: str, diagnostic: str | None = None, agent_job: dict | None = None):
+        self.reason_code, self.diagnostic, self.agent_job = reason_code, diagnostic, agent_job
+        self.target_timing: dict | None = None
         super().__init__(reason_code)
 
 
@@ -196,6 +201,8 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool,
         "failure_stage": row.get("failure_stage"), "reason_code": row.get("reason_code"),
         "diagnostic_summary": row.get("diagnostic_summary"),
         "check_run": _json_field(row, "check_run"),
+        "target_limit_sec": row.get("target_limit_sec") or TARGET_TIMEOUT_SEC,
+        "target_timing": _json_field(row, "target_timing"),
         "scratch_ref": row.get("scratch_ref"),
         "created_at": row.get("created_at"), "started_at": row.get("started_at"),
         "finished_at": row.get("finished_at"),
@@ -231,9 +238,11 @@ def _emit(kind: str, row: dict | None) -> None:
 @synchronized
 def start(target_id: str, judge_id: str, created_by: str | None,
           locale: str | None = None, set_id: str | None = None, shared: dict | None = None,
-          viewer: tuple[str | None, bool] | None = None) -> dict:
+          viewer: tuple[str | None, bool] | None = None,
+          target_limit_min=TARGET_LIMIT_OMITTED) -> dict:
     if not isinstance(target_id, str) or not isinstance(judge_id, str) or not target_id or not judge_id:
         raise EvaluationError("invalid_request", 422)
+    target_limit_sec = _target_limit_sec(target_limit_min)
     if target_id == judge_id:
         raise EvaluationError("evaluation_same_provider", 422)
     evaluation_set = None
@@ -254,12 +263,13 @@ def start(target_id: str, judge_id: str, created_by: str | None,
         try:
             row = repo.create_pending(target_id=target_id, target_name=target.name,
                                       judge_id=judge_id, judge_name=judge.name, created_by=created_by,
-                                      evaluation_set=evaluation_set)
+                                      evaluation_set=evaluation_set, target_limit_sec=target_limit_sec)
         except repo.AlreadyRunning as exc:
             raise EvaluationError("evaluation_already_running", 409, exc.evaluation_id) from exc
         try:
             state = {"handle": probe.ProbeHandle(), "target": target, "judge": judge, "set": evaluation_set,
                      "shared": shared, "trusted_checks": _trusted_checks(judge, viewer),
+                     "target_limit_sec": target_limit_sec,
                      "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English")}
             _RUNS[row["evaluation_id"]] = state
             _emit("updated", row)
@@ -273,6 +283,16 @@ def start(target_id: str, judge_id: str, created_by: str | None,
     return _public(row, [], full=True, viewer=viewer)
 
 
+def _target_limit_sec(minutes=TARGET_LIMIT_OMITTED) -> int:
+    """The target stage limit chosen at start: 30, 60 or 120 minutes; omitted = 30.
+    Only an omitted field takes the default: an explicit null, like any other value, is 422."""
+    if minutes is TARGET_LIMIT_OMITTED:
+        return TARGET_TIMEOUT_SEC
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes not in TARGET_LIMIT_MINUTES:
+        raise EvaluationError("invalid_request", 422)
+    return minutes * 60
+
+
 def _trusted_checks(judge, viewer: tuple[str | None, bool] | None) -> bool:
     """Checks run with the server's OS rights: only a system AI's or a manager's run may run judge-written ones."""
     return bool(viewer and viewer[1]) or (getattr(judge, "scope", None) != "user"
@@ -281,12 +301,14 @@ def _trusted_checks(judge, viewer: tuple[str | None, bool] | None) -> bool:
 
 def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str | None = None,
                 set_id: str | None = None, check=None,
-                viewer: tuple[str | None, bool] | None = None) -> dict:
+                viewer: tuple[str | None, bool] | None = None,
+                target_limit_min=TARGET_LIMIT_OMITTED) -> dict:
     """Start one evaluation per target; each runs on its own worker, so all run at once.
     `check(target_id)` is the caller's per-target admission check (raises EvaluationError)."""
     if (not isinstance(target_ids, list) or not target_ids
             or any(not isinstance(item, str) or not item for item in target_ids)):
         raise EvaluationError("invalid_request", 422)
+    _target_limit_sec(target_limit_min)
     targets = list(dict.fromkeys(target_ids))
     if len(targets) > 1 and not set_id:
         raise EvaluationError("evaluation_set_required", 422)
@@ -300,7 +322,7 @@ def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str |
             if check is not None:
                 check(target_id)
             started.append(start(target_id, judge_id, created_by, locale, set_id, shared=shared,
-                                 viewer=viewer))
+                                 viewer=viewer, target_limit_min=target_limit_min))
         except EvaluationError as exc:
             failed.append({"target_provider_id": target_id, "code": exc.code})
         except Exception:
@@ -729,9 +751,10 @@ def delete_set(set_id: str) -> dict:
 
 # ── Worker ───────────────────────────────────────────────────────────────────────
 
-def _fail(evaluation_id: str, stage: str, reason: str, diagnostic: str | None = None) -> None:
+def _fail(evaluation_id: str, stage: str, reason: str, diagnostic: str | None = None,
+          target_timing: dict | None = None) -> None:
     if repo.finish(evaluation_id, lifecycle="failed", reason_code=reason,
-                   failure_stage=stage, diagnostic_summary=diagnostic):
+                   failure_stage=stage, diagnostic_summary=diagnostic, target_timing=target_timing):
         _emit("failed", repo.get(evaluation_id))
 
 
@@ -752,7 +775,7 @@ def _call(subject, prompt: str, handle, timeout: float, scratch: Path, run_id: s
     if outcome.kind == probe.PROBE_CANCELLED:
         raise probe.ProbeCancelled()
     if outcome.kind != probe.PROBE_OK:
-        raise _StageFailed(_failure_reason(outcome))
+        raise _StageFailed(_failure_reason(outcome), agent_job=getattr(outcome, "agent_job", None))
     if not outcome.text.strip():
         # The cause the API wire read off the response (output limit reached, reasoning only).
         # The diagnostic is its finish reason and token counts only: the screen words the cause.
@@ -774,6 +797,18 @@ def _failure_reason(outcome) -> str:
     if _REASON_CODE.fullmatch(code):
         return code
     return connection.FAILURE_REASON.get(outcome.kind, "internal_error")
+
+
+def _target_timing(subject, limit_sec: int, started: float, agent_job: dict | None) -> dict:
+    """Timing of a target stage that ran out of time; the Agent Job times only for a remote target."""
+    job = (agent_job or {}) if getattr(subject, "exec_location", None) == "remote" else {}
+
+    def stamp(key: str) -> str | None:
+        value = job.get(key)
+        return None if value is None else str(value)
+
+    return {"limit_sec": limit_sec, "elapsed_sec": int(max(0.0, time.monotonic() - started)),
+            "agent_received_at": stamp("claimed_at"), "agent_started_at": stamp("started_at")}
 
 
 SCRATCH_ATTEMPTS = 5
@@ -875,8 +910,15 @@ def _worker(evaluation_id: str, state: dict) -> None:
                         task_package={key: task.get(key) for key in
                                       ("instruction", "constraints", "files", "criteria", "checks")}):
             return
-        report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
-                       TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
+        limit_sec = state.get("target_limit_sec") or TARGET_TIMEOUT_SEC
+        target_started = time.monotonic()
+        try:
+            report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
+                           limit_sec, scratch, run_id, execution_nonce)
+        except _StageFailed as exc:
+            if exc.reason_code == "timeout":
+                exc.target_timing = _target_timing(target, limit_sec, target_started, exc.agent_job)
+            raise
         text_target = not _local_cli(target)
         if text_target:
             # Only a local CLI works in this Scratch: any other answer is its work product.
@@ -913,7 +955,7 @@ def _worker(evaluation_id: str, state: dict) -> None:
                        failure_stage=stage):
             _emit("cancelled", repo.get(evaluation_id))
     except _StageFailed as exc:
-        _fail(evaluation_id, stage, exc.reason_code, exc.diagnostic)
+        _fail(evaluation_id, stage, exc.reason_code, exc.diagnostic, exc.target_timing)
     except Exception:
         logger.exception("AI evaluation %s failed", evaluation_id)
         _fail(evaluation_id, stage, "internal_error")
