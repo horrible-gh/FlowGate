@@ -27,6 +27,9 @@ from flowgate.delivery.gate.merge.finalize.service_approval import (
 from flowgate.delivery.gate.merge.finalize.service_execute import _finalize_execute, _finalize_result
 
 
+# ── Finalize execution ──────────────────────────
+
+
 def finalize(
     group_id: str,
     action: Optional[str],

@@ -15,6 +15,11 @@ from typing import Optional
 from flowgate.infra.git.credentials import GitServiceError
 
 
+# ── One-side-dropped detection ───────────────────────────────
+# Same marker grammar and state machine as client/src/main/composables/useConflictChunks.ts
+# (MARKER_OPEN_RE/MARKER_CLOSE_RE/MARKER_SEP_RE/MARKER_BASE_RE, parseConflictFile), reimplemented
+# server-side so `resolve_conflicts` can catch a resolver that dropped an entire side even though
+# no markers remain.
 _CONFLICT_SEP_RE = re.compile(r"^={7}$")
 _CONFLICT_BASE_RE = re.compile(r"^\|{7}( |$)")
 _CONFLICT_CHUNK_GROUP_MAX_COMMON_LINES = 3

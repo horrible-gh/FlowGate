@@ -16,6 +16,12 @@ from flowgate.infra.git.command import git_failure_details
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.refs import _is_ancestor, _rev_parse
 
+# git aborts a merge that would clobber an untracked file with:
+#   error: The following untracked working tree files would be overwritten by merge:
+#           path/one.txt
+#           path/two.txt
+#   Please move or remove them before you merge.
+# ("removed by merge" is the delete-side wording of the same refusal.)
 _UNTRACKED_MERGE_RE = re.compile(
     r"untracked working tree files? would be (?:overwritten|removed) by", re.I
 )

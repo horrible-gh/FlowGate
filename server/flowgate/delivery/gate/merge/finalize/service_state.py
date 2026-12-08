@@ -77,6 +77,19 @@ def _group_ac_doc_ids(group_ids: list[str]) -> dict[str, str]:
         return {}
 
 
+# ── No-work divergence gating ──────────────────
+#
+# The none→awaiting_choice transition (three sites: realize_wf_done_transition,
+# get_finalize_state lazy, project_git_status aggregation) used to fire on
+# `wf_done` + `worktree_registered` ALONE, never checking whether the group's
+# work branch actually diverged from base. A pure R/CH/AC inquiry (no T = no code
+# change) thus landed in `awaiting_choice`, and the only exits were merge (empty
+# `--no-ff` commit + base push) or push (empty branch leaked to origin) — hence
+# the "forced git finalize with nothing to finalize" bug. These helpers let each
+# transition site prove emptiness first and, when proven, auto-discard the slot
+# with no merge and no push instead.
+
+
 def _group_has_changes(
     cfg: dict, state: dict, project_name: Optional[str], group_id: Optional[str] = None
 ) -> Optional[bool]:

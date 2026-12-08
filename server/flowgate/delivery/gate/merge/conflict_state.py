@@ -17,6 +17,17 @@ from flowgate.infra.git.credentials import GitServiceError
 _log = logging.getLogger("flowgate.delivery.gate.merge.conflict")
 
 
+# ── TR revert/reapply conflict session (migration 088) ───────────────
+#
+# Before this block a conflicted revert was a dead end with a `retryable=false` label on
+# it: the loop wiped the index and told the person to go fix their worktree by hand. The
+# machinery for the opposite outcome already existed one module over — the finalize merge
+# keeps its conflict as a session row, the Git status panel opens an inline editor on that
+# row, and an AI can be handed a token bound to that merge_id and asked to resolve it. All
+# of it is keyed on a merge session, so the whole change is: let a TR conflict BE one.
+
+# `context.review_state`. Two values, and the gap between them is the point: a TR conflict
+# that has been resolved is NOT a TR conflict that has been committed.
 TR_CONFLICT_REVIEW_OPEN = "open"
 TR_CONFLICT_REVIEW_RESOLVED = "resolved"
 # ``context.abort_failure.trigger`` of a failed Graph
