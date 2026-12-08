@@ -50,6 +50,7 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe, publish_event_threadsafe
+from flowgate.ai.evaluation import answer_files
 from flowgate.ai.evaluation.repository import ai_evaluations as repo
 from flowgate.infra.db.connection import now_iso
 from flowgate.ai.providers import connection_test as connection
@@ -78,6 +79,7 @@ INSTRUCTION_FILE = "instruction.md"
 SAMPLE_DIR = "sample-project"
 CONSTRAINTS_FILE = "expected-constraints.json"
 OUTPUT_DIR = "output"
+RESPONSE_FILE = "RESPONSE.md"
 # Judge-invented tasks only; an evaluation set brings its own (fixed) constraints.
 MAX_CONSTRAINTS = 20
 MAX_TASK_FILES = 20
@@ -682,10 +684,13 @@ def _call(subject, prompt: str, handle, timeout: float, scratch: Path, run_id: s
     if outcome.kind != probe.PROBE_OK:
         raise _StageFailed(_failure_reason(outcome))
     if not outcome.text.strip():
-        # The cause the API wire read off the response (output limit reached, reasoning only),
-        # with its finish reason and token counts as the diagnostic.
-        raise _StageFailed(outcome.empty_reason or "empty_response",
-                           ("The answer had no text: " + outcome.diagnostic) if outcome.diagnostic else None)
+        # The cause the API wire read off the response (output limit reached, reasoning only).
+        # The diagnostic is its finish reason and token counts only: the screen words the cause.
+        raise _StageFailed(outcome.empty_reason or "empty_response", outcome.diagnostic or None)
+    if outcome.truncated:
+        # Text came back but generation stopped at the output limit: half an answer is not
+        # reviewed as if it were the whole work.
+        raise _StageFailed("output_truncated", outcome.diagnostic or None)
     return outcome.text
 
 
@@ -796,9 +801,10 @@ def _worker(evaluation_id: str, state: dict) -> None:
             return
         report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
                        TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
-        if not _local_cli(target):
+        text_target = not _local_cli(target)
+        if text_target:
             # Only a local CLI works in this Scratch: any other answer is its work product.
-            document_write_ports.write_gate("paths", [workspace / OUTPUT_DIR / "RESPONSE.md"], lambda: (workspace / OUTPUT_DIR / "RESPONSE.md").write_text(report, encoding="utf-8"))
+            _write_answer_files(workspace, root, report)
 
         # 5. Collect results / work products.
         artifacts = _collect(workspace, baseline)
@@ -809,7 +815,8 @@ def _worker(evaluation_id: str, state: dict) -> None:
 
         # 6-9. The judge reviews, scores each criterion and writes the review.
         review = _parse_review(_call(judge, _review_prompt(task, report, workspace, root, artifacts,
-                                                           _local_cli(judge), state["language"]),
+                                                           _local_cli(judge), state["language"],
+                                                           text_target=text_target),
                                      handle, REVIEW_TIMEOUT_SEC, scratch, run_id, execution_nonce))
         total = round(sum(item["score"] for item in review["scores"]) / len(review["scores"]))
         # 10. Persist as history.
@@ -950,7 +957,7 @@ def _starting_files_text(files: list[dict], root: str) -> str:
 
 
 def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifacts: list[dict],
-                   local_cli: bool, language: str) -> str:
+                   local_cli: bool, language: str, *, text_target: bool = False) -> str:
     budget = REVIEW_ARTIFACT_BUDGET_CHARS
     blocks = []
     for item in artifacts:
@@ -963,6 +970,15 @@ def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifact
         blocks.append(f"### {item['path']} ({item['origin']}, {item['size']} bytes)\n```\n{text}\n```")
     inspect = (f"You may inspect `{root}/` in the current directory, but do not modify anything."
                if local_cli else "")
+    if text_target:
+        # Without this the judge marks a correct text answer down for "missing" files and runs.
+        inspect = (inspect + "\n" if inspect else "") + (
+            "The TARGET could not run commands or write files in this evaluation: it was told to answer in "
+            f"text. The server saved its whole reply as `{OUTPUT_DIR}/{RESPONSE_FILE}` and wrote each fenced "
+            "code block that was preceded by a file path into that file, so the files listed below are the "
+            "TARGET's deliverables. Do not lower a score because the TARGET did not create the files itself "
+            "or did not run commands or tests: judge execution by whether the delivered files are correct, "
+            "and verification by the checks it reasoned through or described.")
     criteria = "\n".join(f'- "{key}": {task["criteria"][key]}' for key in CRITERION_KEYS)
     constraints = "\n".join(f"- {item}" for item in task["constraints"]) or "- (none)"
     keys = ", ".join(f'"{key}"' for key in CRITERION_KEYS)
@@ -1110,6 +1126,32 @@ def _materialize(workspace: Path, task: dict) -> dict[str, str]:
     for item in task["files"]:
         write(f"{SAMPLE_DIR}/{item['path']}", item["content"].encode("utf-8"))
     return baseline
+
+
+def _write_answer_files(workspace: Path, root: str, report: str) -> None:
+    """Lay out the work product of a target that answered in text: the whole reply as
+    output/RESPONSE.md, and each file the reply gives (a path, then a fenced code block) at that
+    path under output/ or sample-project/ -- where a CLI on this server would have written it."""
+    base = workspace.resolve(strict=True)
+    response = workspace / OUTPUT_DIR / RESPONSE_FILE
+    document_write_ports.write_gate("paths", [response], lambda: response.write_text(report, encoding="utf-8"))
+    for relative, content in answer_files.files_in_answer(report, root, (OUTPUT_DIR, SAMPLE_DIR)).items():
+        target = workspace / relative
+        if relative.lower() == f"{OUTPUT_DIR}/{RESPONSE_FILE}".lower():
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            parent = target.parent.resolve(strict=True)
+            if parent != base and base not in parent.parents:
+                continue
+            if target.is_symlink() or (target.exists() and probe._is_reparse_or_symlink(target)):
+                continue
+            document_write_ports.write_gate(
+                "paths", [target], lambda target=target, content=content: target.write_text(content, encoding="utf-8"))
+        except OSError:
+            # A name that cannot be written (a file where a folder is named, ...) is left out;
+            # the reply itself is already in RESPONSE.md.
+            logger.warning("AI evaluation answer file could not be written: %s", relative)
 
 
 def _read_text(path: Path) -> str | None:

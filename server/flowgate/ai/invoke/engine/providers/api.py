@@ -562,7 +562,8 @@ def _openai_message_text(message: dict) -> str:
 
 
 def _empty_answer_cause(kind: str, data: dict) -> tuple[str, str]:
-    """``(empty_reason, diagnostic)`` of a 2xx answer without text.
+    """``(empty_reason, diagnostic)`` of a 2xx answer without text. For an answer with text the
+    reason still tells whether generation stopped at the output limit.
 
     The diagnostic carries the finish reason and counts only (tokens, length of the reasoning);
     no part of the response body is ever copied into it."""
@@ -660,6 +661,10 @@ def probe_api_completion(
         # "empty response". Callers that only look at ``text`` are unaffected.
         empty_reason, diagnostic = _empty_answer_cause(kind, data)
         return ProbeOutcome(PROBE_OK, text, empty_reason=empty_reason, diagnostic=diagnostic)
+    limit_reason, diagnostic = _empty_answer_cause(kind, data)
+    if limit_reason == EMPTY_OUTPUT_LIMIT:
+        # There is text, but generation stopped at the output limit: the answer is cut off.
+        return ProbeOutcome(PROBE_OK, text, diagnostic=diagnostic, truncated=True)
     return ProbeOutcome(PROBE_OK, text)
 
 

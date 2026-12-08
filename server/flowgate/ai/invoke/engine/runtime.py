@@ -729,6 +729,9 @@ class ProbeOutcome:
     # "" = unknown) and its finish reason / token counts. Never the response body.
     empty_reason: str = ""
     diagnostic: str = ""
+    # PROBE_OK with text that stopped at the output limit (``diagnostic`` then says where).
+    # Callers that take a short answer as it is ignore this; AI Evaluation does not.
+    truncated: bool = False
 
 
 class ProbeHandle:

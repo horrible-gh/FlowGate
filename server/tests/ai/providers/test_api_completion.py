@@ -289,13 +289,33 @@ def test_claude_answer_cut_at_the_output_limit_while_thinking_says_so(endpoint):
     assert outcome.diagnostic == "finish_reason=max_tokens input_tokens=10 output_tokens=100 reasoning_chars=24"
 
 
-def test_answer_with_text_carries_no_empty_cause_even_when_it_was_cut(endpoint):
+def test_answer_with_text_that_was_cut_at_the_output_limit_is_marked_truncated(endpoint):
     server = endpoint(body={"choices": [{"finish_reason": "length",
-                                         "message": {"content": "partial", "reasoning_content": THOUGHT}}]})
+                                         "message": {"content": "partial", "reasoning_content": THOUGHT}}],
+                            "usage": {"prompt_tokens": 4177, "completion_tokens": 4015}})
 
     outcome = send(server.base)
 
-    assert (outcome.text, outcome.empty_reason, outcome.diagnostic) == ("partial", "", "")
+    assert (outcome.kind, outcome.text, outcome.empty_reason) == (probe.PROBE_OK, "partial", "")
+    assert outcome.truncated is True
+    assert outcome.diagnostic == "finish_reason=length prompt_tokens=4177 completion_tokens=4015 reasoning_chars=24"
+    assert THOUGHT not in repr(outcome)
+
+
+def test_claude_answer_with_text_that_stopped_at_max_tokens_is_marked_truncated(endpoint):
+    server = endpoint(body={"stop_reason": "max_tokens", "content": [{"type": "text", "text": "partial"}]})
+
+    outcome = send(server.base, kind="claude")
+
+    assert (outcome.text, outcome.truncated, outcome.diagnostic) == ("partial", True, "finish_reason=max_tokens")
+
+
+def test_complete_answer_is_not_marked_truncated(endpoint):
+    server = endpoint(body={"choices": [{"finish_reason": "stop", "message": {"content": "whole"}}]})
+
+    outcome = send(server.base)
+
+    assert (outcome.text, outcome.truncated, outcome.empty_reason, outcome.diagnostic) == ("whole", False, "", "")
 
 
 def test_openai_answer_given_as_text_parts_is_joined(endpoint):

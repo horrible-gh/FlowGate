@@ -137,7 +137,7 @@ describe('probe reason wording is complete in ko / en / ja (F155)', () => {
     'provider_disabled', 'not_api', 'api_key_not_set', 'remote_cli_unsupported']
   const failed = ['timeout', 'transport_failed', 'provider_launch_failed', 'execution_failed', 'auth_failed',
     'endpoint_not_found', 'model_not_found', 'rate_limited', 'empty_response', 'output_limit_reached',
-    'reasoning_only', 'api_base_url_blocked',
+    'reasoning_only', 'output_truncated', 'api_base_url_blocked',
     'remote_agent_failed', 'remote_cli_failed', 'remote_agent_unassigned', 'remote_agent_unavailable',
     'remote_agent_offline', 'remote_agent_no_response', 'remote_agent_rejected',
     'remote_agent_failed_before_start', 'remote_agent_workdir_unset', 'remote_api_curl_missing',

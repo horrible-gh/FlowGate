@@ -248,6 +248,7 @@ export default {
         execution_failed: '実行エラー',
         empty_response: '空の応答',
         output_limit_reached: '出力上限に達して回答を書けなかった (モデルサーバーの出力長・コンテキスト設定を確認)',
+        output_truncated: '出力上限に達して回答が途中で切れた (モデルサーバーの出力長・コンテキスト設定を確認)',
         reasoning_only: '思考のみで回答本文がない',
         judge_output_invalid: '審査 AI の応答形式エラー',
         internal_error: '内部エラー',
