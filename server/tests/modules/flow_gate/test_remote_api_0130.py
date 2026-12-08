@@ -205,6 +205,10 @@ def test_curl_config_quotes_every_value_and_ends_with_the_status_marker():
     lines = config.splitlines()
     assert lines[0] == f'url = "{BASE}/chat/completions"'
     assert 'request = "POST"' in lines and "globoff" in lines and "max-time = 45" in lines
+    # The connection is bounded by the same limit, never by a shorter fixed one (F155).
+    assert "connect-timeout = 45" in lines
+    long_call = remote_api.curl_config(BASE, {}, {}, 7200, "n").splitlines()
+    assert "max-time = 7200" in long_call and "connect-timeout = 7200" in long_call
     assert f'header = "Authorization: Bearer {KEY}"' in lines
     data = next(line for line in lines if line.startswith("data-binary = "))
     # JSON is ASCII-escaped, then config-escaped: quotes and backslashes doubled, no raw newline
@@ -264,6 +268,24 @@ def test_model_call_runs_on_the_agent_and_leaves_no_secret_behind(env):
     row = rows(env)[0]
     assert row["status"] == "DONE" and row["stdin_text"] == "" and row["command_line"] == ""
     assert row["stdout"] is None and row["retrieval_state"] == "collected" and row["scrubbed_at"]
+
+
+def test_a_long_limit_reaches_the_agent_curl_unshortened(env):
+    """F155: an evaluation target limit of 60 minutes travels the path AI Evaluation uses
+    (connection_test.execute_prompt -> probe_transport -> the real queue) to the Agent's curl;
+    no curl timer (max-time or connect-timeout) is shorter than it."""
+    from flowgate.ai.providers import connection_test
+    agent = CurlAgent(env, "agt_api", ok_chat("long call"))
+    subject = NS(exec_type="api", exec_location="remote", target_agent_id="agt_api", owner_user_id=None,
+                 scope="system", kind="openai", api_base_url=BASE, api_model="glm", credential=KEY)
+    outcome = connection_test.execute_prompt(subject, "hi", rt.ProbeHandle(), 3600)
+    assert (outcome.kind, outcome.text) == (rt.PROBE_OK, "long call")
+    job = agent.received[0]
+    lines = job["stdin_text"].splitlines()
+    assert "max-time = 3600" in lines and "connect-timeout = 3600" in lines
+    timers = [int(line.split("=")[1]) for line in lines if line.split(" = ")[0] in ("max-time", "connect-timeout")]
+    assert min(timers) == 3600
+    assert job["timeout_seconds"] == 3600 + remote_api.AGENT_MARGIN_SEC
 
 
 def test_windows_agent_gets_curl_exe(env):
