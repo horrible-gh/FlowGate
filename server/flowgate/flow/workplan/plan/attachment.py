@@ -18,9 +18,9 @@ from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.document.attachments.constants import (
     ATTACH_DEFAULT_CONTENT_TYPE,
     ATTACH_MAX_COUNT_PER_DOC,
-    ATTACH_MAX_UPLOAD_BYTES,
     ATTACH_STREAM_CHUNK_BYTES,
 )
+from flowgate.workspace.document.attachments import upload_limit
 from flowgate.workspace.document.attachments.errors import AttachmentError
 from flowgate.workspace.document.attachments.locator import (
     resolve_attach_dir,
@@ -230,6 +230,10 @@ async def upload_pre_instruction_attachment(
 
     check_request_size(content_length)
     doc, room = await anyio.to_thread.run_sync(_prepare_upload, doc_id, actor)
+    # System setting attach_upload_max_mb, read once per call. The lookup is a synchronous DB
+    # SELECT, so it runs off the event loop; it is read before the file is created so nothing
+    # needs cleaning up if it is interrupted.
+    limit_bytes = await anyio.to_thread.run_sync(upload_limit.get_max_bytes)
     raw_name = getattr(part, "filename", None)
     safe_name = sanitize_attachment_name(raw_name)
     extension = Path(safe_name).suffix
@@ -247,12 +251,12 @@ async def upload_pre_instruction_attachment(
                 if not chunk:
                     break
                 received += len(chunk)
-                if received > ATTACH_MAX_UPLOAD_BYTES:
+                if received > limit_bytes:
                     raise AttachmentError(
                         413, "ATTACHMENT_TOO_LARGE",
                         "Attachment exceeds the upload size limit.",
                         filename=safe_name, size=received,
-                        limit_bytes=ATTACH_MAX_UPLOAD_BYTES,
+                        limit_bytes=limit_bytes,
                     )
                 digest.update(chunk)
                 await anyio.to_thread.run_sync(os.write, fd, chunk)

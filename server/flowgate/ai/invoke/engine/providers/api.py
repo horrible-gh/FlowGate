@@ -11,6 +11,7 @@ from __future__ import annotations
 import errno
 import http.client
 import json
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -531,6 +532,75 @@ def classify_http_error(exc: BaseException) -> Optional[str]:
     return None
 
 
+# Why a 2xx answer carried no text (``ProbeOutcome.empty_reason``). Decided from the shape of
+# the response only -- never from the model name -- so it holds for any compatible endpoint.
+EMPTY_OUTPUT_LIMIT = "output_limit_reached"  # generation stopped at the output / context limit
+EMPTY_REASONING_ONLY = "reasoning_only"  # reasoning came back, but no answer text
+_LIMIT_FINISH_REASONS = frozenset({
+    "length", "max_tokens", "max_output_tokens", "model_context_window_exceeded"})
+_FINISH_REASON_CODE = re.compile(r"[a-z_]{1,40}\Z")
+_USAGE_COUNT_KEYS = ("prompt_tokens", "completion_tokens", "input_tokens", "output_tokens")
+
+
+def _count(value) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _openai_choice(data: dict) -> dict:
+    choices = data.get("choices")
+    first = choices[0] if isinstance(choices, list) and choices else None
+    return first if isinstance(first, dict) else {}
+
+
+def _openai_message_text(message: dict) -> str:
+    """The answer text of an OpenAI-compatible message: a string, or a list of text parts."""
+    content = message.get("content")
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text") or "") for part in content
+                         if isinstance(part, dict) and part.get("type") in (None, "text", "output_text"))
+    return str(content or "")
+
+
+def _empty_answer_cause(kind: str, data: dict) -> tuple[str, str]:
+    """``(empty_reason, diagnostic)`` of a 2xx answer without text. For an answer with text the
+    reason still tells whether generation stopped at the output limit.
+
+    The diagnostic carries the finish reason and counts only (tokens, length of the reasoning);
+    no part of the response body is ever copied into it."""
+    reasoning_chars = 0
+    if kind == "claude":
+        finish = data.get("stop_reason")
+        for part in data.get("content") or []:
+            if isinstance(part, dict) and part.get("type") in ("thinking", "redacted_thinking"):
+                reasoning_chars += len(str(part.get("thinking") or part.get("data") or ""))
+    else:
+        choice = _openai_choice(data)
+        finish = choice.get("finish_reason")
+        message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+        # llama.cpp and others answer with ``reasoning_content``, newer vLLM with ``reasoning``.
+        reasoning_chars = max((len(message[key]) for key in ("reasoning_content", "reasoning")
+                               if isinstance(message.get(key), str)), default=0)
+    finish = finish if isinstance(finish, str) and _FINISH_REASON_CODE.fullmatch(finish) else ""
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    parts = ["finish_reason=" + (finish or "unknown")]
+    for key in _USAGE_COUNT_KEYS:
+        if _count(usage.get(key)) is not None:
+            parts.append(f"{key}={usage[key]}")
+    details = usage.get("completion_tokens_details")
+    reasoning_tokens = _count(details.get("reasoning_tokens")) if isinstance(details, dict) else None
+    if reasoning_tokens is not None:
+        parts.append(f"reasoning_tokens={reasoning_tokens}")
+    if reasoning_chars:
+        parts.append(f"reasoning_chars={reasoning_chars}")
+    if finish in _LIMIT_FINISH_REASONS:
+        reason = EMPTY_OUTPUT_LIMIT
+    elif reasoning_chars or reasoning_tokens:
+        reason = EMPTY_REASONING_ONLY
+    else:
+        reason = ""
+    return reason, " ".join(parts)
+
+
 def probe_api_completion(
     *, kind: str, base_url: Optional[str], model: Optional[str], credential: Optional[str],
     prompt: str, timeout: float, handle, max_tokens: int = 100, post=None,
@@ -584,8 +654,17 @@ def probe_api_completion(
         text = "\n".join(part.get("text", "") for part in data.get("content", [])
                          if part.get("type") == "text")
     else:
-        choices = data.get("choices") or []
-        text = str((choices[0].get("message") or {}).get("content") or "") if choices else ""
+        message = _openai_choice(data).get("message")
+        text = _openai_message_text(message) if isinstance(message, dict) else ""
+    if not text.strip():
+        # No answer text: say why (output limit reached, reasoning only) instead of a bare
+        # "empty response". Callers that only look at ``text`` are unaffected.
+        empty_reason, diagnostic = _empty_answer_cause(kind, data)
+        return ProbeOutcome(PROBE_OK, text, empty_reason=empty_reason, diagnostic=diagnostic)
+    limit_reason, diagnostic = _empty_answer_cause(kind, data)
+    if limit_reason == EMPTY_OUTPUT_LIMIT:
+        # There is text, but generation stopped at the output limit: the answer is cut off.
+        return ProbeOutcome(PROBE_OK, text, diagnostic=diagnostic, truncated=True)
     return ProbeOutcome(PROBE_OK, text)
 
 

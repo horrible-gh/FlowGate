@@ -141,15 +141,43 @@ def test_upload_of_a_reserved_name_is_refused(client, window):
 
 
 def test_upload_over_the_size_limit_is_refused_and_stores_nothing(client, window):
-    from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
+    from flowgate.account.settings.repository import system_settings
 
-    refused = put(client, window, name="big.bin", data=b"x" * (ATTACH_MAX_UPLOAD_BYTES + 1))
+    system_settings.set_value("attach_upload_max_mb", "1", "integer")
+
+    refused = put(client, window, name="big.bin", data=b"x" * (1048576 + 1))
 
     assert refused.status_code == 413 and refused.json()["error"]["code"] == "ATTACHMENT_TOO_LARGE"
+    assert refused.json()["error"]["details"]["limit_bytes"] == 1048576
     assert listed(client, window) == []
 
 
+def test_upload_under_a_raised_size_limit_passes(client, window):
+    from flowgate.account.settings.repository import system_settings
+
+    system_settings.set_value("attach_upload_max_mb", "2", "integer")
+
+    stored(client, window, name="big.bin", data=b"x" * (1048576 + 1))
+
+
+def test_limit_saved_through_settings_5mb_refuses_over_and_50mb_takes_21mb(client, window):
+    def save(value):
+        response = client.patch("/api/v1/system/settings", json={"updates": {"attach_upload_max_mb": value}})
+        assert response.status_code == 200 and response.json()["updated"][0]["setting_value"] == value
+
+    save("5")
+    refused = put(client, window, name="over.bin", data=b"x" * (5 * 1048576 + 1))
+    save("50")
+    accepted = put(client, window, name="big.bin", data=b"x" * (21 * 1048576))
+
+    assert refused.status_code == 413 and refused.json()["error"]["code"] == "ATTACHMENT_TOO_LARGE"
+    assert refused.json()["error"]["details"]["limit_bytes"] == 5 * 1048576
+    assert accepted.status_code == 201, accepted.json()
+    assert [item["display_name"] for item in listed(client, window)] == ["big.bin"]
+
+
 def test_upload_while_an_ai_run_owns_the_flow_is_accepted(client, window, ai_running):
+
     ai_running()
     stored(client, window)
 

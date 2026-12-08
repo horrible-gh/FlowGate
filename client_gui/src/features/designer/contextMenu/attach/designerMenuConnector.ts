@@ -15,7 +15,7 @@
 //
 // the 11 first-step commands (initial wiring) and alignment · layout / alignment are
 // connected (CLIENT_COMMANDS, 13); every other item of the mockup's 40 is shown disabled where the mockup puts it —
-// awaiting integration for the 11 2-B commands, unimplemented for the 16 others — and never reaches an execute path here (no request,
+// awaiting integration for the 11 2-B commands, unimplemented for the 14 others (F162 removed Project / Group 정보) — and never reaches an execute path here (no request,
 // no API call). So the Flow row, the file row, the root folder and a card of a multi-selection open their menus now.
 // The multi-selection menu takes no single card command and no run item (§3.6), and changes no selection. alignment · layout
 // and alignment open the Edit menu's alignment / layout commands (the Shell's DESIGNER_ARRANGE_GROUPS, its isMenuCommandEnabled
@@ -99,7 +99,7 @@ export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
   'folder.upload', 'folder.delete', 'file.download', 'file.git.changes', 'file.delete',
 ])
-/** The commands that run (24); the other 16 of the 40 are shown disabled as unimplemented. */
+/** The commands that run (24); the other 14 of the 38 are shown disabled as unimplemented. */
 export const CONNECTED_COMMANDS: readonly MenuCommand[] = Object.freeze([...CLIENT_COMMANDS, ...SERVER_COMMANDS])
 const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 

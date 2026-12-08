@@ -109,7 +109,7 @@ describe('independent Designer context menu boundaries (0060)', () => {
     expect([...CONNECTED_COMMANDS].sort()).toEqual([...connectedAll].sort())
     expect(CONNECTED_COMMANDS).toHaveLength(24)
   })
-  it('has no execute path for the 16 미구현 commands (no request leaves for them, no API is reachable)', () => {
+  it('has no execute path for the 14 미구현 commands (no request leaves for them, no API is reachable)', () => {
     const source = readFileSync(join(attachRoot, 'designerMenuConnector.ts'), 'utf8')
     for (const command of unimplementedCommands) expect(source, command).not.toContain(`'${command}'`)
     for (const file of ['DesignerMenuActions.vue', 'menuActions.ts']) {

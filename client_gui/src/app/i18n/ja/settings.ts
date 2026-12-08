@@ -234,9 +234,7 @@ export default {
     },
     hints: {
       node_id: '空にすると PC 名。',
-      storage_dir: '変更しても既存のファイルは移動しません。',
       voice_dir: '空にすると保存フォルダーの下。',
-      design_reopen_dir: '空にすると既定の場所。',
       cli_env_passthrough: 'クラウドのキーは入れないでください。',
     },
     policies: {
@@ -277,7 +275,6 @@ export default {
   page_sub: {
     me_account: 'ログイン情報とこのアカウントの画面表示',
     me_security: 'ログイン中の端末とパスワード',
-    system_general: 'サーバー全体の保存場所、Scratch の保持、AI 添付',
     system_connection: 'サーバーのポートと AI の接続先',
     system_keys: 'サーバーの秘密鍵。値は再表示されません。',
     system_logs: '診断用のログと検査',

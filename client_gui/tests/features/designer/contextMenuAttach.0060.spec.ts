@@ -605,7 +605,7 @@ describe('Designer context menu — ① project tree row against the tree (0006-
     }
     expect(open()).toBe(true)
     await settle()
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'true', '연결 예정'], ['group.info', 'true', '미구현']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'true', '연결 예정']])
     // Gone from the tree and chosen in the same tick (before the open menu's check reacts): nothing runs.
     inTree.value = false
     item('group.newFlow').click()
@@ -938,13 +938,13 @@ describe('Designer context menu — 연결 예정 / 미구현 items request noth
     expect(drafts).toEqual([])
     expect(graphOf(center).nodes).toHaveLength(4)
   })
-  it('a Flow row (이름 변경 / 삭제 연결 예정) and a project 정보 (미구현) run nothing', async () => {
+  it('a Flow row (이름 변경 / 삭제 연결 예정) runs nothing, and a project row has no 정보 any more (F162)', async () => {
     const { calls } = await mountHarness()
     const row = document.createElement('div')
     document.body.appendChild(row)
     for (const [ref, keys, reasons] of [
       [{ kind: 'flow', projectId: 'p', groupId: 'module:p:ui', flowId: 'p.ui.0001' }, ['flow.rename', 'flow.delete'], ['연결 예정', '연결 예정']],
-      [{ kind: 'project', projectId: 'p' }, ['project.newGroup', 'project.info'], ['', '미구현']],
+      [{ kind: 'project', projectId: 'p' }, ['project.newGroup'], ['']],
     ] as const) {
       row.addEventListener('contextmenu', (event) => { harnessMenu!.api.project(event, ref, row, () => true) }, { once: true })
       const event = rightClick(row)

@@ -136,7 +136,8 @@ describe('probe reason wording is complete in ko / en / ja (F155)', () => {
   const skipped = ['internal_error', 'provider_changed', 'provider_unavailable', 'provider_not_found',
     'provider_disabled', 'not_api', 'api_key_not_set', 'remote_cli_unsupported']
   const failed = ['timeout', 'transport_failed', 'provider_launch_failed', 'execution_failed', 'auth_failed',
-    'endpoint_not_found', 'model_not_found', 'rate_limited', 'empty_response', 'api_base_url_blocked',
+    'endpoint_not_found', 'model_not_found', 'rate_limited', 'empty_response', 'output_limit_reached',
+    'reasoning_only', 'output_truncated', 'api_base_url_blocked',
     'remote_agent_failed', 'remote_cli_failed', 'remote_agent_unassigned', 'remote_agent_unavailable',
     'remote_agent_offline', 'remote_agent_no_response', 'remote_agent_rejected',
     'remote_agent_failed_before_start', 'remote_agent_workdir_unset', 'remote_api_curl_missing',
@@ -148,5 +149,22 @@ describe('probe reason wording is complete in ko / en / ja (F155)', () => {
     const unwordedFail = failed.filter((r) => !te(`gui.ai.evaluation.reason.${r}`))
     expect(unwordedSkip).toEqual([])
     expect(unwordedFail).toEqual([])
+  })
+})
+
+// AI Evaluation stores an Agent-side failure under its own code (evaluation/service.py _failure_reason), so every
+// failure code of the remote leg (ai/invoke/engine/providers/remote.py) needs wording too. remote_result_unavailable
+// once reached the screen as a bare code.
+describe('evaluation wording covers every remote failure code in ko / en / ja (F155)', () => {
+  const remote = ['remote_agent_unassigned', 'remote_agent_unavailable', 'remote_agent_offline',
+    'remote_api_base_unreachable', 'remote_agent_workdir_unverified', 'remote_agent_workdir_unset',
+    'remote_previous_job_unsettled', 'remote_job_refused', 'remote_agent_no_response', 'remote_agent_rejected',
+    'remote_termination_unconfirmed', 'remote_result_unavailable', 'remote_job_watch_failed',
+    'remote_agent_mismatch', 'remote_cancelled_before_start', 'remote_agent_failed_before_start',
+    'remote_fast_fail', 'unknown_variable', 'remote_api_curl_missing', 'ai_api_capability_missing']
+
+  it.each(['ko', 'en', 'ja'])('%s words every remote failure code', (locale) => {
+    const unworded = remote.filter((r) => !i18n.global.te(`gui.ai.evaluation.reason.${r}`, locale))
+    expect(unworded).toEqual([])
   })
 })

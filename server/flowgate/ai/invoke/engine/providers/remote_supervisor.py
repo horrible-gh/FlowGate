@@ -326,11 +326,13 @@ def _continue_graph(exec_rows: list[dict]) -> None:
 # ── in-process runs whose watch ended before their Job settled ────────────────
 
 def _live_owner(owner) -> bool:
-    from flowgate.ai.agents.jobs import PROCESS_OWNER_PREFIX
+    from flowgate.ai.agents.jobs import PROCESS_OWNER_PREFIX, retrieval_held_in_process
     owner = str(owner or "")
     prefix = PROCESS_OWNER_PREFIX + ":"
     if not owner.startswith(prefix):
         return False
+    if retrieval_held_in_process(owner):
+        return True     # a run-less remote API call (probe / AI Evaluation / title) still waiting
     run = _svc().get_run_record(owner[len(prefix):])
     return run is not None and run.get("status") != "finished"
 
