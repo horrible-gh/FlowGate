@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 
@@ -64,6 +64,9 @@ afterEach(() => {
   resetCapabilities()
   setCurrentUser(null)
 })
+
+// A screen left mounted would read again when the next test resets the shared view.
+enableAutoUnmount(afterEach)
 
 describe('the shared start-time view', () => {
   it('a failed read keeps the error and the view read before; the retry reads again', async () => {
