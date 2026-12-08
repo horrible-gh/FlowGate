@@ -213,6 +213,16 @@
         <span>{{ terminalWords.title }}</span>
         <i v-if="terminalState === 'on'" class="designer-tool-attachment-dot" data-test="flow-terminal-dot" aria-hidden="true" />
       </button>
+      <!-- F163-5: [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
+           while the File tool is open (a window or a right Dock tab). -->
+      <button type="button" class="designer-tool designer-tool-attachment designer-tool-files"
+        :class="{ 'has-window': rightDockTools.fileOpen }"
+        :disabled="disabled" :title="t('gui.designer.shell.tool_file')"
+        data-test="flow-files-open" :data-state="rightDockTools.fileOpen ? 'on' : 'off'" @click="openFiles">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M7.5 12h9 M7.5 15.5h6" /></svg>
+        <span>{{ t('gui.designer.shell.tool_file') }}</span>
+        <i v-if="rightDockTools.fileOpen" class="designer-tool-attachment-dot" data-test="flow-files-dot" aria-hidden="true" />
+      </button>
     </div>
   </div>
 </template>
@@ -224,6 +234,7 @@ import { words } from '@/features/flowAttachments/words'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
+import { rightDockTools } from '../shell/rightDockTools'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import {
   ALL_MENU_TARGETS,
@@ -301,6 +312,11 @@ const terminalState = computed(() => terminalButtonState(flowTerminalUi.status, 
 function openTerminal() {
   if (props.disabled || terminalState.value === 'hidden') return
   emit('command', 'view.terminal')
+}
+// F163-5: the File tool (rightDockTools); the Shell opens it, or brings it forward when it is already open.
+function openFiles() {
+  if (props.disabled) return
+  emit('command', 'view.files')
 }
 
 // F57-3 (Q-5): the Q-answer line's tooltip — the cards an AI answers for, else the line itself.

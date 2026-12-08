@@ -494,5 +494,12 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
+    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    tool_file: 'ファイル',
+    tool_close: '{tool}を閉じる',
+    tool_to_tab: '右のタブへ',
+    tool_to_window: 'ウィンドウへ',
+    tool_close_hint: 'タブで Delete キーを押すと、そのツールを閉じます',
+    file_no_flow: 'Flowを開くと、そのFlowのファイルが表示されます',
   },
 }

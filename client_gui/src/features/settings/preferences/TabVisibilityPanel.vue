@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-// 탭 보이기 tab (F160-4): a checkbox per Designer tab — 프로젝트 탐색기 · 파일 탐색기 (the left panel) and 팔레트 · 대화 · Git
+// 탭 보이기 tab (F160-4): a checkbox per Designer tab — 프로젝트 탐색기 (the left panel) and 팔레트 · 대화 · Git
 // (the right panel). A checked box shows the tab. Clicking changes the real screen at once and is saved to the account
 // (designerViewSettings.ts); there is no save button. A panel whose tabs are all off is folded by the Designer.
 import { onMounted } from 'vue'
@@ -29,7 +29,7 @@ import { designerViewSettings, hiddenTabs, loadDesignerView, setTabHidden, type 
 const { t } = useI18n()
 
 const PANELS: readonly { key: 'left' | 'right'; tabs: readonly DesignerTabKey[] }[] = [
-  { key: 'left', tabs: ['project', 'file'] },
+  { key: 'left', tabs: ['project'] },
   { key: 'right', tabs: ['palette', 'conversation', 'git'] },
 ]
 

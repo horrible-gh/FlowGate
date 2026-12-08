@@ -557,7 +557,12 @@ export async function saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayo
   try {
     const response = await putRequest<Raw>(`${canvasPath(flowId)}/layout`, {
       positions: input.positions.map((p) => ({ node_key: p.nodeKey, x: p.x, y: p.y })),
-      viewport: input.viewport ? { x: input.viewport.x, y: input.viewport.y, zoom: input.viewport.zoom } : null,
+      viewport: input.viewport
+        ? {
+            x: input.viewport.x, y: input.viewport.y, zoom: input.viewport.zoom,
+            ...(input.viewport.width && input.viewport.width > 0 ? { width: input.viewport.width } : {}),
+          }
+        : null,
     }, canvasHeaders())
     const data = response.data ?? {}
     return {

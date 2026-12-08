@@ -1,20 +1,19 @@
 <template>
   <!-- left navigation Dock. Assembles the real 0023
-       Project Explorer and 0024 File Explorer behind a [프로젝트] [파일] switch, which is also
-       the Dock's one header row (with the collapse button on its right).
-       Mount policy: an Explorer is mounted the first time its mode is shown and is only
-       hidden afterwards (mode switch or collapse), so its search / expansion / selection /
+       Project Explorer under a one-line 「프로젝트」 title, which is also the Dock's one header
+       row (with the collapse button on its right). F163-6: the File Explorer left this Dock.
+       Mount policy: the Explorer is mounted the first time its mode is shown and is only
+       hidden afterwards (collapse), so its search / expansion / selection /
        loaded tree survive. The Dock element itself always stays; collapsing turns it into a
-       rail that keeps the expand button and the current mode name.
-       while the Designer has no work target (`unselected`) the mode
-       switch, the collapse button and the Explorer refresh are unavailable as the confirmed
+       rail that keeps the expand button and the name 「프로젝트」.
+       while the Designer has no work target (`unselected`) the
+       collapse button and the Explorer refresh are unavailable as the confirmed
        initial-state design draws them, but the Project tree stays shown and clickable — a
        click there is how the user makes the first selection (0001-R §2). The Explorer search
        is available whenever a Project is open.
        flowgate.v02.0043: the Shell's Explorer state request (File menu: Group / Flow 열기,
        Group 닫기) and refresh token (a new Group / Flow) pass through to the Project Explorer.
-       the File Explorer's refresh token (a context menu command changed the worktree) passes too.
-       F148-5: the Project Explorer gets the open Projects (one root each); the File Explorer stays on the active tab's.
+       F148-5: the Project Explorer gets the open Projects (one root each).
        열기 of an open Project brings the Project Explorer to the front (the Dock expanded). 새 그룹 from another
        Project's root opens the create window for that Project here. -->
   <aside
@@ -39,19 +38,16 @@
           <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </IconButton>
-      <span v-if="modes.length" class="designer-left-rail-mode" data-test="designer-left-rail-mode">{{ t(`gui.designer.shell.mode_${mode}`) }}</span>
+      <span class="designer-left-rail-mode" data-test="designer-left-rail-mode">{{ t('gui.designer.shell.mode_project') }}</span>
     </div>
 
     <ExplorerModeTabs
       v-show="!collapsed"
-      :model-value="mode"
-      :modes="modes"
       :disabled="unselected"
-      @update:model-value="emit('update:mode', $event)"
       @collapse="emit('collapse')"
     />
 
-    <!-- F160-3: the explorers are the 패널 area of the Designer font size (the mode tabs above follow 전체 only). -->
+    <!-- F160-3: the explorers are the 패널 area of the Designer font size (the title row above follows 전체 only). -->
     <div v-show="!collapsed" class="designer-left-explorers" :style="areaZoomStyle('panel')" data-test="designer-left-explorers">
       <ProjectExplorer
         v-if="mountedModes.project"
@@ -70,13 +66,6 @@
         @update:expanded="emit('update:expanded', $event)"
         @new-group="groupCreateProjectId = $event"
       />
-      <DesignerFileExplorer
-        v-if="mountedModes.file"
-        v-show="mode === 'file'"
-        :project-id="projectId"
-        :flow="activeFlow"
-        :refresh-token="fileRefreshToken"
-      />
     </div>
     <DesignerGroupCreateDialog
       :open="groupCreateProjectId !== null"
@@ -92,7 +81,6 @@
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
-import { DesignerFileExplorer } from '@/features/files'
 import IconButton from '../../../components/ui/IconButton.vue'
 import ProjectExplorer from '@/features/project/explorer/ProjectExplorer.vue'
 import type {
@@ -119,12 +107,10 @@ const props = withDefaults(
     explorerRootRefresh?: ExplorerRootRefresh | null
     /** Bumped to make the Project Explorer re-read its tree (0043). */
     refreshToken?: number
-    /** Bumped to make the File Explorer re-read the open Flow's worktree. */
-    fileRefreshToken?: number
     /** the F5 restore's failed tree read, shown with the Project Explorer's retry. */
     restoreError?: string | null
   }>(),
-  { unselected: false, modes: () => DESIGNER_LEFT_MODES, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, fileRefreshToken: 0, restoreError: null },
+  { unselected: false, modes: () => DESIGNER_LEFT_MODES, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, restoreError: null },
 )
 
 const emit = defineEmits<{
@@ -163,9 +149,9 @@ function onGroupCreated(created: CreatedGroup) {
   projectExplorer.value?.showCreatedGroup(pid, created.id)
 }
 
-// Which Explorers have been shown at least once. Rendering detail of this Dock, not layout
-// state: it only grows, so nothing already mounted is ever torn down by a switch.
-const mountedModes = reactive<Record<DesignerLeftMode, boolean>>({ project: false, file: false })
+// Whether the Project Explorer has been shown at least once. Rendering detail of this Dock, not layout
+// state: it only grows, so nothing already mounted is ever torn down by a collapse.
+const mountedModes = reactive<Partial<Record<DesignerLeftMode, boolean>>>({ project: false })
 
 watch(
   () => props.mode,

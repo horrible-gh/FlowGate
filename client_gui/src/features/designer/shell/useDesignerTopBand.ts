@@ -101,7 +101,9 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
   function onShowTab(tab: DesignerWindowTab) {
     if (hiddenTabs[tab]) return
-    if (tab === 'project' || tab === 'file') {
+    // F163-6: the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
+    if (tab === 'file') return
+    if (tab === 'project') {
       layout.leftCollapsed = false
       layout.activeLeftMode = tab
     } else {

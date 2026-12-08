@@ -39,7 +39,7 @@ import {
   DESIGNER_RIGHT_TOOLS,
   type DesignerLayoutState,
   type DesignerLeftMode,
-  type DesignerRightTool,
+  type DesignerRightDockTool,
 } from './designerLayout'
 
 export interface DesignerRestoreDeps {
@@ -61,7 +61,7 @@ interface ScreenItems {
   readonly selection: string
   readonly expanded: string
   readonly left: DesignerLeftMode
-  readonly right: DesignerRightTool
+  readonly right: DesignerRightDockTool
 }
 
 type ScreenItem = keyof ScreenItems

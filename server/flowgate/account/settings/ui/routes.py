@@ -59,6 +59,9 @@ class UiSettingsPatch(BaseModel):
     designer_tab_hidden_conversation: Any = None
     designer_tab_hidden_git: Any = None
     designer_start_density: Any = None
+    # The right-hand tab order and the tools taken out into floating windows, comma-joined keys.
+    designer_right_tab_order: Any = None
+    designer_right_tab_floating: Any = None
 
 
 def _invalid_request(exc: ui_settings_service.UiSettingsError) -> JSONResponse:
