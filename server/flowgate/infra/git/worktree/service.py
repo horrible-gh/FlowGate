@@ -28,6 +28,12 @@ _log = logging.getLogger(__name__)
 
 BRANCH_MAX_LEN = 100
 
+# `worktree remove` recursively deletes a FULL source checkout
+# (measured: 864 files / 112 MB) and the storage root is routinely an SMB share,
+# where every unlink is a round trip. Under the 30 s local budget the subprocess
+# was killed MID-DELETE, leaving a half-erased tree whose `.git` file was already
+# gone — the state that then failed every retry forever. Deletion gets its own,
+# far larger budget; it is a local filesystem walk, not a network call.
 GIT_WORKTREE_RM_TIMEOUT_SEC = 300
 
 # v02test.0021: ``ensure_worktree`` keeps its 'skipped' | 'ok' | 'failed' contract, but a caller that must tell a
@@ -601,6 +607,21 @@ def ensure_worktree_async(project_id: str, module: str, group_id: str) -> None:
         args=(project_id, module, group_id, "workflow_decide"),
         daemon=True,
     ).start()
+
+
+# ── Initial group source sync (v5) ──────
+# ensure_worktree above provisions a group's worktree once, at creation, and its
+# idempotence check only asks "does the directory exist and match the ledger" -
+# never "is it current". A group that starts with N/NR investigation reads
+# whatever base the worktree forked from, and by the time real source work (TR)
+# begins the base may already have moved on. This is the ONE forced reset+clean
+# that closes that gap: performed exactly once per group, right before the
+# group's FIRST raw source-capable AI invocation. The caller
+# (ai_invoke_service._ensure_initial_source_sync) gates the call on
+# tool_registry.kind_for_token() in {"read", "read_write"} -- NEVER on
+# resolve_registry()'s source_mode-adjusted advertising value, which never gates
+# permission (kind_for_step's own docstring: "Source mode gates advertising
+# only, never permission").
 
 
 def _has_legacy_source_history(group_id: str) -> bool:

@@ -44,6 +44,9 @@ _UNREACHABLE_PATTERNS = (
 )
 
 
+# ── Connection test ──────────────────────────────────
+
+
 def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
     from flowgate.delivery.gate.merge import review as _gs
     override = override or {}
