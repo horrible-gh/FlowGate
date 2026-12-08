@@ -3,6 +3,10 @@
 Positions are Flow-wide and per node identity (last write wins, no version check); the
 viewport is per user. Allowed for every ownership state. Key classification and the writes
 happen in one Flow guard.
+
+F164-4: after the guard committed, the chat card layout learns from it (``layout_memory.after_canvas_save``): a
+card a chat placed and this person moved within the hour gives a direction / gap sample, and ``viewport.width`` (the
+Canvas width in world units) is kept as the width the person last looked at. Never fails the save.
 """
 from __future__ import annotations
 
@@ -53,4 +57,14 @@ def save_layout(group: dict, user_id: str, req: LayoutRequest, client_id: Option
             "ignored": ignored,
         }
 
-    return with_flow_guard(flow_id, body)
+    result = with_flow_guard(flow_id, body)
+    width = (req.viewport or {}).get("width")
+    if req.positions or width:
+        try:
+            from flowgate.interaction.chat.control import layout_memory
+            layout_memory.after_canvas_save(flow_id, user_id, {p["node_key"]: (p["x"], p["y"]) for p in req.positions},
+                                            width)
+        except Exception:  # noqa: BLE001 - the learning is never the save's failure
+            pass
+    return result
+

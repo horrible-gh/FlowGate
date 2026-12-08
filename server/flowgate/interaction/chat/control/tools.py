@@ -102,7 +102,15 @@ LAYOUT_GUIDE = (
     "preference. layout.preference (horizontal|vertical|auto) saves the user's preference (\"from now on vertical\"). "
     "409 layout_preference_required: ask the user once (horizontal / vertical / auto) and place again with "
     "layout.preference. A card's x and y (both) place it exactly there. The answer's layout.positions gives each new "
-    "card's x, y."
+    "card's x, y. "
+    "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
+    "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
+    "answer's layout.tidied lists the moved cards and layout.undo_id puts them back -- send {\"cards\": [], "
+    "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places. layout.tidy false places without tidying. "
+    "Auto preference: a branching Flow grows as a tree, a chain wraps at the Canvas width the user last viewed (6 "
+    "cards without one) in the ㄹ shape (layout.wrap rieul, default) or Z (layout.wrap z); a Flow that already wraps "
+    "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
+    "gap (two moves or more). layout.judgement tells whether the Flow was tidy (direction, wrap)."
 )
 PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + REQUIREMENT_GUIDE + " " + LAYOUT_GUIDE
 
@@ -175,7 +183,14 @@ PLACE_SCHEMA = {
                        "direction": {"type": "string", "enum": ["horizontal", "vertical"],
                                      "description": "This placement only (\"vertical this time\"); nothing saved."},
                        "preference": {"type": "string", "enum": ["horizontal", "vertical", "auto"],
-                                      "description": "Saved as the user's preference (\"from now on vertical\")."}}},
+                                      "description": "Saved as the user's preference (\"from now on vertical\")."},
+                       "tidy": {"type": "boolean",
+                                "description": "false: an untidy Flow is not tidied before placing (default true)."},
+                       "wrap": {"type": "string", "enum": ["rieul", "z"],
+                                "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
+                                               "or z."},
+                       "undo_id": {"type": "string", "minLength": 1,
+                                   "description": "Alone with cards []: puts back the cards a tidy moved."}}},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},
         "gate": {"type": "boolean", "description": "End in a new confirm card when needed (default true)."},
         "join": {"type": "string", "minLength": 1,
@@ -472,3 +487,4 @@ def descriptors():
 def _discard_tools():
     from flowgate.interaction.chat.control import discard_tools       # F137
     return discard_tools
+

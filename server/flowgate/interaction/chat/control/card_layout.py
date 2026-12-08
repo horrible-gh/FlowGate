@@ -12,11 +12,13 @@
   requested position) goes one line further -- below for horizontal, to the right for vertical -- until none overlaps.
 
 Direction (``resolve``): this request (``layout.direction``) -> the Flow's own direction when it is tidy
-(``flow_direction``) -> the account's preference (horizontal / vertical; auto: horizontal until F164-4's auto mode) ->
-none: the caller asks once (409 ``layout_preference_required``) and saves the answer as the preference.
+(``flow_direction``) -> the account's preference (horizontal / vertical; auto: the direction learned from the user's
+moves, else horizontal) -> none: the caller asks once (409 ``layout_preference_required``) and saves the answer as the
+preference.
 
-Tidying (rearranging), undo, the auto mode's learning and line wrapping are F164-4's; ``flow_direction`` is the seat of
-its tidy judgement and only estimates the direction the drawn arrows already run in.
+F164-4: ``flow_direction`` is ``card_tidy.judge`` (the tidy judgement); tidying, undo, the auto mode's learning and the
+line wrap (Z / ㄹ) are ``card_tidy``'s. ``positions`` takes a learned gap (``step``) and points a wrap planned
+(``planned``).
 """
 from __future__ import annotations
 
@@ -49,28 +51,22 @@ def drawn_positions(nodes: Iterable[dict], edges: Iterable[dict], saved: Mapping
 
 
 def flow_direction(edges: Iterable[tuple[str, str]], at: Mapping[str, Point]) -> Optional[str]:
-    """The direction a tidy Flow already runs in; None: no arrow between drawn cards, or arrows both ways (not tidy).
-    The seat of F164-4's tidy judgement: until then an estimate from the drawn arrows (each arrow votes for the axis it
-    mostly runs along)."""
-    seen = set()
-    for source, target in edges:
-        a, b = at.get(source), at.get(target)
-        if a is None or b is None:
-            continue
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        if abs(dx) < 1 and abs(dy) < 1:
-            continue
-        seen.add(HORIZONTAL if abs(dx) >= abs(dy) else VERTICAL)
-    return seen.pop() if len(seen) == 1 else None
+    """The direction a tidy Flow already runs in; None: no arrow between drawn cards, or not tidy (F164-4: the tidy
+    judgement ``card_tidy.judge``)."""
+    from flowgate.interaction.chat.control import card_tidy
+    judged = card_tidy.judge(edges, at)
+    return judged.direction if judged.tidy else None
 
 
-def resolve(requested: Optional[str], flow: Optional[str], preference: Optional[str]) -> Optional[str]:
-    """This placement's direction; None: nothing decides it (no request, no tidy Flow, no preference)."""
+def resolve(requested: Optional[str], flow: Optional[str], preference: Optional[str],
+            learned: Optional[str] = None) -> Optional[str]:
+    """This placement's direction; None: nothing decides it (no request, no tidy Flow, no preference). ``learned``:
+    the auto mode's direction learned from the user's moves (``card_tidy.learned``)."""
     for candidate in (requested, flow, preference):
         if candidate in DIRECTIONS:
             return candidate
     if preference == AUTO:
-        return HORIZONTAL          # F164-4: the auto mode's tree / screen-width wrap
+        return learned if learned in DIRECTIONS else HORIZONTAL
     return None
 
 
@@ -94,15 +90,19 @@ def _order(new: Sequence[str], preds: Mapping[str, list[str]]) -> list[str]:
 
 
 def positions(edges: Sequence[tuple[str, str]], drawn: Mapping[str, Point], new: Sequence[str], direction: str,
-              fixed: Optional[Mapping[str, Point]] = None) -> dict[str, Point]:
+              fixed: Optional[Mapping[str, Point]] = None, step: Optional[float] = None,
+              planned: Optional[Mapping[str, Point]] = None) -> dict[str, Point]:
     """``{node_key: (x, y)}`` for every key of ``new`` (request order: start card, cards, confirm card).
 
     ``edges``: the saved definition's arrows (new ones included); ``drawn``: where the other cards are drawn;
-    ``fixed``: the positions the request gave."""
+    ``fixed``: the positions the request gave; ``step``: the gap along the direction (the auto mode's learned gap;
+    default 260 / 160); ``planned``: computed points of a line wrap (``card_tidy.wrap_next``), kept like any computed
+    place (a new card already there or an overlap still moves them)."""
     fixed = dict(fixed or {})
+    planned = dict(planned or {})
     new_set = set(new)
     drawn = {k: v for k, v in drawn.items() if k not in new_set}
-    along = (STEP_X, 0) if direction == HORIZONTAL else (0, STEP_Y)
+    along = (step or STEP_X, 0) if direction == HORIZONTAL else (0, step or STEP_Y)
     across = (0, STEP_Y) if direction == HORIZONTAL else (STEP_X, 0)
     preds: dict[str, list[str]] = {k: [] for k in new}
     succs: dict[str, list[str]] = {}
@@ -117,6 +117,8 @@ def positions(edges: Sequence[tuple[str, str]], drawn: Mapping[str, Point], new:
         before = [p for p in preds[key] if p in placed]
         if key in fixed:
             at = fixed[key]
+        elif key in planned:
+            at = planned[key]
         elif not before:
             at = _after_all(placed, along)
         elif len(before) == 1:
@@ -124,9 +126,9 @@ def positions(edges: Sequence[tuple[str, str]], drawn: Mapping[str, Point], new:
         else:
             points = [placed[p] for p in before]
             if direction == HORIZONTAL:
-                at = (max(p[0] for p in points) + STEP_X, sum(p[1] for p in points) / len(points))
+                at = (max(p[0] for p in points) + along[0], sum(p[1] for p in points) / len(points))
             else:
-                at = (sum(p[0] for p in points) / len(points), max(p[1] for p in points) + STEP_Y)
+                at = (sum(p[0] for p in points) / len(points), max(p[1] for p in points) + along[1])
         if key not in fixed:
             at = _free_line(at, list(out.values()), across)     # never on a new card placed before it
         placed[key] = out[key] = at
@@ -175,3 +177,4 @@ def _branch(parent: str, placed: Mapping[str, Point], siblings: list[str], key: 
             if not _overlaps(at, taken):
                 return at
     return base
+
