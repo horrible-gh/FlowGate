@@ -25,18 +25,26 @@ export type DesignerLeftMode = 'project' | 'file'
 
 export const DESIGNER_LEFT_MODES: readonly DesignerLeftMode[] = ['project', 'file']
 
-/** flowgate.v02.0037 — the right Tool Panel tabs, in display order (팔레트 / 대화 / Git). */
+/** flowgate.v02.0037 — the right Tool Panel tabs with a Preferences 「탭 보이기」 switch, in key order (대화 / 팔레트 / Git). */
 export type DesignerRightTool = 'palette' | 'conversation' | 'git'
 
 export const DESIGNER_RIGHT_TOOLS: readonly DesignerRightTool[] = ['conversation', 'palette', 'git']
+
+/**
+ * F163-4: the four right tools — the three above and the File tool. Their tab order, floating windows and the File
+ * tool's open state are in rightDockTools.ts; this is the fixed key order (the default tab order, F163-1 §4).
+ */
+export type DesignerRightDockTool = DesignerRightTool | 'file'
+
+export const DESIGNER_RIGHT_DOCK_TOOLS: readonly DesignerRightDockTool[] = ['conversation', 'palette', 'git', 'file']
 
 export interface DesignerLayoutState {
   activeLeftMode: DesignerLeftMode
   leftCollapsed: boolean
   /** Expanded left Dock width in px. Kept while collapsed. */
   leftWidth: number
-  /** The right Tool Panel tab that is showing. */
-  activeRightTool: DesignerRightTool
+  /** The right Tool Panel tab the person chose (F163-4: any of the four tools). */
+  activeRightTool: DesignerRightDockTool
   /** No trigger yet (Right collapse UI is a later group); the Body already honours it. */
   rightCollapsed: boolean
   rightWidth: number
@@ -260,8 +268,11 @@ export function shownLeftMode(chosen: DesignerLeftMode, hidden: DesignerHiddenTa
   return visible.includes(chosen) ? chosen : (visible[0] ?? chosen)
 }
 
-/** The Tool Panel tool to show: the chosen one, or the first one still shown when the chosen one is turned off. */
-export function shownRightTool(chosen: DesignerRightTool, hidden: DesignerHiddenTabs): DesignerRightTool {
+/**
+ * The Tool Panel tool to show: the chosen one, or the first one still shown when the chosen one is turned off.
+ * F163-4: the right Dock itself draws its tabs from rightDockTools.ts (`shownDockTool`); this stays for the Window menu.
+ */
+export function shownRightTool(chosen: DesignerRightDockTool, hidden: DesignerHiddenTabs): DesignerRightDockTool {
   const visible = visibleRightTools(hidden)
-  return visible.includes(chosen) ? chosen : (visible[0] ?? chosen)
+  return (visible as readonly DesignerRightDockTool[]).includes(chosen) ? chosen : (visible[0] ?? chosen)
 }
