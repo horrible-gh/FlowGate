@@ -20,7 +20,8 @@ def require_editable(flow_id: str, node_key=None, *, definition=None, candidate=
     """Inside the Flow guard; node_key adds the always-protected card check. the earlier implementation: an unfinished Graph Time Machine
     operation refuses every edit (409 ``graph_time_machine_in_progress``).
     F154-8 ``definition`` (nodes, edges): True when a running / paused run takes it (``discard_deletion``).
-    F154-8 ``candidate`` (node keys, edge ids of a save request): True when it may only delete discarded cards."""
+    F154-8 ``candidate`` (node keys, edge ids, new arrows of a save request): True when it may only delete discarded
+    cards (and bypass them with new arrows)."""
     from flowgate.flow.graph.time_machine.operation import require_no_operation
     require_no_operation(flow_id)
     run = run_store.current_run(flow_id)
@@ -46,8 +47,45 @@ def require_editable(flow_id: str, node_key=None, *, definition=None, candidate=
         raise GraphApiError(409, "graph_node_protected", {**params, "node_key": node_key})
 
 
+def _bypass_conditions(edges: list, gone: set, source: str, target: str) -> list:
+    """The conditions an arrow ``source -> target`` may carry when it only replaces a path of the execution revision
+    that leaves ``source``, runs through at least one deleted card and nothing else, and ends at ``target`` (the first
+    condition on the path, None when it has none). Empty: no such path, so the arrow is not a bypass."""
+    nexts: dict = {}
+    for e in edges:
+        nexts.setdefault(e["source"], []).append(e)
+    found: list = []
+
+    def walk(key: str, condition, depth: int, seen: frozenset) -> None:
+        for e in nexts.get(key, ()):
+            step = condition if condition is not None else e.get("condition")
+            nxt = e["target"]
+            if nxt == target and depth:
+                found.append(step)
+            elif nxt in gone and nxt not in seen:
+                walk(nxt, step, depth + 1, seen | {nxt})
+
+    walk(source, None, 0, frozenset())
+    return found
+
+
+def _bypasses(before: dict, gone: set, kept: set, arrows) -> bool:
+    """Every new arrow (``source``, ``target``, ``condition``) joins two kept cards along a path through deleted
+    cards of the execution revision (A -> B -> C, B deleted: A -> C) and is not there already."""
+    pairs = {(e["source"], e["target"]) for e in before["edges"] if e["source"] in kept and e["target"] in kept}
+    for source, target, condition in arrows:
+        if source not in kept or target not in kept or (source, target) in pairs:
+            return False
+        if condition not in _bypass_conditions(before["edges"], gone, source, target):
+            return False
+        pairs.add((source, target))
+    return True
+
+
 def discard_deletion(flow_id: str, run: dict, nodes: list, edges: list) -> bool:
-    """F154-8: the only change from the run's execution revision is deleted discarded cards and their arrows."""
+    """F154-8: the only change from the run's execution revision is deleted discarded cards and their arrows, and the
+    arrows that bypass them (each joins the cards around a deleted card as the path through it did; a card the run
+    waits for is never added, an arrow of the revision never changes)."""
     before = definition_store.revision(flow_id, int(run["revision_no"]))
     if before is None:
         return False
@@ -57,11 +95,16 @@ def discard_deletion(flow_id: str, run: dict, nodes: list, edges: list) -> bool:
         return False
     kept = {n["node_key"]: n for n in before["nodes"] if n["node_key"] not in gone}
     arrows = {e["edge_id"]: e for e in before["edges"] if e["source"] not in gone and e["target"] not in gone}
-    return kept == {n["node_key"]: n for n in nodes} and arrows == {e["edge_id"]: e for e in edges}
+    known = {e["edge_id"] for e in before["edges"]}
+    new = [e for e in edges if e["edge_id"] not in known]
+    return (kept == {n["node_key"]: n for n in nodes}
+            and arrows == {e["edge_id"]: e for e in edges if e["edge_id"] in known}
+            and _bypasses(before, gone, set(kept), [(e["source"], e["target"], e.get("condition")) for e in new]))
 
 
-def discard_candidate(flow_id: str, run: dict, node_keys: set, edge_ids: set) -> bool:
-    """F154-8: a save request's keys only drop discarded cards of the execution revision (no new card or arrow)."""
+def discard_candidate(flow_id: str, run: dict, node_keys: set, edge_ids: set, new_arrows=()) -> bool:
+    """F154-8: a save request's keys only drop discarded cards of the execution revision (no new card), and its new
+    arrows (``(source, target, condition)``, no id yet) only bypass them."""
     before = definition_store.revision(flow_id, int(run["revision_no"]))
     if before is None:
         return False
@@ -69,7 +112,8 @@ def discard_candidate(flow_id: str, run: dict, node_keys: set, edge_ids: set) ->
     keys = {n["node_key"] for n in before["nodes"]}
     gone = keys - node_keys
     return (bool(gone) and gone <= discard.discarded(flow_id) and node_keys <= keys
-            and edge_ids <= {e["edge_id"] for e in before["edges"]})
+            and edge_ids <= {e["edge_id"] for e in before["edges"]}
+            and _bypasses(before, gone, node_keys, new_arrows))
 
 
 def _unresolved_gates(flow_id: str, old: dict, rows: list) -> set:
