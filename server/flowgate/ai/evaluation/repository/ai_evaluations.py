@@ -12,6 +12,8 @@ Migration 200: a set can carry fixed starting files and criteria plus a revision
 records the set revision it ran and the task package it actually used.
 Migration 226: a set can carry fixed checks ({files, command}); an evaluation records the server's
 check run result (check_run).
+Migration 227: an evaluation records its target stage limit (target_limit_sec; NULL = 1800) and,
+when the target stage timed out, its timing (target_timing).
 """
 from __future__ import annotations
 
@@ -92,7 +94,7 @@ def final_score(row: dict) -> Optional[int]:
 
 def create_pending(*, target_id: str, target_name: Optional[str],
                    judge_id: str, judge_name: Optional[str], created_by: Optional[str],
-                   evaluation_set: Optional[dict] = None) -> dict:
+                   evaluation_set: Optional[dict] = None, target_limit_sec: Optional[int] = None) -> dict:
     key = _dedupe(target_id, judge_id)
     store = get_store()
     evaluation_id = "aie_" + uuid.uuid4().hex
@@ -106,12 +108,12 @@ def create_pending(*, target_id: str, target_name: Optional[str],
             store._execute("""INSERT INTO ai_evaluations
                 (evaluation_id, target_provider_id, target_provider_name,
                  judge_provider_id, judge_provider_name, lifecycle, active_dedupe_key,
-                 evaluation_set_id, evaluation_set_name, evaluation_set_revision,
+                 evaluation_set_id, evaluation_set_name, evaluation_set_revision, target_limit_sec,
                  created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)""",
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [evaluation_id, target_id, target_name, judge_id, judge_name, key,
                  (evaluation_set or {}).get("set_id"), (evaluation_set or {}).get("name"),
-                 (evaluation_set or {}).get("revision"), created_by, now, now])
+                 (evaluation_set or {}).get("revision"), target_limit_sec, created_by, now, now])
     except AlreadyRunning:
         raise
     except Exception:
@@ -198,16 +200,19 @@ def complete(evaluation_id: str, *, total_score: int, review_summary: str,
 
 
 def finish(evaluation_id: str, *, lifecycle: str, reason_code: str,
-           failure_stage: Optional[str] = None, diagnostic_summary: Optional[str] = None) -> bool:
+           failure_stage: Optional[str] = None, diagnostic_summary: Optional[str] = None,
+           target_timing: Optional[dict] = None) -> bool:
     if lifecycle not in ("failed", "cancelled"):
         raise ValueError("finish() settles failed/cancelled only")
     now = now_iso()
     marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
         f"""UPDATE ai_evaluations SET lifecycle = ?, reason_code = ?, failure_stage = ?,
-               diagnostic_summary = ?, active_dedupe_key = NULL, finished_at = ?, updated_at = ?
+               diagnostic_summary = ?, target_timing = ?, active_dedupe_key = NULL, finished_at = ?,
+               updated_at = ?
            WHERE evaluation_id = ? AND lifecycle IN ({marks})""",
-        [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000), now, now,
+        [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000),
+         json.dumps(target_timing) if target_timing is not None else None, now, now,
          evaluation_id, *ACTIVE]) == 1
 
 

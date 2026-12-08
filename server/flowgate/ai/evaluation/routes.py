@@ -21,6 +21,8 @@ from functools import partial
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from flowgate.account.identity.auth.middleware import get_current_user
@@ -41,6 +43,9 @@ class EvaluationStart(BaseModel):
     # UI locale; the judge writes the task and review in that language.
     locale: str | None = None
     evaluation_set_id: str | None = None
+    # 30 | 60 | 120; omitted = 30, an explicit null is refused. Checked by the service
+    # (422 invalid_request); only a sent field is passed on (see _limit).
+    target_limit_min: Any = None
 
 
 class HumanReview(BaseModel):
@@ -58,6 +63,8 @@ class EvaluationBatchStart(BaseModel):
     judge_provider_id: str
     evaluation_set_id: str | None = None
     locale: str | None = None
+    # Same contract as EvaluationStart.target_limit_min.
+    target_limit_min: Any = None
 
 
 class TaskFile(BaseModel):
@@ -152,9 +159,16 @@ def _check_start(user: dict, target_provider_id: str, judge_provider_id: str) ->
     _check_target(user, target_provider_id)
 
 
+def _limit(body: EvaluationStart | EvaluationBatchStart) -> dict:
+    """target_limit_min only when the request sent it: omitted keeps the service default (30),
+    an explicit null reaches the service and is refused there like any other bad value."""
+    return {"target_limit_min": body.target_limit_min} if "target_limit_min" in body.model_fields_set else {}
+
+
 @router.post("/ai-evaluations")
 def start_evaluation(body: EvaluationStart, user=Depends(get_current_user)):
-    return _run(partial(service.start, viewer=_viewer(user)), body.target_provider_id,
+    return _run(partial(service.start, viewer=_viewer(user), **_limit(body)),
+                body.target_provider_id,
                 body.judge_provider_id, user.get("user_id"), body.locale, body.evaluation_set_id,
                 status_code=202,
                 check=lambda: _check_start(user, body.target_provider_id, body.judge_provider_id))
@@ -162,7 +176,8 @@ def start_evaluation(body: EvaluationStart, user=Depends(get_current_user)):
 
 @router.post("/ai-evaluations/batch")
 def start_evaluation_batch(body: EvaluationBatchStart, user=Depends(get_current_user)):
-    return _run(partial(service.start_batch, viewer=_viewer(user)), body.target_provider_ids,
+    return _run(partial(service.start_batch, viewer=_viewer(user), **_limit(body)),
+                body.target_provider_ids,
                 body.judge_provider_id, user.get("user_id"), body.locale, body.evaluation_set_id,
                 lambda target_id: _check_target(user, target_id),
                 status_code=202, check=lambda: _own_ai(user, body.judge_provider_id))

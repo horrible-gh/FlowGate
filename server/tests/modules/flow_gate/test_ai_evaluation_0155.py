@@ -45,6 +45,7 @@ def test_batch_checks_each_target_and_the_judge_owner(monkeypatch):
     response = routes.start_evaluation_batch(body, user=USER)
     assert response.status_code == 202
     args, kwargs = calls[0]
+    # target_limit_min omitted: not passed on, the service default (30 minutes) applies.
     assert args[:5] == (["a", "mine"], "j", "u", "ko", "aies_1") and kwargs == {"viewer": ("u", False)}
     check = args[5]
     check("mine")
@@ -494,3 +495,164 @@ def test_checks_from_an_untrusted_judge_never_run(monkeypatch, tmp_path):
     assert seen["advance"]["running"]["task_package"]["checks"] is None
     assert "Server check run" not in seen["prompts"][-1] and seen["fixed"][0]["checks"] is None
     assert (workspace / "output" / "app.py").read_text() == "print('hi')\n"
+
+
+def test_target_limit_is_chosen_at_start(monkeypatch):
+    service = routes.service
+    assert service._target_limit_sec() == 1800
+    assert service._target_limit_sec(service.TARGET_LIMIT_OMITTED) == 1800
+    assert [service._target_limit_sec(m) for m in (30, 60, 120)] == [1800, 3600, 7200]
+    for bad in (None, 0, 45, 90, True, "60", 60.0, -30):
+        with pytest.raises(service.EvaluationError) as exc:
+            service._target_limit_sec(bad)
+        assert (exc.value.code, exc.value.status) == ("invalid_request", 422)
+    _owners(monkeypatch, False)
+    seen = []
+    monkeypatch.setattr(service, "start", lambda *args, **kwargs: seen.append(kwargs) or {})
+    body = routes.EvaluationStart(target_provider_id="mine", judge_provider_id="sys", target_limit_min=60)
+    assert routes.start_evaluation(body, user=USER).status_code == 202
+    assert seen[0]["target_limit_min"] == 60
+    omitted = routes.EvaluationStart.model_validate({"target_provider_id": "mine", "judge_provider_id": "sys"})
+    assert routes.start_evaluation(omitted, user=USER).status_code == 202
+    assert "target_limit_min" not in seen[1]
+    monkeypatch.undo()
+    _owners(monkeypatch, False)
+    refused = routes.start_evaluation(routes.EvaluationStart(target_provider_id="mine", judge_provider_id="sys",
+                                                             target_limit_min=45), user=USER)
+    assert refused.status_code == 422 and b'"invalid_request"' in refused.body
+    batch = routes.EvaluationBatchStart(target_provider_ids=["mine"], judge_provider_id="sys", target_limit_min="x")
+    assert routes.start_evaluation_batch(batch, user=USER).status_code == 422
+    # An explicit null is not "omitted": both starts refuse it with 422 invalid_request.
+    null_single = routes.EvaluationStart.model_validate(
+        {"target_provider_id": "mine", "judge_provider_id": "sys", "target_limit_min": None})
+    null_batch = routes.EvaluationBatchStart.model_validate(
+        {"target_provider_ids": ["mine"], "judge_provider_id": "sys", "target_limit_min": None})
+    for response in (routes.start_evaluation(null_single, user=USER),
+                     routes.start_evaluation_batch(null_batch, user=USER)):
+        assert response.status_code == 422 and b'"invalid_request"' in response.body
+    with pytest.raises(service.EvaluationError) as null_exc:
+        service.start_batch(["a"], "j", "u", target_limit_min=None)
+    assert (null_exc.value.code, null_exc.value.status) == ("invalid_request", 422)
+    started = []
+    monkeypatch.setattr(service, "start", lambda *args, **kwargs: started.append(kwargs) or {"ok": 1})
+    monkeypatch.setattr(service.repo, "get_set", lambda set_id: {"set_id": set_id})
+    out = service.start_batch(["a", "b"], "j", "u", set_id="aies_1", target_limit_min=120)
+    assert len(out["started"]) == 2 and {kw["target_limit_min"] for kw in started} == {120}
+
+
+def test_public_shape_carries_the_target_limit_and_timing():
+    import json
+    service = routes.service
+    row = {"evaluation_id": "aie_1", "target_provider_id": "a", "judge_provider_id": "b", "lifecycle": "failed",
+           "artifacts": "[]", "target_limit_sec": 3600,
+           "target_timing": json.dumps({"limit_sec": 3600, "elapsed_sec": 3601, "agent_received_at": "A",
+                                        "agent_started_at": "B"})}
+    full = service._public(row, [], full=True)
+    assert full["target_limit_sec"] == 3600 and full["target_timing"]["agent_started_at"] == "B"
+    old = service._public({**row, "target_limit_sec": None, "target_timing": None}, [], full=False)
+    assert old["target_limit_sec"] == 1800 and old["target_timing"] is None
+
+
+def _timeout_worker(monkeypatch, tmp_path, target, failure, limit=3600):
+    from flowgate.infra.process import command_queue
+    service = routes.service
+    scratch = tmp_path / "aiv_1"
+    scratch.mkdir(parents=True)
+    seen = {"timeouts": {}}
+
+    def call(subject, prompt, handle, timeout, *rest):
+        seen["timeouts"]["target" if subject is target else "judge"] = timeout
+        if subject is target:
+            raise failure
+        return _judge_reply()
+
+    monkeypatch.setattr(service.document_write_ports, "write_gate", lambda op, paths, write: write())
+    monkeypatch.setattr(service, "_create_eval_scratch", lambda: ("aiv_1", scratch, "n"))
+    monkeypatch.setattr(service.probe, "_mark_scratch_completed", lambda *args: None)
+    monkeypatch.setattr(service.repo, "write_criteria", lambda *args: None)
+    monkeypatch.setattr(service.repo, "finish", lambda *args, **kwargs: seen.setdefault("finish", kwargs))
+    monkeypatch.setattr(service.repo, "get", lambda evaluation_id: None)
+    monkeypatch.setattr(service, "_emit", lambda *args: None)
+    monkeypatch.setattr(service, "_advance", lambda *args, **kwargs: True)
+    monkeypatch.setattr(service, "_call", call)
+    monkeypatch.setattr(command_queue, "enqueue", lambda *args, **kwargs: pytest.fail("checks must not run"))
+    from types import SimpleNamespace
+    judge = SimpleNamespace(exec_type="api", exec_location="local")
+    state = {"handle": _Handle(), "target": target, "judge": judge, "set": None, "shared": None,
+             "trusted_checks": True, "language": "English"}
+    if limit is not None:
+        state["target_limit_sec"] = limit
+    service._worker("aie_1", state)
+    return seen
+
+
+def test_target_timeout_records_its_timing(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    service = routes.service
+    job = {"claimed_at": "2026-12-08T10:00:01.000000Z", "started_at": "2026-12-08T10:00:03.000000Z"}
+    remote = SimpleNamespace(exec_type="cli", exec_location="remote")
+    seen = _timeout_worker(monkeypatch, tmp_path, remote, service._StageFailed("timeout", agent_job=job))
+    assert seen["timeouts"] == {"judge": service.PREPARE_TIMEOUT_SEC, "target": 3600}
+    finish = seen["finish"]
+    assert finish["reason_code"] == "timeout" and finish["failure_stage"] == "running"
+    timing = finish["target_timing"]
+    assert isinstance(timing["elapsed_sec"], int) and timing["elapsed_sec"] >= 0
+    assert {key: value for key, value in timing.items() if key != "elapsed_sec"} == {
+        "limit_sec": 3600, "agent_received_at": job["claimed_at"], "agent_started_at": job["started_at"]}
+    assert finish["diagnostic_summary"] is None
+
+
+def test_local_target_timing_has_no_agent_times_and_other_failures_none(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    service = routes.service
+    local = SimpleNamespace(exec_type="api", exec_location="local")
+    seen = _timeout_worker(monkeypatch, tmp_path / "a", local,
+                           service._StageFailed("timeout", agent_job={"claimed_at": "x", "started_at": "y"}),
+                           limit=None)
+    timing = seen["finish"]["target_timing"]
+    assert seen["timeouts"]["target"] == 1800 and timing["limit_sec"] == 1800
+    assert timing["agent_received_at"] is None and timing["agent_started_at"] is None
+    monkeypatch.undo()
+    other = _timeout_worker(monkeypatch, tmp_path / "b", local, service._StageFailed("transport_failed"))
+    assert other["finish"]["reason_code"] == "transport_failed" and other["finish"]["target_timing"] is None
+
+
+class _Jobs:
+    def get_ai_job(self, job_id, attempt_id):
+        assert (job_id, attempt_id) == ("job_1", "att_1")
+        return {"claimed_at": "C", "started_at": "S", "status": "CANCELLED"}
+
+
+def test_remote_probe_timeout_carries_the_agent_job_times(monkeypatch):
+    from types import SimpleNamespace
+    from flowgate.ai.agents import jobs as agent_jobs
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.invoke.engine.providers import remote, remote_api, remote_prompt
+    from flowgate.ai.providers import connection_test as connection
+    monkeypatch.setattr(agent_jobs, "AgentJobService", _Jobs)
+    seen = {}
+
+    def execute(provider, prompt, run):
+        seen["timeout"] = (run["timeout_sec"], run["chat_timeout_sec"])
+        run["remote_job"] = {"job_id": "job_1", "attempt_id": "att_1"}
+        run["timed_out"] = True
+        return "started_ok", None
+
+    monkeypatch.setattr(remote, "execute", execute)
+    outcome = remote_prompt.complete_prompt({}, "p", owner_user_id="u", timeout=3600)
+    assert seen["timeout"] == (3600, 3600)
+    assert outcome.kind == rt.PROBE_TIMEOUT and outcome.agent_job == {"claimed_at": "C", "started_at": "S"}
+    assert remote_prompt.agent_job_times(None) is None and remote_prompt.agent_job_times({"job_id": "j"}) is None
+
+    def transport(target, owner, handle, project_id=None, on_job=None):
+        on_job({"job_id": "job_1", "attempt_id": "att_1"})
+        return "post"
+
+    results = [rt.ProbeOutcome(rt.PROBE_TIMEOUT), rt.ProbeOutcome(rt.PROBE_OK, "hi")]
+    monkeypatch.setattr(remote_api, "probe_transport", transport)
+    monkeypatch.setattr(connection.provider_api, "probe_api_completion", lambda **kwargs: results.pop(0))
+    subject = SimpleNamespace(exec_type="api", exec_location="remote", target_agent_id="ag", owner_user_id="u",
+                              kind="openai", api_base_url="https://x", api_model="m", credential="c", scope="user")
+    timed = connection.execute_prompt(subject, "p", rt.ProbeHandle(), 3600)
+    assert timed.kind == rt.PROBE_TIMEOUT and timed.agent_job == {"claimed_at": "C", "started_at": "S"}
+    assert connection.execute_prompt(subject, "p", rt.ProbeHandle(), 3600) == rt.ProbeOutcome(rt.PROBE_OK, "hi")

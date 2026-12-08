@@ -725,6 +725,8 @@ class ProbeOutcome:
     text: str = ""
     # secret-free detail of a failure (a remote API Agent leg code); never the response body
     detail: str = ""
+    # a timed-out remote probe's Agent Job times ({claimed_at, started_at}); None otherwise
+    agent_job: Optional[dict] = None
 
 
 class ProbeHandle:

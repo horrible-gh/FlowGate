@@ -39,7 +39,6 @@ from flowgate.ai.invoke.engine.runtime import ProbeCancelled, logger
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 
 POLL_SEC = 0.5
-CONNECT_TIMEOUT_SEC = 30
 # A call its caller left unbounded (a chat without a timeout) still gets a curl ceiling.
 UNBOUNDED_CALL_SEC = 1800
 # The Agent's own execution timer runs a little past curl's --max-time.
@@ -125,7 +124,11 @@ def _quote(value: object) -> str:
 
 
 def curl_config(url: str, headers: dict, body: dict, max_time: int, nonce: str) -> str:
-    """The curl config the Agent's curl reads from stdin (``-K -``)."""
+    """The curl config the Agent's curl reads from stdin (``-K -``).
+
+    The caller's whole limit bounds the connection too, as ``urlopen(timeout=...)`` does on the
+    local transport: a fixed shorter connect timeout would end a 60/120-minute call early with
+    curl exit 28, which ``http_answer`` reports as a timeout of the whole call."""
     lines = [
         f"url = {_quote(url)}",
         'request = "POST"',
@@ -133,7 +136,7 @@ def curl_config(url: str, headers: dict, body: dict, max_time: int, nonce: str) 
         "silent",
         "show-error",
         f"max-time = {int(max_time)}",
-        f"connect-timeout = {max(1, min(CONNECT_TIMEOUT_SEC, int(max_time)))}",
+        f"connect-timeout = {max(1, int(max_time))}",
         f"header = {_quote('Content-Type: application/json')}",
     ]
     for name, value in headers.items():
@@ -426,11 +429,12 @@ def run_transport(provider: dict, run: dict) -> AgentTransport:
 
 
 def probe_transport(target_agent_id: Optional[str], requester: Optional[str], handle,
-                    project_id: Optional[str] = None) -> AgentTransport:
+                    project_id: Optional[str] = None,
+                    on_job: Optional[Callable[[dict], None]] = None) -> AgentTransport:
     """A run-less transport (실행 확인, connection test, title): one probe id per call site."""
     return AgentTransport(target_agent_id=target_agent_id, requester=requester,
                           ai_run_id="probe_" + secrets.token_urlsafe(16), project_id=project_id,
-                          cancelled=lambda: bool(handle is not None and handle.cancelled))
+                          cancelled=lambda: bool(handle is not None and handle.cancelled), on_job=on_job)
 
 
 def complete_prompt(provider: dict, prompt: str, *, timeout: float, max_tokens: int, handle=None,
