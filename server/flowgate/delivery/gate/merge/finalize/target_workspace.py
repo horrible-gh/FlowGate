@@ -6,6 +6,7 @@ from ``flowgate.delivery.gate.merge.finalize.target`` keeps working without an i
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 from flowgate.infra.git.credentials import GitServiceError
@@ -18,6 +19,46 @@ from flowgate.delivery.gate.merge.finalize.target_view import invalidate_check_t
 
 # The logger of ``target.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.gate.merge.finalize.target")
+
+# Timing of the managed workspace's own steps (worktree prune / add / remove and the rmtree fallback): one INFO line
+# per step in logs/default.log under the logger below. Measurement only — the session claim, the session context and
+# every return value / exception of the steps are untouched (these calls stay outside ``_run_session_git``).
+TIMING_LOGGER_NAME = "flowgate.merge_target.timing"
+_timing_log = None
+
+
+def _timing_logger():
+    global _timing_log
+    if _timing_log is None:
+        from flowgate.infra.process.route_logging import forward_to_file_log
+        logger = logging.getLogger(TIMING_LOGGER_NAME)
+        logger.setLevel(logging.INFO)
+        _timing_log = forward_to_file_log(logger, logging.INFO)
+    return _timing_log
+
+
+def _log_timing(step: str, started: float, wdir, returncode=None) -> None:
+    """One timing line; never raises into the merge."""
+    try:
+        _timing_logger().info(
+            "merge target workspace timing: step=%s ms=%d exit=%s workspace=%s",
+            step, int((time.perf_counter() - started) * 1000), returncode, getattr(wdir, "name", wdir),
+        )
+    except Exception:  # noqa: BLE001 -- logging must never break the caller
+        pass
+
+
+def _timed_git(step: str, args: list, base_root, wdir):
+    """``review._run_git(args, cwd=base_root)`` with its wall time logged (also when it raises)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    started = time.perf_counter()
+    returncode = None
+    try:
+        proc = _gs._run_git(args, cwd=base_root)
+        returncode = getattr(proc, "returncode", None)
+        return proc
+    finally:
+        _log_timing(step, started, wdir, returncode)
 
 
 def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> None:
@@ -37,12 +78,12 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
         _remove_workspace(ctx.workspace_dir, base_root)
     _write_owner_marker(ctx)
     invalidate_check_targets(ctx.project_id)
-    _gs._run_git(["worktree", "prune"], cwd=base_root)
+    _timed_git("prepare.prune", ["worktree", "prune"], base_root, ctx.workspace_dir)
     add_args = ["worktree", "add"]
     if detached:
         add_args.append("--detach")
     add_args.extend([str(ctx.root), ctx.target_branch])
-    proc = _gs._run_git(add_args, cwd=base_root)
+    proc = _timed_git("prepare.add", add_args, base_root, ctx.workspace_dir)
     if proc.returncode != 0 or not ctx.root.is_dir():
         raise _target_error(
             409, "merge_target_checkout_failed",
@@ -52,15 +93,20 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
 
 
 def _remove_workspace(wdir: Path, base_root: Path) -> bool:
-    from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.worktree.service import _force_rmtree
     tree = wdir / WORKSPACE_TREE
     if tree.exists():
-        _gs._run_git(["worktree", "remove", "--force", "--force", str(tree)], cwd=base_root)
-        if tree.exists() and not _force_rmtree(tree):
-            _log.warning("merge target workspace could not be removed: %s", tree)
-            return False
-    _gs._run_git(["worktree", "prune"], cwd=base_root)
+        _timed_git("remove.worktree_remove", ["worktree", "remove", "--force", "--force", str(tree)], base_root, wdir)
+        if tree.exists():
+            started = time.perf_counter()
+            try:
+                removed = _force_rmtree(tree)
+            finally:
+                _log_timing("remove.rmtree_fallback", started, wdir)
+            if not removed:
+                _log.warning("merge target workspace could not be removed: %s", tree)
+                return False
+    _timed_git("remove.prune", ["worktree", "prune"], base_root, wdir)
     try:
         (wdir / OWNER_MARKER).unlink()
     except FileNotFoundError:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -23,6 +24,8 @@ def _run_session_git(
     a FAILED local command (non-zero exit) also keeps git's
     own reason — one stderr line chosen by ``_git_reason_line``, credential-scrubbed and
     capped — as ``stderr_tail``.
+    Every entry also keeps ``duration_ms``: the wall time of the git command alone (the
+    claim fences and the audit write around it are not counted), also when it raised.
     merge 457's abort failed five times and nothing anywhere said why; a successful
     command still keeps no output. A network command (push/fetch/pull/ls-remote/clone,
     or any call carrying a configured ``secret``) keeps none either: its stderr can hold
@@ -41,9 +44,13 @@ def _run_session_git(
         context = db_git.session_context(db_git.get_session(merge_id))
     entry = {"operation": operation, "reason": reason, "at": now_iso(),
              "instance_id": current_instance_id(), "returncode": None,
-             "status": "exception"}
+             "status": "exception", "duration_ms": None}
+    started = time.monotonic()
     try:
-        proc = _run_git(args, **kwargs)
+        try:
+            proc = _run_git(args, **kwargs)
+        finally:
+            entry["duration_ms"] = int((time.monotonic() - started) * 1000)
         entry.update(returncode=proc.returncode, status="completed")
         if proc.returncode and _audit_keeps_stderr(operation, args, kwargs):
             entry["stderr_tail"] = _git_reason_line(proc.stderr)
