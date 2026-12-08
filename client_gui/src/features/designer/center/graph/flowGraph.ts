@@ -295,6 +295,8 @@ export interface FlowGraphViewport {
   readonly x: number
   readonly y: number
   readonly zoom: number
+  /** F164-4: the visible Canvas width in world units, sent with a layout save only (the chat card wrap width). */
+  readonly width?: number
 }
 
 export interface FlowGraph {

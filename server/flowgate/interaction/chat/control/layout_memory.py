@@ -1,0 +1,160 @@
+"""What the chat card layout remembers between placements (F164-4, migration 229). Storage only; the rules live in
+``card_tidy``.
+
+- ``graph_layout_undo``: the positions the cards had before a tidy (``save_undo``), restored once by ``undo``
+  (``layout.undo_id`` of a placement).
+- ``chat_card_layout_marks``: each card a chat placed at a computed position and the card before it (``mark_placed``).
+  A person moving it within ``card_tidy.LEARN_WINDOW_SEC`` (``learn_moves``, called after the Canvas layout save)
+  records one sample (axis, gap); ``learned`` gives the auto mode's direction and gap from them.
+- ``user_canvas_width``: the Canvas width (world units) the user last looked at (``save_width`` / ``width``).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+from datetime import datetime, timezone
+from typing import Mapping, Optional
+
+from flowgate.flow.graph.store.layout_store import utc_now_ms
+from flowgate.infra.db.connection import get_store
+
+_log = logging.getLogger(__name__)
+UNDO_PREFIX = "lu_"
+
+
+# ── undo ────────────────────────────────────────────────────────────────────
+
+
+def save_undo(flow_id: str, user_id: Optional[str], before: Mapping[str, tuple[float, float]]) -> str:
+    """A new undo id holding ``before`` (``{node_key: (x, y)}`` the tidied cards had)."""
+    undo_id = UNDO_PREFIX + secrets.token_hex(8)
+    get_store()._execute(
+        "INSERT INTO graph_layout_undo (undo_id, group_id, user_id, positions, created_at, used_at) "
+        "VALUES (?, ?, ?, ?, ?, NULL)",
+        [undo_id, flow_id, user_id,
+         json.dumps({k: [float(x), float(y)] for k, (x, y) in before.items()}, sort_keys=True), utc_now_ms()],
+    )
+    return undo_id
+
+
+def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
+    """``{positions: {node_key: (x, y)}, used: bool}`` of this Flow's undo id; None: unknown here."""
+    row = get_store()._fetch_one(
+        "SELECT positions, used_at FROM graph_layout_undo WHERE undo_id = ? AND group_id = ?", [undo_id, flow_id])
+    if not row:
+        return None
+    try:
+        raw = json.loads(row["positions"] or "{}")
+    except ValueError:
+        raw = {}
+    return {"positions": {k: (float(v[0]), float(v[1])) for k, v in raw.items()}, "used": bool(row.get("used_at"))}
+
+
+def mark_undo_used(undo_id: str) -> None:
+    get_store()._execute("UPDATE graph_layout_undo SET used_at = ? WHERE undo_id = ?", [utc_now_ms(), undo_id])
+
+
+# ── placed cards and the auto mode's learning ──────────────────────────────
+
+
+def mark_placed(flow_id: str, user_id: Optional[str], placed: Mapping[str, tuple[float, float, Optional[str]]]) -> None:
+    """``{node_key: (x, y, anchor_key)}`` the chat just placed at computed positions (a new placement of the same key
+    starts again)."""
+    now = utc_now_ms()
+    for key, (x, y, anchor) in placed.items():
+        get_store()._execute(
+            "INSERT INTO chat_card_layout_marks (group_id, node_key, user_id, anchor_key, x, y, placed_at, "
+            "sample_direction, sample_gap, moved_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL) "
+            "ON CONFLICT (group_id, node_key) DO UPDATE SET user_id = excluded.user_id, "
+            "anchor_key = excluded.anchor_key, x = excluded.x, y = excluded.y, placed_at = excluded.placed_at, "
+            "sample_direction = NULL, sample_gap = NULL, moved_at = NULL",
+            [flow_id, key, user_id, anchor, float(x), float(y), now],
+        )
+
+
+def _age_sec(stamp: Optional[str], now: datetime) -> Optional[float]:
+    try:
+        then = datetime.fromisoformat(str(stamp))
+    except (TypeError, ValueError):
+        return None
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=timezone.utc)
+    return (now - then).total_seconds()
+
+
+def learn_moves(flow_id: str, user_id: Optional[str], moved: Mapping[str, tuple[float, float]],
+                positions: Mapping[str, tuple[float, float]]) -> int:
+    """The person's moves of cards their chat placed within the window: one sample each (a later move within the
+    window replaces it). Returns the samples recorded."""
+    from flowgate.interaction.chat.control import card_tidy
+    if not user_id or not moved:
+        return 0
+    keys = sorted(moved)
+    marks = get_store()._fetch_all(
+        "SELECT node_key, anchor_key, x, y, placed_at FROM chat_card_layout_marks WHERE group_id = ? AND user_id = ? "
+        "AND node_key IN (" + ", ".join("?" for _ in keys) + ")", [flow_id, user_id, *keys]) or []
+    now = datetime.now(timezone.utc)
+    recorded = 0
+    for mark in marks:
+        age = _age_sec(mark["placed_at"], now)
+        if age is None or age < 0 or age > card_tidy.LEARN_WINDOW_SEC:
+            continue
+        x, y = moved[mark["node_key"]]
+        if abs(x - float(mark["x"])) < 1 and abs(y - float(mark["y"])) < 1:
+            continue
+        sample = card_tidy.move_sample(positions.get(mark["anchor_key"]) if mark["anchor_key"] else None, (x, y))
+        if sample is None:
+            continue
+        get_store()._execute(
+            "UPDATE chat_card_layout_marks SET sample_direction = ?, sample_gap = ?, moved_at = ? "
+            "WHERE group_id = ? AND node_key = ?",
+            [sample[0], float(sample[1]), utc_now_ms(), flow_id, mark["node_key"]])
+        recorded += 1
+    return recorded
+
+
+def samples(user_id: Optional[str]) -> list[tuple[str, float]]:
+    """This user's move samples, newest first."""
+    if not user_id:
+        return []
+    from flowgate.interaction.chat.control import card_tidy
+    rows = get_store()._fetch_all(
+        "SELECT sample_direction, sample_gap FROM chat_card_layout_marks WHERE user_id = ? "
+        "AND sample_direction IS NOT NULL ORDER BY moved_at DESC LIMIT " + str(int(card_tidy.LEARN_RECENT)),
+        [user_id]) or []
+    return [(r["sample_direction"], float(r["sample_gap"] or 0)) for r in rows]
+
+
+# ── the Canvas width the user last looked at ───────────────────────────────
+
+
+def save_width(user_id: Optional[str], width: float) -> None:
+    if not user_id or not width or width <= 0:
+        return
+    now = utc_now_ms()
+    get_store()._execute(
+        "INSERT INTO user_canvas_width (user_id, width, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT (user_id) DO UPDATE SET width = excluded.width, updated_at = excluded.updated_at",
+        [user_id, float(width), now])
+
+
+def width(user_id: Optional[str]) -> Optional[float]:
+    if not user_id:
+        return None
+    row = get_store()._fetch_one("SELECT width FROM user_canvas_width WHERE user_id = ?", [user_id])
+    return float(row["width"]) if row and row.get("width") else None
+
+
+def after_canvas_save(flow_id: str, user_id: Optional[str], moved: Mapping[str, tuple[float, float]],
+                      view_width: Optional[float]) -> None:
+    """Called after a Canvas layout save committed: the auto mode's samples and the viewed width. Never fails the
+    save (logged, ids only)."""
+    try:
+        if view_width:
+            save_width(user_id, view_width)
+        if moved:
+            from flowgate.flow.graph.store import layout_store
+            learn_moves(flow_id, user_id, moved, layout_store.positions(flow_id))
+    except Exception:  # noqa: BLE001 - a lost sample only delays the learning
+        _log.warning("card layout learning failed flow=%s user=%s", flow_id, user_id, exc_info=True)
