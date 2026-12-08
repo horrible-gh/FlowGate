@@ -186,3 +186,311 @@ def test_text_answer_target_receives_the_starting_file_contents(monkeypatch):
     assert f"- {sample}/src/a.py" in local and code not in local
     empty = service._target_prompt({**task, "files": [], "constraints": ["c"]}, False, "eval_1")
     assert "Starting files:\n- (none)" in empty
+
+
+_CHECKS = {"files": [{"path": "test_out.py", "content": "import unittest\n"}],
+           "command": "python -m unittest discover -s checks"}
+
+
+def _judge_reply(**over):
+    import json
+    reply = {"title": "t", "summary": "s", "instruction": "Use only the Python standard library.",
+             "files": [{"path": "a.py", "content": "x = 1\n"}], "constraints": [],
+             "criteria": {key: "good" for key in routes.service.CRITERION_KEYS}, "checks": _CHECKS}
+    reply.update(over)
+    return json.dumps({key: value for key, value in reply.items() if value is not None})
+
+
+def test_judge_checks_accept_python_unittest_only():
+    service = routes.service
+    assert service._parse_task(_judge_reply())["checks"] == _CHECKS
+    three = {**_CHECKS, "command": "python3 -m unittest checks.test_out"}
+    assert service._parse_task(_judge_reply(checks=three))["checks"]["command"] == three["command"]
+    for bad in (None, {"files": [], "command": _CHECKS["command"]},
+                {**_CHECKS, "command": "pytest checks"}, {**_CHECKS, "command": "python -c 'x'"},
+                {**_CHECKS, "command": "python -m pytest"}, {**_CHECKS, "command": "python -m 'unittest"},
+                {**_CHECKS, "command": "python -m unittest " + "x" * 500},
+                {"files": [{"path": "../t.py", "content": ""}], "command": _CHECKS["command"]}):
+        with pytest.raises(service._StageFailed) as exc:
+            service._parse_task(_judge_reply(checks=bad))
+        assert exc.value.reason_code == "judge_output_invalid"
+    prompt = service._prepare_prompt("English", "eval_1")
+    assert "Python standard library only" in prompt and "eval_1/checks/" in prompt and '"checks"' in prompt
+    assert 'State "Use only the Python standard library." in the instruction.' in prompt
+
+
+def test_set_preparation_keeps_the_standard_library_rule():
+    service = routes.service
+    prompt = service._prepare_prompt("English", "eval_1", {"instruction": "Do X", "constraints": []})
+    assert "FIXED by an evaluation set" in prompt and "Python standard library only" in prompt
+    assert 'The server adds "Use only the Python standard library." to the instruction' in prompt
+    assert service._with_stdlib_note("Do X\n") == "Do X\n\nUse only the Python standard library."
+    assert service._with_stdlib_note("Use only the python standard library.") == \
+        "Use only the python standard library."
+
+
+def test_set_checks_are_fixed_with_the_package():
+    import json
+    service = routes.service
+    fixed = {"sample_files": "[]", "criteria": "{}"}
+    errors = []
+    out = service._package_fields({"checks": _CHECKS}, fixed, errors)
+    assert errors == [] and json.loads(out["checks"]) == _CHECKS
+    errors = []
+    service._package_fields({"checks": _CHECKS}, {}, errors)
+    assert {error["field"] for error in errors} == {"sample_files", "criteria"}
+    errors = []
+    service._package_fields({"checks": {**_CHECKS, "command": "sh -c x"}}, fixed, errors)
+    assert errors == [{"field": "checks", "key": "command", "reason": "invalid"}]
+    assert service._package_fields({"reset_package": True}, fixed, []) == {
+        "sample_files": None, "criteria": None, "checks": None}
+    criteria = json.dumps({key: "c" for key in service.CRITERION_KEYS})
+    row = {"set_id": "aies_1", "name": "n", "instruction": "i", "constraints": "[]", "sample_files": "[]",
+           "criteria": criteria, "checks": json.dumps(_CHECKS), "created_at": "c", "updated_at": "u"}
+    assert service._set_public(row)["checks"] == _CHECKS and service._set_public(row)["fixed"]
+    # A set fixed before checks existed stays fixed and runs without them.
+    old = {**row, "checks": None}
+    assert service._set_public(old)["checks"] is None and service._set_package(old) is not None
+    body = routes.EvaluationSetInput(name="n", instruction="i", checks=_CHECKS).model_dump()
+    assert body["checks"] == _CHECKS
+    with pytest.raises(ValidationError):
+        routes.EvaluationSetInput(name="n", instruction="i", checks={"files": [], "command": "x", "more": 1})
+
+
+class _Handle:
+    cancelled = False
+
+
+def test_checks_are_written_only_after_the_target_and_run_on_the_test_line(monkeypatch, tmp_path):
+    service = routes.service
+    from flowgate.infra.process import command_limits, command_queue
+    monkeypatch.setattr(service.document_write_ports, "write_gate", lambda op, paths, write: write())
+    scratch = tmp_path / "aiv_1"
+    workspace = scratch / "eval_1"
+    (scratch / "tmp").mkdir(parents=True)
+    workspace.mkdir()
+    task = {"title": "t", "summary": "s", "instruction": "i", "constraints": [], "files": [],
+            "criteria": {key: "c" for key in service.CRITERION_KEYS}, "checks": _CHECKS}
+    baseline = service._materialize(workspace, task)
+    assert not (workspace / "checks").exists()
+    assert "import unittest" not in service._target_prompt(task, False, "eval_1")
+    (workspace / "checks").mkdir()
+    (workspace / "checks" / "planted.py").write_text("x")
+    calls = []
+    row = {"run_id": "cr_1", "status": "completed", "exit_code": 1, "timed_out": 0, "memory_exceeded": 0,
+           "stdout_tail": "", "stderr_tail": "F.\n----\nRan 3 tests in 0.01s\n\nFAILED (failures=1)\n",
+           "error_code": None, "started_at": "2026-01-01T00:00:00", "finished_at": "2026-01-01T00:00:02"}
+
+    def enqueue(line, argv, cwd, **kwargs):
+        calls.append((line, argv, cwd, kwargs))
+        return {"run_id": "cr_1", "status": "queued"}
+
+    monkeypatch.setattr(command_queue, "enqueue", enqueue)
+    monkeypatch.setattr(command_queue, "wait", lambda run_id, cancelled=None: dict(row))
+    run = service._run_checks("aie_1", scratch, workspace, _CHECKS, _Handle())
+    assert run == {"status": "failed", "exit_code": 1, "passed": 2, "total": 3, "duration_ms": 2000,
+                   "command": _CHECKS["command"], "output_tail": row["stderr_tail"], "reason_code": None}
+    line, argv, cwd, kwargs = calls[0]
+    assert line == command_limits.TEST and argv == [sys.executable, "-m", "unittest", "discover", "-s", "checks"]
+    assert cwd == workspace and kwargs["timeout_seconds"] == 120 and kwargs["env_ref"].startswith("evalcheck:")
+    assert sorted(p.name for p in (workspace / "checks").iterdir()) == ["test_out.py"]
+    assert all(not item["path"].startswith("checks/") for item in service._collect(workspace, baseline))
+
+    row.update(exit_code=0, stderr_tail="Ran 2 tests in 0.0s\n\nOK (skipped=1)\n")
+    assert service._run_checks("aie_1", scratch, workspace, _CHECKS, _Handle())[
+        "status"] == "passed"
+    row.update(status="failed", exit_code=None, timed_out=1, error_code="command_timed_out", stderr_tail="")
+    timed = service._run_checks("aie_1", scratch, workspace, _CHECKS, _Handle())
+    assert timed["status"] == "timed_out" and timed["passed"] is None and timed["total"] is None
+    row.update(timed_out=0, error_code="command_wait_expired", started_at=None)
+    refused = service._run_checks("aie_1", scratch, workspace, _CHECKS, _Handle())
+    assert refused["status"] == "error" and refused["reason_code"] == "command_wait_expired"
+    assert refused["output_tail"] and refused["duration_ms"] is None
+    cancelled = _Handle()
+    cancelled.cancelled = True
+    with pytest.raises(service.probe.ProbeCancelled):
+        service._run_checks("aie_1", scratch, workspace, _CHECKS, cancelled)
+
+
+def test_unittest_summary_counts():
+    counts = routes.service._unittest_counts
+    assert counts("Ran 5 tests in 1.2s\n\nOK\n") == (5, 5)
+    assert counts("Ran 1 test in 0.1s\n\nFAILED (failures=1, errors=0)\n") == (0, 1)
+    assert counts("Ran 4 tests in 0.1s\n\nFAILED (errors=1, skipped=1)\n") == (2, 4)
+    assert counts("Ran 4 tests in 0.1s\n") == (None, 4)
+    assert counts("Traceback ...") == (None, None)
+    # A verdict before the last Ran line belongs to another run.
+    assert counts("Ran 2 tests in 0.1s\n\nOK\nRan 3 tests in 0.1s\nTraceback ...\n") == (None, 3)
+    assert counts("Ran 2 tests in 0.1s\n\nFAILED (failures=2)\nRan 3 tests in 0.1s\n\nOK\n") == (3, 3)
+
+
+def test_judge_scores_execution_on_the_check_run():
+    service = routes.service
+    task = {"title": "t", "instruction": "i", "constraints": [],
+            "criteria": {key: "c" for key in service.CRITERION_KEYS}}
+    run = {"status": "failed", "exit_code": 1, "passed": 2, "total": 3, "command": _CHECKS["command"],
+           "output_tail": "FAILED (failures=1)"}
+    text = service._review_prompt(task, "r", Path("."), "eval_1", [], False, "English", run, False)
+    assert _CHECKS["command"] in text and "exit code: 1, 2 of 3 tests passed" in text
+    assert 'Base the "execution" score on this result.' in text and "do not mark it down" in text
+    local = service._review_prompt(task, "r", Path("."), "eval_1", [], False, "English", run, True)
+    assert "do not mark it down" not in local
+    assert "Server check run" not in service._review_prompt(task, "r", Path("."), "eval_1", [], False, "English")
+
+
+def test_check_env_keeps_home_and_temp_in_the_scratch(monkeypatch):
+    from flowgate.infra.process import command_requests, process_runner
+    monkeypatch.setattr(process_runner, "_registered_env", lambda: ({}, []))
+    monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER", "secret")
+    env = command_requests._evalcheck('{"home": "/s/home", "tmp": "/s/tmp"}')
+    assert env["HOME"] == "/s/home" and env["TMPDIR"] == env["TEMP"] == env["TMP"] == "/s/tmp"
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1" and "FLOWGATE_TOKEN_PEPPER" not in env
+
+
+def test_public_shape_carries_the_check_run():
+    import json
+    service = routes.service
+    row = {"evaluation_id": "aie_1", "target_provider_id": "a", "judge_provider_id": "b", "lifecycle": "completed",
+           "check_run": json.dumps({"status": "passed"}),
+           "task_package": json.dumps({"checks": _CHECKS}), "artifacts": "[]"}
+    assert service._public(row, [], full=False)["check_run"] == {"status": "passed"}
+    assert service._public(row, [], full=True)["task"]["checks"] == _CHECKS
+    plain = service._public({**row, "check_run": None, "task_package": None}, [], full=True)
+    assert plain["check_run"] is None and plain["task"]["checks"] is None
+
+
+_ANSWER = """I wrote the program.
+
+### eval_1/output/app.py
+```python
+print('hi')
+```
+
+`eval_1/sample-project/a.py`:
+````
+x = 2
+```inner```
+````
+
+**eval_1/checks/evil.py**
+```
+import os
+```
+
+eval_1/output/../../escape.py
+```
+x
+```
+
+eval_1/output/RESPONSE.md
+```
+overwritten
+```
+
+output/notes.txt
+```
+first
+```
+
+output/notes.txt (new)
+~~~
+second
+~~~
+
+```
+no path before this block
+```
+"""
+
+
+def test_text_answer_files_are_read_from_their_path_and_fence():
+    files = routes.service.answer_files.files_in_answer(_ANSWER, "eval_1", ("output", "sample-project"))
+    assert files == {"output/app.py": "print('hi')\n", "sample-project/a.py": "x = 2\n```inner```\n",
+                     "output/RESPONSE.md": "overwritten\n", "output/notes.txt": "second\n"}
+
+
+def _run_worker(monkeypatch, tmp_path, *, trusted: bool):
+    import json
+    from types import SimpleNamespace
+    from flowgate.infra.process import command_queue
+    service = routes.service
+    scratch = tmp_path / "aiv_1"
+    scratch.mkdir()
+    seen = {"advance": {}, "prompts": [], "fixed": []}
+    target = SimpleNamespace(exec_type="api", exec_location="local")
+    judge = SimpleNamespace(exec_type="api", exec_location="local")
+
+    def advance(evaluation_id, lifecycle, **fields):
+        seen["advance"][lifecycle] = fields
+        return True
+
+    def call(subject, prompt, *args):
+        seen["prompts"].append(prompt)
+        if subject is target:
+            return _ANSWER
+        if "Review the TARGET" in prompt:
+            return json.dumps({"scores": {key: {"score": 80, "rationale": "r"} for key in service.CRITERION_KEYS},
+                               "review": "ok"})
+        return _judge_reply(instruction="ignored")
+
+    def enqueue(line, argv, cwd, **kwargs):
+        seen["checked"] = {path.relative_to(cwd).as_posix(): path.read_text()
+                           for path in sorted(cwd.rglob("*")) if path.is_file()}
+        return {"run_id": "cr_1", "status": "queued"}
+
+    finished = {"run_id": "cr_1", "status": "completed", "exit_code": 0, "timed_out": 0, "memory_exceeded": 0,
+                "stdout_tail": "", "stderr_tail": "Ran 1 test in 0.0s\n\nOK\n", "error_code": None,
+                "started_at": "2026-01-01T00:00:00", "finished_at": "2026-01-01T00:00:01"}
+    monkeypatch.setattr(service.document_write_ports, "write_gate", lambda op, paths, write: write())
+    monkeypatch.setattr(service, "_create_eval_scratch", lambda: ("aiv_1", scratch, "n"))
+    monkeypatch.setattr(service.probe, "_mark_scratch_completed", lambda *args: None)
+    monkeypatch.setattr(service.repo, "write_criteria", lambda *args: None)
+    monkeypatch.setattr(service.repo, "complete", lambda *args, **kwargs: True)
+    monkeypatch.setattr(service.repo, "finish", lambda *args, **kwargs: seen.setdefault("finish", kwargs))
+    monkeypatch.setattr(service.repo, "fix_set_package", lambda *args, **kwargs: seen["fixed"].append(kwargs))
+    monkeypatch.setattr(service.repo, "get", lambda evaluation_id: None)
+    monkeypatch.setattr(service, "_emit", lambda *args: None)
+    monkeypatch.setattr(service, "_advance", advance)
+    monkeypatch.setattr(service, "_call", call)
+    monkeypatch.setattr(command_queue, "enqueue", enqueue)
+    monkeypatch.setattr(command_queue, "wait", lambda run_id, cancelled=None: dict(finished))
+    unfixed = {"set_id": "aies_1", "name": "S", "instruction": "Do X", "constraints": [], "revision": 1}
+    service._worker("aie_1", {"handle": _Handle(), "target": target, "judge": judge, "set": unfixed,
+                              "shared": None, "trusted_checks": trusted, "language": "English"})
+    assert "finish" not in seen
+    return seen, scratch / "eval_1"
+
+
+def test_text_answer_files_are_restored_before_the_checks_run(monkeypatch, tmp_path):
+    import json
+    seen, workspace = _run_worker(monkeypatch, tmp_path, trusted=True)
+    checked = seen["checked"]
+    assert checked["output/app.py"] == "print('hi')\n" and checked["sample-project/a.py"] == "x = 2\n```inner```\n"
+    assert checked["output/RESPONSE.md"] == _ANSWER and sorted(
+        path for path in checked if path.startswith("checks/")) == ["checks/test_out.py"]
+    reviewing = seen["advance"]["reviewing"]
+    assert reviewing["check_run"]["status"] == "passed" and reviewing["check_run"]["passed"] == 1
+    origins = {item["path"]: item["origin"] for item in reviewing["artifacts"]}
+    assert origins["output/app.py"] == "created" and origins["sample-project/a.py"] == "modified"
+    assert "Server check run" in seen["prompts"][-1] and "import unittest" not in seen["prompts"][1]
+    # The set path: the fixed instruction carries the standard-library rule and the checks are fixed.
+    assert (workspace / "instruction.md").read_text().endswith("Do X\n\nUse only the Python standard library.\n")
+    assert json.loads(seen["fixed"][0]["checks"]) == _CHECKS
+
+
+def test_checks_from_an_untrusted_judge_never_run(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    service = routes.service
+    trusted = service._trusted_checks
+    assert trusted(SimpleNamespace(scope="system", owner_user_id=None), ("u", False))
+    assert not trusted(SimpleNamespace(scope="user", owner_user_id="u"), ("u", False))
+    assert not trusted(SimpleNamespace(scope="system", owner_user_id="u"), None)
+    assert trusted(SimpleNamespace(scope="user", owner_user_id="u"), ("u", True))
+    seen, workspace = _run_worker(monkeypatch, tmp_path, trusted=False)
+    assert "checked" not in seen and not (workspace / "checks").exists()
+    assert seen["advance"]["reviewing"]["check_run"] == {
+        "status": "error", "exit_code": None, "passed": None, "total": None, "duration_ms": None,
+        "command": _CHECKS["command"], "output_tail": "", "reason_code": "checks_untrusted_judge"}
+    assert seen["advance"]["running"]["task_package"]["checks"] is None
+    assert "Server check run" not in seen["prompts"][-1] and seen["fixed"][0]["checks"] is None
+    assert (workspace / "output" / "app.py").read_text() == "print('hi')\n"
