@@ -10,7 +10,7 @@ from flowgate.flow.graph.canvas.identity_keeper import IdentityResult, keys_from
 from flowgate.flow.graph.projection.flow_snapshot import read_snapshot, protected_ids
 from flowgate.flow.graph.store import layout_store, run_store
 from flowgate.ai.prompt import display_names
-from flowgate.flow.graph.read import authz
+from flowgate.flow.graph.read import authz, context
 
 NODE_RUN_FIELDS = ("node_key", "status", "opened_at", "finished_at", "root_bound", "stage",
                    "attempt_id", "hold", "question", "node_running", "node_running_cause", "wait_reason",
@@ -63,6 +63,17 @@ def run_view(row, scope, allowed):
     return out
 
 
+def _canvas_raw(scope, group, snap, allowed, view):
+    """The canvas projection of the bound Flow, read without its write-capable preparation (shared by canvas and
+    context)."""
+    protected = protected_ids(snap.rows)
+    ident = IdentityResult(snap, keys_from_record(snap.rows, layout_store.identity_record(scope.flow_id), protected),
+                           protected, sequence_tag_of(snap))
+    # _read is the same projection used by read_canvas, without its write-capable preparation.
+    return canvas_service._read(group, None, ident, view, None,
+                                lookup=lambda ids: {k: v for k, v in snap.docs_by_id.items() if k in ids and k in allowed})
+
+
 def _read(scope, group, resource, view):
     snap = read_snapshot(scope.flow_id)
     allowed = {d["doc_id"] for d in snap.documents
@@ -77,14 +88,12 @@ def _read(scope, group, resource, view):
         row = run_store.current_run(scope.flow_id)
         payload = run_service.get_run(row["run_id"])["run"] if row else None
         return {**meta, "run": run_view(payload, scope, allowed)}
+    if resource == "context":
+        # F164-2: the same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
+        return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view), meta)
     meta["flow"] = {key: group.get(key) for key in
                     ("title", "module", "status", "created_at", "updated_at")}
-    protected = protected_ids(snap.rows)
-    ident = IdentityResult(snap, keys_from_record(snap.rows, layout_store.identity_record(scope.flow_id), protected),
-                           protected, sequence_tag_of(snap))
-    # _read is the same projection used by read_canvas, without its write-capable preparation.
-    raw = canvas_service._read(group, None, ident, view, None,
-                               lookup=lambda ids: {k: v for k, v in snap.docs_by_id.items() if k in ids and k in allowed})
+    raw = _canvas_raw(scope, group, snap, allowed, view)
     nodes = []
     for row in raw["nodes"]:
         if scope.node_key and row["node_key"] != scope.node_key:
@@ -112,8 +121,11 @@ def _read(scope, group, resource, view):
 
 def read(token, flow_id, resource, view=None, run_hint=None):
     scope, group = authz.authorize(token, flow_id, run_hint)
-    if resource not in ("canvas", "current") or view not in (None, "revision", "latest"):
+    if resource not in ("canvas", "current", "context") or view not in (None, "revision", "latest"):
         authz.refuse("invalid_request", 422)
+    if resource == "context" and scope.node_key:
+        # A card worker sees only its own card; the context names the neighbours of every card.
+        authz.refuse("flow_access_denied")
     if scope.node_key and view not in (None, "revision"):
         authz.refuse("flow_access_denied")
     selected = view or ("revision" if scope.node_key else "latest")
