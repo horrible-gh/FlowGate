@@ -22,6 +22,7 @@ import type {
   AiRoleProfileOptions,
   RoleProfileRole,
   RoleProfileValue,
+  TargetLimitMin,
   AiGroupCreateInput,
   AiGroupRoleInput,
   AiGroupStateInput,
@@ -319,6 +320,7 @@ export interface StartEvaluationInput {
   judgeProviderId: string
   evaluationSetId?: string | null
   locale?: string
+  targetLimitMin?: TargetLimitMin
 }
 
 export async function startEvaluation(input: StartEvaluationInput): Promise<AiEvaluation> {
@@ -328,6 +330,7 @@ export async function startEvaluation(input: StartEvaluationInput): Promise<AiEv
       judge_provider_id: input.judgeProviderId,
       evaluation_set_id: input.evaluationSetId || null,
       locale: input.locale ?? null,
+      ...(input.targetLimitMin ? { target_limit_min: input.targetLimitMin } : {}),
     }),
     String(i18n.global.t('gui.ai.evaluation.start_failed')),
   )
@@ -338,6 +341,7 @@ export interface StartEvaluationBatchInput {
   judgeProviderId: string
   evaluationSetId?: string | null
   locale?: string
+  targetLimitMin?: TargetLimitMin
 }
 
 // Two or more targets need evaluationSetId (422 evaluation_set_required).
@@ -348,6 +352,7 @@ export async function startEvaluationBatch(input: StartEvaluationBatchInput): Pr
       judge_provider_id: input.judgeProviderId,
       evaluation_set_id: input.evaluationSetId || null,
       locale: input.locale ?? null,
+      ...(input.targetLimitMin ? { target_limit_min: input.targetLimitMin } : {}),
     }),
     'gui.ai.evaluation.start_failed',
   )
