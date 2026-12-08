@@ -21,6 +21,10 @@ import os as _os
 # Load logger.json relative to this file so tests running from other CWDs succeed
 _LOGGER_JSON_PATH = _os.path.join(_os.path.dirname(__file__), "logger.json")
 logger_config = json.json_read(_LOGGER_JSON_PATH)
+# LogAssist creates the folder without exist_ok; parallel test workers race on it.
+_log_dir = _os.path.dirname(logger_config.get("file_timed", {}).get("file_name", ""))
+if _log_dir:
+    _os.makedirs(_log_dir, exist_ok=True)
 logger.logger_init(logger_config)
 
 SERVICE_SQLOADER = "sql/queries"
