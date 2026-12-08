@@ -38,6 +38,8 @@ const net = vi.hoisted(() => ({
   dropUpdated: false,
   /** Store something other than what was sent (a re-read that disagrees). */
   storeOther: null as null | Record<string, string>,
+  /** Answer `updated` with these values instead of the stored ones (the server's own correction). */
+  answerOther: null as null | Record<string, string>,
   hold: null as null | (() => void),
   holdNext: false,
   users: [] as User[],
@@ -50,7 +52,7 @@ const net = vi.hoisted(() => ({
 vi.mock('@shared/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/api')>()
   const fail = (status: number, data: unknown) => Object.assign(new Error(`HTTP ${status}`), { response: { status, data } })
-  const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_read_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode'])
+  const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_upload_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode'])
   const MINUTES: Record<string, bigint> = { minute: 1n, hour: 60n, day: 1440n }
   const row = (key: string): Row => ({ setting_key: key, setting_value: net.rows[key].value, value_type: net.rows[key].type })
   const listRows = () => Object.keys(net.rows).sort().map(row)
@@ -75,7 +77,7 @@ vi.mock('@shared/api', async (importOriginal) => {
   const activeAdmins = () => net.users.filter((u) => u.is_admin && u.state === 'active').length
 
   function patchSettings(body: { updates?: Record<string, string> }) {
-    const updates = body?.updates ?? {}
+    const updates = { ...(body?.updates ?? {}) }
     if (net.failPatchWith) throw fail(net.failPatchWith.status, net.failPatchWith.data)
     const bad = Object.keys(updates).filter((k) => !ALLOW.has(k))
     if (bad.length) throw fail(422, { detail: `Disallowed setting key(s): ${bad.join(', ')}` })
@@ -85,11 +87,12 @@ vi.mock('@shared/api', async (importOriginal) => {
         throw fail(422, { detail: { code: 'ai_repeat_count_out_of_range', params: { min: 1, max: 30 } } })
       }
     }
-    if ('attach_read_max_mb' in updates) {
-      const v = updates.attach_read_max_mb
-      if (!/^\s*[0-9]+\s*$/.test(String(v)) || Number(v) < 1 || Number(v) > 64) {
-        throw fail(422, { detail: { code: 'attach_read_max_out_of_range', params: { min: 1, max: 64 } } })
-      }
+    if ('attach_upload_max_mb' in updates) {
+      // The server corrects instead of refusing and stores a whole number: any number over 100 → 100 (100.5 too),
+      // not a number, 0 and below, or a fraction within 1~100 → 1.
+      const v = String(updates.attach_upload_max_mb).trim()
+      const n = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(v) ? Number(v) : NaN
+      updates.attach_upload_max_mb = n > 100 ? '100' : n >= 1 && Number.isInteger(n) ? String(n) : '1'
     }
     if ('scratch_ttl_value' in updates || 'scratch_ttl_unit' in updates) {
       const value = updates.scratch_ttl_value ?? net.rows.scratch_ttl_value.value
@@ -105,7 +108,7 @@ vi.mock('@shared/api', async (importOriginal) => {
       net.rows[key] = { value: stored, type: net.rows[key]?.type ?? 'string' }
     }
     if (net.dropUpdated) return { data: { ok: true } }
-    return { data: { updated: Object.keys(updates).map((key) => ({ ...row(key), setting_value: updates[key] })) } }
+    return { data: { updated: Object.keys(updates).map((key) => ({ ...row(key), setting_value: net.answerOther?.[key] ?? updates[key] })) } }
   }
 
   const handle = async (method: string, path: string, body?: unknown) => {
@@ -237,7 +240,7 @@ beforeEach(async () => {
   net.rows = {
     ai_repeat_count_max: { value: '10', type: 'integer' },
     ai_title_provider: { value: 'executor', type: 'string' },
-    attach_read_max_mb: { value: '1', type: 'integer' },
+    attach_upload_max_mb: { value: '20', type: 'integer' },
     log_level: { value: 'INFO', type: 'string' },
     scratch_ttl_unit: { value: 'day', type: 'string' },
     scratch_ttl_value: { value: '7', type: 'integer' },
@@ -255,6 +258,7 @@ beforeEach(async () => {
   net.failSecondWrite = false
   net.dropUpdated = false
   net.storeOther = null
+  net.answerOther = null
   net.hold = null
   net.holdNext = false
   net.actor = 'u1'
@@ -287,7 +291,7 @@ afterEach(() => {
   for (const body of patches()) {
     const keys = Object.keys((body as { updates: Record<string, string> }).updates).sort()
     expect(keys).not.toContain('storage_root')
-    expect([['scratch_ttl_unit', 'scratch_ttl_value'], ['attach_read_max_mb']]).toContainEqual(keys)
+    expect([['scratch_ttl_unit', 'scratch_ttl_value'], ['attach_upload_max_mb']]).toContainEqual(keys)
   }
 })
 
@@ -314,20 +318,23 @@ describe('V11 시스템 Root — GET /system/storage-root, read only', () => {
     expect(net.requests).toEqual(['GET /api/v1/system/storage-root', 'GET /api/v1/system/settings'])
     expect(w.get('[data-testid="root-configured"]').text()).toBe('/data/stored-root')
     expect(w.get('[data-testid="root-effective"]').text()).toBe('/env/flowgate')
-    expect(w.get('[data-testid="root-source"]').text()).toBe('환경 변수 FLOWGATE_STORAGE_DIR')
     expect(w.get('[data-testid="root-env-override"]').text()).toContain('우선 적용')
     const card = w.get('[data-card="storage-root"]')
     expect(card.findAll('input, select, textarea, button').length).toBe(0)
-    expect(card.text()).toContain('바꾸거나 옮길 수 없습니다')
+    // F162-4: no explanatory text — no read-only note, no "적용 출처" line under the path.
+    expect(card.find('[data-testid="root-source"]').exists()).toBe(false)
+    expect(card.find('.meta').exists()).toBe(false)
+    expect(card.text()).not.toContain('바꾸거나 옮길 수 없습니다')
+    expect(card.text()).not.toContain('적용 출처')
     expect(net.requests.some((r) => r.includes('/system/settings/storage-root'))).toBe(false)
     expect(writes()).toEqual([])
   })
 
-  it('an unset stored value is "미설정", not a path; the source follows the answer', async () => {
+  it('an unset stored value is "미설정", not a path; no environment notice without the override', async () => {
     net.root = { project_id: null, configured_value: null, project_override: null, effective_value: '/srv/flowgate/storage', effective_source: 'default', env_override: false }
     const w = await open('/settings/system/general')
     expect(w.get('[data-testid="root-configured"]').text()).toBe('미설정')
-    expect(w.get('[data-testid="root-source"]').text()).toBe('기본 경로')
+    expect(w.get('[data-testid="root-effective"]').text()).toBe('/srv/flowgate/storage')
     expect(w.find('[data-testid="root-env-override"]').exists()).toBe(false)
   })
 
@@ -596,15 +603,15 @@ describe('저장 표시 — the success notice belongs to the saved value (D §3
     expect([stored('scratch_ttl_value'), stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
   })
 
-  it('AI 첨부 읽기 상한: saved 5, then typing 8 takes the notice away; the server keeps 5', async () => {
+  it('첨부 올리기 한도: saved 5, then typing 8 takes the notice away; the server keeps 5', async () => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', '5')
-    await click(w, '[data-testid="attach-read-save"]')
-    expect(w.find('[data-testid="attach-read-saved"]').exists()).toBe(true)
-    await type(w, '[data-testid="attach-read-value"]', '8')
-    expect(w.find('[data-testid="attach-read-saved"]').exists()).toBe(false)
-    expect(patches()).toEqual([{ updates: { attach_read_max_mb: '5' } }])
-    expect(stored('attach_read_max_mb')).toBe('5')
+    await type(w, '[data-testid="attach-upload-value"]', '5')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
+    await type(w, '[data-testid="attach-upload-value"]', '8')
+    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(false)
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '5' } }])
+    expect(stored('attach_upload_max_mb')).toBe('5')
   })
 })
 
@@ -627,9 +634,9 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     expect([stored('scratch_ttl_value'), stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
   })
 
-  it('첨부 읽기 상한 edited → 개요: 저장하지 않고 나가기 leaves; nothing is saved', async () => {
+  it('첨부 올리기 한도 edited → 개요: 저장하지 않고 나가기 leaves; nothing is saved', async () => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', '12')
+    await type(w, '[data-testid="attach-upload-value"]', '12')
     const move = await start('/settings')
     expect(w.get('[data-testid="leave-confirm"]').text()).toContain('저장하지 않은 변경이 있습니다')
     await click(w, '[data-testid="leave-discard"]')
@@ -637,15 +644,15 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     await flushPromises()
     expect(path()).toBe('/settings')
     expect(patches()).toEqual([])
-    expect(stored('attach_read_max_mb')).toBe('1')
+    expect(stored('attach_upload_max_mb')).toBe('20')
   })
 
   it('after a confirmed save the move goes straight through (no question)', async () => {
     const w = await open('/settings/system/general')
     await type(w, '[data-testid="scratch-value"]', '6')
     await click(w, '[data-testid="scratch-save"]')
-    await type(w, '[data-testid="attach-read-value"]', '12')
-    await click(w, '[data-testid="attach-read-save"]')
+    await type(w, '[data-testid="attach-upload-value"]', '12')
+    await click(w, '[data-testid="attach-upload-save"]')
     expect(unloadHeld()).toBe(false)
     await go('/settings/manage/users')
     expect(path()).toBe('/settings/manage/users')
@@ -661,9 +668,9 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
 
   it('refresh / tab close: the browser question is asked while unsaved, not once saved', async () => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', '12')
+    await type(w, '[data-testid="attach-upload-value"]', '12')
     expect(unloadHeld()).toBe(true)
-    await click(w, '[data-testid="attach-read-save"]')
+    await click(w, '[data-testid="attach-upload-save"]')
     expect(unloadHeld()).toBe(false)
     await type(w, '[data-testid="scratch-value"]', '6')
     expect(unloadHeld()).toBe(true)
@@ -703,7 +710,7 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
 
   it('a question already open gives way when the session ends (signed out): the screen is removed', async () => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', '12')
+    await type(w, '[data-testid="attach-upload-value"]', '12')
     const move = await start('/settings/manage/users')
     expect(w.find('[data-testid="leave-confirm"]').exists()).toBe(true)
     setCurrentUser(null)
@@ -796,48 +803,161 @@ describe('사용자 — a re-read that fails after a change is not a success', (
   })
 })
 
-describe('flowgate.v02test.0075 — AI 첨부 읽기 상한 (attach_read_max_mb)', () => {
-  it('shows the stored MB, saves attach_read_max_mb alone, the re-read agrees and Saved shows', async () => {
+describe('v02test.0162 F162-4 — 첨부 올리기 한도 (attach_upload_max_mb) replaces AI 첨부 읽기 상한', () => {
+  const input = (w: VueWrapper) => w.get('[data-testid="attach-upload-value"]').element as HTMLInputElement
+
+  it('shows the stored MB, saves attach_upload_max_mb alone, the re-read agrees and Saved shows', async () => {
     const w = await open('/settings/system/general')
-    const card = w.get('[data-card="attach-read"]')
-    expect(card.text()).toContain('AI 첨부 읽기 상한')
-    expect((w.get('[data-testid="attach-read-value"]').element as HTMLInputElement).value).toBe('1')
-    expect(w.get('[data-testid="attach-read-save"]').attributes('disabled')).toBeDefined()
-    await type(w, '[data-testid="attach-read-value"]', '8')
-    await click(w, '[data-testid="attach-read-save"]')
-    expect(patches()).toEqual([{ updates: { attach_read_max_mb: '8' } }])
+    const card = w.get('[data-card="attach-upload"]')
+    expect(card.get('h3').text()).toBe('첨부 올리기 한도')
+    expect(card.get('label').text()).toBe('파일당 최대 크기 (MB)')
+    expect(card.findAll('small').length).toBe(0) // no explanation, range or default
+    expect(input(w).value).toBe('20')
+    expect(w.get('[data-testid="attach-upload-save"]').attributes('disabled')).toBeDefined()
+    await type(w, '[data-testid="attach-upload-value"]', '8')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '8' } }])
     expect(net.requests.slice(-2)).toEqual(['PATCH /api/v1/system/settings', 'GET /api/v1/system/settings'])
-    expect(stored('attach_read_max_mb')).toBe('8')
-    expect(w.find('[data-testid="attach-read-saved"]').exists()).toBe(true)
-    expect(w.find('[data-testid="attach-read-error"]').exists()).toBe(false)
+    expect(stored('attach_upload_max_mb')).toBe('8')
+    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
+    expect(w.find('[data-testid="attach-upload-error"]').exists()).toBe(false)
   })
 
-  it.each([['0'], ['65'], ['2.5'], ['-1'], [''], ['abc']])('%j is refused on screen: no PATCH', async (value) => {
+  it.each([
+    ['999', '100'], ['101', '100'], ['100', '100'], ['0', '1'], ['abc', '1'], ['-1', '1'], ['2.5', '1'], ['', '1'], [' 7 ', '7'],
+    // A number over 100 is a number first: it becomes 100, never 1 — the stored value stays a whole number.
+    ['100.5', '100'], ['100.0001', '100'], ['1000.25', '100'], ['100.0', '100'], ['-0.5', '1'],
+  ])('%j becomes %j when the field is left — no range message, nothing sent until Save', async (typed, fixed) => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', value)
-    expect(w.get('[data-testid="attach-read-invalid"]').text()).toContain('1~64')
-    await click(w, '[data-testid="attach-read-save"]')
+    await type(w, '[data-testid="attach-upload-value"]', typed)
+    await w.get('[data-testid="attach-upload-value"]').trigger('blur')
+    await flushPromises()
+    expect(input(w).value).toBe(fixed)
+    expect(w.get('[data-card="attach-upload"]').find('.fgs-error').exists()).toBe(false)
+    expect(w.get('[data-card="attach-upload"]').text()).not.toMatch(/1~100|1~64/)
     expect(patches()).toEqual([])
-    expect(stored('attach_read_max_mb')).toBe('1')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: fixed } }])
+    expect(stored('attach_upload_max_mb')).toBe(fixed)
+    expect(input(w).value).toBe(fixed)
   })
 
-  it('64 is the largest value that saves', async () => {
+  it('Enter corrects the field without sending; Save corrects before sending (999 → 100, 0 → 1)', async () => {
     const w = await open('/settings/system/general')
-    await type(w, '[data-testid="attach-read-value"]', '64')
-    await click(w, '[data-testid="attach-read-save"]')
-    expect(stored('attach_read_max_mb')).toBe('64')
+    await type(w, '[data-testid="attach-upload-value"]', '999')
+    await w.get('[data-testid="attach-upload-value"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(input(w).value).toBe('100')
+    expect(patches()).toEqual([])
+
+    await type(w, '[data-testid="attach-upload-value"]', '0')
+    await click(w, '[data-testid="attach-upload-save"]') // no blur in between
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '1' } }])
+    expect(input(w).value).toBe('1')
+    expect(stored('attach_upload_max_mb')).toBe('1')
+  })
+
+  it('Save corrects 100.5 to 100 before sending (no blur, no Enter)', async () => {
+    const w = await open('/settings/system/general')
+    await type(w, '[data-testid="attach-upload-value"]', '100.5')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '100' } }])
+    expect(input(w).value).toBe('100')
+    expect(stored('attach_upload_max_mb')).toBe('100')
+  })
+
+  it('a value that corrects to the stored one sends nothing ("020" is 20)', async () => {
+    const w = await open('/settings/system/general')
+    await type(w, '[data-testid="attach-upload-value"]', '020')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([])
+    expect(input(w).value).toBe('20')
+    expect(unloadHeld()).toBe(false)
+  })
+
+  it('the server answer fills the field again (its own correction wins)', async () => {
+    net.answerOther = { attach_upload_max_mb: '30' }
+    net.storeOther = { attach_upload_max_mb: '30' }
+    const w = await open('/settings/system/general')
+    await type(w, '[data-testid="attach-upload-value"]', '40')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '40' } }])
+    expect(input(w).value).toBe('30')
+    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
+    expect(w.find('[data-testid="attach-upload-error"]').exists()).toBe(false)
+  })
+
+  it('an answer without `updated` is not a completed save: error, re-read, input kept', async () => {
+    net.dropUpdated = true
+    const w = await open('/settings/system/general')
+    await type(w, '[data-testid="attach-upload-value"]', '50')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(w.get('[data-testid="attach-upload-error"]').text()).toContain('저장 결과를 확인하지 못했습니다')
+    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(false)
+    expect(net.requests.slice(-2)).toEqual(['PATCH /api/v1/system/settings', 'GET /api/v1/system/settings'])
   })
 
   it('a server without the row keeps the other editors working and only this card says so', async () => {
-    delete net.rows.attach_read_max_mb
+    delete net.rows.attach_upload_max_mb
     const w = await open('/settings/system/general')
     expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
-    expect(w.find('[data-testid="attach-read-missing"]').exists()).toBe(true)
-    expect(w.find('[data-testid="attach-read-value"]').exists()).toBe(false)
+    expect(w.find('[data-testid="attach-upload-missing"]').exists()).toBe(true)
+    expect(w.find('[data-testid="attach-upload-value"]').exists()).toBe(false)
     expect(w.find('[data-testid="scratch-value"]').exists()).toBe(true)
+  })
+
+  it('AI 첨부 읽기 상한 is gone: no card, text or key on screen, api or messages (ko / en / ja)', async () => {
+    const w = await open('/settings/system/general')
+    expect(w.find('[data-card="attach-read"]').exists()).toBe(false)
+    expect(w.find('[data-testid^="attach-read-"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('AI 첨부 읽기 상한')
+    const api = readFileSync(resolve(process.cwd(), 'src/features/settings/api.ts'), 'utf8')
+    const view = readFileSync(resolve(process.cwd(), 'src/features/settings/views/SystemGeneralSettingsView.vue'), 'utf8')
+    expect(api).not.toContain('saveAttachReadMaxMb')
+    expect(api).not.toMatch(/updates: \{ attach_read_max_mb/)
+    expect(view).not.toContain('settings.general.attach_read')
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      expect(i18n.global.te('gui.settings.general.attach_read.title', locale)).toBe(false)
+      expect(i18n.global.te('gui.settings.general.attach_upload.title', locale)).toBe(true)
+    }
   })
 })
 
+describe('v02test.0162 F162-4 — 시스템 › 일반 carries no explanatory text, range or default', () => {
+  it('no page description, Root note, source line or Scratch hint; the environment notice stays', async () => {
+    const w = await open('/settings/system/general')
+    expect(w.find('.fgs-ptitle p').exists()).toBe(false)
+    expect(w.get('.fgs-ptitle h2').text()).toBe('일반')
+    expect(w.get('[data-card="scratch"]').findAll('small').length).toBe(0)
+    expect(w.text()).not.toContain('기본값은 7일')
+    expect(w.get('[data-testid="root-env-override"]').text()).toContain('FLOWGATE_STORAGE_DIR')
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      for (const key of ['gui.settings.page_sub.system_general', 'gui.settings.general.root.readonly_hint', 'gui.settings.general.root.source',
+        'gui.settings.general.root.sources.env', 'gui.settings.general.scratch.hint', 'gui.attachment_request.settings.system_hint']) {
+        expect(i18n.global.te(key, locale)).toBe(false)
+      }
+    }
+  })
+
+  it('AI 첨부 승인 요청 한도: no description beside the title, the toggle reads 펼치기 ▾ / 접기 ▴', async () => {
+    const w = await open('/settings/system/general')
+    const card = w.get('[data-card="attachment-requests"]')
+    expect(card.find('.fgs-sec-head .meta').exists()).toBe(false)
+    expect(card.text()).not.toContain('모든 프로젝트의 기본값입니다')
+    const toggle = () => w.get('[data-testid="ar-settings-toggle"]')
+    expect(toggle().text()).toBe('펼치기 ▾')
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    await click(w, '[data-testid="ar-settings-toggle"]')
+    expect(toggle().text()).toBe('접기 ▴')
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    await click(w, '[data-testid="ar-settings-toggle"]')
+    expect(toggle().text()).toBe('펼치기 ▾')
+    expect(i18n.global.t('gui.attachment_request.settings.expand', {}, { locale: 'en' })).toBe('Expand ▾')
+    expect(i18n.global.t('gui.attachment_request.settings.collapse', {}, { locale: 'en' })).toBe('Collapse ▴')
+    expect(i18n.global.t('gui.attachment_request.settings.expand', {}, { locale: 'ja' })).toBe('展開 ▾')
+    expect(i18n.global.t('gui.attachment_request.settings.collapse', {}, { locale: 'ja' })).toBe('折りたたむ ▴')
+  })
+})
 describe('flowgate.v02test.0053 0002-CH turn 68 — 검증 is managed per card only', () => {
   it('the general screen has no 검증 block, even when an older server still answers its rows', async () => {
     const w = await open('/settings/system/general')
@@ -857,10 +977,10 @@ describe('flowgate.v02test.0053 0002-CH turn 68 — 검증 is managed per card o
 })
 
 describe('flowgate.v02test.0096 F96-13 — 제목 짓기 AI is gone from 시스템 › 환경 설정 (a personal setting only)', () => {
-  it('no title AI card, heading, select or save button; the cards are 저장 Root, Scratch, AI 첨부 읽기 상한 in that order', async () => {
+  it('no title AI card, heading, select or save button; the cards are 저장 Root, Scratch, 첨부 올리기 한도, AI 첨부 승인 요청 한도 in that order', async () => {
     const w = await open('/settings/system/general')
     const cards = w.findAll('[data-card]').map((c) => c.attributes('data-card'))
-    expect(cards.slice(0, 3)).toEqual(['storage-root', 'scratch', 'attach-read']) // then the shared attachment-requests card
+    expect(cards.slice(0, 4)).toEqual(['storage-root', 'scratch', 'attach-upload', 'attachment-requests'])
     expect(cards).not.toContain('title-ai')
     expect(w.find('[data-card="title-ai"]').exists()).toBe(false)
     expect(w.find('[data-testid^="title-ai-"]').exists()).toBe(false)
@@ -870,29 +990,27 @@ describe('flowgate.v02test.0096 F96-13 — 제목 짓기 AI is gone from 시스�
     expect(writes()).toEqual([])
   })
 
-  it('the menu description no longer names the title AI (ko / en / ja)', async () => {
+  it('the page names no title AI — it has no description line at all since F162-4 (ko / en / ja)', async () => {
     const w = await open('/settings/system/general')
-    expect(w.get('.fgs-ptitle p').text()).toBe('서버 전체의 저장 위치, Scratch 보존, AI 첨부')
+    expect(w.find('.fgs-ptitle p').exists()).toBe(false)
+    expect(w.get('[data-panel="system-general"]').text()).not.toMatch(/제목 짓기 AI/)
     for (const locale of ['ko', 'en', 'ja'] as const) {
-      const text = i18n.global.t('gui.settings.page_sub.system_general', {}, { locale })
-      expect(text).not.toMatch(/제목 짓기 AI|title AI|タイトル生成AI/i)
+      expect(i18n.global.te('gui.settings.page_sub.system_general', locale)).toBe(false)
     }
-    expect(i18n.global.t('gui.settings.page_sub.system_general', {}, { locale: 'en' })).toBe('Server-wide storage location, Scratch retention and AI attachments')
-    expect(i18n.global.t('gui.settings.page_sub.system_general', {}, { locale: 'ja' })).toBe('サーバー全体の保存場所、Scratch の保持、AI 添付')
   })
 
   it('reads no system AI list and leaves the stored ai_title_provider (executor) untouched; a server without the row loads as before', async () => {
     let w = await open('/settings/system/general')
     expect(net.requests.some((r) => r.includes('/system/ai-settings'))).toBe(false)
-    await type(w, '[data-testid="attach-read-value"]', '8')
-    await click(w, '[data-testid="attach-read-save"]')
-    expect(patches()).toEqual([{ updates: { attach_read_max_mb: '8' } }])
+    await type(w, '[data-testid="attach-upload-value"]', '8')
+    await click(w, '[data-testid="attach-upload-save"]')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '8' } }])
     expect(stored('ai_title_provider')).toBe('executor')
     w.unmount()
     delete net.rows.ai_title_provider
     w = await open('/settings/system/general')
     expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="scratch-value"]').exists()).toBe(true)
-    expect(w.find('[data-testid="attach-read-value"]').exists()).toBe(true)
+    expect(w.find('[data-testid="attach-upload-value"]').exists()).toBe(true)
   })
 })

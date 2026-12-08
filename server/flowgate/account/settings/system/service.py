@@ -10,7 +10,7 @@ from flowgate.account.settings.repository import system_settings as _db
 from flowgate.infra.db import connection as _connection
 from flowgate.account.settings.system import scratch_retention as _scratch_retention
 from flowgate.ai.providers import execution_policy as _ai_execution_policy_service
-from flowgate.workspace.document.attachments import read_limit as _attach_read_limit
+from flowgate.workspace.document.attachments import upload_limit as _attach_upload_limit
 from flowgate.infra.storage.paths import get_storage_root
 from flowgate.account.settings.ai import title_provider as _title_provider
 
@@ -35,7 +35,7 @@ ALLOWLIST: set[str] = {
     "source_mode",
     "ai_repeat_count_max",
     _title_provider.KEY,
-    _attach_read_limit.SETTING_KEY,
+    _attach_upload_limit.SETTING_KEY,
     _scratch_retention.VALUE_KEY,
     _scratch_retention.UNIT_KEY,
 }
@@ -59,7 +59,7 @@ _VALUE_TYPES: dict[str, str] = {
     "source_mode": "string",
     "ai_repeat_count_max": "integer",
     _title_provider.KEY: "string",
-    _attach_read_limit.SETTING_KEY: "integer",
+    _attach_upload_limit.SETTING_KEY: "integer",
     _scratch_retention.VALUE_KEY: "integer",
     _scratch_retention.UNIT_KEY: "string",
 }
@@ -78,19 +78,19 @@ def _apply_effective_defaults(row: dict | None) -> dict | None:
         row.get("setting_value")
     ):
         return {**row, "setting_value": str(_ai_execution_policy_service.get_repeat_count_max())}
-    if row.get("setting_key") == _attach_read_limit.SETTING_KEY and not _attach_read_limit.valid_setting_value(
+    if row.get("setting_key") == _attach_upload_limit.SETTING_KEY and not _attach_upload_limit.valid_stored_value(
         row.get("setting_value")
     ):
-        return {**row, "setting_value": str(_attach_read_limit.get_max_mb())}
+        return {**row, "setting_value": str(_attach_upload_limit.get_max_mb())}
     return row
 
 
-def _attach_read_default_row() -> dict:
+def _attach_upload_default_row() -> dict:
     return {
-        "setting_key": _attach_read_limit.SETTING_KEY,
-        "setting_value": str(_attach_read_limit.get_max_mb()),
+        "setting_key": _attach_upload_limit.SETTING_KEY,
+        "setting_value": str(_attach_upload_limit.get_max_mb()),
         "value_type": "integer",
-        "description": _attach_read_limit.DESCRIPTION,
+        "description": _attach_upload_limit.DESCRIPTION,
         "updated_at": "",
         "updated_by": None,
     }
@@ -103,6 +103,8 @@ def get_all() -> list[dict]:
         for row in (_apply_effective_defaults(row) for row in _db.list_settings())
         # command_peak_<line>: the 7-day memory record of a command line (command_limits), not a setting
         if row is not None and not str(row.get("setting_key") or "").startswith("command_peak_")
+        # attach_read_max_mb: the retired AI read ceiling; a leftover stored row is ignored
+        and row.get("setting_key") != _attach_upload_limit.RETIRED_READ_KEY
     ]
     if not any(row.get("setting_key") == "storage_root" for row in rows):
         rows.append({
@@ -122,8 +124,8 @@ def get_all() -> list[dict]:
             "updated_at": "",
             "updated_by": None,
         })
-    if not any(row.get("setting_key") == _attach_read_limit.SETTING_KEY for row in rows):
-        rows.append(_attach_read_default_row())
+    if not any(row.get("setting_key") == _attach_upload_limit.SETTING_KEY for row in rows):
+        rows.append(_attach_upload_default_row())
     for key, value, value_type, description in (
         (_scratch_retention.VALUE_KEY, _scratch_retention.DEFAULT_VALUE, "integer", "Scratch retention amount"),
         (_scratch_retention.UNIT_KEY, _scratch_retention.DEFAULT_UNIT, "string", "Scratch retention unit"),
@@ -140,6 +142,8 @@ def get_all() -> list[dict]:
 
 
 def get_one(key: str) -> dict | None:
+    if key == _attach_upload_limit.RETIRED_READ_KEY:
+        return None  # retired setting; a leftover stored row is ignored
     row = _apply_effective_defaults(_db.get(key))
     if row is None and key == _title_provider.KEY:
         return _title_provider.row()
@@ -161,8 +165,8 @@ def get_one(key: str) -> dict | None:
             "updated_at": "",
             "updated_by": None,
         }
-    if row is None and key == _attach_read_limit.SETTING_KEY:
-        return _attach_read_default_row()
+    if row is None and key == _attach_upload_limit.SETTING_KEY:
+        return _attach_upload_default_row()
     if row is None and key in {_scratch_retention.VALUE_KEY, _scratch_retention.UNIT_KEY}:
         is_value = key == _scratch_retention.VALUE_KEY
         return {
@@ -190,11 +194,15 @@ def set_values(updates: dict[str, str | None], updated_by: str | None = None) ->
         updates["ai_repeat_count_max"]
     ):
         raise ValueError("ai_repeat_count_max must be an integer between 1 and 30")
-    if _attach_read_limit.SETTING_KEY in updates:
-        if not _attach_read_limit.valid_setting_value(updates[_attach_read_limit.SETTING_KEY]):
-            raise ValueError(_attach_read_limit.OUT_OF_RANGE_MESSAGE)
-        # Stored canonical ("08" -> "8") so the screen's save check compares like with like.
-        updates = {**updates, _attach_read_limit.SETTING_KEY: str(int(str(updates[_attach_read_limit.SETTING_KEY]).strip()))}
+    if _attach_upload_limit.SETTING_KEY in updates:
+        # Never refused: above 100 -> 100, not an integer / 0 and below -> 1, and stored
+        # canonical ("08" -> "8") so the screen's save check compares like with like.
+        updates = {
+            **updates,
+            _attach_upload_limit.SETTING_KEY: _attach_upload_limit.normalize_setting_value(
+                updates[_attach_upload_limit.SETTING_KEY]
+            ),
+        }
 
     if _scratch_retention.VALUE_KEY in updates or _scratch_retention.UNIT_KEY in updates:
         value = updates.get(_scratch_retention.VALUE_KEY)

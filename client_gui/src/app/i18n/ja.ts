@@ -144,7 +144,6 @@ export default {
       title: 'AI添付の承認依頼の上限',
       nav: 'AI添付の承認',
       project_sub: 'AIが依頼した添付ファイルの上限をこのプロジェクトだけ個別に設定します。',
-      system_hint: 'すべてのプロジェクトの既定値です。プロジェクトで設定しなければこの値に従います。',
       project_hint: '空欄の項目はシステム既定値に従います(入力欄に薄く表示)。',
       fields: {
         max_file_bytes: 'ファイルごとの最大サイズ',
@@ -168,8 +167,8 @@ export default {
       required: '{name}を入力してください。',
       integer: '{name}は0以上の整数である必要があります。',
       out_of_range: '{name}が許容範囲外です。',
-      open: '開く',
-      close: '閉じる',
+      expand: '展開 ▾',
+      collapse: '折りたたむ ▴',
       project_overrides: 'プロジェクト別の上書き',
       choose_project: 'プロジェクトを選択',
       projects_failed: 'プロジェクト一覧を読み込めませんでした。',

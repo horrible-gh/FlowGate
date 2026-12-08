@@ -29,7 +29,7 @@ vi.mock('@shared/api', () => ({
 
 registerAppMessages(i18n)
 
-const ALL = ['group.newFlow', 'group.rename', 'group.info', 'group.archive', 'group.restore', 'group.delete'] as const
+const ALL = ['group.newFlow', 'group.rename', 'group.archive', 'group.restore', 'group.delete'] as const
 const keysOf = (model: ReturnType<typeof projectTreeMenu>) => model.items.map((item) => (item.kind === 'separator' ? '|' : item.key))
 const deleteItem = (model: ReturnType<typeof projectTreeMenu>) =>
   model.items.find((item): item is MenuAction => item.kind === 'action' && item.key === 'group.delete')
@@ -38,7 +38,7 @@ const group = { kind: 'group' as const, projectId: 'p', groupId: 'module:p:ui' }
 describe('v02gui.0027 0008-T — the Group menu part', () => {
   it('ends with 그룹 삭제 (danger) after its own separator, enabled, with no hint line, whatever the Flow count', () => {
     const empty = projectTreeMenu({ target: group, available: { currentProject: true }, connected: ALL })
-    expect(keysOf(empty)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info', '|', 'group.archive', '|', 'group.delete'])
+    expect(keysOf(empty)).toEqual(['group.newFlow', '|', 'group.rename', '|', 'group.archive', '|', 'group.delete'])
     expect(deleteItem(empty)).toMatchObject({ danger: true, disabled: false, icon: '×', labelKey: 'groupDelete' })
     expect('hint' in deleteItem(empty)!).toBe(false)
     expect(empty.request('group.delete')).toEqual({ command: 'group.delete', target: group })
@@ -59,7 +59,7 @@ describe('v02gui.0027 0008-T — the Group menu part', () => {
     expect(keysOf(unconnected)).not.toContain('group.delete')
     expect(keysOf(unconnected).at(-1)).toBe('group.archive')
     const bucket = projectTreeMenu({ target: group, available: { currentProject: true, groupArchivable: false }, connected: ALL })
-    expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info'])
+    expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename'])
     const otherProject = projectTreeMenu({ target: group, available: { currentProject: false }, connected: ALL })
     expect(otherProject.request('group.delete')).toBeNull()
   })

@@ -354,7 +354,7 @@ export const resetTfa = (id: string) =>
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_read_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
+// attach_upload_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
 // (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
@@ -372,10 +372,11 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
     'save_failed',
   )).updated
 
-/** AI attachment read ceiling in whole MB (attach_read_max_mb, 1~64), alone. */
-export const saveAttachReadMaxMb = async (value: string) =>
+/** Attachment upload limit per file in whole MB (attach_upload_max_mb, 1~100), alone. The server corrects
+ *  the value by the same rule as the screen and answers the stored one. */
+export const saveAttachUploadMaxMb = async (value: string) =>
   (await call(
-    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_read_max_mb: value } }),
+    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_upload_max_mb: value } }),
     'save_failed',
   )).updated
 

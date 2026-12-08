@@ -234,9 +234,7 @@ export default {
     },
     hints: {
       node_id: '비우면 PC 이름.',
-      storage_dir: '바꿔도 기존 파일은 옮기지 않습니다.',
       voice_dir: '비우면 저장소 폴더 아래.',
-      design_reopen_dir: '비우면 기본 위치.',
       cli_env_passthrough: '클라우드 키는 넣지 마세요.',
     },
     policies: {
@@ -277,7 +275,6 @@ export default {
   page_sub: {
     me_account: '로그인 정보와 이 계정의 화면 표시',
     me_security: '로그인된 기기와 비밀번호',
-    system_general: '서버 전체의 저장 위치, Scratch 보존, AI 첨부',
     system_connection: '서버 포트와 AI 접속 주소',
     system_keys: '서버 비밀키. 값은 다시 보이지 않습니다.',
     system_logs: '진단용 로그와 검사',

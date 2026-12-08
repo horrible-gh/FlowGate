@@ -29,12 +29,11 @@ from flowgate.workspace.document.attachments.constants import (
     ATTACH_MAX_PATH_SEGMENT_BYTES,
     ATTACH_MAX_REQUEST_BYTES,
     ATTACH_MAX_TARGET_PATH_CHARS,
-    ATTACH_MAX_UPLOAD_BYTES,
     ATTACH_STREAM_CHUNK_BYTES,
     ATTACH_TEXT_SNIFF_BYTES,
     WINDOWS_RESERVED_NAMES,
 )
-from flowgate.workspace.document.attachments import read_limit as _attach_read_limit
+from flowgate.workspace.document.attachments import upload_limit as _attach_upload_limit
 
 from flowgate.workspace.document.attachments.errors import AttachmentError, unexpected
 from flowgate.workspace.document.attachments.locator import (
@@ -262,6 +261,11 @@ async def upload_attachments(
     done: list[dict] = []
     reserved: set = set()
     request_total = 0
+    # Per-file ceiling: system setting attach_upload_max_mb, read once per request so a
+    # change on the screen applies to the next upload without a restart. Never raises.
+    # The lookup is a synchronous DB SELECT, so it runs off the event loop like the other
+    # DB work in this function.
+    upload_limit_bytes = await anyio.to_thread.run_sync(_attach_upload_limit.get_max_bytes)
 
     # A1~A6 run INSIDE the try as well. They used to sit outside it, so
     # anything unexpected in the preamble (registry query, path resolution, mkdir) was left
@@ -309,14 +313,14 @@ async def upload_attachments(
                     if not chunk:
                         break
                     received += len(chunk)
-                    if received > ATTACH_MAX_UPLOAD_BYTES:  # U2 — cut the moment it passes
+                    if received > upload_limit_bytes:  # U2 — cut the moment it passes
                         raise AttachmentError(
                             413,
                             "ATTACHMENT_TOO_LARGE",
                             "Attachment exceeds the upload size limit.",
                             filename=safe,
                             size=received,
-                            limit_bytes=ATTACH_MAX_UPLOAD_BYTES,
+                            limit_bytes=upload_limit_bytes,
                         )
                     if request_total + received > ATTACH_MAX_REQUEST_BYTES:  # U3
                         raise AttachmentError(
@@ -627,9 +631,10 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
     filename = row.get("filename") or name
 
     # R4 — before R5, so an oversized file is never loaded. '>' so the exact limit passes.
-    # The ceiling is the system setting attach_read_max_mb (System > General, default 1 MB),
-    # read per call so a change on the screen applies without a restart.
-    limit = _attach_read_limit.get_max_bytes()
+    # The ceiling is the upload ceiling, system setting attach_upload_max_mb (System > General,
+    # default 20 MB): an AI reads whatever a person may upload. Read per call so a change on
+    # the screen applies without a restart.
+    limit = _attach_upload_limit.get_max_bytes()
     size = path.stat().st_size
     if size > limit:
         raise AttachmentError(
