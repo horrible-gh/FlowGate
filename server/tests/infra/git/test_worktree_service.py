@@ -118,7 +118,7 @@ def test_slot_left_by_an_interrupted_operation_is_completed(provisioned, interru
 
 
 class StaleRegistrationKept(Exception):
-    """The one failure the xfail below documents; any other outcome stays a real failure."""
+    """Raised when a deleted slot's stale worktree registration blocks provisioning it again."""
 
 
 def test_slot_directory_deleted_without_pruning_is_provisioned_again(provisioned):
