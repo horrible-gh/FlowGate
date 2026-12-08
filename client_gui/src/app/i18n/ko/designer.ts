@@ -501,5 +501,12 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
+    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    tool_file: '파일',
+    tool_close: '{tool} 닫기',
+    tool_to_tab: '오른쪽 탭으로',
+    tool_to_window: '창으로',
+    tool_close_hint: '탭에서 Delete 키를 누르면 그 도구를 닫습니다',
+    file_no_flow: 'Flow를 열면 그 Flow의 파일이 보입니다',
   },
 }

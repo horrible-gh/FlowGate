@@ -61,11 +61,16 @@ export type DesignerTopCommand =
   | 'view.attachments'
   /** 0078: the toolbar's [터미널] (admins only) — opens the open Flow's terminal window. */
   | 'view.terminal'
+  /** F163-5: the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
+  | 'view.files'
   | 'view.fit'
   | 'view.zoom-in'
   | 'view.zoom-out'
   | 'view.zoom-reset'
-  /** Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each. */
+  /**
+   * Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each; F163-5: also the right tools'
+   * order and places, every closed tab on again, the File tool closed.
+   */
   | 'window.reset-layout'
   | 'help.shortcuts'
   | 'help.guide'
