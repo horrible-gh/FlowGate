@@ -275,16 +275,12 @@ def process_job(job_id: int, backup_dir: Optional[Path] = None) -> dict:
     with _worker_lock:
         db_jobs.update(job_id, {"status": "running", "started_at": now_iso()})
 
-        # 1. Backup
-        if backup_dir is None:
-            from flowgate.infra.db import db as _db_module  # type: ignore
-            try:
-                storage_root = Path(_db_module.STORAGE_DIR)
-            except Exception:
-                storage_root = Path(".")
-            backup_dir = storage_root / "_backup" / "numbering"
-
+        # 1. Backup (a folder that cannot be resolved ends the job as failed, like a failed snapshot)
         try:
+            if backup_dir is None:
+                from flowgate.infra.storage import paths as storage_paths
+
+                backup_dir = Path(storage_paths.get_storage_root()) / "_backup" / "numbering"
             snap_path = _backup_db_snapshot(project_id, backup_dir)
         except Exception as exc:
             return db_jobs.update(job_id, {

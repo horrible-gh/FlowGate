@@ -268,13 +268,16 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         try:
             run_state_ports.require_editable(flow_id)
         except GraphApiError as exc:
-            keys = [n.node_key for n in req.nodes] + [e.edge_id for e in req.edges]
+            # A new arrow has no id yet: it is judged as a bypass of the deleted discarded cards (``new_arrows``).
+            keys = [n.node_key for n in req.nodes] + [e.edge_id for e in req.edges if e.client_key is None]
             if exc.code != "graph_run_locked" or req.errors or not all(keys):
                 raise
-            # F154-8: only a request that may just delete discarded cards passes here (409 otherwise, as before);
-            # it is judged again below with the saved definition.
+            new_arrows = [(e.source, e.target, e.condition) for e in req.edges if e.edge_id is None]
+            # F154-8: only a request that may just delete discarded cards (and bypass them with new arrows) passes here
+            # (409 otherwise, as before); it is judged again below with the saved definition.
             live_delete = run_state_ports.require_editable(
-                flow_id, candidate=({n.node_key for n in req.nodes}, {e.edge_id for e in req.edges})) is True
+                flow_id, candidate=({n.node_key for n in req.nodes},
+                                    {e.edge_id for e in req.edges if e.edge_id is not None}, new_arrows)) is True
         current = definition_store.draft(flow_id)
         if (current["draft_version"] if current else 0) != req.draft_version:
             raise version_conflict(flow_id, req.draft_version, current)

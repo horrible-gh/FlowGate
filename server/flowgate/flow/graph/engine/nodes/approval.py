@@ -114,6 +114,9 @@ def _instruction_error(flow_id: str, row: dict, node_type: Optional[str]) -> Opt
 
 # F134: the recorded reasons of a card's own outcome nothing moves by itself (``card.intervention.reasons``)
 _STOPPED_PREFIXES = ("review_not_passed:", "run_not_clean:")
+# F166-3: the review chain limit refused the instruction's next review (``reasons.REVIEW_CHAIN_LIMIT``) — a stop of its
+# own, moved only by a person's step / full command
+_STOPPED_REASONS = ("review_chain_limit",)
 
 
 def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> Optional[dict]:
@@ -121,7 +124,7 @@ def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> O
     its instruction stage whose instruction review ended without passing and that nothing works on and no person is
     asked to write for (``stage_waits`` False: no manual write wait) — a card that stopped with nothing to show. Else
     None: a gate, another stage, no instruction, an AI still working, a person's wait (judged as before), no such
-    reason recorded."""
+    reason recorded. F166-3: also ``review_chain_limit`` — the instruction's next review refused by the chain limit."""
     if node_type == GATE_NODE_TYPE or row.get("status") != "open" or row.get("stage") != INSTRUCTION_STAGE:
         return None
     doc_id = row.get("instruction_doc_id")
@@ -131,7 +134,8 @@ def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> O
         return None
     found = _state(flow_id, row)
     reason = found.get("reason")
-    if found["kind"] != NEEDS_INTERVENTION or not isinstance(reason, str) or not reason.startswith(_STOPPED_PREFIXES):
+    if found["kind"] != NEEDS_INTERVENTION or not isinstance(reason, str) \
+            or not (reason.startswith(_STOPPED_PREFIXES) or reason in _STOPPED_REASONS):
         return None
     return found
 

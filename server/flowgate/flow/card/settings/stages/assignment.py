@@ -207,7 +207,11 @@ def basis_rejected(basis: Optional[dict]) -> bool:
 
 
 def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
-    """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``."""
+    """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``.
+
+    F166-2: a revision the assignment's own review loop reworked (``reworked_by_own_loop``) is no new submission of
+    it — as for an AI author, a reworked revision no review answered ends the assignment on its spent review count;
+    the rejections that loop made and answered are its own too. A revision saved after it (a person's) is new."""
     if a is None:
         return True
     if a.get("author") == AI:
@@ -218,9 +222,27 @@ def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
     if doc["doc_id"] != b.get("doc_id"):
         return True
     if int(doc.get("revision_no") or 0) > int(b.get("revision_no") or 0):
-        return True
+        return not reworked_by_own_loop(a, doc)
     return int(run_steps.rejection_count(doc) or 0) > int(b.get("rejection_count") or 0) \
         and doc.get("doc_review_status") != "rejected"
+
+
+def reworked_by_own_loop(a: dict, doc: dict) -> bool:
+    """F166-2: the document's current revision is a rework of ``a``'s own review loop — its write record proves one AI
+    run wrote it (``run_steps.revision_ai_run``, the evidence ``written_by`` reads) and that run ran a ledger request
+    made for ``a`` (``run_steps.assignment_ai_runs``: its stage and seq, the loop's rework hop). Anything not proven so
+    (a person's later save, an unknown or mixed write, another assignment's or run's write, a failed read) is not."""
+    if not a.get("attempt_id") or doc.get("doc_id") != a.get("basis_doc_id"):
+        return False
+    ai_run = run_steps.revision_ai_run(doc["doc_id"])
+    if not ai_run:
+        return False
+    try:
+        return ai_run in run_steps.assignment_ai_runs(a["attempt_id"], a["stage"], a["seq"])
+    except Exception:  # noqa: BLE001 — not proven: a new submission, as before
+        _log.warning("assignment runs not read attempt=%s stage=%s seq=%s", a.get("attempt_id"), a.get("stage"),
+                     a.get("seq"), exc_info=True)
+        return False
 
 
 def current_review_assignment(attempt_id: Optional[str], stage: str) -> Optional[dict]:
@@ -468,9 +490,13 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
                 author_provider_id: Optional[str] = None, reused_doc_id: Optional[str] = None,
                 plan: Optional[dict] = None, project_id: Optional[str] = None, ctx=None,
                 explicit_retry: bool = False, rerequest_of_seq: Optional[int] = None,
-                insertion: Optional[list] = None):
+                insertion: Optional[list] = None, chained: bool = False):
     """L-2 §2.2.1 / §4.1. Inside the caller's Flow guard. Returns the stored row (this call's or the winner's) or
-    ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03)."""
+    ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03).
+
+    ``chained`` (F166-3): a review assignment the server opened by itself after the stage's previous one ended, on a
+    submission no person is proven to have saved (``review.assigned.chained_by_server``) — so its ``stage_assigned`` event
+    carries ``chain_cause`` ``server_chained`` (``review.assigned.chained_rounds`` counts them)."""
     run_steps.require_guard(flow_id)
     if not enabled():
         return LEGACY
@@ -552,6 +578,8 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
                  "rework_provider_id": stored.get("rework_provider_id")}
         if explicit_retry:
             extra.update({REREQUEST_OF_SEQ: rerequest_of_seq, REREQUEST_CAUSE: USER_COMMAND})
+        elif chained and review:
+            extra[CHAIN_CAUSE] = SERVER_CHAINED
         _event(stored, EV_ASSIGNED, stored["actor"], extra, ctx)
     return stored
 
@@ -560,6 +588,8 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
 # ``seq`` it follows and the cause. ``rerequest_cause`` and not ``cause``: ``append_run_event`` spreads its extra keys over
 # the event's own payload, whose ``cause`` is ``stage_assigned``.
 REREQUEST_OF_SEQ, REREQUEST_CAUSE, USER_COMMAND = "rerequest_of_seq", "rerequest_cause", "user_command"
+# F166-3: what the ``stage_assigned`` event of a review the server chained by itself carries (``start_stage(chained)``).
+CHAIN_CAUSE, SERVER_CHAINED = "chain_cause", "server_chained"
 
 
 def restart_review_stage(flow_id: str, cur: dict, basis: Optional[dict], ctx=None) -> tuple[dict, bool]:
