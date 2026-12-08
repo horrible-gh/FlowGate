@@ -67,6 +67,14 @@ class TaskFile(BaseModel):
     content: str
 
 
+class TaskChecks(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    files: list[TaskFile]
+    # Only `python -m unittest ...`; checked by the service.
+    command: str
+
+
 class EvaluationSetInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -76,6 +84,7 @@ class EvaluationSetInput(BaseModel):
     constraints: list[str] | None = None
     sample_files: list[TaskFile] | None = None
     criteria: dict[str, str] | None = None
+    checks: TaskChecks | None = None
     reset_package: bool | None = None
 
 

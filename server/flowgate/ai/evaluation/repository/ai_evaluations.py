@@ -10,6 +10,8 @@ Migration 135 (the earlier change the discussion ): evaluations and sets belong 
 one list for the whole system.
 Migration 200: a set can carry fixed starting files and criteria plus a revision; an evaluation
 records the set revision it ran and the task package it actually used.
+Migration 226: a set can carry fixed checks ({files, command}); an evaluation records the server's
+check run result (check_run).
 """
 from __future__ import annotations
 
@@ -128,14 +130,14 @@ def advance(evaluation_id: str, lifecycle: str, **fields) -> bool:
     if lifecycle not in ACTIVE:
         raise ValueError("advance() only moves between active states")
     allowed = {"task_title", "task_summary", "task_instruction", "target_report",
-               "artifacts", "scratch_ref", "started_at", "task_package"}
+               "artifacts", "scratch_ref", "started_at", "task_package", "check_run"}
     if set(fields) - allowed:
         raise ValueError("unknown evaluation field")
     now = now_iso()
     sets = ["lifecycle = ?", "updated_at = ?"] + [f"{name} = ?" for name in fields]
     params = [lifecycle, now] + [
         json.dumps(value, ensure_ascii=False)
-        if name in ("artifacts", "task_package") and value is not None else value
+        if name in ("artifacts", "task_package", "check_run") and value is not None else value
         for name, value in fields.items()]
     marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
@@ -362,10 +364,10 @@ def recover_orphans() -> int:
 # ── Evaluation sets (reusable tasks) ─────────────────────────────────────────────
 
 _SET_COLUMNS = ("set_id, name, name_key, name_key_hash, instruction, constraints, "
-                "sample_files, criteria, revision, created_by, created_at, updated_at")
+                "sample_files, criteria, checks, revision, created_by, created_at, updated_at")
 _SET_INSERT = ("INSERT INTO ai_evaluation_sets (set_id, name, name_key, name_key_hash, instruction, "
-               "constraints, sample_files, criteria, revision, created_by, created_at, updated_at) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
+               "constraints, sample_files, criteria, checks, revision, created_by, created_at, updated_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
 
 
 def list_sets() -> list[dict]:
@@ -385,8 +387,8 @@ def get_set_by_name_hash(name_key_hash: str) -> Optional[dict]:
 
 def _set_insert_params(row: dict, now: str) -> list:
     return [row["set_id"], row["name"], row["name_key"], row["name_key_hash"], row["instruction"],
-            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("created_by"),
-            now, now]
+            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("checks"),
+            row.get("created_by"), now, now]
 
 
 def create_set(row: dict) -> None:
@@ -394,9 +396,9 @@ def create_set(row: dict) -> None:
 
 
 def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
-    """sample_files / criteria are written only when present in `row` (None clears them)."""
+    """sample_files / criteria / checks are written only when present in `row` (None clears them)."""
     names = ["name", "name_key", "name_key_hash", "instruction", "constraints"]
-    names += [name for name in ("sample_files", "criteria") if name in row]
+    names += [name for name in ("sample_files", "criteria", "checks") if name in row]
     sets = [f"{name} = ?" for name in names] + ["updated_at = ?"]
     if bump:
         sets.append("revision = revision + 1")
@@ -405,12 +407,13 @@ def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
         [row[name] for name in names] + [now_iso(), set_id])
 
 
-def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str) -> bool:
-    """Fix the files/criteria of a set that is still unfixed at the revision the evaluation ran."""
+def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str,
+                    checks: Optional[str] = None) -> bool:
+    """Fix the files/criteria/checks of a set that is still unfixed at the revision the evaluation ran."""
     return get_store()._execute_affected(
-        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, updated_at = ? "
+        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, checks = ?, updated_at = ? "
         "WHERE set_id = ? AND revision = ? AND sample_files IS NULL AND criteria IS NULL",
-        [sample_files, criteria, now_iso(), set_id, revision]) == 1
+        [sample_files, criteria, checks, now_iso(), set_id, revision]) == 1
 
 
 class NotSaveable(Exception):

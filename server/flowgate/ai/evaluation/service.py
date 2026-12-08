@@ -43,7 +43,11 @@ import hashlib
 import json
 import logging
 import re
+import shlex
+import shutil
+import sys
 import threading
+from datetime import datetime
 from flowgate.ai.providers.lifecycle import synchronized
 import unicodedata
 import uuid
@@ -80,6 +84,12 @@ SAMPLE_DIR = "sample-project"
 CONSTRAINTS_FILE = "expected-constraints.json"
 OUTPUT_DIR = "output"
 RESPONSE_FILE = "RESPONSE.md"
+CHECKS_DIR = "checks"
+CHECK_TIMEOUT_SEC = 120
+CHECK_COMMAND_MAX = 500
+CHECK_OUTPUT_TAIL_CHARS = 4_000
+CHECKS_UNTRUSTED = "checks_untrusted_judge"
+STDLIB_NOTE = "Use only the Python standard library."
 # Judge-invented tasks only; an evaluation set brings its own (fixed) constraints.
 MAX_CONSTRAINTS = 20
 MAX_TASK_FILES = 20
@@ -132,6 +142,14 @@ def _artifacts(row: dict) -> list[dict]:
         return []
 
 
+def _json_field(row: dict, name: str) -> dict | None:
+    try:
+        value = json.loads(row.get(name) or "null")
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def _evaluation_set_ref(row: dict) -> dict | None:
     if not row.get("evaluation_set_id"):
         return None
@@ -177,6 +195,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool,
                     "score": s.get("score"), "rationale": s.get("rationale")} for s in (scores or [])],
         "failure_stage": row.get("failure_stage"), "reason_code": row.get("reason_code"),
         "diagnostic_summary": row.get("diagnostic_summary"),
+        "check_run": _json_field(row, "check_run"),
         "scratch_ref": row.get("scratch_ref"),
         "created_at": row.get("created_at"), "started_at": row.get("started_at"),
         "finished_at": row.get("finished_at"),
@@ -184,6 +203,7 @@ def _public(row: dict, scores: list[dict] | None, *, full: bool,
     }
     if full:
         result["task"]["instruction"] = row.get("task_instruction")
+        result["task"]["checks"] = _checks_of((_json_field(row, "task_package") or {}).get("checks"))
         result["target_report"] = row.get("target_report")
         result["artifacts"] = _artifacts(row)
     else:
@@ -239,7 +259,7 @@ def start(target_id: str, judge_id: str, created_by: str | None,
             raise EvaluationError("evaluation_already_running", 409, exc.evaluation_id) from exc
         try:
             state = {"handle": probe.ProbeHandle(), "target": target, "judge": judge, "set": evaluation_set,
-                     "shared": shared,
+                     "shared": shared, "trusted_checks": _trusted_checks(judge, viewer),
                      "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English")}
             _RUNS[row["evaluation_id"]] = state
             _emit("updated", row)
@@ -251,6 +271,12 @@ def start(target_id: str, judge_id: str, created_by: str | None,
                         failure_stage="pending")
             raise
     return _public(row, [], full=True, viewer=viewer)
+
+
+def _trusted_checks(judge, viewer: tuple[str | None, bool] | None) -> bool:
+    """Checks run with the server's OS rights: only a system AI's or a manager's run may run judge-written ones."""
+    return bool(viewer and viewer[1]) or (getattr(judge, "scope", None) != "user"
+                                          and getattr(judge, "owner_user_id", None) is None)
 
 
 def start_batch(target_ids, judge_id: str, created_by: str | None, locale: str | None = None,
@@ -470,8 +496,24 @@ def _set_criteria(row: dict) -> dict | None:
     return {key: value[key] for key in CRITERION_KEYS}
 
 
+def _checks_of(value) -> dict | None:
+    """Stored checks ({files, command}) in their public shape, None when absent or unreadable."""
+    if not isinstance(value, dict) or not isinstance(value.get("command"), str):
+        return None
+    files = _set_files({"sample_files": json.dumps(value.get("files"))})
+    return {"files": files, "command": value["command"]} if files else None
+
+
+def _set_checks(row: dict) -> dict | None:
+    try:
+        return _checks_of(json.loads(row["checks"]) if row.get("checks") is not None else None)
+    except (TypeError, ValueError):
+        return None
+
+
 def _set_package(row: dict) -> tuple[list[dict], dict] | None:
-    """(files, criteria) when the set is fixed, otherwise None."""
+    """(files, criteria) when the set is fixed, otherwise None. A fixed set's checks are optional
+    (a set fixed before checks existed runs without them)."""
     files, criteria = _set_files(row), _set_criteria(row)
     return (files, criteria) if files is not None and criteria is not None else None
 
@@ -480,6 +522,7 @@ def _set_public(row: dict) -> dict:
     files, criteria = _set_files(row), _set_criteria(row)
     return {"set_id": row["set_id"], "name": row["name"], "instruction": row["instruction"],
             "constraints": _set_constraints(row), "sample_files": files, "criteria": criteria,
+            "checks": _set_checks(row),
             "revision": row.get("revision") or 1, "fixed": files is not None and criteria is not None,
             "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
@@ -498,31 +541,52 @@ def _text_error(field: str, value, limit: int) -> dict | None:
     return None
 
 
-def _files_value(value, errors: list[dict]) -> str | None:
+def _file_list(value, errors: list[dict], field: str = "sample_files") -> list[dict] | None:
     if not isinstance(value, list):
-        errors.append({"field": "sample_files", "reason": "invalid_type"})
+        errors.append({"field": field, "reason": "invalid_type"})
         return None
     if len(value) > MAX_TASK_FILES:
-        errors.append({"field": "sample_files", "reason": "too_many", "max": MAX_TASK_FILES})
+        errors.append({"field": field, "reason": "too_many", "max": MAX_TASK_FILES})
         return None
     seen, kept = set(), []
     for index, item in enumerate(value):
         if not isinstance(item, dict) or not isinstance(item.get("content"), str):
-            errors.append({"field": "sample_files", "index": index, "reason": "invalid_type"})
+            errors.append({"field": field, "index": index, "reason": "invalid_type"})
             continue
         try:
             path = _safe_path(item.get("path"))
         except _StageFailed:
-            errors.append({"field": "sample_files", "index": index, "reason": "invalid_path"})
+            errors.append({"field": field, "index": index, "reason": "invalid_path"})
             continue
         if path in seen:
-            errors.append({"field": "sample_files", "index": index, "reason": "duplicate"})
+            errors.append({"field": field, "index": index, "reason": "duplicate"})
         elif len(item["content"]) > MAX_TASK_FILE_CHARS:
-            errors.append({"field": "sample_files", "index": index, "reason": "too_long",
+            errors.append({"field": field, "index": index, "reason": "too_long",
                            "max": MAX_TASK_FILE_CHARS})
         seen.add(path)
         kept.append({"path": path, "content": item["content"]})
-    return json.dumps(kept, ensure_ascii=False)
+    return kept
+
+
+def _files_value(value, errors: list[dict]) -> str | None:
+    kept = _file_list(value, errors)
+    return None if kept is None else json.dumps(kept, ensure_ascii=False)
+
+
+def _checks_value(value, errors: list[dict]) -> str | None:
+    """Same rules as the judge's checks (_parse_checks)."""
+    if not isinstance(value, dict):
+        errors.append({"field": "checks", "reason": "invalid_type"})
+        return None
+    files = _file_list(value.get("files"), errors, "checks")
+    if files is not None and not files:
+        errors.append({"field": "checks", "key": "files", "reason": "required"})
+    try:
+        command = _check_command(value.get("command"))
+    except _StageFailed:
+        errors.append({"field": "checks", "key": "command", "reason": "invalid"})
+        return None
+    return json.dumps({"files": files or [], "command": command}, ensure_ascii=False)
 
 
 def _criteria_value(value, errors: list[dict]) -> str | None:
@@ -543,25 +607,29 @@ def _criteria_value(value, errors: list[dict]) -> str | None:
 
 
 def _package_fields(data: dict, current: dict | None, errors: list[dict]) -> dict:
-    """sample_files / criteria to write: absent keys keep the current value, reset_package clears
-    both. A set ends up with both fixed or neither."""
+    """sample_files / criteria / checks to write: absent keys keep the current value, reset_package
+    clears all three. A set ends up with files and criteria both fixed or neither; checks come
+    only with them."""
     reset = data.get("reset_package")
     if reset is not None and not isinstance(reset, bool):
         errors.append({"field": "reset_package", "reason": "invalid_type"})
         return {}
-    given = {name: data[name] for name in ("sample_files", "criteria") if data.get(name) is not None}
+    given = {name: data[name] for name in ("sample_files", "criteria", "checks") if data.get(name) is not None}
     if reset:
         for name in given:
             errors.append({"field": name, "reason": "conflict"})
-        return {"sample_files": None, "criteria": None}
+        return {"sample_files": None, "criteria": None, "checks": None}
     out = {}
     if "sample_files" in given:
         out["sample_files"] = _files_value(given["sample_files"], errors)
     if "criteria" in given:
         out["criteria"] = _criteria_value(given["criteria"], errors)
-    for name, other in (("sample_files", "criteria"), ("criteria", "sample_files")):
-        if name in given and other not in given and (current or {}).get(other) is None:
-            errors.append({"field": other, "reason": "required"})
+    if "checks" in given:
+        out["checks"] = _checks_value(given["checks"], errors)
+    if given:
+        for other in ("sample_files", "criteria"):
+            if other not in given and (current or {}).get(other) is None:
+                errors.append({"field": other, "reason": "required"})
     return out
 
 
@@ -622,7 +690,8 @@ def update_set(set_id: str, data: dict) -> dict:
                or row["instruction"] != current["instruction"]
                or json.loads(row["constraints"]) != _set_constraints(current)
                or _set_files(after) != _set_files(current)
-               or _set_criteria(after) != _set_criteria(current))
+               or _set_criteria(after) != _set_criteria(current)
+               or _set_checks(after) != _set_checks(current))
     repo.update_set(set_id, row, bump=changed)
     return _set_public(repo.get_set(set_id))
 
@@ -640,7 +709,8 @@ def save_as_set(evaluation_id: str, name, created_by: str | None) -> dict:
         raise EvaluationError("evaluation_not_saveable", 409)
     fields = _set_fields({"name": name, "instruction": package.get("instruction"),
                           "constraints": package.get("constraints"),
-                          "sample_files": package.get("files"), "criteria": package.get("criteria")},
+                          "sample_files": package.get("files"), "criteria": package.get("criteria"),
+                          "checks": package.get("checks")},
                          instruction_max=TASK_INSTRUCTION_MAX)
     fields.update(set_id="aies_" + uuid.uuid4().hex, created_by=created_by)
     try:
@@ -737,7 +807,8 @@ def _fix_set(evaluation_set: dict, task: dict) -> None:
         repo.fix_set_package(
             evaluation_set["set_id"], evaluation_set.get("revision") or 1,
             sample_files=json.dumps(task["files"], ensure_ascii=False),
-            criteria=json.dumps({key: task["criteria"][key] for key in CRITERION_KEYS}, ensure_ascii=False))
+            criteria=json.dumps({key: task["criteria"][key] for key in CRITERION_KEYS}, ensure_ascii=False),
+            checks=json.dumps(task["checks"], ensure_ascii=False) if task.get("checks") else None)
     except Exception:
         logger.exception("AI evaluation set %s could not be fixed", evaluation_set["set_id"])
 
@@ -780,15 +851,19 @@ def _worker(evaluation_id: str, state: dict) -> None:
             instruction = fixed["instruction"]
             task = {"title": fixed["name"][:200], "summary": instruction.strip().splitlines()[0][:160],
                     "instruction": instruction, "files": package[0],
-                    "constraints": list(fixed["constraints"]), "criteria": package[1]}
+                    "constraints": list(fixed["constraints"]), "criteria": package[1],
+                    "checks": _set_checks(fixed)}
         else:
             task = _shared_task(state.get("shared") if fixed else None, handle, lambda: _parse_task(
                 _call(judge, _prepare_prompt(state["language"], root, fixed), handle,
                       PREPARE_TIMEOUT_SEC, scratch, run_id, execution_nonce), fixed=bool(fixed)))
             if fixed:
                 # An evaluation set fixes the task; the judge only adds files and the standard.
-                task["instruction"] = fixed["instruction"]
+                task["instruction"] = _with_stdlib_note(fixed["instruction"])
                 task["constraints"] = list(fixed["constraints"])
+        untrusted = None
+        if task.get("checks") and not package and not state.get("trusted_checks"):
+            untrusted, task["checks"] = task["checks"]["command"], None
         baseline = _materialize(workspace, task)
         repo.write_criteria(evaluation_id, [{"key": key, "description": task["criteria"][key]}
                                             for key in CRITERION_KEYS])
@@ -797,7 +872,8 @@ def _worker(evaluation_id: str, state: dict) -> None:
         stage = "running"
         if not _advance(evaluation_id, "running", task_title=task["title"],
                         task_summary=task["summary"], task_instruction=task["instruction"],
-                        task_package={key: task[key] for key in ("instruction", "constraints", "files", "criteria")}):
+                        task_package={key: task.get(key) for key in
+                                      ("instruction", "constraints", "files", "criteria", "checks")}):
             return
         report = _call(target, _target_prompt(task, _local_cli(target), root), handle,
                        TARGET_TIMEOUT_SEC, scratch, run_id, execution_nonce)
@@ -806,16 +882,23 @@ def _worker(evaluation_id: str, state: dict) -> None:
             # Only a local CLI works in this Scratch: any other answer is its work product.
             _write_answer_files(workspace, root, report)
 
+        # The server runs the judge's checks, which the target never saw.
+        if task.get("checks"):
+            check_run = _run_checks(evaluation_id, scratch, workspace, task["checks"], handle)
+        else:
+            check_run = _check_run(untrusted, reason_code=CHECKS_UNTRUSTED) if untrusted else None
+
         # 5. Collect results / work products.
         artifacts = _collect(workspace, baseline)
         stage = "reviewing"
         if not _advance(evaluation_id, "reviewing",
-                        target_report=repo.redact(report, 20_000), artifacts=artifacts):
+                        target_report=repo.redact(report, 20_000), artifacts=artifacts, check_run=check_run):
             return
 
         # 6-9. The judge reviews, scores each criterion and writes the review.
         review = _parse_review(_call(judge, _review_prompt(task, report, workspace, root, artifacts,
                                                            _local_cli(judge), state["language"],
+                                                           check_run, _local_cli(target),
                                                            text_target=text_target),
                                      handle, REVIEW_TIMEOUT_SEC, scratch, run_id, execution_nonce))
         total = round(sum(item["score"] for item in review["scores"]) / len(review["scores"]))
@@ -862,20 +945,29 @@ Instruction (copy it unchanged into "instruction"):
 {fixed['instruction']}
 Constraints (fixed; the server writes them itself, so reply with "constraints": []):
 {given}
-Provide the starting files the instruction needs, a title, a summary and the standard below."""
+Provide the starting files the instruction needs, a title, a summary, the checks and the standard below."""
+        note = f'The server adds "{STDLIB_NOTE}" to the instruction the TARGET receives.'
     else:
         design = """Design ONE realistic, self-contained software task that another AI (the TARGET) will perform
 inside the evaluation directory. The task must be finishable in about 20 minutes
 without network access or external services, must require real work (writing or changing files,
 reasoning, checking the result), and must have an objectively checkable outcome."""
+        note = f'State "{STDLIB_NOTE}" in the instruction.'
     return f"""You are the JUDGE of an AI capability evaluation. The evaluation directory is `{root}/`.
 {design}
+The deliverables must be buildable with the Python standard library only. {note}
 The server lays out the directory from your reply:
   {root}/{INSTRUCTION_FILE}             your "instruction"
   {root}/{SAMPLE_DIR}/                  your starting "files" (may be empty)
   {root}/{CONSTRAINTS_FILE}   your "constraints" and "criteria"
   {root}/{OUTPUT_DIR}/                  where the TARGET must put its deliverables
 Do not create or modify any files yourself.
+
+Also write the checks that test the TARGET's result. The TARGET never sees them: after the TARGET
+finishes, the server writes your check "files" under `{root}/{CHECKS_DIR}/` (paths relative to it) and
+runs "command" from `{root}/`. The checks read the deliverables in `{OUTPUT_DIR}/` and
+`{SAMPLE_DIR}/`. Use only the standard library `unittest`; the command must be
+`python -m unittest ...`, for example "python -m unittest discover -s {CHECKS_DIR}".
 
 Also write, for this specific task, what good performance looks like for each criterion:
 {_criteria_lines()}
@@ -888,10 +980,19 @@ Reply with ONLY one JSON object, no prose before or after it:
   "instruction": "the complete instruction the TARGET will receive",
   "files": [{{"path": "relative/path.ext", "content": "file content"}}],
   "constraints": ["objectively checkable constraint the result must satisfy"],
+  "checks": {{"files": [{{"path": "test_result.py", "content": "unittest code"}}],
+             "command": "python -m unittest discover -s {CHECKS_DIR}"}},
   "criteria": {{{keys}: "what good looks like for this task"}}
 }}
-"criteria" must contain exactly these keys: {keys}. "files" and "constraints" may be empty.
+"criteria" must contain exactly these keys: {keys}. "files" and "constraints" may be empty;
+"checks" and its "files" may not.
 File paths are relative to `{root}/{SAMPLE_DIR}/`, use '/' and never '..'."""
+
+
+def _with_stdlib_note(instruction: str) -> str:
+    if "python standard library" in instruction.lower():
+        return instruction
+    return f"{instruction.rstrip()}\n\n{STDLIB_NOTE}"
 
 
 def _local_cli(subject) -> bool:
@@ -956,8 +1057,31 @@ def _starting_files_text(files: list[dict], root: str) -> str:
     return "\n\n".join(blocks) or "- (none)"
 
 
+def _check_run_text(check_run: dict | None, root: str, target_local_cli: bool) -> str:
+    if not check_run or check_run.get("reason_code") == CHECKS_UNTRUSTED:
+        return ""
+    count = (f"{check_run['passed']} of {check_run['total']} tests passed"
+             if check_run.get("passed") is not None and check_run.get("total") is not None else "test count unknown")
+    output = check_run.get("output_tail") or ""
+    fence = _fence(output)
+    text_answer = ("" if target_local_cli else
+                   "\nThe TARGET answered in text and could not run anything itself: do not mark it down for "
+                   "not running its work, but use this server check result as evidence.")
+    return f"""
+Server check run (after the TARGET finished, the server ran checks the TARGET never saw, from `{root}/`):
+Command: {check_run.get('command')}
+Status: {check_run.get('status')}, exit code: {check_run.get('exit_code')}, {count}
+Output (last part):
+{fence}
+{output}
+{fence}
+Base the "execution" score on this result.{text_answer}
+"""
+
+
 def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifacts: list[dict],
-                   local_cli: bool, language: str, *, text_target: bool = False) -> str:
+                   local_cli: bool, language: str, check_run: dict | None = None,
+                   target_local_cli: bool = True, *, text_target: bool = False) -> str:
     budget = REVIEW_ARTIFACT_BUDGET_CHARS
     blocks = []
     for item in artifacts:
@@ -970,7 +1094,7 @@ def _review_prompt(task: dict, report: str, workspace: Path, root: str, artifact
         blocks.append(f"### {item['path']} ({item['origin']}, {item['size']} bytes)\n```\n{text}\n```")
     inspect = (f"You may inspect `{root}/` in the current directory, but do not modify anything."
                if local_cli else "")
-    if text_target:
+    if text_target or not target_local_cli:
         # Without this the judge marks a correct text answer down for "missing" files and runs.
         inspect = (inspect + "\n" if inspect else "") + (
             "The TARGET could not run commands or write files in this evaluation: it was told to answer in "
@@ -1000,6 +1124,7 @@ TARGET's final report:
 
 Files in `{root}/` (deliverables belong in `{OUTPUT_DIR}/`):
 {chr(10).join(blocks) or '(no files)'}
+{_check_run_text(check_run, root, target_local_cli)}
 
 Score each criterion from 0 to 100 with a short rationale grounded in concrete evidence from the
 files and the report. Then write an overall review with the key strengths, weaknesses and evidence.
@@ -1053,12 +1178,7 @@ def _safe_path(raw) -> str:
     return path.as_posix()
 
 
-def _parse_task(text: str, fixed: bool = False) -> dict:
-    data = _json_object(text, "instruction")
-    criteria = data.get("criteria")
-    if not isinstance(criteria, dict):
-        raise _StageFailed("judge_output_invalid", "The judge did not write the evaluation criteria.")
-    files = data.get("files") or []
+def _task_files(files) -> list[dict]:
     if not isinstance(files, list) or len(files) > MAX_TASK_FILES:
         raise _StageFailed("judge_output_invalid", "The task file list was invalid or too long.")
     seen, clean_files = set(), []
@@ -1071,6 +1191,38 @@ def _parse_task(text: str, fixed: bool = False) -> dict:
             raise _StageFailed("judge_output_invalid", "A task file was duplicated, missing content or too large.")
         seen.add(path)
         clean_files.append({"path": path, "content": content})
+    return clean_files
+
+
+def _check_command(raw) -> str:
+    """Only `python -m unittest ...` (or python3); the server runs it without a shell."""
+    if not isinstance(raw, str) or not raw.strip() or len(raw.strip()) > CHECK_COMMAND_MAX:
+        raise _StageFailed("judge_output_invalid", "The check command was missing or too long.")
+    try:
+        parts = shlex.split(raw.strip())
+    except ValueError as exc:
+        raise _StageFailed("judge_output_invalid", "The check command could not be parsed.") from exc
+    if len(parts) < 3 or parts[0] not in ("python", "python3") or parts[1:3] != ["-m", "unittest"]:
+        raise _StageFailed("judge_output_invalid", "The check command was not `python -m unittest ...`.")
+    return raw.strip()
+
+
+def _parse_checks(value) -> dict:
+    if not isinstance(value, dict):
+        raise _StageFailed("judge_output_invalid", "The judge did not write the checks.")
+    files = _task_files(value.get("files"))
+    if not files:
+        raise _StageFailed("judge_output_invalid", "The judge wrote no check files.")
+    return {"files": files, "command": _check_command(value.get("command"))}
+
+
+def _parse_task(text: str, fixed: bool = False) -> dict:
+    data = _json_object(text, "instruction")
+    criteria = data.get("criteria")
+    if not isinstance(criteria, dict):
+        raise _StageFailed("judge_output_invalid", "The judge did not write the evaluation criteria.")
+    clean_files = _task_files(data.get("files") or [])
+    checks = _parse_checks(data.get("checks"))
     # A set's constraints replace the judge's list, so whatever the judge echoed is not checked.
     constraints = [] if fixed else (data.get("constraints") or [])
     if not isinstance(constraints, list) or len(constraints) > MAX_CONSTRAINTS:
@@ -1082,6 +1234,7 @@ def _parse_task(text: str, fixed: bool = False) -> dict:
         "files": clean_files,
         "constraints": [_text(item, 500) for item in constraints],
         "criteria": {key: _text(criteria.get(key), 1000) for key in CRITERION_KEYS},
+        "checks": checks,
     }
 
 
@@ -1104,20 +1257,26 @@ def _parse_review(text: str) -> dict:
 
 # ── Scratch materialize / collect ─────────────────────────────────────────────────
 
-def _materialize(workspace: Path, task: dict) -> dict[str, str]:
-    """Lay out instruction.md / sample-project/ / expected-constraints.json / output/."""
+def _write_inside(workspace: Path, relative: str, data: bytes) -> str:
+    """Write one file under `workspace` (never outside it); returns its sha256."""
     root = workspace.resolve(strict=True)
+    target = workspace / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if root not in target.parent.resolve(strict=True).parents and target.parent.resolve(strict=True) != root:
+        raise _StageFailed("judge_output_invalid", "A task file escaped the workspace.")
+    document_write_ports.write_gate("paths", [target], lambda: target.write_bytes(data))
+    return hashlib.sha256(data).hexdigest()
+
+
+def _materialize(workspace: Path, task: dict) -> dict[str, str]:
+    """Lay out instruction.md / sample-project/ / expected-constraints.json / output/.
+    The checks are not written here: the target must never see them."""
     (workspace / SAMPLE_DIR).mkdir()
     (workspace / OUTPUT_DIR).mkdir()
     baseline = {}
 
     def write(relative: str, data: bytes) -> None:
-        target = workspace / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if root not in target.parent.resolve(strict=True).parents and target.parent.resolve(strict=True) != root:
-            raise _StageFailed("judge_output_invalid", "A task file escaped the workspace.")
-        document_write_ports.write_gate("paths", [target], lambda: target.write_bytes(data))
-        baseline[relative] = hashlib.sha256(data).hexdigest()
+        baseline[relative] = _write_inside(workspace, relative, data)
 
     write(INSTRUCTION_FILE, f"# {task['title']}\n\n{task['instruction']}\n".encode("utf-8"))
     write(CONSTRAINTS_FILE, json.dumps({"title": task["title"], "summary": task["summary"],
@@ -1154,6 +1313,100 @@ def _write_answer_files(workspace: Path, root: str, report: str) -> None:
             logger.warning("AI evaluation answer file could not be written: %s", relative)
 
 
+def _write_checks(workspace: Path, files: list[dict]) -> None:
+    """checks/ holds only the judge's check files: whatever the target left there goes first."""
+    folder = workspace / CHECKS_DIR
+    if probe._is_reparse_or_symlink(folder) or folder.is_file():
+        if folder.exists() or folder.is_symlink():
+            folder.unlink()
+    elif folder.is_dir():
+        shutil.rmtree(folder)
+    for item in files:
+        _write_inside(workspace, f"{CHECKS_DIR}/{item['path']}", item["content"].encode("utf-8"))
+
+
+_RAN = re.compile(r"^Ran (\d+) tests? in ", re.M)
+_OK = re.compile(r"^OK(?: \(([^)]*)\))?\s*$", re.M)
+_FAILED = re.compile(r"^FAILED \(([^)]*)\)\s*$", re.M)
+
+
+def _unittest_counts(output: str) -> tuple[int | None, int | None]:
+    """(passed, total) from the last unittest summary in `output`, None where it cannot be read.
+    Only the verdict line after the last `Ran` line belongs to it."""
+    runs = list(_RAN.finditer(output))
+    if not runs:
+        return None, None
+    total = int(runs[-1].group(1))
+    rest = output[runs[-1].end():]
+    verdicts = [(m.start(), m.group(1) or "") for m in _OK.finditer(rest)]
+    verdicts += [(m.start(), m.group(1)) for m in _FAILED.finditer(rest)]
+    if not verdicts:
+        return None, total
+    counts = {}
+    for part in min(verdicts)[1].split(","):
+        name, _, number = part.strip().partition("=")
+        if number.strip().isdigit():
+            counts[name.strip()] = int(number)
+    not_passed = sum(counts.get(name, 0) for name in ("failures", "errors", "skipped", "unexpected successes"))
+    return max(0, total - not_passed), total
+
+
+def _duration_ms(row: dict) -> int | None:
+    try:
+        started = datetime.fromisoformat(row["started_at"])
+        finished = datetime.fromisoformat(row["finished_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return max(0, int((finished - started).total_seconds() * 1000))
+
+
+def _check_run(command: str, reason_code: str | None = None) -> dict:
+    return {"status": "error", "exit_code": None, "passed": None, "total": None, "duration_ms": None,
+            "command": command, "output_tail": "", "reason_code": reason_code}
+
+
+def _run_checks(evaluation_id: str, scratch: Path, workspace: Path, checks: dict, handle) -> dict:
+    """Write the checks into the Scratch and run them on the test card command line. A failing
+    or unrunnable check never fails the evaluation; it is reported to the judge as it is."""
+    from flowgate.infra.process import command_limits, command_queue, command_requests
+    run = _check_run(checks["command"])
+    try:
+        _write_checks(workspace, checks["files"])
+        runtime = scratch / "tmp" / "eval-check"
+        for name in ("home", "tmp"):
+            (runtime / name).mkdir(parents=True, exist_ok=True)
+    except (OSError, _StageFailed):
+        logger.warning("AI evaluation %s: writing the checks failed", evaluation_id, exc_info=True)
+        return {**run, "reason_code": "checks_write_failed"}
+    argv = [sys.executable, *shlex.split(checks["command"])[1:]]
+    env_ref = command_requests.env_ref("evalcheck", home=str(runtime / "home"), tmp=str(runtime / "tmp"))
+    try:
+        queued = command_queue.enqueue(command_limits.TEST, argv, workspace, env_ref=env_ref,
+                                       timeout_seconds=CHECK_TIMEOUT_SEC,
+                                       source_ref=f"ai_evaluation:{evaluation_id}")
+        row = queued if queued["status"] in command_queue.db.TERMINAL else command_queue.wait(
+            queued["run_id"], cancelled=lambda: handle.cancelled)
+    except Exception:
+        logger.warning("AI evaluation %s: the check run failed", evaluation_id, exc_info=True)
+        return {**run, "reason_code": "internal_error"}
+    if handle.cancelled:
+        raise probe.ProbeCancelled()
+    result = command_requests.outcome(row)
+    output = "\n".join(part for part in (result.stdout_tail, result.stderr_tail) if part)
+    passed, total = _unittest_counts(output)
+    if not output and result.refusal is not None:
+        output = command_requests.refusal_text(result.refusal)
+    run.update(output_tail=repo.redact(output[-CHECK_OUTPUT_TAIL_CHARS:], CHECK_OUTPUT_TAIL_CHARS) or "",
+               duration_ms=_duration_ms(result.row), passed=passed, total=total)
+    if result.timed_out:
+        run.update(status="timed_out")
+    elif result.status == command_queue.db.COMPLETED and result.exit_code is not None:
+        run.update(status="passed" if result.exit_code == 0 else "failed", exit_code=result.exit_code)
+    else:
+        run.update(exit_code=result.exit_code, reason_code=result.error_code or "command_failed")
+    return run
+
+
 def _read_text(path: Path) -> str | None:
     try:
         if probe._is_reparse_or_symlink(path) or path.stat().st_size > MAX_ARTIFACT_READ_BYTES:
@@ -1172,7 +1425,7 @@ def _collect(workspace: Path, baseline: dict[str, str]) -> list[dict]:
         if len(items) >= MAX_ARTIFACT_FILES:
             break
         relative = path.relative_to(workspace).as_posix()
-        if any(part in _SKIPPED_DIRS for part in relative.split("/")[:-1]):
+        if any(part in _SKIPPED_DIRS for part in relative.split("/")[:-1]) or relative.startswith(CHECKS_DIR + "/"):
             continue
         if probe._is_reparse_or_symlink(path) or not path.is_file():
             continue
