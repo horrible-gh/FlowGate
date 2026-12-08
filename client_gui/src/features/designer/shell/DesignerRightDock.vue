@@ -707,8 +707,10 @@ const subscribeChatEvents = projectStore
   flex: 1 1 0;
   box-sizing: border-box;
   min-width: 0;
+  position: relative;
   height: 32px;
-  padding: 0 4px;
+  /* The × is pinned to the tab's right end (below), so its place is kept free on the right. */
+  padding: 0 24px 0 4px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -776,25 +778,35 @@ const subscribeChatEvents = projectStore
 
 /* F163-4: the tab's small × — drawn here (no text, no image) so the tab's text stays its name. */
 .designer-right-tab-close {
-  flex: none;
-  position: relative;
-  width: 14px;
-  height: 14px;
-  margin-left: 1px;
-  border-radius: 3px;
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  border-radius: 4px;
   color: var(--fg2-muted);
   cursor: pointer;
   opacity: 0.7;
 }
 
-.designer-right-tab-close::before {
-  content: '×';
+/* The same two-stroke × as the Flow tab's close button (FlowTabStrip), drawn as two bars so the element stays empty. */
+.designer-right-tab-close::before,
+.designer-right-tab-close::after {
+  content: '';
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  line-height: 1;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 1.5px;
+  margin: -0.75px 0 0 -5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.designer-right-tab-close::after {
+  transform: rotate(-45deg);
 }
 
 .designer-right-tab-close:hover {
