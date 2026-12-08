@@ -54,6 +54,32 @@
         </label>
       </template>
 
+      <div class="field">
+        <span class="field-label">{{ t('gui.ai.evaluation.start_env') }}</span>
+        <span class="field-static">{{ t('gui.ai.evaluation.start_env_value') }}</span>
+      </div>
+
+      <div v-if="!saveOnly" class="field">
+        <span class="field-label">{{ t('gui.ai.evaluation.start_limit') }}</span>
+        <div class="choice-row">
+          <label v-for="min in LIMIT_OPTIONS" :key="min" class="choice">
+            <input v-model="limitMin" type="radio" :value="min" :disabled="busy" />
+            <span>{{ t('gui.ai.evaluation.limit_minutes', { n: min }) }}</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">{{ t('gui.ai.evaluation.start_checks') }}</span>
+        <template v-if="setChecks">
+          <code class="check-command">{{ setChecks.command }}</code>
+          <small v-if="setChecks.files?.length" class="check-files">
+            {{ setChecks.files.map((file) => file.path).join(', ') }}
+          </small>
+        </template>
+        <span v-else class="field-static">{{ t('gui.ai.evaluation.start_checks_judge') }}</span>
+      </div>
+
       <label class="field">
         <span class="field-label">{{ t('gui.ai.evaluation.start_judge') }}</span>
         <Select v-model="judgeId" :options="judgeOptions" :placeholder="t('gui.ai.evaluation.choose_ai')" :disabled="busy" />
@@ -97,9 +123,10 @@ import Select from '@/components/ui/Select.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { AiRequestError, saveEvaluationSet, startEvaluationBatch, type AiFieldError } from '../api'
 import { EVALUATION_SET_LIMITS as LIMITS } from '../limits'
-import type { AiEvaluationBatchResult, AiEvaluationSet, ProviderItem } from '../types'
+import type { AiEvaluationBatchResult, AiEvaluationSet, ProviderItem, TargetLimitMin } from '../types'
 
 type TaskSource = 'saved' | 'new' | 'judge'
+const LIMIT_OPTIONS: readonly TargetLimitMin[] = [30, 60, 120]
 type TextField = 'name' | 'instruction'
 
 const props = defineProps<{
@@ -130,6 +157,7 @@ const formSetId = ref<string | null>(null)
 // A task saved from a judge run may exceed the instruction limit; the server keeps it if unchanged.
 const loadedInstruction = ref('')
 const judgeId = ref('')
+const limitMin = ref<TargetLimitMin>(30)
 const targetIds = ref<string[]>([])
 const busy = ref(false)
 const submitted = ref(false)
@@ -147,6 +175,8 @@ const allSets = computed(() => [
   ...localSets.value.filter((item) => !props.sets.some((s) => s.set_id === item.set_id)),
 ])
 const selectedSet = computed(() => allSets.value.find((item) => item.set_id === setId.value) ?? null)
+// Read-only: the checks are written by the judge AI on the first run and then stay with the task.
+const setChecks = computed(() => (source.value === 'saved' ? selectedSet.value?.checks ?? null : null))
 const writing = computed(() => editing.value || source.value === 'new')
 const saveOnly = computed(() => editing.value && targetIds.value.length === 0)
 const needsTask = computed(() => source.value === 'judge' && targetIds.value.length > 1)
@@ -290,6 +320,7 @@ function init(): void {
   pendingSaved.value = null
   pendingStarted.value = []
   targetIds.value = []
+  limitMin.value = 30
   autoSource.value = true
   const preset = props.mode !== 'new' ? props.presetSetId || '' : ''
   editing.value = props.mode === 'edit' && props.canManage && !!preset
@@ -401,6 +432,7 @@ async function submit(): Promise<void> {
       judgeProviderId: judgeId.value,
       evaluationSetId: source.value === 'saved' ? setId.value : null,
       locale: String(locale.value || ''),
+      targetLimitMin: limitMin.value,
     })
     pendingStarted.value = [...pendingStarted.value, ...result.started]
     if (result.failed.length) {
@@ -453,6 +485,27 @@ function onClose(): void {
   font-size: 12.5px;
   font-weight: 650;
   color: var(--fg2-control-fg, #c8d7e7);
+}
+
+.field-static {
+  font-size: 12.5px;
+  color: var(--fg2-text);
+}
+
+.check-command {
+  padding: 6px 10px;
+  border: 1px solid var(--fg2-line);
+  border-radius: 6px;
+  background: #091522;
+  font-family: var(--fg2-font-mono, monospace);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.check-files {
+  color: var(--fg2-muted);
+  font-family: var(--fg2-font-mono, monospace);
+  word-break: break-all;
 }
 
 .choice-row {
