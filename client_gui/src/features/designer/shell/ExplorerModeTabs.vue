@@ -1,18 +1,10 @@
 <template>
-  <!-- Left Dock header (0025 T0006 §2): the [프로젝트] [파일] switch is the Dock's title row and
-       carries the collapse button on its right. The Shell owns the value (activeLeftMode);
-       arrow-key switching comes from the Tabs primitive. the earlier change the earlier implementation: `disabled` (no
-       work target yet) keeps the row on screen but makes the switch and the collapse button
-       unavailable, as the confirmed initial-state design draws the left navigation. -->
+  <!-- Left Dock header: a one-line 「프로젝트」 title with the collapse button on its right (F163-6).
+       The title is plain text, not a tab: nothing here can be chosen. `disabled` (no work target
+       yet) keeps the row on screen but makes the collapse button unavailable and dims the row, as
+       the confirmed initial-state design draws the left navigation. -->
   <header class="explorer-mode-header" :class="{ 'is-unavailable': disabled }" data-test="designer-explorer-header">
-    <Tabs
-      class="explorer-mode-tabs"
-      :tabs="tabs"
-      :model-value="modelValue"
-      :aria-label="t('gui.designer.shell.mode_tabs_label')"
-      data-test="designer-explorer-mode-tabs"
-      @update:model-value="onSelect"
-    />
+    <span class="explorer-mode-title" data-test="designer-explorer-title">{{ t('gui.designer.shell.mode_project') }}</span>
     <IconButton
       class="explorer-mode-collapse"
       size="sm"
@@ -30,35 +22,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../../components/ui/IconButton.vue'
-import Tabs, { type TabItem } from '../../../components/ui/Tabs.vue'
-import { DESIGNER_LEFT_MODES, type DesignerLeftMode } from './designerLayout'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    modelValue: DesignerLeftMode
     /** True while the Designer has no work target. */
     disabled?: boolean
-    /** F160-4: the modes still shown (the others are turned off in the Preferences window); all by default. */
-    modes?: readonly DesignerLeftMode[]
   }>(),
-  { disabled: false, modes: () => DESIGNER_LEFT_MODES },
+  { disabled: false },
 )
 
-const emit = defineEmits<{ 'update:modelValue': [mode: DesignerLeftMode]; collapse: [] }>()
+const emit = defineEmits<{ collapse: [] }>()
 
 const { t } = useI18n()
-
-const tabs = computed<TabItem[]>(() =>
-  props.modes.map((mode) => ({ key: mode, label: t(`gui.designer.shell.mode_${mode}`), disabled: props.disabled })),
-)
-
-function onSelect(key: string) {
-  const mode = props.modes.find((m) => m === key)
-  if (mode) emit('update:modelValue', mode)
-}
 </script>
 
 <style scoped>
@@ -71,34 +48,19 @@ function onSelect(key: string) {
   border-bottom: 1px solid var(--fg2-line);
 }
 
-/* NR §4.2: equal-width choices within the existing header and collapse control. */
-.explorer-mode-tabs {
+/* Title text only: no border, background or pointer cursor, so it does not look pressable. */
+.explorer-mode-title {
   flex: 1 1 auto;
   min-width: 0;
-  border-bottom: 0;
-  padding: 4px 0;
-  flex-wrap: nowrap;
-}
-
-.explorer-mode-tabs :deep(.ui-tab) {
-  flex: 1 1 0;
   box-sizing: border-box;
-  min-width: 0;
-  height: var(--fg2-control-h-md);
-  padding: 0 8px;
+  padding: 4px 4px;
+  line-height: var(--fg2-control-h-md);
+  font-weight: 600;
+  color: var(--fg2-text);
+  cursor: default;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border: 1px solid var(--fg2-line-strong);
-  border-bottom: 2px solid transparent;
-  border-radius: 6px;
-  background: var(--fg2-control-surface-flat);
-}
-
-.explorer-mode-tabs :deep(.ui-tab.is-active) {
-  background: var(--fg2-status-info-bg);
-  border-color: var(--fg2-status-info-border);
-  border-bottom-color: var(--fg2-blue);
 }
 
 .explorer-mode-collapse {

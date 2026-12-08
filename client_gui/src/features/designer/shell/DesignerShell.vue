@@ -86,7 +86,6 @@
           :explorer-request="explorerRequest"
           :explorer-root-refresh="explorerRootRefresh"
           :refresh-token="explorerRefreshToken"
-          :file-refresh-token="fileRefreshToken"
           :restore-error="restoreError"
           @update:mode="layout.activeLeftMode = $event"
           @collapse="layout.leftCollapsed = true"
