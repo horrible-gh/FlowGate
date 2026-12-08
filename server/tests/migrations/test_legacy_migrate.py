@@ -1,8 +1,7 @@
 """The one-time legacy migration script: rows carried over from an old database, backup and verification.
 
 ``migrate_legacy_data`` is tested on a copy of the fully migrated database, as ``run`` would hand it a
-new connection. ``run`` itself is marked as a server bug: the script looks for its schema file one
-folder above ``server/``.
+new connection.
 """
 import re
 
@@ -22,10 +21,6 @@ OLD_DOCUMENT = {"doc_id": "LG.0001-T", "project": "LEG", "module": "", "type": "
                 "updated_at": "2020-01-02T00:00:00+09:00"}
 OLD_GROUP = {"group_id": "LG.0001", "project": "LEG", "module": "", "title": "Old flow", "priority": "high",
              "status": "CLOSED", "created_at": "2020-01-01T00:00:00+09:00", "closed_at": "2020-02-01T00:00:00+09:00"}
-
-SCHEMA_PATH_BUG = pytest.mark.xfail(
-    strict=True, raises=FileNotFoundError,
-    reason="server bug: migrate.py takes parents[3] (server/flowgate) as server/, so 001_flowgate_schema.sql is not found")
 
 
 @pytest.fixture
@@ -82,7 +77,6 @@ def test_empty_legacy_tables_add_no_rows(carry_over):
     assert before == [{"n": 0}]
 
 
-@SCHEMA_PATH_BUG
 def test_new_target_gets_the_base_schema_and_reports_completion(tmp_path, capsys):
     target = tmp_path / "new.db"
 
@@ -93,7 +87,6 @@ def test_new_target_gets_the_base_schema_and_reports_completion(tmp_path, capsys
     assert "[done] Migration complete" in capsys.readouterr().out
 
 
-@SCHEMA_PATH_BUG
 def test_missing_folder_of_the_target_is_created(tmp_path):
     target = tmp_path / "storage" / "deeper" / "new.db"
 
@@ -102,7 +95,6 @@ def test_missing_folder_of_the_target_is_created(tmp_path):
     assert target.is_file()
 
 
-@SCHEMA_PATH_BUG
 def test_existing_target_is_backed_up_and_keeps_its_rows(tmp_path):
     legacy = migration_seed.legacy_database(tmp_path / "legacy.db", documents=[OLD_DOCUMENT])
     target = tmp_path / "new.db"

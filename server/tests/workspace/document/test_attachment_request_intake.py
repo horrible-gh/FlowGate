@@ -68,8 +68,6 @@ def test_a_card_worker_cannot_aim_elsewhere_or_at_a_card_that_is_gone(admin_user
     assert (gone.value.status, gone.value.code) == (409, "attachment_target_unavailable")
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: chat authz raises chat_document_run_cancelled, which the request "
-                                       "error mapping does not know, so the run gets 403 attachment_request_forbidden")
 def test_a_run_being_cancelled_cannot_send_a_request(api_client, chat_run):
     assert chat_run.cancel().status_code == 200
 

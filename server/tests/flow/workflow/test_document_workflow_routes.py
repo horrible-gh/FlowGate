@@ -19,7 +19,6 @@ def test_prompt_names_the_document_and_its_flow(client, flow, root):
     assert {"expected_output_types", "context"} <= set(body)
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: GET /api/v1/documents/prompt answers 404 Resource not found instead of the prompt")
 def test_prompt_by_query_form_names_the_document_in_the_query(client, root):
     response = client.get(f"/api/v1/documents/prompt?doc_id={root['doc_id']}")
 
@@ -33,7 +32,6 @@ def test_prompt_is_open_to_a_reader(api_client, viewer, root):
     assert response.status_code == 200, response.text
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: GET /api/v1/documents/prompt answers 404 Resource not found instead of 422 for a missing document id")
 def test_prompt_by_query_form_needs_the_document_id(client):
     assert client.get("/api/v1/documents/prompt").status_code == 422
 

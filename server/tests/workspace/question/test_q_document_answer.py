@@ -122,7 +122,6 @@ def test_answer_to_a_closed_q_is_refused(client, flow, admin_user):
     assert answer_documents(flow) == []
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: answering a Q that is not open stores an A document, then answers 409")
 def test_refused_answer_to_a_draft_q_leaves_no_a_document(client, flow, admin_user, storage_root):
     draft = seed.documents.create_document(flow, admin_user, type_code="Q", status="draft")
 

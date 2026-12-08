@@ -67,6 +67,15 @@ CONVERSATION_TYPE_CODES = {"CH"}
 WORKFLOW_ROOT_TYPES = {"R", "B"}
 
 
+def _reject_if_group_archived(doc: dict) -> None:
+    from flowgate.workspace.project.repository import groups as db_groups
+
+    if db_groups.is_archived(doc.get("group_id")):
+        raise HTTPException(status_code=409, detail={
+            "code": "flow_archived", "message": "Restore the archived Flow before making changes.",
+        })
+
+
 def _reject_if_group_disposed(doc: dict) -> None:
     """Reject a forward modification when the document's group has been disposed (409).
 
@@ -81,12 +90,7 @@ def _reject_if_group_disposed(doc: dict) -> None:
     groups and on any lookup failure — legitimate work on a live group is never blocked.
     """
     from flowgate.workspace.document.workflow import process as _process_service
-    from flowgate.workspace.project.repository import groups as db_groups
-
-    if db_groups.is_archived(doc.get("group_id")):
-        raise HTTPException(status_code=409, detail={
-            "code": "flow_archived", "message": "Restore the archived Flow before making changes.",
-        })
+    _reject_if_group_archived(doc)
     if _process_service.is_group_disposed(doc.get("group_id")):
         raise HTTPException(
             status_code=409,
@@ -881,6 +885,7 @@ def create_document(
     if retirement.is_retired_type(data.get("type_code")):
         # F99-5: a new T2 instruction (or TR2 proposal) would open a TR2 apply proposal.
         raise retirement.http_exception("document_create")
+    _reject_if_group_archived(data)
     _reject_if_group_ai_running(data)
     if str(data.get("type_code") or "").upper() == "TR2":
         raise HTTPException(
