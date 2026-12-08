@@ -18,9 +18,6 @@ import threading
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from flowgate.delivery.gate.repository import git_concurrency as db
-from flowgate.infra.db.connection import now_iso
-
 _log = logging.getLogger(__name__)
 
 ALIVE = "alive"
@@ -265,3 +262,7 @@ def shutdown() -> None:
     except Exception:
         _log.warning("instance stop record failed", exc_info=True)
     db.set_current_instance_id(None)
+
+
+from flowgate.delivery.gate.repository import git_concurrency as db
+from flowgate.infra.db.connection import now_iso
