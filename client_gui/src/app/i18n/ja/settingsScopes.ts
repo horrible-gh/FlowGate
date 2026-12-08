@@ -91,16 +91,8 @@ export default {
       title: '保存 Root',
       configured: '保存値',
       effective: '実際に使うパス',
-      source: '適用元',
       unset: '未設定',
-      sources: {
-        env: '環境変数 FLOWGATE_STORAGE_DIR',
-        project_override: 'プロジェクト指定パス',
-        system_setting: 'システム保存値',
-        default: '既定パス',
-      },
       env_override: '環境変数 FLOWGATE_STORAGE_DIR が保存値より優先されています。',
-      readonly_hint: '保存 Root はこの画面では変更・移動できません。',
     },
     scratch: {
       title: 'Scratch 保持期間',
@@ -114,13 +106,10 @@ export default {
       invalid_value: '1 以上の整数を入力してください。',
       invalid_unit: '単位は分・時間・日から選んでください。',
       too_large: '値が大きすぎます。',
-      hint: '実行と作業トークンの scratch 領域をこの期間が過ぎると整理します。既定値は 7 日です。値と単位は一緒に保存されます。',
     },
-    attach_read: {
-      title: 'AI 添付読み取り上限',
-      label: '最大サイズ (MB)',
-      invalid: '{min}〜{max} の整数（MB）を入力してください。',
-      hint: 'AI が添付ファイルを読み取れる最大サイズです。1〜64MB、既定値は 1MB です。保存するとサーバーを再起動せずにすぐ適用されます。添付リクエストのプレビューは 1MB のままです。',
+    attach_upload: {
+      title: '添付アップロード上限',
+      label: 'ファイルあたりの最大サイズ (MB)',
     },
     leave: {
       title: '保存していない変更があります',
