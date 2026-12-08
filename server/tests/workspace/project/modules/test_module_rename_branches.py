@@ -1,8 +1,6 @@
 """Changing a module identifier renames the Flows' Git branches: each branch keeps its own shape (``fg/flow/...`` or the
 older ``<project>_<module>_<number>``), its line branches move with it, and ``fg/`` names (which carry no project id)
 change only in the renamed project."""
-import pytest
-
 from testkit import git, seed
 from testkit.seed import workspace_project as workflows
 
@@ -145,14 +143,34 @@ def test_rename_leaves_the_same_fg_names_of_another_project(client, admin_user, 
     assert git_integration.get_state(theirs["flow"]["group_id"])["branch"] == theirs["branch"]
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: a Flow merge session row has a NULL project_id, so the rename "
-                                       "takes it for another project's row and leaves its fg/ line branch unrenamed")
 def test_rename_rewrites_the_fg_line_branch_in_the_merge_session_context_of_the_project_only(
         client, admin_user, project, storage_root):
     from flowgate.delivery.gate.repository import git_integration
 
     mine, theirs = two_projects_with_the_same_fg_names(project, seed.projects.create_project(admin_user), storage_root)
     _new_flow, new_line = renamed_names(project, mine)
+
+    assert rename(client, project).status_code == 200
+
+    def contexts(group_id):
+        return [git_integration.session_context(s) for s in git_integration.sessions_by_group(group_id)]
+
+    assert contexts(theirs["flow"]["group_id"]) == [{"line_branch": theirs["line"]}]
+    assert contexts(renamed(mine["flow"])) == [{"line_branch": new_line}]
+
+
+def test_rename_rewrites_the_fg_line_branch_of_merge_sessions_stored_without_a_project_id(
+        client, admin_user, project, storage_root):
+    """Flow merge sessions written before ``create_session`` stored ``project_id`` (the column is NULL): the group id
+    tells the owner, so the renamed project's context changes and the other project's same name stays."""
+    from flowgate.delivery.gate.repository import git_integration
+    from flowgate.infra.db.connection import get_store
+
+    mine, theirs = two_projects_with_the_same_fg_names(project, seed.projects.create_project(admin_user), storage_root)
+    _new_flow, new_line = renamed_names(project, mine)
+    group_ids = [mine["flow"]["group_id"], theirs["flow"]["group_id"]]
+    get_store()._execute("UPDATE git_merge_session SET project_id = NULL WHERE group_id IN (?, ?)", group_ids)
+    assert all(s["project_id"] is None for gid in group_ids for s in git_integration.sessions_by_group(gid))
 
     assert rename(client, project).status_code == 200
 

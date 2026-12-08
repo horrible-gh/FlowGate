@@ -605,11 +605,16 @@ def create_session(
     store = get_store()
     context_json = json.dumps(context or {}, ensure_ascii=False)
     with store.transaction():
+        ledger = store._fetch_one(
+            "SELECT project_id FROM group_git_state WHERE group_id = ?", [group_id]
+        )
         store._execute(
             "INSERT INTO git_merge_session "
-            "(group_id, status, finalize_action, kind, context, created_at, touched_at) "
-            "VALUES (?, 'open', ?, ?, ?, ?, ?)",
-            [group_id, finalize_action, kind, context_json, now, now],
+            "(group_id, status, finalize_action, kind, context, created_at, touched_at, "
+            "owner_type, project_id) "
+            "VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?)",
+            [group_id, finalize_action, kind, context_json, now, now,
+             OWNER_GROUP, (ledger or {}).get("project_id")],
         )
         row = store._fetch_one(
             "SELECT merge_id FROM git_merge_session "
