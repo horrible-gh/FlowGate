@@ -40,6 +40,7 @@ checked before the save (422 with the field's ``choices``) and written in the sa
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any, Optional
 
 from flowgate.flow.card.documents import lines as card_lines
@@ -56,9 +57,10 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.node_title_names import PALETTE_KEY_OF_DOC_TYPE, PALETTE_NAMES
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
-from flowgate.flow.graph.store import definition_store, run_store
+from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
-from flowgate.interaction.chat.control import card_role_store, placement, placement_roles, run_settings, topology
+from flowgate.interaction.chat.control import (card_layout, card_role_store, placement, placement_roles, run_settings,
+                                               topology)
 
 _log = logging.getLogger(__name__)
 # every work card a person can still drop from the Designer palette: work, test, research and the four design cards.
@@ -128,7 +130,7 @@ def _locale(locale: Optional[str]) -> str:
 def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[str], bool]:
     if not isinstance(body, dict):
         raise _invalid("body", "not_an_object")
-    unknown = set(body) - {"cards", "after", "gate", "links", "join"}
+    unknown = set(body) - {"cards", "after", "gate", "links", "join", "layout"}
     if unknown:
         raise _invalid(sorted(unknown)[0], "unknown_field")
     raw = body.get("cards")
@@ -138,10 +140,14 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         raise _invalid("cards", f"at_most_{MAX_CARDS}")
     cards = []
     for i, item in enumerate(raw):
-        if not isinstance(item, dict) or set(item) - {"label", "doc_type", "roles", "settings", "kind"}:
+        if not isinstance(item, dict) or set(item) - {"label", "doc_type", "roles", "settings", "kind", "x", "y"}:
             raise _invalid(f"cards[{i}]", "only_label_doc_type_roles_and_settings")
+        at = _card_at(item, i)
         if "kind" in item:
-            cards.append(_join_card(item, i, locale))           # F116-4: a join card where the lines meet
+            card = _join_card(item, i, locale)                  # F116-4: a join card where the lines meet
+            if at is not None:
+                card["at"] = at
+            cards.append(card)
             continue
         doc_type = item.get("doc_type", "T")
         if doc_type not in WORK_TYPES + ROOT_DOC_TYPES:
@@ -154,6 +160,8 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         if not isinstance(label, str) or not label.strip() or len(label) > LABEL_MAX_LEN:
             raise _invalid(f"cards[{i}].label", "label_length")
         card = {"doc_type": doc_type, "label": label.strip(), "palette_item_id": palette}
+        if at is not None:
+            card["at"] = at
         roles = placement_roles.parse_card_roles(item.get("roles"), f"cards[{i}].roles")
         if roles:
             card["roles"] = roles
@@ -166,7 +174,7 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
     if any(c["doc_type"] in ROOT_DOC_TYPES for c in cards):
         if len(cards) != 1:
             raise _invalid("cards", "requirement_must_be_alone")
-        for field in ("roles", "settings"):
+        for field in ("roles", "settings"):            # x / y: where the start card is drawn (F164-3)
             if field in raw[0]:
                 raise _invalid(f"cards[0].{field}", "not_applicable_to_requirement")
         for field in ("after", "links", "join"):
@@ -183,6 +191,109 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         raise _invalid("gate", "not_a_boolean")
     topology.parse(body, len(cards))
     return cards, after, gate
+
+
+# F164-3: asked once when nothing decides where the chat's cards go (no request direction, no tidy Flow, no preference).
+LAYOUT_QUESTION = ("Ask the user once how cards should be laid out: horizontal (next card to the right), vertical (next "
+                   "card below) or auto (the server decides). Then place again with layout.preference set to the answer "
+                   "(saved for this account: \"from now on vertical\"); layout.direction lays out only this placement "
+                   "(\"vertical this time\") and saves nothing.")
+
+
+def _card_at(item: dict, i: int) -> Optional[tuple[float, float]]:
+    """F164-3: a card's chosen position (``x`` and ``y`` together, Canvas coordinates), else None: the server computes
+    it (``card_layout``)."""
+    if "x" not in item and "y" not in item:
+        return None
+    for name in ("x", "y"):
+        value = item.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise _invalid(f"cards[{i}].{name}", "x_and_y_numbers_required")
+    return float(item["x"]), float(item["y"])
+
+
+def parse_layout(body: Any) -> dict:
+    """F164-3 ``layout``: ``direction`` (horizontal / vertical: this placement only, nothing saved) and ``preference``
+    (horizontal / vertical / auto: saved as the account's preference once the placement is saved). The preference
+    lays out this placement only where the account's preference would: after the request direction and the tidy
+    Flow's own (``card_layout.resolve``)."""
+    raw = body.get("layout") if isinstance(body, dict) else None
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise _invalid("layout", "not_an_object")
+    unknown = set(raw) - {"direction", "preference"}
+    if unknown:
+        raise _invalid(f"layout.{sorted(unknown)[0]}", "unknown_field")
+    if "direction" in raw and raw["direction"] not in card_layout.DIRECTIONS:
+        raise _invalid("layout.direction", "not_one_of:" + ",".join(card_layout.DIRECTIONS))
+    if "preference" in raw and raw["preference"] not in card_layout.PREFERENCES:
+        raise _invalid("layout.preference", "not_one_of:" + ",".join(card_layout.PREFERENCES))
+    return {name: raw[name] for name in ("direction", "preference") if name in raw}
+
+
+def layout_preference(user_id: Optional[str]) -> Optional[str]:
+    """The account's card layout preference (horizontal / vertical / auto); None: never chosen (or unreadable, logged)."""
+    if not user_id:
+        return None
+    from flowgate.account.settings.repository import user_card_layout
+    try:
+        value = user_card_layout.get(user_id)
+    except Exception:  # noqa: BLE001 - an unreadable preference is asked again, never a failed placement
+        _log.warning("card layout preference read failed user=%s", user_id, exc_info=True)
+        return None
+    return value if value in card_layout.PREFERENCES else None
+
+
+def _save_preference(user_id: Optional[str], wanted: dict) -> None:
+    """``layout.preference`` of the request, saved for the account (\"from now on vertical\"). Called inside the
+    placement's own guarded save, so a refused placement never changes the preference."""
+    if user_id and wanted.get("preference"):
+        from flowgate.account.settings.repository import user_card_layout
+        user_card_layout.upsert(user_id, wanted["preference"])
+
+
+def _drawn(flow_id: str, record: dict) -> dict:
+    """Where the definition's cards are drawn now (saved, else auto positions as the Canvas draws them, each card on
+    its line's row: the line numbers ``canvas._drawn_lines`` gives the Canvas)."""
+    from flowgate.flow.graph.engine import line_service
+    return card_layout.drawn_positions(record.get("nodes", []), record.get("edges", []),
+                                       layout_store.positions(flow_id),
+                                       definition_store.latest_revision_no(flow_id) is not None,
+                                       line_service.lines_of(flow_id, record).line_of)
+
+
+def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[str]) -> None:
+    """In the start card's own guard (``root_start.ensure_start_card`` saved no position: its root had none): the start
+    card drawn where a chat's start card goes (``card_layout.START``, else past the cards already drawn), so it and the
+    cards after it never fall to the auto draft row (y=320)."""
+    record = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
+    x, y = card_layout.positions([], _drawn(flow_id, record), [key], direction)[key]
+    layout_store.save_position(flow_id, key, x, y, user_id)
+
+
+def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
+    """This placement's direction (``card_layout.resolve``): the request's ``layout.direction`` -> the tidy Flow's own
+    -> the preference (the one the request saves, else the stored one). Nothing decides it: 409
+    ``layout_preference_required`` before anything is saved."""
+    record, _version = _definition(flow_id)
+    preference = wanted.get("preference") or layout_preference(user_id)
+    requested = wanted.get("direction")
+    flow = card_layout.flow_direction([(e["source"], e["target"]) for e in record.get("edges", [])],
+                                      _drawn(flow_id, record))
+    direction = card_layout.resolve(requested, flow, preference)
+    if direction is None and not user_id:
+        direction = card_layout.HORIZONTAL      # no account to ask for (nor to save the answer in)
+    if direction is None:
+        raise GraphApiError(409, "layout_preference_required", {
+            "flow_id": flow_id, "choices": list(card_layout.PREFERENCES), "next": LAYOUT_QUESTION})
+    return direction
+
+
+def _tail_gate(record: dict, node_key: str) -> bool:
+    """An existing confirm card with no arrow out: the chain inserted before it moves it to the chain's end."""
+    return (any(n["node_key"] == node_key and placement.is_gate(n) for n in record.get("nodes", []))
+            and not any(e["source"] == node_key for e in record.get("edges", [])))
 
 
 def _definition(flow_id: str) -> tuple[dict, int]:
@@ -286,18 +397,32 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     ``owner`` (``authz.owner``): the placing chat, recorded for each new work card."""
     flow_id = group["group_id"]
     cards, after, want_gate = parse_place(body, locale)
+    wanted = parse_layout(body)
     if cards and cards[0]["doc_type"] in ROOT_DOC_TYPES:
         from flowgate.interaction.chat.control import requirement
-        return requirement.place(group, user_id, cards[0], _locale(locale))
+        # F164-3: the asked preference is saved in the start card's own transaction, after its refusal checks
+        return requirement.place(group, user_id, cards[0], _locale(locale),
+                                 on_saved=lambda: _save_preference(user_id, wanted))
     links = topology.parse(body, len(cards))
     placement_roles.precheck(cards, user_id)
     _precheck_settings(cards, user_id)
+    # F164-3: the direction first (409 layout_preference_required places nothing); the asked preference is saved in
+    # the draft save's guard (``after_save``), so a refused placement leaves it as it was
+    direction = _direction(flow_id, user_id, wanted)
+
+    def ensure_start() -> Optional[str]:
+        key = root_start.ensure_start_card(group, user_id, _locale(locale))
+        if key is not None and key not in layout_store.positions(flow_id):
+            _place_start_card(flow_id, key, direction, user_id)     # F164-3: same guard as the start card
+        return key
+
     # the Flow's start card first, whatever the draft already holds (the one rule of
     # ``root_start``, also run when the root is registered); no edge is made to or from it here.
     # Explicit topology must not create a root before a rejected request.
-    started = (with_flow_guard(flow_id, lambda: root_start.ensure_start_card(group, user_id, _locale(locale)))
-               if links is None else None)
+    started = with_flow_guard(flow_id, ensure_start) if links is None else None
     record, version = _definition(flow_id)
+    saved_at = layout_store.positions(flow_id)
+    drawn = _drawn(flow_id, record)
     rows = _run_rows(flow_id)
     protected = {k for k, r in rows.items() if r.get("status") in PROTECTED}
     # A definition still without any card: no single live root to start from (none, or ambiguous: 409).
@@ -336,13 +461,49 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                 _write_settings(flow_id, keys[f"{placement.CLIENT_NODE}{i}"], card["settings"], user_id, owner,
                                 f"cards[{i}].settings")
 
+    laid_out: dict = {}
+
+    def write_layout(saved: dict) -> None:
+        # F164-3: where the new cards (the new start card, the cards, the confirm card they end in) are drawn, saved in
+        # the draft save's guard so they never fall to the auto rows. The cards already there keep the place they are
+        # drawn at now (a saved position stays; ``save_position_if_absent`` never overwrites a person's). An existing
+        # confirm card the chain is inserted before moves to the chain's end only when it has no saved position.
+        keys = saved.get("key_map") or {}
+        current = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
+        new, fixed = [], {}
+        if chosen.new_root is not None:
+            new.append(keys[placement.CLIENT_ROOT])
+            fixed[keys[placement.CLIENT_ROOT]] = saved_at.get(doc_key(root["doc_id"]), card_layout.START)
+        for i, card in enumerate(cards):
+            new.append(keys[f"{placement.CLIENT_NODE}{i}"])
+            if card.get("at") is not None:
+                fixed[keys[f"{placement.CLIENT_NODE}{i}"]] = card["at"]
+        if chosen.new_gate and placement.CLIENT_GATE in keys:
+            new.append(keys[placement.CLIENT_GATE])
+        elif chosen.before is not None and chosen.before not in saved_at and _tail_gate(current, chosen.before):
+            new.append(chosen.before)
+        at = card_layout.positions([(e["source"], e["target"]) for e in current.get("edges", [])], drawn, new,
+                                   direction, fixed)
+        for key, (x, y) in drawn.items():
+            if key not in saved_at and key not in at:
+                layout_store.save_position_if_absent(flow_id, key, x, y)
+        for key, (x, y) in at.items():
+            layout_store.save_position(flow_id, key, x, y, user_id)
+        laid_out.update(at)
+
+    def after_save(saved: dict) -> None:
+        _save_preference(user_id, wanted)
+        if chooses:
+            write_roles(saved)
+        write_layout(saved)
+
     chooses = any(c.get("roles") or c.get("settings") for c in cards)
     # F116-2: the chat's save is the AI's placement: the card attach rule (409 ``graph_anchor_closed`` with the cards it
     # may attach to, answered as is) and the join rule (422 ``graph_join_card_required``) judge it as the AI.
     from flowgate.flow.graph.run import editing
     with editing.acting_as(editing.AI):
         saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
-                                         after_save=write_roles if chooses else None, join_rule=True)
+                                         after_save=after_save, join_rule=True)
     key_map = saved.get("key_map") or {}
     placed = []
     for i, card in enumerate(cards):
@@ -378,6 +539,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     return {"flow_id": flow_id, "draft_version": saved.get("draft_version"),
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
             "cards": placed, "gate": gate, "defaults_used": defaults,
+            "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
+                       "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()}},
             **({"join": body.get("join")} if links is not None else {}),
             "next": NEXT_AFTER_PLACE + (" " + NEXT_DEFAULTS_USED if defaults else "")}
 
