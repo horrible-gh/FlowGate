@@ -78,7 +78,7 @@ def post_answer(
     Step 4. Validate permissions (project.document.create)
     Step 5. Validate dispatch_mode
     Step 6. Number, save, and register A document to DB
-    Step 7. Transition Q status open → answered
+    Step 7. Transition Q status open → answered (same transaction as step 6)
     Step 8. Branch on dispatch_mode (issue new token / execute command)
     Step 9. Return response
     """
@@ -124,7 +124,7 @@ def post_answer(
         if cmd_rec is None:
             return _fail(404, f"Command {body.command_id} does not exist")
 
-    # ── Step 6: Create A document ─────────────────────────────────────────────────
+    # ── Step 6 & 7: Claim Q, register A document (one transaction) ───────────────────────
     try:
         a_doc_id, stored_path = qa_service.create_answer_doc(
             q_doc=q_doc,
@@ -134,15 +134,15 @@ def post_answer(
     except HTTPException as exc:
         return _fail(exc.status_code, exc.detail)
 
-    # ── Step 7: Transition Q status open → answered ─────────────────────────────────
     try:
-        qa_service.transition_q_to_answered(
+        qa_service.record_q_answered(
             q_id=q_id,
             a_doc_id=a_doc_id,
             actor_user_id=actor_user_id,
         )
-    except HTTPException as exc:
-        return _fail(exc.status_code, exc.detail)
+    except Exception as _evt_exc:
+        import LogAssist.log as logger
+        logger.warning(f"[qa answer] qna_answered event failed (ignored): {_evt_exc}")
 
     # ── Step 7.5: Publish SSE (A registration complete notification) ───────────────────────────────
     try:

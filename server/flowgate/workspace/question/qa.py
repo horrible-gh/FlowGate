@@ -39,6 +39,8 @@ def get_q_for_answer(q_id: str) -> dict:
         raise HTTPException(status_code=404, detail=f"Document {q_id} is not of type Q")
     if q_doc.get("status") == "closed":
         raise HTTPException(status_code=409, detail="This Q is already closed; no more answers can be added.")
+    if q_doc.get("status") != "open":
+        raise HTTPException(status_code=409, detail="This Q is not open; it cannot be answered.")
     return q_doc
 
 
@@ -92,70 +94,73 @@ def create_answer_doc(
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"An error occurred while processing storage: {exc}")
 
-    # DB registration
+    # Q claim, A row and review transition commit or roll back together.
     now = now_iso()
     try:
-        db_docs.create({
-            "doc_id": a_doc_id,
-            "project_id": project_id,
-            "module": module,
-            "group_id": group_id,
-            "type_code": "A",
-            "seq": seq,
-            "title": a_doc_id,
-            "file_path": str(stored_path),
-            "status": "open",
-            "owner_id": actor_user_id,
-            "triggered_by": q_doc["doc_id"],
-            "revision_no": 0,
-            "created_at": now,
-            "updated_at": now,
-        })
+        from flowgate.flow.workflow.pipeline.service import transition_document_review
+        with get_store().transaction():
+            claim_q_for_answer(q_doc["doc_id"])
+            db_docs.create({
+                "doc_id": a_doc_id,
+                "project_id": project_id,
+                "module": module,
+                "group_id": group_id,
+                "type_code": "A",
+                "seq": seq,
+                "title": a_doc_id,
+                "file_path": str(stored_path),
+                "status": "open",
+                "owner_id": actor_user_id,
+                "triggered_by": q_doc["doc_id"],
+                "revision_no": 0,
+                "created_at": now,
+                "updated_at": now,
+            })
+            # T823: transition A doc to pending_review immediately after creation (no NULL doc_review_status).
+            transition_document_review(
+                doc_id=a_doc_id,
+                action="submit",
+                actor_user_id=actor_user_id,
+                user_permissions={"document.update"},
+            )
     except Exception as exc:
         try:
             document_write_ports.write_gate("paths", [stored_path], lambda: stored_path.unlink(missing_ok=True))
-        except OSError:
-            pass
-        raise HTTPException(status_code=500, detail=f"An error occurred during DB registration: {exc}")
-
-    # T823: transition A doc to pending_review immediately after creation (no NULL doc_review_status).
-    from flowgate.flow.workflow.pipeline.service import transition_document_review
-    transition_document_review(
-        doc_id=a_doc_id,
-        action="submit",
-        actor_user_id=actor_user_id,
-        user_permissions={"document.update"},
-    )
+        except OSError as unlink_exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Registration failed and the stored file {stored_path} could not be removed: {unlink_exc}",
+            ) from exc
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(status_code=500, detail=f"An error occurred while registering the A document: {exc}")
 
     return a_doc_id, str(stored_path)
 
 
 # ── Q state transition ────────────────────────────────────────────────────────
 
-def transition_q_to_answered(q_id: str, a_doc_id: str, actor_user_id: str) -> None:
-    """Q.status open → answered (CAS — D017 §8-3).
-
-    Raises:
-        HTTPException 409 — concurrent update conflict
-    """
+def claim_q_for_answer(q_id: str) -> None:
     store = get_store()
+    affected = store._execute_affected(
+        "UPDATE documents SET status = 'answered', updated_at = ? "
+        "WHERE doc_id = ? AND status = 'open'",
+        [now_iso(), q_id],
+    )
+    if affected != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="This Q is no longer open; it was answered or closed in the meantime.",
+        )
+
+
+def record_q_answered(q_id: str, a_doc_id: str, actor_user_id: str) -> None:
     q_doc = db_docs.get_by_id(q_id)
     if q_doc is None:
         return
 
     project_id: str = q_doc["project_id"]
     group_id: str = q_doc.get("group_id", "")
-    now = now_iso()
-
-    store._execute(
-        "UPDATE documents SET status = 'answered', updated_at = ? "
-        "WHERE doc_id = ? AND status = 'open'",
-        [now, q_id],
-    )
-
-    refreshed = db_docs.get_by_id(q_id)
-    if refreshed is None or refreshed.get("status") != "answered":
-        raise HTTPException(status_code=409, detail="Q state transition conflict occurred. Please retry.")
 
     # workflow_events: qna_answered
     db_events.create({
