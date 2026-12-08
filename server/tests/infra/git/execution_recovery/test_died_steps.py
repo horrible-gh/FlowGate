@@ -48,7 +48,7 @@ def test_update_that_died_before_its_merge_runs_again_and_merges_once(provisione
     assert seed.recover_expired(clock) == 1
     assert job_store.get_job(job_id)["phase"] == "update"
     seed.run_job(job_id)
-    assert execution.latest(provisioned.group_id)["completed"] == ["commit", "update"]
+    assert execution.latest(provisioned.group_id)["completed"] == ["commit", "update", "merge"]
     assert (provisioned.path / "upstream.txt").exists() and merges_in(provisioned) == "1"
 
 
@@ -62,7 +62,7 @@ def test_update_that_died_after_its_merge_goes_on_without_merging_again(provisio
     assert job_store.get_job(job_id)["phase"] == "next"
     seed.run_job(job_id)
     assert head_of(provisioned) == merged and merges_in(provisioned) == "1"
-    assert execution.latest(provisioned.group_id)["completed"] == ["commit", "update"]
+    assert execution.latest(provisioned.group_id)["completed"] == ["commit", "update", "merge"]
 
 
 def test_update_that_died_after_opening_a_conflict_returns_to_waiting_on_that_session(

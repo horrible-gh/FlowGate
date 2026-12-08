@@ -57,6 +57,7 @@ from flowgate.flow.workflow.pipeline.prompt_copy import build_prompt
 from flowgate.flow.workflow.pipeline.rejection_identity import new_rejection_id
 
 router = APIRouter(prefix="/api/v1", tags=["workflow"])
+rpc_router = APIRouter(prefix="/api/v1", tags=["workflow"])
 
 
 def _parse_rejection_history(raw: Any) -> list:
@@ -1004,7 +1005,7 @@ def finalize_workflow_endpoint(
     return {"document": updated or root_doc}
 
 
-@router.patch("/documents/rejection_reason")
+@rpc_router.patch("/documents/rejection_reason")
 async def update_rejection_reason_rpc(
     body: RejectionReasonBodyRequest,
     current_user: dict = Depends(get_current_user),
@@ -1028,7 +1029,7 @@ async def register_document_result_rpc(
     )
 
 
-@router.get("/documents/prompt")
+@rpc_router.get("/documents/prompt")
 def document_prompt_rpc(
     doc_id: str = Query(...),
     current_user: dict = Depends(get_current_user),

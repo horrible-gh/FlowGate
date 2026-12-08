@@ -171,7 +171,7 @@ def test_login_options_hide_os_login_when_the_policy_turns_it_off(client, anon_c
     response = anon_client.get("/auth/login-options")
 
     assert response.status_code == 200
-    assert response.json() == {"os_login": False}
+    assert response.json() == {"os_login": False, "admin_setup_failed": False}
 
 
 @pytest.mark.parametrize("seconds,status", LOCK_EXPIRY)

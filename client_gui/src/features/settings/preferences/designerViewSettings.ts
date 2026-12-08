@@ -8,7 +8,11 @@
 // failed save puts the last saved value of that item back and says so (`saveFailed`). A failed read — the request
 // failing, or the server saying it could not read the stored values (`unavailable`) — leaves the screen as it is and
 // offers a retry (`loadFailed`). Items never overwrite each other: a save answer confirms only the item it saved, and a
-// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent.
+// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent. F163-5: such a
+// skipped answer still becomes the item's last known server value unless a save answered after the read was sent (a
+// change made while the first read is out, whose save then fails, goes back to what the server holds), and Window ›
+// Reset window layout turns tabs on with `resetTabShown`, which saves a tab already shown while its server value is not
+// known, so a late read answer does not hide it again.
 import { reactive } from 'vue'
 import { patchRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
@@ -70,8 +74,11 @@ const fieldOf = (key: ViewKey): string => (key === 'density' ? START_DENSITY_FIE
 
 const zeros = (): Record<ViewKey, number> => ({ project: 0, file: 0, palette: 0, conversation: 0, git: 0, density: 0 })
 const initial = (): Record<ViewKey, ViewValue> => ({ project: false, file: false, palette: false, conversation: false, git: false, density: START_DENSITY_DEFAULT })
-// The last values the server confirmed (what a failed save goes back to).
+// The last values the server is known to hold (what a failed save goes back to): a save answer, or a read answer when no
+// save answered after that read was sent.
 const confirmed = initial()
+// When a save answer last set `confirmed` (a tick of `clock`); a read sent before that tick does not replace it.
+const confirmedAt = zeros()
 // Bumped by every change of an item; a save answer goes on screen only while it is still the item's latest change.
 const latest = zeros()
 // Saves of an item queued and not answered yet; a read answer leaves such an item alone.
@@ -129,8 +136,9 @@ export function loadDesignerView(): Promise<void> {
       }
       for (const key of VIEW_KEYS) {
         const value = valueOf(body?.settings, key)
-        if (value === undefined || waiting[key] > 0 || touched[key] > sent) continue
-        confirmed[key] = value
+        if (value === undefined) continue
+        if (confirmedAt[key] <= sent) confirmed[key] = value
+        if (waiting[key] > 0 || touched[key] > sent) continue
         putOnScreen(key, value)
       }
       designerViewSettings.loaded = true
@@ -153,11 +161,13 @@ async function persist(key: ViewKey, value: ViewValue, mine: number): Promise<vo
     const saved = unreadable(body, key) ? value : (valueOf(body?.settings, key) ?? value)
     confirmed[key] = saved
     touched[key] = ++clock
+    confirmedAt[key] = touched[key]
     if (mine === latest[key]) putOnScreen(key, saved)
   } catch {
     if (mine === latest[key]) {
       putOnScreen(key, confirmed[key])
-      touched[key] = ++clock
+      // The screen holds the server's value again: a read sent after that value was known may update it.
+      touched[key] = confirmedAt[key]
       designerViewSettings.saveFailed = true
     }
   } finally {
@@ -169,6 +179,11 @@ async function persist(key: ViewKey, value: ViewValue, mine: number): Promise<vo
 function setView(key: ViewKey, value: ViewValue): void {
   if (valueOnScreen(key) === value) return
   putOnScreen(key, value)
+  queueSave(key, value)
+}
+
+/** Queues a save of the value now on screen. */
+function queueSave(key: ViewKey, value: ViewValue): void {
   designerViewSettings.saveFailed = false
   const mine = ++latest[key]
   waiting[key] += 1
@@ -179,6 +194,21 @@ function setView(key: ViewKey, value: ViewValue): void {
 /** Turns a tab off (`hidden` true) or on: the Designer shows or drops it at once. */
 export function setTabHidden(tab: DesignerTabKey, hidden: boolean): void {
   setView(tab, hidden)
+}
+
+/**
+ * Window › Reset window layout turns a tab on (F163-5). Like `setTabHidden(tab, false)`, but a tab already shown on screen
+ * is saved too while its server value is not known (the read on its way, failed or not sent yet), so a late read answer
+ * does not hide it again and the server ends with it shown. Nothing is sent for a tab the server is known to show.
+ */
+export function resetTabShown(tab: DesignerTabKey): void {
+  if (hiddenTabs[tab]) {
+    setView(tab, false)
+    return
+  }
+  const known = designerViewSettings.loaded && !designerViewSettings.loading
+  if (known && waiting[tab] === 0 && confirmed[tab] === false) return
+  queueSave(tab, false)
 }
 
 /** The density the Designer starts in the next time it opens. */
@@ -193,6 +223,7 @@ export function resetDesignerViewSettingsForTest(): void {
   const first = initial()
   for (const key of VIEW_KEYS) {
     confirmed[key] = first[key]
+    confirmedAt[key] = 0
     latest[key] = 0
     waiting[key] = 0
     touched[key] = 0

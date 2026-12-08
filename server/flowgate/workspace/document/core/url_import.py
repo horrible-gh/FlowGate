@@ -20,7 +20,10 @@ class UrlImportError(Exception):
 
 
 def _github_blob_raw_hint(url: str) -> str:
-    parsed = urlsplit(url)
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return url
     if (parsed.hostname or '').lower() != 'github.com' or '/blob/' not in parsed.path:
         return url
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))

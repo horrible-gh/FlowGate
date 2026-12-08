@@ -6,7 +6,11 @@ RETENTION_CHOICES = [-1, 0, 30, 60, 120, 180, 360, 720, 1440]
 RETENTION_MESSAGE = f"{RETENTION} must be one of -1, 0, 30, 60, 120, 180, 360, 720, 1440."
 DEFAULTS = {RETENTION: -1, "designer_left_width": 280, "designer_right_width": 300, "designer_bottom_height": 320,
             "designer_taskbar_style": "flowgate", "voice_action": "text", "voice_service": "", "voice_model": "",
-            "voice_realtime": False}
+            "voice_realtime": False,
+            **{f"designer_font_scale_{area}": 100 for area in ("all", "chat", "document", "panel", "code", "terminal")},
+            **{f"designer_tab_hidden_{tab}": False for tab in ("project", "file", "palette", "conversation", "git")},
+            "designer_start_density": "normal",
+            "designer_right_tab_order": "conversation,palette,git,file", "designer_right_tab_floating": "file"}
 
 
 def settings_of(client):

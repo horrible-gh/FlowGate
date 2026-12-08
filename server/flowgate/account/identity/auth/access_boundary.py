@@ -30,6 +30,9 @@ TARGETS = {
 }
 
 
+ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
+
+
 def route_key(route, method, context):
     path = route.path_format
     if context and path.startswith(context + "/"):
@@ -126,7 +129,7 @@ def fastapi_reads_json(content_type):
     return subtype == "json" or subtype.endswith("+json")
 
 
-def check_projects(identity, values, permission):
+def check_projects(identity, values, permission, *, route_answers_missing_project=False):
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups, projects
     resolved = set()
@@ -143,6 +146,8 @@ def check_projects(identity, values, permission):
             continue
         row = {"project": projects, "group": groups, "document": documents}[kind].get_by_id(value)
         if not row:
+            if kind == "project" and route_answers_missing_project:
+                continue
             raise HTTPException(404, "Resource not found")
         project = row.get("project_id")
         if not project:
@@ -223,7 +228,10 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     keep = "project" if key != "POST /api/v1/projects" else None
                     values = [(k, v) for k, v in values if TARGETS.get(k) == keep and keep]
                 permission = policy.split(":", 1)[1] if policy.startswith("project:") else access.READ_PERMISSION
-                await anyio.to_thread.run_sync(lambda: check_projects(identity, values, permission))
+                answers_missing = key in ROUTE_ANSWERS_MISSING_PROJECT
+                await anyio.to_thread.run_sync(
+                    lambda: check_projects(identity, values, permission, route_answers_missing_project=answers_missing)
+                )
             request.state.access_identity = identity
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)

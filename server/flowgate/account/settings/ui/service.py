@@ -113,8 +113,27 @@ START_DENSITY_FIELD = "designer_start_density"
 START_DENSITY_DOMAIN = ("wide", "normal", "narrow", "freeform")
 START_DENSITY_DEFAULT = "normal"
 START_DENSITY_COLUMN = "start_density"
+# ── Designer right-hand tab order and floating tabs ─────────────────────────
+# The right dock's four tools are conversation / palette / git / file. Two comma-joined strings on the same row (migration
+# 228): the order of the tabs (all four keys exactly once) and the tools taken out into floating windows (a duplicate-free
+# subset, empty allowed, stored in RIGHT_TAB_KEYS order). A string, not a list, so no whitespace is tolerated and a stored
+# value that breaks the rule reads back as the default (membership, never a repair of the contents).
+RIGHT_TAB_KEYS = ("conversation", "palette", "git", "file")
+RIGHT_TAB_ORDER_FIELD = "designer_right_tab_order"
+RIGHT_TAB_FLOATING_FIELD = "designer_right_tab_floating"
+RIGHT_TAB_ORDER_DEFAULT = ",".join(RIGHT_TAB_KEYS)
+RIGHT_TAB_FLOATING_DEFAULT = "file"
+# field -> stored column
+RIGHT_TAB_FIELDS = {
+    RIGHT_TAB_ORDER_FIELD: "right_tab_order",
+    RIGHT_TAB_FLOATING_FIELD: "right_tab_floating",
+}
+RIGHT_TAB_DEFAULTS = {
+    RIGHT_TAB_ORDER_FIELD: RIGHT_TAB_ORDER_DEFAULT,
+    RIGHT_TAB_FLOATING_FIELD: RIGHT_TAB_FLOATING_DEFAULT,
+}
 # field -> stored column, for everything the user_designer_view row holds.
-DESIGNER_VIEW_FIELDS = {**TAB_HIDDEN_FIELDS, START_DENSITY_FIELD: START_DENSITY_COLUMN}
+DESIGNER_VIEW_FIELDS = {**TAB_HIDDEN_FIELDS, START_DENSITY_FIELD: START_DENSITY_COLUMN, **RIGHT_TAB_FIELDS}
 # The font and view fields come last so the field an existing multi-field request reports stays the same.
 PATCH_FIELDS = (
     RETENTION_FIELD, *DESIGNER_SIZE_FIELDS, TASKBAR_STYLE_FIELD, *voice_preferences.DEFAULTS, *FONT_SCALE_FIELDS,
@@ -178,6 +197,7 @@ def domain() -> dict:
         **{field: list(FONT_SCALE_DOMAIN) for field in FONT_SCALE_FIELDS},
         **{field: [False, True] for field in TAB_HIDDEN_FIELDS},
         START_DENSITY_FIELD: list(START_DENSITY_DOMAIN),
+        **{field: list(RIGHT_TAB_KEYS) for field in RIGHT_TAB_FIELDS},
     }
 
 
@@ -222,6 +242,7 @@ def designer_view_defaults() -> dict:
     return {
         **{field: TAB_HIDDEN_DEFAULT for field in TAB_HIDDEN_FIELDS},
         START_DENSITY_FIELD: START_DENSITY_DEFAULT,
+        **RIGHT_TAB_DEFAULTS,
     }
 
 
@@ -239,6 +260,49 @@ def normalize_start_density(value: Any) -> str:
     if isinstance(value, str) and value in START_DENSITY_DOMAIN:
         return value
     return START_DENSITY_DEFAULT
+
+
+def parse_right_tab_keys(value: Any) -> Optional[list]:
+    """The keys of a comma-joined tab string, or None when it is not one.
+
+    A string of known keys with no duplicates and no stray characters (a space, a trailing comma, an empty
+    item).  The empty string is the empty list.  Whether the list is the right size is the caller's rule.
+    """
+    if not isinstance(value, str):
+        return None
+    if value == "":
+        return []
+    keys = value.split(",")
+    if any(key not in RIGHT_TAB_KEYS for key in keys) or len(set(keys)) != len(keys):
+        return None
+    return keys
+
+
+def canonical_right_tab_order(value: Any) -> Optional[str]:
+    """The tab order as stored (all four keys, once each, in the order given), or None when it breaks the rule."""
+    keys = parse_right_tab_keys(value)
+    if keys is None or len(keys) != len(RIGHT_TAB_KEYS):
+        return None
+    return ",".join(keys)
+
+
+def canonical_right_tab_floating(value: Any) -> Optional[str]:
+    """The floating tools as stored (a subset, sorted into RIGHT_TAB_KEYS order), or None when it breaks the rule."""
+    keys = parse_right_tab_keys(value)
+    if keys is None:
+        return None
+    return ",".join(key for key in RIGHT_TAB_KEYS if key in keys)
+
+
+def normalize_right_tab_order(value: Any) -> str:
+    """Repair a stored tab order on the way out: anything that breaks the rule is the default."""
+    return canonical_right_tab_order(value) or RIGHT_TAB_ORDER_DEFAULT
+
+
+def normalize_right_tab_floating(value: Any) -> str:
+    """Repair a stored floating list on the way out: anything that breaks the rule is the default ("" is a valid answer)."""
+    canonical = canonical_right_tab_floating(value)
+    return RIGHT_TAB_FLOATING_DEFAULT if canonical is None else canonical
 
 
 def read_designer_view(user_id: Optional[str]) -> tuple[dict, bool]:
@@ -259,6 +323,8 @@ def read_designer_view(user_id: Optional[str]) -> tuple[dict, bool]:
         return designer_view_defaults(), True
     view = {field: normalize_tab_hidden(row.get(column)) for field, column in TAB_HIDDEN_FIELDS.items()}
     view[START_DENSITY_FIELD] = normalize_start_density(row.get(START_DENSITY_COLUMN))
+    view[RIGHT_TAB_ORDER_FIELD] = normalize_right_tab_order(row.get(RIGHT_TAB_FIELDS[RIGHT_TAB_ORDER_FIELD]))
+    view[RIGHT_TAB_FLOATING_FIELD] = normalize_right_tab_floating(row.get(RIGHT_TAB_FIELDS[RIGHT_TAB_FLOATING_FIELD]))
     return view, True
 
 
@@ -408,6 +474,19 @@ def validate_patch(patch: dict) -> None:
             if not isinstance(value, str) or value not in START_DENSITY_DOMAIN:
                 raise UiSettingsError(field, f"{field} must be one of: {', '.join(START_DENSITY_DOMAIN)}.")
             continue
+        if field == RIGHT_TAB_ORDER_FIELD:
+            if canonical_right_tab_order(value) is None:
+                raise UiSettingsError(
+                    field, f"{field} must list each of {RIGHT_TAB_ORDER_DEFAULT} exactly once, comma-separated, without spaces."
+                )
+            continue
+        if field == RIGHT_TAB_FLOATING_FIELD:
+            if canonical_right_tab_floating(value) is None:
+                raise UiSettingsError(
+                    field,
+                    f"{field} must be a comma-separated subset of {RIGHT_TAB_ORDER_DEFAULT} without repeats or spaces (empty allowed).",
+                )
+            continue
         if field in FONT_SCALE_FIELDS:
             if isinstance(value, bool) or not isinstance(value, int) or value not in FONT_SCALE_DOMAIN:
                 raise UiSettingsError(
@@ -477,8 +556,12 @@ def save_ui_settings(user_id: Optional[str], patch: dict) -> dict:
             updated_at=now_iso(),
         )
     view = {
-        # 0 / 1 in the table; the API speaks booleans.
-        DESIGNER_VIEW_FIELDS[key]: int(value) if key in TAB_HIDDEN_FIELDS else value
+        # 0 / 1 in the table; the API speaks booleans.  The floating list is stored sorted into RIGHT_TAB_KEYS order.
+        DESIGNER_VIEW_FIELDS[key]: (
+            int(value) if key in TAB_HIDDEN_FIELDS
+            else canonical_right_tab_floating(value) if key == RIGHT_TAB_FLOATING_FIELD
+            else value
+        )
         for key, value in patch.items()
         if key in DESIGNER_VIEW_FIELDS
     }
@@ -489,6 +572,7 @@ def save_ui_settings(user_id: Optional[str], patch: dict) -> dict:
             unset_columns={
                 **{column: int(TAB_HIDDEN_DEFAULT) for column in TAB_HIDDEN_FIELDS.values()},
                 START_DENSITY_COLUMN: START_DENSITY_DEFAULT,
+                **{column: RIGHT_TAB_DEFAULTS[field] for field, column in RIGHT_TAB_FIELDS.items()},
             },
             updated_at=now_iso(),
         )

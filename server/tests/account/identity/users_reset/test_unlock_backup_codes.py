@@ -53,7 +53,6 @@ def test_unlock_of_a_user_who_is_not_locked_changes_nothing(client, anon_client,
     assert anon_client.post("/auth/login", json=credentials(user)).status_code == 200
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: unlock_user clears only the TOTP lock columns, a password-locked user stays locked")
 def test_unlock_lets_a_password_locked_user_sign_in_again(client, anon_client, user):
     lock_after(client, 3)
     for _ in range(3):
