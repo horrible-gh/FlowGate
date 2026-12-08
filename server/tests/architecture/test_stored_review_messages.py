@@ -9,7 +9,7 @@ fed nothing traceable, or a module constant fails, also behind a local alias.
 """
 import ast
 
-MODULE = "flowgate/delivery/gate/merge/review.py"
+MODULE = "flowgate/delivery/gate/merge/review_conversation.py"
 FUNCTION = "_materialize_pending_conversation_run"
 
 

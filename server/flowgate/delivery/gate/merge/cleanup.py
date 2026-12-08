@@ -22,6 +22,10 @@ from flowgate.infra.git.worktree.service import _abort_disposed_merge_session, _
 
 _log = logging.getLogger(__name__)
 
+# ── Git tangle prevention ──
+# A conflict wait no longer holds the project lock; abandoned sessions are
+# reclaimed by a sweep so one stalled merge can never silently disable every
+# later group's git management (0203 root cause).
 MERGE_SESSION_TTL_HOURS = 24   # quiet-for-this-long conflict → auto-abort
 # a session waiting for its human review that holds the base checkout is
 # kept while it is being looked at (opening the review touches it) but never longer than
@@ -29,6 +33,15 @@ MERGE_SESSION_TTL_HOURS = 24   # quiet-for-this-long conflict → auto-abort
 REVIEW_PENDING_MAX_HOURS = 72
 
 SWEEP_INTERVAL_MIN = 30        # auto-recovery sweep period
+
+
+# ── Post-finalize slot cleanup ─────────────
+# Before 0182 nothing ever removed a finalized group's leftovers: the worktree
+# directory (a full source copy per group), the local work branch ref, and the
+# ledger row accumulated forever (delete_config intentionally leaves worktrees
+# alone, the plan — that guard is about CONFIG deletion and stays). Cleanup
+# now runs best-effort right after a finalize reaches merged/pushed, plus a
+# manual backlog sweep for everything that piled up before this landed.
 
 
 def cleanup_disposed_group(project_id: str, group_id: str) -> dict:
@@ -1000,6 +1013,11 @@ def _startup_group_session(session: dict, project_id: str) -> bool:
     # without recovery evidence; one with evidence is resumed or held.
     _judge_orphan(session, project_id, at_boot=True, trigger=orphan_guard.TRIGGER_STARTUP_ORPHAN)
     return True
+
+
+# ── Boot recovery (P scenario 7 / L) ───────────────
+# Startup recovery lives in git/cleanup.py; it releases every stale project lock,
+# including tr2: holders, without a prefix allowlist.
 
 
 def startup_recovery() -> None:

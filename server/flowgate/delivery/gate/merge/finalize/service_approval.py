@@ -24,6 +24,9 @@ from flowgate.delivery.gate.merge.finalize.service import (
 _log = logging.getLogger("flowgate.delivery.gate.merge.finalize.service")
 
 
+# ── Approval-ride-along git action ──────
+
+
 def _validate_approval_context(
     context: ApprovalFinalizeContext,
     group_id: str,

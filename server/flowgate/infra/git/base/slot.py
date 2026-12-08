@@ -21,16 +21,25 @@ from flowgate.infra.git.refs import _dirty_files, _ignored_paths, _merge_in_prog
 
 _log = logging.getLogger(__name__)
 
+# ── Base-checkout explicit commit / revert ────
+# Default subject for an explicit base-checkout commit: "fix: a.py, b.py", or the
+# abbreviated "fix: a.py and N more" when the joined list overflows COMMIT_SUBJECT_MAX.
 BASE_COMMIT_MSG_PREFIX = "fix: "
 
 BASE_COMMIT_MSG_JOINER = ", "
 
 ADOPT_SNAPSHOT_MSG = "flowgate: adopt snapshot of {base_branch} ({project_id})"
 
+# Subject for the seed commit that BORNs the base branch when a brand-new EMPTY
+# remote is connected: `git clone --branch <base>` cannot create it,
+# so provisioning initializes the slot with this one README.md commit instead.
 BOOTSTRAP_SEED_MSG = "flowgate: initialize {base_branch} ({project_id})"
 
+# Present while an adopt is unfinished — the slot never reports "checkout"
+# until the marker is removed.
 ADOPT_PENDING_MARKER = ".git/flowgate_adopt_pending"
 
+# Per-project last-attempt ledger in the generic system_settings KV (no DDL).
 ATTEMPT_RECORD_KEY = "git.provision.last_attempt.{project_id}"
 
 
@@ -537,6 +546,9 @@ def provision_manual(project_id: str) -> dict:
     }}
 
 
+# ── Manual recovery operations ──────────
+
+
 def manual_fetch(project_id: str) -> dict:
     """POST …/projects/{id}/git/fetch — recovery fetch of the base checkout."""
     from flowgate.delivery.gate.merge import review as _gs
@@ -592,6 +604,15 @@ def manual_fetch(project_id: str) -> dict:
             "fetched": True, "advanced": advanced, "base_branch": base_branch,
             "ahead_count": ahead, "behind_count": behind,
         }}
+
+
+# ── Base-checkout explicit commit / revert ────
+# A src-content save writes straight into the base checkout (an admin edit),
+# leaving it dirty and tripping the E3 merge guard for EVERY group of the
+# project. These operations are the sanctioned way OUT of that state: an
+# explicit, visible commit onto the base branch (no push — the next merge
+# finalize carries it), or a per-file restore to HEAD. Scope always matches the
+# E3 guard exactly: tracked-file changes only.
 
 
 def default_base_commit_message(files: list[str]) -> str:
