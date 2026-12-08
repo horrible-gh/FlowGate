@@ -37,7 +37,8 @@ const props = defineProps<{
 }>()
 
 const WIDE = new Set(['storage_dir', 'voice_dir', 'design_reopen_dir', 'cli_env_passthrough'])
-const HINTS = new Set(['node_id', 'storage_dir', 'voice_dir', 'design_reopen_dir', 'cli_env_passthrough'])
+// The two folders of 시스템 › 일반 carry no hint there (F162-4: that screen shows no explanatory text).
+const HINTS = new Set(['node_id', 'voice_dir', 'cli_env_passthrough'])
 
 const { t } = useI18n()
 const startup = useSystemStartup()

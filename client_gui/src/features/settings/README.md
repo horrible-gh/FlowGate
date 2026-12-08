@@ -31,10 +31,14 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Storage Root: GET `/api/v1/system/storage-root` (configured_value / effective_value /
     effective_source / env_override), read only — no input, save or move, and `storage_root` is
     never sent. `/system/settings/storage-root` is a different contract and is not used.
-  - Scratch retention and AI attachment read limit from the rows of GET `/api/v1/system/settings`,
+  - Scratch retention and the attachment upload limit from the rows of GET `/api/v1/system/settings`,
     saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
     together in one request (strings, never minutes; the server writes the pair in one
-    transaction), `attach_read_max_mb` alone. The AI repeat limit is not on this screen (v02test.0096 F96-11):
+    transaction), `attach_upload_max_mb` alone (MB per file, 1~100, default row 20; it replaced
+    `attach_read_max_mb`, v02test.0162 F162-4). Its input is corrected when the field is left, on Enter and on
+    Save (over 100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the
+    field again. The screen shows no explanatory text, range or default; the 재시작 필요 tags and the
+    environment variable notice stay. The AI repeat limit is not on this screen (v02test.0096 F96-11):
     the max repeat count is a personal setting only (⚙ AI tab, 1~30). The title AI is not on this screen either
     (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI 관리 › 기타 설정). A save counts only when `updated` and a re-read GET both match; invalid input is never
     sent, a failure keeps the input. The Saved notice is for the saved value only: editing
