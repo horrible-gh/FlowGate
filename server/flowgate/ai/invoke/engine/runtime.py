@@ -732,6 +732,8 @@ class ProbeOutcome:
     # PROBE_OK with text that stopped at the output limit (``diagnostic`` then says where).
     # Callers that take a short answer as it is ignore this; AI Evaluation does not.
     truncated: bool = False
+    # a timed-out remote probe's Agent Job times ({claimed_at, started_at}); None otherwise
+    agent_job: Optional[dict] = None
 
 
 class ProbeHandle:
