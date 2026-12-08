@@ -35,7 +35,7 @@
       :run-phase="runPhase"
       :density="top.density"
       :zoom="zoom"
-      :window-state="windowState"
+      :window-state="menuWindowState"
       :targets="menuTargets"
       :recent="recent"
       :can-validate="center.activeCanValidate.value"
@@ -49,7 +49,7 @@
       :run-refused-reason="runRefusalText"
       @command="onTopCommand"
       @toggle-panel="onTogglePanel"
-      @show-tab="onShowTab"
+      @show-tab="onShowWindowTab"
       @update:density="onDensity"
       @update:zoom="onZoomSelect"
       @open-recent="onOpenRecent"
@@ -107,7 +107,7 @@
           :unselected="!hasWorkTarget"
           @resize-bottom="onResizeBottom"
           @resize-end="saveSizes"
-          @show-tool="onShowTab"
+          @show-tool="onShowWindowTab"
         />
       </template>
       <template #right>
@@ -122,7 +122,9 @@
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
+          :file-refresh-token="fileRefreshToken"
           @update:tool="layout.activeRightTool = $event"
+          @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
           @palette-drag-start="selectedPalette = null"
         />
@@ -279,6 +281,8 @@ import {
   nextRunPhase,
   type DesignerArrangeCommand,
   type DesignerTopCommand,
+  type DesignerWindowState,
+  type DesignerWindowTab,
 } from '../top/designerTop'
 import DesignerBody from './DesignerBody.vue'
 import DesignerCenterColumn from './DesignerCenterColumn.vue'
@@ -289,8 +293,9 @@ import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vu
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import {
   createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
-  shownLeftMode, shownRightTool, visibleLeftModes, visibleRightTools,
+  shownLeftMode, visibleLeftModes,
 } from './designerLayout'
+import { dockedTools, focusFloatingTool, shownDockTab, shownDockTool } from './rightDockTools'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
 import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
@@ -326,10 +331,12 @@ onBeforeUnmount(leaveFontScale)
 // F160-4: the tabs turned off in Preferences › 탭 보이기. A Dock draws only its tabs still on; with every tab of a Dock off the
 // Dock is folded (layout.leftTabsOff / rightTabsOff) — `layout.leftCollapsed` / `activeLeftMode` etc. keep the person's own
 // choice, so turning a tab on again puts it back in its place.
+// F163-4: the right Dock's tabs are the open tools not out in a window, in the person's tab order (rightDockTools.ts); the
+// tab shown is the chosen one, or the first tab left when that one is closed or out in a window.
 const leftModes = computed(() => visibleLeftModes(hiddenTabs))
-const rightTools = computed(() => visibleRightTools(hiddenTabs))
+const rightTools = computed(() => dockedTools())
 const shownLeft = computed(() => shownLeftMode(layout.activeLeftMode, hiddenTabs))
-const shownRight = computed(() => shownRightTool(layout.activeRightTool, hiddenTabs))
+const shownRight = computed(() => shownDockTool(layout.activeRightTool))
 watchEffect(() => {
   layout.leftTabsOff = leftModes.value.length === 0
   layout.rightTabsOff = rightTools.value.length === 0
@@ -474,6 +481,22 @@ const explorerExpanded = ref<readonly string[]>([])
 const {
   runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
+
+// F163-4: the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
+// window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
+// mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
+// shows the File tab when it is one (DesignerRightDock `shownTool`), which has no mark of its own here.
+function onShowWindowTab(tab: DesignerWindowTab) {
+  if (tab !== 'project' && tab !== 'file' && focusFloatingTool(tab)) return
+  onShowTab(tab)
+}
+const menuWindowState = computed<DesignerWindowState>(() => {
+  const right = !hasWorkTarget.value && rightTools.value.includes('file') ? 'file' : shownDockTab(layout.activeRightTool)
+  const activeTabs: DesignerWindowTab[] = []
+  if (!hiddenTabs[shownLeft.value]) activeTabs.push(shownLeft.value)
+  if (right && right !== 'file') activeTabs.push(right)
+  return { ...windowState.value, activeTabs }
+})
 
 // F160-4: a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
 function onDensity(level: DesignerDensity) {
