@@ -144,7 +144,6 @@ export default {
       title: 'AI attachment request limits',
       nav: 'AI attachment approval',
       project_sub: 'Set limits for AI-requested attachments for this project only.',
-      system_hint: 'Defaults for every project. A project that sets nothing follows these values.',
       project_hint: 'Empty items follow the system value (shown dimmed in the field).',
       fields: {
         max_file_bytes: 'Max size per file',
@@ -168,8 +167,8 @@ export default {
       required: 'Enter {name}.',
       integer: '{name} must be a whole number.',
       out_of_range: '{name} is out of the allowed range.',
-      open: 'Open',
-      close: 'Close',
+      expand: 'Expand ▾',
+      collapse: 'Collapse ▴',
       project_overrides: 'Per-project overrides',
       choose_project: 'Choose a project',
       projects_failed: 'Could not load the project list.',
