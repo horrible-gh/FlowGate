@@ -21,9 +21,11 @@
 // the right Dock became the Tool Panel; which tool it shows is layout state
 // too, so the choice survives a collapse the same way the left Explorer mode does.
 
+// F163-6: the left Dock shows the Project Explorer only (the File Explorer moved to the right). 'file' stays in the type
+// because it is still a saved tab key (designer_tab_hidden_file); it is no longer a mode the Dock can show.
 export type DesignerLeftMode = 'project' | 'file'
 
-export const DESIGNER_LEFT_MODES: readonly DesignerLeftMode[] = ['project', 'file']
+export const DESIGNER_LEFT_MODES: readonly DesignerLeftMode[] = ['project']
 
 /** flowgate.v02.0037 — the right Tool Panel tabs with a Preferences 「탭 보이기」 switch, in key order (대화 / 팔레트 / Git). */
 export type DesignerRightTool = 'palette' | 'conversation' | 'git'
