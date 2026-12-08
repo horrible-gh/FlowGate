@@ -147,11 +147,14 @@ def scope(kind, **data):
                       Path(old.db.CONFLICT_DIR)/filename, Path(old.db.CONFLICT_DIR)/('_conflict_'+filename)))
     elif kind == 'restore_numbering':
         from flowgate.infra.db.connection import get_store
+        renamed = data.get('renames') or {}
         for doc in data['snapshot'].get('documents', []):
-            current = get_store()._fetch_one('SELECT * FROM documents WHERE doc_id = ?', [doc['doc_id']])
+            current = get_store()._fetch_one(
+                'SELECT * FROM documents WHERE doc_id = ?', [renamed.get(doc['doc_id'], doc['doc_id'])])
             if current:
                 gate.require_none(current)
-            gate.require_none(doc)
+            if doc['doc_id'] not in renamed:
+                gate.require_none(doc)
             paths.extend(p for p, _ in gate.candidates(doc))
     elif kind == 'copy_storage':
         from flowgate.infra.storage.migration import COPY_SUBDIRS

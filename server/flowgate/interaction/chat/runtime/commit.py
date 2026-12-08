@@ -21,7 +21,7 @@ anything -- the chat stays a chat:
    the group type and the file count. Changes left uncommitted from before (an earlier
    failed commit, an edit outside the chat) go into the same commit -- a commit is of the
    worktree, as a card's is.
-3. The outcome is written into the conversation as a FlowGate turn (speaker ``system``):
+3. The outcome is written into the conversation as a FlowGate turn (participant ``system:flowgate``):
    the SHA, subject and files of a commit, or why the commit failed and which files are
    still uncommitted. A failed commit never blocks the next chat; the next edit-mode
    chat's end commits the leftover changes. New files the tool-debris rule keeps out of

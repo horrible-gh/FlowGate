@@ -279,7 +279,7 @@ def _graph_error(exc: Exception) -> RequestError:
     if code in ("run_finished", "chat_run_finished"):
         return RequestError(409, "attachment_request_run_finished",
                             "this AI run has already finished; requests come from a live run")
-    if code in ("run_cancelled", "chat_run_cancelled"):
+    if code in ("run_cancelled", "chat_run_cancelled", "chat_document_run_cancelled"):
         return RequestError(409, "attachment_request_run_cancelled", "this AI run is being cancelled")
     if status == 401 or code == "unauthorized":
         return RequestError(401, "attachment_request_unauthorized", "a live AI run token is required")
@@ -919,7 +919,7 @@ def preview(request_id: str, user: dict) -> dict:
         raise RequestError(410, "attachment_request_file_missing", "the staged file is gone")
     with open(path, "rb") as fh:
         data = fh.read(ATTACH_PREVIEW_MAX_BYTES + 1)
-    # Fixed 1 MiB — independent of the attach_read_max_mb system setting.
+    # Fixed 1 MiB — independent of the attach_upload_max_mb system setting.
     truncated = len(data) > ATTACH_PREVIEW_MAX_BYTES
     data = data[:ATTACH_PREVIEW_MAX_BYTES]
     base = {"ok": True, "request_id": row["request_id"], "filename": row["filename"], "size": int(row["size"])}

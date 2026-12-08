@@ -32,7 +32,6 @@ def test_correcting_the_reason_rewrites_the_latest_rejection_without_adding_one(
     assert [c["previous_reason"] for c in history[0]["corrections"]] == ["First reason"]
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: PATCH /api/v1/documents/rejection_reason answers 404 Resource not found instead of correcting the reason")
 def test_correcting_by_body_form_names_the_document_in_the_body(client, rejected):
     response = client.patch("/api/v1/documents/rejection_reason", json={"doc_id": rejected["doc_id"], "reason": "Body form"})
 

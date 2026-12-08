@@ -241,15 +241,22 @@ def _project_column(columns: Iterable[str]) -> Optional[str]:
 
 def _owner_filter(store, project_col: Optional[str], text_columns: list[_Column], rw: KeyRewriter):
     """``(sql, params)`` true for this project's rows (``owned_exact`` applies there), or None when the table does not
-    tell (the text decides): a text ``project_id`` / ``project`` column, else a ``group_id`` / ``doc_id`` id prefix."""
+    tell (the text decides): a text ``project_id`` / ``project`` column, else a ``group_id`` / ``doc_id`` id prefix.
+
+    With both, a row whose project column is empty is told by its id prefix: rows written before the column was
+    filled (a Flow merge session from before ``create_session`` stored ``project_id``) still belong to the project
+    their ``group_id`` names."""
     names = {c.name for c in text_columns if not c.json_type}
     col = _quote(store, project_col) if project_col in names else None
+    id_col = next((_quote(store, name) for name in ("group_id", "doc_id") if name in names), None)
+    prefix = rw.project_id.replace("!", "!!").replace("%", "!%").replace("_", "!_") + ".%"
+    if col and id_col:
+        return (f"(COALESCE({col}, '') = ? OR (COALESCE({col}, '') = ''"
+                f" AND COALESCE({id_col}, '') LIKE ? ESCAPE '!'))"), [rw.project_id, prefix]
     if col:
         return f"COALESCE({col}, '') = ?", [rw.project_id]
-    for name in ("group_id", "doc_id"):
-        if name in names:
-            prefix = rw.project_id.replace("!", "!!").replace("%", "!%").replace("_", "!_") + ".%"
-            return f"COALESCE({_quote(store, name)}, '') LIKE ? ESCAPE '!'", [prefix]
+    if id_col:
+        return f"COALESCE({id_col}, '') LIKE ? ESCAPE '!'", [prefix]
     return None
 
 

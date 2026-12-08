@@ -91,16 +91,8 @@ export default {
       title: 'Storage root',
       configured: 'Stored value',
       effective: 'Path in use',
-      source: 'Taken from',
       unset: 'Not set',
-      sources: {
-        env: 'Environment variable FLOWGATE_STORAGE_DIR',
-        project_override: 'Project path',
-        system_setting: 'System setting',
-        default: 'Default path',
-      },
       env_override: 'The environment variable FLOWGATE_STORAGE_DIR takes precedence over the stored value.',
-      readonly_hint: 'The storage root cannot be changed or moved on this screen.',
     },
     scratch: {
       title: 'Scratch retention',
@@ -114,13 +106,10 @@ export default {
       invalid_value: 'Enter a whole number of 1 or more.',
       invalid_unit: 'Choose minutes, hours or days.',
       too_large: 'The value is too large.',
-      hint: 'Scratch space of runs and work tokens is cleaned up after this period. The default is 7 days. Value and unit are saved together.',
     },
-    attach_read: {
-      title: 'AI attachment read limit',
-      label: 'Maximum size (MB)',
-      invalid: 'Enter a whole number of MB from {min} to {max}.',
-      hint: 'The largest attachment an AI may read. 1 to 64 MB, default 1 MB. A saved value applies at once without a server restart. The upload-request preview stays at 1 MB.',
+    attach_upload: {
+      title: 'Attachment upload limit',
+      label: 'Max size per file (MB)',
     },
     leave: {
       title: 'You have unsaved changes',

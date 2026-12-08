@@ -91,16 +91,8 @@ export default {
       title: '저장 Root',
       configured: '저장된 값',
       effective: '실제 사용 경로',
-      source: '적용 출처',
       unset: '미설정',
-      sources: {
-        env: '환경 변수 FLOWGATE_STORAGE_DIR',
-        project_override: '프로젝트 지정 경로',
-        system_setting: '시스템 저장값',
-        default: '기본 경로',
-      },
       env_override: '환경 변수 FLOWGATE_STORAGE_DIR가 저장된 값보다 우선 적용되고 있습니다.',
-      readonly_hint: '저장 Root는 이 화면에서 바꾸거나 옮길 수 없습니다.',
     },
     scratch: {
       title: 'Scratch 보존 기간',
@@ -114,13 +106,10 @@ export default {
       invalid_value: '1 이상의 정수를 입력하세요.',
       invalid_unit: '단위는 분 · 시간 · 일 중에서 고르세요.',
       too_large: '값이 너무 큽니다.',
-      hint: '실행과 작업 토큰의 scratch 공간을 이 기간이 지나면 정리합니다. 기본값은 7일입니다. 값과 단위는 함께 저장됩니다.',
     },
-    attach_read: {
-      title: 'AI 첨부 읽기 상한',
-      label: '최대 크기 (MB)',
-      invalid: '{min}~{max} 사이의 정수(MB)를 입력하세요.',
-      hint: 'AI가 첨부 파일을 읽을 수 있는 최대 크기입니다. 1~64MB, 기본값은 1MB입니다. 저장하면 서버 재시작 없이 바로 적용됩니다. 첨부 요청 미리보기는 1MB 그대로입니다.',
+    attach_upload: {
+      title: '첨부 올리기 한도',
+      label: '파일당 최대 크기 (MB)',
     },
     leave: {
       title: '저장하지 않은 변경이 있습니다',

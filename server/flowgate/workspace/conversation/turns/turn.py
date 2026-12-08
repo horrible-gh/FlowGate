@@ -424,13 +424,13 @@ def resolve_actor(actor: dict[str, Any], display_name_hint: Optional[str] = None
         }
     if kind == "system":
         # FlowGate itself speaks in a chat (the chat commit point's
-        # outcome). Its own speaker, so a screen never takes it for the AI's reply.
+        # outcome). Its own participant; no source run, so it is never taken for the run's reply.
         return {
-            "speaker": "system",
+            "speaker": "ai",
             "participant_key": turn_store.compose_participant_key("system", "flowgate"),
             "display_name": actor.get("display_name") or "FlowGate",
             "locale": None,
-            "source_run_id": actor.get("run_id"),
+            "source_run_id": None,
         }
     raise ConversationTurnError(401, "Invalid conversation actor.")
 

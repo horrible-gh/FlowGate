@@ -124,8 +124,6 @@ def test_old_branch_fetched_by_the_job_is_not_forked_beside(integrated):
     assert slot.branch not in slot.branches()
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: the refused provision records the fg/ name in the ledger, so the "
-                                       "next request forks fg/ beside the fetched old branch")
 def test_request_after_the_job_refused_takes_the_fetched_old_branch(integrated):
     slot = integrated
     old_branch_appears_on_origin_unfetched(slot)

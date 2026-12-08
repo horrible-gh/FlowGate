@@ -13,7 +13,7 @@ from pathlib import Path
 
 JST = timezone(timedelta(hours=9))
 
-_SERVER_DIR = Path(__file__).resolve().parents[3]  # server/
+_SERVER_DIR = Path(__file__).resolve().parents[4]  # server/
 _SCHEMA_SQL = _SERVER_DIR / "sql" / "migrations" / "sqlite" / "001_flowgate_schema.sql"
 
 
@@ -221,8 +221,7 @@ def run(db_path: str | None = None, legacy_db_path: str | None = None) -> None:
     legacy_db_path: path to the legacy DB (if missing, only create a new DB)
     """
     if db_path is None:
-        server_dir = Path(__file__).resolve().parents[3]
-        db_path_obj = server_dir / "storage" / "flow_gate_new.db"
+        db_path_obj = _SERVER_DIR / "storage" / "flow_gate_new.db"
     else:
         db_path_obj = Path(db_path)
 
