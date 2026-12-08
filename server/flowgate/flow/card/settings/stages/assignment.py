@@ -207,7 +207,11 @@ def basis_rejected(basis: Optional[dict]) -> bool:
 
 
 def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
-    """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``."""
+    """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``.
+
+    F166-2: a revision the assignment's own review loop reworked (``reworked_by_own_loop``) is no new submission of
+    it — as for an AI author, a reworked revision no review answered ends the assignment on its spent review count;
+    the rejections that loop made and answered are its own too. A revision saved after it (a person's) is new."""
     if a is None:
         return True
     if a.get("author") == AI:
@@ -218,9 +222,27 @@ def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
     if doc["doc_id"] != b.get("doc_id"):
         return True
     if int(doc.get("revision_no") or 0) > int(b.get("revision_no") or 0):
-        return True
+        return not reworked_by_own_loop(a, doc)
     return int(run_steps.rejection_count(doc) or 0) > int(b.get("rejection_count") or 0) \
         and doc.get("doc_review_status") != "rejected"
+
+
+def reworked_by_own_loop(a: dict, doc: dict) -> bool:
+    """F166-2: the document's current revision is a rework of ``a``'s own review loop — its write record proves one AI
+    run wrote it (``run_steps.revision_ai_run``, the evidence ``written_by`` reads) and that run ran a ledger request
+    made for ``a`` (``run_steps.assignment_ai_runs``: its stage and seq, the loop's rework hop). Anything not proven so
+    (a person's later save, an unknown or mixed write, another assignment's or run's write, a failed read) is not."""
+    if not a.get("attempt_id") or doc.get("doc_id") != a.get("basis_doc_id"):
+        return False
+    ai_run = run_steps.revision_ai_run(doc["doc_id"])
+    if not ai_run:
+        return False
+    try:
+        return ai_run in run_steps.assignment_ai_runs(a["attempt_id"], a["stage"], a["seq"])
+    except Exception:  # noqa: BLE001 — not proven: a new submission, as before
+        _log.warning("assignment runs not read attempt=%s stage=%s seq=%s", a.get("attempt_id"), a.get("stage"),
+                     a.get("seq"), exc_info=True)
+        return False
 
 
 def current_review_assignment(attempt_id: Optional[str], stage: str) -> Optional[dict]:
