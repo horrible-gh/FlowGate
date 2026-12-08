@@ -44,7 +44,6 @@ def test_form_refuses_an_anonymous_caller_and_a_bad_id(api_client, client, q_doc
     assert client.get("/api/v1/qa/first/form").status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: Q answer form is served without a project permission check")
 def test_form_refuses_a_user_without_project_access(api_client, q_document):
     response = api_client(seed.users.create_user()).get(f"/api/v1/qa/{q_document['id']}/form")
 

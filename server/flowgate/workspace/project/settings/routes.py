@@ -971,9 +971,13 @@ def numbering_verify(
 
 @router.get("/jobs/{job_id}/status")
 def job_status(job_id: int, user=Depends(get_current_user)):
+    """A numbering job's status; the caller needs ``project.settings.read`` on the job's project."""
+    from flowgate.account.identity.rbac import access
+
     row = get_numbering_job(job_id)
     if not row:
         raise HTTPException(status_code=404, detail="Job not found")
+    access.require(user, row.get("project_id"), "project.settings.read")
     return row
 
 

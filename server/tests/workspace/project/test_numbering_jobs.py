@@ -173,8 +173,6 @@ def test_verify_of_a_project_whose_ids_match_the_setting_is_ok(client, project):
     assert body["ok"] is True and body["width_mismatches"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: GET /jobs/{id}/status only needs a signed-in user, so a user "
-                                        "without a role on the project reads its numbering job")
 def test_job_status_is_refused_for_a_user_without_a_role_on_the_project(api_client, client, outsider, project):
     job = queue_group_job(client, project["project_id"])
 

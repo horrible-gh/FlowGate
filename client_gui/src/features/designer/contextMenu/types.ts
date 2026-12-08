@@ -4,6 +4,7 @@
 // or shell. `flow.delete` means the existing dispose (DC) request and `*.git.revert` the
 // "restore the Flow worktree's uncommitted changes to the group HEAD" request — both stay unwired until a
 // later T connects them; no permanent-delete or Base-restore command exists.
+// F162: the mockup's Project 정보 / Group 정보 (`project.info` / `group.info`) were removed — 38 of the mockup's 40 remain here.
 // all 40 items are shown where the mockup puts them; one the area has
 // not connected is shown disabled and says why — '연결 예정' (PLANNED_COMMANDS, the 2-B existing server contracts) or
 // '미구현' (everything else) — and never requests.
@@ -11,7 +12,7 @@
 // contracts (flow.delete = the existing dispose, DC); a host that lends no server path still shows them '연결 예정'.
 
 export const COMMANDS = [
-  'project.newGroup', 'project.info', 'group.newFlow', 'group.rename', 'group.info',
+  'project.newGroup', 'group.newFlow', 'group.rename',
   'flow.rename', 'flow.delete', 'folder.open', 'folder.newFolder', 'folder.newFile',
   'folder.rename', 'folder.download', 'folder.upload', 'folder.git.changes',
   'folder.git.revert', 'folder.git.history', 'folder.delete', 'file.open', 'file.rename',

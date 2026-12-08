@@ -196,7 +196,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
   } = createWorktreeViews(git, state, wsrc)
   const core: WorktreeCore = { git, options, state, marks, src, wsrc, projectId, groupId, gateOpen }
   const { pendingReads, applyAfter, flushReads, requestReads } = createWorktreeReads(core)
-  const { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase } = createWorktreeExecution(core, {
+  const { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase, previewRollback, rollbackMerge } = createWorktreeExecution(core, {
     ticket,
     isCurrent,
     reportError,
@@ -697,6 +697,8 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     execute,
     updateFromBase,
     reconstruct,
+    previewRollback,
+    rollbackMerge,
     refresh,
     ticket,
     isCurrent,
