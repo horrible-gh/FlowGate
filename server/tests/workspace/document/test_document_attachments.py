@@ -240,26 +240,75 @@ def test_download_names_a_hangul_file_in_the_rfc5987_form_and_carries_an_etag(cl
     assert response.headers["etag"].startswith('"sha256-')
 
 
-def test_upload_over_the_size_limit_is_refused_and_stores_nothing(client, document):
-    from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
+MIB = 1048576
 
-    response = client.post(url(document), files=[("file", ("big.bin", b"x" * (ATTACH_MAX_UPLOAD_BYTES + 1), "application/octet-stream"))])
+
+def set_upload_limit_mb(value):
+    """The system setting attach_upload_max_mb (applies to the next call, no restart)."""
+    from flowgate.account.settings.repository import system_settings
+
+    system_settings.set_value("attach_upload_max_mb", str(value), "integer")
+
+
+def test_upload_over_the_size_limit_is_refused_and_stores_nothing(client, document):
+    set_upload_limit_mb(1)
+
+    response = client.post(url(document), files=[("file", ("big.bin", b"x" * (MIB + 1), "application/octet-stream"))])
 
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "ATTACHMENT_TOO_LARGE"
-    assert response.json()["error"]["details"]["limit_bytes"] == ATTACH_MAX_UPLOAD_BYTES
+    assert response.json()["error"]["details"]["limit_bytes"] == MIB
     assert client.get(url(document)).json()["data"]["count"] == 0
 
 
-def test_read_over_the_ceiling_is_refused_whole_and_at_the_ceiling_it_passes(client, document):
-    from flowgate.workspace.document.attachments.constants import ATTACH_READ_MAX_BYTES
+def test_upload_at_the_size_limit_passes(client, document):
+    set_upload_limit_mb(1)
 
-    upload(client, document, name="exact.txt", data=b"x" * ATTACH_READ_MAX_BYTES)
-    upload(client, document, name="big.txt", data=b"x" * (ATTACH_READ_MAX_BYTES + 1))
+    assert upload(client, document, name="exact.bin", data=b"x" * MIB)["attachments"][0]["size"] == MIB
+
+
+def test_the_upload_limit_follows_the_setting_without_a_restart(client, document):
+    from flowgate.workspace.document.attachments import upload_limit
+
+    assert upload_limit.get_max_bytes() == 20 * MIB  # no row -> 20 MB default
+    set_upload_limit_mb(1)
+    refused = client.post(url(document), files=[("file", ("a.bin", b"x" * (MIB + 1), "application/octet-stream"))])
+    set_upload_limit_mb(2)
+    accepted = client.post(url(document), files=[("file", ("a.bin", b"x" * (MIB + 1), "application/octet-stream"))])
+
+    assert refused.status_code == 413 and accepted.status_code == 201
+
+
+def save_upload_limit_through_settings(client, value):
+    """Saved the way the System > General screen saves it: PATCH /system/settings."""
+    response = client.patch("/api/v1/system/settings", json={"updates": {"attach_upload_max_mb": value}})
+    assert response.status_code == 200 and response.json()["updated"][0]["setting_value"] == value
+
+
+def test_limit_saved_through_settings_5mb_refuses_over_and_50mb_takes_21mb(client, document):
+    save_upload_limit_through_settings(client, "5")
+    refused = client.post(url(document), files=[("file", ("over.bin", b"x" * (5 * MIB + 1), "application/octet-stream"))])
+    save_upload_limit_through_settings(client, "50")
+    accepted = client.post(url(document), files=[("file", ("big.bin", b"x" * (21 * MIB), "application/octet-stream"))])
+
+    assert refused.status_code == 413 and refused.json()["error"]["code"] == "ATTACHMENT_TOO_LARGE"
+    assert refused.json()["error"]["details"]["limit_bytes"] == 5 * MIB
+    assert accepted.status_code == 201, accepted.json()
+    assert accepted.json()["data"]["attachments"][0]["size"] == 21 * MIB
+
+
+def test_read_over_the_ceiling_is_refused_whole_and_at_the_ceiling_it_passes(client, document):
+
+    # The AI read ceiling is the upload ceiling (attach_upload_max_mb).
+    set_upload_limit_mb(1)
+    upload(client, document, name="exact.txt", data=b"x" * MIB)
+    set_upload_limit_mb(2)
+    upload(client, document, name="big.txt", data=b"x" * (MIB + 1))
+    set_upload_limit_mb(1)
 
     exact = client.get(url(document, "/exact.txt/read"), params={"mode": "base64"})
     big = client.get(url(document, "/big.txt/read"))
 
     assert exact.status_code == 200 and exact.json()["data"]["kind"] == "binary"
     assert big.status_code == 413 and big.json()["error"]["code"] == "READ_TOO_LARGE"
-    assert big.json()["error"]["details"]["limit_bytes"] == ATTACH_READ_MAX_BYTES
+    assert big.json()["error"]["details"]["limit_bytes"] == MIB

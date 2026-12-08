@@ -269,7 +269,6 @@ def test_push_publishes_the_base_branch_to_the_remote(client, worker, connected,
     assert git.run(["rev-parse", "refs/heads/main"], remote.bare) == local
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: a push refused because the remote went ahead answers 500 push_rejected")
 def test_push_after_the_remote_went_ahead_is_refused_as_a_conflict_and_changes_nothing(client, worker, connected, remote):
     theirs = delivery_gate.remote_commit(remote, "main", "theirs.txt", "theirs\n")
     base_commit(connected, "local.txt", "local\n")

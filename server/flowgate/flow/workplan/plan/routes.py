@@ -36,7 +36,7 @@ from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.document.core.constants import WORK_PLAN_TYPE
-from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
+from flowgate.workspace.document.attachments import upload_limit as attach_upload_limit
 from flowgate.workspace.document.core.type_code import doc_code_seq_text
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.flow.workplan.plan import service as wp
@@ -434,7 +434,7 @@ def _read_view(doc: dict, body: dict) -> dict:
         "limits": {
             "note_max_chars": wp.NOTE_MAX_CHARS,
             "pre_instruction_text_max_chars": wp.PRE_INSTRUCTION_TEXT_MAX_CHARS,
-            "pre_instruction_attachment_max_bytes": ATTACH_MAX_UPLOAD_BYTES,
+            "pre_instruction_attachment_max_bytes": attach_upload_limit.get_max_bytes(),
         },
         "last_application": (applications.get("items") or [None])[0],
     }

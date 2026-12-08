@@ -227,11 +227,19 @@ def reset_password(user_id: str, new_password: str) -> bool:
 
 
 def unlock_user(user_id: str) -> bool:
-    """Unlock the account: totp_locked_until=NULL, totp_failed_count=0."""
+    """Unlock the account: clear the password and TOTP failure counters and lock times."""
     row = _db_users.get_by_id(user_id)
     if not row:
         return False
-    _db_users.update(user_id, {"totp_locked_until": None, "totp_failed_count": 0})
+    _db_users.update(
+        user_id,
+        {
+            "login_locked_until": None,
+            "login_failed_count": 0,
+            "totp_locked_until": None,
+            "totp_failed_count": 0,
+        },
+    )
     return True
 
 

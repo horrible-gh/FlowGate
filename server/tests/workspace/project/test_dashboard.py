@@ -258,15 +258,6 @@ def test_ai_overview_names_a_failed_section_and_still_serves_the_others(client, 
     assert all(body[other] is not None for other in ("connections", "evaluation", "ai_groups") if other != section)
 
 
-def test_ai_overview_of_a_missing_project_is_not_found(client):
-    response = client.get("/api/v1/projects/ghost-project/ai-overview")
-
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Resource not found"}
-
-
-@pytest.mark.xfail(strict=True, reason="server bug: the access check answers a missing project first, so the "
-                                        "project_not_found body of ai-overview is never returned")
 def test_ai_overview_of_a_missing_project_names_the_project_not_found_code(client):
     response = client.get("/api/v1/projects/ghost-project/ai-overview")
 

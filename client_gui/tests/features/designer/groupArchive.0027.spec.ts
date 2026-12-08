@@ -25,26 +25,26 @@ vi.mock('@shared/api', () => ({
 
 registerAppMessages(i18n)
 
-const ALL = ['group.newFlow', 'group.rename', 'group.info', 'group.archive', 'group.restore'] as const
+const ALL = ['group.newFlow', 'group.rename', 'group.archive', 'group.restore'] as const
 const keysOf = (model: ReturnType<typeof projectTreeMenu>) => model.items.map((item) => (item.kind === 'separator' ? '|' : item.key))
 const group = { kind: 'group' as const, projectId: 'p', groupId: 'module:p:ui' }
 
 describe('v02gui.0027 — the Group menu part', () => {
   it('ends with 그룹 아카이브 after a separator; an archived Group offers 그룹 복원 instead', () => {
     const open = projectTreeMenu({ target: group, available: { currentProject: true }, connected: ALL })
-    expect(keysOf(open)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info', '|', 'group.archive'])
+    expect(keysOf(open)).toEqual(['group.newFlow', '|', 'group.rename', '|', 'group.archive'])
     expect(open.request('group.archive')).toEqual({ command: 'group.archive', target: group })
     const archived = projectTreeMenu({ target: { ...group, archived: true }, available: { currentProject: true, groupArchived: true }, connected: ALL })
-    expect(keysOf(archived)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info', '|', 'group.restore'])
+    expect(keysOf(archived)).toEqual(['group.newFlow', '|', 'group.rename', '|', 'group.restore'])
     expect(archived.request('group.archive')).toBeNull()
     expect(archived.request('group.restore')?.command).toBe('group.restore')
   })
 
   it('is hidden where the host does not connect it, and never offered for the "All" bucket', () => {
     const unconnected = projectTreeMenu({ target: group, available: { currentProject: true }, connected: ['group.newFlow', 'group.rename'] })
-    expect(keysOf(unconnected)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info'])
+    expect(keysOf(unconnected)).toEqual(['group.newFlow', '|', 'group.rename'])
     const bucket = projectTreeMenu({ target: group, available: { currentProject: true, groupArchivable: false }, connected: ALL })
-    expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename', 'group.info'])
+    expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename'])
     const otherProject = projectTreeMenu({ target: group, available: { currentProject: false }, connected: ALL })
     expect(otherProject.request('group.archive')).toBeNull()
   })

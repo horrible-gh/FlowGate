@@ -22,7 +22,7 @@ Deviations recorded as design changes (0669 chat):
 * The push is not forced with a lease on h0: it is the old plain push, so git itself
   refuses anything but a fast-forward. h0 is recorded and checked as 4.4 asks, but a
   remote that moved elsewhere is not a recovery case here: the plain push either
-  fast-forwards or is rejected (PERMANENT ``push_rejected``, 500 as before).
+  fast-forwards or is rejected (PERMANENT ``push_rejected``: 409 when the remote went ahead, else 500).
 * The unmerge ledger change moves from before the reset to the done transaction, so a
   crash can no longer leave ``awaiting_choice`` over an unrewound base. The window is the
   other way round now: base rewound, ledger still ``merged`` until done.
@@ -431,10 +431,12 @@ def _push(ctx: store.JobContext, op: _Op) -> None:
                     raise _transient("push_result_unknown")
                 if remote != h1:
                     ahead, local_ahead = push_reject.measure(op.repo, remote or None, h1, h1)
+                    reject = push_reject.build(proc, redact.secrets_of(cfg), remote_ahead=ahead,
+                                               local_ahead=local_ahead)
                     store.ensure_lease(ctx)
-                    _phase(ctx, ctx.job["phase"], push_reject=push_reject.build(
-                        proc, redact.secrets_of(cfg), remote_ahead=ahead, local_ahead=local_ahead))
-                    raise _fail(GitServiceError(500, "push_rejected", "Git push was rejected",
+                    _phase(ctx, ctx.job["phase"], push_reject=reject)
+                    status = 409 if reject.get("kind") == "remote_ahead" else 500
+                    raise _fail(GitServiceError(status, "push_rejected", "Git push was rejected",
                                                 diagnostic=_gs._last_line(proc.stderr)))
             else:
                 remote = h1

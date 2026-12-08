@@ -98,6 +98,15 @@ def test_answer_without_text_is_an_empty_response(client, api_provider, connecti
     assert (body["status"], body["reason"], body["launched"]) == ("api_failed", "empty_response", False)
 
 
+@pytest.mark.parametrize("reason", ["output_limit_reached", "reasoning_only"])
+def test_answer_without_text_names_the_cause_the_wire_found(client, api_provider, connection_transport, reason):
+    connection_transport.answers_without_text(reason, "finish_reason=length")
+
+    body = probe_saved(client, api_provider)
+
+    assert (body["status"], body["reason"], body["launched"]) == ("api_failed", reason, False)
+
+
 def test_crashing_transport_is_reported_not_raised(client, api_provider, connection_transport):
     connection_transport.raises(RuntimeError("socket gone"))
 

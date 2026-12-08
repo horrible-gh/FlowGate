@@ -12,10 +12,10 @@ import {
   plannedCommands, targets, unimplementedCommands,
 } from './contextMenuFixtures.0060'
 
-// Expected sequence comes from the attached mockup, including separator positions.
+// Expected sequence comes from the attached mockup, including separator positions (F162: without Project / Group 정보).
 const sequences = [
-  ['project.newGroup', '|', 'project.info'],
-  ['group.newFlow', '|', 'group.rename', 'group.info'],
+  ['project.newGroup'],
+  ['group.newFlow', '|', 'group.rename'],
   ['flow.rename', '|', 'flow.delete'],
   ['folder.open', '|', 'folder.newFolder', 'folder.newFile', '|', 'folder.rename', 'folder.download', 'folder.upload',
     ['folder.git.changes', 'folder.git.revert', 'folder.git.history'], '|', 'folder.delete'],
@@ -31,7 +31,7 @@ const outline = (items: readonly MenuItem[]) => items.map((item) =>
   item.kind === 'separator' ? '|' : item.kind === 'submenu' ? item.children.map((child) => child.kind === 'separator' ? '|' : child.key) : item.key)
 /** [command, disabled, reason] of every action (submenu children included). */
 const states = (items: readonly MenuItem[]) => actions(items).map((item) => [item.command, !!item.disabled, item.disabledReason ?? null])
-const glyphs = ['＋|ⓘ', '＋|✎ⓘ', '✎|×', '↗|＋＋|✎↓↑⑂|×', '↗|✎↓⑂|×', '×⊟☒', '＋|▣▢|≡', 'ⓘ|▣|×', '⚙|▣≡|×', '⌁', '＋']
+const glyphs = ['＋', '＋|✎', '✎|×', '↗|＋＋|✎↓↑⑂|×', '↗|✎↓⑂|×', '×⊟☒', '＋|▣▢|≡', 'ⓘ|▣|×', '⚙|▣≡|×', '⌁', '＋']
 
 describe('five independent menu parts / eleven kinds (0060)', () => {
   it.each(targets.map((target, i) => [target.kind, target, i] as const))('%s follows the complete mockup without performing commands', (_, target, i) => {
@@ -50,10 +50,12 @@ describe('five independent menu parts / eleven kinds (0060)', () => {
     expect(JSON.stringify(target)).toBe(before)
     expect(model.request('not-a-command')).toBeNull()
   })
-  it('defines exactly forty commands and no permanent-delete or Base restore command', () => {
+  it('defines exactly 38 commands (the mockup\'s 40 without Project / Group 정보) and no permanent-delete or Base restore command', () => {
     const all = new Set(targets.flatMap((target) => actions(modelFor(target).items).map((a) => a.command)))
     expect([...all].sort()).toEqual([...COMMANDS].sort())
-    expect(all.size).toBe(40)
+    expect(all.size).toBe(38)
+    expect([...all]).not.toContain('project.info')
+    expect([...all]).not.toContain('group.info')
     expect([...all].join(' ')).not.toMatch(/permanent|base|untracked/)
   })
   // (Q item 459, replacing "Hide commands that are not wired up"): nothing connected → every mockup item stays
@@ -67,7 +69,7 @@ describe('five independent menu parts / eleven kinds (0060)', () => {
       paletteMenu({ target: { kind: 'palette', definitionId: 'task' }, available: { canPlace: true } }),
     ]
     expect(models.map((m) => outline(m.items))).toEqual([
-      ['project.newGroup', '|', 'project.info'],
+      ['project.newGroup'],
       ['folder.newFolder', 'folder.newFile', '|', 'folder.download', 'folder.upload', ['folder.git.changes', 'folder.git.revert', 'folder.git.history']],
       ['tab.close', 'tab.closeOthers', 'tab.closeAll'],
       ['node.detail', '|', 'node.copy', '|', 'node.delete'],
@@ -83,17 +85,17 @@ describe('five independent menu parts / eleven kinds (0060)', () => {
       }
     }
   })
-  it('T#1 states of the 40: 13 run, 11 연결 예정, 16 미구현; the 2-B list is the part contract', () => {
+  it('T#1 states of the 38: 13 run, 11 연결 예정, 14 미구현; the 2-B list is the part contract', () => {
     expect([...PLANNED_COMMANDS].sort()).toEqual([...plannedCommands].sort())
-    expect(new Set([...connectedNow, ...plannedCommands, ...unimplementedCommands]).size).toBe(40)
+    expect(new Set([...connectedNow, ...plannedCommands, ...unimplementedCommands]).size).toBe(38)
     expect([...connectedNow, ...plannedCommands, ...unimplementedCommands].sort()).toEqual([...COMMANDS].sort())
     const shown = targets.flatMap((target) => states(modelFor(target, connectedNow).items))
     const byCommand = new Map(shown.map(([command, , reason]) => [command, reason]))
-    expect(byCommand.size).toBe(40)
+    expect(byCommand.size).toBe(38)
     expect([...byCommand].filter(([, reason]) => reason === null).map(([c]) => c).sort()).toEqual([...connectedNow].sort())
     expect([...byCommand].filter(([, reason]) => reason === 'planned').map(([c]) => c).sort()).toEqual([...plannedCommands].sort())
     expect([...byCommand].filter(([, reason]) => reason === 'unimplemented').map(([c]) => c).sort()).toEqual([...unimplementedCommands].sort())
-    // Not one of the 27 requests anything; Git Revert / 이력 and the multi-selection items included.
+    // Not one of the 25 requests anything; Git Revert / 이력 and the multi-selection items included.
     for (const target of targets) {
       const model = modelFor(target, connectedNow)
       for (const item of actions(model.items).filter((entry) => !(connectedNow as readonly string[]).includes(entry.command))) {
@@ -251,8 +253,8 @@ describe('five independent menu parts / eleven kinds (0060)', () => {
   })
   it('rejects a disabled parent request even if a child is enabled', () => {
     const model = makeMenu(targets[0], [{ kind: 'submenu', key: 'x', icon: '⑂', disabled: true,
-      children: [action('project.info', 'info', 'ⓘ')] }], COMMANDS)
-    expect(model.request('project.info')).toBeNull()
+      children: [action('project.newGroup', 'newGroup', '＋')] }], COMMANDS)
+    expect(model.request('project.newGroup')).toBeNull()
   })
 })
 
@@ -264,8 +266,8 @@ describe('card run items in the card menu (T#2)', () => {
   ]
   const connected = [...firstConnected, ...CARD_RUN_COMMANDS]
   const available = { editable: true, structureEditable: true, definitionExists: true }
-  it('keeps the 40 mockup commands apart from the three run commands', () => {
-    expect(COMMANDS).toHaveLength(40)
+  it('keeps the 38 mockup commands apart from the three run commands', () => {
+    expect(COMMANDS).toHaveLength(38)
     expect(CARD_RUN_COMMANDS.filter((command) => (COMMANDS as readonly string[]).includes(command))).toEqual([])
   })
   it('places run items before the final delete action on a single card, worded by the caller', () => {

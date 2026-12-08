@@ -6,7 +6,8 @@
   <div class="fgs-sec" data-card="attachment-requests">
     <div class="fgs-sec-head">
       <h3>{{ t('gui.attachment_request.settings.title') }}</h3>
-      <div class="meta">{{ t(scope === 'system' ? 'gui.attachment_request.settings.system_hint' : 'gui.attachment_request.settings.project_hint') }}</div>
+      <!-- F162-4: the system card (on 시스템 › 일반) carries no description; a project's card inside it keeps its hint. -->
+      <div v-if="scope === 'project'" class="meta">{{ t('gui.attachment_request.settings.project_hint') }}</div>
       <button
         v-if="!embedded"
         type="button"
@@ -14,7 +15,7 @@
         :aria-expanded="opened"
         data-testid="ar-settings-toggle"
         @click="toggle"
-      >{{ opened ? t('gui.attachment_request.settings.close') : t('gui.attachment_request.settings.open') }}</button>
+      >{{ opened ? t('gui.attachment_request.settings.collapse') : t('gui.attachment_request.settings.expand') }}</button>
     </div>
     <div v-if="opened || embedded" class="fgs-rows">
       <div v-if="loading" class="fgs-row"><span class="fgs-muted">{{ t('gui.common.loading') }}</span></div>

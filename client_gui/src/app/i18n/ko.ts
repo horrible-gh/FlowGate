@@ -147,7 +147,6 @@ export default {
       title: 'AI 첨부 승인 요청 한도',
       nav: 'AI 첨부 승인',
       project_sub: 'AI가 요청한 첨부파일의 한도를 이 프로젝트만 따로 정합니다.',
-      system_hint: '모든 프로젝트의 기본값입니다. 프로젝트에서 따로 정하지 않으면 이 값을 따릅니다.',
       project_hint: '비워 둔 항목은 시스템 기본값을 따릅니다(입력칸에 흐리게 표시).',
       fields: {
         max_file_bytes: '파일당 최대 크기',
@@ -171,8 +170,8 @@ export default {
       required: '{name}을(를) 입력해 주세요.',
       integer: '{name}은(는) 0 이상의 정수여야 합니다.',
       out_of_range: '{name}이(가) 허용 범위를 벗어났습니다.',
-      open: '열기',
-      close: '닫기',
+      expand: '펼치기 ▾',
+      collapse: '접기 ▴',
       project_overrides: '프로젝트별 재정의',
       choose_project: '프로젝트 선택',
       projects_failed: '프로젝트 목록을 불러오지 못했습니다.',

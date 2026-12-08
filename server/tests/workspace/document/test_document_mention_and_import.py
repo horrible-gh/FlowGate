@@ -132,8 +132,6 @@ def test_import_url_refuses_a_url_without_a_usable_host_or_port(client, document
     assert web.requested == []
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: a URL urlsplit rejects raises ValueError in the GitHub raw "
-                                       "hint before the invalid_url check")
 def test_import_url_refuses_a_malformed_url(client, document, web):
     response = import_url(client, document, "http://[docs.example.test/guide.md")
 

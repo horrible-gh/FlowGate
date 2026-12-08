@@ -47,7 +47,6 @@ def test_create_work_plan_document_is_retired(client, flow):
     assert response.json()["detail"]["code"] == "work_plan_retired"
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: POST /documents creates a document in an archived Flow")
 def test_create_document_in_an_archived_flow_is_refused(client, flow, admin_user):
     from flowgate.workspace.project.repository import groups
 

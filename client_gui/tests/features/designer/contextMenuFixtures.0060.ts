@@ -48,7 +48,7 @@ export const firstConnected = [
 ] as const
 
 
-// 13 run (initial 11 + 2 alignment commands), 11 awaiting wiring (2-B), 16 unimplemented — 40.
+// 13 run (initial 11 + 2 alignment commands), 11 awaiting wiring (2-B), 14 unimplemented — 38 (F162 removed Project / Group 정보 from the mockup's 40).
 // `connectedNow` stays the 13 client paths: the part contract (and a host that lends no server path) shows the 11 2-B
 // commands as awaiting integration with it.
 export const arrangeConnected = ['canvas.arrange', 'multi.arrange'] as const
@@ -58,11 +58,11 @@ export const plannedCommands = [
   'folder.upload', 'folder.delete', 'file.download', 'file.git.changes', 'file.delete',
 ] as const
 // the Designer Shell connects the 11 through their existing server contracts —
-// 24 run, 16 unimplemented.
+// 24 run, 14 unimplemented.
 export const serverConnected = plannedCommands
 export const connectedAll = [...connectedNow, ...serverConnected] as const
 export const unimplementedCommands = [
-  'project.info', 'group.info', 'folder.rename', 'folder.git.changes', 'folder.git.revert', 'folder.git.history',
+  'folder.rename', 'folder.git.changes', 'folder.git.revert', 'folder.git.history',
   'file.open', 'file.rename', 'file.git.revert', 'file.git.history', 'canvas.paste', 'node.detail', 'node.copy',
   'multi.editSettings', 'multi.copy', 'multi.delete',
 ] as const

@@ -18,9 +18,11 @@ def test_the_list_includes_the_settings_that_always_have_a_value_and_their_defau
 
     assert response.status_code == 200
     rows = by_key(response)
-    for key in ("storage_root", "ai_repeat_count_max", "attach_read_max_mb", "scratch_ttl_value", "scratch_ttl_unit"):
+    for key in ("storage_root", "ai_repeat_count_max", "attach_upload_max_mb", "scratch_ttl_value", "scratch_ttl_unit"):
         assert key in rows and rows[key]["setting_value"] != ""
     assert (rows["ai_repeat_count_max"]["setting_value"], rows["ai_repeat_count_max"]["value_type"]) == ("3", "integer")
+    assert (rows["attach_upload_max_mb"]["setting_value"], rows["attach_upload_max_mb"]["value_type"]) == ("20", "integer")
+    assert "attach_read_max_mb" not in rows
     assert (rows["scratch_ttl_value"]["setting_value"], rows["scratch_ttl_unit"]["setting_value"]) == ("7", "day")
 
 
@@ -115,19 +117,50 @@ def test_the_repeat_count_limit_outside_its_bounds_has_a_stable_code_and_keeps_t
     assert by_key(client.get("/api/v1/system/settings"))["ai_repeat_count_max"]["setting_value"] == "5"
 
 
-def test_the_attachment_read_limit_is_stored_without_leading_zeros(client):
-    assert client.patch("/api/v1/system/settings", json={"updates": {"attach_read_max_mb": "08"}}).status_code == 200
+@pytest.mark.parametrize("value, stored", [
+    ("08", "8"), ("1", "1"), ("100", "100"), ("5", "5"), ("50", "50"),
+    ("999", "100"), ("101", "100"),
+    ("0", "1"), ("-3", "1"), ("abc", "1"), ("", "1"), ("2.5", "1"), (None, "1"),
+    # Only plain decimal digits count: "1_0" and non-ASCII digits are not integers here.
+    ("1_0", "1"), ("٣", "1"),
+    # Longer than int() accepts (4300 digits): still corrected by sign, never "1" for a big one.
+    pytest.param("9" * 5000, "100", id="5000-nines"),
+    pytest.param("0" * 5000 + "7", "7", id="5000-zeros-then-7"),
+    pytest.param("-" + "9" * 5000, "1", id="minus-5000-nines"),
+])
+def test_the_attachment_upload_limit_is_corrected_and_stored_never_refused(client, value, stored):
+    from flowgate.workspace.document.attachments import upload_limit
 
-    assert by_key(client.get("/api/v1/system/settings"))["attach_read_max_mb"]["setting_value"] == "8"
+    response = client.patch("/api/v1/system/settings", json={"updates": {"attach_upload_max_mb": value}})
+
+    assert response.status_code == 200
+    assert response.json()["updated"][0]["setting_value"] == stored
+    row = by_key(client.get("/api/v1/system/settings"))["attach_upload_max_mb"]
+    assert (row["setting_value"], row["value_type"]) == (stored, "integer")
+    assert upload_limit.get_max_bytes() == int(stored) * 1048576
 
 
-@pytest.mark.parametrize("value", ["0", "100000", "abc"])
-def test_the_attachment_read_limit_outside_its_range_has_a_stable_code(client, value):
-    response = client.patch("/api/v1/system/settings", json={"updates": {"attach_read_max_mb": value}})
+@pytest.mark.parametrize("raw", ["0", "101", "abc", ""])
+def test_a_bad_stored_attachment_upload_limit_reads_as_the_default(client, raw):
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.workspace.document.attachments import upload_limit
 
-    detail = response.json()["detail"]
-    assert response.status_code == 422
-    assert detail["code"] == "attach_read_max_out_of_range" and set(detail["params"]) == {"min", "max"}
+    system_settings.set_value("attach_upload_max_mb", raw, "integer")
+
+    assert by_key(client.get("/api/v1/system/settings"))["attach_upload_max_mb"]["setting_value"] == "20"
+    assert upload_limit.get_max_mb() == 20
+
+
+def test_the_retired_attachment_read_limit_is_not_a_setting_any_more(client):
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.account.settings.system import service
+
+    system_settings.set_value("attach_read_max_mb", "8", "integer")  # a row left from before
+
+    assert "attach_read_max_mb" not in by_key(client.get("/api/v1/system/settings"))
+    assert service.get_one("attach_read_max_mb") is None
+    response = client.patch("/api/v1/system/settings", json={"updates": {"attach_read_max_mb": "8"}})
+    assert response.status_code == 422 and "attach_read_max_mb" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("value, unit", [("30", "minute"), ("6", "hour"), ("1", "day"), ("7", "day"), ("1", "minute")])

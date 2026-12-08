@@ -19,7 +19,8 @@ from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
 from flowgate.workspace.document.attachments import service
 from flowgate.workspace.document.attachments.requests import service as requests
-from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES, ATTACH_MAX_COUNT_PER_DOC
+from flowgate.workspace.document.attachments.constants import ATTACH_MAX_COUNT_PER_DOC
+from flowgate.workspace.document.attachments import upload_limit
 from flowgate.workspace.document.attachments.errors import AttachmentError
 from flowgate.workspace.document.attachments.locator import resolve_attach_dir, resolve_registered_attachment, storage_relative
 from flowgate.workspace.document.attachments.naming import sanitize_attachment_name, resolve_content_type, rfc5987_disposition
@@ -143,9 +144,11 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
     name = sanitize_attachment_name(part.filename)
     if name.startswith("__wp_pre_instruction__"):
         raise AttachmentError(400, "INVALID_FILENAME", "Reserved filename.")
-    data = part.file.read(ATTACH_MAX_UPLOAD_BYTES + 1)
-    if len(data) > ATTACH_MAX_UPLOAD_BYTES:
-        raise AttachmentError(413, "ATTACHMENT_TOO_LARGE", "Attachment exceeds the upload limit.")
+    limit_bytes = upload_limit.get_max_bytes()  # system setting attach_upload_max_mb, per call
+    data = part.file.read(limit_bytes + 1)
+    if len(data) > limit_bytes:
+        raise AttachmentError(413, "ATTACHMENT_TOO_LARGE", "Attachment exceeds the upload limit.",
+                              filename=name, limit_bytes=limit_bytes)
     placed = {}
 
     def commit():

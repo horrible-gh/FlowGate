@@ -118,6 +118,29 @@ def test_run_ends_failed_when_the_target_answers_with_nothing(client, evaluation
     assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", "empty_response")
 
 
+@pytest.mark.parametrize("reason", ["output_limit_reached", "reasoning_only"])
+def test_run_names_why_the_target_answer_had_no_text(client, evaluation_run, start, reason):
+    evaluation_run.transport.answers(judge_task()).answers_without_text(
+        reason, "finish_reason=length completion_tokens=4096 reasoning_chars=9000")
+
+    body = settled(client, evaluation_run, start()["evaluation_id"])
+
+    assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", reason)
+    # counts only: the screen words the cause in its own language
+    assert body["diagnostic_summary"] == "finish_reason=length completion_tokens=4096 reasoning_chars=9000"
+
+
+def test_run_ends_failed_when_the_target_answer_was_cut_at_the_output_limit(client, evaluation_run, start):
+    evaluation_run.transport.answers(judge_task()).answers_cut_off(
+        "I started writing output/add.py but", "finish_reason=length prompt_tokens=4177 completion_tokens=4015")
+
+    body = settled(client, evaluation_run, start()["evaluation_id"])
+
+    assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", "output_truncated")
+    assert body["diagnostic_summary"] == "finish_reason=length prompt_tokens=4177 completion_tokens=4015"
+    assert body["total_score"] is None and len(evaluation_run.transport.calls) == 2
+
+
 @pytest.mark.parametrize("review", [
     "no json at all",
     json.dumps({"scores": {"reasoning": 50}, "review": "partial"}),
