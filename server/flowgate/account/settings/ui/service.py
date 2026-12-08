@@ -113,7 +113,7 @@ START_DENSITY_FIELD = "designer_start_density"
 START_DENSITY_DOMAIN = ("wide", "normal", "narrow", "freeform")
 START_DENSITY_DEFAULT = "normal"
 START_DENSITY_COLUMN = "start_density"
-# ── Designer right-hand tab order and floating tabs (flowgate.v02test.0163 F163-3) ─
+# ── Designer right-hand tab order and floating tabs ─────────────────────────
 # The right dock's four tools are conversation / palette / git / file. Two comma-joined strings on the same row (migration
 # 228): the order of the tabs (all four keys exactly once) and the tools taken out into floating windows (a duplicate-free
 # subset, empty allowed, stored in RIGHT_TAB_KEYS order). A string, not a list, so no whitespace is tolerated and a stored
