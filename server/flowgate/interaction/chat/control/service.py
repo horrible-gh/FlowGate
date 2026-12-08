@@ -57,10 +57,11 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.node_title_names import PALETTE_KEY_OF_DOC_TYPE, PALETTE_NAMES
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
-from flowgate.flow.graph.store import definition_store, layout_store, run_store
+from flowgate.flow.graph.model import card_layout, card_tidy
+from flowgate.flow.graph.read import context as graph_context
+from flowgate.flow.graph.store import definition_store, layout_memory, layout_store, run_store
 
-from flowgate.interaction.chat.control import (card_layout, card_role_store, card_tidy, placement, placement_roles,
-                                               run_settings, topology)
+from flowgate.interaction.chat.control import card_role_store, placement, placement_roles, run_settings, topology
 
 _log = logging.getLogger(__name__)
 # every work card a person can still drop from the Designer palette: work, test, research and the four design cards.
@@ -266,13 +267,9 @@ def _save_preference(user_id: Optional[str], wanted: dict) -> None:
 
 
 def _drawn(flow_id: str, record: dict) -> dict:
-    """Where the definition's cards are drawn now (saved, else auto positions as the Canvas draws them, each card on
-    its line's row: the line numbers ``canvas._drawn_lines`` gives the Canvas)."""
-    from flowgate.flow.graph.engine import line_service
-    return card_layout.drawn_positions(record.get("nodes", []), record.get("edges", []),
-                                       layout_store.positions(flow_id),
-                                       definition_store.latest_revision_no(flow_id) is not None,
-                                       line_service.lines_of(flow_id, record).line_of)
+    """Where the definition's cards are drawn now (``context.drawn_positions``: the same positions the context read
+    judges its ``layout`` on)."""
+    return graph_context.drawn_positions(flow_id, record)
 
 
 def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[str]) -> None:
@@ -286,7 +283,6 @@ def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[
 
 def _memory(name: str, *args, default=None):
     """F164-4: a read of ``layout_memory`` (the learned moves, the viewed width); unreadable: ``default``, logged."""
-    from flowgate.interaction.chat.control import layout_memory
     try:
         return getattr(layout_memory, name)(*args)
     except Exception:  # noqa: BLE001 - the layout then falls back to its defaults, never a failed placement
@@ -295,10 +291,10 @@ def _memory(name: str, *args, default=None):
 
 
 def _plan(flow_id: str, user_id: Optional[str], wanted: dict) -> dict:
-    """This placement's layout. ``direction`` (``card_layout.resolve``): the request's ``layout.direction`` -> the tidy
-    Flow's own (``card_tidy.judge``) -> the preference (the one the request saves, else the stored one; auto: the
-    direction learned from the user's moves, else horizontal). Nothing decides it: 409 ``layout_preference_required``
-    before anything is saved.
+    """This placement's layout (``card_tidy.plan``, the same decision the context read reports). ``direction``: the
+    request's ``layout.direction`` -> the tidy Flow's own (``card_tidy.judge``) -> the preference (the one the request
+    saves, else the stored one; auto: the direction learned from the user's moves, else horizontal). Nothing decides
+    it: 409 ``layout_preference_required`` before anything is saved.
 
     F164-4: ``tidy`` -- an untidy Flow with arrows is tidied first in that direction unless ``layout.tidy`` is false
     (also when the judgement found no axis of its own, e.g. linked cards drawn on one point);
@@ -308,42 +304,22 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict) -> dict:
     record, _version = _definition(flow_id)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])]
     drawn = _drawn(flow_id, record)
-    judged = card_tidy.judge(edges, drawn)
-    preference = wanted.get("preference") or layout_preference(user_id)
-    requested = wanted.get("direction")
-    flow = judged.direction if judged.tidy else None
-    auto = preference == card_layout.AUTO and requested is None
-    # the learned direction only where the preference decides (no tidy Flow direction); the wrap in any auto placement
-    learned = card_tidy.learned(_memory("samples", user_id, default=[]) or []) if auto and flow is None else None
-    direction = card_layout.resolve(requested, flow, preference, learned[0] if learned else None)
-    if direction is None and not user_id:
-        direction = card_layout.HORIZONTAL      # no account to ask for (nor to save the answer in)
-    if direction is None:
+    planned = card_tidy.plan(
+        card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
+        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", True),
+        linked=card_tidy.linked(edges, drawn),
+        samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
+        # no account to ask for (nor to save the answer in): horizontal
+        fallback=None if user_id else card_layout.HORIZONTAL)
+    if planned is None:
         raise GraphApiError(409, "layout_preference_required", {
             "flow_id": flow_id, "choices": list(card_layout.PREFERENCES), "next": LAYOUT_QUESTION})
-    step = None
-    own = flow is not None and direction == flow     # a tidy Flow laid out its own way keeps its gap and wrap
-    if own and judged.gap:
-        step = float(judged.gap)
-    elif learned and learned[0] == direction:
-        step = learned[1]
-    wrap, lane = None, 0
-    if own and judged.wrap:
-        wrap, lane = judged.wrap, judged.lane
-    elif wanted.get("wrap") or auto:
-        wrap = wanted.get("wrap") or card_tidy.DEFAULT_WRAP
-        lane = card_tidy.lane_of(direction, _memory("width", user_id), step)
-    # an untidy Flow with an arrow between drawn cards is tidied in this placement's direction, also when no axis
-    # wins the judgement's vote (every arrow between cards drawn on the same point: an overlap with no direction)
-    tidy = (not judged.tidy and card_tidy.linked(edges, drawn) and wanted.get("tidy", True) is not False)
-    return {"direction": direction, "judged": judged, "tidy": tidy, "step": step, "wrap": wrap, "lane": lane,
-            "auto": auto, "learned": learned}
+    return planned
 
 
 def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
     """This placement's direction (``_plan``)."""
     return _plan(flow_id, user_id, wanted)["direction"]
-
 
 def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
     """F164-4 ``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
@@ -351,7 +327,6 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
     ``layout_undo_used``."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
-    from flowgate.interaction.chat.control import layout_memory
     flow_id = group["group_id"]
     if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) != {"undo_id"}:
         raise _invalid("layout.undo_id", "undo_alone")
@@ -388,13 +363,9 @@ def _tail_gate(record: dict, node_key: str) -> bool:
 
 
 def _definition(flow_id: str) -> tuple[dict, int]:
-    """(the definition the chat changes, its draft version): the draft, else the latest revision as version 0."""
-    draft = definition_store.draft(flow_id)
-    if draft is not None:
-        return draft, int(draft["draft_version"])
-    latest_no = definition_store.latest_revision_no(flow_id)
-    latest = definition_store.revision(flow_id, latest_no) if latest_no else None
-    return latest or {"nodes": [], "edges": []}, 0
+    """(the definition the chat changes, its draft version): the draft, else the latest revision as version 0
+    (``context.edit_definition``: the same definition the context read judges its ``layout`` and delete answers on)."""
+    return graph_context.edit_definition(flow_id)
 
 
 def _root(flow_id: str) -> Optional[dict]:
@@ -488,7 +459,6 @@ def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict,
     """F164-4, in the draft save's guard: the cards already there (not the new ones) tidied in the placement's
     direction (``card_tidy.tidy``: their arrows as they were before this placement). The positions the moved cards
     had are kept under a new undo id. Returns the moved cards' new positions."""
-    from flowgate.interaction.chat.control import layout_memory
     keys = [n["node_key"] for n in record.get("nodes", []) if n["node_key"] in drawn and n["node_key"] not in new]
     key_set = set(keys)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])
@@ -655,9 +625,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         before_of: dict = {}
         for source, target in edges_now:
             before_of.setdefault(target, source)
-        from flowgate.interaction.chat.control import layout_memory
         layout_memory.mark_placed(flow_id, user_id, {k: (x, y, before_of.get(k)) for k, (x, y) in at.items()
-                                                     if k not in fixed})
+                                                 if k not in fixed})
 
     def after_save(saved: dict) -> None:
         _save_preference(user_id, wanted)

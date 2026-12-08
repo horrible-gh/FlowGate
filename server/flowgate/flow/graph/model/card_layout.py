@@ -17,7 +17,7 @@ moves, else horizontal) -> none: the caller asks once (409 ``layout_preference_r
 preference.
 
 F164-4: ``flow_direction`` is ``card_tidy.judge`` (the tidy judgement); tidying, undo, the auto mode's learning and the
-line wrap (Z / ㄹ) are ``card_tidy``'s. ``positions`` takes a learned gap (``step``) and points a wrap planned
+line wrap (Z / rieul) are ``card_tidy``'s. ``positions`` takes a learned gap (``step``) and points a wrap planned
 (``planned``).
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ def drawn_positions(nodes: Iterable[dict], edges: Iterable[dict], saved: Mapping
 def flow_direction(edges: Iterable[tuple[str, str]], at: Mapping[str, Point]) -> Optional[str]:
     """The direction a tidy Flow already runs in; None: no arrow between drawn cards, or not tidy (F164-4: the tidy
     judgement ``card_tidy.judge``)."""
-    from flowgate.interaction.chat.control import card_tidy
+    from flowgate.flow.graph.model import card_tidy
     judged = card_tidy.judge(edges, at)
     return judged.direction if judged.tidy else None
 

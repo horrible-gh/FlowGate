@@ -11,14 +11,16 @@ or change the Flow between the judgement and the save, and a save that fails rol
 did) back with it. Only the best-effort kill of the card's AI runs (none for a card that never started) and the
 canvas events are left for after the commit.
 
-- Deletable: a card that never went forward in ANY run of the Flow (no node run, or ``pending``, and no earlier node
-  run, attempt or state-change event: ``progress_history``), not held, whose instruction / scenario / brief / report
-  lines hold no written body. Not a start card (R / B).
-- Refused 409 ``chat_card_started``: a card that started (open, review, done, rejected, ...), a card that started once
-  and was put back to pending (a Stop, a cancelled discard, a take-back: its attempts stay), a held (paused) card,
-  a discarded card that had started, a card with a written line, a requirement card.
+- Deletable / refused 409 ``chat_card_started``: the one rule ``flow.graph.read.deletable`` (F164-7 merged it with
+  the context read's): a card that never went forward in ANY run of the Flow (``deletable.progress_history``), not
+  held, with no written instruction / brief / scenario / report / plan line, not a start card (R / B). The facts are
+  read here inside the guard (``started_reasons``) and judged there, so the context read and this delete answer the
+  same reasons.
 - Lines: every previous card is joined to every next card, except a pair that is already joined by another way. When
-  both sides have several cards the card is not deleted (409 ``chat_card_delete_ambiguous``, the pairs as candidates).
+  both sides have several cards the card is not deleted (409 ``chat_card_delete_ambiguous``, the pairs as candidates;
+  ``deletable.links_ambiguous``, the context read answers the same). The save does not take the join rule: deleting a
+  join card where two lines meet joins both lines to the one card after it, which is not refused (422
+  ``graph_join_card_required``) but left marked ``join_card_needed``, as a Flow drawn before the rule is.
 - A running / paused Flow: in the same guard the card is discarded (``discard.change``) and then deleted (F154-8: such a
   save may only drop discarded cards and their arrows). The arrows that join the cards before and after the card
   (A -> B -> C becomes A -> C) are such a save when each one only bypasses the discarded card: ``editing.discard_deletion``
@@ -39,15 +41,14 @@ from flowgate.flow.graph.engine import graph_service
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
+from flowgate.flow.graph.read import deletable
 from flowgate.flow.graph.run import discard, editing, hold
 from flowgate.flow.graph.store import run_store
 
 from flowgate.interaction.chat.control import discard_tools, placement, service
 
-STARTED = "chat_card_started"
-AMBIGUOUS = "chat_card_delete_ambiguous"
-NEVER_STARTED = frozenset({"pending"})
-BODY_SLOTS = (cs.INSTRUCTION, cs.BRIEF, cs.SCENARIO, cs.REPORT)
+STARTED = deletable.REFUSAL_CODE
+AMBIGUOUS = deletable.AMBIGUOUS_CODE
 
 
 def _node_missing(flow_id: str, node_key: str) -> GraphApiError:
@@ -62,53 +63,25 @@ def _node(flow_id: str, record: dict, node_key: str) -> dict:
     return node
 
 
-_HISTORY = (
-    ("earlier_node_status", "SELECT n.status AS status FROM graph_node_runs n JOIN graph_runs r ON r.run_id = n.run_id "
-                            "WHERE r.group_id = ? AND n.node_key = ? AND n.status <> 'pending' LIMIT 1"),
-    ("attempt_history", "SELECT a.status AS status FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-                        "WHERE r.group_id = ? AND a.node_key = ? LIMIT 1"),
-    ("event_history", "SELECT e.to_status AS status FROM graph_run_events e JOIN graph_runs r ON r.run_id = e.run_id "
-                      "WHERE r.group_id = ? AND e.node_key = ? "
-                      "AND (e.to_status <> 'pending' OR COALESCE(e.from_status, 'pending') <> 'pending') LIMIT 1"),
-)
-
-
-def progress_history(flow_id: str, node_key: str) -> list[str]:
-    """Whether the card ever went forward in ANY run of the Flow, not only the current one (empty: never). The current
-    node run says ``pending`` after a Stop, a Time Machine take-back or a cancelled discard (``release.release``) although
-    the card was opened, worked on and had its attempt invalidated: its attempts, its earlier runs' node runs and its
-    state-change events stay. A discard's own event (pending -> pending) is no progress."""
-    if not run_store.available():
-        return []
-    reasons = []
-    for reason, sql in _HISTORY:
-        row = run_store._one(sql, [flow_id, node_key])
-        if row is not None:
-            reasons.append(f"{reason}:{row.get('status')}")
-    return reasons
-
-
 def started_reasons(flow_id: str, node: dict) -> list[str]:
-    """Why this card may not be deleted (empty: it may). Judged on stored state only; ``change`` calls it inside the
-    Flow guard, where the run, the hold and the card documents cannot change under it."""
+    """Why this card may not be deleted (empty: it may): the stored facts read here, judged by ``deletable.judge``
+    (the one rule, shared with the context read). ``change`` calls it inside the Flow guard, where the run, the hold
+    and the card documents cannot change under it."""
     key = node["node_key"]
-    reasons = []
-    if str(node.get("doc_type") or "").upper() in service.ROOT_DOC_TYPES:
-        reasons.append("requirement_card")
     row = service._run_rows(flow_id).get(key)
-    if row is not None and row.get("status") not in NEVER_STARTED:
-        reasons.append(f"node_status:{row.get('status')}")
-    reasons += [r for r in progress_history(flow_id, key) if r not in reasons]
-    if key in hold.held(flow_id):
-        reasons.append("held")
+    written = []
     if card_lines_store.available():
         for slot in cs.card_slots(node.get("node_type"), node.get("doc_type")):
-            if slot.slot not in BODY_SLOTS:
+            if slot.slot not in deletable.BODY_SLOTS:
                 continue
             line = card_lines.line_document(flow_id, key, slot.slot, node.get("node_type"), node.get("doc_type"))
             if line is not None and card_lines.has_body(line.get("document")):
-                reasons.append(f"{slot.slot}_has_body")
-    return reasons
+                written.append(slot.slot)
+    discarded = discard.repository.available() and key in discard.discarded(flow_id)
+    return deletable.judge(doc_type=node.get("doc_type"), root_bound=bool(node.get("root_bound")),
+                           status=row.get("status") if row is not None else None, held=key in hold.held(flow_id),
+                           discarded=discarded, history=deletable.progress_history(flow_id, key).get(key, ()),
+                           written_slots=written)["reasons"]
 
 
 def _reaches(edges: list, start: str, goal: str) -> bool:
@@ -132,9 +105,9 @@ def plan_links(flow_id: str, node_key: str, edges: list) -> tuple[list, list]:
     incoming = [e for e in edges if e["target"] == node_key]
     outgoing = [e for e in edges if e["source"] == node_key]
     kept = [e for e in edges if node_key not in (e["source"], e["target"])]
-    before = list(dict.fromkeys(e["source"] for e in incoming))
-    after = list(dict.fromkeys(e["target"] for e in outgoing))
-    if len(before) > 1 and len(after) > 1:
+    # the same rule the context read answers ``delete_refusal`` with (``deletable.links_ambiguous``)
+    before, after = deletable.neighbours(edges, node_key)
+    if deletable.links_ambiguous(before, after):
         raise GraphApiError(409, AMBIGUOUS, {
             "flow_id": flow_id, "node_key": node_key, "before": before, "after": after,
             "candidates": [{"source": p, "target": s} for p in before for s in after]},
@@ -207,8 +180,10 @@ def change(caller, node_key: str, locale: Optional[str] = None) -> dict:
             raise GraphApiError(422, "chat_cards_draft_invalid", {"flow_id": flow_id,
                                                                   "errors": dr.sort_errors(request.errors)})
         discarded_here = _discard_first(group, node_key, user_id, out)
+        # No join rule here: the only new arrows are the bypasses of the deleted card, so lines that met at a deleted
+        # join card meet at the card after it (the Canvas marks it ``join_card_needed``) instead of refusing the delete.
         with editing.acting_as(editing.AI):
-            saved = graph_service.write_draft(group, user_id, request, None, registered, locale, join_rule=True)
+            saved = graph_service.write_draft(group, user_id, request, None, registered, locale, join_rule=False)
         key_map = saved.get("key_map") or {}
         return {"flow_id": flow_id, "node_key": node_key, "deleted": True, "label": node.get("label"),
                 "discarded_first": discarded_here, "draft_version": saved.get("draft_version"),

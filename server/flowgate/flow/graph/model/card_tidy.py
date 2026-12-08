@@ -1,5 +1,5 @@
 """Tidy judgement, tidying, line wrap and the auto mode's learning of a chat's card layout (F164-4: F164-1 R3 =
-F92-1 R8.4~R8.6, R8.8~R8.9, with the ㄹ wrap). Pure: no storage, no guard.
+F92-1 R8.4~R8.6, R8.8~R8.9, with the rieul wrap). Pure: no storage, no guard.
 
 Judgement (``judge``; ``card_layout.flow_direction`` is its seat): the drawn cards of a Flow are tidy when, for one
 direction (horizontal / vertical),
@@ -7,9 +7,9 @@ direction (horizontal / vertical),
   branching card or into a join card that goes forward and lands on the line grid across (a branch spread as
   ``card_layout`` / ``tidy`` draw it: its offset across within ``AXIS_TOLERANCE`` of a whole or half line step, at
   most as many line steps as the arrows of that branch / join -- ``_spread_ok``), and the wrap arrows (exactly one line
-  step across, as ``wrap_chain`` draws them) -- ㄹ: straight across to the next line from a line end; Z: from the
+  step across, as ``wrap_chain`` draws them) -- rieul: straight across to the next line from a line end; Z: from the
   line end back to the line start on the next line;
-- the arrows progress one way: every along arrow forward, except whole lines running back in a ㄹ wrap;
+- the arrows progress one way: every along arrow forward, except whole lines running back in a rieul wrap;
 - the gaps are even: the median distance of the along gaps from their median is at most ``GAP_SPREAD_MAX`` (30%) of it;
 - no two cards overlap.
 
@@ -18,9 +18,9 @@ card is drawn, side branches on the lines beside the line they leave, a join car
 Only the definition's cards move (free documents are not among them). Without a branch it wraps like ``wrap_chain``
 when a wrap is asked.
 
-Wrap (``wrap_chain`` / ``wrap_next``): a chain's line ends after ``lane`` cards and goes on in the next line -- ㄹ: back
+Wrap (``wrap_chain`` / ``wrap_next``): a chain's line ends after ``lane`` cards and goes on in the next line -- rieul: back
 the other way, from right under the line end; Z: from the line start again. The default shape is ``DEFAULT_WRAP``
-(ㄹ, provisional until the user confirms it: change that one constant). The auto mode wraps at the Canvas width the
+(rieul, provisional until the user confirms it: change that one constant). The auto mode wraps at the Canvas width the
 user last looked at (``lane_of``; none: ``WRAP_COLUMNS`` cards, ``WRAP_WIDTH``); a Flow that already wraps keeps its
 longest line as the lane.
 
@@ -33,14 +33,14 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping, Optional, Sequence
+from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-from flowgate.interaction.chat.control.card_layout import (BOX_H, BOX_W, HORIZONTAL, START, STEP_X, STEP_Y,
-                                                           VERTICAL, Point)
+from flowgate.flow.graph.model.card_layout import (AUTO, BOX_H, BOX_W, HORIZONTAL, START, STEP_X, STEP_Y, VERTICAL,
+                                                  Point, resolve)
 
 WRAP_Z, WRAP_RIEUL = "z", "rieul"
 WRAP_SHAPES = (WRAP_Z, WRAP_RIEUL)
-DEFAULT_WRAP = WRAP_RIEUL          # provisional (F164-1 미정): the one place to switch the default to Z
+DEFAULT_WRAP = WRAP_RIEUL          # provisional (F164-1, not decided yet): the one place to switch the default to Z
 AXIS_TOLERANCE = 24.0
 GAP_SPREAD_MAX = 0.30
 WRAP_COLUMNS = 6
@@ -159,7 +159,7 @@ def _judge_axis(direction: str, arrows: list[tuple[str, str]], at: Mapping[str, 
             continue                                        # a branch spread / a join coming back, on the grid
         elif next_line and abs(da) <= AXIS_TOLERANCE and (
                 abs(p[a] - lo) <= AXIS_TOLERANCE or abs(p[a] - hi) <= AXIS_TOLERANCE):
-            bends.add(WRAP_RIEUL)                           # ㄹ: straight across from a line end
+            bends.add(WRAP_RIEUL)                           # rieul: straight across from a line end
         elif (next_line and da < -AXIS_TOLERANCE and abs(p[a] - hi) <= AXIS_TOLERANCE
               and abs(q[a] - lo) <= AXIS_TOLERANCE):
             bends.add(WRAP_Z)                               # Z: from the line end back to the next line's start
@@ -345,7 +345,7 @@ def lane_of(direction: str, width: Optional[float], step: Optional[float] = None
 
 def wrap_chain(count: int, origin: Point, direction: str, lane: int, shape: str,
                step: Optional[float] = None) -> list[Point]:
-    """Points of a ``count``-card chain from ``origin`` wrapped after ``lane`` cards (ㄹ or Z)."""
+    """Points of a ``count``-card chain from ``origin`` wrapped after ``lane`` cards (rieul or Z)."""
     along, across = _steps(direction, step)
     lane = max(1, int(lane))
     out = []
@@ -360,7 +360,7 @@ def wrap_chain(count: int, origin: Point, direction: str, lane: int, shape: str,
 def wrap_next(chain: Sequence[Point], count: int, direction: str, lane: int, shape: str,
               step: Optional[float] = None) -> list[Point]:
     """Points of ``count`` cards that continue the drawn chain ``chain`` (points in arrow order): on its last line
-    while it holds fewer than ``lane`` cards, then the next line (ㄹ: right under the line end, coming back; Z: from
+    while it holds fewer than ``lane`` cards, then the next line (rieul: right under the line end, coming back; Z: from
     the line start)."""
     if not chain:
         return wrap_chain(count, START, direction, lane, shape, step)
@@ -398,7 +398,7 @@ def _last_line(points: Sequence[Point], c: int) -> list[Point]:
 
 
 def _line_sign(points: Sequence[Point], line: list[Point], a: int, c: int, shape: str) -> int:
-    """The way the last line runs: its own arrows, else (one card) ㄹ: back from the line before, Z: forward."""
+    """The way the last line runs: its own arrows, else (one card) rieul: back from the line before, Z: forward."""
     if len(line) > 1:
         return 1 if line[-1][a] >= line[-2][a] else -1
     if shape != WRAP_RIEUL or len(points) < 2:
@@ -437,3 +437,44 @@ def learned(samples: Sequence[tuple[str, float]]) -> Optional[tuple[str, float]]
     gap = statistics.median(s[1] for s in recent if s[0] == direction)
     low, high = (BOX_W + 20, STEP_X * 4) if direction == HORIZONTAL else (BOX_H + 20, STEP_Y * 4)
     return direction, float(min(max(gap, low), high))
+
+
+# ── a placement's layout ────────────────────────────────────────────────────
+
+
+def plan(judged: Judgement, preference: Optional[str], *, requested: Optional[str] = None, wrap: Optional[str] = None,
+         tidy: object = True, linked: bool = False, samples: Callable[[], Sequence] = lambda: (),
+         width: Callable[[], Optional[float]] = lambda: None, fallback: Optional[str] = None) -> Optional[dict]:
+    """A placement's layout from the judgement of the cards drawn now (the chat placement and the context read both
+    ask this; F164-3 / F164-4, merged by F164-7). None: nothing decides the direction (the caller asks: 409
+    ``layout_preference_required``).
+
+    - ``direction`` (``resolve``): ``requested`` -> the tidy Flow's own -> ``preference`` (auto: the direction
+      ``learned`` from ``samples()``, read only then, else horizontal) -> ``fallback``.
+    - ``tidy``: an untidy Flow with an arrow between drawn cards (``linked``) is tidied first unless ``tidy`` is
+      False, also when no axis wins the judgement's vote.
+    - ``step``: a tidy Flow laid out its own way keeps its gap, else the learned one.
+    - ``wrap`` / ``lane``: a tidy Flow that already wraps keeps its shape and longest line; the auto mode (or a
+      ``wrap`` asked) wraps in that shape (default ``DEFAULT_WRAP``) at ``width()``, the Canvas width the user last
+      looked at (``lane_of``)."""
+    flow = judged.direction if judged.tidy else None
+    auto = preference == AUTO and requested is None
+    # the learned direction only where the preference decides (no tidy Flow direction); the wrap in any auto placement
+    taught = learned(samples() or []) if auto and flow is None else None
+    direction = resolve(requested, flow, preference, taught[0] if taught else None) or fallback
+    if direction is None:
+        return None
+    step = None
+    own = flow is not None and direction == flow     # a tidy Flow laid out its own way keeps its gap and wrap
+    if own and judged.gap:
+        step = float(judged.gap)
+    elif taught and taught[0] == direction:
+        step = taught[1]
+    shape, lane = None, 0
+    if own and judged.wrap:
+        shape, lane = judged.wrap, judged.lane
+    elif wrap or auto:
+        shape = wrap or DEFAULT_WRAP
+        lane = lane_of(direction, width(), step)
+    return {"direction": direction, "judged": judged, "tidy": not judged.tidy and linked and tidy is not False,
+            "step": step, "wrap": shape, "lane": lane, "auto": auto, "learned": taught}
