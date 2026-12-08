@@ -14,7 +14,7 @@ NODE_KEY_MAX_LEN = 120
 @dataclass
 class LayoutRequest:
     positions: list[dict] = field(default_factory=list)   # [{node_key, x, y}]
-    viewport: Optional[dict] = None                         # {x, y, zoom} or None = unchanged
+    viewport: Optional[dict] = None                         # {x, y, zoom[, width]} or None = unchanged
     errors: list[dict] = field(default_factory=list)        # [{field, reason}]
 
     @property
@@ -75,8 +75,16 @@ def parse_layout(body: Any) -> LayoutRequest:
                     req.errors.append({"field": f"viewport.{axis}", "reason": "not_a_number"})
             if values["zoom"] is not None and values["zoom"] <= 0:
                 req.errors.append({"field": "viewport.zoom", "reason": "not_positive"})
+            # F164-4: optional ``width``, the visible Canvas width in world units (the chat card wrap width)
+            width = raw_viewport.get("width")
+            if width is not None and (_number(width) is None or _number(width) <= 0):
+                req.errors.append({"field": "viewport.width", "reason": "not_positive"})
+                width = None
             if all(v is not None for v in values.values()) and values["zoom"] > 0:
                 req.viewport = values
+                if width is not None:
+                    req.viewport["width"] = _number(width)
     if not req.errors and not req.positions and req.viewport is None:
         req.errors.append({"field": "positions", "reason": "empty_with_null_viewport"})
     return req
+
