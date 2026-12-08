@@ -53,7 +53,8 @@ export interface DesignerLayoutState {
    * F160-4: every tab of the left / right Dock is turned off in the Preferences window, so the Dock is folded (drawn as its
    * rail) whatever `leftCollapsed` / `rightCollapsed` say — they keep the person's own choice, so turning a tab on again
    * puts the Dock back as it was. The Shell sets these from the saved tab choice; they are not part of
-   * DESIGNER_LAYOUT_DEFAULTS, so Window › Reset window layout leaves them alone.
+   * DESIGNER_LAYOUT_DEFAULTS. F163-5: Window › Reset window layout turns every tab on again (useDockSizes
+   * `resetWindowLayout`), so after it they follow back to false (the right Dock has its three tabs again).
    */
   leftTabsOff?: boolean
   rightTabsOff?: boolean

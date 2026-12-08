@@ -295,7 +295,7 @@ import {
   createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
   shownLeftMode, visibleLeftModes,
 } from './designerLayout'
-import { dockedTools, focusFloatingTool, shownDockTab, shownDockTool } from './rightDockTools'
+import { dockedTools, focusFloatingTool, openFile, shownDockTab, shownDockTool } from './rightDockTools'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
 import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
@@ -310,6 +310,7 @@ import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow
 import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
 import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
 import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
+import { loadRightDockSettings, reloadRightDockSettings } from '@/features/settings/preferences/rightDockSettings'
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
@@ -362,6 +363,12 @@ const stopStartRead = watch(() => startDensityRead.reads, () => {
   if (!densityPicked && startDensityChangeCount() === startChangesAtOpening) top.density = densityFromStart(read)
 })
 onMounted(() => { void loadDesignerView() })
+// F163-5: the right Dock's tab order and floating tools are read on entry (rightDockSettings.ts saves every change); another
+// person logging in on this screen gets their own (the same moment as the Dock sizes, useDockSizes).
+onMounted(() => { void loadRightDockSettings() })
+watch(() => projectStore.designerSessionOwner, (owner, before) => {
+  if (owner && before && owner !== before) void reloadRightDockSettings()
+})
 const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
@@ -485,17 +492,21 @@ const {
 // F163-4: the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
 // window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
 // mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
-// shows the File tab when it is one (DesignerRightDock `shownTool`), which has no mark of its own here.
+// shows the File tab when it is one (DesignerRightDock `shownTool`).
+// F163-5: the menu's 파일 row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
+// last place like the [파일] button, or brings it forward. Its row is never unavailable — the File tool is not in
+// 「탭 보이기」 (`designer_tab_hidden_file` is not used on screen) — and its mark is on while the File tool is the tab shown.
 function onShowWindowTab(tab: DesignerWindowTab) {
-  if (tab !== 'project' && tab !== 'file' && focusFloatingTool(tab)) return
+  if (tab === 'file') { openFile(); return }
+  if (tab !== 'project' && focusFloatingTool(tab)) return
   onShowTab(tab)
 }
 const menuWindowState = computed<DesignerWindowState>(() => {
   const right = !hasWorkTarget.value && rightTools.value.includes('file') ? 'file' : shownDockTab(layout.activeRightTool)
   const activeTabs: DesignerWindowTab[] = []
-  if (!hiddenTabs[shownLeft.value]) activeTabs.push(shownLeft.value)
-  if (right && right !== 'file') activeTabs.push(right)
-  return { ...windowState.value, activeTabs }
+  if (!hiddenTabs[shownLeft.value] && shownLeft.value !== 'file') activeTabs.push(shownLeft.value)
+  if (right) activeTabs.push(right)
+  return { ...windowState.value, activeTabs, hiddenTabs: (windowState.value.hiddenTabs ?? []).filter((tab) => tab !== 'file') }
 })
 
 // F160-4: a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
@@ -527,11 +538,15 @@ function onTaskbarPin(pin: TaskbarPin) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
+  else if (pin === 'files') onTopCommand('view.files')
 }
 
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
   if (command === 'view.terminal') { void terminalHost.value?.open(); return }
+  // F163-5: [파일] — anyone's while a Flow is open. Already open: its window is restored and raised, or its tab is chosen
+  // and the right Dock unfolded (rightDockTools `focusTool` → DesignerRightDock → `reveal`).
+  if (command === 'view.files') { if (hasWorkTarget.value) openFile(); return }
   if (command === 'header.notifications') {
     notificationsOpen.value = !notificationsOpen.value
     return
