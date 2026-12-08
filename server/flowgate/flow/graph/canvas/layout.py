@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Optional
 
 from flowgate.flow.graph.model.layout_request import LayoutRequest
-from flowgate.flow.graph.store import layout_store
+from flowgate.flow.graph.store import layout_memory, layout_store
 
 from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
 from flowgate.flow.graph.canvas.canvas import current_node_keys
@@ -61,7 +61,6 @@ def save_layout(group: dict, user_id: str, req: LayoutRequest, client_id: Option
     width = (req.viewport or {}).get("width")
     if req.positions or width:
         try:
-            from flowgate.interaction.chat.control import layout_memory
             layout_memory.after_canvas_save(flow_id, user_id, {p["node_key"]: (p["x"], p["y"]) for p in req.positions},
                                             width)
         except Exception:  # noqa: BLE001 - the learning is never the save's failure

@@ -5,24 +5,29 @@ whether the chat AI could delete it, and the start of its requirement / instruct
 area, direction and the places a next card could go. It re-reads the same projection as the canvas read
 (``service._canvas_raw``) inside the same read snapshot: nothing is reconciled, placed, saved or deleted here.
 
-Not decided here (other cards own them): how a new card is placed (F164-3, F164-4), the delete route (F164-5). The
-``layout`` block is a place holder, null until F164-7 fills it from their results.
+Not decided here (other cards own them): how a new card is placed (F164-3, F164-4), the delete route (F164-5).
+F164-7 merged their rules in: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
+Flow's ``direction`` and ``layout`` block (``card_tidy.judge`` / ``card_tidy.plan``, the same judgement and decision
+as a chat placement). Both are judged on the definition those writes change (``edit_definition``: the draft, else the
+latest revision) and its drawn positions (``drawn_positions``), not on the viewed projection, so the answer here is
+what a placement or a delete then does.
 """
 from __future__ import annotations
 
 import logging
 from typing import Optional
 
-from flowgate.flow.graph.model import auto_layout
+from flowgate.account.settings.repository import user_card_layout
+from flowgate.flow.graph.model import auto_layout, card_layout, card_tidy
 from flowgate.flow.graph.read import deletable
+from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.ai.prompt import display_names
 
 log = logging.getLogger(__name__)
 
 EXCERPT_CHARS = 400                      # the start of a document body, front matter left out
-HORIZONTAL_STEP = auto_layout.AUTO_X_STEP          # 260: the next card to the right of the last one
-VERTICAL_STEP = 160                                # F164-1 R2: the next card below
-AXIS_TOLERANCE = 24                                # F164-1 R3: a line off the axis by more than this is not straight
+HORIZONTAL_STEP = card_layout.STEP_X               # 260: the next card to the right of the last one
+VERTICAL_STEP = card_layout.STEP_Y                 # 160: the next card below
 # The server does not know a card's drawn size; this is the box it already uses to keep auto-placed cards apart.
 NOMINAL_SIZE = {"w": auto_layout.COLLISION_BOX_W, "h": auto_layout.COLLISION_BOX_H, "basis": "nominal"}
 POSITION_SOURCE = {"saved": "human", "auto": "auto"}
@@ -102,28 +107,99 @@ def _discarded(flow_id: str) -> dict:
         return {}
 
 
+def _held(flow_id: str) -> frozenset:
+    """The Flow's held (paused) cards; empty when it cannot be read."""
+    try:
+        from flowgate.flow.graph.run import hold              # noqa: PLC0415 — the run package imports the read side
+        return frozenset(hold.held(flow_id))
+    except Exception:                                                 # noqa: BLE001 — a missing setting store is not a failure
+        log.warning("context hold read failed: %s", flow_id, exc_info=True)
+        return frozenset()
+
+
+def _history(flow_id: str) -> dict:
+    """``deletable.progress_history`` of the whole Flow; empty when it cannot be read."""
+    try:
+        return deletable.progress_history(flow_id)
+    except Exception:                                                 # noqa: BLE001 — logged, the run tables answer the rest
+        log.warning("context progress history read failed: %s", flow_id, exc_info=True)
+        return {}
+
+
 def _node_run(row: Optional[dict]) -> Optional[dict]:
     if not row:
         return None
     return {k: row[k] for k in NODE_RUN_FIELDS if k in row and (row[k] is None or isinstance(row[k], (str, int, float, bool)))}
 
 
-def _direction(nodes: list[dict], edges: list[dict]) -> Optional[str]:
-    """``horizontal`` / ``vertical`` when every arrow runs along one axis (off it by at most 24), ``mixed`` otherwise,
-    null with no arrow. What the drawing shows now, not a stored choice."""
-    at = {n["node_key"]: n["position"] for n in nodes}
-    flat = steep = True
-    seen = False
-    for edge in edges:
-        a, b = at.get(edge["source"]), at.get(edge["target"])
-        if a is None or b is None:
-            continue
-        seen = True
-        flat = flat and abs(b["y"] - a["y"]) <= AXIS_TOLERANCE
-        steep = steep and abs(b["x"] - a["x"]) <= AXIS_TOLERANCE
-    if not seen:
+def edit_definition(flow_id: str) -> tuple[dict, int]:
+    """(the definition a chat placement and a chat card delete change, its draft version): the draft, else the latest
+    revision as version 0."""
+    draft = definition_store.draft(flow_id)
+    if draft is not None:
+        return draft, int(draft["draft_version"])
+    latest_no = definition_store.latest_revision_no(flow_id)
+    latest = definition_store.revision(flow_id, latest_no) if latest_no else None
+    return latest or {"nodes": [], "edges": []}, 0
+
+
+def drawn_positions(flow_id: str, record: dict) -> dict:
+    """Where the definition's cards are drawn now (saved, else auto positions as the Canvas draws them, each card on
+    its line's row: the line numbers ``canvas._drawn_lines`` gives the Canvas)."""
+    from flowgate.flow.graph.engine import line_service              # noqa: PLC0415 — as the chat placement read it
+    return card_layout.drawn_positions(record.get("nodes", []), record.get("edges", []),
+                                       layout_store.positions(flow_id),
+                                       definition_store.latest_revision_no(flow_id) is not None,
+                                       line_service.lines_of(flow_id, record).line_of)
+
+
+def _basis(flow_id: str) -> Optional[tuple[list, dict]]:
+    """``(arrows, drawn points)`` of ``edit_definition``, the placement's and the delete's basis; None when it cannot
+    be read (logged)."""
+    try:
+        record, _version = edit_definition(flow_id)
+        return list(record.get("edges", [])), drawn_positions(flow_id, record)
+    except Exception:                                                 # noqa: BLE001 — one unreadable store never fails the read
+        log.warning("context placement basis read failed: %s", flow_id, exc_info=True)
         return None
-    return "horizontal" if flat else ("vertical" if steep else "mixed")
+
+
+def _judged(cards: list[dict], edges: list[dict]) -> tuple[card_tidy.Judgement, list, dict]:
+    """The tidy judgement of the viewed cards (``card_tidy.judge``), with the arrows and points it judged: only the
+    ``direction`` when ``_basis`` cannot be read."""
+    at = {c["node_key"]: (float(c["position"]["x"]), float(c["position"]["y"]))
+          for c in cards if c["origin_kind"] == "graph"}
+    pairs = [(e["source"], e["target"]) for e in edges]
+    return card_tidy.judge(pairs, at), pairs, at
+
+
+def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at: dict) -> Optional[dict]:
+    """The ``layout`` block (F164-1 R1, filled by F164-7 from F164-3 / F164-4): the tidy judgement (``tidy``, its
+    ``direction``, the ``wrap`` shape z / rieul a tidy Flow already wraps in, ``lane``, ``gap``, ``reasons``), the
+    account's ``preference``, and ``next``: what a placement without ``layout`` fields would do (``card_tidy.plan``,
+    as the placement decides it). ``preference_required``: such a placement is refused with 409
+    ``layout_preference_required`` (``next`` null). Null when the stored layout memory or the placement's basis
+    (``_basis``) cannot be read."""
+    try:
+        stored = user_card_layout.get(user_id) if user_id else None
+        preference = stored if stored in card_layout.PREFERENCES else None
+        planned = card_tidy.plan(judged, preference, linked=card_tidy.linked(pairs, at),
+                                 samples=lambda: layout_memory.samples(user_id),
+                                 width=lambda: layout_memory.width(user_id),
+                                 fallback=None if user_id else card_layout.HORIZONTAL)
+    except Exception:                                                 # noqa: BLE001 — one unreadable store never fails the read
+        log.warning("context layout read failed", exc_info=True)
+        return None
+    return {
+        **judged.as_dict(),
+        "preference": preference,
+        "preference_required": planned is None,
+        "next": None if planned is None else {
+            "direction": planned["direction"], "tidy_first": planned["tidy"], "step": planned["step"],
+            "wrap": planned["wrap"], "lane": planned["lane"], "auto": planned["auto"]},
+        "wrap_default": card_tidy.DEFAULT_WRAP,
+        "wrap_shapes": list(card_tidy.WRAP_SHAPES),
+    }
 
 
 def _bbox(nodes: list[dict]) -> Optional[dict]:
@@ -144,7 +220,7 @@ def _free(x: float, y: float, nodes: list[dict]) -> bool:
 
 def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> list[dict]:
     """Where a next card could go, as candidates only (F164-3 / F164-4 decide the placement): after each last card of
-    a line, along the Flow's direction (to the right for ``horizontal`` / ``mixed`` / none), and a new line under the
+    a line, along the Flow's direction (to the right for ``horizontal`` / none), and a new line under the
     area. ``free`` says no card stands there now."""
     out: list[dict] = []
     vertical = direction == "vertical"
@@ -163,6 +239,9 @@ def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> 
 def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict:
     flow_id = scope.flow_id
     discarded = _discarded(flow_id)
+    held = _held(flow_id)
+    history = _history(flow_id)
+    basis = _basis(flow_id)
     docs_by_id = snap.docs_by_id
     execution = [e for e in raw["edges"] if e.get("edge_class") == "execution"]
     keys = {n["node_key"] for n in raw["nodes"]}
@@ -172,6 +251,8 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         if edge.get("source") in keys and edge.get("target") in keys:
             nxt[edge["source"]].append(edge["target"])
             prev[edge["target"]].append(edge["source"])
+    # the arrows the delete joins around a card (its definition's), else the viewed ones
+    link_edges = basis[0] if basis is not None else execution
     cards = []
     for row in raw["nodes"]:
         key = row["node_key"]
@@ -181,10 +262,16 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         is_discarded = key in discarded
         documents = _documents(row, docs_by_id, allowed)
         if graph_node:
-            judged = deletable.judge(doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
-                                     node_run=run, discarded=is_discarded, lines=row.get("card_documents") or [])
+            # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
+            before, after = deletable.neighbours(link_edges, key)
+            judged = deletable.judge(
+                doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
+                status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
+                history=history.get(key, ()),
+                written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
+                before=before, after=after)
         else:
-            judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"]}
+            judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
         card_ref = row.get("card_ref")
         cards.append({
             "node_key": key,
@@ -209,12 +296,23 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
             "discarded": is_discarded,
             "discard_reason": discarded.get(key),
             "deletable": judged["deletable"],
-            "delete_refusal": None if judged["deletable"] else {"code": judged["refusal_code"],
-                                                                "reasons": judged["reasons"]},
+            "delete_refusal": None if judged["deletable"] else {
+                "code": judged["refusal_code"], "reasons": judged["reasons"],
+                **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
             "documents": documents,
         })
     box = _bbox(cards)
-    direction = _direction(cards, execution)
+    edges = [e for e in execution if e.get("source") in keys and e.get("target") in keys]
+    if basis is not None:
+        # the definition and points the chat placement plans on: ``layout.next`` is what that placement does
+        pairs = [(e["source"], e["target"]) for e in basis[0]]
+        at = basis[1]
+        tidy_judged = card_tidy.judge(pairs, at)
+        layout = _layout(scope.user_id, tidy_judged, pairs, at)
+    else:
+        tidy_judged, layout = _judged(cards, edges)[0], None
+    # the axis the arrows run along (tidy) or most of them do (not tidy); null with no arrow between drawn cards
+    direction = tidy_judged.direction
     return {
         **meta,
         "flow_ref": raw.get("flow_ref"),
@@ -224,16 +322,15 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         "view": raw["view"],
         "cards": cards,
         "edges": [{"edge_id": e.get("edge_id"), "source": e["source"], "target": e["target"],
-                   "line_no": e.get("line_no"), "continues_line": bool(e.get("continues_line"))}
-                  for e in execution if e.get("source") in keys and e.get("target") in keys],
+                   "line_no": e.get("line_no"), "continues_line": bool(e.get("continues_line"))} for e in edges],
         "lines": raw.get("lines"),
         "flow": {
             "card_count": len(cards),
             "bbox": box,
             "direction": direction,
             "new_card_slots": _slots(cards, direction, box),
-            # F164-7 fills this from F164-3 / F164-4 (tidy judgement, wrap shape Z / ㄹ, the user's preference).
-            "layout": None,
+            "layout": layout,
         },
         "run": raw.get("run"),
     }
+

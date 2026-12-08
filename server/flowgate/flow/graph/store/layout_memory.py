@@ -87,7 +87,7 @@ def learn_moves(flow_id: str, user_id: Optional[str], moved: Mapping[str, tuple[
                 positions: Mapping[str, tuple[float, float]]) -> int:
     """The person's moves of cards their chat placed within the window: one sample each (a later move within the
     window replaces it). Returns the samples recorded."""
-    from flowgate.interaction.chat.control import card_tidy
+    from flowgate.flow.graph.model import card_tidy
     if not user_id or not moved:
         return 0
     keys = sorted(moved)
@@ -118,7 +118,7 @@ def samples(user_id: Optional[str]) -> list[tuple[str, float]]:
     """This user's move samples, newest first."""
     if not user_id:
         return []
-    from flowgate.interaction.chat.control import card_tidy
+    from flowgate.flow.graph.model import card_tidy
     rows = get_store()._fetch_all(
         "SELECT sample_direction, sample_gap FROM chat_card_layout_marks WHERE user_id = ? "
         "AND sample_direction IS NOT NULL ORDER BY moved_at DESC LIMIT " + str(int(card_tidy.LEARN_RECENT)),

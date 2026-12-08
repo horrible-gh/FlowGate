@@ -324,6 +324,7 @@
   "GET /api/v1/workspaces/{workspace_id}/policy/resources": "authenticated",
   "GET /api/v1/workspaces/{workspace_id}/teams": "authenticated",
   "GET /api/v2/ai/flows/{flow_id}/canvas": "project:project.document.read",
+  "GET /api/v2/ai/flows/{flow_id}/context": "project:project.document.read",
   "GET /api/v2/ai/flows/{flow_id}/runs/current": "project:project.document.read",
   "GET /api/v2/chat/documents/{doc_id}": "project:project.document.read",
   "GET /api/v2/chat/flows/{flow_id}/ai-options": "project:project.document.read",
