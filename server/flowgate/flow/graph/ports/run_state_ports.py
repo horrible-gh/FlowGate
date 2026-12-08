@@ -75,7 +75,8 @@ def _handler(name: str) -> Callable[..., Any]:
 
 def require_editable(flow_id: str, definition=None, *, candidate=None):
     """F154-8 ``definition`` (nodes, edges): True when a running / paused run takes a save that only deletes discarded
-    cards; ``candidate`` (node keys, edge ids of the request): True when it may be one; otherwise the run lock as before."""
+    cards (and bypasses them with new arrows); ``candidate`` (node keys, edge ids, new arrows ``(source, target,
+    condition)`` of the request): True when it may be one; otherwise the run lock as before."""
     if candidate is not None:
         return _handler(REQUIRE_EDITABLE)(flow_id, candidate=candidate)
     if definition is None:

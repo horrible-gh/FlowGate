@@ -348,6 +348,16 @@
     "method": "POST",
     "path": "/flows/{flow_id}/root-kind",
     "api": "v2/chat"
+  },
+  "cards.context": {
+    "method": "GET",
+    "path": "/flows/{flow_id}/context",
+    "api": "v2/ai"
+  },
+  "cards.delete": {
+    "method": "DELETE",
+    "path": "/flows/{flow_id}/nodes/{node_key}",
+    "api": "v2/chat"
   }
 }
 

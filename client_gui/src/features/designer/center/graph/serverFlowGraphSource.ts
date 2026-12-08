@@ -232,7 +232,12 @@ function toGraphRun(run: NonNullable<FlowCanvas['run']>): FlowGraphRun {
 export function toLayoutInput(change: FlowLayoutChange): FlowCanvasLayoutInput {
   return {
     positions: change.positions.map((p) => ({ nodeKey: p.nodeId, x: p.x, y: p.y })),
-    viewport: change.viewport ? { x: change.viewport.x, y: change.viewport.y, zoom: change.viewport.zoom } : null,
+    viewport: change.viewport
+      ? {
+          x: change.viewport.x, y: change.viewport.y, zoom: change.viewport.zoom,
+          ...(change.viewport.width ? { width: change.viewport.width } : {}),
+        }
+      : null,
   }
 }
 

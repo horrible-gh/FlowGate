@@ -659,7 +659,10 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   function recordViewport(flowId: string, viewport: CanvasViewport) {
     const view = state.views[flowId]
     if (!view || sameViewport(view.viewport, viewport)) return
+    const first = view.viewport === null
     view.viewport = { x: viewport.x, y: viewport.y, zoom: viewport.zoom }
+    // F164-4: a Flow shown for the first time tells the server the width it is shown at
+    if (first && flowId === state.activeFlowId) reportViewWidth()
   }
 
   const canvasSize = shallowRef<CanvasSize | null>(null)
@@ -667,12 +670,44 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   function recordCanvasSize(size: CanvasSize) {
     if (!(size.width > 0) || !(size.height > 0) || sameCanvasSize(canvasSize.value, size)) return
     canvasSize.value = { width: size.width, height: size.height }
+    // F164-4: the Canvas shown or resized (window, panels): the width the chat card layout wraps at follows it
+    reportViewWidth()
+  }
+
+  // F164-4: the visible Canvas width in world units last sent (the chat card layout's wrap width, per user)
+  const VIEW_WIDTH_REPORT_DELAY_MS = 400
+  let sentViewWidth: number | null = null
+  let viewWidthTimer: ReturnType<typeof setTimeout> | null = null
+
+  function viewWidth(viewport: CanvasViewport | null | undefined): number {
+    const size = canvasSize.value
+    return size && size.width > 0 && viewport && viewport.zoom > 0 ? size.width / viewport.zoom : 0
+  }
+
+  /** Sends the active Flow's shown viewport with the current visible width once a resize settles (not while the
+   *  window is still being dragged), when that width differs from the one last sent. */
+  function reportViewWidth() {
+    if (viewWidthTimer !== null) clearTimeout(viewWidthTimer)
+    viewWidthTimer = setTimeout(() => {
+      viewWidthTimer = null
+      const flowId = state.activeFlowId
+      if (disposed || flowId === null || !source.saveLayout || isFlowReadOnly(flowId)) return
+      const viewport = state.views[flowId]?.viewport
+      const width = viewWidth(viewport)
+      if (!viewport || !(width > 0) || (sentViewWidth !== null && Math.abs(sentViewWidth - width) < 1)) return
+      sentViewWidth = width
+      layoutQueue.queueViewport(flowId, { x: viewport.x, y: viewport.y, zoom: viewport.zoom, width })
+    }, VIEW_WIDTH_REPORT_DELAY_MS)
   }
 
   function commitViewport(flowId: string, viewport: CanvasViewport) {
     if (!state.views[flowId]) return
     recordViewport(flowId, viewport)
-    if (source.saveLayout && !isFlowReadOnly(flowId)) layoutQueue.queueViewport(flowId, viewport)
+    if (!source.saveLayout || isFlowReadOnly(flowId)) return
+    // F164-4: with the visible width in world units, the width the chat card layout wraps at
+    const width = viewWidth(viewport)
+    if (width > 0) sentViewWidth = width
+    layoutQueue.queueViewport(flowId, width > 0 ? { x: viewport.x, y: viewport.y, zoom: viewport.zoom, width } : viewport)
   }
 
   const viewRequest = shallowRef<CanvasViewRequest | null>(null)
@@ -687,6 +722,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   function dispose() {
     disposed = true
+    if (viewWidthTimer !== null) clearTimeout(viewWidthTimer)
+    viewWidthTimer = null
     layout.cancelAutoLayout()
     // no run read again after it (a requested execution's).
     runControl.clear()

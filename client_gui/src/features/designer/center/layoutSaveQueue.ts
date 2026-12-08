@@ -141,7 +141,7 @@ export function createLayoutSaveQueue(
     },
     queueViewport(flowId, viewport) {
       const item = entry(flowId)
-      item.viewport = { x: viewport.x, y: viewport.y, zoom: viewport.zoom }
+      item.viewport = { x: viewport.x, y: viewport.y, zoom: viewport.zoom, ...(viewport.width ? { width: viewport.width } : {}) }
       persist()
       schedule(flowId, item)
     },
