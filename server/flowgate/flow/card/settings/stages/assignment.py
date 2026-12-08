@@ -490,9 +490,13 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
                 author_provider_id: Optional[str] = None, reused_doc_id: Optional[str] = None,
                 plan: Optional[dict] = None, project_id: Optional[str] = None, ctx=None,
                 explicit_retry: bool = False, rerequest_of_seq: Optional[int] = None,
-                insertion: Optional[list] = None):
+                insertion: Optional[list] = None, chained: bool = False):
     """L-2 §2.2.1 / §4.1. Inside the caller's Flow guard. Returns the stored row (this call's or the winner's) or
-    ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03)."""
+    ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03).
+
+    ``chained`` (F166-3): a review assignment the server opened by itself after the stage's previous one ended, on a
+    submission no person is proven to have saved (``review.assigned.chained_by_server``) — so its ``stage_assigned`` event
+    carries ``chain_cause`` ``server_chained`` (``review.assigned.chained_rounds`` counts them)."""
     run_steps.require_guard(flow_id)
     if not enabled():
         return LEGACY
@@ -574,6 +578,8 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
                  "rework_provider_id": stored.get("rework_provider_id")}
         if explicit_retry:
             extra.update({REREQUEST_OF_SEQ: rerequest_of_seq, REREQUEST_CAUSE: USER_COMMAND})
+        elif chained and review:
+            extra[CHAIN_CAUSE] = SERVER_CHAINED
         _event(stored, EV_ASSIGNED, stored["actor"], extra, ctx)
     return stored
 
@@ -582,6 +588,8 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
 # ``seq`` it follows and the cause. ``rerequest_cause`` and not ``cause``: ``append_run_event`` spreads its extra keys over
 # the event's own payload, whose ``cause`` is ``stage_assigned``.
 REREQUEST_OF_SEQ, REREQUEST_CAUSE, USER_COMMAND = "rerequest_of_seq", "rerequest_cause", "user_command"
+# F166-3: what the ``stage_assigned`` event of a review the server chained by itself carries (``start_stage(chained)``).
+CHAIN_CAUSE, SERVER_CHAINED = "chain_cause", "server_chained"
 
 
 def restart_review_stage(flow_id: str, cur: dict, basis: Optional[dict], ctx=None) -> tuple[dict, bool]:
