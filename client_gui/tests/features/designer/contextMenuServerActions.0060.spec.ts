@@ -236,7 +236,7 @@ describe('2-B in the Shell — 그룹 / 플로우 이름 변경 (display name on
     rightClick(explorerRow(w, 'UI 개선').element)
     await settle()
     // v02gui.0027: the Shell also connects Archive Group and Delete Group (each after its separator).
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.info', 'true', '미구현'], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
     await choose('group.rename')
     expect(dialog()?.dataset.kind).toBe('group.rename')
     // 0004-CH seq 19/20: only the name and identifier inputs — no facts, note, hint, and no message before typing.
@@ -1133,21 +1133,18 @@ describe('2-B in the Shell — the File Explorer commands on the open Flow workt
   })
 })
 
-describe('2-B in the Shell — the 16 미구현 items still request nothing', () => {
-  it('Project / Group 정보, 파일 열기 / 이름 변경, Git 되돌리기 / 이력: disabled 미구현, no request on click / Enter / Space', async () => {
+describe('2-B in the Shell — Project / Group 정보 are gone (F162)', () => {
+  it('neither the Project menu nor the Group menu lists 정보, and opening them requests nothing', async () => {
     const w = await mountShell()
-    const press = (entry: HTMLElement) => {
-      entry.click()
-      entry.focus()
-      for (const key of ['Enter', ' ']) entry.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-    }
     rightClick(explorerRow(w, 'Alpha').element)
     await settle()
-    press(item('project.info'))
+    expect(items().length).toBeGreaterThan(0)
+    expect(items().map((entry) => entry.dataset.key)).not.toContain('project.info')
     rightClick(explorerRow(w, 'UI 개선').element)
     await settle()
-    press(item('group.info'))
-    await settle()
+    expect(items().map((entry) => entry.dataset.key)).toContain('group.rename')
+    expect(items().map((entry) => entry.dataset.key)).not.toContain('group.info')
+    expect(items().some((entry) => entry.title === '미구현')).toBe(false)
     expect(dialog()).toBeNull()
     expect(mutations()).toEqual([])
   })
@@ -1219,7 +1216,7 @@ describe('v02gui.0027 in the Shell — 그룹 아카이브 / 그룹 복원 from 
     expect(ui().attributes('aria-expanded')).toBe('false')
     menuButton(w, 'UI 개선').click()
     await settle()
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.info', 'true', '미구현'], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
     expect(item('group.archive').textContent).toContain('그룹 아카이브')
     expect(ui().attributes('aria-expanded')).toBe('false')
     expect(ui().attributes('aria-selected')).toBe('false')
@@ -1252,7 +1249,7 @@ describe('v02gui.0027 in the Shell — 그룹 아카이브 / 그룹 복원 from 
 
     rightClick(explorerRow(w, 'UI 개선').element)
     await settle()
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.info', 'true', '미구현'], ['group.restore', 'false', ''], ['group.delete', 'false', '']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.restore', 'false', ''], ['group.delete', 'false', '']])
     expect(item('group.restore').textContent).toContain('그룹 복원')
     await choose('group.restore')
     expect(dialog()).toBeNull()

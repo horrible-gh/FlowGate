@@ -12,6 +12,7 @@
 import { action as a, makeMenu, separator as s } from './model'
 import type { PartInput, ProjectTarget } from './types'
 export interface ProjectAvailability { readonly currentProject: boolean; readonly newGroupElsewhere?: boolean; readonly disposed?: boolean; readonly gitEnabled?: boolean; readonly archived?: boolean; readonly archiveEligible?: boolean; readonly archiveBusy?: boolean; readonly archiveReason?: string; readonly groupArchived?: boolean; readonly groupArchivable?: boolean; readonly groupArchiveBusy?: boolean }
+// F162: Project 정보 / Group 정보 are gone — no screen stood behind them, so they were always off (미구현).
 // F150-2: `currentProject` gates only the Project root's 새 그룹; Group / Flow rows act on their own Project.
 export function projectTreeMenu({ target, available: v, connected }: PartInput<ProjectTarget, ProjectAvailability>) {
   const groupArchive = v.groupArchivable === false ? [] : [s('group-archive'), a(v.groupArchived ? 'group.restore' : 'group.archive', v.groupArchived ? 'groupRestore' : 'groupArchive', '▣', !!v.groupArchiveBusy)]
@@ -26,9 +27,9 @@ export function projectTreeMenu({ target, available: v, connected }: PartInput<P
   const items = target.kind === 'project'
     ? target.more
       ? [a('project.newGroup', 'newGroup', '＋', newGroupOff), a('project.refresh', 'refresh', '↻'), a('project.close', 'closeProject', '×')]
-      : [a('project.newGroup', 'newGroup', '＋', newGroupOff), s('project-info'), a('project.info', 'projectInfo', 'ⓘ')]
+      : [a('project.newGroup', 'newGroup', '＋', newGroupOff)]
     : target.kind === 'group'
-      ? [a('group.newFlow', 'newFlow', '＋'), s('group-info'), a('group.rename', 'rename', '✎'), a('group.info', 'info', 'ⓘ'), ...groupArchive, ...groupDelete]
+      ? [a('group.newFlow', 'newFlow', '＋'), s('group-rename'), a('group.rename', 'rename', '✎'), ...groupArchive, ...groupDelete]
       : [a('flow.rename', 'rename', '✎', !!v.disposed || !!v.archived), ...(v.gitEnabled === false ? [] : [a('flow.baseBranch', 'baseBranch', '⑂', !!v.archived)]), s('flow-archive'), flowArchive, s('flow-delete'), a('flow.delete', 'delete', '×', !!v.disposed || !!v.archived, true)]
   // flow.delete requests the existing DC workflow; it never performs permanent deletion.
   return makeMenu(target, items, connected)

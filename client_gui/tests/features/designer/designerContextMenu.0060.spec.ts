@@ -316,14 +316,15 @@ describe('Designer common context menu (0060)', () => {
       expect(entry.textContent).not.toContain(text)
     }
     wrapper!.unmount(); wrapper = null
-    const second = await setup(modelFor(targets[0], connectedNow))
+    // F162: Project 정보 is gone, so the 미구현 example is the card menu's 상세 보기.
+    const second = await setup(modelFor(targets[7], connectedNow))
     second.i18n.global.locale.value = locale
     await nextTick()
-    expect(button('project.info').title).toBe(unimplemented)
-    expect(button('project.newGroup').title).toBe('')
-    expect(button('project.newGroup').hasAttribute('aria-describedby')).toBe(false)
-    button('project.info').focus()
-    button('project.info').click()
+    expect(button('node.detail').title).toBe(unimplemented)
+    expect(button('node.delete').title).toBe('')
+    expect(button('node.delete').hasAttribute('aria-describedby')).toBe(false)
+    button('node.detail').focus()
+    button('node.detail').click()
     await key_(' ')
     await key_('Enter')
     expect(wrapper!.emitted('request')).toBeUndefined()
@@ -378,8 +379,8 @@ describe('the 11 kinds against the mockup menuDefs (T#1)', () => {
   const G = ['≋ 수정 확인', '↶ 되돌리기!', '◷ 이력']
   const C = ['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행'].map((label) => '＋ ' + label)
   const MOCKUP: Array<[string, (string | [string, string[]])[]]> = [
-    ['project', ['＋ 새 그룹', '|', 'ⓘ 프로젝트 정보']],
-    ['group', ['＋ 새 플로우', '|', '✎ 이름 변경', 'ⓘ 정보']],
+    ['project', ['＋ 새 그룹']],
+    ['group', ['＋ 새 플로우', '|', '✎ 이름 변경']],
     ['flow', ['✎ 이름 변경', '|', '× 삭제!']],
     ['folder', ['↗ 열기', '|', '＋ 새 폴더', '＋ 새 파일', '|', '✎ 이름 변경', '↓ 다운로드', '↑ 업로드', ['⑂ Git ›', G], '|', '× 삭제!']],
     ['file', ['↗ 열기', '|', '✎ 이름 변경', '↓ 다운로드', ['⑂ Git ›', G], '|', '× 삭제!']],
@@ -492,10 +493,10 @@ describe('T-c clicked Flow archive menu', () => {
     c.connector.api.project(new MouseEvent('contextmenu', { cancelable: true }), { kind: 'project', projectId: 'p' })
     await flushPromises()
     expect(document.querySelector('[data-key="flow.restore"]')).toBeNull()
-    expect(c.connector.host.current.value!.model.items.map((i) => i.key)).toEqual(['project.newGroup', 'project-info', 'project.info'])
+    expect(c.connector.host.current.value!.model.items.map((i) => i.key)).toEqual(['project.newGroup'])
     c.connector.api.project(new MouseEvent('contextmenu', { cancelable: true }), { kind: 'group', projectId: 'p', groupId: 'g' })
     await flushPromises()
-    expect(c.connector.host.current.value!.model.items.map((i) => i.key)).toEqual(['group.newFlow', 'group-info', 'group.rename', 'group.info'])
+    expect(c.connector.host.current.value!.model.items.map((i) => i.key)).toEqual(['group.newFlow', 'group-rename', 'group.rename'])
     expect(read).toHaveBeenCalledTimes(1)
   })
   it('discards late reads and rechecks alive/busy at execution', async () => {
