@@ -94,7 +94,17 @@ REQUIREMENT_GUIDE = (
     "After placement, pass its returned node_key as after to append work cards. Bug or requirement, the judgement "
     "line and the kind-choice marker: see " + kind_tools.TOOL + "."
 )
-PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + REQUIREMENT_GUIDE
+LAYOUT_GUIDE = (
+    "Layout (F164-3): the server draws each new card and saves its position: horizontal = right of the card before it "
+    "(260), vertical = below it (160); a branch spreads around the line it leaves, a join goes one step past the "
+    "farthest branch, and an overlapping line moves as a whole to the next line. Direction: layout.direction "
+    "(horizontal|vertical, this placement only: \"vertical this time\") -> the Flow's own direction -> the user's "
+    "preference. layout.preference (horizontal|vertical|auto) saves the user's preference (\"from now on vertical\"). "
+    "409 layout_preference_required: ask the user once (horizontal / vertical / auto) and place again with "
+    "layout.preference. A card's x and y (both) place it exactly there. The answer's layout.positions gives each new "
+    "card's x, y."
+)
+PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + REQUIREMENT_GUIDE + " " + LAYOUT_GUIDE
 
 START_DESCRIPTION = (
     "Start this chat's Flow (edit mode only): the draft is confirmed as a new revision and the run starts in full "
@@ -153,9 +163,19 @@ PLACE_SCHEMA = {
                                             "empty Flow, alone (no roles, settings, after, links, join or gate=true)."},
                 "roles": {**_ROLES_OBJECT, "description": "The card's AI per role, chosen by you (omitted roles take "
                                                           "the defaults)."},
-                "settings": _SETTINGS_OBJECT},
+                "settings": _SETTINGS_OBJECT,
+                "x": {"type": "number", "description": "With y: the card's Canvas position (omit both: the server "
+                                                       "computes it)."},
+                "y": {"type": "number", "description": "With x: the card's Canvas position."}},
                 "additionalProperties": False},
         },
+        "layout": {"type": "object", "additionalProperties": False,
+                   "description": "Card layout: direction for this placement only, preference saved for the user.",
+                   "properties": {
+                       "direction": {"type": "string", "enum": ["horizontal", "vertical"],
+                                     "description": "This placement only (\"vertical this time\"); nothing saved."},
+                       "preference": {"type": "string", "enum": ["horizontal", "vertical", "auto"],
+                                      "description": "Saved as the user's preference (\"from now on vertical\")."}}},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},
         "gate": {"type": "boolean", "description": "End in a new confirm card when needed (default true)."},
         "join": {"type": "string", "minLength": 1,
@@ -373,6 +393,7 @@ def contract_place(api_base, raw_token):
         "document (answer `root`). The answer gives each card's node_key and its instruction line: write the",
         "instruction with the card document edit (POST .../nodes/{node_key}/slots/instruction/document/revisions;",
         "content without front matter keeps the document's current front matter).",
+        LAYOUT_GUIDE,
         ""
     ])
 
