@@ -19,6 +19,24 @@ def test_system_settings_show_the_defaults_and_bounds(client):
     assert body["bounds"]["max_pending_per_target"] == {"default": 10, "min": 1, "max": 50}
 
 
+def test_the_file_size_ceiling_and_default_follow_the_upload_limit_setting(client):
+    from flowgate.account.settings.repository import system_settings
+
+    mib = 1048576
+    system_settings.set_value("attach_upload_max_mb", "50", "integer")
+    assert client.put("/api/v1/settings/attachment-requests",
+                      json={"values": {"max_file_bytes": 40 * mib}}).status_code == 200
+    system_settings.set_value("attach_upload_max_mb", "5", "integer")
+
+    body = client.get("/api/v1/settings/attachment-requests").json()
+
+    assert body["defaults"]["max_file_bytes"] == 5 * mib
+    assert body["bounds"]["max_file_bytes"] == {"default": 5 * mib, "min": 1, "max": 5 * mib}
+    assert body["stored"]["max_file_bytes"] == 5 * mib and body["values"]["max_file_bytes"] == 5 * mib
+    refused = client.put("/api/v1/settings/attachment-requests", json={"values": {"max_file_bytes": 6 * mib}})
+    assert refused.status_code == 422
+
+
 def test_system_settings_are_for_administrators_only(outsider_client):
     response = outsider_client.get("/api/v1/settings/attachment-requests")
 
