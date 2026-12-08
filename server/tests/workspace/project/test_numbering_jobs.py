@@ -308,3 +308,73 @@ def test_job_whose_snapshot_cannot_be_saved_ends_failed_without_changing_any_id(
     assert failed["status"] == "failed" and failed["finished_at"]
     assert "Backup failed" in failed["error_message"]
     assert group_ids(project) == ["0001"]
+
+# -- the worker the server starts ---------------------------------------------------------------
+
+@pytest.fixture
+def numbering_worker():
+    """The server's numbering worker; stopped again when the test ends."""
+    from flowgate.workspace.project.numbering import jobs
+
+    yield jobs
+    jobs.get_worker().stop()
+
+
+def job_status(client, job):
+    return client.get(f"/api/v1/jobs/{job['id']}/status").json()
+
+
+def test_job_processed_without_a_backup_folder_keeps_its_snapshot_under_the_storage_root(client, project,
+                                                                                         storage_root):
+    from flowgate.workspace.project.numbering import migration_service
+
+    numbered.create_numbered_group(project, "0001")
+    use_group_width(client, project["project_id"], 5)
+    job = queue_group_job(client, project["project_id"])
+
+    done = migration_service.process_job(job["id"])
+
+    assert done["status"] == "succeeded" and group_ids(project) == ["00001"]
+    assert len(list((storage_root / "_backup" / "numbering").glob("snapshot_*.json"))) == 1
+
+
+def test_queued_job_is_processed_by_the_worker_the_server_starts(client, project, storage_root, numbering_worker):
+    from flowgate.app import lifecycle
+
+    numbered.create_numbered_group(project, "0001")
+    use_group_width(client, project["project_id"], 5)
+    job = queue_group_job(client, project["project_id"])
+
+    lifecycle.start_numbering_worker()
+
+    wait.until(lambda: job_status(client, job)["status"] not in ("queued", "running"), timeout=30,
+               message="the queued numbering job was never finished by the worker")
+    done = job_status(client, job)
+    assert done["status"] == "succeeded" and done["affected_count"] == 1, done
+    assert group_ids(project) == ["00001"]
+    assert len(list((storage_root / "_backup" / "numbering").glob("snapshot_*.json"))) == 1
+
+
+def test_server_start_sequence_starts_the_numbering_worker():
+    import inspect
+
+    from flowgate.app import lifecycle
+
+    assert "start_numbering_worker()" in inspect.getsource(lifecycle.run_all)
+
+
+def test_job_left_running_by_a_stopped_server_ends_failed_at_the_next_start(client, project, numbering_worker):
+    from flowgate.workspace.project.repository import numbering_jobs
+
+    numbered.create_numbered_group(project, "0001")
+    job = queue_group_job(client, project["project_id"])
+    numbering_jobs.update(job["id"], {"status": "running", "started_at": "2026-12-08T10:00:00+09:00"})
+
+    numbering_worker.startup()
+
+    left = job_status(client, job)
+    assert left["status"] == "failed" and left["finished_at"]
+    assert "restart" in left["error_message"]
+    again = client.post(f"/api/v1/projects/{project['project_id']}/numbering/migrate",
+                        json={"target": "group", "from_width": 4, "to_width": 5})
+    assert again.status_code == 202, again.text

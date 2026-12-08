@@ -243,6 +243,7 @@ def test_running_card_settings_are_locked_while_a_waiting_card_takes_its_own(cli
     assert read.status_code == 200 and read.json()["node_running"] is True
     assert read.json()["settings_capability"]["editable"] is False
     assert locked.status_code == 409 and code_of(locked) == "node_settings_locked", locked.text
-    assert hold.status_code == 409 and code_of(hold) == "graph_run_locked", hold.text
+    # Hold is not a locked setting: a running run takes it on an open card too (flow.graph.run.hold, F154-6)
+    assert hold.status_code == 200 and hold.json()["fields"]["hold"]["value"] is True, hold.text
     assert taken.status_code == 200, taken.text
     assert taken.json()["fields"]["time_limit_sec"]["value"] == 3600
