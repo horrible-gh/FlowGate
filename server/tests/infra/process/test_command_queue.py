@@ -55,8 +55,6 @@ def test_request_with_unknown_line_or_bad_argv_is_refused(store, tmp_path, line,
     assert command_queue.queued_counts() == {}
 
 
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="server bug: enqueue accepts a plain string as argv (it is split into characters)")
 def test_request_whose_argv_is_a_string_is_refused(store, tmp_path):
     with pytest.raises(command_queue.QueueError):
         command_queue.enqueue("ai", "echo hi", tmp_path)

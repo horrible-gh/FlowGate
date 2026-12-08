@@ -107,7 +107,7 @@ def enqueue(line: str, argv: list[str], cwd: str | Path, *, env_ref: str | None 
     is recorded failed at once (``command_disabled``)."""
     if line not in QUEUE_LINES:
         raise QueueError(f"not a queue line: {line!r}")
-    if not argv or not all(isinstance(part, str) for part in argv):
+    if isinstance(argv, str) or not argv or not all(isinstance(part, str) for part in argv):
         raise QueueError("argv must be a non-empty list of strings")
     run_id = "cr_" + uuid.uuid4().hex[:24]
     refused = command_limits.limits(line).concurrency == 0
