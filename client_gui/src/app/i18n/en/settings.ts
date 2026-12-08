@@ -234,9 +234,7 @@ export default {
     },
     hints: {
       node_id: 'Empty = the PC name.',
-      storage_dir: 'Existing files are not moved.',
       voice_dir: 'Empty = under the storage folder.',
-      design_reopen_dir: 'Empty = the built-in place.',
       cli_env_passthrough: 'Do not put cloud keys here.',
     },
     policies: {
@@ -277,7 +275,6 @@ export default {
   page_sub: {
     me_account: 'Your sign-in details and how this account shows the screen',
     me_security: 'Signed-in devices and password',
-    system_general: 'Server-wide storage location, Scratch retention and AI attachments',
     system_connection: 'Server port and AI access addresses',
     system_keys: 'Server secret keys. A value is never shown again.',
     system_logs: 'Diagnostic logs and checks',
