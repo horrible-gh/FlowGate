@@ -80,11 +80,12 @@ import { modelessWindows, modelessStyle, modelessKindOf, normalizeTaskbarStyle, 
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { projectWindowUi } from '@/features/project/windowState'
+import { rightDockTools } from './rightDockTools'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import { openPreferencesWindow, preferencesWindowUi } from '@/features/settings/preferences/preferencesWindow'
 
-// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal) can act. The Shell runs the pinned buttons (`pin`).
+// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
 const emit = defineEmits<{ pin: [key: TaskbarPin] }>()
 const { t } = useI18n()
@@ -106,8 +107,12 @@ const terminalState = computed(() => terminalButtonState(flowTerminalUi.status, 
 const pins = computed(() => TASKBAR_PINS.filter(key => key !== 'terminal' || terminalState.value !== 'hidden').map(key => ({
   key,
   label: String(t(`gui.taskbar.pin_${key}`)),
-  disabled: (key === 'attachments' || key === 'terminal') && !props.hasFlow,
-  on: key === 'project' ? projectWindowUi.open : key === 'attachments' ? flowAttachmentUi.currentOpen : key === 'terminal' && terminalState.value === 'on',
+  // F163-5: [Files] is anyone's while a Flow is open (no admin rule), lit while the File tool is open (window or tab).
+  disabled: (key === 'attachments' || key === 'terminal' || key === 'files') && !props.hasFlow,
+  on: key === 'project' ? projectWindowUi.open
+    : key === 'attachments' ? flowAttachmentUi.currentOpen
+    : key === 'files' ? rightDockTools.fileOpen
+    : key === 'terminal' && terminalState.value === 'on',
 })))
 const capacity = computed(() => taskbarCapacity(width.value, minimized.value.length, modelessStyle.value, pins.value.length))
 const visible = computed(() => minimized.value.slice(0, capacity.value))
