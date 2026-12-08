@@ -328,6 +328,68 @@ def written_by(doc_id: str, token_id: Optional[str] = None) -> dict:
         return unknown
 
 
+def revision_ai_run(doc_id: Optional[str]) -> Optional[str]:
+    """F166-2: the AI run that wrote the document's current revision, from the existing records only — the write
+    record ``written_by`` proves an AI author with (one ``new`` / ``edit`` token carrying an AI run), else the rework
+    ledger: the rejection a rework run answered with this very revision (``rejection_history``
+    ``response_revision_no`` / ``response_ai_run_id``, one run only). None for a proven person's write (a later console
+    save included), no or several such runs, or a failed read. Never a guess."""
+    if not doc_id:
+        return None
+    try:
+        return isolated(lambda: _revision_ai_run(doc_id), "fg_revision_ai_run")
+    except Exception:  # noqa: BLE001 — E-44: not proven
+        _log.warning("revision ai run not read doc=%s", doc_id, exc_info=True)
+        return None
+
+
+def _revision_ai_run(doc_id: str) -> Optional[str]:
+    author, token_id = _writer(doc_id, None)
+    if author.get("author") == "person":
+        return None
+    if author.get("author") == "ai" and token_id:
+        tok = get_store()._fetch_one("SELECT ai_run_id FROM tokens WHERE token_id = ?", [token_id])
+        if tok and tok.get("ai_run_id"):
+            return str(tok["ai_run_id"])
+    return _answered_by(document_row(doc_id))
+
+
+def _answered_by(doc: Optional[dict]) -> Optional[str]:
+    """The one AI run the rework ledger names for the document's current revision (``response_ai_run_id`` of the
+    rejections answered with ``response_revision_no`` == it; a person's answer carries no run), or None."""
+    if not doc:
+        return None
+    raw = doc.get("rejection_history")
+    try:
+        history = json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except (TypeError, ValueError):
+        return None
+    revision, runs = int(doc.get("revision_no") or 0), set()
+    for entry in history if isinstance(history, list) else []:
+        if not isinstance(entry, dict) or not entry.get("response_ai_run_id"):
+            continue
+        try:
+            answered = int(entry.get("response_revision_no"))
+        except (TypeError, ValueError):
+            continue
+        if answered == revision:
+            runs.add(str(entry["response_ai_run_id"]))
+    return runs.pop() if len(runs) == 1 else None
+
+
+def assignment_ai_runs(attempt_id: Optional[str], stage: str, seq: int) -> frozenset:
+    """F166-2: the AI runs that ran the ledger requests made for the assignment (``graph_attempt_runs`` with its
+    ``assignment_stage`` / ``assignment_seq``): its review loop's review and rework hops."""
+    store = get_store()
+    if not attempt_id or not store.column_exists("graph_attempt_runs", "assignment_stage"):
+        return frozenset()
+    rows = isolated(lambda: store._fetch_all(
+        "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? AND assignment_stage = ? "
+        "AND assignment_seq = ? AND ai_run_id IS NOT NULL", [attempt_id, stage, int(seq)]),
+        "fg_assignment_ai_runs") or []
+    return frozenset(str(r["ai_run_id"]) for r in rows if r.get("ai_run_id"))
+
+
 def _token_author(token_id: Optional[str]) -> Optional[dict]:
     if not token_id:
         return None
@@ -343,12 +405,17 @@ def _token_author(token_id: Optional[str]) -> Optional[dict]:
 
 
 def _written_by(doc_id: str, token_id: Optional[str]) -> dict:
+    return _writer(doc_id, token_id)[0]
+
+
+def _writer(doc_id: str, token_id: Optional[str]) -> tuple[dict, Optional[str]]:
+    """(``written_by``'s answer, the one token its record proves wrote the current revision or None)."""
     unknown = {"author": "unknown", "provider_id": None}
     doc = document_row(doc_id)
     if not doc:
-        return unknown
+        return unknown, None
     if token_id:
-        return _token_author(token_id) or unknown
+        return _token_author(token_id) or unknown, token_id
     revision = int(doc.get("revision_no") or 0)
     store = get_store()
     # A later console save of the current body is a person's write (it does not move revision_no).
@@ -359,9 +426,14 @@ def _written_by(doc_id: str, token_id: Optional[str]) -> dict:
         "WHERE group_id = ? AND event_type IN ('doc_created', 'action_taken', 'doc_edited', 'token_consumed') "
         "ORDER BY id", [doc.get("group_id")]) or []
     from flowgate.flow.graph.ports import card_document_ports
-    evidence = card_document_ports.author_evidence(doc, rows, _token_author)
+    asked: list = []
+
+    def _asked_author(tid):
+        asked.append(tid)
+        return _token_author(tid)
+    evidence = card_document_ports.author_evidence(doc, rows, _asked_author)
     if evidence is not None:
-        return evidence
+        return evidence, (asked[0] if len(asked) == 1 else None)
     writes: list = []
     boundary_at = None
     bounded = revision == 0         # revision 0: every write of the document is its creation's (no revision before)
@@ -381,19 +453,19 @@ def _written_by(doc_id: str, token_id: Optional[str]) -> dict:
             writes.append({"token": meta["token_id"]})
     if not bounded:
         # T §4.2: no edit record of the current revision — a write of an earlier revision is never this one's author
-        return unknown
+        return unknown, None
     if saved and str((_note(saved.get("note")) or {}).get("source") or "") == "console_save":
         if boundary_at is None or _later(saved.get("created_at"), boundary_at):
-            return {"author": "person", "provider_id": None}
+            return {"author": "person", "provider_id": None}, None
         if not _comparable(saved.get("created_at"), boundary_at):
-            return unknown
+            return unknown, None
     tokens = [w["token"] for w in writes if "token" in w]
     if len(set(tokens)) == 1:
-        return _token_author(tokens[0]) or unknown
+        return _token_author(tokens[0]) or unknown, tokens[0]
     if tokens:
-        return unknown
+        return unknown, None
     users = {w["user"] for w in writes if w.get("user")}
-    return {"author": "person", "provider_id": None} if len(users) == 1 else unknown
+    return ({"author": "person", "provider_id": None} if len(users) == 1 else unknown), None
 
 
 def _note(raw) -> Optional[dict]:
