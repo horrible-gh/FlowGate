@@ -59,6 +59,7 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 - `testkit.fakes.flow_workflow_requirement`: `failing_requirement_card` fixture, `.refuse(status, code)` / `.crash()` make the requirement card of a Flow create fail; `.flow_ids` lists the Flows it was placed on.
 - `testkit.fakes.workspace_document_requests`: `failing_copy(error)` makes the next attachment-request approvals fail while copying; `broken_bulk_lookup()` makes a bulk approval's same-name lookup raise.
 - `testkit.fakes.ai_provider_probe`: `unreadable_own_rows` fixture, reading a user's own AI row raises (`.reads` lists the asked ids); `testkit.seed.ai_provider_probe.clear_own_target_agent(user, provider_id)` drops the target Agent of a user's saved remote row.
+- `testkit.fakes.account_settings`: `unreadable_designer_view` fixture, reading a user's Designer view row raises; `testkit.seed.account_settings.store_right_tabs(user, order=, floating=)` writes the right-hand tab values of that row as given, valid or not.
 - `testkit.seed.flow_workflow_ownership`: `own_branch(flow, branch)` records a ledger branch for a Flow, `set_project_base_branch(project, branch)` / `disable_git(project)` change the stored Git config (work base ownership tests).
 - `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
   `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.

@@ -169,6 +169,19 @@ def flaky_settings(monkeypatch):
     return state
 
 
+# ── Designer view row: reading it fails ──────────────────────────────────────
+
+@pytest.fixture
+def unreadable_designer_view(monkeypatch):
+    """Reading a user's Designer view row (tab visibility, start density, right-hand tabs) raises."""
+    from flowgate.account.settings.repository import user_designer_view
+
+    def get(_user_id):
+        raise RuntimeError("simulated read failure")
+
+    monkeypatch.setattr(user_designer_view, "get", get)
+
+
 # ── connection tests of AI providers: the process and the HTTP wire are stand-ins ──────
 
 class ProbeProcess:
