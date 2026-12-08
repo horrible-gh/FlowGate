@@ -725,6 +725,10 @@ class ProbeOutcome:
     text: str = ""
     # secret-free detail of a failure (a remote API Agent leg code); never the response body
     detail: str = ""
+    # PROBE_OK without text: why the answer was empty ("output_limit_reached", "reasoning_only";
+    # "" = unknown) and its finish reason / token counts. Never the response body.
+    empty_reason: str = ""
+    diagnostic: str = ""
 
 
 class ProbeHandle:

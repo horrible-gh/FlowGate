@@ -682,7 +682,10 @@ def _call(subject, prompt: str, handle, timeout: float, scratch: Path, run_id: s
     if outcome.kind != probe.PROBE_OK:
         raise _StageFailed(_failure_reason(outcome))
     if not outcome.text.strip():
-        raise _StageFailed("empty_response")
+        # The cause the API wire read off the response (output limit reached, reasoning only),
+        # with its finish reason and token counts as the diagnostic.
+        raise _StageFailed(outcome.empty_reason or "empty_response",
+                           ("The answer had no text: " + outcome.diagnostic) if outcome.diagnostic else None)
     return outcome.text
 
 

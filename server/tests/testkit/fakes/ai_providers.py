@@ -6,6 +6,7 @@ replaces both, records what they were asked and plays the outcome each step scri
 and no API request is started:
 
     connection_transport.answers("pong")             # the provider answered
+    connection_transport.answers_without_text("output_limit_reached", "finish_reason=length")  # no text, cause known
     connection_transport.fails("auth_failed")        # any failure kind of the invoke engine's probe
     connection_transport.raises(RuntimeError("x"))   # the transport crashed
     connection_transport.holds()                     # the next step stays running until ``release``
@@ -43,6 +44,8 @@ class Step:
     error: Optional[BaseException] = None
     hold: bool = False
     ignore_cancel: bool = False
+    empty_reason: str = ""
+    diagnostic: str = ""
 
 
 class ConnectionTransport:
@@ -60,6 +63,11 @@ class ConnectionTransport:
 
     def answers(self, text: str = "pong") -> "ConnectionTransport":
         self._steps.append(Step("ok", text))
+        return self
+
+    def answers_without_text(self, empty_reason: str, diagnostic: str = "") -> "ConnectionTransport":
+        """The provider answered, but with no text, and the wire named the cause."""
+        self._steps.append(Step("ok", "", empty_reason=empty_reason, diagnostic=diagnostic))
         return self
 
     def fails(self, kind: str) -> "ConnectionTransport":
@@ -130,17 +138,17 @@ class ConnectionTransport:
             self.outcomes.append("raised")
             raise step.error
         self.outcomes.append(step.kind)
-        return _outcome(step.kind, step.text if step.kind == "ok" else "")
+        return _outcome(step.kind, step.text if step.kind == "ok" else "", step.empty_reason, step.diagnostic)
 
     @property
     def prompts(self) -> list[str]:
         return [call["prompt"] for call in self.calls]
 
 
-def _outcome(kind: str, text: str = ""):
+def _outcome(kind: str, text: str = "", empty_reason: str = "", diagnostic: str = ""):
     from flowgate.ai.invoke.engine import runtime
 
-    return runtime.ProbeOutcome(kind, text)
+    return runtime.ProbeOutcome(kind, text, empty_reason=empty_reason, diagnostic=diagnostic)
 
 
 @pytest.fixture

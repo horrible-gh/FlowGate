@@ -247,6 +247,8 @@ export default {
         timeout: 'Timed out',
         execution_failed: 'Execution error',
         empty_response: 'Empty response',
+        output_limit_reached: 'Hit the output limit before writing an answer (check the model server output length / context settings)',
+        reasoning_only: 'Only reasoning came back, no answer text',
         judge_output_invalid: 'The judge reply had an invalid format',
         internal_error: 'Internal error',
         scratch_unavailable: 'Could not prepare the work folder',

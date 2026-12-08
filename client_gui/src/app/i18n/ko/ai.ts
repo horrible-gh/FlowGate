@@ -247,6 +247,8 @@ export default {
         timeout: '시간 초과',
         execution_failed: '실행 오류',
         empty_response: '빈 응답',
+        output_limit_reached: '출력 한도에 닿아 답을 쓰지 못함 (모델 서버의 출력 길이·컨텍스트 설정 확인)',
+        reasoning_only: '생각만 하고 답 본문을 쓰지 않음',
         judge_output_invalid: '심사 AI 응답 형식 오류',
         internal_error: '내부 오류',
         scratch_unavailable: '작업 폴더를 준비하지 못함',

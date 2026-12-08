@@ -247,6 +247,64 @@ def test_saved_row_failure_names_the_cause_the_endpoint_gave(client, endpoint, s
     assert SECRET not in json.dumps(result)
 
 
+THOUGHT = "private chain of thought"
+
+
+@pytest.mark.parametrize("body, reason, diagnostic", [
+    # a thinking model that used the whole output on reasoning (llama.cpp shape)
+    ({"choices": [{"finish_reason": "length", "message": {"content": "", "reasoning_content": THOUGHT}}],
+      "usage": {"prompt_tokens": 900, "completion_tokens": 4096}},
+     "output_limit_reached", "finish_reason=length prompt_tokens=900 completion_tokens=4096 reasoning_chars=24"),
+    # the limit was reached and the endpoint reports no reasoning at all
+    ({"choices": [{"finish_reason": "length", "message": {"content": None}}]},
+     "output_limit_reached", "finish_reason=length"),
+    # reasoning only, under the other field name (vLLM shape), with a normal stop
+    ({"choices": [{"finish_reason": "stop", "message": {"content": " ", "reasoning": THOUGHT}}]},
+     "reasoning_only", "finish_reason=stop reasoning_chars=24"),
+    # reasoning reported by token count only (OpenAI shape)
+    ({"choices": [{"finish_reason": "stop", "message": {"content": ""}}],
+      "usage": {"completion_tokens": 64, "completion_tokens_details": {"reasoning_tokens": 64}}},
+     "reasoning_only", "finish_reason=stop completion_tokens=64 reasoning_tokens=64"),
+    # nothing explains it: stays a plain empty response
+    ({"choices": [{"finish_reason": "stop", "message": {"content": ""}}]}, "", "finish_reason=stop"),
+    ({"choices": []}, "", "finish_reason=unknown"),
+    # a finish reason that is not a plain code is never copied
+    ({"choices": [{"finish_reason": "see " + SECRET, "message": {"content": ""}}]}, "", "finish_reason=unknown"),
+])
+def test_answer_without_text_says_why_and_never_copies_the_response(endpoint, body, reason, diagnostic):
+    outcome = send(endpoint(body=body).base)
+
+    assert (outcome.kind, outcome.text.strip()) == (probe.PROBE_OK, "")
+    assert (outcome.empty_reason, outcome.diagnostic) == (reason, diagnostic)
+    assert THOUGHT not in repr(outcome) and SECRET not in repr(outcome)
+
+
+def test_claude_answer_cut_at_the_output_limit_while_thinking_says_so(endpoint):
+    server = endpoint(body={"stop_reason": "max_tokens", "usage": {"input_tokens": 10, "output_tokens": 100},
+                            "content": [{"type": "thinking", "thinking": THOUGHT}]})
+
+    outcome = send(server.base, kind="claude")
+
+    assert (outcome.kind, outcome.text, outcome.empty_reason) == (probe.PROBE_OK, "", "output_limit_reached")
+    assert outcome.diagnostic == "finish_reason=max_tokens input_tokens=10 output_tokens=100 reasoning_chars=24"
+
+
+def test_answer_with_text_carries_no_empty_cause_even_when_it_was_cut(endpoint):
+    server = endpoint(body={"choices": [{"finish_reason": "length",
+                                         "message": {"content": "partial", "reasoning_content": THOUGHT}}]})
+
+    outcome = send(server.base)
+
+    assert (outcome.text, outcome.empty_reason, outcome.diagnostic) == ("partial", "", "")
+
+
+def test_openai_answer_given_as_text_parts_is_joined(endpoint):
+    server = endpoint(body={"choices": [{"message": {"content": [
+        {"type": "text", "text": "hi"}, {"type": "image_url"}, {"type": "text", "text": "there"}]}}]})
+
+    assert send(server.base).text == "hi\nthere"
+
+
 def test_every_failure_cause_has_a_reason_that_a_connection_test_can_store():
     causes = (probe.PROBE_AUTH_FAILED, probe.PROBE_ENDPOINT_NOT_FOUND, probe.PROBE_MODEL_NOT_FOUND,
               probe.PROBE_RATE_LIMITED)
