@@ -31,7 +31,7 @@ def complete_prompt(provider: dict, prompt: str, *, owner_user_id: Optional[str]
         if handle.cancelled or cancel_event.is_set():
             return rt.ProbeOutcome(rt.PROBE_CANCELLED)
         if run.get("timed_out"):
-            return rt.ProbeOutcome(rt.PROBE_TIMEOUT)
+            return rt.ProbeOutcome(rt.PROBE_TIMEOUT, agent_job=agent_job_times(run.get("remote_job")))
         failure = run.get("remote_final_failure") or {}
         if status == "fast_fail" or failure.get("code") == provider_remote.FAST_FAIL:
             # the CLI started on the Agent and exited abnormally
@@ -49,3 +49,15 @@ def complete_prompt(provider: dict, prompt: str, *, owner_user_id: Optional[str]
         if not run.get("remote_job_active"):
             with rt._runs_lock:
                 rt._runs.pop(run_id, None)
+
+
+def agent_job_times(job: Optional[dict]) -> Optional[dict]:
+    """claimed_at / started_at of the Agent Job a remote probe created; None when unknown."""
+    if not job or not job.get("job_id") or not job.get("attempt_id"):
+        return None
+    from flowgate.ai.agents import jobs as agent_jobs
+    try:
+        row = agent_jobs.AgentJobService().get_ai_job(job["job_id"], job["attempt_id"])
+    except Exception:
+        return None
+    return {"claimed_at": row.get("claimed_at"), "started_at": row.get("started_at")}

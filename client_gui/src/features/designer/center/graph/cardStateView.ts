@@ -84,6 +84,8 @@ export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
   'review_not_passed:review_count_exhausted': 'review_count_exhausted',
   // F134: a review that ended without passing after its retries — the card stopped; the command moves it again.
   'review_not_passed:retry_exhausted': 'review_retry_exhausted',
+  // F166-3: the server chained as many reviews by itself as its limit allows — the card stopped; the command moves it again.
+  review_chain_limit: 'review_chain_limit',
   // the answers require a new attempt nobody opened — the card is not called again until then.
   'action_required:new_attempt': 'action_required_new_attempt',
 }

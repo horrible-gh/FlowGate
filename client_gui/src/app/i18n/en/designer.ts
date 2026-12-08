@@ -199,6 +199,7 @@ export default {
       
       action_required_new_attempt: 'A Q&A answer requires a new attempt, but none was opened, so the card was not called again. `Next step` or `Run all` reopens it as a new attempt. For a card in review, stop the run first.',
       review_retry_exhausted: 'The review ended without passing and the card stopped. `Next step` or `Run all` moves it on again.',
+      review_chain_limit: 'The reviews the server started on its own reached their limit and the card stopped. `Next step` or `Run all` moves it on again.',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
