@@ -181,7 +181,7 @@ export type DesignerWindowTab = 'project' | 'file' | 'palette' | 'conversation' 
 
 /** Window menu tab groups, one per panel, in display order. */
 export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])[] = [
-  ['project', 'file'],
+  ['project'],
   ['palette', 'conversation', 'git'],
 ]
 
