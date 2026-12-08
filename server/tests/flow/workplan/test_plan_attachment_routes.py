@@ -105,16 +105,48 @@ def test_upload_to_a_plan_whose_file_is_not_json_is_a_409_wp_unreadable(client, 
 
 
 def test_upload_over_the_size_limit_is_413_attachment_too_large(client, plan):
-    from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
+    from flowgate.account.settings.repository import system_settings
 
-    response = upload(client, plan, content=b"x" * (ATTACH_MAX_UPLOAD_BYTES + 1))
+    system_settings.set_value("attach_upload_max_mb", "1", "integer")
+
+    response = upload(client, plan, content=b"x" * (1048576 + 1))
 
     assert response.status_code == 413, response.text
     error = response.json()["error"]
-    assert error["code"] == "ATTACHMENT_TOO_LARGE" and error["details"]["limit_bytes"] == ATTACH_MAX_UPLOAD_BYTES
+    assert error["code"] == "ATTACHMENT_TOO_LARGE" and error["details"]["limit_bytes"] == 1048576
+
+
+def test_upload_under_a_raised_size_limit_passes(client, plan):
+    from flowgate.account.settings.repository import system_settings
+
+    system_settings.set_value("attach_upload_max_mb", "2", "integer")
+
+    response = upload(client, plan, content=b"x" * (1048576 + 1))
+    view = client.get(f"/api/v1/documents/{plan['doc_id']}/work-plan").json()
+
+    assert response.status_code == 201, response.text
+    assert view["limits"]["pre_instruction_attachment_max_bytes"] == 2 * 1048576
+
+
+def test_limit_saved_through_settings_5mb_refuses_over_and_50mb_takes_21mb(client, plan):
+    def save(value):
+        response = client.patch("/api/v1/system/settings", json={"updates": {"attach_upload_max_mb": value}})
+        assert response.status_code == 200 and response.json()["updated"][0]["setting_value"] == value
+
+    save("5")
+    refused = upload(client, plan, content=b"x" * (5 * 1048576 + 1))
+    save("50")
+    accepted = upload(client, plan, content=b"x" * (21 * 1048576))
+
+    assert refused.status_code == 413, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "ATTACHMENT_TOO_LARGE" and error["details"]["limit_bytes"] == 5 * 1048576
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()["size"] == 21 * 1048576
 
 
 def test_upload_to_a_plan_that_holds_the_most_attachments_is_409_attachment_exists(client, plan):
+
     from flowgate.workspace.document.attachments.constants import ATTACH_MAX_COUNT_PER_DOC
     from testkit.seed import flow_workplan
 
