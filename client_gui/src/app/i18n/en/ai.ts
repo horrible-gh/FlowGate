@@ -175,7 +175,7 @@ export default {
       judged_by: 'Judge: {judge}',
       no_match: 'No matching evaluations.',
       method_title: 'How it works',
-      method_desc: 'Scores come from actually performing a short task, not from the model name.',
+      method_desc: 'Scores come from actually performing a short task, not from the model name. Agent (AG) and API targets submit several times within the time limit, and the server runs the check commands and returns the results.',
       meta_result: 'Result',
       meta_result_value: 'Score + review',
       meta_judge: 'Evaluator',
@@ -348,6 +348,24 @@ export default {
       limit_suffix: '{n} min limit',
       duration_sec: '{s}s',
       duration_min_sec: '{m}m {s}s',
+      rounds_title: 'Rounds',
+      rounds_count: 'Rounds: {n}',
+      rounds_short: 'Rounds {n}',
+      rounds_ended: {
+        done: 'Ended by target',
+        time: 'Time limit used up',
+        rounds: 'Round limit reached',
+      },
+      round_label: 'Round {n}',
+      round_commands: '{n} command(s)',
+      round_status: {
+        passed: 'Passed',
+        failed: 'Failed',
+        timed_out: 'Timed out',
+        error: 'Error',
+        refused: 'Refused',
+      },
+
     },
     groups: {
       title: 'AI Groups',

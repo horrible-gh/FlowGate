@@ -37,7 +37,9 @@ def test_request_waits_for_approval_and_the_worker_reads_its_result(client, work
     assert done.json()["request"]["status"] == "succeeded" and done.json()["result"] is not None
 
 
-def test_policy_of_the_user_decides_at_once(client, worker_client, worktree_flow, edit_run, script):
+@pytest.mark.parametrize("cache_enabled", ["0", "1"])
+def test_policy_of_the_user_decides_at_once(client, worker_client, worktree_flow, edit_run, script, monkeypatch, cache_enabled):
+    monkeypatch.setenv("FLOWGATE_REQUEST_CACHE", cache_enabled)
     script("ok.py")
     scope = {"project_id": worktree_flow["project_id"], "group_id": worktree_flow["group_id"]}
     always = client.patch("/api/v1/me/chat-settings", params=scope, json={"command_policy": "always_approve"})

@@ -31,7 +31,7 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
-from testkit import ports
+from testkit import ai_lifecycle, ports
 from testkit.plugin import limits
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
@@ -321,6 +321,7 @@ def _reset_process_state() -> None:
     from flowgate.account.identity.rbac import permission
     from flowgate.infra.db import meta_cache
 
+    ai_lifecycle.reset()
     auth_cache.invalidate_everything()
     permission.invalidate_all()
     meta_cache.clear_all()
@@ -386,6 +387,7 @@ def store(request, storage_root, monkeypatch):
     try:
         yield bound
     finally:
+        ai_lifecycle.drain()
         _reset_process_state()
         if database is not None:
             database.release(backend, name)

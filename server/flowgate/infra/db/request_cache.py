@@ -39,6 +39,9 @@ Policy
    default makes failures order-dependent. The 0291 tests turn it on explicitly to verify it.
    ``FLOWGATE_REQUEST_CACHE`` forces it either way (``1``/``0``).
 
+6. **Long polls refresh before each observation.** Other workers or requests may commit
+   while a request is waiting; its cache must not retain the earlier snapshot.
+
 Instrumentation
 -----------------
 
@@ -184,6 +187,16 @@ def store(sql: str, params, value: Any, in_transaction: bool) -> None:
         scope.uncacheable += 1
         return
     scope.entries[key] = copy.deepcopy(value)
+
+
+def refresh() -> None:
+    """Discard cached reads before observing work committed by another request or worker.
+
+    This is a read boundary, not a write, so the write counter stays unchanged.
+    """
+    scope = _scope.get()
+    if scope is not None:
+        scope.entries.clear()
 
 
 def invalidate() -> None:
