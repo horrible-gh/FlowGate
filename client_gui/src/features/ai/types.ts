@@ -218,6 +218,32 @@ export interface AiEvaluationTargetTiming {
   agent_started_at: string | null
 }
 
+export type EvaluationRoundCommandStatus = 'passed' | 'failed' | 'timed_out' | 'error' | 'refused'
+
+export interface AiEvaluationRoundCommand {
+  command: string
+  status: EvaluationRoundCommandStatus
+  exit_code: number | null
+  output_tail: string
+}
+
+export interface AiEvaluationRound {
+  round: number
+  elapsed_sec: number
+  commands: AiEvaluationRoundCommand[]
+}
+
+// done: the target ended it / time: the time limit ran out / rounds: the round cap was reached.
+export type EvaluationEndedBy = 'done' | 'time' | 'rounds'
+
+// null/absent: no round loop ran (server-CLI target, older evaluations). The list has no `rounds`.
+// ended_by is null while the rounds still run, and after a cancel or a failure.
+export interface AiEvaluationTargetRounds {
+  count: number
+  ended_by: EvaluationEndedBy | null
+  rounds?: AiEvaluationRound[]
+}
+
 export interface AiEvaluation {
   evaluation_id: string
   target: AiEvaluationParty
@@ -244,6 +270,7 @@ export interface AiEvaluation {
   target_limit_sec?: number
   check_run?: AiEvaluationCheckRun | null
   target_timing?: AiEvaluationTargetTiming | null
+  target_rounds?: AiEvaluationTargetRounds | null
   diagnostic_summary?: string | null
   scratch_ref?: string | null
   target_report?: string | null
