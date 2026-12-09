@@ -110,7 +110,7 @@ def test_rename_onto_an_existing_worktree_folder_is_refused_and_names_the_branch
 
     flow, _document = flow_with_a_document(project, admin_user, storage_root)
     branch = worktree_branch_name(project["project_id"], NEW, flow["group_id"])
-    worktree = storage_root / "src" / project["project_name"] / branch
+    worktree = storage_root / "src" / project["project_name"] / "flows" / NEW / group_number(flow) / "flow"
     worktree.mkdir(parents=True)
 
     response = rename(client, project)
@@ -128,7 +128,7 @@ def test_rename_onto_an_existing_local_branch_is_refused_and_names_the_branch(cl
 
     flow, _document = flow_with_a_document(project, admin_user, storage_root)
     workflows.enable_git(project)
-    base = storage_root / "src" / project["project_name"] / "main"
+    base = storage_root / "src" / project["project_name"] / "branches" / "main"
     base.mkdir(parents=True)
     git.run(["init", "-b", "main", str(base)], base)
     git.run(["commit", "--allow-empty", "-m", "init"], base)
@@ -149,9 +149,9 @@ def test_rename_whose_git_worktree_move_fails_is_rolled_back_completely(client, 
 
     flow, document = flow_with_a_document(project, admin_user, storage_root)
     workflows.enable_git(project)
-    (storage_root / "src" / project["project_name"] / "main").mkdir(parents=True)
+    (storage_root / "src" / project["project_name"] / "branches" / "main").mkdir(parents=True)
     old_branch = worktree_branch_name(project["project_id"], OLD, flow["group_id"])
-    worktree = storage_root / "src" / project["project_name"] / old_branch
+    worktree = storage_root / "src" / project["project_name"] / "flows" / OLD / group_number(flow) / "flow"
     worktree.mkdir(parents=True)
     (worktree / ".git").write_text("gitdir: /nowhere\n", encoding="utf-8")
 
