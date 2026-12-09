@@ -85,6 +85,46 @@ def _ensure_readable_rows(doc_id: str) -> str:
     return turn_store.migration_state(doc_id)
 
 
+def _legacy_rows_in_memory(doc: dict) -> list[dict]:
+    """The turns of a conversation not migrated yet, parsed from its markdown without writing.
+
+    The same rows ``migrate_conversation`` would store (seq, speaker, participant,
+    timestamps), built in memory so a chat reading another conversation never migrates
+    it: that conversation's turns, participant rows and read positions stay as they were.
+    """
+    from flowgate.workspace.conversation.turns.turn import (
+        _legacy_participant,
+        _valid_timestamp,
+        normalize_body,
+    )
+
+    path = _document_path(doc)
+    try:
+        content = path.read_text(encoding="utf-8") if path is not None and path.is_file() else ""
+        turns = legacy_conversation.parse_conversation(content)["turns"]
+    except Exception:  # pragma: no cover - unreadable legacy file reads as empty
+        _log.warning("could not read legacy conversation %s", doc.get("doc_id"))
+        return []
+    fallback_ts = doc.get("created_at") or ""
+    rows: list[dict] = []
+    for seq, legacy in enumerate(turns, start=1):
+        speaker = legacy.get("speaker") if legacy.get("speaker") in {"user", "ai"} else "user"
+        rows.append({
+            "doc_id": doc["doc_id"],
+            "seq": seq,
+            "speaker": speaker,
+            "participant_key": _legacy_participant(doc, legacy),
+            "display_name": legacy.get("provider") if speaker == "ai" else None,
+            "locale": legacy.get("locale") if speaker == "user" else None,
+            "body": normalize_body(legacy.get("body") or ""),
+            "based_on_seq": seq - 1,
+            "stale_since_seq": None,
+            "source_run_id": None,
+            "created_at": _valid_timestamp(legacy.get("ts"), fallback_ts),
+        })
+    return rows
+
+
 def intro_text(doc: dict) -> str:
     """intro_text_of — makes a migrated and a native conversation identical.
 
@@ -228,16 +268,31 @@ def list_turns(
     effective_limit = min(effective_limit, TURN_LIMIT_MAX)
 
     doc = _readable_document(doc_id)
-    _ensure_readable_rows(doc_id)
+    # A chat worker reading a conversation other than its own leaves that
+    # conversation's turns, read positions and participants unchanged.
+    foreign_read = actor.get("kind") == "worker" and (actor.get("token") or {}).get("doc_ref") != doc_id
+    # Such a read never migrates a legacy conversation (migration rebuilds the
+    # participant rows and resets every read position): its turns are parsed from
+    # the markdown in memory. A failed migration keeps the stored read-only shape.
+    legacy_rows: Optional[list[dict]] = None
+    if foreign_read and turn_store.migration_state(doc_id) not in {"migrated", "failed"}:
+        legacy_rows = _legacy_rows_in_memory(doc)
+    else:
+        _ensure_readable_rows(doc_id)
     resolved = resolve_actor(actor)
 
     backward = before_seq is not None
     requested_after = after_seq
     if not backward and after_seq is None:
         # No cursor at all: resume from where the server remembers this participant was.
-        requested_after = turn_store.get_last_read_seq(doc_id, resolved["participant_key"])
+        requested_after = 0 if foreign_read else turn_store.get_last_read_seq(doc_id, resolved["participant_key"])
 
-    if backward:
+    if legacy_rows is not None:
+        if backward:
+            rows = [row for row in reversed(legacy_rows) if row["seq"] < before_seq][:effective_limit + 1]
+        else:
+            rows = [row for row in legacy_rows if row["seq"] > requested_after][:effective_limit + 1]
+    elif backward:
         rows = turn_store.fetch_turns_before(doc_id, before_seq, effective_limit + 1)
     else:
         rows = turn_store.fetch_turns_after(doc_id, requested_after, effective_limit + 1)
@@ -265,26 +320,30 @@ def list_turns(
     # Delivered is recorded only for a worker, only forward, and only up to the LAST
     # TURN ACTUALLY IN THIS RESPONSE — advancing past a truncated range would skip
     # turns that were never handed to anyone.
-    if not backward and picked and actor.get("kind") == "worker":
+    if not backward and picked and actor.get("kind") == "worker" and not foreign_read:
         record_read(
             doc_id=doc_id, actor=actor, last_read_seq=int(picked[-1]["seq"]),
             reason="delivered",
         )
 
     page_images = (message_image_service.for_range(doc_id, int(picked[0]["seq"]), int(picked[-1]["seq"]))
-                   if picked else {})
+                   if picked and legacy_rows is None else {})
+    head_seq = len(legacy_rows) if legacy_rows is not None else turn_store.current_head_seq(doc_id)
+    head = build_head(doc) if include_head else None
+    if head is not None and legacy_rows is not None:
+        head["total_turns"] = head["head_seq"] = len(legacy_rows)
     response: dict[str, Any] = {
         "ok": True,
         "doc_id": doc_id,
         "after_seq": None if backward else requested_after,
         "before_seq": before_seq,
         "limit": effective_limit,
-        "head_seq": turn_store.current_head_seq(doc_id),
+        "head_seq": head_seq,
         "next_after_seq": next_after_seq,
         "prev_before_seq": prev_before_seq,
         "has_more": more,
         "truncated_by": truncated_by,
-        "head": build_head(doc) if include_head else None,
+        "head": head,
         "turns": [turn_wire(row, images=page_images.get(int(row["seq"]), [])) for row in picked if actor.get("kind") != "worker" or not row.get("deleted_at")],
         # The participant row and the read boundary must be complete after the single
         # entry call; scroll-up pages leave them alone.

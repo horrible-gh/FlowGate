@@ -148,19 +148,49 @@ def _jwt_user(auth: dict) -> Optional[dict]:
     return {"user_id": user_id, "is_admin": bool((row or {}).get("is_admin"))}
 
 
+def is_chat_token(auth: dict) -> bool:
+    """A chat worker token (``action_scope == "chat"``), never a user JWT."""
+    return not auth.get("_is_user_jwt") and auth.get("action_scope") == "chat"
+
+
+def _reader_user(auth: dict) -> Optional[dict]:
+    """The person whose read permission the caller uses, or None for a non-chat worker token.
+
+    A user JWT reads as its user; a chat token reads as the user who called the chat
+    (``issued_to``), judged on every request. The administrator flag comes from the
+    stored user row.
+    """
+    user = _jwt_user(auth)
+    if user is not None or not is_chat_token(auth):
+        return user
+    user_id = auth.get("issued_to")
+    row = _load_active_user(user_id) if user_id else None
+    if not (row or {}).get("is_active"):
+        return None
+    return {"user_id": user_id, "is_admin": bool(row.get("is_admin"))}
+
+
+def reads_as_user(auth: dict) -> bool:
+    """True when reads follow the caller's user permission instead of the token's Flow."""
+    return bool(auth.get("_is_user_jwt")) or is_chat_token(auth)
+
+
 def can_read_project(auth: dict, project_id: str) -> bool:
     """May the caller read ``project_id``.
 
     A user JWT goes through the one judgment ``rbac.access.can``: administrators
     pass, anyone else must be a member of that project (a role on ``__SYSTEM__``
-    alone is not membership) and hold ``project.document.read``. A worker token keeps
-    its existing rule, the owner's permission on the target project.
+    alone is not membership) and hold ``project.document.read``. A chat token is judged
+    the same way as the user who called the chat. Any other worker token keeps its
+    existing rule, the owner's permission on the target project.
     """
     user_id = auth.get("issued_to")
     if not (user_id and project_id):
         return False
-    user = _jwt_user(auth)
-    if user is not None:
+    if reads_as_user(auth):
+        user = _reader_user(auth)
+        if user is None:
+            return False
         from flowgate.account.identity.rbac import access
 
         return access.can(user, project_id, _READ)
@@ -182,8 +212,10 @@ def readable_project_clause(auth: dict, column: str) -> tuple[str, list]:
     user_id = auth.get("issued_to")
     if not user_id:
         return " AND 1 = 0", []
-    user = _jwt_user(auth)
-    if user is not None:
+    if reads_as_user(auth):
+        user = _reader_user(auth)
+        if user is None:
+            return " AND 1 = 0", []
         return access.member_permission_clause(user, _READ, column)
     # Worker token: the owner's current permission on the row's project, the same
     # rule as ``has_permission(user_id, project_id, project.document.read)``.
