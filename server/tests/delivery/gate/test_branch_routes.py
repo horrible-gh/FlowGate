@@ -1,4 +1,6 @@
 """Project branch catalog: list, create, delete, import, default target and checkout-free reads."""
+from pathlib import Path
+
 import pytest
 
 from testkit import git
@@ -40,15 +42,21 @@ def test_created_branch_is_local_only_and_deletable(client, connected):
     again = client.post(f"/api/v1/projects/{connected['project_id']}/git/branches", json={"name": "topic/one", "source_branch": "main"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "branch_name_exists"
     from flowgate.delivery.gate.merge.finalize import target as merge_target
-    wdir = merge_target.workspace_dir(connected["project_id"], "topic/one")
-    assert (wdir / merge_target.WORKSPACE_TREE).is_dir()
+    base = delivery_gate.base_checkout(connected)
+    tree = merge_target.merge_tree_dir(connected["project_id"], "topic/one")
+    wdir = merge_target.marker_dir(connected["project_id"], "topic/one")
+    # the merge folder is the branch's own source folder, beside the base checkout's
+    assert tree == base.parent / "topic" / "one" and tree.is_dir()
+    # its marker folder sits in the base repository's git common dir, never under src
+    common = git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], base)
+    assert wdir == Path(common) / "flowgate" / "merge_targets" / merge_target.workspace_key("topic/one")
     assert not (wdir / merge_target.OWNER_MARKER).exists()
     row = branch_names(client, connected)["topic/one"]
     assert row["kind"] == "local" and row["can_delete"] is True and row["has_remote_counterpart"] is False
     deleted = client.delete(f"/api/v1/projects/{connected['project_id']}/git/branches/topic/one")
     assert deleted.status_code == 200 and deleted.json()["deleted"] is True
     assert "topic/one" not in branch_names(client, connected)
-    assert not wdir.exists()
+    assert not tree.exists() and not wdir.exists()
 
 
 @pytest.mark.parametrize("body, status, code", [
@@ -87,7 +95,7 @@ def test_branch_with_unmerged_commits_is_not_deleted(client, connected):
     assert client.post(f"/api/v1/projects/{project_id}/git/branches",
                        json={"name": "ahead", "source_branch": "main"}).status_code == 200
     from flowgate.delivery.gate.merge.finalize import target as merge_target
-    tree = merge_target.workspace_dir(project_id, "ahead") / merge_target.WORKSPACE_TREE
+    tree = merge_target.merge_tree_dir(project_id, "ahead")
     (tree / "new.txt").write_text("new\n", encoding="utf-8")
     git.run(["add", "-A"], tree)
     git.run(["commit", "-m", "ahead"], tree)
@@ -105,8 +113,10 @@ def test_branch_is_not_deleted_while_its_dedicated_folder_cannot_be_removed(clie
     assert client.post(f"/api/v1/projects/{project_id}/git/branches",
                        json={"name": "stuck", "source_branch": "main"}).status_code == 200
     from flowgate.delivery.gate.merge.finalize import target as merge_target
-    wdir = merge_target.workspace_dir(project_id, "stuck")
-    # a stray file next to ``tree`` makes the folder's rmdir fail after the tree is removed
+    wdir = merge_target.marker_dir(project_id, "stuck")
+    tree = merge_target.merge_tree_dir(project_id, "stuck")
+    # a stray file in the marker folder makes its rmdir fail after the tree is removed
+    wdir.mkdir(parents=True)
     (wdir / "stray.txt").write_text("stray\n", encoding="utf-8")
 
     refused = client.delete(f"/api/v1/projects/{project_id}/git/branches/stuck")
@@ -121,7 +131,55 @@ def test_branch_is_not_deleted_while_its_dedicated_folder_cannot_be_removed(clie
 
     assert deleted.status_code == 200 and deleted.json()["deleted"] is True
     assert "stuck" not in branch_names(client, connected)
-    assert not wdir.exists()
+    assert not tree.exists() and not wdir.exists()
+
+
+def test_branch_named_after_a_deleted_branch_folder_gets_its_worktree(client, connected):
+    project_id = connected["project_id"]
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    assert client.post(f"/api/v1/projects/{project_id}/git/branches",
+                       json={"name": "topic/one", "source_branch": "main"}).status_code == 200
+    assert client.delete(f"/api/v1/projects/{project_id}/git/branches/topic/one").status_code == 200
+    tree = merge_target.merge_tree_dir(project_id, "topic")
+    # deleting topic/one leaves its empty parent folder, which is exactly where topic's folder goes
+    assert tree.is_dir() and not any(tree.iterdir())
+
+    created = client.post(f"/api/v1/projects/{project_id}/git/branches", json={"name": "topic", "source_branch": "main"})
+
+    assert created.status_code == 200 and created.json()["workspace_created"] is True
+    assert git.run(["symbolic-ref", "HEAD"], tree) == "refs/heads/topic"
+
+
+def test_branch_folder_that_is_not_its_worktree_is_kept_on_delete(client, connected):
+    project_id = connected["project_id"]
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    git.run(["branch", "loose", "main"], delivery_gate.base_checkout(connected))
+    tree = merge_target.merge_tree_dir(project_id, "loose")
+    tree.mkdir(parents=True)
+    (tree / "keep.txt").write_text("keep\n", encoding="utf-8")
+
+    refused = client.delete(f"/api/v1/projects/{project_id}/git/branches/loose")
+
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "branch_workspace_path_conflict"
+    assert "loose" in branch_names(client, connected)
+    assert (tree / "keep.txt").read_text(encoding="utf-8") == "keep\n"
+
+
+def test_detached_folder_that_is_a_link_is_refused(connected, tmp_path):
+    project_id = connected["project_id"]
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    from flowgate.infra.git.credentials import GitServiceError
+    wdir = merge_target.marker_dir(project_id, "main")
+    wdir.mkdir(parents=True)
+    (tmp_path / "outside.txt").write_text("outside\n", encoding="utf-8")
+    (wdir / merge_target.DETACHED_TREE).symlink_to(tmp_path, target_is_directory=True)
+
+    with pytest.raises(GitServiceError) as refused:
+        merge_target.merge_tree_dir(project_id, "main", detached=True)
+
+    assert (refused.value.status, refused.value.code) == (422, "invalid_request")
+    assert (tmp_path / "outside.txt").is_file()
 
 
 def test_deleting_the_base_branch_is_refused(client, connected):
