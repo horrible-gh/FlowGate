@@ -34,7 +34,7 @@ Policy
    copy the cached entry is polluted, which is a bug that did not exist before. Same reason
    as ``meta_cache``'s copy-out convention.
 
-5. **Off by default under TESTING.** Same judgement as ``meta_cache``. Some tests touch
+5. **Off by default under TESTING=1.** Same judgement as ``meta_cache``. Some tests touch
    tables directly with raw SQL (bypassing rule 2's invalidation), so leaving it on by
    default makes failures order-dependent. The 0291 tests turn it on explicitly to verify it.
    ``FLOWGATE_REQUEST_CACHE`` forces it either way (``1``/``0``).
@@ -103,7 +103,9 @@ def enabled() -> bool:
         return saved
     raw = os.environ.get("FLOWGATE_REQUEST_CACHE")
     if raw is None or raw.strip() == "":
-        return not os.environ.get("TESTING")
+        # Only ``TESTING=1`` is a test run, as for the config and the startup values: the e2e server runs with
+        # ``TESTING=0`` as a real server and must read as production does.
+        return os.environ.get("TESTING") != "1"
     return raw.strip() not in ("0", "false", "False", "")
 
 
