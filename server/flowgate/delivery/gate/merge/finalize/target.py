@@ -496,12 +496,13 @@ def validate_target_branch(project_id: str, base_root: Optional[Path], branch: s
 def inspect_workspace(project_id: str, branch: str) -> tuple[str, dict]:
     """``(verdict, details)`` for the managed workspace of ``branch``.
 
-    free     — no open attempt claims it and nothing is on disk
+    free     — no open attempt claims it and no marker is on disk (a tree without a
+               marker is the branch's idle dedicated worktree, reused by the next attempt)
     stale    — only a marker/tree left behind by a CLOSED attempt whose record
                names the same owner (safe for the next attempt to reclaim)
     busy     — exactly one open attempt claims it and the marker agrees
     mismatch — anything else (two claims, claim without matching marker, marker
-               of an unknown/other owner, unowned directory): fail closed
+               of an unknown/other owner, unreadable marker): fail closed
     """
     from flowgate.delivery.gate.merge import review as _gs
     wdir = workspace_dir(project_id, branch)
@@ -531,9 +532,6 @@ def inspect_workspace(project_id: str, branch: str) -> tuple[str, dict]:
             return "busy", details
         return "mismatch", {**details, "reason": "owner_marker_mismatch"}
     if marker is None:
-        tree = wdir / WORKSPACE_TREE
-        if tree.exists():
-            return "mismatch", {"reason": "unowned_workspace"}
         return "free", {}
     if marker.get("_invalid"):
         return "mismatch", {"reason": "owner_marker_unreadable"}

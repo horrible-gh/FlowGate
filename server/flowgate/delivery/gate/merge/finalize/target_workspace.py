@@ -6,6 +6,7 @@ from ``flowgate.delivery.gate.merge.finalize.target`` keeps working without an i
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 from flowgate.infra.git.credentials import GitServiceError
@@ -19,13 +20,119 @@ from flowgate.delivery.gate.merge.finalize.target_view import invalidate_check_t
 # The logger of ``target.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.gate.merge.finalize.target")
 
+# Timing of the managed workspace's own steps (worktree prune / add / remove, the rmtree fallback and the reset / clean
+# of a reused dedicated tree: prepare.reset, prepare.clean, release.reset, release.clean): one INFO line
+# per step in logs/default.log under the logger below. Measurement only — the session claim, the session context and
+# every return value / exception of the steps are untouched (these calls stay outside ``_run_session_git``).
+TIMING_LOGGER_NAME = "flowgate.merge_target.timing"
+_timing_log = None
+
+
+def _timing_logger():
+    global _timing_log
+    if _timing_log is None:
+        from flowgate.infra.process.route_logging import forward_to_file_log
+        logger = logging.getLogger(TIMING_LOGGER_NAME)
+        logger.setLevel(logging.INFO)
+        _timing_log = forward_to_file_log(logger, logging.INFO)
+    return _timing_log
+
+
+def _log_timing(step: str, started: float, wdir, returncode=None) -> None:
+    """One timing line; never raises into the merge."""
+    try:
+        _timing_logger().info(
+            "merge target workspace timing: step=%s ms=%d exit=%s workspace=%s",
+            step, int((time.perf_counter() - started) * 1000), returncode, getattr(wdir, "name", wdir),
+        )
+    except Exception:  # noqa: BLE001 -- logging must never break the caller
+        pass
+
+
+def _timed_git(step: str, args: list, base_root, wdir, *, cwd=None):
+    """``review._run_git(args, cwd=cwd or base_root)`` with its wall time logged (also when it raises)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    started = time.perf_counter()
+    returncode = None
+    try:
+        proc = _gs._run_git(args, cwd=cwd if cwd is not None else base_root)
+        returncode = getattr(proc, "returncode", None)
+        return proc
+    finally:
+        _log_timing(step, started, wdir, returncode)
+
+
+def _attached_tree(tree: Path, branch: str, base_root: Path) -> bool:
+    """``tree`` is a worktree of the base repository with ``branch`` checked out (not detached).
+
+    Read-only; any failure to prove it (no tree, detached HEAD, another branch, a tree git no longer knows,
+    a tree of another repository) is ``False`` and the caller removes / recreates the tree."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        if not tree.is_dir():
+            return False
+        head = _gs._run_git(["symbolic-ref", "-q", "HEAD"], cwd=tree)
+        if head.returncode != 0 or (head.stdout or "").strip() != f"refs/heads/{branch}":
+            return False
+        own = _gs._run_git(["rev-parse", "--show-toplevel", "--git-common-dir"], cwd=tree)
+        base = _gs._run_git(["rev-parse", "--git-common-dir"], cwd=base_root)
+        if own.returncode != 0 or base.returncode != 0:
+            return False
+        lines = [line.strip() for line in (own.stdout or "").splitlines() if line.strip()]
+        if len(lines) < 2 or Path(lines[0]).resolve() != tree.resolve():
+            return False
+        return (tree / lines[1]).resolve() == (base_root / (base.stdout or "").strip()).resolve()
+    except Exception:  # noqa: BLE001 -- unprovable is "not reusable", never an error
+        return False
+
+
+def _reset_tree(tree: Path, base_root: Path, wdir: Path, phase: str) -> bool:
+    """Bring an attached tree back to its branch tip with nothing of an earlier merge left.
+
+    ``reset --hard HEAD`` (HEAD is the branch ref itself, so the ref never moves; a merge in progress —
+    MERGE_HEAD, conflict stages — is dropped with it) then ``clean -ffdx`` (the second ``-f`` makes git also
+    delete untracked nested repositories, which a single ``-f`` skips while still exiting 0). ``True`` only
+    when both succeed, no merge is left in progress and ``status`` proves the tree holds nothing but the
+    branch tip (no change, no untracked or ignored path left); anything else is ``False`` and the caller
+    removes / recreates the tree."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        reset = _timed_git(f"{phase}.reset", ["reset", "--hard", "HEAD"], base_root, wdir, cwd=tree)
+        if reset.returncode != 0:
+            _log.warning("merge target workspace reset failed (%s): %s", tree, _gs._last_line(reset.stderr))
+            return False
+        clean = _timed_git(f"{phase}.clean", ["clean", "-ffdx"], base_root, wdir, cwd=tree)
+        if clean.returncode != 0:
+            _log.warning("merge target workspace clean failed (%s): %s", tree, _gs._last_line(clean.stderr))
+            return False
+        if _gs._merge_in_progress(tree):
+            return False
+        left = _gs._run_git(
+            ["status", "--porcelain", "--ignored", "--untracked-files=all"], cwd=tree,
+        )
+        if left.returncode != 0 or (left.stdout or "").strip():
+            _log.warning(
+                "merge target workspace not clean after reset (%s): %s", tree,
+                _gs._last_line(left.stderr) if left.returncode != 0 else _gs._last_line(left.stdout),
+            )
+            return False
+        return True
+    except Exception:  # noqa: BLE001 -- a failed reset falls back to remove / recreate
+        _log.warning("merge target workspace reset failed: %s", tree, exc_info=True)
+        return False
+
 
 def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> None:
     """Materialize the managed worktree for a non-base attempt (under the lock).
 
-    The marker is written BEFORE the worktree so a crash never leaves an unowned
-    tree; a stale leftover of a closed attempt (verified by plan_finalize_target)
-    is reclaimed first."""
+    The marker is written BEFORE the worktree is touched so a crash never leaves a tree
+    with somebody's merge state and no marker. A tree already checked out on the target
+    branch (the branch's dedicated worktree, kept by :func:`release_workspace`) is reused:
+    it is reset to the branch tip (the ref may have moved outside it) and cleaned instead
+    of being removed and added again. Any other leftover — a detached tree, another
+    branch, a tree git no longer knows, a failed reset, or a stale marker of a closed
+    attempt (verified by plan_finalize_target) without a reusable tree — is removed and
+    the tree is added again as before."""
     from flowgate.delivery.gate.merge import review as _gs
     if ctx.is_project_base or ctx.target_kind == "worktree" or not ctx.managed_workspace:
         return
@@ -33,16 +140,23 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
     base_root = _gs._base_root_of(ctx.project_id)
     if base_root is None:
         raise GitServiceError(409, "invalid_state", "base checkout is not available")
-    if read_owner_marker(ctx.workspace_dir) is not None or ctx.root.exists():
+    reuse = not detached and _attached_tree(ctx.root, ctx.target_branch, base_root)
+    if not reuse and (read_owner_marker(ctx.workspace_dir) is not None or ctx.root.exists()):
         _remove_workspace(ctx.workspace_dir, base_root)
     _write_owner_marker(ctx)
     invalidate_check_targets(ctx.project_id)
-    _gs._run_git(["worktree", "prune"], cwd=base_root)
+    if reuse:
+        if _reset_tree(ctx.root, base_root, ctx.workspace_dir, "prepare"):
+            return
+        _log.warning("merge target workspace %s could not be reset — removed and added again", ctx.root)
+        _remove_workspace(ctx.workspace_dir, base_root)
+        _write_owner_marker(ctx)
+    _timed_git("prepare.prune", ["worktree", "prune"], base_root, ctx.workspace_dir)
     add_args = ["worktree", "add"]
     if detached:
         add_args.append("--detach")
     add_args.extend([str(ctx.root), ctx.target_branch])
-    proc = _gs._run_git(add_args, cwd=base_root)
+    proc = _timed_git("prepare.add", add_args, base_root, ctx.workspace_dir)
     if proc.returncode != 0 or not ctx.root.is_dir():
         raise _target_error(
             409, "merge_target_checkout_failed",
@@ -52,15 +166,20 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
 
 
 def _remove_workspace(wdir: Path, base_root: Path) -> bool:
-    from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.worktree.service import _force_rmtree
     tree = wdir / WORKSPACE_TREE
     if tree.exists():
-        _gs._run_git(["worktree", "remove", "--force", "--force", str(tree)], cwd=base_root)
-        if tree.exists() and not _force_rmtree(tree):
-            _log.warning("merge target workspace could not be removed: %s", tree)
-            return False
-    _gs._run_git(["worktree", "prune"], cwd=base_root)
+        _timed_git("remove.worktree_remove", ["worktree", "remove", "--force", "--force", str(tree)], base_root, wdir)
+        if tree.exists():
+            started = time.perf_counter()
+            try:
+                removed = _force_rmtree(tree)
+            finally:
+                _log_timing("remove.rmtree_fallback", started, wdir)
+            if not removed:
+                _log.warning("merge target workspace could not be removed: %s", tree)
+                return False
+    _timed_git("remove.prune", ["worktree", "prune"], base_root, wdir)
     try:
         (wdir / OWNER_MARKER).unlink()
     except FileNotFoundError:
@@ -73,7 +192,13 @@ def _remove_workspace(wdir: Path, base_root: Path) -> bool:
 
 
 def release_workspace(ctx: MergeTargetContext) -> bool:
-    """Remove the managed workspace ONLY when its owner marker names this attempt."""
+    """Give the managed workspace back ONLY when its owner marker names this attempt.
+
+    A tree checked out on the target branch (the branch's dedicated worktree) is kept:
+    it is reset to the branch tip and cleaned, and only the marker is removed. A
+    detached tree (a base-target branch merge), any other tree, or a failed reset is
+    removed as before. ``True`` = this attempt no longer holds the workspace (marker
+    gone; tree reset or removed)."""
     from flowgate.delivery.gate.merge import review as _gs
     if (
         ctx.is_project_base
@@ -97,9 +222,19 @@ def release_workspace(ctx: MergeTargetContext) -> bool:
     base_root = _gs._base_root_of(ctx.project_id)
     if base_root is None:
         return False
-    removed = _remove_workspace(ctx.workspace_dir, base_root)
+    tree = ctx.workspace_dir / WORKSPACE_TREE
+    if _attached_tree(tree, ctx.target_branch, base_root) and _reset_tree(tree, base_root, ctx.workspace_dir, "release"):
+        try:
+            (ctx.workspace_dir / OWNER_MARKER).unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            _log.warning("merge target workspace marker could not be removed: %s", ctx.workspace_dir, exc_info=True)
+        released = read_owner_marker(ctx.workspace_dir) is None
+    else:
+        released = _remove_workspace(ctx.workspace_dir, base_root)
     invalidate_check_targets(ctx.project_id)
-    return removed
+    return released
 
 
 def workspace_ownership(ctx: MergeTargetContext) -> str:
@@ -109,12 +244,13 @@ def workspace_ownership(ctx: MergeTargetContext) -> str:
     owned    — a base/legacy target (the shared checkout is serialized by the
                project lock and the base gate, not by a marker), or the marker names
                exactly this attempt (merge_id AND owner)
-    absent   — no marker and no tree: nothing of anybody's is on disk
+    absent   — no marker: nothing of anybody's merge state is on disk (a tree
+               without a marker is the branch's idle dedicated worktree)
     stale    — the marker of ANOTHER attempt that is already closed and whose record
                agrees with it (inspect_workspace's reclaimable leftover): this
                attempt never took the workspace
-    mismatch — anything else (another/unknown owner, unreadable marker, a tree
-               without a marker): fail closed — touch neither git nor the row
+    mismatch — anything else (another/unknown owner, unreadable marker): fail
+               closed — touch neither git nor the row
     """
     from flowgate.delivery.gate.merge import review as _gs
     if ctx.target_kind == "worktree" or not ctx.managed_workspace:
@@ -127,7 +263,7 @@ def workspace_ownership(ctx: MergeTargetContext) -> str:
         return OWN_OWNED
     marker = read_owner_marker(ctx.workspace_dir)
     if marker is None:
-        return OWN_MISMATCH if (ctx.workspace_dir / WORKSPACE_TREE).exists() else OWN_ABSENT
+        return OWN_ABSENT
     if marker.get("_invalid"):
         return OWN_MISMATCH
     same_id = str(marker.get("merge_id")) == str(ctx.merge_id)

@@ -38,6 +38,10 @@ SYSTEM_ERROR_REASONS = frozenset({ISSUER_MISSING, APPROVAL_REFUSED, REVIEW_NOT_S
 # WP-4). No retry can give the issuer that authority, and the command result already counts it as a person's wait
 # (``graph_run.command_result.PERSON_APPROVAL_WAITS``): it is ``needs_intervention``.
 ISSUER_LACKS_APPROVE = "issuer_lacks_approve"
+# F166-3: the server chained as many review assignments of one attempt's review stage by itself (take-overs, no
+# person's command or save) as ``review.assigned.CHAIN_LIMIT`` allows and opened no next one. Not a system error:
+# nothing retries it automatically; a person's explicit step / full command re-enters it (``command_reentry_due``).
+REVIEW_CHAIN_LIMIT = "review_chain_limit"
 
 # How many system error records of one submission (the node's attempt and document) the reconciliation retries up to.
 # Each retry that fails records its reason again, so the count is the records themselves: no new store, nothing
@@ -93,7 +97,7 @@ def command_reentry_due(reason: Optional[str]) -> bool:
     """
     return (command_rerequest_due(reason) or reason in (
         REVIEW_NOT_PASSED + "review_verdict_hold", REVIEW_NOT_PASSED + "restart_orphaned", COMPLETION_MISSING,
-        REVIEW_NOT_STARTED, REVIEW_RESULT_UNKNOWN, APPROVAL_REFUSED, STAGE_NOT_PERSON)
+        REVIEW_NOT_STARTED, REVIEW_RESULT_UNKNOWN, APPROVAL_REFUSED, STAGE_NOT_PERSON, REVIEW_CHAIN_LIMIT)
         or isinstance(reason, str) and reason.startswith(RUN_NOT_CLEAN))
 
 

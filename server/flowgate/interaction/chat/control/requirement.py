@@ -31,7 +31,7 @@ NEXT = ("The {kind} card is placed. Read or write its requirement line (card doc
 def place(group, user_id, card, locale, on_saved=None):
     """``on_saved`` (F164-3: the account's asked layout preference): called in this guarded transaction after the start
     card is saved, so a refused request (409) never runs it."""
-    from flowgate.interaction.chat.control.service import _definition
+    from flowgate.interaction.chat.control.service import _definition, require_inside
     from flowgate.interaction.chat.control.kind_tools import marker
 
     flow_id = group["group_id"]
@@ -70,6 +70,7 @@ def place(group, user_id, card, locale, on_saved=None):
         # this transaction, so it never falls to the auto-placed draft row (x=0, y=320) and stays put when unlinked
         # documents appear later.
         x, y = card.get("at") or (START_X, START_Y)
+        require_inside(flow_id, {key: (x, y)})
         layout_store.save_position(flow_id, key, x, y, user_id)
         if on_saved is not None:
             on_saved()

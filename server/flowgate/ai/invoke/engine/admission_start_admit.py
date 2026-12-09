@@ -307,7 +307,7 @@ def _start_acquire_lease(
     *, project_id, module, group_id, doc_ref, action_scope, mode, issued_to, provider_id, chain, chain_id,
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
     continuation_instruction_mode, continuation_auto_approve_item_seqs, continuation_locale,
-    completion_oracle, graph_exec_id, graph_attempt_id, graph_execution_hooks,
+    completion_oracle, graph_exec_id, graph_attempt_id, graph_execution_hooks, chat_followup=False,
     **_rest,
 ) -> dict:
     # (rejection 1-2) - a PROJECT-scoped run has no group of its own, so it
@@ -324,11 +324,16 @@ def _start_acquire_lease(
     # (Deliberately ASCII: the 0430 census caps this file's Korean lines and it is full.)
     project_scoped = _is_project_scoped_run(action_scope, merge_id)
     read_chat = False
+    # card_read: an edit / edit-once / execute chat call taken as a read chat because a card holds the Flow
+    # (token_service.resolve_chat_call_access, the same judgement as the token issue). It takes the conversation
+    # lease, a read token and no command access. The wake-up call of card_followup is refused instead and retries.
+    card_read = False
     if action_scope == "chat" and not graph_exec_id:
-        source_access, deferred = token_service._resolve_chat_source_access(issued_to, project_id, group_id)
+        source_access, deferred, card_read = token_service.resolve_chat_call_access(
+            issued_to, project_id, group_id,
+            token_service.CARD_RUN_REFUSE if chat_followup else token_service.CARD_RUN_DOWNGRADE,
+            continuation_locale)
         read_chat = source_access == "read" and not deferred
-        if not read_chat:
-            graph_execution_hooks.call("chat_source_refusal", group_id, continuation_locale)
     if not project_scoped:
         _refuse_frozen_group(group_id)
     # Durable lease admission is authoritative. Memory remains only a UI/live-process signal.

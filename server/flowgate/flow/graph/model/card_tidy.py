@@ -16,7 +16,7 @@ direction (horizontal / vertical),
 Tidying (``tidy``) an untidy Flow keeps the arrows and their order: the longest chain on one line from where its first
 card is drawn, side branches on the lines beside the line they leave, a join card on the trunk line when it is free.
 Only the definition's cards move (free documents are not among them). Without a branch it wraps like ``wrap_chain``
-when a wrap is asked.
+when a wrap is asked. No point of ``tidy`` / ``wrap_next`` leaves the boundary (x, y >= ``START``): no line goes out.
 
 Wrap (``wrap_chain`` / ``wrap_next``): a chain's line ends after ``lane`` cards and goes on in the next line -- rieul: back
 the other way, from right under the line end; Z: from the line start again. The default shape is ``DEFAULT_WRAP``
@@ -295,10 +295,13 @@ def tidy(keys: Sequence[str], edges: Iterable[tuple[str, str]], at: Mapping[str,
     preds, succs = _graph(keys, edges)
     col, order = _columns(keys, preds, succs)
     trunk = _trunk(keys, preds, col)
-    origin = at.get(trunk[0], START) if trunk else START
+    drawn = at.get(trunk[0], START) if trunk else START
+    origin = (max(float(drawn[0]), START[0]), max(float(drawn[1]), START[1]))   # moved inside the boundary
     chain = chain_order(keys, edges) if wrap in WRAP_SHAPES else None
     if chain is not None:
         return dict(zip(chain, wrap_chain(len(chain), origin, direction, lane, wrap, step)))
+    along, across = _steps(direction, step)
+    c = _axes(direction)[1]
     line_of: dict[str, int] = {k: 0 for k in trunk}
     taken: set[tuple[int, int]] = {(col[k], 0) for k in trunk}
     used = {0}
@@ -314,11 +317,11 @@ def tidy(keys: Sequence[str], edges: Iterable[tuple[str, str]], at: Mapping[str,
             candidates = _around(home, home != 0)  # a side branch never takes the trunk line
         else:                                   # another first card (a second chain): a new line past the others
             candidates = list(range(max(used) + 1, max(used) + 1 + MAX_LINES))
-        line = next((n for n in candidates if (col[key], n) not in taken), max(used) + 1)
+        line = next((n for n in candidates                          # a line outside the boundary is no candidate
+                     if origin[c] + across[c] * n >= START[c] and (col[key], n) not in taken), max(used) + 1)
         line_of[key] = line
         taken.add((col[key], line))
         used.add(line)
-    along, across = _steps(direction, step)
     return {k: (origin[0] + along[0] * col[k] + across[0] * line_of[k],
                 origin[1] + along[1] * col[k] + across[1] * line_of[k]) for k in keys}
 
@@ -374,15 +377,14 @@ def wrap_next(chain: Sequence[Point], count: int, direction: str, lane: int, sha
         line = _last_line(points, c)
         sign = _line_sign(points, line, a, c, shape)
         last = points[-1]
-        if len(line) < max(1, int(lane)):
-            nxt = list(last)
+        nxt = list(last)
+        if len(line) < max(1, int(lane)) and (sign > 0 or last[a] - size >= START[a]):
             nxt[a] = last[a] + sign * size
-        else:
-            nxt = list(last)
+        else:                                   # the line is full, or running back it would leave the boundary
             nxt[c] = last[c] + across[c]
             if shape == WRAP_Z:
                 nxt[a] = start_along
-        point = (float(nxt[0]), float(nxt[1]))
+        point = (max(float(nxt[0]), START[0]), max(float(nxt[1]), START[1]))
         points.append(point)
         out.append(point)
     return out

@@ -168,6 +168,68 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
     return "read", False
 
 
+# How a chat call that asks for more than reading is taken while a card holds its Flow (card_holds_flow):
+# CARD_RUN_DOWNGRADE -- the call becomes a read call (the in-app call and the copied mention alike);
+# CARD_RUN_REFUSE -- refused with 409 graph_run_locked (the wake-up call of interaction.chat.runtime.card_followup,
+# which retries until it may edit), and every edit / execute call a run admitted without downgrading;
+# CARD_RUN_READ -- admission already took the call as a read call: it stays one, even if the card ends meanwhile.
+CARD_RUN_DOWNGRADE = "downgrade"
+CARD_RUN_REFUSE = "refuse"
+CARD_RUN_READ = "read"
+# The saved modes that ask for more than reading (user_chat_source_access).
+_WIDER_THAN_READ = ("edit", "edit_once", "execute")
+
+
+def card_holds_flow(group_id: Optional[str]) -> bool:
+    """A card holds the Flow: its Graph run is running, paused or stopping, or the group AI lease is held by a run
+    that is not a chat (a card's AI run). Another conversation's edit chat holding the lease is not a card: a call
+    behind it keeps waiting for it (409 run_in_progress)."""
+    if not group_id:
+        return False
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    if graph_execution_hooks.call("chat_run_locked", group_id):
+        return True
+    from flowgate.ai.invoke.repository import group_ai_leases
+    active = group_ai_leases.get_active(group_id)
+    return bool(active) and active.get("action_scope") != "chat"
+
+
+def resolve_chat_call_access(
+    issued_to: str, project: str, group_id: Optional[str], while_card_runs: str = CARD_RUN_DOWNGRADE,
+    locale: Optional[str] = None,
+) -> tuple[Optional[str], bool, bool]:
+    """The capability of one chat call: ``(source_access, claim_deferred, card_read)``.
+
+    ``source_access`` and ``claim_deferred`` are those of :func:`_resolve_chat_source_access`. ``card_read`` is True
+    when the call was taken as a read call because a card holds the Flow (``while_card_runs``): it then gets
+    ``("read", False, True)`` -- no write access, no command access, no edit-once claim. The user's saved mode is
+    never changed here, so the next call after the card works in the chosen mode again. The token issue (every path)
+    and the AI run admission share this one judgement.
+    """
+    source_access, deferred = _resolve_chat_source_access(issued_to, project, group_id)
+    if source_access == "read" and not deferred:
+        return source_access, deferred, False
+    if while_card_runs == CARD_RUN_READ:
+        return "read", False, True
+    if while_card_runs == CARD_RUN_REFUSE:
+        from flowgate.flow.graph.ports import graph_execution_hooks
+        graph_execution_hooks.call("chat_source_refusal", group_id, locale)
+        return source_access, deferred, False
+    if card_holds_flow(group_id):
+        return "read", False, True
+    return source_access, deferred, False
+
+
+def chat_card_read(user_id: Optional[str], project: str, group_id: Optional[str],
+                   source_access: Optional[str], command_access: Optional[str] = None) -> bool:
+    """A chat token taken as a read call while a card held its Flow: a read grant with no command access although
+    the user's own saved mode asks for more (edit, edit-once, execute) -- that call never changes the saved mode."""
+    if source_access != "read" or command_access or not (user_id and group_id):
+        return False
+    from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
+    return db_source_access.resolve_source_access_mode(user_id, project, group_id) in _WIDER_THAN_READ
+
+
 def issue(
     project: str,
     group_id: Optional[str],
@@ -190,6 +252,8 @@ def issue(
     # the screen a chat AI call was made from ("mobile" / "desktop"; None = not told). Stored on a chat token
     # only and never changed afterwards (flowgate.account.identity.tokens.client_device).
     client_device: Optional[str] = None,
+    # a chat call while a card holds its Flow (CARD_RUN_DOWNGRADE / CARD_RUN_REFUSE / CARD_RUN_READ); chat only.
+    chat_while_card_runs: str = CARD_RUN_DOWNGRADE,
 ) -> dict:
     """Issue a token → return dict containing (raw_token, token_id, expires_at, scratch_dir).
 
@@ -248,6 +312,7 @@ def issue(
     command_access: Optional[str] = None
     one_shot_claimed = False
     claim_deferred = False
+    card_read = False
 
     data = {
         "token_id": token_id,
@@ -302,8 +367,10 @@ def issue(
 
     try:
         if action_scope == "chat":
-            source_access, claim_deferred = _resolve_chat_source_access(
-                issued_to, project, group_id
+            # a card holding the Flow turns an edit / edit-once / execute call into a read call (no claim taken,
+            # the saved mode untouched); card_followup's wake-up is refused instead (resolve_chat_call_access).
+            source_access, claim_deferred, card_read = resolve_chat_call_access(
+                issued_to, project, group_id, chat_while_card_runs, continuation_locale
             )
             if ai_run_id:
                 from flowgate.ai.invoke.repository import chat_ai_leases
@@ -318,13 +385,6 @@ def issue(
                 # command gate reads command_access.
                 source_access, command_access = "read", CHAT_EXECUTE
                 data["command_access"] = command_access
-            if source_access == "read_write" or claim_deferred or command_access:
-                # (WP answer 2): an edit / edit-once chat of a Flow whose Graph run is
-                # running / paused / stopping is refused (409 graph_run_locked) before anything is written or
-                # claimed; a read chat is not. An execute chat is: its commands run in
-                # the same worktree the Graph run uses. The judgement is flowgate.flow.graph.run's (graph_execution_hooks).
-                from flowgate.flow.graph.ports import graph_execution_hooks
-                graph_execution_hooks.call("chat_source_refusal", group_id, continuation_locale)
             data["source_access"] = source_access
         # The ordinary token also needs an atomic INSERT + event boundary: if
         # event writing fails, leaving a live row after removing its directory
@@ -374,6 +434,8 @@ def issue(
         "source_access": source_access,
         "command_access": command_access,
         "one_shot_claimed": one_shot_claimed,
+        # True for a chat call taken as a read call because a card holds its Flow.
+        "card_read": card_read,
     }
 
 
