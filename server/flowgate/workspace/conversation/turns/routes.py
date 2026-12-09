@@ -109,11 +109,40 @@ def _authenticate(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional
     return token, None
 
 
+def _authenticate_read(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional[dict], Optional[JSONResponse]]:
+    """Reads: a chat token reads its own conversation, or any other conversation whose
+    project the user who called the chat may read. Returns the token and the document.
+
+    Every read, the token's own conversation included, is judged on the current
+    permission of the user who called the chat (``issued_to``): an inactive user or a
+    user who lost read permission on the project reads nothing.
+    """
+    try:
+        token = token_service.inspect_for_replay(raw_token)
+    except Exception as exc:
+        status = getattr(exc, "status_code", 401)
+        return None, None, _fail(status, str(getattr(exc, "detail", exc)))
+
+    if token.get("action_scope") != "chat":
+        return None, None, _fail(403, "Context binding mismatch. Use the correct token.")
+    if token.get("doc_ref") == doc_id:
+        token, failure = _authenticate(doc_id, raw_token)
+        if failure is not None:
+            return None, None, failure
+    doc = db_documents.get_by_id(doc_id)
+    if doc is None:
+        return None, None, _fail(404, f"Document not found: {doc_id}")
+    from flowgate.ai.source.auth_outbound import can_read_project
+    if not can_read_project(token, doc.get("project_id")):
+        return None, None, _fail(403, "You do not have permission to read this project")
+    return token, doc, None
+
+
 def _list_authenticated(
     doc_id: str, raw_token: str, after_seq: Optional[int], before_seq: Optional[int],
     limit: Optional[int], include_head: bool, through_seq: Optional[int] = None,
 ) -> JSONResponse:
-    token, failure = _authenticate(doc_id, raw_token)
+    token, _doc, failure = _authenticate_read(doc_id, raw_token)
     if failure is not None:
         return failure
     try:
@@ -223,7 +252,7 @@ def worker_conversation_image(doc_id: str, image_id: str, request: Request):
     raw_token = _bearer(request)
     if raw_token is None:
         return _fail(401, "Authorization header is required")
-    token, failure = _authenticate(doc_id, raw_token)
+    token, doc, failure = _authenticate_read(doc_id, raw_token)
     if failure is not None:
         return failure
     # Do not expose temporary uploads, images from another conversation or Flow,
@@ -232,7 +261,7 @@ def worker_conversation_image(doc_id: str, image_id: str, request: Request):
         "SELECT i.* FROM message_images i JOIN message_image_links l ON l.image_id = i.image_id "
         "WHERE l.conversation_id = ? AND i.image_id = ? AND i.flow_id = ? "
         "AND i.project_id = ? AND i.state = 'linked'",
-        [doc_id, image_id, token["group_id"], token["project"]])
+        [doc_id, image_id, doc.get("group_id"), doc.get("project_id")])
     if not row:
         return _fail(404, "Message image not found")
     try:

@@ -19,7 +19,7 @@ from flowgate.workspace.conversation.repository import conversation_turns as con
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.document.repository import document_reviews as db_reviews
 from flowgate.infra.storage.paths import resolve_storage_path
-from flowgate.ai.source.auth_outbound import verify_bearer, can_read_project
+from flowgate.ai.source.auth_outbound import verify_bearer, can_read_project, is_chat_token
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.workspace.question.q import get_answers_for_document
 from flowgate.ai.invoke import response_slim as ai_response_slim
@@ -250,6 +250,15 @@ def _validate_document_scope(auth: dict, document: dict, doc_id: str) -> Optiona
     return _fail(403, "This token is not scoped to this document.")
 
 
+def _validate_document_read_scope(auth: dict, document: dict, doc_id: str) -> Optional[JSONResponse]:
+    """Read-only routes: a chat token reads any document its caller may read."""
+    if is_chat_token(auth):
+        if not can_read_project(auth, document.get("project_id")):
+            return _fail(403, "You do not have permission to read this project")
+        return None
+    return _validate_document_scope(auth, document, doc_id)
+
+
 def _attachment_read_kind(auth: dict):
     """SSOT reuse (T0004 s.6/s.8): the same kind judgment the source tools use.
 
@@ -329,7 +338,7 @@ def get_document_attachments(request: Request, doc_id: str):
     document = db_docs.get_by_id(doc_id)
     if document is None:
         return _fail(404, f"Document {doc_id} does not exist")
-    scope_err = _validate_document_scope(auth, document, doc_id)
+    scope_err = _validate_document_read_scope(auth, document, doc_id)
     if scope_err is not None:
         return scope_err
 
@@ -386,7 +395,7 @@ def get_document_attachment_read(
     document = db_docs.get_by_id(doc_id)
     if document is None:
         return _fail(404, f"Document {doc_id} does not exist")
-    scope_err = _validate_document_scope(auth, document, doc_id)
+    scope_err = _validate_document_read_scope(auth, document, doc_id)
     if scope_err is not None:
         return scope_err
 
@@ -541,7 +550,7 @@ def get_document_by_path(
     if document is None:
         return _fail(404, f"document not found: {doc_canonical}")
     doc_id = document["doc_id"]
-    scope_error = _validate_document_scope(auth, document, doc_id)
+    scope_error = _validate_document_read_scope(auth, document, doc_id)
     if scope_error is not None:
         return scope_error
 
@@ -611,7 +620,7 @@ def get_document_path(request: Request, doc_id: str):
     if doc is None:
         return _fail(404, f"Document {doc_id} does not exist")
 
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error
     return JSONResponse(content={
@@ -636,7 +645,7 @@ def get_document_reviews(request: Request, doc_id: str):
     doc = db_docs.get_by_id(doc_id)
     if doc is None:
         return _fail(404, f"Document {doc_id} does not exist")
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error
 
@@ -705,7 +714,7 @@ def _load_for_query(request: Request, doc_id: str, revision_no: Optional[int]):
     doc = db_docs.get_by_id(doc_id)
     if doc is None:
         return _fail(404, f"Document {doc_id} does not exist"), None, None
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error, None, None
 
@@ -1086,7 +1095,7 @@ def get_document_relations(
     if doc is None:
         return _fail(404, f"Document {doc_id} does not exist")
 
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error
     current = int(doc.get("revision_no", 0) or 0)
@@ -1177,7 +1186,7 @@ def download_document(request: Request, doc_id: str):
     doc = db_docs.get_by_id(doc_id)
     if doc is None:
         return _fail(404, f"Document {doc_id} does not exist")
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error
     if not _download_available(doc):
@@ -1227,7 +1236,7 @@ def get_document(request: Request, doc_id: str):
 
     from flowgate.ai.source.auth_outbound import _jwt_user
 
-    scope_error = _validate_document_scope(auth, doc, doc_id)
+    scope_error = _validate_document_read_scope(auth, doc, doc_id)
     if scope_error is not None:
         return scope_error
 
@@ -1263,7 +1272,7 @@ def get_document(request: Request, doc_id: str):
         "created_at": doc.get("created_at"),
         "updated_at": doc.get("updated_at"),
     }
-    if auth.get("_is_user_jwt") or _validate_document_scope(auth, doc, doc_id) is None:
+    if auth.get("_is_user_jwt") or _validate_document_read_scope(auth, doc, doc_id) is None:
         from flowgate.workspace.document import attachments
 
         try:
