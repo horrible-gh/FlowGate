@@ -449,6 +449,7 @@ def _run_worker(monkeypatch, tmp_path, *, trusted: bool):
     monkeypatch.setattr(service.repo, "complete", lambda *args, **kwargs: True)
     monkeypatch.setattr(service.repo, "finish", lambda *args, **kwargs: seen.setdefault("finish", kwargs))
     monkeypatch.setattr(service.repo, "fix_set_package", lambda *args, **kwargs: seen["fixed"].append(kwargs))
+    monkeypatch.setattr(service.repo, "save_target_rounds", lambda evaluation_id, value: None)
     monkeypatch.setattr(service.repo, "get", lambda evaluation_id: None)
     monkeypatch.setattr(service, "_emit", lambda *args: None)
     monkeypatch.setattr(service, "_advance", advance)
@@ -457,7 +458,8 @@ def _run_worker(monkeypatch, tmp_path, *, trusted: bool):
     monkeypatch.setattr(command_queue, "wait", lambda run_id, cancelled=None: dict(finished))
     unfixed = {"set_id": "aies_1", "name": "S", "instruction": "Do X", "constraints": [], "revision": 1}
     service._worker("aie_1", {"handle": _Handle(), "target": target, "judge": judge, "set": unfixed,
-                              "shared": None, "trusted_checks": trusted, "language": "English"})
+                              "shared": None, "trusted_checks": trusted, "target_commands": trusted,
+                              "language": "English"})
     assert "finish" not in seen
     return seen, scratch / "eval_1"
 
@@ -467,7 +469,7 @@ def test_text_answer_files_are_restored_before_the_checks_run(monkeypatch, tmp_p
     seen, workspace = _run_worker(monkeypatch, tmp_path, trusted=True)
     checked = seen["checked"]
     assert checked["output/app.py"] == "print('hi')\n" and checked["sample-project/a.py"] == "x = 2\n```inner```\n"
-    assert checked["output/RESPONSE.md"] == _ANSWER and sorted(
+    assert checked["output/RESPONSE.md"] == "## Round 1\n\n" + _ANSWER.rstrip() + "\n" and sorted(
         path for path in checked if path.startswith("checks/")) == ["checks/test_out.py"]
     reviewing = seen["advance"]["reviewing"]
     assert reviewing["check_run"]["status"] == "passed" and reviewing["check_run"]["passed"] == 1
@@ -574,12 +576,13 @@ def _timeout_worker(monkeypatch, tmp_path, target, failure, limit=3600):
     monkeypatch.setattr(service.repo, "get", lambda evaluation_id: None)
     monkeypatch.setattr(service, "_emit", lambda *args: None)
     monkeypatch.setattr(service, "_advance", lambda *args, **kwargs: True)
+    monkeypatch.setattr(service.repo, "save_target_rounds", lambda evaluation_id, value: None)
     monkeypatch.setattr(service, "_call", call)
     monkeypatch.setattr(command_queue, "enqueue", lambda *args, **kwargs: pytest.fail("checks must not run"))
     from types import SimpleNamespace
     judge = SimpleNamespace(exec_type="api", exec_location="local")
     state = {"handle": _Handle(), "target": target, "judge": judge, "set": None, "shared": None,
-             "trusted_checks": True, "language": "English"}
+             "trusted_checks": True, "target_commands": True, "language": "English"}
     if limit is not None:
         state["target_limit_sec"] = limit
     service._worker("aie_1", state)
@@ -592,7 +595,8 @@ def test_target_timeout_records_its_timing(monkeypatch, tmp_path):
     job = {"claimed_at": "2026-12-08T10:00:01.000000Z", "started_at": "2026-12-08T10:00:03.000000Z"}
     remote = SimpleNamespace(exec_type="cli", exec_location="remote")
     seen = _timeout_worker(monkeypatch, tmp_path, remote, service._StageFailed("timeout", agent_job=job))
-    assert seen["timeouts"] == {"judge": service.PREPARE_TIMEOUT_SEC, "target": 3600}
+    # A text-answer target works in rounds: its call gets the time left on the stage clock.
+    assert seen["timeouts"]["judge"] == service.PREPARE_TIMEOUT_SEC and 3599 < seen["timeouts"]["target"] <= 3600
     finish = seen["finish"]
     assert finish["reason_code"] == "timeout" and finish["failure_stage"] == "running"
     timing = finish["target_timing"]
@@ -610,7 +614,7 @@ def test_local_target_timing_has_no_agent_times_and_other_failures_none(monkeypa
                            service._StageFailed("timeout", agent_job={"claimed_at": "x", "started_at": "y"}),
                            limit=None)
     timing = seen["finish"]["target_timing"]
-    assert seen["timeouts"]["target"] == 1800 and timing["limit_sec"] == 1800
+    assert 1799 < seen["timeouts"]["target"] <= 1800 and timing["limit_sec"] == 1800
     assert timing["agent_received_at"] is None and timing["agent_started_at"] is None
     monkeypatch.undo()
     other = _timeout_worker(monkeypatch, tmp_path / "b", local, service._StageFailed("transport_failed"))
