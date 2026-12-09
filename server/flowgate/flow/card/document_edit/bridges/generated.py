@@ -225,6 +225,10 @@ def render_result(doc, run, cases, locale):
             overall_comment=meta.get("overall_comment"),
             ts_name=scenario_name(doc, locale),
         )
+        # F172-3: a one-stage card's report lists the scenario changes since its stage started -- only the start of the
+        # attempt this run belongs to (a run of another attempt, a two-stage one above all: no section)
+        from flowgate.delivery.verify.runs.tsr_report import scenario_changes_section
+        content += scenario_changes_section(doc, run, locale)
         if meta.get("test_basis") or meta.get("live_verdict"):
             content += _tsr_basis_section(meta, locale)
     else:

@@ -179,6 +179,13 @@ def stage_plan(attempt_id: Optional[str]) -> Optional[dict]:
     return {"instruction_type": first.get("plan_instruction_type"), "result_type": first.get("plan_result_type")}
 
 
+def one_stage_test_attempt(attempt_id: Optional[str]) -> bool:
+    """F172-3: the attempt is a TEST card's opened in one stage (no ``scenario_pre_approval``): its plan has no instruction
+    stage and a test report as its result, so its writer writes or corrects the scenario, then runs it. No plan: False."""
+    plan = stage_plan(attempt_id)
+    return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") == "TSR"
+
+
 def mark(doc: Optional[dict]) -> Optional[dict]:
     """L-2 §2.1 ``submission_mark``."""
     if not doc:
@@ -728,6 +735,18 @@ def one_stage_scenario(flow_id: str, node: dict, plan: dict, stored: dict) -> Op
     return (line.get("document") or {}).get("doc_id")
 
 
+def _record_scenario_start(scenario: str, run_id: str, node_key: str, attempt_id: str) -> None:
+    """F172-3: the scenario's revision and cases as the one-stage write-and-run finds them at the opening, for the
+    report's scenario change section (``tsr_report.scenario_changes_section``). Not recorded: the report has no such
+    section; the opening goes on."""
+    from flowgate.delivery.verify.runs import tsr_report  # noqa: PLC0415 — the report owns the record
+    try:
+        run_steps.isolated(lambda: tsr_report.record_scenario_stage_start(
+            scenario, run_id=run_id, node_key=node_key, attempt_id=attempt_id), "fg_scenario_stage_start")
+    except Exception:  # noqa: BLE001
+        _log.warning("scenario stage start not recorded doc=%s node=%s", scenario, node_key, exc_info=True)
+
+
 def scenario_has_cases(doc: Optional[dict]) -> bool:
     """A TEST card's scenario (TS) is a specification (contract 2) holding one or more cases with no error; unreadable
     is none. F134: the same standard as the TS approval (``_require_test_gate_for_approval``) and the card's test run
@@ -814,6 +833,8 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     # asks no writer: no brief first.
     one_stage = (kind == fields.TEST and first == RESULT and not plan["instruction_type"] and taken is None
                  and not card_slots.scenario_omitted(stored))
+    if one_stage and scenario:
+        _record_scenario_start(scenario, ctx.run_id, key, attempt_id)
     if ((first == INSTRUCTION and kind == fields.TEST or one_stage)
             and brief_stage.defer(ctx, node, a, issued_to, stored)):
         error = None                                                 # the instruction AI writes the brief first
