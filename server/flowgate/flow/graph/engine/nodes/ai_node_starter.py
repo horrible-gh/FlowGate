@@ -142,6 +142,19 @@ def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
         return False
 
 
+def _one_stage_test(job: dict) -> bool:
+    """F172-3: the test execution belongs to an attempt planned without an instruction stage (a test card run without
+    ``scenario_pre_approval``): its writer writes or corrects the scenario, then runs it. Unreadable: two-stage wording."""
+    try:
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415
+        from flowgate.flow.graph.store import run_store                                  # noqa: PLC0415
+        attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
+                                                  if job.get("run_id") else None)
+        return stage_assignment.one_stage_test_attempt(attempt)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
@@ -195,7 +208,8 @@ def start_ai_invoke(job: dict) -> dict:
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
                 locale=job.get("locale") or "ko", specification=True,
-                ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None)
+                ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None,
+                one_stage=_one_stage_test(job))
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={
