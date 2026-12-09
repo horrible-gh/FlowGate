@@ -49,6 +49,14 @@ def test_write_in_a_scope_empties_the_cache(cache_on):
     assert (scope.queries, scope.hits, scope.writes) == (2, 0, 1)
 
 
+def test_refresh_reads_again_without_counting_a_write(cache_on):
+    with request_cache.request_scope("long-poll") as scope:
+        assert cache_on.table_exists("users") is True
+        request_cache.refresh()
+        assert cache_on.table_exists("users") is True
+    assert (scope.queries, scope.hits, scope.writes) == (2, 0, 0)
+
+
 def test_reads_in_a_transaction_are_not_cached(cache_on):
     with request_cache.request_scope("t") as scope:
         with cache_on.transaction():

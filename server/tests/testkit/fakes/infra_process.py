@@ -130,16 +130,24 @@ class UnprovableTree:
     def __init__(self, monkeypatch):
         from flowgate.delivery.report.self_check import proof
 
-        self._monkeypatch, self._proof, self._real = monkeypatch, proof, proof.terminate_tree
+        self._proof = proof
+        self._provable = False
         self.asked = 0
-        monkeypatch.setattr(proof, "terminate_tree", self._cannot_prove)
+        monkeypatch.setattr(proof, "terminate_tree", self._terminate)
+        monkeypatch.setattr(proof, "tree_state", self._observe)
 
-    def _cannot_prove(self, row, **kwargs):
-        self.asked += 1
+    def _observe(self, row):
+        if self._provable:
+            return self._proof.Proof(self._proof.ABSENT, None, {})
         return self._proof.Proof(self._proof.UNKNOWN, self._proof.TREE_UNPROVEN, {})
 
+    def _terminate(self, row, **kwargs):
+        self.asked += 1
+        return self._observe(row)
+
     def lift(self) -> None:
-        self._monkeypatch.setattr(self._proof, "terminate_tree", self._real)
+        # The test controls both observations; unrelated host processes must not decide recovery.
+        self._provable = True
 
 
 @pytest.fixture
