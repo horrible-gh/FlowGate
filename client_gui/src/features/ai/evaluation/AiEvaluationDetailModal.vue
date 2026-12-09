@@ -346,7 +346,8 @@ function checkTone(status: string): 'success' | 'danger' {
   return status === 'passed' ? 'success' : 'danger'
 }
 
-function endedByLabel(ended: string): string {
+function endedByLabel(ended: string | null): string {
+  if (!ended) return ''
   const key = `gui.ai.evaluation.rounds_ended.${ended}`
   return te(key) ? t(key) : ended
 }

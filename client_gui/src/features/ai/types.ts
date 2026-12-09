@@ -237,9 +237,10 @@ export interface AiEvaluationRound {
 export type EvaluationEndedBy = 'done' | 'time' | 'rounds'
 
 // null/absent: no round loop ran (server-CLI target, older evaluations). The list has no `rounds`.
+// ended_by is null while the rounds still run, and after a cancel or a failure.
 export interface AiEvaluationTargetRounds {
   count: number
-  ended_by: EvaluationEndedBy
+  ended_by: EvaluationEndedBy | null
   rounds?: AiEvaluationRound[]
 }
 
