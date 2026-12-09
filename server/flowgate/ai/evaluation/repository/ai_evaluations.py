@@ -14,6 +14,8 @@ Migration 226: a set can carry fixed checks ({files, command}); an evaluation re
 check run result (check_run).
 Migration 227: an evaluation records its target stage limit (target_limit_sec; NULL = 1800) and,
 when the target stage timed out, its timing (target_timing).
+Migration 228: an evaluation records the rounds of a text-answer target that worked in rounds
+(target_rounds: {count, ended_by, rounds}; NULL = it did not work in rounds).
 """
 from __future__ import annotations
 
@@ -214,6 +216,15 @@ def finish(evaluation_id: str, *, lifecycle: str, reason_code: str,
         [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000),
          json.dumps(target_timing) if target_timing is not None else None, now, now,
          evaluation_id, *ACTIVE]) == 1
+
+
+def save_target_rounds(evaluation_id: str, target_rounds: Optional[dict]) -> None:
+    """Record the text-answer target's rounds so far (JSON like check_run). Written after every round
+    and when the rounds end, whatever the lifecycle: a failed or cancelled run keeps its rounds."""
+    get_store()._execute(
+        "UPDATE ai_evaluations SET target_rounds = ?, updated_at = ? WHERE evaluation_id = ?",
+        [json.dumps(target_rounds, ensure_ascii=False) if target_rounds is not None else None, now_iso(),
+         evaluation_id])
 
 
 def set_human_review(evaluation_id: str, *, score: Optional[int],

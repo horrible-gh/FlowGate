@@ -9,6 +9,7 @@
         ``FLOWGATE_RUN_COMMAND`` so the secret never reaches the queue row; ``path``: the spec
         run's controlled PATH for ``root``
     ``evalcheck:{home, tmp}``                     an AI evaluation's checks: ``child`` with HOME/temp in its Scratch
+    ``evaltarget:{home, tmp}``                    an AI evaluation target's command: no server variables, HOME/temp in its Scratch
 - ``shell_argv``: what ``shell=True`` ran, as an argv (``/bin/sh -c`` / ``cmd.exe /c``).
 - ``stdout_copy_argv``: the same command with its whole stdout also kept in a file (test card grading).
 - ``QueueHandle``: a queued request as a process control (``cancel`` / ``close``).
@@ -74,10 +75,26 @@ def _evalcheck(raw: str | None) -> dict[str, str]:
                                     policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
 
 
+# The few host variables Windows needs to start an interpreter at all; nothing else of the server's.
+_EVALTARGET_HOST_KEYS = frozenset({"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE"})
+
+
+def _evaltarget(raw: str | None) -> dict[str, str]:
+    """An AI evaluation target's command (F155-19): none of the server's variables (not even the
+    filtered ``child`` set), only HOME/temp in its Scratch; the interpreter runs with -I."""
+    import sys
+    arg = _arg(raw)
+    env = {key: value for key, value in os.environ.items() if key.upper() in _EVALTARGET_HOST_KEYS}
+    env.update({"PATH": os.path.dirname(sys.executable), "HOME": arg["home"], "USERPROFILE": arg["home"],
+                "TMPDIR": arg["tmp"], "TEMP": arg["tmp"], "TMP": arg["tmp"]})
+    return env
+
+
 command_queue.register_env("scrubbed", _scrubbed)
 command_queue.register_env("child", _child)
 command_queue.register_env("testrun", _testrun)
 command_queue.register_env("evalcheck", _evalcheck)
+command_queue.register_env("evaltarget", _evaltarget)
 
 
 def _comspec() -> str:

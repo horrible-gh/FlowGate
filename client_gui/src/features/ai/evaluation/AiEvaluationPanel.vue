@@ -121,7 +121,10 @@
                   </small>
                 </div>
                 <span v-for="key in EVALUATION_CRITERIA" :key="key" class="num">{{ formatScore(criterionScore(item, key)) }}</span>
-                <span class="num" :class="checkClass(item)" :title="checkTitle(item)">{{ checkCell(item) }}</span>
+                <span class="num" :class="checkClass(item)" :title="checkTitle(item)">
+                  {{ checkCell(item) }}
+                  <small v-if="item.target_rounds" class="rounds-note">· {{ t('gui.ai.evaluation.rounds_short', { n: item.target_rounds.count }) }}</small>
+                </span>
                 <strong class="num score" :class="item.final_score !== null ? scoreClass(item.final_score) : ''">
                   {{ formatScore(item.final_score) }}
                 </strong>
@@ -734,6 +737,12 @@ onBeforeUnmount(() => {
 .num {
   text-align: center;
   white-space: nowrap;
+}
+
+.rounds-note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fg2-muted);
 }
 
 .stale-toggle {

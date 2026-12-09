@@ -29,18 +29,23 @@ def test_approved_chat_command_runs_and_its_result_reaches_the_cli(git_chat_sess
         assert activity.status_code == 200, activity.text
         return next((c for c in activity.json()["commands"] if c["status"] == "pending_approval"), None)
 
+    def finished():
+        detail = client.get(f"/api/v1/ai-invoke/{run_id}")
+        assert detail.status_code == 200, detail.text
+        body = detail.json()
+        return body if body.get("status") == "finished" else None
+
     try:
         asked = wait.until(pending_command, timeout=40, message="the command did not wait for approval")
         assert (asked["program"], asked["args"]) == ("git", ["version"]), asked
         decided = client.post(f"/api/v1/chat-commands/{asked['request_id']}/decision", json_body={"decision": "approve"})
         assert decided.status_code == 200, decided.text
-        wait.until(lambda: client.get(f"/api/v1/ai-invoke/{run_id}").json().get("status") == "finished", timeout=60,
-                   message=f"run {run_id} did not finish")
+        ended = wait.until(finished, timeout=60, message=f"run {run_id} did not finish")
     except AssertionError as error:
         raise AssertionError(f"{error}\ninvocations={fake_cli.invocations()}\n{e2e_server.log_tail()[-2500:]}") from None
 
     calls = fake_cli.invocations()
-    assert len(calls) == 1 and calls[0]["status"] == 201, calls
+    assert len(calls) == 1 and calls[0]["status"] == 201, (calls, ended, e2e_server.log_tail())
     command_status, command_reply = calls[0]["command"]
     assert command_status == 200, command_reply
     result = json.loads(command_reply)["result"]
