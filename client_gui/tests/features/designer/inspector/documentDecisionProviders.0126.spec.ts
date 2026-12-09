@@ -102,7 +102,10 @@ describe('0126 each provider forwards the selected card to the real decision row
   })
 })
 
-it('TestSpecTab (F81) shows ✓/✕ at the end of the scenario and report lines; the scenario line decides its TS in the instruction slot', async () => {
+// The card settings as `useTestCard` hands them over; the scenario line draws ✓ only with `scenario_pre_approval`.
+const preApprovalSettings = (value: boolean) => ({ node: ref({ fields: { scenario_pre_approval: { value } } }) })
+
+it('TestSpecTab (F81) with scenario_pre_approval shows ✓/✕ at the end of the scenario and report lines; the scenario line decides its TS in the instruction slot', async () => {
   const selected = target('TS', ['instruction', 'scenario', 'report'])
   const run = vi.fn(), cancel = vi.fn(), rewriteAll = vi.fn(), openWindow = vi.fn()
   const availability = ref({ cancel: { visible: false, enabled: true, reason: null } })
@@ -113,6 +116,7 @@ it('TestSpecTab (F81) shows ✓/✕ at the end of the scenario and report lines;
       counts: ref(null), availability, history: ref([{ runId: 'old-run', statusKey: 'state.passed', at: '2026-11-04' }]), busy: ref(null), failure: ref(null) },
     can: () => ({ enabled: true, reason: null }), openReason: () => null, openWindow, run, cancel, rewriteAll, reload: vi.fn(), reportRecentlyConfirmed: ref(false),
     cases: ref([{ caseId: 'TC-1' }]),
+    settings: preApprovalSettings(true),
   }
   await open(TestSpecTab, selected)
   // F81: two lines only (scenario, report); there is no instruction line and no brief button.
@@ -147,14 +151,14 @@ it('TestSpecTab (F81) shows ✓/✕ at the end of the scenario and report lines;
   expect(scenario.find('[data-test="inspector-document-decision"]').exists()).toBe(true)
 })
 
-function testCard(cases: { caseId: string }[], hasScenario = cases.length > 0) {
+function testCard(cases: { caseId: string }[], hasScenario = cases.length > 0, preApproval = true) {
   return {
     view: ref(null), presentation: ref({ stage: hasScenario ? 3 : 1, hasScenario, canFollow: false, resultState: { key: 'none' }, stateKey: 'stage.waiting', tone: 'neutral', pending: 0 }),
     instructionOmitted: ref(false), writing: ref(null), reviewHistory: { data: ref({ reviews: [], rejections: [] }) },
     test: { status: ref('ready'), errorKey: ref(null), form: ref('graph'), runState: ref({ key: 'none', done: 0, total: 0 }),
       counts: ref(null), availability: ref({ cancel: { visible: false, enabled: true, reason: null } }), history: ref([]), busy: ref(null), failure: ref(null) },
     can: () => ({ enabled: true, reason: null }), openReason: () => null, openWindow: vi.fn(), run: vi.fn(), cancel: vi.fn(), rewriteAll: vi.fn(), reload: vi.fn(),
-    reportRecentlyConfirmed: ref(false), cases: ref(cases),
+    reportRecentlyConfirmed: ref(false), cases: ref(cases), settings: preApprovalSettings(preApproval),
   }
 }
 
@@ -198,5 +202,44 @@ describe('F81-9 scenario ✓ and the case count', () => {
     await open(TestSpecTab, selected)
     await wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]').trigger('click'); await flushPromises()
     expect(fixture.post).toHaveBeenLastCalledWith('/api/v1/flows/f_provider/nodes/gn_provider/documents/scenario/decision', expect.objectContaining({ doc_id: 'doc_instruction' }))
+  })
+})
+
+describe('F172-4 without scenario_pre_approval the scenario line has no ✓ and the report ✓ confirms both', () => {
+  const lines = ['instruction', 'scenario', 'report']
+  const decisionOn = (slot: string) => wrapper!.get(`[data-slot="${slot}"]`).find('[data-test="inspector-document-decision"]')
+  it.each([
+    { name: 'the setting is false', settings: preApprovalSettings(false) },
+    { name: 'the card settings are not read yet', settings: undefined },
+    { name: 'the setting field is absent', settings: { node: ref({ fields: { instruction: { value: 'use' } } }) } },
+  ])('$name: no scenario ✓ (and no "no cases" tooltip), one report ✓ with the "both" tooltip that decides the report slot', async ({ settings }) => {
+    fixture.card = { ...testCard([]), settings }
+    await open(TestSpecTab, target('TS', lines))
+    expect(decisionOn('scenario').exists()).toBe(false)
+    expect(wrapper!.findAll('[data-test="inspector-document-decision"]')).toHaveLength(1)
+    const b = decisionOn('report')
+    expect(b.attributes('data-action')).toBe('approve')
+    expect(b.attributes('title')).toBe('시나리오와 결과를 함께 확인한다')
+    expect(b.attributes('aria-label')).toBe('시나리오와 결과를 함께 확인한다')
+    expect(b.attributes('disabled')).toBeUndefined()
+    await b.trigger('click'); await flushPromises()
+    expect(fixture.post).toHaveBeenCalledTimes(1)
+    expect(fixture.post).toHaveBeenLastCalledWith('/api/v1/flows/f_provider/nodes/gn_provider/documents/report/decision', expect.objectContaining({ doc_id: 'doc_report' }))
+  })
+  it('the report ✕ (reject) of an approved report keeps its usual tooltip, not the "both" text', async () => {
+    fixture.card = testCard([{ caseId: 'TC-1' }], true, false)
+    const selected = target('TS', lines)
+    raw.documents.report.doc_review_status = 'approved'
+    await open(TestSpecTab, selected)
+    const b = decisionOn('report')
+    expect(b.attributes('data-action')).toBe('reject')
+    expect(b.attributes('title')).not.toContain('시나리오와 결과를 함께 확인한다')
+  })
+  it('with scenario_pre_approval the scenario ✓ is back and the report ✓ keeps "<name> approve", not the "both" text', async () => {
+    fixture.card = testCard([{ caseId: 'TC-1' }], true, true)
+    await open(TestSpecTab, target('TS', lines))
+    expect(decisionOn('scenario').exists()).toBe(true)
+    expect(wrapper!.findAll('[data-test="inspector-document-decision"]')).toHaveLength(2)
+    expect(decisionOn('report').attributes('title')).not.toContain('시나리오와 결과를 함께 확인한다')
   })
 })
