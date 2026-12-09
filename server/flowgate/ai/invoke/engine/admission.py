@@ -341,6 +341,9 @@ def start_run(
     # the chain counters do not move for it — this is what lets a card say WHAT is running
     # instead of reporting a frozen progress number.
     hop_kind: str = WORK_HOP_KIND,
+    # True only for the call interaction.chat.runtime.card_followup makes when a card run stops: while a card
+    # holds the Flow it is refused (and retried) instead of being taken as a read chat. Internal only.
+    chat_followup: bool = False,
 ) -> dict:
     """Admit and launch a run. mention_builder(raw_token, scratch_dir) builds the
     worker mention through the exact token_routes path so the prompt the AI reads
