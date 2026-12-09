@@ -366,9 +366,6 @@ export default {
     }
   },
   topbar: {
-    search_placeholder: '프로젝트, 그룹, 파일, 설정 등을 검색하세요...',
-    search_aria: '검색 (준비 중)',
-    search_unavailable: '검색은 아직 준비 중입니다.',
     notifications_aria: '알림 (준비 중)',
     user_role_admin: '관리자',
     user_role_member: '사용자',
@@ -430,7 +427,7 @@ export default {
       },
     },
     tip_label: '빠른 팁',
-    tip_text: '검색(Ctrl + K)은 아직 준비 중입니다. 지금은 왼쪽 메뉴나 위 카드로 각 화면에 이동할 수 있습니다.',
+    tip_text: '왼쪽 메뉴나 위 카드로 각 화면에 이동할 수 있습니다.',
     tip_close: '팁 닫기',
     side_aria: '작업 요약',
     panels: {

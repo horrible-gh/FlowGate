@@ -363,9 +363,6 @@ export default {
     }
   },
   topbar: {
-    search_placeholder: 'プロジェクト、グループ、ファイル、設定などを検索...',
-    search_aria: '検索 (準備中)',
-    search_unavailable: '検索はまだ準備中です。',
     notifications_aria: '通知 (準備中)',
     user_role_admin: '管理者',
     user_role_member: 'ユーザー',
@@ -427,7 +424,7 @@ export default {
       },
     },
     tip_label: 'ヒント',
-    tip_text: '検索 (Ctrl + K) はまだ準備中です。現在は左側メニューや上記のカードから各画面へ移動できます。',
+    tip_text: '左側メニューや上記のカードから各画面へ移動できます。',
     tip_close: 'ヒントを閉じる',
     side_aria: '作業サマリー',
     panels: {

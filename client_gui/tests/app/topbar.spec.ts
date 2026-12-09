@@ -36,7 +36,7 @@ describe('client_gui Topbar without the v0.1 switch (0024)', () => {
   })
 })
 
-// brand, search shell, notification control and user area from 01-dashboard.html.
+// brand, notification control and user area from 01-dashboard.html.
 describe('client_gui Topbar mockup elements (T0011)', () => {
   it('shows the FlowGate brand as a link home with its tagline', () => {
     const wrapper = mountTopbar()
@@ -51,15 +51,12 @@ describe('client_gui Topbar mockup elements (T0011)', () => {
     wrapper.unmount()
   })
 
-  it('renders search as a disabled, labeled shell rather than a working search', () => {
+  it('renders no search field or Ctrl + K hint', () => {
     const wrapper = mountTopbar()
 
-    const input = wrapper.get('.gui-search input')
-    expect(input.attributes('disabled')).toBeDefined()
-    expect(input.attributes('placeholder')).toBe('프로젝트, 그룹, 파일, 설정 등을 검색하세요...')
-    expect(input.attributes('aria-label')).toBe('검색 (준비 중)')
-    expect(wrapper.get('.gui-search').attributes('role')).toBe('search')
-    expect(wrapper.get('.gui-kbd').text()).toBe('Ctrl + K')
+    expect(wrapper.find('input').exists()).toBe(false)
+    expect(wrapper.find('[role="search"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Ctrl + K')
 
     wrapper.unmount()
   })
