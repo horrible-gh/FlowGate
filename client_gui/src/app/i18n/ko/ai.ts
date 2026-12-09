@@ -175,7 +175,7 @@ export default {
       judged_by: '심사: {judge}',
       no_match: '검색 결과가 없습니다.',
       method_title: '평가 방식',
-      method_desc: '모델명을 보고 점수를 정하지 않고, 짧은 과제를 실제로 수행시켜 평가합니다.',
+      method_desc: '모델명을 보고 점수를 정하지 않고, 짧은 과제를 실제로 수행시켜 평가합니다. (AG)·API 대상은 제한 시간 안에서 여러 차례 내고, 서버가 검사 명령을 돌려 줍니다.',
       meta_result: '평가 결과',
       meta_result_value: '점수 + 심사평',
       meta_judge: '평가자',
@@ -348,6 +348,24 @@ export default {
       limit_suffix: '{n}분 한도',
       duration_sec: '{s}초',
       duration_min_sec: '{m}분 {s}초',
+      rounds_title: '수행 차례',
+      rounds_count: '{n}차례',
+      rounds_short: '{n}차례',
+      rounds_ended: {
+        done: '대상이 끝냄',
+        time: '제한 시간 소진',
+        rounds: '차례 상한',
+      },
+      round_label: '{n}번째',
+      round_commands: '명령 {n}개',
+      round_status: {
+        passed: '통과',
+        failed: '실패',
+        timed_out: '시간 초과',
+        error: '오류',
+        refused: '거절',
+      },
+
     },
     groups: {
       title: 'AI 그룹',
