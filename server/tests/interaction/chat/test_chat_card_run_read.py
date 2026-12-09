@@ -7,16 +7,15 @@ import pytest
 from fastapi import HTTPException
 
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.invoke.repository import chat_ai_leases, group_ai_leases
+from flowgate.ai.invoke.repository import chat_ai_leases
 from flowgate.ai.prompt import invoke_mention
 from flowgate.ai.prompt.blocks.blocks import chat_mode
-from flowgate.flow.graph.ports import graph_execution_hooks
-from flowgate.flow.graph.run import editing
-from flowgate.flow.graph.store import run_store
+from flowgate.infra.db.connection import get_store
 from flowgate.interaction.chat.repository import user_chat_source_access
 from flowgate.interaction.chat.runtime import card_followup
 from testkit import seed, wait
-from testkit.seed import flow_card
+from testkit.fakes.flow_graph import ai_starts  # noqa: F401 -- fixture of card_run
+from testkit.seed import ai_invoke, flow_card, flow_card_review, flow_graph
 
 BASE = "https://example.invalid/flowgate/api/v1"
 WIDER = ["edit", "edit_once", "execute"]
@@ -38,26 +37,19 @@ def agent_pepper_restored(monkeypatch):
 
 
 @pytest.fixture
-def card_run(monkeypatch):
-    """``card_run(status)``: the Flow's Graph run is in ``status`` (None: no run), judged by the real ``run.editing``
-    hooks; a run read observes a card at work while one is set."""
-    state = {"run": None}
-    original = graph_execution_hooks.call
-
-    def call(action, *args, **kwargs):
-        if action == "chat_run_locked":
-            return editing.chat_run_locked(*args, **kwargs)
-        if action == "chat_source_refusal":
-            return editing.chat_source_refusal(*args, **kwargs)
-        if action == "chat_read_observation":
-            return state["run"] is not None
-        return original(action, *args, **kwargs)
-
-    monkeypatch.setattr(graph_execution_hooks, "call", call)
-    monkeypatch.setattr(run_store, "active_run", lambda group_id: state["run"])
-
+def card_run(flow, admin_user, storage_root, ai_starts):  # noqa: F811
+    """``card_run(status)``: the Flow's Graph run (a person's card open in it, started by the run service) is in
+    ``status`` (None: no run), as the real ``run.editing`` hooks judge it; while one is set an AI execution of its card
+    is running, which a run read observes as a card at work. Returns the run (``run_id``, ``node_key``) or None."""
     def set_status(status):
-        state["run"] = {"run_id": "run-card", "status": status} if status else None
+        if status is None:
+            return None
+        run = flow_card_review.person_card_run(flow, admin_user)
+        set_run = "UPDATE graph_runs SET status = ? WHERE run_id = ?"
+        get_store()._execute(set_run, ["running", run["run_id"]])      # an execution is acquired by a working run
+        flow_graph.running_execution(run["run_id"], run["node_key"])
+        get_store()._execute(set_run, [status, run["run_id"]])
+        return run
 
     return set_status
 
@@ -111,11 +103,9 @@ def test_a_read_chat_while_the_run_holds_the_flow_is_an_ordinary_read_chat(flow,
 
 
 @pytest.mark.parametrize("holder,downgraded", [("new", True), ("edit", True), ("chat", False)])
-def test_the_group_lease_downgrades_only_when_a_card_holds_it(
-        flow, chat, admin_user, card_run, monkeypatch, holder, downgraded):
+def test_the_group_lease_downgrades_only_when_a_card_holds_it(flow, chat, admin_user, holder, downgraded):
     flow_card.chat_mode(admin_user, flow, "edit")
-    monkeypatch.setattr(group_ai_leases, "get_active",
-                        lambda group_id: {"group_id": group_id, "run_id": "r-1", "action_scope": holder})
+    ai_invoke.hold_lease(flow, admin_user, run_id="r-1", action_scope=holder)
 
     issued = issue(flow, chat, admin_user)
 
@@ -212,11 +202,11 @@ def test_a_wider_mode_chat_call_starts_as_a_read_chat_while_a_card_runs(
 def test_the_wake_up_call_is_refused_while_a_card_runs(flow, chat, admin_user, card_run, storage_root):
     seed.providers.register_provider()
     flow_card.chat_mode(admin_user, flow, "edit")
-    card_run("running")
+    run = card_run("running")
     row = {"group_id": flow["group_id"], "project_id": flow["project_id"], "user_id": admin_user["user_id"],
            "chat_doc_id": chat["doc_id"]}
 
     with pytest.raises(HTTPException) as refused:
-        card_followup.start_chat(row, "run-card", "error", 1, 3)
+        card_followup.start_chat(row, run["run_id"], "error", 1, 3)
 
     assert refused.value.status_code == 409 and refused.value.detail["code"] == "graph_run_locked"
