@@ -20,7 +20,7 @@ account/settings -> delivery/gate	4
 account/settings -> delivery/report	5
 account/settings -> delivery/verify	1
 account/settings -> flow/workflow	2
-account/settings -> workspace/document	3
+account/settings -> workspace/document	2
 account/settings -> workspace/project	2
 account/settings -> workspace/question	8
 account/settings -> workspace/voice	1
