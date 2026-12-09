@@ -989,12 +989,29 @@ Constraints (fixed; the server writes them itself, so reply with "constraints": 
 {given}
 Provide the starting files the instruction needs, a title, a summary, the checks and the standard below."""
         note = f'The server adds "{STDLIB_NOTE}" to the instruction the TARGET receives.'
+        rules = f"""Rules for the checks of a FIXED task: the instruction cannot be changed, so the checks may use only
+the file names, module, function and class names, and behaviour that the fixed instruction above states.
+If the instruction names no files, functions or classes, the checks must test only observable behaviour
+(the content of the output files, the result of running the deliverable) and must not import or expect any
+specific name. The checks run from `{root}/`, so they must put the deliverables on the import path
+themselves (for example add `{OUTPUT_DIR}` to `sys.path`) before importing them."""
     else:
         design = """Design ONE realistic, self-contained software task that another AI (the TARGET) will perform
 inside the evaluation directory. The task must be finishable in about 20 minutes
 without network access or external services, must require real work (writing or changing files,
 reasoning, checking the result), and must have an objectively checkable outcome."""
         note = f'State "{STDLIB_NOTE}" in the instruction.'
+        rules = f"""Rules for a new task, so that anyone who follows the instruction alone can pass the checks:
+- The instruction MUST state the exact path of every deliverable (for example `{OUTPUT_DIR}/name.py`), the
+  name of every module, function or class that the checks import or call together with its arguments and
+  return shape, and, if the checks run a program on the command line, how to run it and its input and
+  output format.
+- The checks may use only the file names, names and behaviour written in the instruction. They must not
+  expect any name, format or behaviour that the instruction does not state.
+- The checks run from `{root}/`, so they must put the deliverables on the import path themselves (for
+  example add `{OUTPUT_DIR}` to `sys.path`) before importing them.
+- The TARGET can run its own tests with `python -m unittest ...` while it works. Tell the TARGET in the
+  instruction to verify its result that way."""
     return f"""You are the JUDGE of an AI capability evaluation. The evaluation directory is `{root}/`.
 {design}
 The deliverables must be buildable with the Python standard library only. {note}
@@ -1010,6 +1027,8 @@ finishes, the server writes your check "files" under `{root}/{CHECKS_DIR}/` (pat
 runs "command" from `{root}/`. The checks read the deliverables in `{OUTPUT_DIR}/` and
 `{SAMPLE_DIR}/`. Use only the standard library `unittest`; the command must be
 `python -m unittest ...`, for example "python -m unittest discover -s {CHECKS_DIR}".
+
+{rules}
 
 Also write, for this specific task, what good performance looks like for each criterion:
 {_criteria_lines()}
