@@ -111,22 +111,27 @@ def _identity(run, token, record=None):
 def _keep_frontmatter(req):
     """: a chat's line edit sent without front matter keeps the line document's current front matter,
     as the chat's doc_id path does (``chat_documents.with_current_frontmatter``), instead of failing the identity check
-    (422 ``document_identity_changed``). Only a document of the request's Flow is read; ``revise`` still checks that it
+    (422 ``document_identity_changed``). A TEST card's scenario header declares the specification contract
+    (``with_scenario_contract``, F172-6). Only a document of the request's Flow is read; ``revise`` still checks that it
     is the line's document, its revision and the identity."""
     from dataclasses import replace
     from flowgate.workspace.document.repository import documents
-    from flowgate.flow.card.document_edit.chat.documents import _split_frontmatter, with_current_frontmatter
+    from flowgate.flow.card.document_edit.chat.documents import (_split_frontmatter, with_current_frontmatter,
+                                                                 with_scenario_contract)
 
     content = req.content
-    if not isinstance(content, str) or not req.expected_doc_id or _split_frontmatter(content)[0] is not None:
+    if not isinstance(content, str) or not req.expected_doc_id:
         return req
     doc = documents.get_by_id(req.expected_doc_id)
     if not doc or doc.get("group_id") != req.flow_id or doc.get("type_code") in IDENTITY_FREE_TYPES:
         return req
-    _current, body = read._snapshot_parts(doc["doc_id"])
-    if body.state != "readable":
-        return req
-    return replace(req, content=with_current_frontmatter(content, body.text))
+    if _split_frontmatter(content)[0] is None:
+        _current, body = read._snapshot_parts(doc["doc_id"])
+        if body.state != "readable":
+            return req
+        content = with_current_frontmatter(content, body.text)
+    content = with_scenario_contract(content, doc)
+    return req if content == req.content else replace(req, content=content)
 
 
 def chat_read(via, *, token_raw=None, run_hint=None, coords=None, ctx=None):
