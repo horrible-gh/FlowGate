@@ -97,9 +97,11 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- F81 (0065-T, 시안 aitab.html): a test card's AI tab is an accordion of three zones — 지시서 작성 (지시 AI; its ⚙ the
-             brief review), 케이스 작성 and 테스트 실행 (work AI · review AI · review count). One zone is open at a time, the card's
-             current stage first; a closed zone's title shows its AI and a yellow dot when a value differs from its default.
+        <!-- F81 (0065-T, 시안 aitab.html): a test card's AI tab is an accordion — 지시서 작성 (지시 AI; its ⚙ the
+             brief review) and 작성 · 실행 (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
+             `review_count`). With `scenario_pre_approval` the old 케이스 작성 and 테스트 실행 zones are drawn instead of 작성 · 실행.
+             One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a
+             value differs from its default.
              An omitted brief dims its zone (values kept); a written brief shows its 지시 AI as not used. -->
         <template v-if="kind === 'test'">
           <section class="inspector-ai-acc" :class="{ 'is-open': accOpen === 'brief' && !briefOmitted, 'is-off': briefOmitted }" data-test="ai-acc" data-zone="brief">
@@ -170,14 +172,14 @@
               </InspectorBlock>
             </div>
           </section>
-          <section class="inspector-ai-acc" :class="{ 'is-open': accOpen === 'case_write' }" data-test="ai-acc" data-zone="case_write">
-            <button type="button" class="inspector-ai-acc-head" :aria-expanded="accOpen === 'case_write' ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('case_write')">
-              <span class="inspector-ai-acc-twist">{{ accOpen === 'case_write' ? '▾' : '▸' }}</span>
+          <section v-if="preApproval" class="inspector-ai-acc" :class="{ 'is-open': openZone === 'case_write' }" data-test="ai-acc" data-zone="case_write">
+            <button type="button" class="inspector-ai-acc-head" :aria-expanded="openZone === 'case_write' ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('case_write')">
+              <span class="inspector-ai-acc-twist">{{ openZone === 'case_write' ? '▾' : '▸' }}</span>
               <span class="inspector-ai-acc-name">{{ t(k('test_zone.case_write')) }}</span>
               <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary('case_write') }}</span>
               <span v-if="accModified('case_write')" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
             </button>
-            <div v-if="accOpen === 'case_write'" class="inspector-ai-acc-body">
+            <div v-if="openZone === 'case_write'" class="inspector-ai-acc-body">
           <InspectorBlock v-for="item in shownRoleRows" :key="`case_write:${item.role}`" :locked="locked" class="inspector-ai-role" data-zone="case_write" :data-role="item.role" :data-key="TEST_AI_ZONES.case_write[item.role as 'execution' | 'review']">
             <div class="inspector-ai-role-line">
               <InspectorControlRow :label="roleLabel(item.role)">
@@ -194,14 +196,14 @@
             </div>
           </section>
         </template>
-        <div :class="kind === 'test' ? ['inspector-ai-acc', { 'is-open': accOpen === 'test_run' }] : 'inspector-ai-plain'" :data-test="kind === 'test' ? 'ai-acc' : undefined" :data-zone="kind === 'test' ? 'test_run' : undefined">
-        <button v-if="kind === 'test'" type="button" class="inspector-ai-acc-head" :aria-expanded="accOpen === 'test_run' ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('test_run')">
-          <span class="inspector-ai-acc-twist">{{ accOpen === 'test_run' ? '▾' : '▸' }}</span>
-          <span class="inspector-ai-acc-name">{{ t(k('test_zone.test_run')) }}</span>
-          <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary('test_run') }}</span>
-          <span v-if="accModified('test_run')" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
+        <div :class="kind === 'test' ? ['inspector-ai-acc', { 'is-open': openZone === runZone }] : 'inspector-ai-plain'" :data-test="kind === 'test' ? 'ai-acc' : undefined" :data-zone="kind === 'test' ? runZone : undefined">
+        <button v-if="kind === 'test'" type="button" class="inspector-ai-acc-head" :aria-expanded="openZone === runZone ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc(runZone)">
+          <span class="inspector-ai-acc-twist">{{ openZone === runZone ? '▾' : '▸' }}</span>
+          <span class="inspector-ai-acc-name">{{ t(k(`test_zone.${runZone}`)) }}</span>
+          <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary(runZone) }}</span>
+          <span v-if="accModified(runZone)" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
         </button>
-        <div v-if="kind !== 'test' || accOpen === 'test_run'" :class="kind === 'test' ? 'inspector-ai-acc-body' : 'inspector-ai-plain'">
+        <div v-if="kind !== 'test' || openZone === runZone" :class="kind === 'test' ? 'inspector-ai-acc-body' : 'inspector-ai-plain'">
         <InspectorBlock v-for="item in shownRoleRows" :key="item.role" :locked="locked" class="inspector-ai-role" :class="{ 'is-gear-open': gearOpen === item.role }" :data-role="item.role" :data-held="item.held ? 'true' : undefined" :data-written="item.written ? 'true' : undefined">
           <div class="inspector-ai-role-line">
             <InspectorControlRow :label="roleLabel(item.role)">
@@ -344,8 +346,8 @@
         </div>
         </div>
       </template>
-      <!-- F81: the older form of a test card draws the same two zones (the case writing block, then the test run block). -->
-      <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test'"
+      <!-- F81: the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
+      <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test' && preApproval"
         layout="scenario"
         :title="t(k('test_zone.case_write'))"
         data-zone="case_write"
@@ -356,8 +358,8 @@
       />
       <InspectorRunSettings v-if="(panel === 'ai' && legacyAiShown) || source === 'sequence'"
         :layout="kind === 'test' ? 'scenario' : 'run'"
-        :title="kind === 'test' ? t(k('test_zone.test_run')) : undefined"
-        :data-zone="kind === 'test' ? 'test_run' : undefined"
+        :title="kind === 'test' ? t(k(`test_zone.${runZone}`)) : undefined"
+        :data-zone="kind === 'test' ? runZone : undefined"
         :fields="runFields"
         :hide-missing="!!card.node.value?.aiRoles"
         :labels="runLabels"
@@ -490,12 +492,24 @@ const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.p
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
-type TestAccZone = 'brief' | 'case_write' | 'test_run'
+type TestAccZone = 'brief' | 'case_write' | 'test_run' | 'write_run'
+/** `scenario_pre_approval` of the card settings; absent counts as false (the same read as TestSpecTab). */
+const preApproval = computed(() => card.node.value?.fields?.scenario_pre_approval?.value === true)
+/** The zone that holds 작업 AI · 검수 AI · 검수 횟수 · ⚙: 작성 · 실행 without `scenario_pre_approval`, else the test run zone. */
+const runZone = computed<'test_run' | 'write_run'>(() => preApproval.value ? 'test_run' : 'write_run')
 const accOpen = ref<TestAccZone | null>(null)
-/** The zone of the card's current stage: brief before its brief is written, case writing until a scenario exists, then the test run. */
+/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is 작성 · 실행. */
+const openZone = computed<TestAccZone | null>(() => {
+  const zone = accOpen.value
+  if (zone === null || zone === 'brief') return zone
+  if (!preApproval.value) return 'write_run'
+  return zone === 'write_run' ? 'test_run' : zone
+})
+/** The zone of the card's current stage: brief before its brief is written; then 작성 · 실행, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
 function stageZone(): TestAccZone {
   const stage = testCard.value?.presentation.value.stage ?? 1
   if (stage === 1 && !briefOmitted.value && !briefWritten.value && card.node.value?.fields.instruction_ai) return 'brief'
+  if (!preApproval.value) return 'write_run'
   return stage <= 2 ? 'case_write' : 'test_run'
 }
 watch([() => props.target.nodeId, () => kind.value === 'test' && card.node.value !== null], ([, ready], previous) => {

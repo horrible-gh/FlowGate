@@ -55,9 +55,10 @@ function settings(key: string) {
   return toSettingsNode({ flow_id: base.flowId, node_key: key, card_kind: 'test', locked, fields: Object.fromEntries([
     ['instruction', 'use', ['use', 'omit']], ['run_ai', null, null], ['review_ai', null, null], ['review_count', 0, [0, 1, 2]],
     ...(values.case_review_count === undefined ? [] : [['case_review_count', 1, [0, 1, 2]]]),
+    ...(values.scenario_pre_approval === undefined ? [] : [['scenario_pre_approval', values.scenario_pre_approval, null]]),
     ['result_cause', 'ai', ['ai', 'human']], ['follow_scope', 'summary', ['summary', 'full']],
   ].map(([name, def, choices]) => [String(name), { value: values[String(name)] ?? def, default: def, choices }])),
-    ...(values.case_review_count === undefined ? {} : { ai_roles: { options_state: 'ok', options: [], roles: {} } }) })
+    ...(values.case_review_count === undefined && values.scenario_pre_approval === undefined ? {} : { ai_roles: { options_state: 'ok', options: [], roles: {} } }) })
 }
 const Probe = defineComponent({ props: { target: { type: Object as PropType<InspectorTarget>, required: true }, name: { type: String, required: true } }, setup(props) {
   const card = useTestCard(() => props.target)
@@ -623,9 +624,10 @@ it('running tests refuse case deletion with a specific message and allow a fresh
   expect(pin.base.revisionNo).toBe(5)
 })
 
-it('the AI tab saves the case-writing review count independently', async () => {
-  stored.set(target.value.nodeId!, { case_review_count: 1 })
+it('with scenario_pre_approval the AI tab keeps its three zones and saves the case-writing review count independently', async () => {
+  stored.set(target.value.nodeId!, { case_review_count: 1, scenario_pre_approval: true })
   const w = await render('ai')
+  expect(w.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
   await w.get('[data-test="ai-acc"][data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click')
   const count = w.get('[data-test="ai-zone-review-count"][data-zone="case_write"] select')
   expect((count.element as HTMLSelectElement).value).toBe('1')
@@ -635,6 +637,38 @@ it('the AI tab saves the case-writing review count independently', async () => {
   expect(mocks.setting.mock.calls.map(([, , field, value]) => [field, value])).toEqual([['case_review_count', 2]])
   expect((count.element as HTMLSelectElement).value).toBe('2')
   expect(contexts.one.settings.node.value?.fields.review_count.value).toBe(0)
+})
+
+it('without scenario_pre_approval the AI tab has 지시서 작성 and one 작성 · 실행 zone that saves the review count and keeps it', async () => {
+  stored.set(target.value.nodeId!, { review_count: 1, scenario_pre_approval: false })
+  const w = await render('ai')
+  expect(w.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+  expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')
+  expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
+  const count = w.get('[data-zone="write_run"] [data-test="inspector-run-settings-review_count"]')
+  expect((count.element as HTMLSelectElement).value).toBe('1')
+  await count.setValue('2')
+  await flushPromises()
+  expect(mocks.setting.mock.calls.map(([, , field, value]) => [field, value])).toEqual([['review_count', 2]])
+  expect((count.element as HTMLSelectElement).value).toBe('2')
+  expect(contexts.one.settings.node.value?.fields.review_count.value).toBe(2)
+  expect(contexts.one.settings.node.value?.fields.case_review_count).toBeUndefined()
+  // saved value is read back: the stand-in store holds it, and a fresh settings read (card reload) shows it again
+  expect(stored.get(target.value.nodeId!)).toMatchObject({ review_count: 2 })
+  const readsBefore = mocks.node.mock.calls.length
+  await contexts.one.reload()
+  await flushPromises()
+  expect(mocks.node.mock.calls.length).toBeGreaterThan(readsBefore)
+  expect(contexts.one.settings.node.value?.fields.review_count.value).toBe(2)
+  expect((w.get('[data-zone="write_run"] [data-test="inspector-run-settings-review_count"]').element as HTMLSelectElement).value).toBe('2')
+  // reopening the card (unmount, mount again) reads the stored value from the server stand-in, not from memory kept by the first mount
+  wrapper?.unmount(); wrapper = null
+  Object.keys(contexts).forEach((key) => delete contexts[key])
+  const reopened = await render('ai')
+  expect(reopened.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+  expect((reopened.get('[data-zone="write_run"] [data-test="inspector-run-settings-review_count"]').element as HTMLSelectElement).value).toBe('2')
+  expect(contexts.one.settings.node.value?.fields.review_count.value).toBe(2)
+  expect(mocks.setting).toHaveBeenCalledTimes(1)
 })
 
 it('structured deletion preserves the deletion operation in its refusal', async () => {
