@@ -1,4 +1,4 @@
-"""A manual Git run that stops on a 받아오기 (group update) conflict (flowgate.v02test.0068).
+"""A manual Git run that stops on a group update (pull) conflict.
 
 Real Git + SQLite jobs. The update conflict session is shown as the group's conflict row
 (git/status), so the ordinary conflict card works on it; resolving it lets the same run go on
@@ -30,7 +30,7 @@ def waiting_on_update(slot):
 
 def test_update_conflict_is_a_conflict_row_and_resolving_it_pushes(slot):
     gid, job_id, view = waiting_on_update(slot)
-    # The run waits on the update session: still running, parked at 받아오기, nothing skipped.
+    # The run waits on the update session: still running, parked at the group update, nothing skipped.
     assert view["status"] == "running" and view["completed"] == ["commit"], view
     assert view["steps"][view["cursor"]] == "update" and not view["skipped"]
     session = gs.db_git.get_session(view["mergeId"])
@@ -91,7 +91,7 @@ def test_rewritten_side_is_refused_bare_recorded_as_ai_failure_then_accepted_dec
         conflict.resolve_conflicts(gid, merge_id, files, True, resolver_run_id="run-ai-1")
     assert refused.value.code == "conflict_side_dropped"
     # 2) The refusal is on the session; when that AI run ends with the conflict left, it FAILED and
-    #    both the conflicts answer and the waiting run say so (no more silent 「충돌 대기」).
+    #    both the conflicts answer and the waiting run say so (no more silent "waiting for conflict").
     attempt = conflict.list_conflicts(gid, merge_id)["resolver_attempt"]
     assert (attempt["run_id"], attempt["state"], attempt["code"]) == ("run-ai-1", "rejected", "conflict_side_dropped")
     assert conflict.note_resolver_finished(merge_id, {"run_id": "run-ai-1", "stop_code": "turn_limit"}) is True
@@ -135,9 +135,9 @@ def test_resolver_that_resolved_everything_is_no_failure(merge_session_rows):
     assert conflict.note_resolver_finished(7, {"run_id": "r"}) is False
 
 
-# ── a closed 받아오기 session is announced, whatever closed it ─────────────────────────────────────
+# ── a closed group update session is announced, whatever closed it ─────────────────────────────────────
 # An update conflict never writes the group status, so nothing told an open screen that it had
-# ended: the Flow tab kept its conflict mark after 세션 중단. Every close now sends
+# ended: the Flow tab kept its conflict mark after the session was aborted. Every close now sends
 # git_status_changed (reason update_session_closed) for the group.
 
 def test_update_conflict_abort_announces_the_closed_session(slot, gate_notices):

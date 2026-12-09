@@ -89,7 +89,7 @@ def retrieval_owner_for(run_id):
 
 
 # Retrieval owners whose executor is waiting on its Job in this process right now. A run-less
-# caller (a remote API probe: 실행 확인, AI Evaluation, title) has no ``_runs`` record, so the
+# caller (a remote API probe: run check, AI Evaluation, title) has no ``_runs`` record, so the
 # supervisor would otherwise treat its Job as orphaned and hand its result over mid-flight.
 _held_owners: dict[str, int] = {}
 _held_owners_lock = threading.Lock()
