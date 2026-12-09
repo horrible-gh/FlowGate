@@ -701,7 +701,8 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
   // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
-  if (result.status === 'command_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
+  // F143-4: login_required (no / expired CLI login) is shown as the same failure as before.
+  if (result.status === 'command_failed' || result.status === 'login_required') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
   if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
@@ -731,7 +732,7 @@ async function runProbe(provider: ProviderItem, owner: Row['owner']) {
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
     // The card badge shows the result; a failure is also announced, and so is an (AG) answer or skip.
-    if (result.status === 'command_failed') {
+    if (result.status === 'command_failed' || result.status === 'login_required') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}${detail}`, 'danger')
     } else if (result.status === 'api_failed') {

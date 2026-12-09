@@ -3,45 +3,31 @@
     FlowGate setup for Windows — the PowerShell counterpart of setup.sh.
 
 .DESCRIPTION
-    End to end, mirroring the Linux flow (minus systemd, which Windows lacks):
-      - server: python venv (.venv) + dependencies
-      - server\.env: working defaults (CONTEXT, DB, listen address, CORS origin,
-        SECRET_KEY, token pepper, TOTP + git encryption keys)
-      - client: build -> client_gui\dist (same-origin API base; /app + sign-in page)
-      - run.bat: a generated launcher (sets FLOWGATE_STORAGE_DIR, starts uvicorn)
-      - admin: create the first account, on any supported engine
-      - AI provider: offer to register the first one (server\seed_ai_provider.py);
-        setting any $env:FLOWGATE_AI_* seeds it without the prompt
+    Asks nothing by default, like setup.sh:
+      venv + dependencies -> client build -> run.bat -> start server\stg.py in a
+      new window -> print the install URL. Settings are then made in the browser.
+      run.bat starts server\stg.py, so the port saved in the browser applies.
 
-    Declining that last step is fine — .\setup-ai.ps1 runs it on its own afterwards,
-    and is also how you add a second provider to the fallback chain later.
+    -Cli keeps the old terminal flow (prompts for DB, CORS origin, admin, AI, voice).
 
-    The server supports sqlite3 / mysql / postgres (see server\config.py). The
-    engine is asked for when -DbType is omitted; the default is sqlite3, which
-    needs no external server. Target a networked DB by passing -DbType plus the
-    connection parameters:
-
-      .\setup.ps1 -DbType postgres -DbHost 127.0.0.1 -DbPort 5432 `
-                  -DbUser flowgate -DbPassword secret -DbDatabase flowgate
-
-    Migrations auto-apply on first boot from sql\migrations\<db>\, so there is no
-    manual schema step. Re-runs are safe: SECRET_KEY / token pepper / encryption
-    keys are only generated when empty, and the admin account is skipped if it
-    already exists.
-
-    An unattended run supplies the answers up front, and never prompts:
+    An unattended run (-DbType / -AdminUsername / -AdminPassword, or the matching
+    $env:DB_TYPE / FLOWGATE_ADMIN_*) writes server\.env with INSTALL_LOCK=true,
+    creates the admin and skips the install screen:
 
       .\setup.ps1 -DbType postgres -DbHost db -DbUser flowgate -DbPassword secret `
                   -DbDatabase flowgate -AllowedOrigin https://flowgate.example.com `
                   -AdminUsername admin -AdminPassword secret
 
-.EXAMPLE
-    .\setup.ps1
-    Sqlite setup with interactive admin bootstrap.
+    Migrations auto-apply on first boot from sql\migrations\<db>\. Re-runs are
+    safe: keys are only generated when empty, and an existing admin is skipped.
 
 .EXAMPLE
-    .\setup.ps1 -DbType mysql -DbHost db.local -DbUser flowgate -DbDatabase flowgate
-    MySQL/MariaDB setup (prompts for the password if -DbPassword is omitted).
+    .\setup.ps1
+    Install, then finish setup in the browser.
+
+.EXAMPLE
+    .\setup.ps1 -Cli
+    Terminal flow with prompts.
 #>
 # Windows PowerShell 5.1 (the Windows default shell) and PowerShell 7.x both work.
 #Requires -Version 5.1
@@ -57,22 +43,26 @@ param(
     [string]$DbSchema,
     [int]$Port = 8089,
     [string]$BindHost = '0.0.0.0',
-    # CORS origin. Left empty the installer asks, and falls back to '*' with a
-    # warning (0273 NR0003 P2-1).
+    # CORS origin. Left empty, -Cli asks; blank blocks cross-origin (0273 NR0003 P2-1).
     [string]$AllowedOrigin,
     # First admin. Supplying both makes the bootstrap unattended; mirrors the
     # FLOWGATE_ADMIN_* variables docker-compose.yml already uses.
     [string]$AdminUsername,
     [string]$AdminPassword,
     [string]$AdminEmail,
-    [switch]$Start  # start the server in this window after setup
+    [switch]$Start,  # start the server in this window after setup
+    [switch]$Cli     # old terminal flow with prompts
 )
 
 $ErrorActionPreference = 'Stop'
 
-# Whether we may block on Read-Host. An unattended run (CI, scheduled task) must
-# fall back to parameters/environment rather than hang forever on a prompt.
-$Interactive = [Environment]::UserInteractive
+# Read-Host only with -Cli in an interactive session.
+$Interactive = $Cli -and [Environment]::UserInteractive
+
+# $Configure: write server\.env here (-Cli or preset values); otherwise the
+# browser install screen does it.
+$Configure = $Cli -or $PSBoundParameters.ContainsKey('DbType') -or $AdminUsername -or $AdminPassword -or
+    $env:DB_TYPE -or $env:FLOWGATE_ADMIN_USERNAME -or $env:FLOWGATE_ADMIN_PASSWORD
 
 # Parameters fall back to the environment so an unattended run can supply
 # everything the same way setup.sh does.
@@ -104,6 +94,7 @@ $Root        = Split-Path -Parent $MyInvocation.MyCommand.Path
 $StorageDir  = Join-Path $Root 'storage'
 $EnvFile     = Join-Path $Root 'server\.env'
 $EnvSample   = Join-Path $Root 'server\.env.sample'
+$StartupEnv  = Join-Path $Root 'server\.env.startup'
 $Venv        = Join-Path $Root '.venv'
 $VenvPython  = Join-Path $Venv 'Scripts\python.exe'
 
@@ -156,6 +147,34 @@ function New-Secret { & $VenvPython -c 'import secrets; print(secrets.token_hex(
 # base64-encoded 32-byte key — the form the AES-GCM helpers (TOTP, git creds) expect.
 function New-B64Key { & $VenvPython -c 'import os,base64; print(base64.b64encode(os.urandom(32)).decode())' }
 
+# A key as server\stg.py ends up with it: the first of $Files that has the key wins
+# (server\.env.startup from startup_env, then server\.env); an empty value means
+# stg.py's own default ($StgDefault); $Default when no file has the key.
+function Get-ServerSetting([string]$Key, [string]$Default, [string]$StgDefault, [string[]]$Files) {
+    foreach ($file in $Files) {
+        if (-not (Test-Path $file)) { continue }
+        $line = [System.IO.File]::ReadAllLines($file) | Where-Object { $_ -match "^$([regex]::Escape($Key))=" } | Select-Object -Last 1
+        if ($null -ne $line) {
+            $value = $line.Substring($Key.Length + 1).Trim().Trim('"').Trim("'")
+            if ($value) { return $value } else { return $StgDefault }
+        }
+    }
+    return $Default
+}
+
+function Get-UrlHost([string]$BindAddress) {
+    if ($BindAddress -in '0.0.0.0', '::', '') { return 'localhost' }
+    return $BindAddress
+}
+
+# No service registration on Windows: print how to run run.bat in the background.
+# FLOWGATE_SERVICE_MANAGED=1 tells the server NSSM restarts it (restart button).
+function Write-ServiceHint {
+    Write-Host "  - Background service (NSSM):  nssm install FlowGate `"$Root\run.bat`""
+    Write-Host "                                nssm set FlowGate AppEnvironmentExtra FLOWGATE_SERVICE_MANAGED=1"
+    Write-Host '    or a Task Scheduler "At startup" task (no auto-restart).'
+}
+
 # ── server: venv + dependencies ──────────────────────────────────────────────
 Write-Host '==> Server: venv + dependencies'
 # Remove any stale inner venv (parity with setup.sh: keeps uvicorn's reload
@@ -167,6 +186,108 @@ if (-not (Test-Path $VenvPython)) {
 }
 & $VenvPython -m pip install --upgrade pip
 & $VenvPython -m pip install -r (Join-Path $Root 'server\requirements.txt')
+
+# ── client: build -> client_gui\dist ─────────────────────────────────────────
+# flowgate.v02gui.0024: client_gui is the only client, so a preset install stops on a failed
+# build. The install screen is a standalone page (D3), so the default run goes on.
+Write-Host '==> Client: build -> client_gui\dist'
+$clientGuiDir = Join-Path $Root 'client_gui'
+# Highest-precedence Vite env file — overrides the dev client_gui\.env at build time
+# so the build uses a same-origin /flowgate base (mirrors client_gui\build.sh).
+$apiBase = '/flowgate'
+$prodEnv = "# Generated by setup.ps1 - do not edit. Sets the API base for the built client.`nVITE_API_BASE_URL=$apiBase`n"
+[System.IO.File]::WriteAllText((Join-Path $clientGuiDir '.env.production.local'), $prodEnv, (New-Object System.Text.UTF8Encoding($false)))
+Push-Location $clientGuiDir
+try {
+    & npm install
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed ($LASTEXITCODE)" }
+    & npm run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed ($LASTEXITCODE)" }
+} catch {
+    if ($Configure) { throw }
+    Write-Host "[!] Client build failed ($_). The install screen still starts;"
+    Write-Host '    fix the build before finishing setup (run.bat rebuilds the client at every start).'
+} finally {
+    Pop-Location
+}
+
+# ── run.bat launcher ───────────────────────────────────────────────────────
+Write-Host '==> Launcher: run.bat'
+# Sets the storage dir env var and starts server\stg.py, like the Linux unit: stg.py
+# reads the port and bind address from server\.env (so a port changed in the install
+# screen applies) and shows the install screen until setup is finished. The
+# FLOWGATE_PORT / FLOWGATE_BIND_HOST of the calling shell are cleared for the same
+# reason. stg.py passes timeout_graceful_shutdown=3 to uvicorn: uvicorn's default
+# is an UNBOUNDED wait, so Ctrl+C / a Windows shutdown hangs on any in-flight
+# request - in practice an open SSE stream (group 0102 R0001). The REM line keeps
+# that visible in the emitted launcher.
+$runBat = @"
+@echo off
+REM Generated by setup.ps1 - starts the FlowGate server (server\stg.py).
+REM stg.py runs uvicorn with --timeout-graceful-shutdown 3 (timeout_graceful_shutdown=3).
+setlocal
+set "FLOWGATE_STORAGE_DIR=$StorageDir"
+set "FLOWGATE_PORT="
+set "FLOWGATE_BIND_HOST="
+
+REM Build the client so server serves the latest client_gui/dist. A failed build
+REM starts on the previous dist (the install screen does not need it).
+cd /d "%~dp0client_gui"
+call npm run build || echo [!] Client build failed - starting on the previous client_gui\dist.
+
+cd /d "%~dp0server"
+"$VenvPython" stg.py
+"@
+# .bat files MUST use CRLF: cmd.exe seeks by byte offset assuming 2-byte line
+# endings, so LF-only files drift and execute mid-line fragments (e.g. a stray
+# 'M' from "REM"/"-m"). Normalize regardless of how this .ps1 is saved.
+$runBat = $runBat -replace "`r?`n", "`r`n"
+[System.IO.File]::WriteAllText((Join-Path $Root 'run.bat'), $runBat, (New-Object System.Text.UTF8Encoding($false)))
+
+# ── default: no questions; settings are made in the browser ──────────────────
+if (-not $Configure) {
+    New-Item -ItemType Directory -Force -Path $StorageDir | Out-Null
+    if ((Test-Path $EnvFile) -and (Select-String -Path $EnvFile -Pattern '^INSTALL_LOCK=true$' -Quiet)) {
+        $urlHost = Get-UrlHost (Get-ServerSetting 'FLOWGATE_BIND_HOST' '0.0.0.0' '0.0.0.0' @($StartupEnv, $EnvFile))
+        $urlPort = Get-ServerSetting 'FLOWGATE_PORT' '8089' '8089' @($StartupEnv, $EnvFile)
+        Write-Host "[i] Already installed. Start run.bat, then open http://${urlHost}:$urlPort/flowgate"
+        exit 0
+    }
+    Write-Host '==> Starting the install screen (new window)'
+    # server\stg.py starts the install app while .env is missing (F143-2), which
+    # writes a fresh token at every start: wait for one newer than $since.
+    $since = Get-Date
+    # -Port / -BindHost apply to this install screen only; server\.env.startup still
+    # wins inside stg.py, so the printed URL follows the same order.
+    $env:FLOWGATE_STORAGE_DIR = $StorageDir
+    $env:FLOWGATE_PORT = "$Port"
+    $env:FLOWGATE_BIND_HOST = $BindHost
+    Start-Process -FilePath $VenvPython -ArgumentList 'stg.py' -WorkingDirectory (Join-Path $Root 'server') | Out-Null
+    # Do not leave them in this session: run.bat started from here must read server\.env.
+    Remove-Item Env:FLOWGATE_PORT, Env:FLOWGATE_BIND_HOST -ErrorAction SilentlyContinue
+    $urlHost = Get-UrlHost (Get-ServerSetting 'FLOWGATE_BIND_HOST' $BindHost '0.0.0.0' @($StartupEnv))
+    $urlPort = Get-ServerSetting 'FLOWGATE_PORT' "$Port" '8089' @($StartupEnv)
+    $token = $null
+    foreach ($n in 1..120) {
+        foreach ($f in @((Join-Path $StorageDir '.install_token'), (Join-Path $Root 'server\.install_token'))) {
+            if ((Test-Path $f) -and (Get-Item $f).LastWriteTime -ge $since) {
+                $token = ([System.IO.File]::ReadAllLines($f) | Select-Object -First 1)
+                if ($token) { break }
+            }
+        }
+        if ($token) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $token) {
+        Write-Host '[!] The install screen did not start. Check the server window.'
+        exit 1
+    }
+    Write-Host "[i] Install: http://${urlHost}:$urlPort/flowgate/install?token=$token"
+    Write-Host '    When the install screen asks for a restart, close the server window and start'
+    Write-Host '    run.bat (it uses the port saved in the install screen).'
+    Write-ServiceHint
+    exit 0
+}
 
 # ── server: .env ─────────────────────────────────────────────────────────────
 Write-Host "==> Server: .env (DB_TYPE=$DbType)"
@@ -181,13 +302,19 @@ switch ($DbType) {
         Set-EnvVar 'DB_PATH' (Join-Path $StorageDir 'flowgate.db')
     }
     { $_ -in 'mysql', 'postgres' } {
-        # Networked DB — fill from parameters, prompting for anything left unset.
-        if (-not $DbHost)     { $DbHost = Read-Host 'DB host (default 127.0.0.1)'; if (-not $DbHost) { $DbHost = '127.0.0.1' } }
-        if (-not $DbPort)     { $def = if ($DbType -eq 'postgres') { 5432 } else { 3306 }; $i = Read-Host "DB port (default $def)"; $DbPort = if ($i) { [int]$i } else { $def } }
-        if (-not $DbUser)     { $DbUser = Read-Host 'DB user (default flowgate)'; if (-not $DbUser) { $DbUser = 'flowgate' } }
-        if (-not $DbDatabase) { $DbDatabase = Read-Host 'DB name (default flowgate)'; if (-not $DbDatabase) { $DbDatabase = 'flowgate' } }
+        # Networked DB — fill from parameters; with -Cli, prompt for anything left
+        # unset, otherwise use the default.
+        if (-not $DbHost -and $Interactive)     { $DbHost = Read-Host 'DB host (default 127.0.0.1)' }
+        if (-not $DbHost)                       { $DbHost = '127.0.0.1' }
+        $def = if ($DbType -eq 'postgres') { 5432 } else { 3306 }
+        if (-not $DbPort -and $Interactive)     { $i = Read-Host "DB port (default $def)"; if ($i) { $DbPort = [int]$i } }
+        if (-not $DbPort)                       { $DbPort = $def }
+        if (-not $DbUser -and $Interactive)     { $DbUser = Read-Host 'DB user (default flowgate)' }
+        if (-not $DbUser)                       { $DbUser = 'flowgate' }
+        if (-not $DbDatabase -and $Interactive) { $DbDatabase = Read-Host 'DB name (default flowgate)' }
+        if (-not $DbDatabase)                   { $DbDatabase = 'flowgate' }
         if (-not $DbSchema)   { $DbSchema = if ($DbType -eq 'postgres') { 'public' } else { '' } }
-        if (-not $DbPassword) {
+        if (-not $DbPassword -and $Interactive) {
             $sec = Read-Host 'DB password' -AsSecureString
             $DbPassword = [System.Net.NetworkCredential]::new('', $sec).Password
         }
@@ -273,55 +400,8 @@ if ($AllowedOrigin) {
     Write-Host "    to your service URL to allow a separately-hosted client, or to '*' to allow any origin."
 }
 
-# ── client: build -> client_gui\dist ─────────────────────────────────────────
-# flowgate.v02gui.0024: client_gui is the only client (the sign-in page and every screen), so
-# a failed install/build stops setup here instead of leaving a server with nothing to serve.
-Write-Host '==> Client: build -> client_gui\dist'
-$clientGuiDir = Join-Path $Root 'client_gui'
-# Highest-precedence Vite env file — overrides the dev client_gui\.env at build time
-# so the build uses a same-origin /flowgate base (mirrors client_gui\build.sh).
-$apiBase = '/flowgate'
-$prodEnv = "# Generated by setup.ps1 - do not edit. Sets the API base for the built client.`nVITE_API_BASE_URL=$apiBase`n"
-[System.IO.File]::WriteAllText((Join-Path $clientGuiDir '.env.production.local'), $prodEnv, (New-Object System.Text.UTF8Encoding($false)))
-Push-Location $clientGuiDir
-try {
-    & npm install
-    if ($LASTEXITCODE -ne 0) { throw "npm install failed ($LASTEXITCODE)" }
-    & npm run build
-    if ($LASTEXITCODE -ne 0) { throw "npm run build failed ($LASTEXITCODE)" }
-} finally {
-    Pop-Location
-}
-
-# ── run.bat launcher (no systemd on Windows) ─────────────────────────────────
-Write-Host '==> Launcher: run.bat'
-# Sets the storage dir env var and starts uvicorn (no --reload: this is the
-# deploy launcher, not the dev watcher). Edit the port here if you change it.
-# --timeout-graceful-shutdown 3 must stay in the emitted launcher: uvicorn's
-# default is an UNBOUNDED wait, so Ctrl+C / a Windows shutdown hangs on any
-# in-flight request - in practice an open SSE stream (group 0102 R0001). The
-# app-level shutdown_event cannot rescue this: uvicorn runs lifespan shutdown
-# (which sets the event) only AFTER the wait it is meant to end. run.bat is
-# gitignored and regenerated from here, so THIS is the only place the flag can
-# live durably on Windows.
-$runBat = @"
-@echo off
-REM Generated by setup.ps1 - starts the FlowGate server.
-setlocal
-set "FLOWGATE_STORAGE_DIR=$StorageDir"
-
-REM Build the client so server serves the latest client_gui/dist.
-cd /d "%~dp0client_gui"
-call npm run build || (echo Client build failed & exit /b 1)
-
-cd /d "%~dp0server"
-"$VenvPython" -m uvicorn routers.main:app --host $BindHost --port $Port --timeout-graceful-shutdown 3
-"@
-# .bat files MUST use CRLF: cmd.exe seeks by byte offset assuming 2-byte line
-# endings, so LF-only files drift and execute mid-line fragments (e.g. a stray
-# 'M' from "REM"/"-m"). Normalize regardless of how this .ps1 is saved.
-$runBat = $runBat -replace "`r?`n", "`r`n"
-[System.IO.File]::WriteAllText((Join-Path $Root 'run.bat'), $runBat, (New-Object System.Text.UTF8Encoding($false)))
+# Configured here, so server\stg.py starts the main app, not the install screen.
+Set-EnvVar 'INSTALL_LOCK' 'true'
 
 # ── admin account (every engine) ─────────────────────────────────────────────
 Write-Host '==> Admin account'
@@ -448,17 +528,16 @@ Done. Start FlowGate with:
   Open:     http://localhost:$Port
   Listen:   ${BindHost}:$Port
   DB:       $DbType (schema auto-migrates on first boot from sql\migrations\)
-  CORS:     $(if ($AllowedOrigin) { $AllowedOrigin } else { '* (any origin)' })
+  CORS:     $(if ($AllowedOrigin) { $AllowedOrigin } else { '(blocked; same-origin only)' })
   Storage:  $StorageDir
 
 Notes:
   - Rebuild the client after FE changes:  cd client_gui; npm run build
-  - To run as a background Windows service, wrap run.bat with NSSM
-    (nssm install FlowGate "$Root\run.bat") or a Task Scheduler "At startup" task.
   - For outbound/external token links, rebuild the client with an absolute base:
       cd client_gui; `$env:VITE_API_BASE_URL='https://<public-host>/flowgate'; npm run build
-──────────────────────────────────────────────────────────────
 "@
+Write-ServiceHint
+Write-Host '──────────────────────────────────────────────────────────────'
 
 if ($Start) {
     Write-Host ''
