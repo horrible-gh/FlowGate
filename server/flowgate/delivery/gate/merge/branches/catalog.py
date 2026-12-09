@@ -1,6 +1,7 @@
 """Project branch catalog and local-only branch lifecycle operations."""
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from contextlib import contextmanager
@@ -9,6 +10,8 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 from flowgate.infra.git.credentials import GitServiceError
+
+_log = logging.getLogger(__name__)
 
 
 def _one_line(value: str) -> str:
@@ -110,15 +113,23 @@ def _resource_branch_kind(project_id: str, base_root: Path, name: str, *,
         if row.get("branch") != name or Path(row["path"]).resolve() == base_root.resolve():
             continue
         # A registered merge-target workspace holds an ordinary user branch, not
-        # an external agent branch. Keep its existing merge/session guards.
-        from flowgate.delivery.gate.merge.finalize import target as merge_target
-        managed = merge_target.workspace_dir(project_id, name) / merge_target.WORKSPACE_TREE
-        if Path(row["path"]).resolve() == managed.resolve():
-            verdict, _ = merge_target.inspect_workspace(project_id, name)
-            if verdict in ("busy", "stale"):
-                continue
+        # an external agent branch: the idle dedicated tree (free), an open attempt
+        # (busy) or a closed attempt's leftover (stale). Keep its merge/session guards.
+        if _dedicated_tree_verdict(project_id, name, row["path"]) in ("free", "busy", "stale"):
+            continue
         return "external_worktree"
     return None
+
+
+def _dedicated_tree_verdict(project_id: str, name: str, path) -> Optional[str]:
+    """``inspect_workspace`` verdict when ``path`` is ``name``'s dedicated merge-target
+    tree (``workspace_dir/tree``), else ``None`` (some other worktree)."""
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    managed = merge_target.workspace_dir(project_id, name) / merge_target.WORKSPACE_TREE
+    if Path(path).resolve() != managed.resolve():
+        return None
+    verdict, _ = merge_target.inspect_workspace(project_id, name)
+    return verdict
 
 
 def validate_new_branch_name(
@@ -909,12 +920,50 @@ def create_branch(project_id: str, name: str, source_branch: str) -> dict:
                 500, "branch_create_failed", "Git could not create the branch",
                 diagnostic=diagnostic,
             )
+        workspace_created = _add_dedicated_workspace(project_id, base_root, name)
         return {
             "ok": True,
             "branch": name,
             "source_branch": source_branch,
             "published": False,
+            "workspace_created": workspace_created,
         }
+
+
+def _add_dedicated_workspace(project_id: str, base_root: Path, name: str) -> bool:
+    """Add ``name``'s dedicated merge-target worktree (``workspace_dir/tree``, no
+    ``owner.json``) right after the branch was created. Never raises: on any failure
+    the branch stays created, a warning is logged and the first merge into the
+    branch makes the folder instead. An existing folder is left as it is."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    created = False
+    try:
+        wdir = merge_target.workspace_dir(project_id, name)
+        if wdir.exists():
+            _log.warning("dedicated worktree of branch %s not created: %s already exists", name, wdir)
+            return False
+        tree = wdir / merge_target.WORKSPACE_TREE
+        _gs._run_git(["worktree", "prune"], cwd=base_root)
+        proc = _gs._run_git(["worktree", "add", str(tree), name], cwd=base_root)
+        created = proc.returncode == 0 and tree.is_dir()
+        if not created:
+            _log.warning("dedicated worktree of branch %s not created: %s", name, _one_line(proc.stderr))
+            if wdir.exists():
+                from flowgate.delivery.gate.merge.finalize.target_workspace import _remove_workspace
+                _remove_workspace(wdir, base_root)
+    except Exception:  # noqa: BLE001 -- the branch itself is already created
+        _log.warning("dedicated worktree of branch %s not created", name, exc_info=True)
+    _invalidate_check_targets(project_id)
+    return created
+
+
+def _invalidate_check_targets(project_id: str) -> None:
+    try:
+        from flowgate.delivery.gate.merge.finalize.target_view import invalidate_check_targets
+        invalidate_check_targets(project_id)
+    except Exception:  # noqa: BLE001 -- a cache mark never fails the branch operation
+        _log.warning("check target cache invalidation failed for %s", project_id, exc_info=True)
 
 
 def _registered_worktrees_for_delete(base_root: Path) -> Optional[list[dict]]:
@@ -955,13 +1004,20 @@ def _worktree_delete_guard(
     base_root: Path,
     name: str,
     worktrees=_WORKTREE_REGISTRY_UNSET,
+    project_id: Optional[str] = None,
 ) -> tuple[Optional[str], dict]:
+    """With ``project_id``, the branch's own dedicated merge-target tree does not
+    block when it is idle (free) or a closed attempt's leftover (stale): the delete
+    removes it first. Any other worktree holding the branch blocks."""
     if worktrees is _WORKTREE_REGISTRY_UNSET:
         worktrees = _registered_worktrees_for_delete(base_root)
     if worktrees is None:
         return "branch_worktree_state_unknown", {}
     for row in worktrees:
         if row.get("branch") == name:
+            if project_id is not None and _dedicated_tree_verdict(
+                    project_id, name, row["path"]) in ("free", "stale"):
+                continue
             return "branch_checked_out_in_worktree", {
                 "worktree_prunable": bool(row.get("prunable")),
             }
@@ -1029,7 +1085,7 @@ def _delete_guard(
             return "branch_in_use", details
 
     worktree_reason, worktree_details = _worktree_delete_guard(
-        base_root, name, worktrees
+        base_root, name, worktrees, project_id=project_id
     )
     if worktree_reason:
         return worktree_reason, worktree_details
@@ -1097,6 +1153,7 @@ def delete_branch(project_id: str, name: str) -> dict:
         if reason:
             _raise_delete_guard(reason, details)
         had_remote = _gs._ref_exists(base_root, f"refs/remotes/origin/{name}")
+        _remove_dedicated_workspace(project_id, base_root, base_branch, name)
         proc = _gs._run_git(["branch", "-d", name], cwd=base_root)
         if proc.returncode != 0:
             diagnostic = _one_line(proc.stderr)
@@ -1125,6 +1182,78 @@ def delete_branch(project_id: str, name: str) -> dict:
             "deleted": True,
             "remote_counterpart_remains": had_remote,
         }
+
+
+def _merged_for_delete(base_root: Path, name: str) -> Optional[bool]:
+    """What ``git branch -d`` will decide: is ``name`` merged into its upstream (when
+    it has one) or else into the base checkout's HEAD. ``None`` = not provable."""
+    from flowgate.delivery.gate.merge import review as _gs
+    upstream = _gs._run_git(
+        ["rev-parse", "--verify", "--quiet", f"refs/heads/{name}@{{upstream}}"], cwd=base_root
+    )
+    reference = (upstream.stdout or "").strip() if upstream.returncode == 0 else ""
+    proc = _gs._run_git(
+        ["merge-base", "--is-ancestor", f"refs/heads/{name}", reference or "HEAD"], cwd=base_root
+    )
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:
+        return False
+    return None
+
+
+def _remove_dedicated_workspace(project_id: str, base_root: Path, base_branch: str, name: str) -> None:
+    """Before ``git branch -d`` (under the lock, after every delete guard passed):
+    remove the branch's dedicated merge-target folder when it is idle (free) or a
+    closed attempt's leftover (stale). busy/mismatch is never touched (the guards
+    already refused a busy one or a registered mismatched tree). An unmerged branch
+    is refused here, before its folder is removed; the folder is never re-created
+    after a later ``git branch -d`` refusal (the next merge makes it).
+
+    The branch and its folder go away together: when the folder cannot be fully
+    removed, or a folder that must not be touched (mismatch with no registered tree;
+    busy is refused earlier as ``branch_in_use``) is still there, this raises
+    ``branch_workspace_cleanup_failed`` and ``git branch -d`` is never run."""
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    wdir = merge_target.workspace_dir(project_id, name)
+    tree = (wdir / merge_target.WORKSPACE_TREE).resolve()
+    registered = any(
+        row.get("branch") == name and Path(row["path"]).resolve() == tree
+        for row in (_registered_worktrees_for_delete(base_root) or [])
+    )
+    if not wdir.exists() and not registered:
+        return
+    verdict, _ = merge_target.inspect_workspace(project_id, name)
+    if verdict not in ("free", "stale"):
+        if wdir.exists():
+            _raise_workspace_cleanup_failed(name, verdict)
+        return
+    if _merged_for_delete(base_root, name) is False:
+        commits, truncated = _unmerged_commits(base_root, base_branch, name)
+        raise GitServiceError(
+            409,
+            "branch_unmerged_commits",
+            "branch has commits that are not merged into the base branch",
+            {"commits": commits, "truncated": truncated},
+        )
+    from flowgate.delivery.gate.merge.finalize.target_workspace import _remove_workspace
+    removed = _remove_workspace(wdir, base_root)
+    _invalidate_check_targets(project_id)
+    if not removed or wdir.exists():
+        _log.warning("dedicated worktree of branch %s was not fully removed: %s", name, wdir)
+        _raise_workspace_cleanup_failed(name, verdict)
+
+
+def _raise_workspace_cleanup_failed(name: str, verdict: str) -> None:
+    """Refuse the delete while ``name``'s dedicated folder is still on disk: deleting
+    the branch alone would leave the folder behind, and a later branch of the same
+    name would then skip its dedicated worktree (the folder already exists)."""
+    raise GitServiceError(
+        409,
+        "branch_workspace_cleanup_failed",
+        "the branch's dedicated merge-target folder could not be removed; the branch was not deleted",
+        {"workspace_verdict": verdict},
+    )
 
 
 def _ahead_behind(base_root: Path, base_branch: str, name: str) -> tuple[Optional[int], Optional[int]]:
