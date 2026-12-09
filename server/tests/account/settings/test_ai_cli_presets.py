@@ -60,7 +60,7 @@ def test_a_composed_preset_carries_the_choices_and_the_timeout_in_whole_minutes(
 @pytest.mark.parametrize("body, expected", [
     ({"kind": "nope"}, (None, "kind", "unsupported_kind")),
     ({"kind": "copilot"}, (None, "kind", "unsupported_kind")),
-    ({"kind": "claude", "effort": "ludicrous"}, (None, "effort", "unsupported_value")),
+    ({"kind": "claude", "effort": "bad effort!"}, (None, "effort", "invalid_format")),
     ({"kind": "claude", "version": "bad version!"}, (None, "version", "invalid_format")),
     ({"kind": "claude", "model": "-x"}, (None, "model", "invalid_format")),
     ({"kind": "claude", "executable": "agy|cat"}, (None, "executable", "invalid_executable")),
@@ -72,6 +72,15 @@ def test_a_preset_that_cannot_be_composed_is_refused_and_named(user_client, body
     response = user_client.post("/api/v1/ai-settings/cli-preset-compose", json=body)
 
     assert response.status_code == 422 and reasons(response) == {expected}
+
+
+def test_an_effort_outside_the_suggestions_is_composed_as_given(user_client):
+    # Efforts are suggestions like versions and models, not an allowlist: only their format is checked.
+    response = user_client.post("/api/v1/ai-settings/cli-preset-compose", json={"kind": "claude", "effort": "ludicrous"})
+
+    assert response.status_code == 200
+    assert response.json()["cli_command"] == "claude --model claude-opus-5-5 --effort ludicrous --dangerously-skip-permissions -p -"
+    assert response.json()["selection"]["effort"] == "ludicrous"
 
 
 @pytest.mark.parametrize("body", [{"kind": "claude", "timeout_seconds": "60"}, {"version": "5.5"}])

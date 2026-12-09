@@ -12,9 +12,12 @@ def item(client, path: str, query: str = ""):
 
 
 def test_group_list_answers_in_sequence_order(worker_client, flow, document, admin_user):
-    last = seed.documents.create_document(flow, admin_user, type_code="R", seq=300)
-    first = seed.documents.create_document(flow, admin_user, type_code="D", seq=100)
-    middle = seed.documents.create_document(flow, admin_user, type_code="N", seq=200)
+    # The token document takes its number from the testkit's process-wide counter, so it can be any number:
+    # the other documents are numbered after it.
+    base = document["seq"]
+    last = seed.documents.create_document(flow, admin_user, type_code="R", seq=base + 300)
+    first = seed.documents.create_document(flow, admin_user, type_code="D", seq=base + 100)
+    middle = seed.documents.create_document(flow, admin_user, type_code="N", seq=base + 200)
 
     content = item(worker_client, "documents/group_list")["content"]
 
@@ -24,14 +27,15 @@ def test_group_list_answers_in_sequence_order(worker_client, flow, document, adm
     assert (content["group_id"], content["total"], content["more_url"]) == (flow["group_id"], 4, None)
 
 
-def test_group_list_of_a_long_flow_shows_the_newest_and_points_at_the_rest(worker_client, flow, admin_user):
-    for number in range(100, 122):
-        seed.documents.create_document(flow, admin_user, type_code="N", seq=number)
+def test_group_list_of_a_long_flow_shows_the_newest_and_points_at_the_rest(worker_client, flow, document, admin_user):
+    # Numbered after the token document, whose number comes from the testkit's process-wide counter.
+    created = [seed.documents.create_document(flow, admin_user, type_code="N", seq=document["seq"] + offset)
+               for offset in range(1, 23)]
 
     content = item(worker_client, "documents/group_list")["content"]
 
     assert (content["total"], content["limit"], len(content["documents"])) == (23, 20, 20)
-    assert content["documents"][-1]["doc_id"].endswith("0121-N")
+    assert content["documents"][-1]["doc_id"] == created[-1]["doc_id"]
     assert f"/list/groups/{flow['group_id']}/documents?before={content['documents'][0]['doc_id']}" in content["more_url"]
 
 
