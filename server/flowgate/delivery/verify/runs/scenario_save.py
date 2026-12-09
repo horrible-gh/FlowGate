@@ -53,9 +53,25 @@ def idempotency_key(token_id: str, expected_revision) -> str:
     return _KEY_UNSAFE.sub("-", f"scenario:{token_id}:{expected_revision}")[:128]
 
 
+def unrunnable_errors(doc: dict, content) -> list[dict]:
+    """The editor's run check (``spec.unrunnable_case_errors``) on the body a work AI is about to save: the new body's
+    cases against the cases of the stored body, read the way the editor's save reads it. A body with a format error
+    (anything but ``no_cases``, which editing may produce) is not judged here; ``revise`` refuses it."""
+    if not isinstance(content, str):
+        return []
+    from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415
+    from flowgate.delivery.verify.runs import spec  # noqa: PLC0415
+    parsed = spec.parse_spec(content)
+    if any(e["code"] != "no_cases" for e in parsed["errors"]):
+        return []
+    current = test_run_service._read_doc_content_or_empty(doc)
+    return spec.unrunnable_case_errors(parsed["cases"], spec.parse_spec(current)["cases"])
+
+
 def save_scenario(token: dict, ts_id: str, body, *, locale: str = "ko") -> dict:
     """Save ``body["content"]`` as the scenario's next revision. Raises ``ScenarioSaveRefused`` (scope, attempt, run in
-    progress) or the store path's ``GraphApiError`` (revision conflict, invalid specification, encoding, identity)."""
+    progress, an automated case that cannot run) or the store path's ``GraphApiError`` (revision conflict, invalid
+    specification, encoding, identity)."""
     if not isinstance(body, dict):
         raise ScenarioSaveRefused(422, "invalid_request", errors=[{"field": "body", "reason": "invalid_format"}])
     unknown = sorted(set(body) - SAVE_FIELDS)
@@ -77,6 +93,11 @@ def save_scenario(token: dict, ts_id: str, body, *, locale: str = "ko") -> dict:
     running = db_test_runs.get_running_by_doc(ts_id)
     if running is not None:
         raise ScenarioSaveRefused(409, "run_in_progress", doc_id=ts_id, run_id=running.get("run_id"))
+    # The editor's save refuses an automated case that cannot run; so does this one, with the editor's response shape.
+    errors = unrunnable_errors(doc, body.get("content"))
+    if errors:
+        raise ScenarioSaveRefused(422, "invalid_spec", errors=errors,
+                                  message="; ".join(err["message"] for err in errors[:10]))
 
     from flowgate.flow.card.document_edit.agent import binding as agent_binding  # noqa: PLC0415
     from flowgate.flow.card.document_edit.contracts import Actor, Origin, ReviseRequest  # noqa: PLC0415
