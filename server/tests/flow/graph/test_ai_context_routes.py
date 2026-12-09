@@ -107,7 +107,7 @@ def test_a_card_ai_cannot_read_the_context_that_names_the_other_cards(api_client
     try:
         response = api_client(token=started["raw_token"]).get(f"/api/v2/ai/flows/{card_flow['group_id']}/context")
 
-        assert response.status_code == 403
+        assert response.status_code == 403, response.json()
         assert response.json()["error"]["code"] == "flow_access_denied"
     finally:
         ai_executor.release()
