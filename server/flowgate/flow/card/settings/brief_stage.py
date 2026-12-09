@@ -4,6 +4,7 @@
   document is readable and blank, and whose ``instruction_ai`` is set starts that AI on the brief (an edit of the line's
   document, bound to the node's attempt) after the commit. The case writing stage, an AI's or a person's, waits for it.
   A written brief, an omitted brief or no instruction AI changes nothing: the cases are written at once, as before.
+  F172-2: a one-stage card's write-and-run (its result stage) waits for the brief the same way.
 - ``finish`` (``review_stage.on_run_ended``): the brief writer of the waiting attempt ended. A clean end with a written
   brief goes to the brief review (``instruction_review_ai`` / ``instruction_review_count``, the run card's instruction
   review loop) when the count asks for one, else to the case writing stage; the review loop's end goes to the case
@@ -143,7 +144,10 @@ def _waiting(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
     if active is None:
         return None
     for row in run_reads.node_runs(active["run_id"]):
-        if row.get("status") != "open" or row.get("stage") != sa.INSTRUCTION or row.get("instruction_doc_id"):
+        # F172-2: a one-stage card's write-and-run (the result stage, its scenario recorded) waits as well
+        if row.get("status") != "open" or row.get("result_doc_id") or not (
+                row.get("stage") == sa.INSTRUCTION and not row.get("instruction_doc_id")
+                or row.get("stage") == sa.RESULT):
             continue
         node = run_steps.run_node_row(flow_id, active, row["node_key"])
         if not node or fields.card_kind(node.get("node_type"), node.get("doc_type")) != fields.TEST:
@@ -154,11 +158,25 @@ def _waiting(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
         attempt_id = run_reads.active_attempt_id(active["run_id"], row["node_key"])
         if not attempt_id or sa.is_legacy_attempt(attempt_id):
             continue
-        a = sa.store.read(attempt_id, sa.INSTRUCTION, 0)
+        a = _waiting_stage(attempt_id, row.get("stage"))
         if (a is None or a.get("reused_doc_id") or a.get("intent_exec_id") or a.get("actor") not in (sa.AI, sa.PERSON)
                 or a.get("stage_state") not in (sa.ACTIVE, sa.WAITING)):
             continue
         return {"run": active, "row": row, "node": node, "attempt_id": attempt_id, "assignment": a}
+    return None
+
+
+def _waiting_stage(attempt_id: str, stage: Optional[str]) -> Optional[dict]:
+    """The attempt's stage assignment that may wait for the brief: the case writing stage (instruction, seq 0), or
+    F172-2 the write-and-run of a one-stage attempt (result, seq 0, its plan without an instruction). None otherwise."""
+    from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415
+
+    if stage == sa.INSTRUCTION:
+        return sa.store.read(attempt_id, sa.INSTRUCTION, 0)
+    if stage == sa.RESULT and sa.store.read(attempt_id, sa.INSTRUCTION, 0) is None:
+        plan = sa.stage_plan(attempt_id)
+        if plan is not None and not plan.get("instruction_type"):
+            return sa.store.read(attempt_id, sa.RESULT, 0)
     return None
 
 
@@ -256,9 +274,13 @@ def _proceed(flow_id: str, key: str, attempt_id: str, issuer: str) -> None:
         ctx = load_context(active, run_reads.project_of(flow_id), issuer or None, jobs)
         node = (getattr(ctx, "node_rows", None) or {}).get(key) or target["node"]
         plan = sa.stage_plan(attempt_id) or sa.stage_plan_of(fields.TEST, node, {})
-        found = sa.instruction_line_document(flow_id, node, plan)
-        error = sa.act_instruction_stage(ctx, node, target["assignment"], sa.issued_to_of(node, active, issuer),
-                                         {"token_id": run_steps.live_dispatch_token(run_id, key)}, found, plan)
+        a, token = target["assignment"], {"token_id": run_steps.live_dispatch_token(run_id, key)}
+        if a["stage"] == sa.RESULT:         # F172-2: a one-stage card's write-and-run, on its recorded scenario
+            error = sa.act_result_stage(ctx, node, a, sa.issued_to_of(node, active, issuer),
+                                        target["row"].get("instruction_doc_id"), plan, token)
+        else:
+            found = sa.instruction_line_document(flow_id, node, plan)
+            error = sa.act_instruction_stage(ctx, node, a, sa.issued_to_of(node, active, issuer), token, found, plan)
         if error:
             run_steps.set_dispatch_error(run_id, key, error)
 
@@ -275,7 +297,7 @@ def _fail(flow_id: str, run_id: str, key: str, attempt_id: str, cause: str) -> N
     def body() -> None:
         if run_reads.active_attempt_id(run_id, key) != attempt_id:
             return
-        a = sa.store.read(attempt_id, sa.INSTRUCTION, 0)
+        a = sa.store.read(attempt_id, sa.INSTRUCTION, 0) or _waiting_stage(attempt_id, sa.RESULT)
         if a is None or a.get("intent_exec_id") or a.get("stage_state") not in (sa.ACTIVE, sa.WAITING):
             return
         failed = sa.fail(a, cause)
