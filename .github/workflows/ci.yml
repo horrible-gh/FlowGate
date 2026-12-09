@@ -37,7 +37,8 @@ jobs:
   client:
     name: Client build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The job also runs the whole client suite (`npm test`); its duration has not been measured yet.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: client_gui
@@ -55,3 +56,10 @@ jobs:
       - run: npm run build
         env:
           VITE_API_BASE_URL: /flowgate
+      # The two test steps run even when an earlier step fails, so one CI run reports every failure.
+      - name: Check client test areas
+        if: ${{ !cancelled() }}
+        run: npm run test:areas:check
+      - name: Run client tests
+        if: ${{ !cancelled() }}
+        run: npm test
