@@ -412,7 +412,11 @@ def build_conversation_mention(
             from flowgate.interaction.chat.repository import user_chat_source_access
             claim = user_chat_source_access.get(user_id, project, group_name) or {}
             one_shot_claimed = claim.get("one_shot_token_id") == token_id
-    compact = _compact_chat_mention(
+    # A call taken as a read call because a card holds the Flow gets the full text: its mode block says why it
+    # reads only (the compact read template would have the AI name the mode it needs instead).
+    from flowgate.account.identity.tokens import service as token_service
+    card_read = token_service.chat_card_read(user_id, project, group_name, source_access, command_access)
+    compact = None if card_read else _compact_chat_mention(
         doc_id=doc_id, group_id=group_name, token_id=token_id, raw_token=raw_token,
         api_base=api_base, locale=locale, source_access=source_access, command_access=command_access,
         one_shot_claimed=one_shot_claimed, provider=provider, in_app=command_execution, window=window,
@@ -457,7 +461,7 @@ def build_conversation_mention(
     from flowgate.ai.prompt.blocks.registry import brief
     lines += ["", brief("chat.current_mode", source_access=source_access,
                         command_access=command_access, one_shot_claimed=one_shot_claimed,
-                        locale=_locale(locale), cards=cards)]
+                        locale=_locale(locale), cards=cards, card_read=card_read)]
     # Keep the selected range and earlier-page access together.
     if folded > 0:
         lines += [""] + _fold_notice(

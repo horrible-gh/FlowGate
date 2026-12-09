@@ -186,8 +186,9 @@ RUN_EDIT_MESSAGES = {
     },
 }
 
-# (WP answer 2): a chat's edit / edit-once source access while the Flow's Graph run is running,
-# paused or stopping — refused with the the earlier implementation lock code ``graph_run_locked`` and this wording.
+# The wake-up call of a card run's chat (card_followup) asking for edit / edit-once source access while the Flow's
+# Graph run is running, paused or stopping -- refused with the lock code ``graph_run_locked`` and this wording, then
+# retried. Every other chat call is taken as a read call instead and never sees it.
 CHAT_SOURCE_LOCKED = {
     "ko": "이 Flow의 Graph 실행이 진행 중(실행·일시정지·정지 중)이라 채팅으로 소스를 수정할 수 없습니다. 읽기 모드로 사용하세요.",
     "en": "This flow's Graph run is running, paused or stopping, so a chat cannot change the source. Use the read mode.",
