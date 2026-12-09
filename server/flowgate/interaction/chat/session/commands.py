@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from flowgate.infra.db import request_cache
 from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
 
@@ -1109,6 +1110,7 @@ def wait_for(request_id: str, max_wait: float, run: Optional[dict] = None) -> tu
     started = time.monotonic()
     event = _event(request_id)
     cancel_event = (run or {}).get("cancel_event")
+    request_cache.refresh()
     row = repo.get_command(request_id)
     while row is not None and row["status"] not in c.TERMINAL_STATUSES:
         if run is not None and row["status"] in (c.PENDING_APPROVAL, c.RUNNING):
@@ -1125,6 +1127,8 @@ def wait_for(request_id: str, max_wait: float, run: Optional[dict] = None) -> tu
             return row, WAIT_RUN_CANCELLED
         event.wait(min(c.WAIT_POLL_SEC, left))
         event.clear()
+        # The decision and execution commit in other requests or threads.
+        request_cache.refresh()
         row = repo.get_command(request_id)
     return row, WAIT_TERMINAL
 
