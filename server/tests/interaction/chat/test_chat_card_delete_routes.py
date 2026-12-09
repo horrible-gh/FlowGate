@@ -1,0 +1,80 @@
+"""DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}: a chat deletes a card nobody used from its Flow's draft."""
+import pytest
+
+
+@pytest.fixture
+def laid(worker_client, flow_id, root_doc):
+    """The answer of the chat placing one test card (``T``, "Build report") with the layout it chose."""
+    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
+        "cards": [{"label": "Build report", "doc_type": "T"}], "layout": {"preference": "horizontal"}})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.fixture
+def laid_key(laid):
+    return laid["cards"][0]["node_key"]
+
+
+def test_a_card_nobody_used_is_deleted_and_its_neighbours_are_joined(worker_client, flow_id, laid, laid_key, draft_of):
+    root_key, gate_key = laid["root"]["node_key"], laid["gate"]["node_key"]
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/{laid_key}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["deleted"] is True and body["flow_id"] == flow_id and body["node_key"] == laid_key
+    assert body["label"] == "Build report" and body["discarded_first"] is False
+    assert [(joined["source"], joined["target"]) for joined in body["joined"]] == [(root_key, gate_key)]
+    draft = draft_of()
+    assert laid_key not in {node["node_key"] for node in draft["nodes"]}
+    assert (root_key, gate_key) in {(edge["source"], edge["target"]) for edge in draft["edges"]}
+
+
+def test_the_start_card_cannot_be_deleted(worker_client, flow_id, laid, draft_of):
+    root_key = laid["root"]["node_key"]
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/{root_key}")
+
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "chat_card_started"
+    assert "requirement_card" in error["params"]["reasons"]
+    assert root_key in {node["node_key"] for node in draft_of()["nodes"]}
+
+
+def test_a_card_that_started_cannot_be_deleted(client, worker_client, flow_id, laid_key):
+    started = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs", json={"allow_instruction_ai": True})
+    assert started.status_code == 201, started.text
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/{laid_key}")
+
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "chat_card_started"
+    assert error["params"]["node_key"] == laid_key and error["params"]["reasons"]
+    canvas = client.get(f"/api/v1/flows/{flow_id}/canvas")
+    assert canvas.status_code == 200, canvas.text
+    assert laid_key in {node["node_key"] for node in canvas.json()["nodes"]}
+
+
+def test_an_unknown_card_is_not_found(worker_client, flow_id, laid):
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/n99")
+
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "node_not_found"
+
+
+def test_a_reading_mode_chat_deletes_nothing(api_client, read_run, flow_id):
+    reader_client = api_client(token=read_run.token)
+
+    response = reader_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/n1")
+
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["code"] == "chat_read_mode_forbidden"
+
+
+def test_a_delete_without_a_token_is_unauthorized(anonymous_client, flow):
+    response = anonymous_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/n1")
+
+    assert response.status_code == 401

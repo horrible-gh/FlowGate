@@ -142,15 +142,9 @@ through the normal server migration mechanism before using these endpoints.
 
 ## Validation
 
-Regression files: `test_voice_0058.py`, `test_voice_streams_0058.py`,
-`test_message_audio_0058.py`, `test_voice_local_bundle_0058.py` under
-`server/tests/regression/`. The local bundle smoke test copies the operator's
-`C:/tmp/stt-test` assets to a temporary directory and never executes in the source
-bundle. Override with `FLOWGATE_VOICE_TEST_DIR`.
-
-Full isolated download/install tests are opt-in:
-`python -m pytest -q tests/regression/voice_integration --voice-downloads`
-from `server/`. They use temporary voice storage and in-memory system settings.
+Tests: `server/tests/workspace/voice/` (status, transcription, streams, models,
+downloads and installs) and the audio message cases in
+`server/tests/workspace/conversation/test_conversation_units.py`.
 
 Upstream contracts: [whisper server](https://github.com/ggml-org/whisper.cpp/tree/v1.8.2/examples/server),
 [sherpa C API](https://github.com/k2-fsa/sherpa-onnx/blob/v1.12.20/sherpa-onnx/c-api/c-api.h),

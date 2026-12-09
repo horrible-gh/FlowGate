@@ -23,17 +23,36 @@ WORKER_PREFIX = "ai-evaluation-"
 JOIN_LIMIT_SECONDS = 15
 CRITERION_KEYS = ("instruction_understanding", "task_decomposition", "reasoning", "execution",
                   "verification", "reporting")
+CHECK_COMMAND = "python -m unittest discover -s checks"
 
 
 def judge_task(*, title: str = "Add two numbers", instruction: str = "Write add(a, b) into output/add.py.",
-               files: list[dict] | None = None) -> str:
-    """The judge's reply to the prepare prompt: a task with its starting files and the evaluation standard."""
-    return json.dumps({
+               files: list[dict] | None = None, checks: dict | None = None) -> str:
+    """The judge's reply to the prepare prompt: a task with its starting files and the evaluation standard.
+
+    ``checks`` (``unittest_checks`` / ``echo_checks``) are the unittest files the server runs after the target.
+    """
+    task = {
         "title": title, "summary": "Implement a small function.", "instruction": instruction,
         "files": [{"path": "calc.py", "content": "VALUE = 1\n"}] if files is None else files,
         "constraints": ["add() returns the sum"],
         "criteria": {key: f"{key} standard" for key in CRITERION_KEYS},
-    })
+    }
+    if checks is not None:
+        task["checks"] = checks
+    return json.dumps(task)
+
+
+def unittest_checks(source: str, *, command: str = CHECK_COMMAND) -> dict:
+    """The judge's checks: one unittest module ``checks/test_out.py`` run from the evaluation directory."""
+    return {"files": [{"path": "test_out.py", "content": source}], "command": command}
+
+
+def echo_checks(output: str, exit_code: int = 0) -> dict:
+    """Checks whose module writes ``output`` to stderr and ends the run with ``exit_code`` while unittest loads it,
+    so the check run reports exactly that output (a summary line, a traceback) as unittest would."""
+    source = f"import os\nimport sys\n\nsys.stderr.write({output!r})\nsys.stderr.flush()\nos._exit({exit_code})\n"
+    return unittest_checks(source)
 
 
 def judge_review(score: int | dict = 80, *, review: str = "Solid work.") -> str:

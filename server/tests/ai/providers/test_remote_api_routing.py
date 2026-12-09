@@ -10,10 +10,12 @@ import uuid
 
 import pytest
 
+from flowgate.ai.agents import jobs as agent_jobs
 from flowgate.ai.agents.jobs import AgentJobService
 from flowgate.ai.agents.registry import AgentService
 from flowgate.ai.invoke.engine import runtime as rt
 from flowgate.ai.invoke.engine.providers import api as provider_api, remote as provider_remote, remote_api
+from flowgate.ai.providers import connection_test as ct
 from testkit import seed
 from testkit.fakes.ai_providers import answers_http, ok_chat, rejects
 from testkit.seed import ai_providers as provider_seed
@@ -206,3 +208,56 @@ def test_connection_test_words_the_failure_of_the_agent_leg(client, api_provider
     body = client.post(TEST_PROVIDER, json={"exec_type": "api", "provider_id": provider["id"]}).json()
 
     assert (body["status"], body["reason"], body["launched"]) == ("api_failed", reason, False)
+
+
+def test_job_nobody_claims_ends_as_no_claim(agent_job_clock):
+    agent = add_agent()
+
+    def nobody_claims(info):
+        agent_job_clock.advance(agent_jobs.AI_CLAIM_WAIT_SECONDS + 5)
+
+    with pytest.raises(remote_api.RemoteApiError) as raised:
+        transport(agent["agent_id"], on_job=nobody_claims)(BASE, {}, {}, 10)
+
+    assert (raised.value.code, raised.value.reason) == (provider_remote.NO_CLAIM, "not_claimed")
+
+
+# ── run-less prompts of a remote API connection (connection test, AI evaluation) ──────────────────
+
+def remote_api_subject(agent):
+    return ct.ConnectionSubject(project_id=ct.EVALUATION_SCOPE, provider_id="aip_remote_api", scope="system",
+                                name="Remote API", exec_type="api", kind="openai", cli_command=None,
+                                api_base_url=BASE, api_model="glm", credential=KEY, fingerprint="", version=1,
+                                exec_location="remote", target_agent_id=agent["agent_id"], owner_user_id=None)
+
+
+def test_a_long_limit_reaches_the_agent_curl_unshortened(pull):
+    """An evaluation target limit of 60 minutes travels the path AI evaluation uses (execute_prompt, the probe
+    transport, the real queue) to the Agent's curl; no curl timer (max-time, connect-timeout) is shorter."""
+    agent = add_agent()
+    worker = pull(agent, ok_chat("long call"))
+
+    outcome = ct.execute_prompt(remote_api_subject(agent), "hi", rt.ProbeHandle(), 3600)
+
+    assert (outcome.kind, outcome.text) == (rt.PROBE_OK, "long call")
+    job = worker.received[0]
+    lines = job["stdin_text"].splitlines()
+    assert "max-time = 3600" in lines and "connect-timeout = 3600" in lines
+    timers = [int(line.split("=")[1]) for line in lines if line.split(" = ")[0] in ("max-time", "connect-timeout")]
+    assert min(timers) == 3600
+    assert job["timeout_seconds"] == 3600 + remote_api.AGENT_MARGIN_SEC
+
+
+def test_a_timed_out_prompt_carries_the_times_of_its_agent_job(pull):
+    agent = add_agent()
+    worker = pull(agent, answers_http(None, curl_exit=28))
+
+    timed = ct.execute_prompt(remote_api_subject(agent), "p", rt.ProbeHandle(), 3600)
+
+    job = worker.received[-1]
+    meta = AgentJobService().get_ai_job(job["job_id"], job["attempt_id"])
+    assert timed.kind == rt.PROBE_TIMEOUT and meta["claimed_at"] and meta["started_at"]
+    assert timed.agent_job == {"claimed_at": meta["claimed_at"], "started_at": meta["started_at"]}
+    worker.behaviour = ok_chat("hi")
+    answered = ct.execute_prompt(remote_api_subject(agent), "p", rt.ProbeHandle(), 3600)
+    assert (answered.kind, answered.text, answered.agent_job) == (rt.PROBE_OK, "hi", None)

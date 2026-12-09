@@ -827,7 +827,7 @@ def _apply_conflict_resolution_locked(
             session = _gs.db_git.get_session(merge_id)
 
         remaining = _gs.db_git.remaining_conflicts(merge_id)
-        # F161-2: an update (받아오기) commits as soon as nothing is left, `complete` or not.
+        # F161-2: an update (pull of the base) commits as soon as nothing is left, `complete` or not.
         is_update = _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE
         if remaining or (not complete and not is_update):
             result = {

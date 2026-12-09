@@ -129,7 +129,8 @@ def fastapi_reads_json(content_type):
     return subtype == "json" or subtype.endswith("+json")
 
 
-def check_projects(identity, values, permission, *, route_answers_missing_project=False):
+def check_projects(identity, values, permission, *, route_answers_missing_project=False,
+                   read_request=False):
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups, projects
     resolved = set()
@@ -159,8 +160,15 @@ def check_projects(identity, values, permission, *, route_answers_missing_projec
     if explicit and stored and not stored.issubset(explicit):
         raise HTTPException(403, "Project/resource mismatch")
     worker = identity.get("worker")
+    # A chat token reads as the user who called the chat: a read request
+    # (GET/HEAD on a document-read route) may target another project, which that
+    # user must still be allowed to read (``access.require`` below). Every other
+    # worker token, and every chat request that is not such a read, stays on the
+    # token's own project.
+    chat_read = bool(read_request and worker and worker.get("action_scope") == "chat"
+                     and permission == access.READ_PERMISSION)
     for project in resolved:
-        if worker and worker.get("project") != project:
+        if worker and worker.get("project") != project and not chat_read:
             raise HTTPException(403, "Worker project mismatch")
         access.require(identity["user"], project, permission)
 
@@ -229,8 +237,10 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     values = [(k, v) for k, v in values if TARGETS.get(k) == keep and keep]
                 permission = policy.split(":", 1)[1] if policy.startswith("project:") else access.READ_PERMISSION
                 answers_missing = key in ROUTE_ANSWERS_MISSING_PROJECT
+                read_request = request.method in {"GET", "HEAD"}
                 await anyio.to_thread.run_sync(
-                    lambda: check_projects(identity, values, permission, route_answers_missing_project=answers_missing)
+                    lambda: check_projects(identity, values, permission, route_answers_missing_project=answers_missing,
+                                           read_request=read_request)
                 )
             request.state.access_identity = identity
         except HTTPException as exc:

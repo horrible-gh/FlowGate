@@ -2,7 +2,8 @@
 
 
 def test_placed_cards_stay_in_the_draft_and_the_second_joins_the_chain_of_the_first(worker_client, flow_id, root_doc, draft_of):
-    first = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Build report", "doc_type": "T"}]})
+    first = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Build report", "doc_type": "T"}],
+                                                                                    "layout": {"direction": "horizontal"}})
     assert first.status_code == 201, first.text
     body = first.json()
     card = body["cards"][0]
@@ -48,7 +49,8 @@ def test_without_an_anchor_a_chat_with_two_places_to_insert_must_name_one(worker
 
 
 def test_a_flow_without_a_root_or_a_card_can_neither_take_cards_nor_start(worker_client, flow_id):
-    placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "x"}]})
+    placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
+                                json={"cards": [{"label": "x"}], "layout": {"direction": "horizontal"}})
     started = worker_client.post(f"/api/v2/chat/flows/{flow_id}/runs", json={})
 
     assert placed.status_code == 409, placed.text

@@ -132,7 +132,8 @@ def root_doc(worktree_flow, admin_user):
 def placed(worker_client, flow_id, root_doc):
     """The answer of the chat placing one test card (``T``, "Build report") on the Flow."""
     response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
-                                  json={"cards": [{"label": "Build report", "doc_type": "T"}]})
+                                  json={"cards": [{"label": "Build report", "doc_type": "T"}],
+                                        "layout": {"direction": "horizontal"}})
     assert response.status_code == 201, response.text
     return response.json()
 

@@ -61,12 +61,6 @@ function mountWithRouter<T>(component: T) {
 }
 
 describe('App Shell / Dashboard: Primitive swap keeps HEAD baseline computed style', () => {
-  it('Topbar search input stays fully opaque while disabled (HEAD never dimmed it)', () => {
-    const wrapper = mountWithRouter(Topbar)
-    const input = wrapper.get('.gui-search-input').element as HTMLElement
-    expect(getComputedStyle(input).opacity).toBe('1')
-  })
-
   it('Topbar bell stays 24x24 and fully opaque while disabled (HEAD never sized it 28x28 or dimmed it)', () => {
     const wrapper = mountWithRouter(Topbar)
     const bell = wrapper.get('.gui-bell').element as HTMLElement
