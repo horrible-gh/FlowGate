@@ -175,7 +175,7 @@ export default {
       judged_by: '審査: {judge}',
       no_match: '該当する評価がありません。',
       method_title: '評価方式',
-      method_desc: 'モデル名ではなく、短い課題を実際に実行させて評価します。',
+      method_desc: 'モデル名ではなく、短い課題を実際に実行させて評価します。(AG)・API の対象は制限時間内に複数回提出でき、サーバーが検査コマンドを実行して結果を返します。',
       meta_result: '評価結果',
       meta_result_value: 'スコア + 審査コメント',
       meta_judge: '評価者',
@@ -348,6 +348,24 @@ export default {
       limit_suffix: '{n}分制限',
       duration_sec: '{s}秒',
       duration_min_sec: '{m}分{s}秒',
+      rounds_title: '実行ラウンド',
+      rounds_count: '{n}ラウンド',
+      rounds_short: '{n}ラウンド',
+      rounds_ended: {
+        done: '対象が終了',
+        time: '制限時間を使い切り',
+        rounds: 'ラウンド上限に到達',
+      },
+      round_label: '{n}回目',
+      round_commands: 'コマンド {n}件',
+      round_status: {
+        passed: '合格',
+        failed: '不合格',
+        timed_out: 'タイムアウト',
+        error: 'エラー',
+        refused: '拒否',
+      },
+
     },
     groups: {
       title: 'AI グループ',

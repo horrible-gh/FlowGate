@@ -73,6 +73,36 @@
           <p v-else class="muted">{{ t('gui.ai.evaluation.task_pending') }}</p>
         </section>
 
+        <section v-if="evaluation.target_rounds" class="block">
+          <h3>{{ t('gui.ai.evaluation.rounds_title') }}</h3>
+          <p class="check-summary">
+            <b>{{ t('gui.ai.evaluation.rounds_count', { n: evaluation.target_rounds.count }) }}</b>
+            <span>{{ endedByLabel(evaluation.target_rounds.ended_by) }}</span>
+          </p>
+          <template v-for="round in evaluation.target_rounds.rounds ?? []" :key="round.round">
+            <details v-if="round.commands.length" class="round">
+              <summary>
+                <b>{{ t('gui.ai.evaluation.round_label', { n: round.round }) }}</b>
+                <span>{{ formatElapsed(round.elapsed_sec) }}</span>
+                <span class="muted">{{ t('gui.ai.evaluation.round_commands', { n: round.commands.length }) }}</span>
+              </summary>
+              <div v-for="(cmd, index) in round.commands" :key="index" class="round-command">
+                <p class="check-summary">
+                  <Badge :tone="roundStatusTone(cmd.status)" size="sm">{{ roundStatusLabel(cmd.status) }}</Badge>
+                  <span v-if="cmd.exit_code != null">{{ t('gui.ai.evaluation.check_exit_code', { code: cmd.exit_code }) }}</span>
+                </p>
+                <code class="check-command">{{ cmd.command }}</code>
+                <pre v-if="cmd.output_tail">{{ cmd.output_tail }}</pre>
+              </div>
+            </details>
+            <div v-else class="round round--empty">
+              <b>{{ t('gui.ai.evaluation.round_label', { n: round.round }) }}</b>
+              <span>{{ formatElapsed(round.elapsed_sec) }}</span>
+              <span class="muted">{{ t('gui.ai.evaluation.round_commands', { n: 0 }) }}</span>
+            </div>
+          </template>
+        </section>
+
         <section v-if="evaluation.check_run" class="block">
           <h3>
             {{ t('gui.ai.evaluation.check_run') }}
@@ -316,6 +346,22 @@ function checkTone(status: string): 'success' | 'danger' {
   return status === 'passed' ? 'success' : 'danger'
 }
 
+function endedByLabel(ended: string): string {
+  const key = `gui.ai.evaluation.rounds_ended.${ended}`
+  return te(key) ? t(key) : ended
+}
+
+function roundStatusLabel(status: string): string {
+  const key = `gui.ai.evaluation.round_status.${status}`
+  return te(key) ? t(key) : status
+}
+
+function roundStatusTone(status: string): 'success' | 'warning' | 'danger' {
+  if (status === 'passed') return 'success'
+  if (status === 'timed_out' || status === 'refused') return 'warning'
+  return 'danger'
+}
+
 function limitMinutes(sec: number): number {
   return Math.round(sec / 60)
 }
@@ -474,6 +520,24 @@ function formatDate(value?: string | null): string {
   flex-wrap: wrap;
   gap: 4px 14px;
   margin: 0 0 6px;
+}
+
+.round--empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.round--empty {
+  margin-top: 6px;
+  padding-left: 16px;
+  color: #b9c8d8;
+}
+
+.round-command {
+  margin: 6px 0 0 16px;
+  padding: 6px 0 2px;
+  border-top: 1px solid rgba(154, 181, 210, 0.08);
 }
 
 .check-command {
