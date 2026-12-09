@@ -221,6 +221,7 @@ def _build_test_run_mention(
     specification: bool = False,
     ref_doc_ids: Optional[list] = None,
     one_stage: bool = False,
+    rejected_report_id: Optional[str] = None,
 ) -> str:
     """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
     listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
@@ -229,6 +230,7 @@ def _build_test_run_mention(
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
             continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids, one_stage=one_stage,
+            rejected_report_id=rejected_report_id,
         )
     continuous_block = ""
     hand_off_note = ""
@@ -286,6 +288,13 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "ko": {
         "heading": "## 시나리오 작성 · 실행 (한 단계)\n---\n",
         "intro": "이 카드는 시나리오 작성과 실행을 한 단계로 한다. 이 TS는 검수·승인 전의 초안이다.\n",
+        "rejected": (
+            "- 지난 레포트({report_id})가 검수에서 반려되어 이 시도가 열렸다. 실행 전에 검수 지적을 읽는다: "
+            "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적)와 "
+            "rejection_reason·rejection_history(반려 사유).\n"
+            "- 지적이 시나리오를 가리키면 케이스를 고쳐 저장한 뒤 실행한다. 고친 케이스마다 이 절의 비고 규칙"
+            "(`scenario_fix:` / `expected_change:`)을 그대로 따른다. 레포트(TSR)는 서버가 실행 결과로 다시 만든다. "
+            "레포트를 직접 고치지 않는다.\n"),
         "without_cases": "- 이 TS에는 케이스가 없다. 요구사항으로 케이스를 직접 써서 저장하고 곧바로 실행한다.\n",
         "with_cases": (
             "- 이 TS에는 미리 쓴 케이스가 있다. 케이스마다 요구사항과 실제 동작에 비추어 읽어 보고, 맞으면 그대로 실행한다.\n"
@@ -312,6 +321,13 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "en": {
         "heading": "## Scenario writing and run (one stage)\n---\n",
         "intro": "This card writes and runs its scenario in one stage. This TS is a draft, not reviewed or approved.\n",
+        "rejected": (
+            "- This attempt was opened because the previous report ({report_id}) was rejected in its review. Read the "
+            "review findings before running: ai_review / ai_review_history (the review AI's findings) and "
+            "rejection_reason / rejection_history (the rejection) of GET {api}/document/{report_id}.\n"
+            "- Where a finding points at the scenario, correct the cases, save them, then run. Each case you change "
+            "follows this section's remark rule (`scenario_fix:` / `expected_change:`) as it is. The server builds the "
+            "report (TSR) again from the run's results; never edit the report yourself.\n"),
         "without_cases": "- This TS has no cases. Write the cases from the requirement yourself, save them and run them "
                          "right away.\n",
         "with_cases": (
@@ -346,6 +362,13 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "ja": {
         "heading": "## シナリオ作成・実行 (一段階)\n---\n",
         "intro": "このカードはシナリオの作成と実行を一段階で行う。このTSはレビュー・承認前の草案である。\n",
+        "rejected": (
+            "- 前回のレポート({report_id})がレビューで差し戻されたため、この試行が開かれた。実行前にレビュー指摘を読む: "
+            "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)と"
+            "rejection_reason・rejection_history(差し戻し理由)。\n"
+            "- 指摘がシナリオを指していればケースを修正して保存してから実行する。修正したケースごとにこの節の備考規則"
+            "(`scenario_fix:` / `expected_change:`)をそのまま守る。レポート(TSR)は実行結果からサーバーが作り直す。"
+            "レポートを自分で修正しない。\n"),
         "without_cases": "- このTSにはケースがない。要件からケースを自分で書いて保存し、すぐに実行する。\n",
         "with_cases": (
             "- このTSには事前に書かれたケースがある。ケースごとに要件と実際の動作に照らして読み、正しければそのまま実行する。\n"
@@ -372,11 +395,16 @@ _ONE_STAGE_SCENARIO_TEXT = {
 }
 
 
-def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str]) -> str:
-    """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default)."""
+def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str],
+                              rejected_report_id: Optional[str] = None) -> str:
+    """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default).
+    F172-9: ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
+    the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was."""
     words = _ONE_STAGE_SCENARIO_TEXT.get(locale or "ko") or _ONE_STAGE_SCENARIO_TEXT["ko"]
     body = words["with_cases"] if has_cases else words["without_cases"]
-    return (words["heading"] + words["intro"] + (body + words["save"]).format(api=api_base_url, doc_id=doc_id)
+    rejected = words["rejected"] if rejected_report_id else ""
+    return (words["heading"] + words["intro"]
+            + (rejected + body + words["save"]).format(api=api_base_url, doc_id=doc_id, report_id=rejected_report_id)
             + "\n")
 
 
@@ -389,6 +417,7 @@ def _build_spec_result_mention(
     locale: Optional[str] = None,
     ref_doc_ids: Optional[list] = None,
     one_stage: bool = False,
+    rejected_report_id: Optional[str] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
 
@@ -430,7 +459,8 @@ def _build_spec_result_mention(
     project = doc.get("project_id")
     # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
     scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
-                                                and test_spec_service.has_cases(text), locale) if one_stage else "")
+                                                and test_spec_service.has_cases(text), locale, rejected_report_id)
+                      if one_stage else "")
     read_line = "Read the TS as the scenario section above says. " if one_stage else "Read the approved TS. "
     no_edit = "" if one_stage else " Do not edit the TS in this step."
     hand_off = ("- Run each automated Case with the code case execution below, after your last TS save.\n"

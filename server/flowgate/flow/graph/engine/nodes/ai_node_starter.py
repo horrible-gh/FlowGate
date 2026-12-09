@@ -155,6 +155,24 @@ def _one_stage_test(job: dict) -> bool:
         return False
 
 
+def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
+    """F172-9: the card's report (TSR) is rejected while its test execution starts -- the attempt was opened to run the
+    test again after its review (``report_rerun``, the review AI's automatic one or a person's command; the new attempt
+    keeps the card's report). Its doc id, for the mention to tell where the review findings are read; else None.
+    Unreadable: None (the mention as before)."""
+    try:
+        from flowgate.flow.card.documents import lines as card_lines                # noqa: PLC0415
+        node = job.get("node") or {}
+        line = card_lines.line_document(flow_id, job["node_key"], "report", node.get("node_type"),
+                                        node.get("doc_type")) or {}
+        doc = line.get("document")
+    except Exception:  # noqa: BLE001
+        return None
+    if doc and doc.get("type_code") == "TSR" and doc.get("doc_review_status") == "rejected":
+        return doc["doc_id"]
+    return None
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
@@ -205,11 +223,14 @@ def start_ai_invoke(job: dict) -> dict:
             from flowgate.delivery.verify.runs import service as test_run_service
             # F116-4: the test execution stage of a card right after a join card is handed the lines' result
             # documents too (only those: its own mention never carried the job's references)
+            one_stage = _one_stage_test(job)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
                 locale=job.get("locale") or "ko", specification=True,
                 ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None,
-                one_stage=_one_stage_test(job))
+                one_stage=one_stage,
+                # F172-9: a rerun after the report's rejection reads the review findings first
+                rejected_report_id=_rejected_report(flow_id, job) if one_stage else None)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={
