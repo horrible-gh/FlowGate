@@ -31,6 +31,13 @@ def test_test_tree_follows_the_rules():
         pytest.fail("test tree rule violations:\n" + "\n".join(problems), pytrace=False)
 
 
+def test_test_tree_has_no_top_folder_outside_the_structure_roots():
+    problems = rules.check_top_folders(TESTS, rules.structure_roots(SERVER))
+
+    if problems:
+        pytest.fail("test tree top folders:\n" + "\n".join(problems), pytrace=False)
+
+
 def test_structure_roots_are_the_server_top_packages_and_the_extra_folders():
     roots = rules.structure_roots(SERVER)
 
@@ -180,3 +187,33 @@ def test_only_the_named_roots_are_checked(tmp_path):
     problems = rules.check_tree(root, ["flow"])
 
     assert [problem.split(": ")[0] for problem in problems] == ["flow/graph/test_a.py"]
+
+
+# ── top-level folders ───────────────────────────────────────────────────────
+
+ALLOWED_TREE = {"flow/graph/test_draft_save.py": "def test_a():\n    pass\n", "testkit/__init__.py": "",
+                "conftest.py": "", "__pycache__/conftest.cpython-313.pyc": "",
+                ".pytest_cache/README.md": ""}
+
+
+@pytest.mark.parametrize("folder", ["modules", "regression", "app", "integration"])
+def test_top_folder_outside_the_structure_roots_is_reported(tmp_path, folder):
+    root = make_tree(tmp_path, {**ALLOWED_TREE, f"{folder}/flow_gate/test_remote_api.py": "def test_a():\n    pass\n"})
+
+    problems = rules.check_top_folders(root, ["flow"])
+
+    assert rules_hit(problems) == {"top-folder"}
+    assert [problem.split(": ")[0] for problem in problems] == [folder]
+
+
+def test_empty_leftover_top_folder_is_reported_too(tmp_path):
+    root = make_tree(tmp_path, ALLOWED_TREE)
+    (root / "modules" / "flow_gate" / "__pycache__").mkdir(parents=True)
+
+    assert [problem.split(": ")[0] for problem in rules.check_top_folders(root, ["flow"])] == ["modules"]
+
+
+def test_tree_with_only_structure_roots_testkit_caches_and_hidden_folders_passes(tmp_path):
+    root = make_tree(tmp_path, ALLOWED_TREE)
+
+    assert rules.check_top_folders(root, ["flow"]) == []

@@ -278,6 +278,29 @@ def check_tree(tests_root: Path, roots: "list[str] | None" = None) -> list[str]:
     return problems
 
 
+TESTKIT_FOLDER = "testkit"
+
+
+def check_top_folders(tests_root: Path, roots: list[str]) -> list[str]:
+    """Only the structure roots and ``testkit`` sit directly under the tests root.
+
+    ``check_tree`` walks the named roots only, so a folder outside them (an old ``modules/`` or
+    ``regression/`` that a merge from an older tree brings back) would go unchecked; it is reported
+    here instead. Caches (``__pycache__``) and hidden folders (``.pytest_cache``) are not counted.
+    """
+    tests_root = Path(tests_root)
+    allowed = set(roots) | {TESTKIT_FOLDER}
+    problems = []
+    for path in sorted(tests_root.iterdir()):
+        if not path.is_dir() or path.name == "__pycache__" or path.name.startswith("."):
+            continue
+        if path.name not in allowed:
+            problems.append(f"{path.name}: top-folder: not a test folder of the tree; allowed are "
+                            f"{', '.join(sorted(allowed))}")
+    return problems
+
+
+
 # ── coverage of server packages and routes ───────────────────────────────────
 
 def package_file_name(package: str) -> str:

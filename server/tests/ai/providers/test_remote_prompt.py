@@ -136,6 +136,21 @@ def test_the_agents_truncation_flag_reaches_the_run(pull):
     assert status == "started_ok" and run["stdout_truncated"] is True
 
 
+def test_a_timed_out_prompt_carries_the_times_of_its_agent_job(pull, owner):
+    agent, seen = add_agent(owner=owner["user_id"]), []
+    worker = pull(agent, watching(ends("TIMED_OUT", None, 60.0), seen))
+
+    outcome = remote_prompt.complete_prompt(mine(owner, agent), "p", owner_user_id=owner["user_id"], timeout=3600)
+
+    job = worker.received[0]
+    meta = AgentJobService().get_ai_job(job["job_id"], job["attempt_id"])
+    _run_id, run = seen[0]
+    assert (run["timeout_sec"], run["chat_timeout_sec"]) == (3600, 3600)
+    assert outcome.kind == rt.PROBE_TIMEOUT and meta["claimed_at"] and meta["started_at"]
+    assert outcome.agent_job == {"claimed_at": meta["claimed_at"], "started_at": meta["started_at"]}
+    assert remote_prompt.agent_job_times(None) is None and remote_prompt.agent_job_times({"job_id": "j"}) is None
+
+
 # ── connection subjects: the requester's own AI ───────────────────────────────────────────────
 
 def subject(**fields):
