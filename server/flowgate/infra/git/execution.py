@@ -447,7 +447,6 @@ def decide(job):
         if session and session["status"] == "done":
             return runner.Decision(runner.APPLIED_NEXT, next_phase="push", evidence={"sync_done": True})
         if session and session["status"] == "open":
-            from flowgate.delivery.gate.merge.finalize import target as merge_target
             if merge_target.attempt_phase(session) == merge_target.PHASE_CONFLICT:
                 return runner.Decision(runner.APPLIED_NEXT, next_phase="conflict",
                     evidence={"merge_id": session["merge_id"], "sync_conflict": True})

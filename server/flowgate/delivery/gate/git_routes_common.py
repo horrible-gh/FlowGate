@@ -11,9 +11,11 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from flowgate.account.identity.rbac.decorators import _has_permission
+from flowgate.ai.source.auth_outbound import verify_bearer  # noqa: F401 -- shared by the split route files
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.gate.merge.review import GitServiceError
 from flowgate.infra.git.credentials import git_error_envelope
+from flowgate.workspace.project.templates import provision as template_provision  # noqa: F401 -- shared by the split route files
 
 
 router = APIRouter(prefix="/api/v1", tags=["Git"])
