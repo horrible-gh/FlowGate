@@ -403,7 +403,9 @@ def post_spec_scenario(ts_id: str, request: Request, payload: dict = Body(...)):
     Body ``{expected_revision, content, body_sha256?, body_chars?, force_encoding_reason?}`` -> ``{ok, doc_id,
     revision_no, updated_at, replayed, token_consumed: false}``. Refusals: 403 ``test_run_scope_forbidden`` (another
     document or token) / ``scenario_write_forbidden`` (not the active one-stage attempt), 409 ``run_in_progress``,
-    and the card document store's own (``revision_conflict``, an invalid specification, encoding, identity).
+    422 ``invalid_spec`` (``errors``, ``message``: an automated case that is new or changed and cannot run, e.g. no
+    ``run_command``; the editor's save refuses the same), and the card document store's own (``revision_conflict``,
+    an invalid specification, encoding, identity).
     """
     with graph_source_hooks.write_session():
         return _post_spec_scenario_in_session(ts_id, payload, request)
