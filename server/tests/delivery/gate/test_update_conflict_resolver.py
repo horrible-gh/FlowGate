@@ -1,5 +1,4 @@
-"""What the AI resolver of a 받아오기 (group update) conflict is told and what the server accepts from it
-(flowgate.v02test.0068).
+"""What the AI resolver of a group update (pull) conflict is told and what the server accepts from it.
 
 Real Git + SQLite jobs, the shape of F80's conflict: the Flow rewrote a function the base added
 log lines to (one conflict chunk) while the base ALSO changed a far part of the same file, which
