@@ -16,7 +16,7 @@ if (mode === 'server') {
     return !probe.error && probe.status === 0
   })
   if (!python) throw new Error('Python interpreter not found (PYTHON, python3, python)')
-  run(python, ['-m', 'pytest', '-q', '../server/tests/regression/test_voice_0058.py', '../server/tests/architecture/test_0086_third_party_notices.py'])
+  run(python, ['-m', 'pytest', '-q', '../server/tests/workspace/voice/test_voice_distribution.py', '../server/tests/architecture/test_license_notices.py'])
   process.exit(0)
 }
 run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--include=dev', '--ignore-scripts', '--no-audit', '--no-fund'], process.platform === 'win32')

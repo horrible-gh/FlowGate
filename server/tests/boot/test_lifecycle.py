@@ -8,7 +8,6 @@ import startup
 from flowgate.app import lifecycle
 from flowgate.ai.evaluation.repository.ai_evaluations import AlreadyRunning
 from testkit import seed
-from testkit.fakes.boot import held_scratch_sweep  # noqa: F401  (fixture)
 from testkit.seed import ai_evaluation as evaluation_seed
 
 

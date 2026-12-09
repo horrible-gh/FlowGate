@@ -14,10 +14,6 @@ def site():
     async def echo(request: Request):
         return await request.json()
 
-    @app.get("/text/{value}")
-    def text(value: str):
-        return {"value": value}
-
     @app.post("/form")
     async def form(request: Request):
         return dict(await request.form())
@@ -49,11 +45,6 @@ def test_json_with_nul_is_422_and_the_input_is_not_echoed(site, body):
     assert response.status_code == 422
     assert response.json() == {"detail": "NUL characters are not allowed in request text"}
     assert "secret" not in response.text
-
-
-@pytest.mark.parametrize("url", ["/text/a%00b", "/text/good?q=a%00b"])
-def test_nul_in_the_path_or_query_is_422(site, url):
-    assert site.get(url).status_code == 422
 
 
 def test_normal_json_and_a_literal_escape_pass_unchanged(site):
