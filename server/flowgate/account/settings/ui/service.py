@@ -80,8 +80,8 @@ TASKBAR_STYLE_FIELD = "designer_taskbar_style"
 TASKBAR_STYLE_DOMAIN = ("flowgate", "modern", "dock", "classic")
 TASKBAR_STYLE_DEFAULT = "flowgate"
 
-# ── Designer font size (flowgate.v02test.0160 F160-3) ───────────────────────
-# The Preferences window's six rows: 전체 and the chat / document / panel / code / terminal areas, in percent. A
+# ── Designer font size ─────────────────────────────────────────────────────
+# The Preferences window's six rows: overall and the chat / document / panel / code / terminal areas, in percent. A
 # closed list like the retention (membership, never a clamp); the screen draws the list from ``domain()``. They live in
 # their own table (migration 226) so a font size never creates the retention row.
 FONT_SCALE_DOMAIN = (85, 90, 100, 110, 120, 135, 150)
@@ -95,8 +95,8 @@ FONT_SCALE_FIELDS = {
     "designer_font_scale_code": "scale_code",
     "designer_font_scale_terminal": "scale_terminal",
 }
-# ── Designer tab visibility and start density (flowgate.v02test.0160 F160-4) ─
-# The Preferences window's 탭 보이기 / 배치 밀도 tabs. Each of the five tabs has its own boolean ("hidden", default False = shown),
+# ── Designer tab visibility and start density ───────────────────────────────
+# The Preferences window's show-tabs / layout-density tabs. Each of the five tabs has its own boolean ("hidden", default False = shown),
 # so no list-valued field is needed; the start density is a closed list like the retention (membership, never a clamp).
 # ``freeform`` is the server's name for the Designer's "free" density (no card step). They live in their own table
 # (migration 227) so hiding a tab or choosing a density never creates the retention row.

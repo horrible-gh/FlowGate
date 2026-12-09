@@ -1,9 +1,9 @@
-"""A Git-integrated Flow whose manual Git execution parks on a 받아오기 (group update) conflict.
+"""A Git-integrated Flow whose manual Git execution parks on a group update (pull) conflict.
 
 The project, the Flow's worktree, the remote and the job runs are ``testkit.seed.infra_git``'s: the tests
 take an ``infra_git.Slot`` and use ``edit``, ``upstream_change``, ``start_run`` and ``run_job`` as they
 are. Only what those do not cover is here: running the jobs of a run until it reaches a state, the
-conflict data of flowgate.v02test.0068 and the steps that park a run on it. Server imports are made
+conflict data and the steps that park a run on it. Server imports are made
 inside the functions (the modules need the store first).
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ def drive(slot: infra_git.Slot, job_id: str, until) -> dict:
     pytest.fail(str(view))
 
 
-# ── flowgate.v02test.0068: one side rewrote the function the other side added lines to ─────────────
+# ── one side rewrote the function the other side added lines to ────────────────────────────────────
 #
 # The shape of F80's conflict: the base (F82) added "why it was skipped" log lines inside a function,
 # the Flow rewrote that function so those lines have no place any more and already logs the same
