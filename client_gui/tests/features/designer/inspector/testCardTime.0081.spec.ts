@@ -130,15 +130,28 @@ describe('every run card — 실행 AI ⚙: the two time settings are [number][u
 })
 
 describe('the test card — one ⚙ beside the test run 작업 AI', () => {
-  it('the AI tab keeps its rows: case writing (작업 AI · 검수 AI · 검수 횟수), test run (작업 AI · 검수 AI · 검수 횟수); only the test run 작업 AI has a ⚙', async () => {
+  it('without scenario_pre_approval the AI tab has one 작성 · 실행 zone (작업 AI · 검수 AI · 검수 횟수) and its 작업 AI has the ⚙', async () => {
     const w = await tab('test')
-    expect(labels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수', '작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+    expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')
+    expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
+    expect(labels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
     expect(w.findAll('[data-test="inspector-ai-gear"]').map(item => item.attributes('data-gear'))).toEqual(['execution'])
-    expect(w.find('[data-zone="case_write"] [data-test="inspector-ai-gear"]').exists()).toBe(false)
     const pop = await gear(w)
     expect(pop.get('.inspector-ai-pop-title').text()).toBe('테스트 실행 시간 설정')
     // the window's rows do not count to the tab's: the tab's own rows are the same with it open
-    expect(labels(w).filter(label => !labels(pop).includes(label as string))).toEqual(['작업 AI', '검수 AI', '검수 횟수', '작업 AI', '검수 AI', '검수 횟수'])
+    expect(labels(w).filter(label => !labels(pop).includes(label as string))).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+  })
+
+  it('with scenario_pre_approval the AI tab keeps case writing and test run; only the test run 작업 AI has a ⚙', async () => {
+    const w = await tab('test', { scenario_pre_approval: true })
+    expect(w.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
+    await w.get('[data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click'); await flushPromises()
+    expect(labels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.find('[data-test="inspector-ai-gear"]').exists()).toBe(false)
+    await w.get('[data-zone="test_run"] [data-test="ai-acc-head"]').trigger('click'); await flushPromises()
+    expect(labels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.findAll('[data-test="inspector-ai-gear"]').map(item => item.attributes('data-gear'))).toEqual(['execution'])
   })
 
   it('케이스 수 is the default and shows no 횟수 row; 1회 시간 [2][분]; no 자동 케이스 row (F81)', async () => {
