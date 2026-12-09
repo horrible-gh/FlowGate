@@ -9,6 +9,7 @@ and no API request is started:
     connection_transport.answers_without_text("output_limit_reached", "finish_reason=length")  # no text, cause known
     connection_transport.answers_cut_off("half an answer", "finish_reason=length")  # text, cut at the output limit
     connection_transport.fails("auth_failed")        # any failure kind of the invoke engine's probe
+    connection_transport.fails("timeout", agent_job={"claimed_at": ..., "started_at": ...})  # remote timeout
     connection_transport.raises(RuntimeError("x"))   # the transport crashed
     connection_transport.holds()                     # the next step stays running until ``release``
     connection_transport.holds(ignore_cancel=True)   # ... and ends only when released, even after a cancel
@@ -48,6 +49,7 @@ class Step:
     empty_reason: str = ""
     diagnostic: str = ""
     truncated: bool = False
+    agent_job: Optional[dict] = None
 
 
 class ConnectionTransport:
@@ -77,8 +79,9 @@ class ConnectionTransport:
         self._steps.append(Step("ok", text, diagnostic=diagnostic, truncated=True))
         return self
 
-    def fails(self, kind: str) -> "ConnectionTransport":
-        self._steps.append(Step(kind))
+    def fails(self, kind: str, *, agent_job: Optional[dict] = None) -> "ConnectionTransport":
+        """The step fails with ``kind``; ``agent_job`` is the Agent Job times a remote timeout carries."""
+        self._steps.append(Step(kind, agent_job=agent_job))
         return self
 
     def raises(self, error: BaseException) -> "ConnectionTransport":
@@ -146,17 +149,19 @@ class ConnectionTransport:
             raise step.error
         self.outcomes.append(step.kind)
         return _outcome(step.kind, step.text if step.kind == "ok" else "", step.empty_reason, step.diagnostic,
-                        step.truncated)
+                        step.truncated, step.agent_job)
 
     @property
     def prompts(self) -> list[str]:
         return [call["prompt"] for call in self.calls]
 
 
-def _outcome(kind: str, text: str = "", empty_reason: str = "", diagnostic: str = "", truncated: bool = False):
+def _outcome(kind: str, text: str = "", empty_reason: str = "", diagnostic: str = "", truncated: bool = False,
+             agent_job: Optional[dict] = None):
     from flowgate.ai.invoke.engine import runtime
 
-    return runtime.ProbeOutcome(kind, text, empty_reason=empty_reason, diagnostic=diagnostic, truncated=truncated)
+    return runtime.ProbeOutcome(kind, text, empty_reason=empty_reason, diagnostic=diagnostic, truncated=truncated,
+                                agent_job=agent_job)
 
 
 @pytest.fixture
