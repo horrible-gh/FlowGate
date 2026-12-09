@@ -1,6 +1,5 @@
 // The run result windows of the Designer Shell.
 import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { createRunResultWatch, type RunResultWatch, type runWaitText } from '@/features/ai'
 import { useProjectStore } from '@/features/project'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -17,10 +16,12 @@ export function useRunResults(deps: RunResultDeps): {
   runResult: RunResultWatch
   runResultFlowName: ComputedRef<string | null>
   discardCorruptRunCommand: () => void
+  discardConfirmOpen: ComputedRef<boolean>
+  confirmDiscardCorrupt: () => void
+  cancelDiscardCorrupt: () => void
 } {
   const { center, toasts, tellRunWait } = deps
   const projectStore = useProjectStore()
-  const { t } = useI18n()
   // flowgate.v02.0113 T#5 (0030-M §5, 7-1): the run result windows. A 다음 단계 / 전체 실행 command the server took is watched
   // each time its Flow's run is idle again; only a completed or failed command opens the 1st window, once (a step boundary,
   // a manual write wait or a branch waiting shows on the Canvas only, and a waiting command that may still go on with a
@@ -132,9 +133,20 @@ export function useRunResults(deps: RunResultDeps): {
       }
     }
   }, { flush: 'sync' })
+  const discardTarget = ref<string | null>(null)
+  const discardConfirmOpen = computed(() => discardTarget.value !== null)
   function discardCorruptRunCommand() {
-    const recovery = center.activeRun.value?.commandRecovery
-    if (recovery?.discardCorrupt && window.confirm(t('gui.designer.top.run_command_recovery.discard_warning'))) void recovery.discardCorrupt()
+    const flowId = center.state.activeFlowId
+    if (flowId && center.state.runs[flowId]?.commandRecovery?.discardCorrupt) discardTarget.value = flowId
+  }
+  function confirmDiscardCorrupt() {
+    const flowId = discardTarget.value
+    discardTarget.value = null
+    const discard = flowId ? center.state.runs[flowId]?.commandRecovery?.discardCorrupt : null
+    if (discard) void discard()
+  }
+  function cancelDiscardCorrupt() {
+    discardTarget.value = null
   }
   watch(
     () => Object.keys(runResult.pending).map((flowId) => {
@@ -170,7 +182,8 @@ export function useRunResults(deps: RunResultDeps): {
     keptWindows.clear()
     keptWaits.clear()
     runResult.clear()
+    discardTarget.value = null
   })
 
-  return { runResult, runResultFlowName, discardCorruptRunCommand }
+  return { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt }
 }

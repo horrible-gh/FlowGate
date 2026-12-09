@@ -4,7 +4,7 @@ from __future__ import annotations
 from testkit.seed.migrations import Scratch
 from testkit.seed.migrations_probe import insert_row
 
-RIGHT_TABS_FILE = "228_user_designer_view_tabs.sql"
+RIGHT_TABS_FILE = "228a_user_designer_view_tabs.sql"
 USER_ID = "u_designer_view"
 STAMP = "2026-01-01T00:00:00Z"
 SAVED = {"hide_project": 0, "hide_file": 0, "hide_palette": 1, "hide_conversation": 0, "hide_git": 1,

@@ -59,3 +59,14 @@ def create_set(name: str | None = None, *, instruction: str = "Write a function 
 
     return service.create_set({"name": name or f"Set {next(_numbers)}", "instruction": instruction,
                                "constraints": constraints or []}, None)
+
+
+def check_command_run(evaluation_id: str) -> dict | None:
+    """The command queue run of the evaluation's checks (``argv``, ``cwd``, ``cmd_line``, ``env_ref``, ``status`` ...),
+    or None when the server queued none. Its ``cwd`` is the evaluation directory the checks ran in."""
+    from flowgate.infra.db.connection import get_store
+    from flowgate.infra.process import command_runs
+
+    row = get_store()._fetch_one("SELECT run_id FROM command_runs WHERE source_ref = ?",
+                                 [f"ai_evaluation:{evaluation_id}"])
+    return command_runs.get(row["run_id"]) if row else None

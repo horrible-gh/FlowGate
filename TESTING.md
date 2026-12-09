@@ -58,6 +58,10 @@ belongs in `server/tests/flow/graph/`.
 
 Rules for the tree:
 
+- Only the folders of the table sit directly under `tests/`: the top packages of `server/flowgate` (except
+  `app`, which `boot` covers), `boot`, `migrations`, `architecture`, `e2e` and `testkit`. Any other folder
+  there, such as an old `modules/` or `regression/` that a merge brings back, fails
+  `tests/architecture/test_test_tree_rules.py`. `__pycache__` and hidden folders are not counted.
 - Test folders have no `__init__.py`. `testkit` is the only importable test package; `tests/conftest.py`
   registers it by its location.
 - `conftest.py` files hold fixtures for their folder only. Shared fixtures belong in `testkit`.
@@ -66,7 +70,9 @@ Rules for the tree:
 
 ## 2. File rules
 
-`tests/architecture/test_test_tree_rules.py` runs these rules over the whole tree.
+`tests/architecture/test_test_tree_rules.py` runs these rules over every allowed top-level folder of the tree
+(`testkit` is exempt). The files of a folder outside the allowed ones are not checked one by one: the
+folder itself fails the top-level folder check.
 
 - File name: `test_<what is verified>.py`. No card number, Flow number, `_partNN` or prefix.
   Test name: `test_<situation>_<expected result>`.

@@ -6,9 +6,8 @@ import Topbar from '@/app/components/Topbar.vue'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUserWithCaps as setCurrentUser } from '../helpers/capabilities'
 
-// 0072-T: the main screen's top-right avatar opens the account menu; log out calls the
-// existing logout() (mocked here — its POST /auth/logout → clean-up → /login path is covered
-// by the settings tests) without the Designer header's confirmation step.
+// 0072-T: the main screen's top-right avatar opens the shared account menu; log out calls the
+// existing logout() with no confirmation (mocked here — the real path is topbarAccountMenu.0078).
 const signOut = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/core/auth/logout', () => ({ logout: signOut }))
 registerAppMessages(i18n)
@@ -64,14 +63,11 @@ describe('Topbar account menu (0072-T)', () => {
 
   it('logs out in two clicks (avatar → 로그아웃) through the existing logout(), with no confirmation', async () => {
     const { w } = await setup()
-    const confirm = vi.spyOn(window, 'confirm')
-
     await w.get('button.gui-user').trigger('click')
-    await w.get('[data-test="topbar-account-logout"]').trigger('click')
+    await w.get('[data-test="account-logout"]').trigger('click')
     await flushPromises()
 
     expect(signOut).toHaveBeenCalledTimes(1)
-    expect(confirm).not.toHaveBeenCalled()
     expect(w.find('[role="menu"]').exists()).toBe(false)
   })
 
@@ -79,13 +75,13 @@ describe('Topbar account menu (0072-T)', () => {
     const { router, w } = await setup()
 
     await w.get('button.gui-user').trigger('click')
-    await w.get('[data-test="topbar-account-profile"]').trigger('click')
+    await w.get('[data-test="account-profile"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/settings/me/account')
     expect(w.find('[role="menu"]').exists()).toBe(false)
 
     await w.get('button.gui-user').trigger('click')
-    await w.get('[data-test="topbar-account-password"]').trigger('click')
+    await w.get('[data-test="account-password"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/settings/me/security')
     expect(signOut).not.toHaveBeenCalled()
@@ -97,13 +93,13 @@ describe('Topbar account menu (0072-T)', () => {
 
     await trigger.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
-    expect(document.activeElement).toBe(w.get('[data-test="topbar-account-profile"]').element)
+    expect(document.activeElement).toBe(w.get('[data-test="account-profile"]').element)
 
     await w.get('[role="menu"]').trigger('keydown', { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(w.get('[data-test="topbar-account-logout"]').element)
+    expect(document.activeElement).toBe(w.get('[data-test="account-logout"]').element)
 
     await w.get('[role="menu"]').trigger('keydown', { key: 'Home' })
-    expect(document.activeElement).toBe(w.get('[data-test="topbar-account-profile"]').element)
+    expect(document.activeElement).toBe(w.get('[data-test="account-profile"]').element)
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
@@ -137,6 +133,6 @@ describe('Topbar account menu (0072-T)', () => {
     const { w } = await setup()
     i18n.global.locale.value = locale as 'ko' | 'en' | 'ja'
     await w.get('button.gui-user').trigger('click')
-    expect(w.get('[data-test="topbar-account-logout"]').text()).toBe(label)
+    expect(w.get('[data-test="account-logout"]').text()).toBe(label)
   })
 })

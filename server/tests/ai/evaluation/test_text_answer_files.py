@@ -3,10 +3,14 @@ worker lays them out where a CLI on this server would have written them, and tel
 import pytest
 
 from flowgate.ai.evaluation import answer_files
-from testkit.fakes.ai_evaluation import judge_review, judge_task
+from testkit.fakes.ai_evaluation import echo_checks, judge_review, judge_task
+from testkit.fakes.command_queue import scripted_command_queue  # noqa: F401  (fixture)
 from testkit.seed import ai_providers as provider_seed
 
 DIRECTORIES = ("output", "sample-project")
+# The judge must write checks (F155 0562475f6); their run on the test line ends as one passing test
+# (scripted_command_queue), so these tests stay on the answer files.
+PASSING = echo_checks("Ran 1 test in 0.0s\n\nOK\n")
 ANSWER = """I fixed the function.
 
 ### output/add.py
@@ -26,10 +30,10 @@ I would verify it with `python -c "from add import add; assert add(1, 2) == 3"`.
 
 
 @pytest.fixture
-def run(client, evaluation_run, judge):
+def run(client, evaluation_run, judge, scripted_command_queue):  # noqa: F811
     """``run(target, answer)`` evaluates the target with that scripted answer and returns the settled body."""
     def settle(target, answer):
-        evaluation_run.transport.answers(judge_task()).answers(answer).answers(judge_review(80))
+        evaluation_run.transport.answers(judge_task(checks=PASSING)).answers(answer).answers(judge_review(80))
         started = client.post("/api/v1/ai-evaluations", json={
             "target_provider_id": target["id"], "judge_provider_id": judge["id"]})
         assert started.status_code == 202, started.json()
@@ -117,3 +121,54 @@ def test_later_block_for_the_same_path_replaces_the_earlier_one_and_fences_may_b
     text = "### output/a.md\n````\nold\n````\n\n### output/a.md\n````markdown\n```\ninner\n```\n````\n"
 
     assert answer_files.files_in_answer(text, "eval_abc", DIRECTORIES) == {"output/a.md": "```\ninner\n```\n"}
+
+
+MIXED_ANSWER = """I wrote the program.
+
+### eval_1/output/app.py
+```python
+print('hi')
+```
+
+`eval_1/sample-project/a.py`:
+````
+x = 2
+```inner```
+````
+
+**eval_1/checks/evil.py**
+```
+import os
+```
+
+eval_1/output/../../escape.py
+```
+x
+```
+
+eval_1/output/RESPONSE.md
+```
+overwritten
+```
+
+output/notes.txt
+```
+first
+```
+
+output/notes.txt (new)
+~~~
+second
+~~~
+
+```
+no path before this block
+```
+"""
+
+
+def test_files_of_a_mixed_answer_are_read_from_their_path_and_fence_inside_the_two_folders_only():
+    files = answer_files.files_in_answer(MIXED_ANSWER, "eval_1", DIRECTORIES)
+
+    assert files == {"output/app.py": "print('hi')\n", "sample-project/a.py": "x = 2\n```inner```\n",
+                     "output/RESPONSE.md": "overwritten\n", "output/notes.txt": "second\n"}

@@ -1,8 +1,12 @@
-"""Fixtures of the delivery/gate tests: a project, a Flow, a user without a role and a connected repository."""
+"""Fixtures of the delivery/gate tests: a project, a Flow, a user without a role, a connected repository and a
+provisioned Git-integrated Flow (``slot``)."""
 import pytest
 
 from testkit import seed
-from testkit.seed import delivery_gate
+from testkit.fakes.delivery_gate import (  # noqa: F401 -- fixtures served to this folder
+    gate_notices, merge_session_rows, scope_record,
+)
+from testkit.seed import delivery_gate, infra_git
 
 
 @pytest.fixture
@@ -33,6 +37,12 @@ def anonymous_client(api_client):
 @pytest.fixture
 def remote(git_remote):
     return git_remote("main")
+
+
+@pytest.fixture
+def slot(store, git_remote):
+    """``infra_git.Slot`` of a Git-integrated project whose Flow has its worktree (git missing: skipped)."""
+    return infra_git.provision(infra_git.integrated_slot(git_remote("main")))
 
 
 @pytest.fixture

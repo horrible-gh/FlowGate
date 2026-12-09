@@ -1,7 +1,8 @@
 """Card placement and run start of a chat (stage 1). Everything is the Graph's own write path:
 
-- placement: one whole-draft save (``graph_service.save_draft``: ownership, run lock, draft version, protected cards,
-  card documents and new card settings), built on the current draft (else the latest revision);
+- placement: one whole-draft save (``graph_service.write_draft``: ownership, run lock, draft version, protected cards,
+  card documents and new card settings), built on the current draft (else the latest revision), in one Flow guard
+  with the start card it may add and the positions, so a refused placement keeps none of them;
 - start: the draft, if any, confirmed against the latest revision (``confirm_service.confirm_revision``), then
   ``run_service.start_run`` in ``full`` mode (an idle or paused run goes on with the latest revision, as the Run
   button does).
@@ -47,9 +48,9 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.model import draft_request as dr
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, LABEL_MAX_LEN
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, LABEL_MAX_LEN, NODE_KEY_PREFIX
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
-from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot
+from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start
 from flowgate.flow.graph.engine.nodes import confirm as confirm_service
 from flowgate.flow.graph.engine.run import service as run_service
@@ -201,16 +202,34 @@ LAYOUT_QUESTION = ("Ask the user once how cards should be laid out: horizontal (
                    "(\"vertical this time\") and saves nothing.")
 
 
+# The Canvas edge a person cannot cross (x=0, y=0); a card is never saved above or left of it.
+MIN_XY = 0
+OUTSIDE_NEXT = "Place again with x >= 0 and y >= 0, or omit x and y to let the server compute the position."
+
+
 def _card_at(item: dict, i: int) -> Optional[tuple[float, float]]:
     """F164-3: a card's chosen position (``x`` and ``y`` together, Canvas coordinates), else None: the server computes
-    it (``card_layout``)."""
+    it (``card_layout``). A value below ``MIN_XY``: 422, nothing saved."""
     if "x" not in item and "y" not in item:
         return None
     for name in ("x", "y"):
         value = item.get(name)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise _invalid(f"cards[{i}].{name}", "x_and_y_numbers_required")
+    errors = [{"field": f"cards[{i}].{name}", "reason": "below_minimum", "value": item[name], "minimum": MIN_XY}
+              for name in ("x", "y") if item[name] < MIN_XY]
+    if errors:
+        raise GraphApiError(422, "invalid_request", {"errors": errors, "next": OUTSIDE_NEXT})
     return float(item["x"]), float(item["y"])
+
+
+def require_inside(flow_id: str, positions: dict) -> None:
+    """The positions a placement newly decided (``{node_key: (x, y)}``), before they are saved: one below
+    ``MIN_XY`` refuses the placement (409, raised in its guard: nothing of it is kept)."""
+    outside = [{"node_key": key, "axis": axis, "value": value, "minimum": MIN_XY}
+               for key, point in positions.items() for axis, value in zip(("x", "y"), point) if value < MIN_XY]
+    if outside:
+        raise GraphApiError(409, "chat_cards_position_outside", {"flow_id": flow_id, "positions": outside})
 
 
 LAYOUT_FIELDS = ("direction", "preference", "tidy", "wrap", "undo_id")
@@ -273,11 +292,12 @@ def _drawn(flow_id: str, record: dict) -> dict:
 
 
 def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[str]) -> None:
-    """In the start card's own guard (``root_start.ensure_start_card`` saved no position: its root had none): the start
+    """In the placement's Flow guard (``root_start.ensure_start_card`` saved no position: its root had none): the start
     card drawn where a chat's start card goes (``card_layout.START``, else past the cards already drawn), so it and the
     cards after it never fall to the auto draft row (y=320)."""
     record = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
     x, y = card_layout.positions([], _drawn(flow_id, record), [key], direction)[key]
+    require_inside(flow_id, {key: (x, y)})
     layout_store.save_position(flow_id, key, x, y, user_id)
 
 
@@ -469,6 +489,7 @@ def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict,
              if abs(p[0] - drawn[k][0]) >= 0.5 or abs(p[1] - drawn[k][1]) >= 0.5}
     if not moved:
         return {}
+    require_inside(flow_id, moved)
     info["undo_id"] = layout_memory.save_undo(flow_id, user_id, {k: drawn[k] for k in moved})
     info["moved"] = sorted(moved)
     for key, (x, y) in moved.items():
@@ -534,113 +555,131 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             _place_start_card(flow_id, key, direction, user_id)     # F164-3: same guard as the start card
         return key
 
-    # the Flow's start card first, whatever the draft already holds (the one rule of
-    # ``root_start``, also run when the root is registered); no edge is made to or from it here.
-    # Explicit topology must not create a root before a rejected request.
-    started = with_flow_guard(flow_id, ensure_start) if links is None else None
-    record, version = _definition(flow_id)
-    saved_at = layout_store.positions(flow_id)
-    drawn = _drawn(flow_id, record)
-    rows = _run_rows(flow_id)
-    protected = {k for k, r in rows.items() if r.get("status") in PROTECTED}
-    # A definition still without any card: no single live root to start from (none, or ambiguous: 409).
-    root = _root(flow_id) if not record.get("nodes") else None
-    try:
-        if links is not None:
-            chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root)
-        else:
-            chosen = placement.plan(record.get("nodes", []), record.get("edges", []), protected, after, want_gate,
-                                    root_type=root["doc_type"] if root else None,
-                                    root_keys=[doc_key(root["doc_id"])] if root else ())
-    except placement.PlacementError as exc:
-        status = 404 if exc.code == "chat_cards_anchor_unknown" else 409
-        raise GraphApiError(status, exc.code, {"flow_id": flow_id, **exc.params}) from exc
-    root_card = None
-    if chosen.new_root is not None:
-        root_card = {"label": ROOT_NAMES[chosen.new_root][_locale(locale)],
-                     "palette_item_id": ROOT_PALETTE_IDS[chosen.new_root]}
-    if links is None:
-        draft = placement.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card)
-    else:
-        draft = topology.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card, links)
-    request = dr.parse_draft(draft)
-    if request.errors or request.draft_version is None:
-        raise GraphApiError(422, "chat_cards_draft_invalid", {"flow_id": flow_id,
-                                                              "errors": dr.sort_errors(request.errors)})
-    def write_roles(saved: dict) -> None:
-        # the chat's chosen roles, in the draft save's guard after the defaults were copied
-        keys = saved.get("key_map") or {}
-        chosen = [(keys[f"{placement.CLIENT_NODE}{i}"], card["roles"]) for i, card in enumerate(cards)
-                  if card.get("roles")]
-        if chosen:
-            placement_roles.write(flow_id, group.get("project_id"), user_id, chosen, owner)
-        for i, card in enumerate(cards):
-            if card.get("settings"):
-                _write_settings(flow_id, keys[f"{placement.CLIENT_NODE}{i}"], card["settings"], user_id, owner,
-                                f"cards[{i}].settings")
-
     laid_out: dict = {}
     tidied: dict = {}
     wrapped: dict = {}
 
-    def write_layout(saved: dict) -> None:
-        # F164-3: where the new cards (the new start card, the cards, the confirm card they end in) are drawn, saved in
-        # the draft save's guard so they never fall to the auto rows. The cards already there keep the place they are
-        # drawn at now (a saved position stays; ``save_position_if_absent`` never overwrites a person's). An existing
-        # confirm card the chain is inserted before moves to the chain's end only when it has no saved position, or
-        # (F164-4) when the new cards continue a line wrap: it then ends the wrapped tail (``_wrap_plan``).
-        keys = saved.get("key_map") or {}
-        current = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
-        new, fixed = [], {}
-        if chosen.new_root is not None:
-            new.append(keys[placement.CLIENT_ROOT])
-            fixed[keys[placement.CLIENT_ROOT]] = saved_at.get(doc_key(root["doc_id"]), card_layout.START)
-        for i, card in enumerate(cards):
-            new.append(keys[f"{placement.CLIENT_NODE}{i}"])
-            if card.get("at") is not None:
-                fixed[keys[f"{placement.CLIENT_NODE}{i}"]] = card["at"]
-        tail_gate = None
-        if chosen.new_gate and placement.CLIENT_GATE in keys:
-            new.append(keys[placement.CLIENT_GATE])
-        elif chosen.before is not None and _tail_gate(current, chosen.before):
-            if chosen.before not in saved_at:
-                new.append(chosen.before)
+    def guarded() -> tuple:
+        # F167-10: the start card, the cards and their positions are saved in one Flow guard, so a refused placement
+        # (e.g. 409 ``chat_cards_position_outside``) keeps none of them.
+        registered = registered_doc_types(group.get("project_id"))
+        # the Flow's start card first, whatever the draft already holds (the one rule of
+        # ``root_start``, also run when the root is registered); no edge is made to or from it here.
+        # Explicit topology must not create a root before a rejected request.
+        started = ensure_start() if links is None else None
+        record, version = _definition(flow_id)
+        saved_at = layout_store.positions(flow_id)
+        drawn = _drawn(flow_id, record)
+        rows = _run_rows(flow_id)
+        protected = {k for k, r in rows.items() if r.get("status") in PROTECTED}
+        # A definition still without any card: no single live root to start from (none, or ambiguous: 409).
+        root = _root(flow_id) if not record.get("nodes") else None
+        try:
+            if links is not None:
+                chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root)
             else:
-                tail_gate = chosen.before   # F164-4: saved where it was placed; a wrap moves it to the chain's end
-        edges_now = [(e["source"], e["target"]) for e in current.get("edges", [])]
-        base = dict(drawn)
-        if plan["tidy"]:
-            base.update(_tidy_first(flow_id, user_id, record, drawn, set(new), plan, tidied))
-        planned = _wrap_plan(current, edges_now, base, new, plan, wrapped, tail_gate)
-        if tail_gate is not None and tail_gate in planned:
-            new.append(tail_gate)           # laid out (and saved) with the new cards it ends
-        at = card_layout.positions(edges_now, base, new, direction, fixed, step=plan["step"], planned=planned)
-        for key, (x, y) in base.items():
-            if key not in saved_at and key not in at:
-                layout_store.save_position_if_absent(flow_id, key, x, y)
-        for key, (x, y) in at.items():
-            layout_store.save_position(flow_id, key, x, y, user_id)
-        laid_out.update(at)
-        # F164-4: the cards placed at a computed position, for the auto mode to learn from the user's moves
-        before_of: dict = {}
-        for source, target in edges_now:
-            before_of.setdefault(target, source)
-        layout_memory.mark_placed(flow_id, user_id, {k: (x, y, before_of.get(k)) for k, (x, y) in at.items()
-                                                 if k not in fixed})
+                chosen = placement.plan(record.get("nodes", []), record.get("edges", []), protected, after, want_gate,
+                                        root_type=root["doc_type"] if root else None,
+                                        root_keys=[doc_key(root["doc_id"])] if root else ())
+        except placement.PlacementError as exc:
+            status = 404 if exc.code == "chat_cards_anchor_unknown" else 409
+            raise GraphApiError(status, exc.code, {"flow_id": flow_id, **exc.params}) from exc
+        root_card = None
+        if chosen.new_root is not None:
+            root_card = {"label": ROOT_NAMES[chosen.new_root][_locale(locale)],
+                         "palette_item_id": ROOT_PALETTE_IDS[chosen.new_root]}
+        if links is None:
+            draft = placement.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card)
+        else:
+            draft = topology.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card, links)
+        request = dr.parse_draft(draft)
+        if request.errors or request.draft_version is None:
+            raise GraphApiError(422, "chat_cards_draft_invalid", {"flow_id": flow_id,
+                                                                  "errors": dr.sort_errors(request.errors)})
+        def write_roles(saved: dict) -> None:
+            # the chat's chosen roles, in the draft save's guard after the defaults were copied
+            keys = saved.get("key_map") or {}
+            chosen = [(keys[f"{placement.CLIENT_NODE}{i}"], card["roles"]) for i, card in enumerate(cards)
+                      if card.get("roles")]
+            if chosen:
+                placement_roles.write(flow_id, group.get("project_id"), user_id, chosen, owner)
+            for i, card in enumerate(cards):
+                if card.get("settings"):
+                    _write_settings(flow_id, keys[f"{placement.CLIENT_NODE}{i}"], card["settings"], user_id, owner,
+                                    f"cards[{i}].settings")
 
-    def after_save(saved: dict) -> None:
-        _save_preference(user_id, wanted)
-        if chooses:
-            write_roles(saved)
-        write_layout(saved)
+        def write_layout(saved: dict) -> None:
+            # F164-3: where the new cards (the new start card, the cards, the confirm card they end in) are drawn,
+            # saved in the draft save's guard so they never fall to the auto rows. The cards already there keep the
+            # place they are drawn at now (a saved position stays; ``save_position_if_absent`` never overwrites a
+            # person's). An existing confirm card the chain is inserted before moves to the chain's end only when it
+            # has no saved position, or (F164-4) when the new cards continue a line wrap: it then ends the wrapped tail
+            # (``_wrap_plan``).
+            keys = saved.get("key_map") or {}
+            current = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
+            new, fixed = [], {}
+            if chosen.new_root is not None:
+                new.append(keys[placement.CLIENT_ROOT])
+                fixed[keys[placement.CLIENT_ROOT]] = saved_at.get(doc_key(root["doc_id"]), card_layout.START)
+            for i, card in enumerate(cards):
+                new.append(keys[f"{placement.CLIENT_NODE}{i}"])
+                if card.get("at") is not None:
+                    fixed[keys[f"{placement.CLIENT_NODE}{i}"]] = card["at"]
+            tail_gate = None
+            if chosen.new_gate and placement.CLIENT_GATE in keys:
+                new.append(keys[placement.CLIENT_GATE])
+            elif chosen.before is not None and _tail_gate(current, chosen.before):
+                if chosen.before not in saved_at:
+                    new.append(chosen.before)
+                else:
+                    tail_gate = chosen.before   # F164-4: saved where it was placed; a wrap moves it to the chain's end
+            edges_now = [(e["source"], e["target"]) for e in current.get("edges", [])]
+            base = dict(drawn)
+            if plan["tidy"]:
+                base.update(_tidy_first(flow_id, user_id, record, drawn, set(new), plan, tidied))
+            planned = _wrap_plan(current, edges_now, base, new, plan, wrapped, tail_gate)
+            if tail_gate is not None and tail_gate in planned:
+                new.append(tail_gate)           # laid out (and saved) with the new cards it ends
+            at = card_layout.positions(edges_now, base, new, direction, fixed, step=plan["step"], planned=planned)
+            require_inside(flow_id, at)
+            for key, (x, y) in base.items():
+                if key not in saved_at and key not in at:
+                    layout_store.save_position_if_absent(flow_id, key, x, y)
+            for key, (x, y) in at.items():
+                layout_store.save_position(flow_id, key, x, y, user_id)
+            laid_out.update(at)
+            # F164-4: the cards placed at a computed position, for the auto mode to learn from the user's moves
+            before_of: dict = {}
+            for source, target in edges_now:
+                before_of.setdefault(target, source)
+            layout_memory.mark_placed(flow_id, user_id, {k: (x, y, before_of.get(k)) for k, (x, y) in at.items()
+                                                     if k not in fixed})
 
-    chooses = any(c.get("roles") or c.get("settings") for c in cards)
-    # F116-2: the chat's save is the AI's placement: the card attach rule (409 ``graph_anchor_closed`` with the cards it
-    # may attach to, answered as is) and the join rule (422 ``graph_join_card_required``) judge it as the AI.
+        def after_save(saved: dict) -> None:
+            _save_preference(user_id, wanted)
+            if chooses:
+                write_roles(saved)
+            write_layout(saved)
+
+        chooses = any(c.get("roles") or c.get("settings") for c in cards)
+        # F116-2: the chat's save is the AI's placement: the card attach rule (409 ``graph_anchor_closed`` with the
+        # cards it may attach to, answered as is) and the join rule (422 ``graph_join_card_required``) judge it as
+        # the AI.
+        with editing.acting_as(editing.AI):
+            saved = graph_service.write_draft(group, user_id, request, None, registered, _locale(locale),
+                                              join_rule=True)
+            issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
+            if issued:
+                current = definition_store.draft(flow_id)
+                card_settings_ports.cards_created(group, user_id,
+                                                 [node for node in current["nodes"] if node["node_key"] in issued])
+            after_save(saved)
+        return started, saved, record, root, chosen
+
+    from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.run import editing
-    with editing.acting_as(editing.AI):
-        saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
-                                         after_save=after_save, join_rule=True)
+    graph_service.require_writable(flow_id)
+    started, saved, record, root, chosen = with_flow_guard(flow_id, guarded)
     key_map = saved.get("key_map") or {}
     placed = []
     for i, card in enumerate(cards):
