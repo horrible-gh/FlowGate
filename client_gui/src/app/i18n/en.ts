@@ -363,9 +363,6 @@ export default {
     }
   },
   topbar: {
-    search_placeholder: 'Search projects, groups, files, settings...',
-    search_aria: 'Search (coming soon)',
-    search_unavailable: 'Search is not available yet.',
     notifications_aria: 'Notifications (coming soon)',
     user_role_admin: 'Administrator',
     user_role_member: 'Member',
@@ -427,7 +424,7 @@ export default {
       },
     },
     tip_label: 'Quick tip',
-    tip_text: 'Search (Ctrl + K) is not available yet. For now, use the left menu or the cards above to reach each screen.',
+    tip_text: 'Use the left menu or the cards above to reach each screen.',
     tip_close: 'Dismiss tip',
     side_aria: 'Work summary',
     panels: {
