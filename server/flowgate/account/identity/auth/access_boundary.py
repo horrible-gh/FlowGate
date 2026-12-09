@@ -30,6 +30,9 @@ TARGETS = {
 }
 
 
+ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
+
+
 def route_key(route, method, context):
     path = route.path_format
     if context and path.startswith(context + "/"):
@@ -126,7 +129,8 @@ def fastapi_reads_json(content_type):
     return subtype == "json" or subtype.endswith("+json")
 
 
-def check_projects(identity, values, permission):
+def check_projects(identity, values, permission, *, route_answers_missing_project=False,
+                   read_request=False):
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups, projects
     resolved = set()
@@ -143,6 +147,8 @@ def check_projects(identity, values, permission):
             continue
         row = {"project": projects, "group": groups, "document": documents}[kind].get_by_id(value)
         if not row:
+            if kind == "project" and route_answers_missing_project:
+                continue
             raise HTTPException(404, "Resource not found")
         project = row.get("project_id")
         if not project:
@@ -154,8 +160,15 @@ def check_projects(identity, values, permission):
     if explicit and stored and not stored.issubset(explicit):
         raise HTTPException(403, "Project/resource mismatch")
     worker = identity.get("worker")
+    # A chat token reads as the user who called the chat: a read request
+    # (GET/HEAD on a document-read route) may target another project, which that
+    # user must still be allowed to read (``access.require`` below). Every other
+    # worker token, and every chat request that is not such a read, stays on the
+    # token's own project.
+    chat_read = bool(read_request and worker and worker.get("action_scope") == "chat"
+                     and permission == access.READ_PERMISSION)
     for project in resolved:
-        if worker and worker.get("project") != project:
+        if worker and worker.get("project") != project and not chat_read:
             raise HTTPException(403, "Worker project mismatch")
         access.require(identity["user"], project, permission)
 
@@ -223,7 +236,12 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     keep = "project" if key != "POST /api/v1/projects" else None
                     values = [(k, v) for k, v in values if TARGETS.get(k) == keep and keep]
                 permission = policy.split(":", 1)[1] if policy.startswith("project:") else access.READ_PERMISSION
-                await anyio.to_thread.run_sync(lambda: check_projects(identity, values, permission))
+                answers_missing = key in ROUTE_ANSWERS_MISSING_PROJECT
+                read_request = request.method in {"GET", "HEAD"}
+                await anyio.to_thread.run_sync(
+                    lambda: check_projects(identity, values, permission, route_answers_missing_project=answers_missing,
+                                           read_request=read_request)
+                )
             request.state.access_identity = identity
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)

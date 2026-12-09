@@ -91,3 +91,32 @@ def get_worker(poll_interval: float = 5.0) -> NumberingWorker:
         if _worker is None:
             _worker = NumberingWorker(poll_interval=poll_interval)
         return _worker
+
+
+def fail_interrupted_jobs() -> int:
+    """End the jobs a stopped server left ``running`` as failed, so the project can queue again.
+
+    No job can be running when the worker of this process has not started yet. The ids such
+    a job had already rewritten are not rolled back here: the error message says so.
+    """
+    from flowgate.infra.db.connection import get_store, now_iso
+
+    rows = get_store()._fetch_all("SELECT id FROM numbering_jobs WHERE status='running'")
+    for row in rows:
+        db_jobs.update(row["id"], {
+            "status": "failed",
+            "error_message": "Interrupted by a server restart; run numbering verify to check the ids.",
+            "finished_at": now_iso(),
+        })
+    return len(rows)
+
+
+def startup() -> None:
+    """Server start: settle the jobs the previous process left running, then start the worker."""
+    try:
+        interrupted = fail_interrupted_jobs()
+        if interrupted:
+            logger.warning(f"[NumberingWorker] {interrupted} job(s) left running by a restart ended as failed")
+    except Exception:
+        logger.warning("[NumberingWorker] failed to settle interrupted jobs", exc_info=True)
+    get_worker().start()

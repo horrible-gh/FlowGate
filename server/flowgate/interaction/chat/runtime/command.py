@@ -36,6 +36,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
+from flowgate.infra.db import request_cache
 from flowgate.infra.storage import filesystem as storage_fs
 
 from flowgate.interaction.chat.repository import chat_command_requests as db
@@ -805,6 +806,7 @@ def wait_terminal(request_id: str, timeout: float, cancel_event: Optional[thread
     """Block until the row is terminal, the timeout passes or the run is cancelled."""
     deadline = time.monotonic() + max(0.0, float(timeout))
     event = _event(request_id)
+    request_cache.refresh()
     row = db.get(request_id)
     while row is not None and row["status"] not in db.TERMINAL_STATUSES:
         left = deadline - time.monotonic()
@@ -814,6 +816,7 @@ def wait_terminal(request_id: str, timeout: float, cancel_event: Optional[thread
         event.clear()
         if run is not None and row["status"] == "pending_approval":
             _note_progress(run)
+        request_cache.refresh()
         row = db.get(request_id)
     return row
 

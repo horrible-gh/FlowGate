@@ -20,6 +20,7 @@ from flowgate.ai.groups.routes import router as _ai_group_router
 from flowgate.workspace.project.dashboard.ai_overview_routes import router as _ai_overview_router
 from flowgate.account.identity.rbac.routes import router as _rbac_router
 from flowgate.flow.workflow.pipeline.routes import router as _workflow_router
+from flowgate.flow.workflow.pipeline.routes import rpc_router as _workflow_rpc_router
 from flowgate.account.identity.tokens.routes import router as _token_router
 from flowgate.workspace.document.inbox.routes import router as _inbox_router
 from flowgate.workspace.project.listing.routes import router as _list_router
@@ -95,6 +96,7 @@ def include_routers(app: FastAPI) -> None:
     # app.include_router(logout.router, prefix=f"{CONTEXT}/logout", tags=["Logout"])
     # app.include_router(register.router, prefix=f"{CONTEXT}/register", tags=["Register"])
     app.include_router(_auth_router, prefix=f"{CONTEXT}/auth", tags=["Auth"])
+    app.include_router(_workflow_rpc_router, prefix=f"{CONTEXT}", tags=["Workflow"])
     app.include_router(_documents_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_conversation_turns_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_message_image_router, prefix=f"{CONTEXT}/api/v1")

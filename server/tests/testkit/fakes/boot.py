@@ -1,13 +1,14 @@
-"""Stand-ins for the boot and app tests: the built client, the report queue and the start-up values file.
+"""Stand-ins for the boot tests: the built client, the report queue, the start-up values file and the scratch sweep.
 
 Only this module swaps server attributes for these tests. The fixtures are imported by the
-``conftest.py`` of ``tests/boot`` and ``tests/app`` (they are not registered globally).
+``conftest.py`` of ``tests/boot`` (they are not registered globally).
 
 - ``client_dist`` / ``missing_client_dist`` / ``empty_client_dist``: where ``routers.main`` finds the
   built client (``client_gui/dist``) when it serves the sign-in page, the SPA shell and the old addresses.
 - ``report_queue``: the server log queue behind ``POST /client-reports/tree-read-failed``; it can refuse
   an entry, lose it, or never finish writing it. It always leaves the queue empty at the end.
 - ``startup_env_file``: points ``startup_env`` at a file of this test (the module decides its path once per process).
+- ``held_scratch_sweep``: the start-up scratch sweep reports when it starts and then waits until the test releases it.
 """
 from __future__ import annotations
 

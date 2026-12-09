@@ -199,6 +199,7 @@ export default {
       
       action_required_new_attempt: 'Q&Aの回答で新しい attempt が必要とされましたが、まだ開かれていないためカードを再呼び出ししていません。`次のステップ`または`全体実行`で新しい attempt として開き直します。レビュー中のカードは停止してから実行してください。',
       review_retry_exhausted: 'レビューが通過しないまま終了し、カードが停止しました。`次のステップ`または`全体実行`で再開します。',
+      review_chain_limit: 'サーバーが自動で続けたレビューが上限に達し、カードが停止しました。`次のステップ`または`全体実行`で再開します。',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -494,5 +495,12 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
+    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    tool_file: 'ファイル',
+    tool_close: '{tool}を閉じる',
+    tool_to_tab: '右のタブへ',
+    tool_to_window: 'ウィンドウへ',
+    tool_close_hint: 'タブで Delete キーを押すと、そのツールを閉じます',
+    file_no_flow: 'Flowを開くと、そのFlowのファイルが表示されます',
   },
 }

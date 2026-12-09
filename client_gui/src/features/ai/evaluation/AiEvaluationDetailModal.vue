@@ -41,6 +41,20 @@
           </span>
           <span v-if="evaluation.reason_code"> · {{ reasonLabel(evaluation.reason_code) }}</span>
           <p v-if="evaluation.diagnostic_summary">{{ evaluation.diagnostic_summary }}</p>
+          <dl v-if="evaluation.target_timing" class="timing">
+            <dt>{{ t('gui.ai.evaluation.timing_limit') }}</dt>
+            <dd>{{ t('gui.ai.evaluation.limit_minutes', { n: limitMinutes(evaluation.target_timing.limit_sec) }) }}</dd>
+            <dt>{{ t('gui.ai.evaluation.timing_elapsed') }}</dt>
+            <dd>{{ formatElapsed(evaluation.target_timing.elapsed_sec) }}</dd>
+            <template v-if="evaluation.target_timing.agent_received_at">
+              <dt>{{ t('gui.ai.evaluation.timing_received') }}</dt>
+              <dd>{{ formatDate(evaluation.target_timing.agent_received_at) }}</dd>
+            </template>
+            <template v-if="evaluation.target_timing.agent_started_at">
+              <dt>{{ t('gui.ai.evaluation.timing_started') }}</dt>
+              <dd>{{ formatDate(evaluation.target_timing.agent_started_at) }}</dd>
+            </template>
+          </dl>
         </section>
 
         <section class="block">
@@ -57,6 +71,56 @@
             </details>
           </template>
           <p v-else class="muted">{{ t('gui.ai.evaluation.task_pending') }}</p>
+        </section>
+
+        <section v-if="evaluation.target_rounds" class="block">
+          <h3>{{ t('gui.ai.evaluation.rounds_title') }}</h3>
+          <p class="check-summary">
+            <b>{{ t('gui.ai.evaluation.rounds_count', { n: evaluation.target_rounds.count }) }}</b>
+            <span>{{ endedByLabel(evaluation.target_rounds.ended_by) }}</span>
+          </p>
+          <template v-for="round in evaluation.target_rounds.rounds ?? []" :key="round.round">
+            <details v-if="round.commands.length" class="round">
+              <summary>
+                <b>{{ t('gui.ai.evaluation.round_label', { n: round.round }) }}</b>
+                <span>{{ formatElapsed(round.elapsed_sec) }}</span>
+                <span class="muted">{{ t('gui.ai.evaluation.round_commands', { n: round.commands.length }) }}</span>
+              </summary>
+              <div v-for="(cmd, index) in round.commands" :key="index" class="round-command">
+                <p class="check-summary">
+                  <Badge :tone="roundStatusTone(cmd.status)" size="sm">{{ roundStatusLabel(cmd.status) }}</Badge>
+                  <span v-if="cmd.exit_code != null">{{ t('gui.ai.evaluation.check_exit_code', { code: cmd.exit_code }) }}</span>
+                </p>
+                <code class="check-command">{{ cmd.command }}</code>
+                <pre v-if="cmd.output_tail">{{ cmd.output_tail }}</pre>
+              </div>
+            </details>
+            <div v-else class="round round--empty">
+              <b>{{ t('gui.ai.evaluation.round_label', { n: round.round }) }}</b>
+              <span>{{ formatElapsed(round.elapsed_sec) }}</span>
+              <span class="muted">{{ t('gui.ai.evaluation.round_commands', { n: 0 }) }}</span>
+            </div>
+          </template>
+        </section>
+
+        <section v-if="evaluation.check_run" class="block">
+          <h3>
+            {{ t('gui.ai.evaluation.check_run') }}
+            <Badge :tone="checkTone(evaluation.check_run.status)" size="sm">{{ checkStatusLabel(evaluation.check_run.status) }}</Badge>
+          </h3>
+          <p class="check-summary">
+            <b v-if="evaluation.check_run.passed != null && evaluation.check_run.total != null">
+              {{ t('gui.ai.evaluation.check_count', { passed: evaluation.check_run.passed, total: evaluation.check_run.total }) }}
+            </b>
+            <span v-if="evaluation.check_run.exit_code != null">
+              {{ t('gui.ai.evaluation.check_exit_code', { code: evaluation.check_run.exit_code }) }}
+            </span>
+            <span v-if="evaluation.check_run.status === 'error' && evaluation.check_run.reason_code">
+              {{ reasonLabel(evaluation.check_run.reason_code) }}
+            </span>
+          </p>
+          <code class="check-command">{{ evaluation.check_run.command }}</code>
+          <pre v-if="evaluation.check_run.output_tail">{{ evaluation.check_run.output_tail }}</pre>
         </section>
 
         <section class="block">
@@ -273,6 +337,43 @@ function reasonLabel(code: string): string {
   return te(key) ? t(key) : code
 }
 
+function checkStatusLabel(status: string): string {
+  const key = `gui.ai.evaluation.check_status.${status}`
+  return te(key) ? t(key) : status
+}
+
+function checkTone(status: string): 'success' | 'danger' {
+  return status === 'passed' ? 'success' : 'danger'
+}
+
+function endedByLabel(ended: string | null): string {
+  if (!ended) return ''
+  const key = `gui.ai.evaluation.rounds_ended.${ended}`
+  return te(key) ? t(key) : ended
+}
+
+function roundStatusLabel(status: string): string {
+  const key = `gui.ai.evaluation.round_status.${status}`
+  return te(key) ? t(key) : status
+}
+
+function roundStatusTone(status: string): 'success' | 'warning' | 'danger' {
+  if (status === 'passed') return 'success'
+  if (status === 'timed_out' || status === 'refused') return 'warning'
+  return 'danger'
+}
+
+function limitMinutes(sec: number): number {
+  return Math.round(sec / 60)
+}
+
+function formatElapsed(sec: number): string {
+  const total = Math.max(0, Math.round(sec))
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return m ? t('gui.ai.evaluation.duration_min_sec', { m, s }) : t('gui.ai.evaluation.duration_sec', { s })
+}
+
 function lifecycleTone(lifecycle: EvaluationLifecycle): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
   if (lifecycle === 'completed') return 'success'
   if (lifecycle === 'failed') return 'danger'
@@ -396,6 +497,56 @@ function formatDate(value?: string | null): string {
 .failure p {
   margin: 6px 0 0;
   color: #f3c1c1;
+}
+
+.timing {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 14px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.timing dt {
+  color: #f3c1c1;
+}
+
+.timing dd {
+  margin: 0;
+  color: var(--fg2-text);
+}
+
+.check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+}
+
+.round--empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.round--empty {
+  margin-top: 6px;
+  padding-left: 16px;
+  color: #b9c8d8;
+}
+
+.round-command {
+  margin: 6px 0 0 16px;
+  padding: 6px 0 2px;
+  border-top: 1px solid rgba(154, 181, 210, 0.08);
+}
+
+.check-command {
+  display: block;
+  font-family: var(--fg2-font-mono, monospace);
+  font-size: 12px;
+  word-break: break-all;
+  color: #b9c8d8;
 }
 
 .block h3 {

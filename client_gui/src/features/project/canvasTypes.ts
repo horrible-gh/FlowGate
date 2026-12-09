@@ -346,6 +346,8 @@ export interface FlowCanvasViewport {
   x: number
   y: number
   zoom: number
+  /** F164-4: the visible Canvas width in world units (layout save only; the server keeps it for the chat card wrap). */
+  width?: number
 }
 
 /**

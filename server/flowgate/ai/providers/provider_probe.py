@@ -403,7 +403,7 @@ def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict
         reason = _remote_probe_reason(outcome.detail)
         return {**result, "status": "api_failed", "reason": reason,
                 "message": f"The Agent could not make the API call: {outcome.detail}."}
-    reason = ("empty_response" if outcome.kind == rt.PROBE_OK
+    reason = ((outcome.empty_reason or "empty_response") if outcome.kind == rt.PROBE_OK
               else ct.FAILURE_REASON.get(outcome.kind, "transport_failed"))
     return {**result, "status": "api_failed", "reason": reason,
             "message": f"The API connection test failed: {reason}."}

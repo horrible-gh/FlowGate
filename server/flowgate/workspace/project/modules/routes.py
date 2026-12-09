@@ -29,6 +29,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.ai.source.auth_outbound import (
     can_read_project,
     readable_project_clause,
+    reads_as_user,
     verify_bearer,
 )
 from flowgate.interaction.help.url import help_url
@@ -218,7 +219,7 @@ def list_groups_for_module(
         base_sql += visible_sql
         count_sql += visible_sql
         params.extend(visible_params)
-    if not auth.get("_is_user_jwt"):
+    if not reads_as_user(auth):
         base_sql += " AND g.group_id = ?"
         count_sql += " AND g.group_id = ?"
         params.append(auth.get("group_id"))
@@ -295,7 +296,7 @@ def list_documents_for_group(
     if not can_read_project(auth, group_row.get("project_id")):
         return _fail(403, "You do not have permission to read this project")
 
-    if not auth.get("_is_user_jwt") and auth.get("group_id") != group_id:
+    if not reads_as_user(auth) and auth.get("group_id") != group_id:
         return _fail(403, "This token is not scoped to this group")
 
     # module match check skipped (if URL param differs from DB value, proceed silently;

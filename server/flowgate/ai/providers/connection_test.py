@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe
 from flowgate.ai.evaluation.repository import ai_evaluation_runs as repo
@@ -238,18 +238,23 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
     """One prompt on the shared ai_invoke transports; no socket or process is opened here.
     `scratch`/`run_id` let a caller (AI Evaluation) run a CLI inside its own managed scratch."""
     if subject.exec_type == "api":
-        post = None
+        post, jobs = None, []
         if subject.exec_location == "remote":
             # F130: the call runs on the connection's Agent, never from this server.
             from flowgate.ai.invoke.engine.providers import remote_api
-            post = remote_api.probe_transport(subject.target_agent_id, subject.owner_user_id, handle)
+            post = remote_api.probe_transport(subject.target_agent_id, subject.owner_user_id, handle,
+                                              on_job=jobs.append)
         elif subject.scope == "user":
             # personal local API (personal_api): public addresses only
             post = provider_api.public_http_post
-        return provider_api.probe_api_completion(
+        outcome = provider_api.probe_api_completion(
             kind=subject.kind, base_url=subject.api_base_url, model=subject.api_model,
             credential=subject.credential, prompt=prompt, timeout=timeout, handle=handle,
             max_tokens=max_tokens, post=post)
+        if outcome.kind == probe.PROBE_TIMEOUT and jobs:
+            from flowgate.ai.invoke.engine.providers import remote_prompt
+            outcome = replace(outcome, agent_job=remote_prompt.agent_job_times(jobs[-1]))
+        return outcome
     if subject.exec_type == "cli" and subject.exec_location == "remote":
         from flowgate.ai.invoke.engine.providers import remote_prompt
         return remote_prompt.complete_prompt(subject.provider or {}, prompt,

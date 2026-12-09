@@ -24,6 +24,16 @@ def preload_singletons():
         logger.warning(f"[startup] test-run worker bootstrap failed: {exc}")
 
 
+def start_numbering_worker():
+    """Start the worker of the numbering_jobs queue (``POST /projects/{id}/numbering/migrate`` only queues)."""
+    try:
+        from flowgate.workspace.project.numbering import jobs as numbering_jobs
+
+        numbering_jobs.startup()
+    except Exception as exc:
+        logger.warning(f"[startup] numbering worker bootstrap failed: {exc}")
+
+
 def migrate_rbac_0090():
     """Move the old grants into the fixed-role model once (rbac/migration_0090.py).
 
@@ -614,5 +624,6 @@ def run_all():
     remove_retired_source_bundle_storage()
     recover_chat_commands()
     start_attachment_requests()
+    start_numbering_worker()
     from flowgate.workspace.voice.service import manager as voice_manager
     threading.Thread(target=voice_manager.startup, name="voice-startup", daemon=True).start()

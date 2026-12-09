@@ -28,8 +28,10 @@ NEXT = ("The {kind} card is placed. Read or write its requirement line (card doc
         "Placed without a body: no marker. To append work cards, use this node_key as after.")
 
 
-def place(group, user_id, card, locale):
-    from flowgate.interaction.chat.control.service import _definition
+def place(group, user_id, card, locale, on_saved=None):
+    """``on_saved`` (F164-3: the account's asked layout preference): called in this guarded transaction after the start
+    card is saved, so a refused request (409) never runs it."""
+    from flowgate.interaction.chat.control.service import _definition, require_inside
     from flowgate.interaction.chat.control.kind_tools import marker
 
     flow_id = group["group_id"]
@@ -64,9 +66,14 @@ def place(group, user_id, card, locale):
         saved = graph_service.write_draft(group, user_id, request, None,
                                          registered_doc_types(group.get("project_id")), locale)
         key = saved["key_map"][CLIENT_KEY]
-        # F157: the start card is drawn at (0, 0), saved in this transaction, so it never falls to the auto-placed
-        # draft row (x=0, y=320) and stays put when unlinked documents appear later.
-        layout_store.save_position(flow_id, key, START_X, START_Y, user_id)
+        # F157: the start card is drawn at (0, 0) -- F164-3: or at the x / y the request gives, kept exactly --, saved in
+        # this transaction, so it never falls to the auto-placed draft row (x=0, y=320) and stays put when unlinked
+        # documents appear later.
+        x, y = card.get("at") or (START_X, START_Y)
+        require_inside(flow_id, {key: (x, y)})
+        layout_store.save_position(flow_id, key, x, y, user_id)
+        if on_saved is not None:
+            on_saved()
         node = next(n for n in definition_store.draft(flow_id)["nodes"] if n["node_key"] == key)
         line = next((r for r in repository.rows(flow_id, [key]) if r["slot"] == slots.REQUIREMENT), None)
         # The palette factory reuses the single free root of the card's type or creates the first root.

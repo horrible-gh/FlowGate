@@ -35,14 +35,20 @@ def test_created_branch_is_local_only_and_deletable(client, connected):
     created = client.post(f"/api/v1/projects/{connected['project_id']}/git/branches", json={"name": "topic/one", "source_branch": "main"})
 
     assert created.status_code == 200
-    assert created.json() == {"ok": True, "branch": "topic/one", "source_branch": "main", "published": False}
+    assert created.json() == {"ok": True, "branch": "topic/one", "source_branch": "main", "published": False,
+                              "workspace_created": True}
     again = client.post(f"/api/v1/projects/{connected['project_id']}/git/branches", json={"name": "topic/one", "source_branch": "main"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "branch_name_exists"
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    wdir = merge_target.workspace_dir(connected["project_id"], "topic/one")
+    assert (wdir / merge_target.WORKSPACE_TREE).is_dir()
+    assert not (wdir / merge_target.OWNER_MARKER).exists()
     row = branch_names(client, connected)["topic/one"]
     assert row["kind"] == "local" and row["can_delete"] is True and row["has_remote_counterpart"] is False
     deleted = client.delete(f"/api/v1/projects/{connected['project_id']}/git/branches/topic/one")
     assert deleted.status_code == 200 and deleted.json()["deleted"] is True
     assert "topic/one" not in branch_names(client, connected)
+    assert not wdir.exists()
 
 
 @pytest.mark.parametrize("body, status, code", [
@@ -80,18 +86,42 @@ def test_branch_with_unmerged_commits_is_not_deleted(client, connected):
     project_id = connected["project_id"]
     assert client.post(f"/api/v1/projects/{project_id}/git/branches",
                        json={"name": "ahead", "source_branch": "main"}).status_code == 200
-    checkout = delivery_gate.base_checkout(connected)
-    git.run(["worktree", "add", str(checkout.parent / "ahead-wt"), "ahead"], checkout)
-    (checkout.parent / "ahead-wt" / "new.txt").write_text("new\n", encoding="utf-8")
-    git.run(["add", "-A"], checkout.parent / "ahead-wt")
-    git.run(["commit", "-m", "ahead"], checkout.parent / "ahead-wt")
-    git.run(["worktree", "remove", "--force", str(checkout.parent / "ahead-wt")], checkout)
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    tree = merge_target.workspace_dir(project_id, "ahead") / merge_target.WORKSPACE_TREE
+    (tree / "new.txt").write_text("new\n", encoding="utf-8")
+    git.run(["add", "-A"], tree)
+    git.run(["commit", "-m", "ahead"], tree)
 
     response = client.delete(f"/api/v1/projects/{project_id}/git/branches/ahead")
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "branch_unmerged_commits"
     assert "ahead" in branch_names(client, connected)
+    assert (tree / "new.txt").is_file()
+
+
+def test_branch_is_not_deleted_while_its_dedicated_folder_cannot_be_removed(client, connected):
+    project_id = connected["project_id"]
+    assert client.post(f"/api/v1/projects/{project_id}/git/branches",
+                       json={"name": "stuck", "source_branch": "main"}).status_code == 200
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    wdir = merge_target.workspace_dir(project_id, "stuck")
+    # a stray file next to ``tree`` makes the folder's rmdir fail after the tree is removed
+    (wdir / "stray.txt").write_text("stray\n", encoding="utf-8")
+
+    refused = client.delete(f"/api/v1/projects/{project_id}/git/branches/stuck")
+
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "branch_workspace_cleanup_failed"
+    assert "stuck" in branch_names(client, connected)
+    assert wdir.exists()
+
+    (wdir / "stray.txt").unlink()
+    deleted = client.delete(f"/api/v1/projects/{project_id}/git/branches/stuck")
+
+    assert deleted.status_code == 200 and deleted.json()["deleted"] is True
+    assert "stuck" not in branch_names(client, connected)
+    assert not wdir.exists()
 
 
 def test_deleting_the_base_branch_is_refused(client, connected):
@@ -269,7 +299,6 @@ def test_push_publishes_the_base_branch_to_the_remote(client, worker, connected,
     assert git.run(["rev-parse", "refs/heads/main"], remote.bare) == local
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: a push refused because the remote went ahead answers 500 push_rejected")
 def test_push_after_the_remote_went_ahead_is_refused_as_a_conflict_and_changes_nothing(client, worker, connected, remote):
     theirs = delivery_gate.remote_commit(remote, "main", "theirs.txt", "theirs\n")
     base_commit(connected, "local.txt", "local\n")

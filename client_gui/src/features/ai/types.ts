@@ -188,12 +188,73 @@ export interface AiHumanReview {
   reviewed_at: string
 }
 
+// Checks the FlowGate server runs after the target finishes (set `checks`, detail `task.checks`).
+export interface AiEvaluationChecks {
+  files: AiEvaluationSampleFile[]
+  command: string
+}
+
+export type TargetLimitMin = 30 | 60 | 120
+
+export type EvaluationCheckStatus = 'passed' | 'failed' | 'timed_out' | 'error'
+
+// null/absent: the task has no checks, or the evaluation never reached the check step.
+export interface AiEvaluationCheckRun {
+  status: EvaluationCheckStatus
+  exit_code: number | null
+  passed: number | null
+  total: number | null
+  duration_ms: number | null
+  command: string
+  output_tail: string
+  reason_code: string | null
+}
+
+// Filled only when the task step ended on its time limit.
+export interface AiEvaluationTargetTiming {
+  limit_sec: number
+  elapsed_sec: number
+  agent_received_at: string | null
+  agent_started_at: string | null
+}
+
+export type EvaluationRoundCommandStatus = 'passed' | 'failed' | 'timed_out' | 'error' | 'refused'
+
+export interface AiEvaluationRoundCommand {
+  command: string
+  status: EvaluationRoundCommandStatus
+  exit_code: number | null
+  output_tail: string
+}
+
+export interface AiEvaluationRound {
+  round: number
+  elapsed_sec: number
+  commands: AiEvaluationRoundCommand[]
+}
+
+// done: the target ended it / time: the time limit ran out / rounds: the round cap was reached.
+export type EvaluationEndedBy = 'done' | 'time' | 'rounds'
+
+// null/absent: no round loop ran (server-CLI target, older evaluations). The list has no `rounds`.
+// ended_by is null while the rounds still run, and after a cancel or a failure.
+export interface AiEvaluationTargetRounds {
+  count: number
+  ended_by: EvaluationEndedBy | null
+  rounds?: AiEvaluationRound[]
+}
+
 export interface AiEvaluation {
   evaluation_id: string
   target: AiEvaluationParty
   judge: AiEvaluationParty
   lifecycle: EvaluationLifecycle
-  task: { title: string | null; summary: string | null; instruction?: string | null }
+  task: {
+    title: string | null
+    summary: string | null
+    instruction?: string | null
+    checks?: AiEvaluationChecks | null
+  }
   // total_score = judge AI, final_score = human score if reviewed, else total_score.
   total_score: number | null
   final_score: number | null
@@ -206,6 +267,10 @@ export interface AiEvaluation {
   failure_stage?: string | null
   reason_code?: string | null
   can_cancel?: boolean
+  target_limit_sec?: number
+  check_run?: AiEvaluationCheckRun | null
+  target_timing?: AiEvaluationTargetTiming | null
+  target_rounds?: AiEvaluationTargetRounds | null
   diagnostic_summary?: string | null
   scratch_ref?: string | null
   target_report?: string | null
@@ -246,6 +311,7 @@ export interface AiEvaluationSet {
   constraints: string[]
   sample_files: AiEvaluationSampleFile[] | null
   criteria: Record<string, string> | null
+  checks?: AiEvaluationChecks | null
   revision: number
   fixed: boolean
   created_at?: string
@@ -258,6 +324,8 @@ export interface AiEvaluationSetInput {
   constraints: string[]
   sample_files?: AiEvaluationSampleFile[] | null
   criteria?: Record<string, string> | null
+  // Not sent by the screen: the server keeps the stored checks when it is left out.
+  checks?: AiEvaluationChecks | null
   reset_package?: boolean
 }
 

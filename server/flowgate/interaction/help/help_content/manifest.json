@@ -2100,7 +2100,9 @@
         "document.relations",
         "cards.discard",
         "cards.discard_cancel",
-        "cards.root_kind"
+        "cards.root_kind",
+        "cards.context",
+        "cards.delete"
       ],
       "aliases": []
     },
@@ -2274,7 +2276,8 @@
         "chat.slot_document",
         "chat.slot_document.revise",
         "attachments.upload_request",
-        "document.relations"
+        "document.relations",
+        "cards.context"
       ],
       "aliases": []
     },

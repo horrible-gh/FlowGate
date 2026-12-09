@@ -102,6 +102,7 @@
                 <span />
                 <span>{{ t('gui.ai.evaluation.target_ai') }}</span>
                 <span v-for="key in EVALUATION_CRITERIA" :key="key" class="num">{{ t(`gui.ai.evaluation.criteria_short.${key}`) }}</span>
+                <span class="num">{{ t('gui.ai.evaluation.check_column') }}</span>
                 <span class="num">{{ t('gui.ai.evaluation.total_score') }}</span>
                 <span>{{ t('gui.ai.evaluation.lifecycle') }}</span>
               </div>
@@ -116,10 +117,14 @@
                 <div class="party-cell">
                   <b>{{ partyName(item.target) }}</b>
                   <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line">
-                    <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ reasonLabel(item.reason_code) }}
+                    <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ failureReason(item) }}
                   </small>
                 </div>
                 <span v-for="key in EVALUATION_CRITERIA" :key="key" class="num">{{ formatScore(criterionScore(item, key)) }}</span>
+                <span class="num" :class="checkClass(item)" :title="checkTitle(item)">
+                  {{ checkCell(item) }}
+                  <small v-if="item.target_rounds" class="rounds-note">· {{ t('gui.ai.evaluation.rounds_short', { n: item.target_rounds.count }) }}</small>
+                </span>
                 <strong class="num score" :class="item.final_score !== null ? scoreClass(item.final_score) : ''">
                   {{ formatScore(item.final_score) }}
                 </strong>
@@ -316,6 +321,35 @@ function partyName(party: AiEvaluationParty): string {
 function reasonLabel(code: string): string {
   const key = `gui.ai.evaluation.reason.${code}`
   return te(key) ? t(key) : code
+}
+
+// Time-outs carry their task-step limit: "Timed out · 30 min limit".
+function failureReason(item: AiEvaluation): string {
+  const label = reasonLabel(item.reason_code ?? '')
+  if (item.reason_code !== 'timeout' || !item.target_timing) return label
+  const n = Math.round(item.target_timing.limit_sec / 60)
+  return `${label} · ${t('gui.ai.evaluation.limit_suffix', { n })}`
+}
+
+// "3 / 5" when the counts are known, otherwise passed / failed; "–" without a check run.
+function checkCell(item: AiEvaluation): string {
+  const run = item.check_run
+  if (!run) return '–'
+  if (run.passed != null && run.total != null) return `${run.passed} / ${run.total}`
+  return t(`gui.ai.evaluation.check_status.${run.status === 'passed' ? 'passed' : 'failed'}`)
+}
+
+function checkTitle(item: AiEvaluation): string {
+  const status = item.check_run?.status
+  if (!status) return ''
+  const key = `gui.ai.evaluation.check_status.${status}`
+  return te(key) ? t(key) : status
+}
+
+function checkClass(item: AiEvaluation): string {
+  const run = item.check_run
+  if (!run) return ''
+  return run.status === 'passed' ? 'score-high' : 'score-low'
 }
 
 function lifecycleTone(lifecycle: EvaluationLifecycle): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
@@ -665,7 +699,7 @@ onBeforeUnmount(() => {
 
 .eval-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) repeat(6, 44px) 52px 150px;
+  grid-template-columns: 30px minmax(0, 1fr) repeat(6, 44px) 56px 52px 150px;
   gap: 10px;
   align-items: center;
   min-height: 44px;
@@ -703,6 +737,12 @@ onBeforeUnmount(() => {
 .num {
   text-align: center;
   white-space: nowrap;
+}
+
+.rounds-note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fg2-muted);
 }
 
 .stale-toggle {
@@ -907,6 +947,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1200px) {
-  .eval-row { grid-template-columns: 30px minmax(0, 1fr) repeat(6, 36px) 44px 132px; gap: 8px; }
+  .eval-row { grid-template-columns: 30px minmax(0, 1fr) repeat(6, 36px) 48px 44px 132px; gap: 8px; }
 }
 </style>

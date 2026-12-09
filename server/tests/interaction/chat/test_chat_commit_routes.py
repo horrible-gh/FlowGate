@@ -1,8 +1,6 @@
 """The commit a chat leaves when its run ends: an edit-mode chat commits the worktree, a reading chat commits nothing."""
 import re
 
-import pytest
-
 from testkit import git, wait
 
 
@@ -41,8 +39,6 @@ def test_a_reading_chat_that_ends_commits_nothing(live_chat, worktree_flow, work
     wait.never(lambda: head(worktree_flow) != before, duration=1.0, message="a reading chat left a commit")
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: the FlowGate commit turn is never stored -- runtime/commit.py _announce appends a "
-                   "turn with speaker 'system' and conversation_turns only allows 'user' and 'ai' (CHECK constraint)")
 def test_the_commit_of_a_chat_is_told_in_its_conversation(client, live_chat, worktree_flow, worktree_chat, run_command, script):
     write_and_end(live_chat, worktree_flow, worktree_chat, run_command, script)
 

@@ -92,7 +92,7 @@ def _full_in(removed: set[str], sha: Optional[str]) -> Optional[str]:
 def _absorbed_flows(project_id: str, base_root: Path, branch: str, first_parent: list[str],
                     owner: dict[str, dict]) -> list[dict]:
     """Flow work branches that already hold another Flow's (or a direct) commit of the removed
-    first-parent line, e.g. through 받아오기 from the local target: merging them again would
+    first-parent line, e.g. through a group update (pull) from the local target: merging them again would
     carry the removed commits back."""
     gs = _gs()
     out = []

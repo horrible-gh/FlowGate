@@ -6,8 +6,13 @@ import pytest
 from flowgate.ai.agents import jobs as agent_jobs
 from flowgate.ai.agents.jobs import AgentJobService, retrieval_owner_for
 from flowgate.ai.agents.registry import AgentError, AgentService
+from flowgate.ai.invoke.engine import runtime as rt
+from flowgate.ai.invoke.engine.providers import api as provider_api, remote_api, remote_supervisor
+from testkit.fakes.ai_providers import ok_chat
+from testkit.seed.ai_providers import add_agent
 
 TOKEN = "fgt_secret_token_0129_value"
+BASE = "https://api.example.test/v1"
 DONE = {"status": "DONE", "exit_code": 0, "stdout": "late", "stderr": "", "stdout_truncated": False,
         "stderr_truncated": False, "diagnostics": None, "end_reason": None, "duration_seconds": 1.0,
         "reported_at": "2026-01-01T00:00:01Z"}
@@ -192,3 +197,46 @@ def test_a_job_nobody_claims_in_time_is_cancelled_as_not_claimed(agent, agent_jo
     meta = jobs.get_ai_job(job_id, "a")
     assert (meta["status"], meta["end_reason"], meta["terminal_cause"]) == ("CANCELLED", "not_claimed", "claim_timeout")
     assert jobs.claim(agent["credential"]) is None
+
+
+# ── run-less calls (connection test, AI evaluation, title) and the periodic supervisor ──────────────
+
+def test_probe_call_survives_a_supervisor_tick_while_the_agent_works(pull):
+    """A probe id has no run record. The supervisor must not take its Job for an orphan mid-flight (cancel
+    requested and retrieval handed over), or every AI evaluation on a remote API connection would end as
+    remote_result_unavailable."""
+    agent, seen = add_agent(), {}
+
+    def answer(worker, job):
+        remote_supervisor.tick()   # one supervisor tick lands while the Agent runs curl
+        meta = AgentJobService().get_ai_job(job["job_id"], job["attempt_id"])
+        seen.update(meta, held=agent_jobs.retrieval_held_in_process(retrieval_owner_for(meta["ai_run_id"])))
+        ok_chat("survived the tick")(worker, job)
+
+    pull(agent, answer)
+    outcome = provider_api.probe_api_completion(
+        kind="openai", base_url=BASE, model="m", credential="sk-test-key", prompt="hi", timeout=10,
+        handle=rt.ProbeHandle(), post=remote_api.probe_transport(agent["agent_id"], None, None))
+
+    assert seen["held"] is True and not seen["cancel_requested"] and seen["retrieval_state"] == "pending"
+    assert (outcome.kind, outcome.text) == (rt.PROBE_OK, "survived the tick")
+    meta = AgentJobService().get_ai_job(seen["job_id"], seen["attempt_id"])
+    assert meta["retrieval_state"] == "collected" and meta["scrubbed_at"]
+    # Released with the result: the owner is no longer held, so a later orphan is still swept.
+    assert agent_jobs.retrieval_held_in_process(retrieval_owner_for(meta["ai_run_id"])) is False
+
+
+def test_retrieval_hold_is_per_process_and_counted():
+    owner = retrieval_owner_for("probe_hold")
+    assert agent_jobs.retrieval_held_in_process(owner) is False
+    with agent_jobs.holding_retrieval(owner):
+        with agent_jobs.holding_retrieval(owner):
+            assert agent_jobs.retrieval_held_in_process(owner) is True
+        assert agent_jobs.retrieval_held_in_process(owner) is True
+    assert agent_jobs.retrieval_held_in_process(owner) is False
+    with pytest.raises(RuntimeError):
+        with agent_jobs.holding_retrieval(owner):
+            raise RuntimeError("watch failed")
+    assert agent_jobs.retrieval_held_in_process(owner) is False
+    # An owner written by another process is never "held here".
+    assert agent_jobs.retrieval_held_in_process("proc_previous:probe_hold") is False

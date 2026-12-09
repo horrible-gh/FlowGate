@@ -57,11 +57,11 @@ export default {
     "test_upload": "녹음 파일 올리기",
     "test_no_file": "선택한 파일 없음"
   },
-  taskbar: {"label": "태스크바", "menu": "메뉴", "more": "최소화한 창 {count}개 더 보기", "theme": "테마", "theme_hint": "태스크바와 메뉴, 창 제목줄 모양을 고릅니다.", "style": "태스크바 스타일", "screen": "화면", "theme_window": "내 설정 · 테마", "group_ai": "내 AI 관리", "group_settings": "내 설정", "preferences": "환경설정", "preferences_desc": "글꼴 크기 · 탭 보이기 · 배치 밀도", "my_ai": "내 AI", "my_ai_desc": "기본 AI · 순서 · 추가", "my_ai_window": "AI 관리 · 내 AI", "question_policy": "질의 방침", "question_policy_desc": "AI가 내게 물어볼 기준", "question_policy_window": "AI 관리 · 질의 방침", "agents": "에이전트", "agents_desc": "개인 에이전트 목록 · 등록", "account": "계정·화면", "account_window": "내 설정 · 계정·화면", "account_desc": "로그인 정보와 표시 언어", "agents_window": "내 설정 · 에이전트", "security": "보안·세션", "security_desc": "비밀번호 변경 · 로그인 세션", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "모던", "style_dock": "독", "style_classic": "클래식", "security_window": "내 설정 · 보안·세션", "pin_project": "프로젝트 열기", "pin_attachments": "첨부파일", "pin_terminal": "터미널", "pin_git": "Git", "pin_search": "찾기"},
+  taskbar: {"label": "태스크바", "menu": "메뉴", "more": "최소화한 창 {count}개 더 보기", "theme": "테마", "theme_hint": "태스크바와 메뉴, 창 제목줄 모양을 고릅니다.", "style": "태스크바 스타일", "screen": "화면", "theme_window": "내 설정 · 테마", "group_ai": "내 AI 관리", "group_settings": "내 설정", "preferences": "환경설정", "preferences_desc": "글꼴 크기 · 탭 보이기 · 배치 밀도", "my_ai": "내 AI", "my_ai_desc": "기본 AI · 순서 · 추가", "my_ai_window": "AI 관리 · 내 AI", "question_policy": "질의 방침", "question_policy_desc": "AI가 내게 물어볼 기준", "question_policy_window": "AI 관리 · 질의 방침", "agents": "에이전트", "agents_desc": "개인 에이전트 목록 · 등록", "account": "계정·화면", "account_window": "내 설정 · 계정·화면", "account_desc": "로그인 정보와 표시 언어", "agents_window": "내 설정 · 에이전트", "security": "보안·세션", "security_desc": "비밀번호 변경 · 로그인 세션", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "모던", "style_dock": "독", "style_classic": "클래식", "security_window": "내 설정 · 보안·세션", "pin_project": "프로젝트 열기", "pin_attachments": "첨부파일", "pin_terminal": "터미널", "pin_files": "파일", "pin_git": "Git", "pin_search": "찾기"},
   agent_capacity: {"label": "최대 동시 실행 수", "running": "지금 실행 중", "summary": "실행 중 {running} / 최대 {max}", "queued": "대기 {count}", "invalid": "1~32 사이의 정수를 입력하세요.", "hint": "채팅과 카드 작업을 합친 수이며, 넘는 작업은 순서대로 대기합니다.", "lowered": "실행 중인 작업은 끝까지 진행하고, 새 값 아래로 내려간 뒤부터 다음 작업을 받습니다.", "cli_missing": "AI CLI 없음 · 이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다.", "connect": "연결", "token_hint": "등록 토큰은 10분 동안 사용할 수 있습니다. 다시 발급하면 이전 토큰은 사용할 수 없습니다.", "waiting": "에이전트 접속을 기다리는 중 · 5초마다 확인", "enable_first": "사용을 켜고 저장하면 등록 토큰을 발급할 수 있습니다.", "enabled": "사용", "workdir_hint": "비어 있으면 작업을 받을 수 없습니다. 에이전트 PC에서 작업 폴더를 만들 위치를 지정하세요. 예: /data/flowgate, C:\\flowgate", "sec_basic": "기본 정보", "sec_run": "실행", "sec_workdir": "작업 폴더", "create_sub": "이름만 입력하면 바로 등록됩니다. 나머지는 나중에 바꿀 수 있습니다.", "not_connected": "아직 이 PC와 연결되지 않았습니다", "enabled_on": "켜져 있으면 이 에이전트가 작업을 받습니다.", "enabled_off": "작업을 받지 않습니다.", "unit_jobs": "개", "running_now": "지금 {running}개 실행 중", "queued_now": "대기 {count}개", "workdir_label": "작업 폴더 위치", "workdir_preview": "작업마다 {path} 폴더를 새로 만듭니다.", "cleanup_on": "작업이 끝나고 {hours}시간 뒤 폴더를 지웁니다 (1~720).", "cleanup_off": "끄면 작업 폴더를 지우지 않고 그대로 둡니다.", "cli_missing_detail": "이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다. 설치하면 다음 접속부터 자동으로 작업을 받습니다.", "token_title": "등록 토큰", "token_until": "{at}까지", "no_token": "토큰이 없습니다 · 10분간 유효", "no_token_hint": "창을 닫았거나 10분이 지나 토큰이 만료됐습니다. 지우고 다시 등록할 필요 없이 새로 발급하면 됩니다.", "no_changes": "변경 사항 없음", "changes": "저장하지 않은 변경 {count}개", "changes_one": "저장하지 않은 변경 1개", "workdir_shared": "지금은 모든 작업이 {path} 폴더 하나를 같이 씁니다. 이 칸을 고쳐 저장하면 작업마다 폴더를 나눕니다."},
   // 0060: the App Shell's one banner while the server is unreachable (shared/connectionStatus).
   connection_banner: {"reconnecting": "서버 연결이 끊겼습니다 · 자동으로 다시 연결하는 중…", "hint": "연결되면 목록과 대화가 저절로 돌아오고, 보내지 못한 메시지도 다시 보냅니다.", "unknown_error": "알 수 없는 오류가 발생했습니다", "reload": "새로 고침"},
-  accountMenu: {"settings": "내 설정", "profile": "내 프로필", "password": "비밀번호 변경", "logout": "로그아웃", "confirmLogout": "로그아웃하시겠습니까?"},
+  accountMenu: {"settings": "내 설정", "profile": "내 프로필", "password": "비밀번호 변경", "logout": "로그아웃"},
   notification_ai: {"detail": "상세보기", "provider": "제공자", "finished": "종료 시간", "reason": "종료 사유", "success": "성공", "failure": "실패", "stopped": "중단", "unknown": "상태 확인 필요"},
   // flowgate.chat.0017 CH0002 — AI 첨부 승인 요청 (채팅 메시지 하단 · 플로우 첨부파일 창 · 실행 결과 · 설정).
   attachment_request: {
@@ -147,7 +147,6 @@ export default {
       title: 'AI 첨부 승인 요청 한도',
       nav: 'AI 첨부 승인',
       project_sub: 'AI가 요청한 첨부파일의 한도를 이 프로젝트만 따로 정합니다.',
-      system_hint: '모든 프로젝트의 기본값입니다. 프로젝트에서 따로 정하지 않으면 이 값을 따릅니다.',
       project_hint: '비워 둔 항목은 시스템 기본값을 따릅니다(입력칸에 흐리게 표시).',
       fields: {
         max_file_bytes: '파일당 최대 크기',
@@ -171,8 +170,8 @@ export default {
       required: '{name}을(를) 입력해 주세요.',
       integer: '{name}은(는) 0 이상의 정수여야 합니다.',
       out_of_range: '{name}이(가) 허용 범위를 벗어났습니다.',
-      open: '열기',
-      close: '닫기',
+      expand: '펼치기 ▾',
+      collapse: '접기 ▴',
       project_overrides: '프로젝트별 재정의',
       choose_project: '프로젝트 선택',
       projects_failed: '프로젝트 목록을 불러오지 못했습니다.',
@@ -367,9 +366,6 @@ export default {
     }
   },
   topbar: {
-    search_placeholder: '프로젝트, 그룹, 파일, 설정 등을 검색하세요...',
-    search_aria: '검색 (준비 중)',
-    search_unavailable: '검색은 아직 준비 중입니다.',
     notifications_aria: '알림 (준비 중)',
     user_role_admin: '관리자',
     user_role_member: '사용자',
@@ -431,7 +427,7 @@ export default {
       },
     },
     tip_label: '빠른 팁',
-    tip_text: '검색(Ctrl + K)은 아직 준비 중입니다. 지금은 왼쪽 메뉴나 위 카드로 각 화면에 이동할 수 있습니다.',
+    tip_text: '왼쪽 메뉴나 위 카드로 각 화면에 이동할 수 있습니다.',
     tip_close: '팁 닫기',
     side_aria: '작업 요약',
     panels: {

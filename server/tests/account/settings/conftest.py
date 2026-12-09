@@ -6,8 +6,9 @@ import pytest
 from testkit import seed
 from testkit.fakes.account_identity import fast_password_hashes  # noqa: F401 -- served to cheap_password_hashes
 from testkit.fakes.account_settings import (  # noqa: F401 -- fixtures served to this folder
-    api_wire, container_host, flaky_settings, policy_ai, probe_process, server_stop, signing_key_in_use,
-    signing_key_unset, startup_file, unwritable_startup_file,
+    api_wire, container_host, flaky_settings, memory_ui_settings, policy_ai, probe_process, recorded_ui_settings_sql,
+    server_stop, signing_key_in_use, signing_key_unset, startup_file, unreachable_ui_settings,
+    unreadable_designer_view, unwritable_startup_file,
 )
 
 

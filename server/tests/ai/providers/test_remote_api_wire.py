@@ -34,11 +34,15 @@ def test_curl_config_quotes_every_value_and_ends_with_the_status_marker():
     lines = config.splitlines()
     assert lines[0] == f'url = "{BASE}/chat/completions"'
     assert 'request = "POST"' in lines and "globoff" in lines and "max-time = 45" in lines
+    # The connection is bounded by the same limit, never by a shorter fixed one.
+    assert "connect-timeout = 45" in lines
+    long_call = remote_api.curl_config(BASE, {}, {}, 7200, "n").splitlines()
+    assert "max-time = 7200" in long_call and "connect-timeout = 7200" in long_call
     assert f'header = "Authorization: Bearer {KEY}"' in lines
     data = next(line for line in lines if line.startswith("data-binary = "))
     # JSON is ASCII-escaped, then config-escaped: quotes and backslashes doubled, no raw newline.
     assert data.startswith('data-binary = "{') and data.endswith('}"')
-    assert '\\"model\\"' in data and "\\\\n" in data
+    assert '\\"model\\"' in data and "\\\\n" in data and "\\\\uc548" not in data
     assert all(ord(char) < 128 for char in config)
     assert lines[-1] == 'write-out = "\\n__FLOWGATE_HTTP_STATUS_abc123__%{http_code}\\n"'
 

@@ -177,7 +177,11 @@ def verify_refs(root, entries):
 def verify_abort_preservation(session, context):
     """Read shared refs even after our linked workspace was successfully removed."""
     target = merge_target.resolve_session_target(session)
-    if target.root is not None and target.root.exists():
+    # A released branch workspace keeps its tree (F168-2): no marker means this attempt
+    # already gave it back, exactly like a removed tree did.
+    released = (target.managed_workspace and not target.is_project_base
+                and merge_target.workspace_ownership(target) == merge_target.OWN_ABSENT)
+    if target.root is not None and target.root.exists() and not released:
         checked_target(session)
         progress = context.get('abort_progress') or {}
         if progress.get('phase') in ('git_cleaned', 'workspace_released'):
@@ -185,8 +189,7 @@ def verify_abort_preservation(session, context):
                     or rev(target.root, 'MERGE_HEAD', optional=True)
                     or read_git(target.root, ['status', '--porcelain'])):
                 raise GitServiceError(409, 'recovery_local_mismatch', 'local target changed after abort cleanup')
-    elif not (target.managed_workspace and not target.is_project_base
-              and merge_target.workspace_ownership(target) == merge_target.OWN_ABSENT):
+    elif not released:
         raise GitServiceError(409, 'recovery_workspace_missing', 'the recorded workspace is unavailable')
     root = gs()._base_root_of(gs()._session_project(session))
     if root is None or not root.exists():

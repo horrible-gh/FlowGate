@@ -73,7 +73,8 @@ def test_bug_card_is_placed_with_its_own_bug_document_and_work_follows_it(reques
     assert [d["type_code"] for d in added] == ["B"] and added[0]["doc_id"] == line["doc_id"] and line["owned"]
     assert {d["doc_id"] for d in before} <= {d["doc_id"] for d in docs}       # a free R stays as it was
     assert kind_tools.marker(line["doc_id"]) in result["next"]
-    work = service.place(load_flow(flow_id), admin_user["user_id"], {"cards": [{}]}, "ko")
+    work = service.place(load_flow(flow_id), admin_user["user_id"],
+                         {"cards": [{}], "layout": {"direction": "horizontal"}}, "ko")
     assert work["after"] == card["node_key"]
 
 

@@ -197,18 +197,100 @@ def review_loop_request(flow_id: str, a: dict) -> dict:
                               reworker=a.get("rework_provider_id"))
 
 
+# ── F166-3: review assignments the server chained by itself, bounded ──
+#
+# A review assignment opened after the stage's previous one of the attempt (``cur``: ended, the document read as a new
+# submission, ``sa.needs_new_submission``) gets the full review count again. Every path that opens one goes through
+# ``open_review_stage_locked`` — the take-over after a loop's verdict (``take_over_submission``) and the run read's
+# reconciliation (RC-3 / RC-5 / RC-6) alike. F166-2 stopped the loop's own rework from reading as a new submission; this
+# is the safety net for what that judgement misses: such an assignment is chained by the server itself unless the
+# submission it links — the document read inside the same Flow guard — is proven a person's save (``written_by``);
+# chained ones (their ``stage_assigned`` event carries ``chain_cause`` ``server_chained``) are at most ``CHAIN_LIMIT`` per
+# attempt and stage. At the limit no next one is opened and ``REVIEW_CHAIN_LIMIT`` is recorded for that submission once,
+# its check and its write in that same guard. Not counted: the stage's first assignment, one a person's explicit step /
+# full command requested again (``sa.restart_review_stage``, which never comes here; the count starts again after the
+# latest one, ``command_cycle``), one whose submission ``written_by`` proves a person's, a system error's retry
+# (``retry_review_stage``, bounded on its own).
+
+CHAIN_LIMIT = 3
+REVIEW_CHAIN_LIMIT = "review_chain_limit"          # intervention.reasons.REVIEW_CHAIN_LIMIT
+CHAIN_LIMITED = "chain_limited"                    # ``open_review_stage_locked``: the limit refused the next assignment
+
+
+def chained_rounds(run_id: Optional[str], key: str, attempt_id: Optional[str], stage: str) -> int:
+    """How many review assignments of the attempt's ``stage`` the server chained by itself (their ``stage_assigned``
+    event's ``chain_cause`` ``server_chained``) after the latest command re-request of that review (``command_cycle``)."""
+    from flowgate.infra.db.connection import get_store  # noqa: PLC0415
+    from flowgate.flow.graph.engine.run import events as run_events  # noqa: PLC0415
+
+    if not run_id or not attempt_id:
+        return 0
+    _floor, first = command_cycle(run_id, key, attempt_id, b1_stage_of(stage))
+    seqs = set()
+    for row in get_store()._fetch_all(
+            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? AND cause = ? "
+            "ORDER BY event_seq", [run_id, run_events.RUN_STATUS, sa.EV_ASSIGNED]) or []:
+        try:
+            data = json.loads(row["payload_json"])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get(sa.CHAIN_CAUSE) != sa.SERVER_CHAINED:
+            continue
+        if data.get("node_key") != key or data.get("attempt_id") != attempt_id or data.get("stage") != stage:
+            continue
+        if int(data.get("seq") or 0) > first:
+            seqs.add(int(data["seq"]))
+    return len(seqs)
+
+
+def chained_by_server(cur: Optional[dict], doc: Optional[dict]) -> bool:
+    """Inside the Flow guard that opens the next review assignment after ``cur``: is it one the server chains by itself?
+    Yes unless the submission it links (``doc``, read in this guard) is proven a person's save — ``written_by`` of that
+    very revision, never an author read before the guard. The stage's first assignment (no ``cur``) is none."""
+    if cur is None or not doc:
+        return False
+    return run_steps.written_by(doc["doc_id"]).get("author") != "person"
+
+
+def _record_chain_limit_locked(flow_id: str, run_id: str, key: str, attempt_id: str, stage: str, doc: dict,
+                               ctx=None) -> None:
+    """Inside the Flow guard that refused the next assignment: ``REVIEW_CHAIN_LIMIT`` of the submission ``doc`` recorded
+    once. Its check and its write are this one critical section, so two refusals of the same submission at once (a
+    take-over and a reconciliation) record it once. ``ctx`` (the caller's guarded step, when it has one) is kept
+    current, as ``start_stage``'s own event."""
+    from flowgate.flow.card.settings.runtime.auto_approval import APPROVAL_WAIT_CAUSE  # noqa: PLC0415
+
+    run_steps.require_guard(flow_id)
+    _log.warning("review chain limit reached flow=%s node=%s attempt=%s stage=%s limit=%s", flow_id, key, attempt_id,
+                 stage, CHAIN_LIMIT)
+    submission, b1 = sa.mark(doc), b1_stage_of(stage)
+    if not submission or approval_waits_for(run_id, key, attempt_id, submission, b1, REVIEW_CHAIN_LIMIT):
+        return
+    run_steps.append_run_event(run_id, APPROVAL_WAIT_CAUSE, REVIEW_CHAIN_LIMIT,
+                               {"node_key": key, "doc_id": doc["doc_id"], "attempt_id": attempt_id, "stage": b1,
+                                "submission_mark": dict(submission)}, ctx)
+
+
 def open_review_stage_locked(flow_id: str, run_row: dict, node: dict, attempt_id: str, stage: str, doc: dict,
                              author: str, author_provider_id: Optional[str], mode: str, after: list, ctx=None):
     """Inside the Flow guard. The submission's review assignment (an existing one for the same submission) with its
-    intent, ``TAKE_OVER_LATER`` (an earlier submission's loop works) or ``LEGACY``."""
+    intent, ``TAKE_OVER_LATER`` (an earlier submission's loop works), ``CHAIN_LIMITED`` or ``LEGACY``.
+
+    F166-3: an assignment the server chains by itself (``chained_by_server``, judged here on ``doc``) is counted, and
+    refused at ``CHAIN_LIMIT`` with ``REVIEW_CHAIN_LIMIT`` recorded once in this guard."""
     cur = sa.current_review_assignment(attempt_id, stage)
     if cur is not None and not sa.needs_new_submission(cur, doc):
         return cur
     if cur is not None and review_loop_active(cur):
         return TAKE_OVER_LATER
+    run_id, key = run_row["run_id"], node["node_key"]
+    chained = chained_by_server(cur, doc)
+    if chained and chained_rounds(run_id, key, attempt_id, stage) >= CHAIN_LIMIT:
+        _record_chain_limit_locked(flow_id, run_id, key, attempt_id, stage, doc, ctx)
+        return CHAIN_LIMITED
     seq = (int(cur["seq"]) if cur is not None else 0) + 1
     a = sa.start_stage(flow_id, run_row, node, attempt_id, stage, seq, author=author, basis=sa.mark(doc),
-                       author_provider_id=author_provider_id, ctx=ctx)
+                       author_provider_id=author_provider_id, ctx=ctx, chained=chained)
     if a == sa.LEGACY:
         return sa.LEGACY
     return ensure_intent_locked(flow_id, run_row, node, a, doc, mode, after, ctx=ctx)
@@ -440,6 +522,17 @@ def retry_review_stage(flow_id: str, a: dict, mode: str, jobs: list) -> None:
 REREQUEST_SAVEPOINT = "fg_command_rerequest"
 
 
+def _chain_limited_after_pass(cur: dict, doc: dict, stage: str) -> bool:
+    """F166-3: ``cur`` passed (or was approved automatically) an earlier submission, a newer one followed and the chain
+    limit refused that newer one its review (``REVIEW_CHAIN_LIMIT`` recorded for the document's current submission). The
+    pass answers nothing of the current submission, so an explicit command requests its review as any other wait —
+    never a repair of the earlier pass's completion (``_passed_completion_due`` keeps refusing that reason)."""
+    if not sa.needs_new_submission(cur, doc):
+        return False                             # the pass is the current submission's: repaired, never rerun
+    return approval_waits_for(cur["run_id"], cur["node_key"], cur["attempt_id"], sa.mark(doc), b1_stage_of(stage),
+                              REVIEW_CHAIN_LIMIT)
+
+
 def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[str], *,
                   idle_ok: bool = False) -> Optional[tuple]:
     """explicit reentry: (node, previous assignment, live document), or None.
@@ -496,7 +589,7 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
             return None                         # reconciliation consumes a durable stopped verdict first
     elif cur["stage_state"] not in (sa.DONE, sa.FAILED, sa.WAITING):
         return None
-    elif cur.get("verdict") in (sa.PASSED, sa.AUTO_APPROVED):
+    elif cur.get("verdict") in (sa.PASSED, sa.AUTO_APPROVED) and not _chain_limited_after_pass(cur, doc, stage):
         return None                              # a passed review repairs approval/completion, never reruns AI
     if cur.get("basis_doc_id") != doc_id:
         return None
@@ -1158,6 +1251,8 @@ def take_over_submission(flow_id: str, a: dict, mode: str, jobs: list) -> None:
         return
     if not sa.needs_new_submission(a, doc):
         return
+    # F166-3: the next assignment's count and limit are judged where it is opened (``open_review_stage_locked``), on
+    # the submission read inside that guard — not on what is read here
     if a["stage"] == sa.RESULT_REVIEW:
         manual_stage.follow_person_result(flow_id, a["run_id"], a["node_key"], doc["doc_id"], a["attempt_id"])
     else:

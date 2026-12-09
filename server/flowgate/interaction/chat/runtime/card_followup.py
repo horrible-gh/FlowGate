@@ -368,6 +368,8 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         continuation_locale=None, issued_to=user_id, api_base_url=base, mention_builder=mention_builder,
         provider_id=provider_id, provider_pinned=True if provider_id else None,
         client_provider_origin=origin,
+        # while a card holds the Flow this call is refused and retried (_wake), never taken as a read chat.
+        chat_followup=True,
     )
     run = str((result or {}).get("run_id") or "")
     return run or None

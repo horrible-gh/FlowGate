@@ -10,6 +10,12 @@ Migration 135 (the earlier change the discussion ): evaluations and sets belong 
 one list for the whole system.
 Migration 200: a set can carry fixed starting files and criteria plus a revision; an evaluation
 records the set revision it ran and the task package it actually used.
+Migration 226: a set can carry fixed checks ({files, command}); an evaluation records the server's
+check run result (check_run).
+Migration 227: an evaluation records its target stage limit (target_limit_sec; NULL = 1800) and,
+when the target stage timed out, its timing (target_timing).
+Migration 228: an evaluation records the rounds of a text-answer target that worked in rounds
+(target_rounds: {count, ended_by, rounds}; NULL = it did not work in rounds).
 """
 from __future__ import annotations
 
@@ -90,7 +96,7 @@ def final_score(row: dict) -> Optional[int]:
 
 def create_pending(*, target_id: str, target_name: Optional[str],
                    judge_id: str, judge_name: Optional[str], created_by: Optional[str],
-                   evaluation_set: Optional[dict] = None) -> dict:
+                   evaluation_set: Optional[dict] = None, target_limit_sec: Optional[int] = None) -> dict:
     key = _dedupe(target_id, judge_id)
     store = get_store()
     evaluation_id = "aie_" + uuid.uuid4().hex
@@ -104,12 +110,12 @@ def create_pending(*, target_id: str, target_name: Optional[str],
             store._execute("""INSERT INTO ai_evaluations
                 (evaluation_id, target_provider_id, target_provider_name,
                  judge_provider_id, judge_provider_name, lifecycle, active_dedupe_key,
-                 evaluation_set_id, evaluation_set_name, evaluation_set_revision,
+                 evaluation_set_id, evaluation_set_name, evaluation_set_revision, target_limit_sec,
                  created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)""",
+                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [evaluation_id, target_id, target_name, judge_id, judge_name, key,
                  (evaluation_set or {}).get("set_id"), (evaluation_set or {}).get("name"),
-                 (evaluation_set or {}).get("revision"), created_by, now, now])
+                 (evaluation_set or {}).get("revision"), target_limit_sec, created_by, now, now])
     except AlreadyRunning:
         raise
     except Exception:
@@ -128,14 +134,14 @@ def advance(evaluation_id: str, lifecycle: str, **fields) -> bool:
     if lifecycle not in ACTIVE:
         raise ValueError("advance() only moves between active states")
     allowed = {"task_title", "task_summary", "task_instruction", "target_report",
-               "artifacts", "scratch_ref", "started_at", "task_package"}
+               "artifacts", "scratch_ref", "started_at", "task_package", "check_run"}
     if set(fields) - allowed:
         raise ValueError("unknown evaluation field")
     now = now_iso()
     sets = ["lifecycle = ?", "updated_at = ?"] + [f"{name} = ?" for name in fields]
     params = [lifecycle, now] + [
         json.dumps(value, ensure_ascii=False)
-        if name in ("artifacts", "task_package") and value is not None else value
+        if name in ("artifacts", "task_package", "check_run") and value is not None else value
         for name, value in fields.items()]
     marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
@@ -196,17 +202,29 @@ def complete(evaluation_id: str, *, total_score: int, review_summary: str,
 
 
 def finish(evaluation_id: str, *, lifecycle: str, reason_code: str,
-           failure_stage: Optional[str] = None, diagnostic_summary: Optional[str] = None) -> bool:
+           failure_stage: Optional[str] = None, diagnostic_summary: Optional[str] = None,
+           target_timing: Optional[dict] = None) -> bool:
     if lifecycle not in ("failed", "cancelled"):
         raise ValueError("finish() settles failed/cancelled only")
     now = now_iso()
     marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
         f"""UPDATE ai_evaluations SET lifecycle = ?, reason_code = ?, failure_stage = ?,
-               diagnostic_summary = ?, active_dedupe_key = NULL, finished_at = ?, updated_at = ?
+               diagnostic_summary = ?, target_timing = ?, active_dedupe_key = NULL, finished_at = ?,
+               updated_at = ?
            WHERE evaluation_id = ? AND lifecycle IN ({marks})""",
-        [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000), now, now,
+        [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000),
+         json.dumps(target_timing) if target_timing is not None else None, now, now,
          evaluation_id, *ACTIVE]) == 1
+
+
+def save_target_rounds(evaluation_id: str, target_rounds: Optional[dict]) -> None:
+    """Record the text-answer target's rounds so far (JSON like check_run). Written after every round
+    and when the rounds end, whatever the lifecycle: a failed or cancelled run keeps its rounds."""
+    get_store()._execute(
+        "UPDATE ai_evaluations SET target_rounds = ?, updated_at = ? WHERE evaluation_id = ?",
+        [json.dumps(target_rounds, ensure_ascii=False) if target_rounds is not None else None, now_iso(),
+         evaluation_id])
 
 
 def set_human_review(evaluation_id: str, *, score: Optional[int],
@@ -362,10 +380,10 @@ def recover_orphans() -> int:
 # ── Evaluation sets (reusable tasks) ─────────────────────────────────────────────
 
 _SET_COLUMNS = ("set_id, name, name_key, name_key_hash, instruction, constraints, "
-                "sample_files, criteria, revision, created_by, created_at, updated_at")
+                "sample_files, criteria, checks, revision, created_by, created_at, updated_at")
 _SET_INSERT = ("INSERT INTO ai_evaluation_sets (set_id, name, name_key, name_key_hash, instruction, "
-               "constraints, sample_files, criteria, revision, created_by, created_at, updated_at) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
+               "constraints, sample_files, criteria, checks, revision, created_by, created_at, updated_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
 
 
 def list_sets() -> list[dict]:
@@ -385,8 +403,8 @@ def get_set_by_name_hash(name_key_hash: str) -> Optional[dict]:
 
 def _set_insert_params(row: dict, now: str) -> list:
     return [row["set_id"], row["name"], row["name_key"], row["name_key_hash"], row["instruction"],
-            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("created_by"),
-            now, now]
+            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("checks"),
+            row.get("created_by"), now, now]
 
 
 def create_set(row: dict) -> None:
@@ -394,9 +412,9 @@ def create_set(row: dict) -> None:
 
 
 def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
-    """sample_files / criteria are written only when present in `row` (None clears them)."""
+    """sample_files / criteria / checks are written only when present in `row` (None clears them)."""
     names = ["name", "name_key", "name_key_hash", "instruction", "constraints"]
-    names += [name for name in ("sample_files", "criteria") if name in row]
+    names += [name for name in ("sample_files", "criteria", "checks") if name in row]
     sets = [f"{name} = ?" for name in names] + ["updated_at = ?"]
     if bump:
         sets.append("revision = revision + 1")
@@ -405,12 +423,13 @@ def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
         [row[name] for name in names] + [now_iso(), set_id])
 
 
-def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str) -> bool:
-    """Fix the files/criteria of a set that is still unfixed at the revision the evaluation ran."""
+def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str,
+                    checks: Optional[str] = None) -> bool:
+    """Fix the files/criteria/checks of a set that is still unfixed at the revision the evaluation ran."""
     return get_store()._execute_affected(
-        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, updated_at = ? "
+        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, checks = ?, updated_at = ? "
         "WHERE set_id = ? AND revision = ? AND sample_files IS NULL AND criteria IS NULL",
-        [sample_files, criteria, now_iso(), set_id, revision]) == 1
+        [sample_files, criteria, checks, now_iso(), set_id, revision]) == 1
 
 
 class NotSaveable(Exception):

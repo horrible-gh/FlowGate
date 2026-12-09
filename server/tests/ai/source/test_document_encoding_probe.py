@@ -17,11 +17,11 @@ from testkit import seed
 TOKEN_ID = "tok-v02gui-0009-doc"
 PROBE = encoding_probe.probe_for(TOKEN_ID)
 QUESTION_BODY = (
-    "# \u00ec\u00a7\u0088\u00eb\u00ac\u00b8 \u00ec\u00a0\u0095\u00eb\u00a6\u00ac\n\n"
-    "\u00ec\u0099\u009c \u00ec\u0095\u0088\u00eb\u0090\u0098\u00ec\u00a7\u0080??\n"
+    "# 질문 정리\n\n"
+    "왜 안되지??\n"
     "?? ??? ?\n"
     "What now????\n"
-    "\u00e6\u0097\u00a5\u00e6\u009c\u00ac\u00e8\u00aa\u009e\u00e3\u0082\u0082\u00e5\u0090\u008c\u00e3\u0081\u0098\u00ef\u00bc\u009f\u00ef\u00bc\u009f \u00e9\u00a7\u0085 \u00e8\u00be\u00bc \u00f0\u00a0\u00ae\u00b7 \u00f0\u009f\u0098\u0080\n"
+    "日本語も同じ？？ 駅 込 𠮷 😀\n"
 )
 DOC = {"doc_id": "flowgate.v02gui.0009.0003-NR", "project_id": "flowgate", "type_code": "NR", "revision_no": 1}
 
@@ -119,7 +119,7 @@ class Intake:
         issued = token or self.token()
         body = {"action": "new", "project": self.project["project_id"], "module": self.flow.get("module") or "none",
                 "group_name": self.flow["group_id"], "prev_doc_id": self.predecessor["doc_id"], "doc_type": "M",
-                "title": "\u00eb\u00ac\u00bc\u00ec\u009d\u008c\u00ed\u0091\u009c \u00eb\u00ac\u00b8\u00ec\u0084\u009c", "content": content, "dry_run": True}
+                "title": "물음표 문서", "content": content, "dry_run": True}
         body.update(extra)
         return self.api(token=issued["raw_token"]).post("/api/v1/inbox", json=body)
 
@@ -177,7 +177,7 @@ def test_inbox_new_with_broken_probe_is_refused_even_with_a_force_reason(intake)
 
 
 def test_inbox_new_without_probe_but_with_fingerprint_still_meets_the_hard_signals(intake):
-    body = "clean line\nbroken \u00ef\u00bf\u00bd line\n"
+    body = "clean line\nbroken \ufffd line\n"
     refused = intake.submit(body, body_sha256=sha(body))
     assert refused.status_code == 422
     forced = intake.submit(body, body_sha256=sha(body), force_encoding_reason="genuinely part of the document")

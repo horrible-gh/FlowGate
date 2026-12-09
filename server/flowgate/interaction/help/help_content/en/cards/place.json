@@ -4,11 +4,15 @@
   "summary": "Place cards",
   "purpose": "Place cards",
   "request": {
+    "context": "{{route:cards.context}}",
+    "context_first": "Read context before you place cards (read-only, reading-mode chats may call it). It gives each card's position, previous and next cards, line, run state, discard state, whether it can be deleted (deletable) and the start of its documents, and flow.layout (tidy judgement, direction, wrap shape z/rieul, the user's preference, next: what the next placement will do); choose after and layout from it.",
     "route": "{{route:cards.place}}",
     "authorization": "Bearer {{token}}",
+    "layout": "Optional `layout` object: direction (horizontal|vertical, this placement only: \"vertical this time\"), preference (horizontal|vertical|auto, saved as the account preference: \"vertical from now on\"), tidy (false: append without tidying), wrap (z|rieul wrap shape), undo_id (undo the last tidy; send it alone, without cards). The server computes and saves positions; a card with x and y keeps them. x and y must be 0 or more; a value outside is refused (422).",
     "details": "POST a cards array. Each card takes label, doc_type (card kind: T=Task, N=Research, TS=Test, D=Basic design, P=Protocol, L=Logic, DB=DB design, R=Requirement, B=Bug (start card of an empty Flow, placed alone)). Always set the doc_type of the card kind the user asked for. If omitted the card becomes a Task (T); writing the kind in label does not change doc_type, roles and settings. For instruction/execution/review use kind=assigned with provider_id, or kind=not_used. Settings include review_count (0, -1 or an allowed count), restart, time_limit_sec (1800..14400 seconds), verify_max_runs and verify_run_sec (60..1800 seconds); a time outside its range is clamped. A TS card takes review_count, ai_judge_mode, ai_judge_run_sec and ai_judge_runs. Use after for the anchor node_key and gate=false to skip creating a confirm card. See cards/topology for parallel placement."
   },
   "response": "Without links, place up to five cards in a chain. root identifies the start card created for an empty Flow. defaults_used lists defaulted roles. Write each instruction with {{route:chat.slot_document.revise}} using the returned node_key and slot=instruction. Omit front matter to keep the existing header.",
-  "errors": "On 409 chat_cards_anchor_ambiguous supply the intended node_key in after. On 422 ai_not_selectable reload cards/ai_options. For a rejected setting, check the returned choices."
+  "errors": "On 409 chat_cards_anchor_ambiguous supply the intended node_key in after. On 422 ai_not_selectable reload cards/ai_options. For a rejected setting, check the returned choices. On 409 layout_preference_required ask the user once how cards should be laid out (horizontal, vertical or auto) and place again with the answer in layout.preference (see choices and next in the response). 404 layout_undo_unknown or 409 layout_undo_used: no such tidy to undo, or it was already undone."
 }
+
 

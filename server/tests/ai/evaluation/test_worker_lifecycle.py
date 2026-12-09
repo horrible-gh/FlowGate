@@ -4,14 +4,18 @@ import json
 
 import pytest
 
-from testkit.fakes.ai_evaluation import CRITERION_KEYS, judge_review, judge_task
+from testkit.fakes.ai_evaluation import CRITERION_KEYS, echo_checks, judge_review, judge_task
+from testkit.fakes.command_queue import scripted_command_queue  # noqa: F401  (fixture)
 from testkit.seed import ai_evaluation as evaluation_seed
 
 SCORES = dict(zip(CRITERION_KEYS, (90, 80, 70, 60, 50, 100)))
+# The judge must write checks (F155 0562475f6); their run on the test line ends as one passing test
+# (scripted_command_queue), so these tests stay on the worker lifecycle.
+PASSING = echo_checks("Ran 1 test in 0.0s\n\nOK\n")
 
 
 @pytest.fixture
-def start(client, evaluation_run, target, judge):
+def start(client, evaluation_run, target, judge, scripted_command_queue):  # noqa: F811
     """``start(**fields)`` posts a start request for the pair and returns the 202 body."""
     def post(**fields):
         response = client.post("/api/v1/ai-evaluations", json={
@@ -27,7 +31,7 @@ def settled(client, evaluation_run, evaluation_id):
 
 
 def test_run_completes_with_the_mean_of_the_criterion_scores(client, evaluation_run, start):
-    evaluation_run.transport.answers(judge_task()).answers("I wrote add() into output/add.py.").answers(
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("I wrote add() into output/add.py.").answers(
         judge_review(SCORES, review="Good and checked."))
 
     started = start()
@@ -44,7 +48,7 @@ def test_run_completes_with_the_mean_of_the_criterion_scores(client, evaluation_
 
 
 def test_run_hands_the_task_to_the_target_and_the_report_to_the_judge(client, evaluation_run, start):
-    evaluation_run.transport.answers(judge_task()).answers("Report text XYZ.").answers(judge_review(80))
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("Report text XYZ.").answers(judge_review(80))
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
@@ -55,7 +59,7 @@ def test_run_hands_the_task_to_the_target_and_the_report_to_the_judge(client, ev
 
 
 def test_run_collects_the_task_files_as_unchanged_artifacts(client, evaluation_run, start):
-    evaluation_run.transport.answers(judge_task()).answers("Done.").answers(judge_review(80))
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("Done.").answers(judge_review(80))
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
@@ -67,13 +71,14 @@ def test_run_collects_the_task_files_as_unchanged_artifacts(client, evaluation_r
 
 def test_run_with_a_set_uses_the_instruction_of_the_set(client, evaluation_run, start):
     saved = evaluation_seed.create_set("Fixed", instruction="Reverse a string.", constraints=["no loops"])
-    evaluation_run.transport.answers(judge_task(instruction="The judge's own idea.")).answers("Done.").answers(
-        judge_review(80))
+    evaluation_run.transport.answers(judge_task(instruction="The judge's own idea.", checks=PASSING)).answers(
+        "Done.").answers(judge_review(80))
 
     body = settled(client, evaluation_run, start(evaluation_set_id=saved["set_id"])["evaluation_id"])
 
     assert body["lifecycle"] == "completed"
-    assert body["task"]["instruction"] == "Reverse a string."
+    # the set's instruction, with the standard library rule the server adds (F155 0562475f6 _with_stdlib_note)
+    assert body["task"]["instruction"] == "Reverse a string.\n\nUse only the Python standard library."
     assert body["evaluation_set"] == {"set_id": saved["set_id"], "name": "Fixed", "revision": 1, "stale": False}
     assert "Reverse a string." in evaluation_run.transport.prompts[0] and "no loops" in evaluation_run.transport.prompts[0]
 
@@ -90,7 +95,7 @@ def test_run_ends_failed_when_the_judge_does_not_answer_with_a_task(client, eval
 
 
 def test_run_ends_failed_when_the_task_has_an_unsafe_file_path(client, evaluation_run, start):
-    evaluation_run.transport.answers(judge_task(files=[{"path": "../escape.py", "content": "x"}]))
+    evaluation_run.transport.answers(judge_task(files=[{"path": "../escape.py", "content": "x"}], checks=PASSING))
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
@@ -101,7 +106,7 @@ def test_run_ends_failed_when_the_task_has_an_unsafe_file_path(client, evaluatio
 @pytest.mark.parametrize("failure, reason", [
     ("auth_failed", "auth_failed"), ("timeout", "timeout"), ("provider_launch_failed", "provider_launch_failed")])
 def test_run_ends_failed_in_the_running_stage_when_the_target_fails(client, evaluation_run, start, failure, reason):
-    evaluation_run.transport.answers(judge_task()).fails(failure)
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).fails(failure)
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
@@ -111,11 +116,34 @@ def test_run_ends_failed_in_the_running_stage_when_the_target_fails(client, eval
 
 
 def test_run_ends_failed_when_the_target_answers_with_nothing(client, evaluation_run, start):
-    evaluation_run.transport.answers(judge_task()).answers("   ")
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("   ")
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
     assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", "empty_response")
+
+
+@pytest.mark.parametrize("reason", ["output_limit_reached", "reasoning_only"])
+def test_run_names_why_the_target_answer_had_no_text(client, evaluation_run, start, reason):
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers_without_text(
+        reason, "finish_reason=length completion_tokens=4096 reasoning_chars=9000")
+
+    body = settled(client, evaluation_run, start()["evaluation_id"])
+
+    assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", reason)
+    # counts only: the screen words the cause in its own language
+    assert body["diagnostic_summary"] == "finish_reason=length completion_tokens=4096 reasoning_chars=9000"
+
+
+def test_run_ends_failed_when_the_target_answer_was_cut_at_the_output_limit(client, evaluation_run, start):
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers_cut_off(
+        "I started writing output/add.py but", "finish_reason=length prompt_tokens=4177 completion_tokens=4015")
+
+    body = settled(client, evaluation_run, start()["evaluation_id"])
+
+    assert (body["lifecycle"], body["failure_stage"], body["reason_code"]) == ("failed", "running", "output_truncated")
+    assert body["diagnostic_summary"] == "finish_reason=length prompt_tokens=4177 completion_tokens=4015"
+    assert body["total_score"] is None and len(evaluation_run.transport.calls) == 2
 
 
 @pytest.mark.parametrize("review", [
@@ -125,7 +153,7 @@ def test_run_ends_failed_when_the_target_answers_with_nothing(client, evaluation
     judge_review(80, review="  "),
 ])
 def test_run_ends_failed_in_the_reviewing_stage_when_the_review_is_unusable(client, evaluation_run, start, review):
-    evaluation_run.transport.answers(judge_task()).answers("Done.").answers(review)
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("Done.").answers(review)
 
     body = settled(client, evaluation_run, start()["evaluation_id"])
 
@@ -139,7 +167,7 @@ def test_failed_evaluation_frees_the_pair_for_a_new_start(client, evaluation_run
     first = start()
     assert settled(client, evaluation_run, first["evaluation_id"])["lifecycle"] == "failed"
 
-    evaluation_run.transport.answers(judge_task()).answers("Done.").answers(judge_review(80))
+    evaluation_run.transport.answers(judge_task(checks=PASSING)).answers("Done.").answers(judge_review(80))
     second = start()
 
     assert second["evaluation_id"] != first["evaluation_id"]

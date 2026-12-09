@@ -2,18 +2,24 @@
 prompt carries (their contents for a target that answers in text, their names for a local CLI)."""
 import pytest
 
-from testkit.fakes.ai_evaluation import CRITERION_KEYS, judge_review, judge_task
+from testkit.fakes.ai_evaluation import CRITERION_KEYS, echo_checks, judge_review, judge_task
+from testkit.fakes.command_queue import command_controller  # noqa: F401  (fixture)
 from testkit.seed import ai_evaluation as evaluation_seed
 from testkit.seed import ai_providers as provider_seed
 
 EVALUATIONS = "/api/v1/ai-evaluations"
 SETS = "/api/v1/ai-evaluation-sets"
 CRITERIA = {key: f"{key} rule" for key in CRITERION_KEYS}
+PASSING = echo_checks("Ran 1 test in 0.0s\n\nOK\n")
 
 
 def completed_run(client, evaluation_run, target, judge, **task):
-    """Run one evaluation of ``target`` to completion with the judge's task ``judge_task(**task)``; returns its id."""
-    evaluation_run.transport.answers(judge_task(**task)).answers("Done.").answers(judge_review(80))
+    """Run one evaluation of ``target`` to completion with the judge's task ``judge_task(**task)``; returns its id.
+
+    The judge writes passing checks (the server refuses a task without them); the test needs ``command_controller``
+    to run them."""
+    evaluation_run.transport.answers(judge_task(**{"checks": PASSING, **task})).answers("Done.").answers(
+        judge_review(80))
     response = client.post(EVALUATIONS, json={"target_provider_id": target["id"], "judge_provider_id": judge["id"]})
     assert response.status_code == 202, response.json()
     evaluation_run.join()
@@ -26,7 +32,8 @@ def save(client, evaluation_id, name="Saved kata"):
     return client.post(f"/api/v1/ai-evaluations/{evaluation_id}/save-as-set", json={"name": name})
 
 
-def test_completed_evaluation_is_saved_as_a_fixed_set_and_linked_to_it(client, evaluation_run, target, judge):
+def test_completed_evaluation_is_saved_as_a_fixed_set_and_linked_to_it(client, evaluation_run, target, judge,
+                                                                       command_controller):  # noqa: F811
     evaluation_id = completed_run(client, evaluation_run, target, judge)
 
     response = save(client, evaluation_id)
@@ -45,7 +52,8 @@ def test_completed_evaluation_is_saved_as_a_fixed_set_and_linked_to_it(client, e
             for group in groups] == [("set", saved["set_id"], [evaluation_id])]
 
 
-def test_evaluation_saved_once_cannot_be_saved_again(client, evaluation_run, target, judge):
+def test_evaluation_saved_once_cannot_be_saved_again(client, evaluation_run, target, judge,
+                                                     command_controller):  # noqa: F811
     evaluation_id = completed_run(client, evaluation_run, target, judge)
     assert save(client, evaluation_id).status_code == 201
 
@@ -63,7 +71,8 @@ def test_evaluation_without_a_task_package_or_not_completed_is_not_saveable(clie
     assert response.status_code == 409 and response.json()["error"]["code"] == "evaluation_not_saveable"
 
 
-def test_save_as_set_with_a_taken_name_is_refused(client, evaluation_run, target, judge):
+def test_save_as_set_with_a_taken_name_is_refused(client, evaluation_run, target, judge,
+                                                  command_controller):  # noqa: F811
     evaluation_seed.create_set("Taken")
     evaluation_id = completed_run(client, evaluation_run, target, judge)
 
@@ -104,7 +113,8 @@ def test_set_without_package_fields_is_not_fixed(client):
         None, None, False)
 
 
-def test_text_answer_target_receives_the_starting_file_contents_within_the_budget(client, evaluation_run, judge):
+def test_text_answer_target_receives_the_starting_file_contents_within_the_budget(client, evaluation_run, judge,
+                                                                                 command_controller):  # noqa: F811
     api_target = provider_seed.register_api_provider(name="API target")
     code = "print('a')\n```inner```"
     big = [{"path": f"big{number}.txt", "content": "x" * 60_000} for number in range(4)]
@@ -118,7 +128,8 @@ def test_text_answer_target_receives_the_starting_file_contents_within_the_budge
     assert "/sample-project/big3.txt (60000 characters, content not included: prompt budget exceeded)" in call["prompt"]
 
 
-def test_local_cli_target_receives_the_starting_file_names_only(client, evaluation_run, target, judge):
+def test_local_cli_target_receives_the_starting_file_names_only(client, evaluation_run, target, judge,
+                                                               command_controller):  # noqa: F811
     code = "print('a')\n```inner```"
 
     completed_run(client, evaluation_run, target, judge, files=[{"path": "src/a.py", "content": code}])
@@ -128,7 +139,8 @@ def test_local_cli_target_receives_the_starting_file_names_only(client, evaluati
     assert "```inner```" not in prompt
 
 
-def test_target_without_starting_files_is_told_there_are_none(client, evaluation_run, judge):
+def test_target_without_starting_files_is_told_there_are_none(client, evaluation_run, judge,
+                                                             command_controller):  # noqa: F811
     api_target = provider_seed.register_api_provider(name="API target")
 
     completed_run(client, evaluation_run, api_target, judge, files=[])

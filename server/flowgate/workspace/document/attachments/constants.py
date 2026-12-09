@@ -7,18 +7,17 @@ of these values is re-derived anywhere else.
 One trap worth naming: the plan shows ``limit_bytes: 10485760`` in its
 [failure — upload too large] example. That is an *example* written while P had already
 delegated the number to L, and the earlier implementation explicitly warns not to copy it into the
-implementation. The real ceiling is ``ATTACH_MAX_UPLOAD_BYTES`` (20 MiB), taken from the
-approved deck's own caption ("20MB max per file").
+implementation. The real per-file ceiling is no longer a constant: it is the system setting
+``attach_upload_max_mb`` (whole MB, 1..100, default 20), read per call in ``upload_limit.py``.
 """
 from __future__ import annotations
 
 # ── §1-1 size / count limits ────────────────────────────────────────────────────
-ATTACH_MAX_UPLOAD_BYTES = 20971520          # 20 MiB — one uploaded file
+# One uploaded file: NOT a constant — system setting attach_upload_max_mb (upload_limit.py,
+# default 20 MB). The AI read() ceiling follows the same setting.
 ATTACH_MAX_REQUEST_BYTES = 104857600        # 100 MiB — one upload request body
 ATTACH_MAX_FILES_PER_REQUEST = 20           # `file` parts accepted per request
 ATTACH_MAX_COUNT_PER_DOC = 200              # registered attachments per document
-ATTACH_READ_MAX_BYTES = 1048576             # 1 MiB — read() ceiling DEFAULT; the live value is the
-                                            # system setting attach_read_max_mb (settings/attach_read_limit.py)
 ATTACH_PREVIEW_MAX_BYTES = 1048576          # 1 MiB — upload-request preview text cut (fixed, not a setting)
 ATTACH_MAX_FILENAME_BYTES = 200             # UTF-8 bytes of the sanitized filename
 ATTACH_MAX_TARGET_PATH_CHARS = 1024         # copy target_path total length
