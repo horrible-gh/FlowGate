@@ -45,16 +45,13 @@ describe('Designer personal account entry', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('settings-me-security')
   })
-  it('requires confirmation before calling the existing logout', async () => {
+  it('logs out right away through the existing logout, with no confirmation', async () => {
     const { w } = await setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await w.get('[data-test="designer-header-user"]').trigger('click')
     await w.get('[data-test="account-logout"]').trigger('click')
-    expect(signOut).not.toHaveBeenCalled()
-    confirm.mockReturnValue(true)
-    await w.get('[data-test="designer-header-user"]').trigger('click')
-    await w.get('[data-test="account-logout"]').trigger('click')
+    await flushPromises()
     expect(signOut).toHaveBeenCalledTimes(1)
+    expect(w.find('[role="menu"]').exists()).toBe(false)
   })
   it('supports arrow keys, Escape focus return, and outside dismissal', async () => {
     const { w } = await setup()
