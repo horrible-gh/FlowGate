@@ -88,7 +88,7 @@ function toggle() {
 async function action(key: AccountItemKey) {
   close(true)
   if (key === 'logout') {
-    if (window.confirm(t('gui.accountMenu.confirmLogout'))) await logout()
+    await logout()
   } else {
     await router?.push({ name: key === 'profile' ? 'settings-me-account' : 'settings-me-security' })
   }

@@ -175,6 +175,10 @@
       :message="t('gui.designer.archive.confirm_incomplete')" :confirm-label="t('gui.designer.archive.action')"
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
+    <ConfirmDialog :open="discardConfirmOpen" :title="t('gui.designer.top.run_command_recovery.discard')"
+      :message="t('gui.designer.top.run_command_recovery.discard_warning')" :confirm-label="t('gui.designer.top.run_command_recovery.discard')"
+      :cancel-label="t('gui.common.cancel')" danger
+      @confirm="confirmDiscardCorrupt" @cancel="cancelDiscardCorrupt" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
   </div>
 </template>
@@ -423,7 +427,7 @@ function onCanvasPlace(flowId: string, x: number, y: number) {
 watch(() => center.state.activeFlowId, () => { selectedPalette.value = null })
 
 const { toasts, shownToasts, dismissToast, tellRunWait, menuToast, pushToast } = useShellToasts(center, projectId)
-const { runResult, runResultFlowName, discardCorruptRunCommand } = useRunResults({ center, projectId, toasts, tellRunWait })
+const { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt } = useRunResults({ center, projectId, toasts, tellRunWait })
 watch([() => center.state.activeFlowId, projectId, () => projectStore.designerSessionOwner], () => aiSetup.cancel(), { flush: 'sync' })
 onBeforeUnmount(() => aiSetup.cancel())
 
