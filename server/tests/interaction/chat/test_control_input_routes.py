@@ -44,7 +44,8 @@ def test_start_the_api_does_not_accept_is_refused(worker_client, flow_id, card_k
 def test_two_live_roots_leave_an_empty_flow_without_a_place_to_start(worker_client, worktree_flow, admin_user, flow_id, root_doc):
     other = delivery_gate.root_document(worktree_flow, admin_user)
 
-    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Build report", "doc_type": "T"}]})
+    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
+        "cards": [{"label": "Build report", "doc_type": "T"}], "layout": {"direction": "horizontal"}})
 
     assert response.status_code == 409, response.text
     assert response.json()["error"]["code"] == "chat_cards_root_ambiguous"
@@ -55,7 +56,8 @@ def test_a_draft_at_its_size_limit_takes_no_more_cards_and_names_why(worker_clie
     keys = interaction_chat.crowded_draft(worktree_flow, admin_user, 299)
 
     response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
-        "cards": [{"label": "One too many", "doc_type": "T"}], "after": keys["tmp_start"]})
+        "cards": [{"label": "One too many", "doc_type": "T"}], "after": keys["tmp_start"],
+        "layout": {"direction": "horizontal"}})
 
     assert response.status_code == 422, response.text
     assert response.json()["error"]["code"] == "chat_cards_draft_invalid"

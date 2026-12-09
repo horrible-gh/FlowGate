@@ -214,6 +214,12 @@ RENAMES: tuple[tuple[str, str], ...] = (
     ("200_question_loop_waits.sql", "203_question_loop_waits.sql"),
     ("200_question_search_audits.sql", "204_question_search_audits.sql"),
     ("201_review_count_exclusions.sql", "205_review_count_exclusions.sql"),
+    # 226/227/228: two parallel groups each took the same three numbers (ai_evaluation_* and
+    # user_card_layout vs. user_designer_*). The name-order first file keeps its bare number and the
+    # second takes a letter (226a/227a/228a), so the applied order does not change and 229+ stay put.
+    ("226_user_designer_font_scale.sql", "226a_user_designer_font_scale.sql"),
+    ("227_user_designer_view.sql", "227a_user_designer_view.sql"),
+    ("228_user_designer_view_tabs.sql", "228a_user_designer_view_tabs.sql"),
 )
 
 
