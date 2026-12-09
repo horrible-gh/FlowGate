@@ -1,5 +1,5 @@
-"""flowgate.v02test.0068: what the AI resolver of a 받아오기 (group update) conflict is told and
-what the server accepts from it.
+"""What the AI resolver of a 받아오기 (group update) conflict is told and what the server accepts from it
+(flowgate.v02test.0068).
 
 Real Git + SQLite jobs, the shape of F80's conflict: the Flow rewrote a function the base added
 log lines to (one conflict chunk) while the base ALSO changed a far part of the same file, which
@@ -101,15 +101,13 @@ def test_old_whole_file_that_undoes_a_cleanly_merged_base_line_is_refused(slot, 
     assert ex.view(tick(job_id))["mergeId"] == merge_id      # still waiting, nothing committed
 
 
-def test_resolution_whose_record_fails_is_undone_and_the_run_says_why(slot, parked, monkeypatch):
+def test_resolution_whose_record_fails_is_undone_and_the_run_says_why(slot, parked, scope_record):
     gid, job_id, merge_id, _ours_old, merged = parked
     before = slot.work("rev-parse", "HEAD")
 
-    def refuse(*_args, **_kwargs):
-        raise conflict.GitServiceError(
-            409, scope_base.ERR_RECORD_FAILED, "the merged update source cannot become the scope floor",
-            details={"reason": "floor_not_ancestor"})
-    monkeypatch.setattr(scope_base, "record_update", refuse)
+    scope_record.refuse(conflict.GitServiceError(
+        409, scope_base.ERR_RECORD_FAILED, "the merged update source cannot become the scope floor",
+        details={"reason": "floor_not_ancestor"}))
     with pytest.raises(conflict.GitServiceError) as failed:
         conflict.resolve_conflicts(
             gid, merge_id, [{"path": "naming.py", "content": merged, "supersede": KEEP_OURS}], True,
