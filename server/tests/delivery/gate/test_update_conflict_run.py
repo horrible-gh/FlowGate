@@ -1,4 +1,4 @@
-"""flowgate.v02test.0068: a run that stops on a 받아오기 (group update) conflict.
+"""A manual Git run that stops on a 받아오기 (group update) conflict (flowgate.v02test.0068).
 
 Real Git + SQLite jobs. The update conflict session is shown as the group's conflict row
 (git/status), so the ordinary conflict card works on it; resolving it lets the same run go on
@@ -65,21 +65,18 @@ def test_update_conflict_abort_stops_the_run(slot):
     assert on_base(slot, "same.txt") == "base\n"
 
 
-def test_update_conflict_sessions_picks_open_group_updates_of_listed_slots(monkeypatch):
+def test_update_conflict_sessions_picks_open_group_updates_of_listed_slots(merge_session_rows):
     from flowgate.infra.git import status
     open_sessions = [
         {"merge_id": 3, "group_id": "g1", "kind": gs.db_git.SESSION_KIND_GROUP_UPDATE},
         {"merge_id": 4, "group_id": "g2", "kind": gs.db_git.SESSION_KIND_MERGE},
         {"merge_id": 5, "group_id": "other", "kind": gs.db_git.SESSION_KIND_GROUP_UPDATE},
     ]
-    monkeypatch.setattr(gs.db_git, "list_open_sessions", lambda: open_sessions)
-    monkeypatch.setattr(gs.db_git, "session_kind", lambda s: s["kind"])
+    merge_session_rows.open(open_sessions)
     found = status.update_conflict_sessions([{"group_id": "g1"}, {"group_id": "g2"}])
     assert list(found) == ["g1"] and found["g1"]["merge_id"] == 3
-    monkeypatch.setattr(gs.db_git, "list_open_sessions", lambda: (_ for _ in ()).throw(RuntimeError("db")))
+    merge_session_rows.open_unreadable(RuntimeError("db"))
     assert status.update_conflict_sessions([{"group_id": "g1"}]) == {}
-
-
 
 
 def test_rewritten_side_is_refused_bare_recorded_as_ai_failure_then_accepted_declared(slot):
@@ -130,11 +127,11 @@ def test_declared_side_that_really_lost_a_line_is_still_refused_with_that_line(s
     assert ex.view(tick(job_id))["mergeId"] == merge_id      # still waiting, nothing committed
 
 
-def test_resolver_that_resolved_everything_is_no_failure(monkeypatch):
-    monkeypatch.setattr(gs.db_git, "get_session", lambda mid: {"merge_id": mid, "status": "open", "group_id": "g"})
-    monkeypatch.setattr(gs.db_git, "remaining_conflicts", lambda mid: [])
+def test_resolver_that_resolved_everything_is_no_failure(merge_session_rows):
+    merge_session_rows.stored({7: {"merge_id": 7, "status": "open", "group_id": "g"}})
+    merge_session_rows.remaining([])
     assert conflict.note_resolver_finished(7, {"run_id": "r"}) is False
-    monkeypatch.setattr(gs.db_git, "get_session", lambda mid: None)
+    merge_session_rows.stored({})
     assert conflict.note_resolver_finished(7, {"run_id": "r"}) is False
 
 
@@ -143,31 +140,24 @@ def test_resolver_that_resolved_everything_is_no_failure(monkeypatch):
 # ended: the Flow tab kept its conflict mark after 세션 중단. Every close now sends
 # git_status_changed (reason update_session_closed) for the group.
 
-def closed_notices(monkeypatch):
-    seen = []
-    monkeypatch.setattr(gs, "_emit", lambda event, project, group, payload: seen.append((event, project, group, payload)))
-    return lambda: [(group, payload["merge_id"], payload["session_status"]) for event, _project, group, payload in seen
-                    if event == "git_status_changed" and payload.get("reason") == "update_session_closed"]
-
-
-def test_update_conflict_abort_announces_the_closed_session(slot, monkeypatch):
+def test_update_conflict_abort_announces_the_closed_session(slot, gate_notices):
     gid, _job_id, view = waiting_on_update(slot)
-    closed = closed_notices(monkeypatch)
+    closed = gate_notices.listen()
     conflict.abort_merge(gid, view["mergeId"])
     assert closed() == [(gid, view["mergeId"], "aborted")]
     assert conflict_row(gid) is None
 
 
-def test_update_conflict_resolve_announces_the_closed_session(slot, monkeypatch):
+def test_update_conflict_resolve_announces_the_closed_session(slot, gate_notices):
     gid, _job_id, view = waiting_on_update(slot)
-    closed = closed_notices(monkeypatch)
+    closed = gate_notices.listen()
     conflict.resolve_conflicts(gid, view["mergeId"], [{"path": "same.txt", "content": "base\nwork\n"}], True)
     assert closed() == [(gid, view["mergeId"], "done")]
 
 
-def test_closed_session_notice_waits_for_the_commit(slot, monkeypatch):
+def test_closed_session_notice_waits_for_the_commit(slot, gate_notices):
     gid, _job_id, view = waiting_on_update(slot)
-    closed = closed_notices(monkeypatch)
+    closed = gate_notices.listen()
     with get_store().transaction():
         gs._announce_update_session_closed(view["mergeId"], "done")
         # A reader woken now would still find the session open.
@@ -175,16 +165,15 @@ def test_closed_session_notice_waits_for_the_commit(slot, monkeypatch):
     assert closed() == [(gid, view["mergeId"], "done")]
 
 
-def test_closed_session_notice_is_for_update_sessions_only(monkeypatch):
+def test_closed_session_notice_is_for_update_sessions_only(merge_session_rows, gate_notices):
     sessions = {
         3: {"merge_id": 3, "group_id": "g1", "kind": gs.db_git.SESSION_KIND_GROUP_UPDATE},
         4: {"merge_id": 4, "group_id": "g1", "kind": gs.db_git.SESSION_KIND_MERGE},
         5: {"merge_id": 5, "group_id": None, "kind": gs.db_git.SESSION_KIND_GROUP_UPDATE},
     }
-    monkeypatch.setattr(gs.db_git, "get_session", lambda merge_id: sessions.get(merge_id))
-    monkeypatch.setattr(gs.db_git, "session_kind", lambda s: s["kind"])
-    monkeypatch.setattr(gs, "_project_of_group", lambda group_id: "proj")
-    closed = closed_notices(monkeypatch)
+    merge_session_rows.stored(sessions, kinds=True)
+    merge_session_rows.project_of_groups("proj")
+    closed = gate_notices.listen()
     for merge_id in (4, 5, 99):
         gs._announce_update_session_closed(merge_id, "aborted")
     assert closed() == []
