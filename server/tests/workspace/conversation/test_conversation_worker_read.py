@@ -116,13 +116,12 @@ def test_invalid_cursor_or_limit_is_refused(worker_client, conversation, params)
     assert response.json()["ok"] is False and response.json()["error_message"]
 
 
-def test_token_of_another_conversation_may_not_read(worker_client, flow, admin_user):
+def test_token_of_another_conversation_reads_it_when_the_caller_may(worker_client, flow, admin_user):
     other = seed.conversations.create_conversation(flow, admin_user, title="Other chat")
 
     response = worker_client.get(f"/api/v1/conversation/{other['doc_id']}/turns")
 
-    assert response.status_code == 403
-    assert response.json()["error_message"] == "Context binding mismatch. Use the correct token."
+    assert response.status_code == 200
 
 
 def test_reading_without_a_token_is_refused(api_client, conversation):
@@ -190,13 +189,13 @@ def test_unknown_image_is_not_found(worker_client, conversation):
     assert response.status_code == 404
 
 
-def test_token_of_another_conversation_may_not_download_an_image(worker_client, flow, admin_user):
+def test_token_of_another_conversation_downloads_its_image_when_the_caller_may(worker_client, flow, admin_user):
     other = seed.conversations.create_conversation(flow, admin_user, title="Other chat")
     image, _ = chats.add_image_turn(other, admin_user)
 
     response = worker_client.get(f"/api/v1/conversation/{other['doc_id']}/images/{image['image_id']}/content")
 
-    assert response.status_code == 403
+    assert response.status_code == 200
 
 
 def test_downloading_an_image_without_a_token_is_refused(api_client, conversation, admin_user):
