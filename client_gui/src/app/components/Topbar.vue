@@ -51,7 +51,7 @@
               <span class="gui-user-name" :title="account.username">{{ account.username }}</span>
               <span class="gui-user-sub">{{ roleLabel }}</span>
             </span>
-            <LineIcon name="chevron-down" class="gui-user-chevron" />
+            <LineIcon :name="triggerChevron" class="gui-user-chevron" />
           </button>
         </template>
       </AccountMenu>
@@ -68,7 +68,7 @@ import { systemRole } from '@shared/permissions/capabilities'
 import { PRODUCT_NAME } from '@shared/productName'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
-import LineIcon from '@/components/ui/LineIcon.vue'
+import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
 import NavGlyph from './NavGlyph.vue'
 
 const { t } = useI18n()
@@ -77,6 +77,9 @@ const roleLabel = computed(() =>
   // A label for the role the server reported in /auth/me's capabilities — not a permission check.
   systemRole() === 'system_admin' ? t('gui.topbar.user_role_admin') : t('gui.topbar.user_role_member'),
 )
+
+// The trigger's open/close chevron, typed against LineIcon's icon set.
+const triggerChevron: LineIconName = 'chevron-down'
 </script>
 
 <style scoped>
