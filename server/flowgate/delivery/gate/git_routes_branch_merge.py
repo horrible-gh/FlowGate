@@ -10,15 +10,15 @@ from fastapi import Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.source.auth_outbound import verify_bearer
 from flowgate.delivery.gate.merge.review import GitServiceError
 from flowgate.delivery.gate.merge.branches import merge as git_branch_merge
 
-from flowgate.delivery.gate.git_routes_common import _UUID_RE, _error_response, _guard, _user_id, router
+from flowgate.delivery.gate.git_routes_common import (
+    _UUID_RE, _error_response, _guard, _user_id, router, template_provision, verify_bearer,
+)
 from flowgate.delivery.gate.git_routes_merge import (
     ApproveBody,
     RejectBody,

@@ -4,11 +4,13 @@ A rejection names the first mismatching axis and all of them, in the fixed order
 token service with whatever axes a case needs; every request is a dry run, so nothing is registered.
 """
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.source import register_binding as binding
+from flowgate.workspace.document.inbox.routes_checks import _check_context_binding
 from testkit import seed
 
 
@@ -75,14 +77,43 @@ def rejection(response) -> dict:
     return payload["error"]["details"]
 
 
+def inbox_binding(world, issued: dict) -> SimpleNamespace:
+    """What the inbox's own context-binding check (Step 3) answers for ``world.new(issued)``, as a response."""
+    refused = _check_context_binding(action_handler="new", project=world.project_id, doc=world.doc["doc_id"],
+                                     token_rec=token_service.verify(issued["raw_token"]), group=world.group_id,
+                                     prev_doc_id=world.doc["doc_id"])
+    assert refused is not None
+    return SimpleNamespace(status_code=refused.status_code, text=refused.body.decode("utf-8"),
+                           json=lambda: json.loads(refused.body))
+
+
+def chosen_token(world, overrides: dict) -> dict:
+    """A token of this world with each axis named in ``overrides`` taken from the other project, Flow or document."""
+    chosen = {"scope": overrides.get("scope", "new")}
+    if "project" in overrides:
+        chosen["project"] = world.other_project["project_id"]
+    if "group" in overrides:
+        chosen["group"] = world.other_flow["group_id"]
+    if "doc" in overrides:
+        chosen["doc"] = world.other_doc["doc_id"]
+    return world.token(**chosen)
+
+
 AXIS_CASES = [
     ({"scope": "review"}, ["action"]),
-    ({"project": "other"}, ["project"]),
     ({"group": "other"}, ["group"]),
     ({"doc": "other"}, ["doc"]),
+    ({"group": "other", "doc": "other"}, ["group", "doc"]),
+]
+
+# A token of another project never reaches the inbox handler over HTTP: the access boundary in front of every
+# route (account/identity/auth/access_boundary.py, check_projects) compares the body ``project`` with the
+# token's project first and answers its own 403. The inbox's axis order for these tokens is checked on its
+# Step 3 check directly.
+PROJECT_AXIS_CASES = [
+    ({"project": "other"}, ["project"]),
     ({"scope": "review", "project": "other"}, ["action", "project"]),
     ({"project": "other", "group": "other"}, ["project", "group"]),
-    ({"group": "other", "doc": "other"}, ["group", "doc"]),
     ({"scope": "review", "project": "other", "group": "other", "doc": "other"},
      ["action", "project", "group", "doc"]),
 ]
@@ -96,14 +127,19 @@ def test_matching_context_passes_the_binding(world):
 
 @pytest.mark.parametrize("overrides, axes", AXIS_CASES)
 def test_mismatching_token_is_refused_with_the_axes_in_fixed_order(world, overrides, axes):
-    chosen = {"scope": overrides.get("scope", "new")}
-    if "project" in overrides:
-        chosen["project"] = world.other_project["project_id"]
-    if "group" in overrides:
-        chosen["group"] = world.other_flow["group_id"]
-    if "doc" in overrides:
-        chosen["doc"] = world.other_doc["doc_id"]
-    details = rejection(world.new(world.token(**chosen)))
+    details = rejection(world.new(chosen_token(world, overrides)))
+    assert details["axis"] == axes[0] and details["axes"] == axes
+    assert details["boundary"] == "inbox" and details["correlation_id"]
+
+
+@pytest.mark.parametrize("overrides, axes", PROJECT_AXIS_CASES)
+def test_token_of_another_project_is_refused_at_the_access_boundary_and_by_the_binding(world, overrides, axes):
+    issued = chosen_token(world, overrides)
+
+    response = world.new(issued)
+
+    assert response.status_code == 403 and response.json() == {"detail": "Worker project mismatch"}
+    details = rejection(inbox_binding(world, issued))
     assert details["axis"] == axes[0] and details["axes"] == axes
     assert details["boundary"] == "inbox" and details["correlation_id"]
 
@@ -116,8 +152,11 @@ def test_binding_refusal_leaks_no_identifier_of_either_side(world):
 
 
 def test_permission_refusal_is_not_filed_as_a_binding_fault(world):
-    outsider = seed.users.create_user()
-    response = world.new(world.token(issued_to=outsider))
+    # A project reader passes the access boundary (it asks for read only) and is refused at the inbox's own
+    # permission step, which asks for document creation. A non-member is refused at the boundary instead.
+    reader = seed.users.create_user(role_id="role_viewer",
+                                    project_roles=[{"project_id": world.project_id, "role_id": "role_viewer"}])
+    response = world.new(world.token(issued_to=reader))
     assert response.status_code == 403
     error = response.json()["error"]
     assert error["code"] == "forbidden"

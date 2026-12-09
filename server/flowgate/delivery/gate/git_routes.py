@@ -69,14 +69,12 @@ from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
-from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.rbac.decorators import _has_permission, require_permission
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.review import review_package as review_package_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.delivery.report.commit import commit as tr_commit_service
-from flowgate.ai.source.auth_outbound import verify_bearer
 from flowgate.delivery.gate.merge.review import GitServiceError
 from flowgate.infra.git.credentials import git_error_envelope
 from flowgate.delivery.gate.merge.finalize import target as git_merge_target
