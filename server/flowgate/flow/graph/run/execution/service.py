@@ -1337,7 +1337,9 @@ _ACTIONS = {
     "idle_reason_read": lambda run: _settle().read_idle_reason(run),
     # an unfinished Graph Time Machine operation refuses a step / full command (``run_service``).
     "time_machine_refusal": lambda flow_id: _time_machine().require_no_operation(flow_id),
-    # a chat's edit / edit-once source access while the Flow's run is locked (``token_service.issue``).
+    # a chat call while the Flow's run is locked: taken as a read call (``token_service.card_holds_flow``), or the
+    # wake-up call of a card run's chat refused (``token_service.resolve_chat_call_access``).
+    "chat_run_locked": editing.chat_run_locked,
     "chat_source_refusal": editing.chat_source_refusal,
     "chat_read_observation": editing.chat_read_observation,
     # a card whose run state changed is put back into the Flow's draft when a save left it out.

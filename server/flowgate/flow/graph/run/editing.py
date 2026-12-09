@@ -1,9 +1,10 @@
 """guarded editing and immutable executed graph regions.
 
-(WP answer 2): while the Flow's Graph run is running, paused or stopping, a chat of the Flow (the group
-conversation path, not an attempt's token) may not take an edit / edit-once source access either
-(``chat_source_refusal``, 409 ``graph_run_locked``). Reading and sending messages stay open; the Canvas / Inspector
-edit lock above is a separate rule."""
+While the Flow's Graph run is running, paused or stopping (``chat_run_locked``), a chat call of the Flow (the group
+conversation path, not an attempt's token) that asks for edit / edit-once / execute access is taken as a read call
+(``token_service.resolve_chat_call_access``); only the wake-up call of a card run's chat is still refused
+(``chat_source_refusal``, 409 ``graph_run_locked``) and retries. The Canvas / Inspector edit lock above is a separate
+rule."""
 import contextlib as _contextlib
 import contextvars as _contextvars
 
@@ -130,10 +131,19 @@ def _unresolved_gates(flow_id: str, old: dict, rows: list) -> set:
     return out
 
 
+def chat_run_locked(group_id) -> bool:
+    """The Flow's run is running, paused or stopping: a chat call asking for more than reading is taken as a read
+    call (``token_service.card_holds_flow``)."""
+    run = run_store.active_run(group_id) if group_id else None
+    return bool(run) and run["status"] in LOCKED
+
+
 def chat_source_refusal(group_id, locale=None) -> None:
-    """a chat token of the group asks for edit / edit-once source access (``token_service.issue``, before the
-    token is written or an edit-once claim is taken). Refused with 409 ``graph_run_locked`` (the ai-invoke / token
-    route ``detail`` shape: ``code``, ``message``, ``flow_id``, ``run_id``, ``status``) while the Flow's run is locked."""
+    """The wake-up call of a card run's chat (``interaction.chat.runtime.card_followup``) asks for edit / edit-once
+    source access while the Flow's run is locked (``token_service.resolve_chat_call_access``, before the token is
+    written or an edit-once claim is taken). Refused with 409 ``graph_run_locked`` (the ai-invoke / token route
+    ``detail`` shape: ``code``, ``message``, ``flow_id``, ``run_id``, ``status``); the wake-up retries. Every other
+    chat call is taken as a read call instead."""
     run = run_store.active_run(group_id) if group_id else None
     if not run or run["status"] not in LOCKED:
         return

@@ -61,7 +61,7 @@ def _start_issue_token(
     continuation_target_seq, continuation_review_mode, continuation_instruction_mode,
     continuation_auto_approve_item_seqs, continuation_locale, document_review_loop, review_intent,
     issue_builder, mention_builder, graph_exec_id, project_scoped, read_chat, run_id, lease,
-    admission_identity, graph_execution_hooks, initial_stage=None,
+    admission_identity, graph_execution_hooks, initial_stage=None, card_read=False,
     **_rest,
 ) -> dict:
     # The group lease is the serialization point: this check runs only after this request
@@ -168,6 +168,13 @@ def _start_issue_token(
                     continuation_auto_approve_item_seqs if mode == "continuous" else None
                 ),
                 client_device=client_device if action_scope == "chat" else None,
+                # A call admitted as a read chat because a card holds the Flow stays read even if the card ends
+                # before this point (never a wider grant, never an error); a read chat keeps its own mode check
+                # below; any other chat call is refused as before if a card took the Flow since admission.
+                chat_while_card_runs=(
+                    token_service.CARD_RUN_READ if card_read else
+                    token_service.CARD_RUN_DOWNGRADE if read_chat else token_service.CARD_RUN_REFUSE
+                ),
             )
             mention = mention_builder(issue["raw_token"], issue["scratch_dir"])
         if not mention:
