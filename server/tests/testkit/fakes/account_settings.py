@@ -1,4 +1,4 @@
-"""Stand-ins for the account/settings tests: server start file, signing key, policy assistant AI, settings store.
+"""Stand-ins for the account/settings tests: server start file, signing key, policy assistant AI, settings stores.
 
 Every swap of a server module attribute lives here (test folders only request the fixtures). The folder's
 conftest.py re-exports them.
@@ -305,3 +305,84 @@ def server_stop(monkeypatch):
     monkeypatch.setattr(startup_service, "os", Os())
     monkeypatch.setattr(startup_service, "threading", Threading())
     return stop
+
+
+# ── interface settings rows: in memory, unreachable, or SQL recorded ─────────
+
+class MemoryUiSettings:
+    """A one-row interface settings store with the surface ``ui.service`` calls (``get`` / ``upsert``).
+
+    ``row`` is what ``get`` answers (set it to put any value in storage, valid or not); ``writes`` lists the
+    columns of every ``upsert``.
+    """
+
+    def __init__(self, row=None):
+        self.row = row
+        self.writes: list[dict] = []
+
+    def get(self, user_id):
+        return self.row
+
+    def upsert(self, user_id, *, columns, unset_columns, updated_at):
+        self.writes.append(dict(columns))
+        base = self.row or {"user_id": user_id, **unset_columns, "created_at": updated_at}
+        base = {key: value for key, value in base.items() if key != "updated_at"}
+        base.update(columns)
+        base["updated_at"] = updated_at
+        self.row = base
+
+
+@pytest.fixture
+def memory_ui_settings(monkeypatch):
+    """A ``MemoryUiSettings`` in place of the retention settings row. The Designer sizes, the font sizes and the
+    Designer view have rows of their own; each gets an empty one, so they answer their defaults."""
+    from flowgate.account.settings.ui import service
+
+    memory = MemoryUiSettings()
+    monkeypatch.setattr(service, "ui_settings_store", memory)
+    monkeypatch.setattr(service, "designer_layout_store", MemoryUiSettings())
+    monkeypatch.setattr(service, "font_scale_store", MemoryUiSettings())
+    monkeypatch.setattr(service, "designer_view_store", MemoryUiSettings())
+    return memory
+
+
+@pytest.fixture
+def unreachable_ui_settings(monkeypatch):
+    """Reading the retention settings row raises (the store is down); the other rows are the real ones."""
+    from flowgate.account.settings.ui import service
+
+    class Unreachable:
+        @staticmethod
+        def get(_user_id):
+            raise RuntimeError("ui settings store is down")
+
+    monkeypatch.setattr(service, "ui_settings_store", Unreachable)
+
+
+class RecordedSql:
+    """Stands in for the database store of ``repository.user_ui_settings``: the SQL is kept, nothing runs.
+
+    ``fetched`` / ``executed`` list ``(sql, params)`` of every read / write; a read answers ``row``.
+    """
+
+    def __init__(self, row=None):
+        self.row = row
+        self.fetched: list[tuple] = []
+        self.executed: list[tuple] = []
+
+    def _fetch_one(self, sql, params=None):
+        self.fetched.append((sql, params))
+        return self.row
+
+    def _execute(self, sql, params=None):
+        self.executed.append((sql, params))
+
+
+@pytest.fixture
+def recorded_ui_settings_sql(monkeypatch):
+    """A ``RecordedSql`` behind ``repository.user_ui_settings`` (its ``get_store()`` answers it)."""
+    from flowgate.account.settings.repository import user_ui_settings
+
+    recorded = RecordedSql()
+    monkeypatch.setattr(user_ui_settings, "get_store", lambda: recorded)
+    return recorded
