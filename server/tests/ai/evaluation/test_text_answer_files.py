@@ -117,3 +117,54 @@ def test_later_block_for_the_same_path_replaces_the_earlier_one_and_fences_may_b
     text = "### output/a.md\n````\nold\n````\n\n### output/a.md\n````markdown\n```\ninner\n```\n````\n"
 
     assert answer_files.files_in_answer(text, "eval_abc", DIRECTORIES) == {"output/a.md": "```\ninner\n```\n"}
+
+
+MIXED_ANSWER = """I wrote the program.
+
+### eval_1/output/app.py
+```python
+print('hi')
+```
+
+`eval_1/sample-project/a.py`:
+````
+x = 2
+```inner```
+````
+
+**eval_1/checks/evil.py**
+```
+import os
+```
+
+eval_1/output/../../escape.py
+```
+x
+```
+
+eval_1/output/RESPONSE.md
+```
+overwritten
+```
+
+output/notes.txt
+```
+first
+```
+
+output/notes.txt (new)
+~~~
+second
+~~~
+
+```
+no path before this block
+```
+"""
+
+
+def test_files_of_a_mixed_answer_are_read_from_their_path_and_fence_inside_the_two_folders_only():
+    files = answer_files.files_in_answer(MIXED_ANSWER, "eval_1", DIRECTORIES)
+
+    assert files == {"output/app.py": "print('hi')\n", "sample-project/a.py": "x = 2\n```inner```\n",
+                     "output/RESPONSE.md": "overwritten\n", "output/notes.txt": "second\n"}

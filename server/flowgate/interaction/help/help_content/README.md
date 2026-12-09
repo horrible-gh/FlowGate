@@ -32,6 +32,6 @@ Old aliases resolve through aliases.json. Retained documents/doc_type and docume
 
 ## Bounded verification
 
-python3 -m pytest -q tests/modules/flow_gate/test_help_assets_0107.py
+python3 -m pytest -q tests/interaction/help
 
-Run only through FlowGate Self-check with cwd=server and timeout_seconds=60. The managed host resolves python3; pytest and python returned selfcheck_executable_not_found. Run scr_ec217ff39a384f7381d1d22b was accepted but remained running without a result; cancellation was accepted but returned selfcheck_cancel_unconfirmed (recovery_incomplete). Verification is on hold pending managed-run recovery; no test success is claimed. Remote writes independently perform Python/JSON syntax checks.
+Run only through FlowGate Self-check with cwd=server. The managed host resolves python3. Remote writes independently perform Python/JSON syntax checks.

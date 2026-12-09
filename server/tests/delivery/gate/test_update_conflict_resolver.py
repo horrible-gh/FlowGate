@@ -1,5 +1,5 @@
-"""flowgate.v02test.0068: what the AI resolver of a 받아오기 (group update) conflict is told and
-what the server accepts from it.
+"""What the AI resolver of a 받아오기 (group update) conflict is told and what the server accepts from it
+(flowgate.v02test.0068).
 
 Real Git + SQLite jobs, the shape of F80's conflict: the Flow rewrote a function the base added
 log lines to (one conflict chunk) while the base ALSO changed a far part of the same file, which
@@ -14,16 +14,13 @@ git merged without a conflict.
 """
 import pytest
 
-from manual_merge_0066_support import rev, needs_git
-from test_fg_gate_intake_0085 import product, env, db_path, FA  # noqa: F401
-from test_fg_gate_publish_0085 import git_env, PROJECT  # noqa: F401
-from test_execution_update_conflict_0068 import (  # noqa: F401
-    proj, drive, tick, waiting_on_rewrite, NAMING_BASE, NAMING_THEIRS, NAMING_OURS, KEEP_OURS,
-)
 from flowgate.delivery.gate.merge import review as gs
 from flowgate.delivery.gate.merge import conflict
 from flowgate.infra.git import execution as ex
 from flowgate.infra.git.base import scope as scope_base
+from testkit.seed.manual_merge import (
+    KEEP_OURS, NAMING_BASE, NAMING_OURS, NAMING_THEIRS, drive, on_base, tick, waiting_on_rewrite,
+)
 
 FILLER = "".join(f"# stays {n}\n" for n in range(12))
 TAIL_BASE = "def tail(flow):\n    return load(flow)\n"
@@ -32,31 +29,27 @@ AUTO_LINE = "    audit_tail_read(flow)"
 
 
 @pytest.fixture
-def parked(proj, monkeypatch):
+def parked(slot):
     """A run parked on the update conflict: one chunk (the rewritten function) plus a base
     change further down that merged cleanly."""
-    monkeypatch.setattr(
-        "test_execution_update_conflict_0068.NAMING_BASE", NAMING_BASE + FILLER + TAIL_BASE)
-    monkeypatch.setattr(
-        "test_execution_update_conflict_0068.NAMING_THEIRS", NAMING_THEIRS + FILLER + TAIL_THEIRS)
     ours_old = NAMING_OURS + FILLER + TAIL_BASE          # the Flow's own copy, before the update
-    gid, job_id, view = waiting_on_rewrite(proj, ours=ours_old)
-    conflicted = (proj.wt(gid) / "naming.py").read_text(encoding="utf-8")
+    gid, job_id, view = waiting_on_rewrite(
+        slot, ours=ours_old, base=NAMING_BASE + FILLER + TAIL_BASE, theirs=NAMING_THEIRS + FILLER + TAIL_THEIRS)
+    conflicted = (slot.path / "naming.py").read_text(encoding="utf-8")
     assert conflicted.count("<<<<<<< ") == 1 and AUTO_LINE in conflicted
     merged = NAMING_OURS + FILLER + TAIL_THEIRS          # the Flow's function + the base's tail
     return gid, job_id, view["mergeId"], ours_old, merged
 
 
-@needs_git
-def test_update_conflict_names_both_commits_and_the_mention_names_the_sides(proj, parked):
+def test_update_conflict_names_both_commits_and_the_mention_names_the_sides(slot, parked):
     from flowgate.account.identity.tokens import routes as token_routes
     gid, _job_id, merge_id, _ours_old, _merged = parked
     session = gs.db_git.get_session(merge_id)
     refs = conflict.list_conflicts(gid, merge_id)["refs"]
-    assert refs == {"ours": rev(proj.wt(gid), "HEAD"),
+    assert refs == {"ours": slot.work("rev-parse", "HEAD"),
                     "theirs": gs.db_git.session_context(session)["source_sha"]}
     mention = token_routes._build_conflict_mention(
-        group_id=gid, project_id=PROJECT, merge_id=merge_id,
+        group_id=gid, project_id=slot.project_id, merge_id=merge_id,
         scratch_dir="/scratch/x", raw_token="tok_raw", api_base_url="http://fake-host/api/v1",
     )
     assert "THIS FLOW's" in mention and "is the BASE branch" in mention
@@ -66,8 +59,7 @@ def test_update_conflict_names_both_commits_and_the_mention_names_the_sides(proj
     assert f"\"ref\": \"{refs['theirs']}\" (theirs, the base branch)" in mention
 
 
-@needs_git
-def test_correct_one_side_answer_is_told_the_declaration_would_pass_then_passes(proj, parked):
+def test_correct_one_side_answer_is_told_the_declaration_would_pass_then_passes(slot, parked):
     gid, job_id, merge_id, _ours_old, merged = parked
     with pytest.raises(conflict.GitServiceError) as refused:
         conflict.resolve_conflicts(gid, merge_id, [{"path": "naming.py", "content": merged}], True,
@@ -79,13 +71,12 @@ def test_correct_one_side_answer_is_told_the_declaration_would_pass_then_passes(
         gid, merge_id, [{"path": "naming.py", "content": merged, "supersede": KEEP_OURS}], True,
         resolver_run_id="run-ai-1")
     assert resolved["result"]["status"] == "updated"
-    done = drive(gid, job_id, lambda v: v["status"] != "running")
+    done = drive(slot, job_id, lambda v: v["status"] != "running")
     assert done["status"] == "complete", done
-    assert proj.show("main", "naming.py") == merged
+    assert on_base(slot, "naming.py") == merged
 
 
-@needs_git
-def test_old_whole_file_that_undoes_a_cleanly_merged_base_line_is_refused(proj, parked):
+def test_old_whole_file_that_undoes_a_cleanly_merged_base_line_is_refused(slot, parked):
     gid, job_id, merge_id, ours_old, _merged = parked
     # Bare: the old file matches no chunk (the text after the chunk differs too), so it used to
     # pass as a hand-merged file. An AI run is refused with the line it would undo.
@@ -110,16 +101,13 @@ def test_old_whole_file_that_undoes_a_cleanly_merged_base_line_is_refused(proj, 
     assert ex.view(tick(job_id))["mergeId"] == merge_id      # still waiting, nothing committed
 
 
-@needs_git
-def test_resolution_whose_record_fails_is_undone_and_the_run_says_why(proj, parked, monkeypatch):
+def test_resolution_whose_record_fails_is_undone_and_the_run_says_why(slot, parked, scope_record):
     gid, job_id, merge_id, _ours_old, merged = parked
-    before = rev(proj.wt(gid), "HEAD")
+    before = slot.work("rev-parse", "HEAD")
 
-    def refuse(*_args, **_kwargs):
-        raise conflict.GitServiceError(
-            409, scope_base.ERR_RECORD_FAILED, "the merged update source cannot become the scope floor",
-            details={"reason": "floor_not_ancestor"})
-    monkeypatch.setattr(scope_base, "record_update", refuse)
+    scope_record.refuse(conflict.GitServiceError(
+        409, scope_base.ERR_RECORD_FAILED, "the merged update source cannot become the scope floor",
+        details={"reason": "floor_not_ancestor"}))
     with pytest.raises(conflict.GitServiceError) as failed:
         conflict.resolve_conflicts(
             gid, merge_id, [{"path": "naming.py", "content": merged, "supersede": KEEP_OURS}], True,
@@ -129,6 +117,6 @@ def test_resolution_whose_record_fails_is_undone_and_the_run_says_why(proj, park
     assert session["status"] == "aborted"
     kept = conflict.update_record_failure(session)
     assert (kept["code"], kept["reason"]) == (scope_base.ERR_RECORD_FAILED, "floor_not_ancestor")
-    assert rev(proj.wt(gid), "HEAD") == before             # the merge commit was undone
-    stopped = drive(gid, job_id, lambda v: v["status"] != "running")
+    assert slot.work("rev-parse", "HEAD") == before             # the merge commit was undone
+    stopped = drive(slot, job_id, lambda v: v["status"] != "running")
     assert stopped["status"] == "stopped" and stopped["error"] == scope_base.ERR_RECORD_FAILED, stopped
