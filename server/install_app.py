@@ -37,6 +37,7 @@ RETRY_MESSAGE = "콘솔에 출력된 주소로 다시 접속하세요"
 _PAGE = BASE_DIR / "templates" / "install" / "install.html"
 
 _token: str | None = None
+_server = None                      # the uvicorn.Server while serve() runs (started by stg.py)
 
 
 # ── files ────────────────────────────────────────────────────────────────────
@@ -166,15 +167,29 @@ def _env(name: str) -> str:
 
 
 def restart_supported() -> bool:
+    if _server is not None:                  # under stg.py, which starts the main app itself
+        return True
     if os.name == "nt" and not _env("FLOWGATE_SERVICE_MANAGED"):
         return False
     return bool(_env("INVOCATION_ID") or os.path.exists("/.dockerenv")
                 or _env("FLOWGATE_SERVICE_MANAGED").lower() in ("1", "true", "yes", "on"))
 
 
+def _stop() -> None:
+    server = _server
+    if server is not None:
+        # Not a signal: uvicorn re-raises a caught SIGTERM after shutdown, which would end the
+        # process before serve() returns to stg.py.
+        server.should_exit = True
+    else:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
 def restart() -> None:
-    """Stop shortly after the answer is sent; the service manager starts FlowGate again."""
-    timer = threading.Timer(0.7, lambda: os.kill(os.getpid(), signal.SIGTERM))
+    """Stop shortly after the answer is sent. Under ``stg.py``, ``serve()`` returns and stg.py
+    starts the main app; as ``uvicorn install_app:app`` the process ends and the container
+    entrypoint (or the service manager) starts it."""
+    timer = threading.Timer(0.7, _stop)
     timer.daemon = True
     timer.start()
 
@@ -728,9 +743,23 @@ def _save(target: Path, env_body: str, startup: dict[str, str], admin: dict[str,
     return {"port": int(port) if port else None, "bind_host": applied.get("FLOWGATE_BIND_HOST")}
 
 
-def serve(host: str, port: int) -> None:
-    """Called by ``stg.py``. No access log: request lines carry ``?token=`` (FR-2-4)."""
+def serve(host: str, port: int) -> bool:
+    """Called by ``stg.py``. No access log: request lines carry ``?token=`` (FR-2-4).
+
+    Returns True when the wizard finished, so stg.py starts the main app; False when the
+    install app was only stopped (Ctrl+C, service stop).
+    """
+    global _server
     import uvicorn
 
     issue_token(host, port)
-    uvicorn.run(app, host=host, port=port, access_log=False, timeout_graceful_shutdown=3)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, access_log=False,
+                                           timeout_graceful_shutdown=3))
+    _server = server
+    try:
+        server.run()
+    finally:
+        _server = None
+    if not server.started:                   # same as uvicorn.run(): e.g. the port is taken
+        sys.exit(3)
+    return _installed

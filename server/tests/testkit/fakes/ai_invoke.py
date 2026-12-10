@@ -131,7 +131,7 @@ class ProviderProcess:
 
 
 @pytest.fixture
-def provider_process(monkeypatch):
+def provider_process(store, monkeypatch):
     """A ``ProviderProcess`` in place of the invoke engine's CLI and API provider executors."""
     from flowgate.ai.invoke.engine import runtime
 
@@ -140,10 +140,6 @@ def provider_process(monkeypatch):
     monkeypatch.setattr(seam, "_cli_execute", lambda provider, prompt, run: fake.execute("cli", provider, prompt, run))
     monkeypatch.setattr(seam, "_api_execute", lambda provider, prompt, run: fake.execute("api", provider, prompt, run))
     monkeypatch.setattr(seam, "ORACLE_SETTLE_SEC", 0)
-    # Run ids restart with every test database, so a finished run of an earlier test would answer
-    # for this test's run of the same id: each test starts with an empty registry, like a fresh server.
-    with seam._runs_lock:
-        seam._runs.clear()
     yield fake
     fake.stop()
 

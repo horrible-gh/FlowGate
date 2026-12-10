@@ -282,6 +282,24 @@ def with_current_frontmatter(content, current_text):
     return header + ("" if content.startswith("\n") else "\n") + content
 
 
+def with_scenario_contract(content, doc):
+    """F172-6: a TEST card's scenario line takes a specification only (``type_rules.card_scenario``), and the empty
+    draft a placed card opens has no contract marker in its header. A chat save of that line declares
+    ``test_contract_version: 2`` in a header that has no marker, so cases written as a specification are not refused as
+    a legacy TS. A declared value is kept as sent."""
+    if not isinstance(content, str) or str(doc.get("type_code") or "").upper() != "TS":
+        return content
+    header, rest = _split_frontmatter(content)
+    if header is None:
+        return content
+    from flowgate.delivery.verify.runs import spec  # noqa: PLC0415 — the TS contract reader
+    if spec.split_frontmatter(content)[0].get(spec.CONTRACT_KEY) not in (None, ""):
+        return content
+    if not type_rules.card_scenario(doc):
+        return content
+    return spec.ensure_spec_frontmatter(header.rstrip("\r\n")) + "\n" + rest
+
+
 def _revise_non_card(doc, expected, content, actor, origin, key, recheck, size_guard, locale,
                      edit_reason=CHAT_EDIT_REASON):
     """Shared non-card save core (chat doc_id path and, 0157, the Designer doc_id path ``user_documents``).
@@ -318,6 +336,7 @@ def chat_revise_document(via, *, token_raw=None, run_hint=None, doc_id=None, req
         if _split_frontmatter(content)[0] is None:
             _current, current_body = read._snapshot_parts(doc["doc_id"])
             content = with_current_frontmatter(content, current_body.text)
+        content = with_scenario_contract(content, doc)
         classification = target.classify_card_slot(doc)
         holder = chat_gate.TicketHolder()
         recheck = lambda: chat_authz.chat_recheck(run, token, holder)

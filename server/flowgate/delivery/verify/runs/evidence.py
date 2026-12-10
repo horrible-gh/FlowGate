@@ -7,6 +7,7 @@ from urllib.parse import quote
 from starlette.datastructures import UploadFile
 from fastapi import HTTPException
 from flowgate.workspace.document.repository import documents
+from flowgate.delivery.report.self_check.executor import OUTPUT_BYTES
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
 from flowgate.workspace.document.attachments import flow
@@ -239,7 +240,26 @@ def preview(doc, key):
     return {"kind": "file"}
 
 
-def record_execution(doc, run, case_id, exit_code, duration_ms, stderr):
+OUTPUT_LINES = 200
+
+
+def output_bytes(output: bytes) -> bytes:
+    """F172-12: what a code case's output file holds -- the bytes the command wrote, cut to their last
+    ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``) and, F172-14, to
+    the last ``OUTPUT_BYTES`` bytes of those (``executor.OUTPUT_BYTES``; the first line kept may then start
+    mid-line); the bytes kept are not changed or decoded (no strip, no added newline). Empty when the command
+    printed nothing (the caller then writes the summary)."""
+    lines = bytes(output or b"").splitlines(keepends=True)
+    return b"".join(lines[-OUTPUT_LINES:])[-OUTPUT_BYTES:]
+
+
+def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_raw=None):
+    """``duration_ms`` is the command's execution time (F172-12): the case row the report reads and the
+    summary file below carry this one value. ``stderr`` is the run's output tail (stderr, else stdout).
+    ``output_raw`` is the same output as the bytes written (a code case: the queue worker's
+    ``executor.OutputLines``) and fills the output file byte for byte. Without it -- a pytest case, whose
+    evidence F172-12 leaves as it was, or a run that kept no bytes -- the output file is the text tail as
+    before (its last 200 lines, stripped, one newline)."""
     rows = test_runs.list_cases(run["run_id"])
     row = next((r for r in rows if spec.case_id_key(r.get("case_no") or "") == spec.case_id_key(case_id)), None)
     if row is None:
@@ -256,7 +276,8 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr):
     # Server-owned output of an already admitted execution, not a user upload.
     user = {"user_id": run["runner_id"], "is_admin": True}
     def attach(name, content, kind="log"):
-        part = UploadFile(filename=name, file=io.BytesIO(content.encode("utf-8")))
+        data = content if isinstance(content, bytes) else content.encode("utf-8")
+        part = UploadFile(filename=name, file=io.BytesIO(data))
         try:
             return flow.upload(doc["group_id"], part, user, "keep_both", test_evidence={
                 "ts_doc_id": doc["doc_id"], "case_id": case_id, "kind": kind, "attempt": attempt})
@@ -268,8 +289,12 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr):
         if exit_code == 0:
             # A code case passes on exit 0 plus an output file of the same attempt; the server
             # run is the only writer of that attempt, so it keeps what the command printed.
-            tail = "\n".join(stderr.splitlines()[-200:]).strip()
-            attach(f"{case_id}-attempt-{attempt}-output.txt", (tail + "\n") if tail else summary, "output")
+            if output_raw is not None:
+                kept = output_bytes(output_raw)
+            else:
+                tail = "\n".join(stderr.splitlines()[-200:]).strip()
+                kept = (tail + "\n") if tail else ""
+            attach(f"{case_id}-attempt-{attempt}-output.txt", kept or summary, "output")
         else:
             attach(f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]))
     except (AttachmentError, HTTPException) as exc:

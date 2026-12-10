@@ -22,6 +22,7 @@ from flowgate.infra.events.publisher import FlowEvent
 from flowgate.flow.card.completion import gates, outputs, own_effects
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
 from flowgate.flow.card.documents import decision_context as context, decision_repository as repository
+from flowgate.flow.card.settings import repository as settings_store
 
 BODY_KEYS = {"action", "doc_id", "expected_revision", "expected_decision_version", "expected_context", "request_key"}
 REJECTION_REASON = "graph_document_rejected"
@@ -108,6 +109,10 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
         if not instruction or instruction.get("type_code") != wanted:
             context.refuse("document_required_output_missing", slot=preparation)
         targets.insert(0, (preparation, instruction, doc["doc_id"]))
+    elif slot == "report" and action == "approve" and not wanted:
+        scenario = _scenario_of_report(flow_id, node, docs, doc)
+        if scenario:
+            targets.insert(0, (preparation, scenario, doc["doc_id"]))
     if slot == preparation and action == "reject":
         report = docs.get("report")
         if report and report.get("doc_review_status") in APPROVED:
@@ -128,6 +133,21 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
     if action == "reject" and not recovering:
         context.require_rejection_safe(flow_id, node_key, docs)
     return targets
+
+
+def _scenario_of_report(flow_id, node, docs, report):
+    """F172-2: the scenario a one-stage test card's report approval records approved with it — the scenario line's
+    TS the report was run from (its ``target_id`` / ``triggered_by``), not approved yet — else None.
+    A legacy ``scenario_omitted`` card and any other card have none."""
+    from flowgate.flow.card.documents import slots
+    if not slots.is_test_card(node.get("node_type"), node.get("doc_type")) \
+            or slots.scenario_omitted(settings_store.values(flow_id, node["node_key"])):
+        return None
+    scenario = docs.get(slots.SCENARIO)
+    if (not scenario or scenario.get("type_code") != "TS" or scenario.get("doc_review_status") in APPROVED
+            or scenario["doc_id"] not in (report.get("target_id"), report.get("triggered_by"))):
+        return None
+    return scenario
 
 
 def _record(group, node_key, slot, doc, action, cascade, user_id, request_id, version, request_key, ctx):
@@ -237,7 +257,9 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
                 reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
             return result
 
-        ts = next((d for _s, d, _c in targets if d.get("type_code") == "TS"), None)
+        # F172-2: a scenario recorded with its one-stage report (no instruction used) was run already: no admission
+        ts = next((d for _s, d, c in targets if d.get("type_code") == "TS"
+                   and (c is None or outputs.instruction_type(flow_id, node))), None)
         if body["action"] == "approve" and ts:
             try:
                 result = own_effects.run(ts, flow_id=flow_id, issuer=user_id, permissions=context.permissions(user_id),

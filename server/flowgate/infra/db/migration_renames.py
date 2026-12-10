@@ -220,6 +220,7 @@ RENAMES: tuple[tuple[str, str], ...] = (
     ("226_user_designer_font_scale.sql", "226a_user_designer_font_scale.sql"),
     ("227_user_designer_view.sql", "227a_user_designer_view.sql"),
     ("228_user_designer_view_tabs.sql", "228a_user_designer_view_tabs.sql"),
+    ("228_ai_evaluation_target_rounds.sql", "228b_ai_evaluation_target_rounds.sql"),
 )
 
 

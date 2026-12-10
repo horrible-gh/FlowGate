@@ -60,14 +60,16 @@ def test_files_in_a_text_answer_become_files_of_the_evaluation(run, api_target):
     assert found["output/add.py"]["excerpt"] == "def add(a, b):\n    return a + b\n"
     assert (found["sample-project/calc.py"]["origin"], found["sample-project/calc.py"]["excerpt"]) == (
         "modified", "VALUE = 2\n")
-    assert found["output/RESPONSE.md"]["excerpt"] == ANSWER
+    assert found["output/RESPONSE.md"]["excerpt"] == f"## Round 1\n\n{ANSWER.rstrip()}\n"
 
 
 def test_judge_is_told_that_the_target_answered_in_text(run, evaluation_run, api_target):
     run(api_target, ANSWER)
 
     review_prompt = evaluation_run.transport.prompts[2]
-    assert "could not run commands or write files" in review_prompt
+    assert "could not write files itself" in review_prompt
+    assert "the commands the TARGET asked for" in review_prompt and "- Round 1: no commands" in review_prompt
+    assert "could not run commands or write files" not in review_prompt
     assert "### output/add.py (created" in review_prompt
 
 
@@ -94,7 +96,7 @@ def test_text_answer_writes_nothing_outside_the_output_and_sample_folders(run, a
     assert sorted(found) == ["expected-constraints.json", "instruction.md", "output/RESPONSE.md",
                              "sample-project/calc.py"]
     assert all(item["origin"] == "unchanged" for path, item in found.items() if path != "output/RESPONSE.md")
-    assert found["output/RESPONSE.md"]["excerpt"] == answer
+    assert found["output/RESPONSE.md"]["excerpt"] == f"## Round 1\n\n{answer.rstrip()}\n"
 
 
 @pytest.mark.parametrize("label", [

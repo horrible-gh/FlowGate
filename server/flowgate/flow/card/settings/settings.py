@@ -495,9 +495,10 @@ def instruction_document(flow_id: str, node: dict) -> dict:
 def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     """(T-3, the discussion seq 9 T-3 "required outputs"): the instruction type the card's completion requires
     approved — the card uses an instruction — whoever writes it, else None. An assigned attempt: its plan names it (a test
-    card's TS unless omitted; a plan card none). A pre-feature attempt: the card's stored instruction use — a run card's
-    instruction stage type (``fields.instruction_stage``: none when omitted), a test card's TS unless omitted. A card with
-    no instruction (requirement, plan, gate) has none."""
+    card's TS only in its two-stage run; a plan card none). No assigned attempt: the card's stored instruction use — a run
+    card's instruction stage type (``fields.instruction_stage``: none when omitted), a test card's TS only with
+    ``scenario_pre_approval`` (F172-2, ``card_slots.scenario_stage``). A card with no instruction (requirement, plan,
+    gate) has none."""
     if not node.get("node_key") or node.get("node_type") == "gate":
         return None
     assigned = _assigned(flow_id, node)
@@ -506,7 +507,7 @@ def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     stored = repository.values(flow_id, node["node_key"]) if repository.available() else {}
     stored = stored if isinstance(stored, dict) else {}
     if fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST:
-        return None if card_slots.scenario_omitted(stored) else "TS"
+        return "TS" if card_slots.scenario_stage(stored) else None
     return fields.instruction_stage(node.get("node_type"), node.get("doc_type"), stored)
 
 
