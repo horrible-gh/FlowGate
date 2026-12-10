@@ -10,9 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine import admission_recovery, admission_start_launch, chain_control
-from flowgate.ai.invoke.engine.providers import remote_supervisor
 from flowgate.ai.invoke.repository import group_ai_leases
 from flowgate.interaction.chat.repository import user_chat_source_access
 from testkit import seed
@@ -22,24 +20,15 @@ RUN_ID = "run-restart-restore"
 
 
 @pytest.fixture(autouse=True)
-def db_leases(monkeypatch):
+def db_leases(db_lease_recovery):
     """Group leases on the test database, no remote Job holds, no waits between restore tries."""
-    monkeypatch.setattr(group_ai_leases, "_using_memory", lambda: False)
-    monkeypatch.setattr(remote_supervisor, "held_run_ids", lambda: set())
-    monkeypatch.setattr(admission_recovery, "_RESTORE_RETRY_DELAYS_SEC", (0, 0))
 
 
 @pytest.fixture
-def live_runs(monkeypatch):
+def live_runs(instant_command_stop):
     """The process's run registry; whatever a test registers dies with the 'process' (restart())."""
     svc = chain_control._svc()
     added = []
-
-    def stop_commands(run, announce):
-        announce()
-        return True
-
-    monkeypatch.setattr(chat_run_hooks, "chat_run_cancel", stop_commands)
 
     def register(run):
         with svc._runs_lock:
@@ -125,11 +114,11 @@ def test_a_mode_saved_after_the_commit_is_kept(flow, chat, admin_user, live_runs
 
 
 def test_a_lease_taken_in_the_startup_second_is_reclaimed_but_a_later_one_stays(
-        project, flow, chat, admin_user, live_runs, monkeypatch):
+        project, flow, chat, admin_user, live_runs, scripted_lease_stamps):
     second = datetime.now(admission_start_launch._COMMIT_TZ).replace(microsecond=0)
     # dead process's acquire, a sibling's later acquire, then the startup boundary -- all in one second
     stamps = [second.replace(microsecond=us).isoformat(timespec="microseconds") for us in (100000, 900000, 500000)]
-    monkeypatch.setattr(group_ai_leases, "stamp_us", lambda: stamps.pop(0))
+    scripted_lease_stamps(stamps)
     run, _ = admitted(flow, chat, admin_user, live_runs)
     cancel(run)
     sibling = seed.flows.create_flow(project)
@@ -141,69 +130,52 @@ def test_a_lease_taken_in_the_startup_second_is_reclaimed_but_a_later_one_stays(
     assert saved(flow, admin_user) == "edit_once"
 
 
-def test_one_storage_error_is_retried_in_the_same_startup(flow, chat, admin_user, live_runs, monkeypatch):
+def test_one_storage_error_is_retried_in_the_same_startup(flow, chat, admin_user, live_runs, failing_restore):
     run, _ = admitted(flow, chat, admin_user, live_runs)
     cancel(run)
-    real, failures = user_chat_source_access.restore_once, []
 
-    def flaky(*args):
-        if not failures:
-            failures.append(1)
-            raise RuntimeError("database is locked")
-        return real(*args)
-
-    monkeypatch.setattr(user_chat_source_access, "restore_once", flaky)
+    failing_restore.fail(times=1)
     assert restart() == 1
-    assert failures == [1] and lease_row(RUN_ID) is None
+    assert failing_restore.failures == 1 and lease_row(RUN_ID) is None
     assert saved(flow, admin_user) == "edit_once"
 
 
-def test_a_lasting_storage_error_keeps_the_lease_for_the_next_startup(flow, chat, admin_user, live_runs, monkeypatch):
+def test_a_lasting_storage_error_keeps_the_lease_for_the_next_startup(flow, chat, admin_user, live_runs,
+                                                                     failing_restore):
     run, stamp = admitted(flow, chat, admin_user, live_runs)
     cancel(run)
-    real = user_chat_source_access.restore_once
 
-    def broken(*args):
-        raise RuntimeError("database is locked")
-
-    monkeypatch.setattr(user_chat_source_access, "restore_once", broken)
+    failing_restore.fail()
     assert restart() == 0
     kept = lease_row(RUN_ID)
     assert kept["edit_once_committed_at"] == stamp and kept["cancel_requested_at"]
     assert saved(flow, admin_user) == "read_only"
-    monkeypatch.setattr(user_chat_source_access, "restore_once", real)
+    failing_restore.heal()
     assert restart() == 1
     assert lease_row(RUN_ID) is None
     assert saved(flow, admin_user) == "edit_once"
 
 
 def test_the_remote_hold_release_keeps_the_lease_until_the_restore_is_stored(
-        flow, chat, admin_user, live_runs, monkeypatch):
+        flow, chat, admin_user, live_runs, failing_restore):
     run, _ = admitted(flow, chat, admin_user, live_runs)
     cancel(run)
     forget([RUN_ID])
-    real = user_chat_source_access.restore_once
 
-    def broken(*args):
-        raise RuntimeError("database is locked")
-
-    monkeypatch.setattr(user_chat_source_access, "restore_once", broken)
+    failing_restore.fail()
     with pytest.raises(RuntimeError):
         admission_recovery.resume_remote_held_recovery(RUN_ID)
     assert lease_row(RUN_ID) is not None and saved(flow, admin_user) == "read_only"
-    monkeypatch.setattr(user_chat_source_access, "restore_once", real)
+    failing_restore.heal()
     admission_recovery.resume_remote_held_recovery(RUN_ID)
     assert lease_row(RUN_ID) is None
     assert saved(flow, admin_user) == "edit_once"
 
 
-def test_an_unrecorded_cancel_is_refused_and_stops_nothing(flow, chat, admin_user, live_runs, monkeypatch):
+def test_an_unrecorded_cancel_is_refused_and_stops_nothing(flow, chat, admin_user, live_runs, failing_cancel_mark):
     run, _ = admitted(flow, chat, admin_user, live_runs)
 
-    def broken(*args):
-        raise RuntimeError("database is locked")
-
-    monkeypatch.setattr(group_ai_leases, "mark_cancel_requested", broken)
+    failing_cancel_mark()
     with pytest.raises(HTTPException) as refused:
         chain_control.cancel_run(RUN_ID)
     assert refused.value.status_code == 503
