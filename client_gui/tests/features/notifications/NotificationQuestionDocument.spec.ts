@@ -1,11 +1,13 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import NotificationQuestionDocument from '@/features/notifications/NotificationQuestionDocument.vue'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWindows'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
+import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
   answeredQuestion,
@@ -94,6 +96,7 @@ describe('question notification row', () => {
   })
 
   it('shows the AI answering, then answered once the server registers the answer', async () => {
+    const clock = fakeClock()
     const server = serveQuestionDocument()
     const { wrapper: w, events } = await openRow()
     await actions(w)[2]!.trigger('click')
@@ -103,6 +106,8 @@ describe('question notification row', () => {
 
     server.items = [answeredQuestion(42, 7)]
     events.latest().emit({ group_id: 'p.m.1', doc_id: QUESTION_DOC_ID, payload: {} }, { event: 'qna_answer_registered' })
+    // The questions are read again once the burst of events has been coalesced.
+    await clock.advance(INSPECTOR_REFRESH_COALESCE_MS)
     await settle(2)
     expect(w.text()).toContain('답변 완료')
   })
