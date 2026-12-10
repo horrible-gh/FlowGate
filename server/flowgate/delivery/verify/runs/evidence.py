@@ -7,6 +7,7 @@ from urllib.parse import quote
 from starlette.datastructures import UploadFile
 from fastapi import HTTPException
 from flowgate.workspace.document.repository import documents
+from flowgate.delivery.report.self_check.executor import OUTPUT_BYTES
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
 from flowgate.workspace.document.attachments import flow
@@ -244,11 +245,12 @@ OUTPUT_LINES = 200
 
 def output_bytes(output: bytes) -> bytes:
     """F172-12: what a code case's output file holds -- the bytes the command wrote, cut to their last
-    ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``); the lines kept
-    are not changed or decoded (no strip, no added newline). Empty when the command printed nothing (the
-    caller then writes the summary)."""
+    ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``) and, F172-14, to
+    the last ``OUTPUT_BYTES`` bytes of those (``executor.OUTPUT_BYTES``; the first line kept may then start
+    mid-line); the bytes kept are not changed or decoded (no strip, no added newline). Empty when the command
+    printed nothing (the caller then writes the summary)."""
     lines = bytes(output or b"").splitlines(keepends=True)
-    return b"".join(lines[-OUTPUT_LINES:])
+    return b"".join(lines[-OUTPUT_LINES:])[-OUTPUT_BYTES:]
 
 
 def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_raw=None):

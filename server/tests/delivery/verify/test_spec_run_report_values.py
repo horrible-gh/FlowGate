@@ -66,10 +66,12 @@ def test_output_file_holds_the_bytes_written_even_when_they_are_not_utf8(monkeyp
     assert files[OUTPUT_FILE] == written
 
 
-def test_output_file_keeps_a_line_longer_than_the_64_kib_text_tail(monkeypatch):
-    written = b"y" * 70000 + b"\n"
+def test_output_file_keeps_only_the_last_64_kib_of_a_longer_line(monkeypatch):
+    # F172-14: one 70000-byte line -> its last 65536 bytes (the line is cut, the bytes kept are unchanged)
+    written = b"x" * 10 + b"y" * 69989 + b"\n"
     files, _ = record(monkeypatch, 0, "", output_raw=written)
-    assert files[OUTPUT_FILE] == written
+    assert len(written) == 70000 and executor.OUTPUT_BYTES == 65536
+    assert files[OUTPUT_FILE] == written[-65536:] and len(files[OUTPUT_FILE]) == 65536
 
 
 def test_raw_output_keeps_its_last_lines_unchanged(monkeypatch):
@@ -111,15 +113,24 @@ def test_buffer_keeps_a_cr_lf_split_between_two_reads_as_one_line_end():
         assert fed_in_chunks(data, size).value() == last_lines(data)
 
 
-def test_output_longer_than_one_mib_without_a_newline_is_kept_whole():
-    data = b"x" * (1024 * 1024 + 1)                    # one line: inside the last 200 lines, every byte stays
-    assert fed_in_chunks(data).value() == data
+def test_one_mib_without_a_newline_holds_at_most_64_kib_and_keeps_its_last_64_kib():
+    # F172-14: 1 MiB, no line end, every 8-byte step distinct (a misplaced cut cannot match by chance)
+    data = b"".join(b"%07d," % i for i in range(1024 * 1024 // 8))
+    assert len(data) == 1024 * 1024 and b"\n" not in data and b"\r" not in data
+    buffer, most = executor.OutputLines(), 0
+    for start in range(0, len(data), 8192):
+        buffer.add(data[start:start + 8192])
+        most = max(most, len(buffer.data))
+    assert most <= executor.OUTPUT_BYTES + 8192
+    assert buffer.value() == data[-65536:] == executor.output_lines(data)
 
 
-def test_long_lines_inside_the_last_lines_are_kept_whole():
+def test_last_lines_longer_than_64_kib_keep_only_their_last_64_kib():
     data = b"".join(bytes([65 + i % 26]) * 6000 + b"\n" for i in range(300)) + b"y" * (2 * 1024 * 1024) + b"\n"
     kept = fed_in_chunks(data).value()
-    assert kept == last_lines(data) and len(kept) == 199 * 6001 + 2 * 1024 * 1024 + 1
+    assert kept == last_lines(data)[-65536:] == data[-65536:] == executor.output_lines(data)
+    short = b"".join(b"%d\r\n" % i for i in range(300))          # 200 short lines: the lines rule, unchanged
+    assert fed_in_chunks(short).value() == last_lines(short) == evidence.output_bytes(short)
 
 
 # -- the execution time ------------------------------------------------------------------------------
