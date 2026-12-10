@@ -303,6 +303,16 @@ def _start_select_provider(
     return locals()
 
 
+def _cancelled_chat_run(doc_ref) -> "dict | None":
+    """F175-2: the live chat run of conversation ``doc_ref`` that a cancel was accepted for and has not finished."""
+    svc = _svc()
+    with svc._runs_lock:
+        for run in svc._runs.values():
+            if run.get("action_scope") == "chat" and run.get("doc_ref") == doc_ref and run.get("status") == "cancelling":
+                return run
+    return None
+
+
 def _start_acquire_lease(
     *, project_id, module, group_id, doc_ref, action_scope, mode, issued_to, provider_id, chain, chain_id,
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
@@ -328,6 +338,14 @@ def _start_acquire_lease(
     # (token_service.resolve_chat_call_access, the same judgement as the token issue). It takes the conversation
     # lease, a read token and no command access. The wake-up call of card_followup is refused instead and retries.
     card_read = False
+    if action_scope == "chat" and not graph_exec_id and not chat_followup:
+        # F175-2: this conversation's run was cancelled and is still being cleaned up. Its lease is held until the
+        # cleanup (and the edit-once restore) is over, so the call is not refused: the browser resends it (409
+        # start_pending, like a press still being admitted) and it is admitted once the cleanup is done.
+        cleaning = _cancelled_chat_run(doc_ref)
+        if cleaning is not None:
+            raise _http_error(409, "start_pending", "The stopped AI call is still being cleaned up; ask again shortly.",
+                              run_id=cleaning["run_id"])
     if action_scope == "chat" and not graph_exec_id:
         source_access, deferred, card_read = token_service.resolve_chat_call_access(
             issued_to, project_id, group_id,

@@ -129,6 +129,8 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       state.runId = null
       state.cancelling = false
       notify('info', 'start_stopped')
+      // F175-2: every end reads the settings again (the mode shown is the server's).
+      void loadSettings(state.scope, () => isCurrentChat(chatId, gen) && state.runId === null)
       return 'sent'
     } catch (error) {
       if (!isNoResponse(error)) forgetStartStop(press.requestId)
@@ -154,8 +156,12 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** The stop of the open chat's run, shared by [중지] and [지금 멈추고 다시 답하기] (card 3): the same requests, the same notices. */
-  async function stopCurrentRun(): Promise<StopOutcome> {
+  /**
+   * The stop of the open chat's run, shared by [중지] and [지금 멈추고 다시 답하기] (card 3): the same requests, the same notices.
+   * F175-2: [중지] (`release`) lets the screen go as soon as the server takes the stop; [지금 멈추고 다시 답하기] keeps the
+   * run on screen until it has ended (its new call follows that end).
+   */
+  async function stopCurrentRun(release = true): Promise<StopOutcome> {
     const runId = state.runId
     const chatId = state.activeChatId
     if (!chatId || state.cancelling) return 'idle'
@@ -168,7 +174,17 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     const gen = ctx.chatGen
     try {
       await source.cancelRun(runId)
-      // pollRun observes the finish and releases the button exactly once.
+      if (isCurrentChat(chatId, gen) && state.runId === runId) {
+        // F175-2: the chat's next call waits for this run's end and reads the settings before it is sent.
+        ctx.stopSettles.set(chatId, runId)
+        if (release) {
+          // F175-2: the screen lets go now (input open). pollRun goes on reading the run's end in the background --
+          // result line, last turn, activity, settings, and the follow-up judgement of how it really ended.
+          ctx.stoppedRuns.add(runId)
+          state.runId = null
+          state.cancelling = false
+        }
+      }
       return 'sent'
     } catch (error) {
       if (!isCurrentChat(chatId, gen) || state.runId !== runId) return 'sent'
@@ -222,7 +238,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     const waiting = new Set(waitingFollowUps(state.turns, marks).map((m) => m.seq))
     if (!waiting.size) return
     storeFollowUps(chatId, marks.map((m) => (waiting.has(m.seq) ? { ...m, replyNow: true } : m)))
-    const outcome = await stopCurrentRun()
+    const outcome = await stopCurrentRun(false)
     // nothing was stopped (no run to stop, or the server refused): back to waiting for the run to end by itself. No
     // answer to the stop (`unconfirmed`) keeps the press: the stop may have arrived.
     if (outcome === 'idle' || outcome === 'refused') clearReplyNow(chatId)

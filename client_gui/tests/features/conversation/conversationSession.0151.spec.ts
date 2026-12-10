@@ -744,7 +744,7 @@ describe('0151 T-A2 fresh session, cancellation and retries (V7, V9c, V9d, V9e)'
     expect(fake.source.startChatRun).not.toHaveBeenCalled()
   })
 
-  it('V9c: a failed cancel keeps the lock with one notice; a retried cancel ends as cancelled', async () => {
+  it('V9c: a failed cancel keeps the lock with one notice; a retried cancel lets go at once and ends as cancelled', async () => {
     const { session, source } = await open()
     let detail = RUNNING
     serve(source, { r1: () => detail })
@@ -761,10 +761,12 @@ describe('0151 T-A2 fresh session, cancellation and retries (V7, V9c, V9d, V9e)'
 
     await session.stopRun()
     expect(source.cancelRun).toHaveBeenCalledTimes(2)
-    expect(session.state.cancelling).toBe(true)
+    // F175-2: the stop the server took lets the screen go at once; the run's end is still read behind it.
+    expect(session.state.cancelling).toBe(false)
+    expect(session.state.runId).toBeNull()
     await poll() // still running (cancelling maps to running since T-A1)
-    expect(session.state.runId).toBe('r1')
-    expect(session.state.cancelling).toBe(true)
+    expect(session.state.runId).toBeNull()
+    expect(codes(session)).toEqual([])
     detail = CANCELLED
     await poll()
     expect(session.state.runId).toBeNull()
