@@ -16,7 +16,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 from flowgate.infra.git import lockfile
 from flowgate.infra.git.credentials import GitServiceError, _scrub
@@ -92,6 +92,32 @@ def git_budget(seconds: float) -> Iterator[GitBudget]:
     """Bound every ``_run_git`` of this context (thread) to one shared budget. Nested: the inner one only."""
     with bind_git_budget(GitBudget(seconds)) as budget:
         yield budget
+
+
+_STOP_CHECK: contextvars.ContextVar[Optional[Callable[[], bool]]] = contextvars.ContextVar(
+    "flowgate_git_stop_check", default=None)
+
+
+@contextmanager
+def git_stop_check(check: Callable[[], bool]) -> Iterator[None]:
+    """F175-10: inside it, a failed ``_run_git`` asks ``check`` before it would start git again (the re-run after a
+    stale lock, a remote retry); True returns the failure it has and starts no further process. A git already
+    running is not cut short. A check that raises reads as False. Nested: the inner one only."""
+    token = _STOP_CHECK.set(check)
+    try:
+        yield
+    finally:
+        _STOP_CHECK.reset(token)
+
+
+def _stop_requested() -> bool:
+    check = _STOP_CHECK.get()
+    if check is None:
+        return False
+    try:
+        return bool(check())
+    except Exception:  # noqa: BLE001 — a broken stop check never fails the command
+        return False
 
 # git commands that write objects
 # (merge, commit, fetch) end by running auto maintenance. Git for Windows cannot
@@ -296,7 +322,8 @@ def _run_git(
     retry was refused after an earlier try that may have reached the remote: that earlier
     (ambiguous) failure is returned, so the caller's own "push result unknown" handling still
     runs instead of reading its own landed push as a refusal. A git budget bounds the retries:
-    no wait starts that the budget cannot cover."""
+    no wait starts that the budget cannot cover, and no retry starts after a stop seen inside
+    ``git_stop_check``."""
     def once() -> subprocess.CompletedProcess:
         return _run_git_once(args, cwd=cwd, timeout=timeout, username=username, secret=secret,
                              author_env=author_env, extra_env=extra_env)
@@ -309,7 +336,10 @@ def _run_git(
         # flowgate.v02test.0128 F128-3: a lock a dead git left behind (index.lock, HEAD.lock, the branch
         # ref lock) is removed when it is old and no git works in the checkout any more
         # (``lockfile.clear_stale``), and the command runs ONCE more. Anything unconfirmed keeps the lock
-        # and the first failure (with its cause) goes back to the caller.
+        # and the first failure (with its cause) goes back to the caller. A stop seen (``git_stop_check``) keeps
+        # the lock and the failure too: no second process starts for a stopped caller (F175-10).
+        if _stop_requested():
+            return proc
         if lockfile.clear_stale(proc.stderr, lockfile.work_dir(args, cwd), command=sub):
             retry = once()
             _log.warning("git %s re-run after clearing a stale lock: %s", sub,
@@ -318,7 +348,7 @@ def _run_git(
         return proc
     tries = [proc]
     for delay in REMOTE_RETRY_DELAYS:
-        if not remote_failure_retryable(proc):
+        if not remote_failure_retryable(proc) or _stop_requested():
             break
         budget = _BUDGET.get()
         if budget is not None and (budget.expired or budget.remaining() <= delay):
