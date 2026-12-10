@@ -42,7 +42,11 @@ def _judge_hop(run: dict) -> None:
     Judgment content is unchanged from the pre-0359 _settle_and_judge; only the finalize call
     that used to be welded to each branch has been lifted out.
     """
-    time.sleep(_svc().ORACLE_SETTLE_SEC)
+    # A user-cancelled attempt skips the late-commit wait (F175-4).
+    cancel_event = run.get("cancel_event")
+    if not ((cancel_event is not None and cancel_event.is_set())
+            or run.get("end_reason") == "cancelled"):
+        time.sleep(_svc().ORACLE_SETTLE_SEC)
     if run.get("action_scope") == "resolve_conflict":
         resolved = _conflict_resolved(run)
         run["docs_reached"] = 0
