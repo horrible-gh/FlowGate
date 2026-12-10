@@ -249,10 +249,11 @@ async function loadScreen() {
   fit = new FitClass()
   created.loadAddon(fit)
   created.open(screen.value)
+  term = created
+  measureGlyphsFinely()
   created.attachCustomKeyEventHandler(keyEvent)
   created.onData(data => send(inputFrame(data)))
   created.onResize(({ cols, rows }) => send(resizeFrame(cols, rows)))
-  term = created
   fitNow()
   for (const chunk of early.splice(0)) created.write(chunk)
   send(resizeFrame(created.cols, created.rows))
@@ -262,7 +263,7 @@ async function loadScreen() {
   }
   if (props.visible && props.focused) created.focus()
   // A font that loads after the first measure changes the cell size: measure and fit once more.
-  void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); fitNow(true) } })
+  void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); measureGlyphsFinely(); fitNow(true) } })
     .catch(() => {})
 }
 /** True once the screen was found not shown; the next fit that can measure also runs `showAgain`. */
@@ -278,7 +279,34 @@ function xtermCore() {
   return (term as unknown as { _core?: {
     viewport?: { syncScrollArea?: (immediate?: boolean) => void }
     _charSizeService?: { measure?: () => void }
+    _renderService?: { _renderer?: { value?: {
+      _widthCache?: { _measure?: (text: string, variant: number) => number; _measureElements?: HTMLElement[]; clear?: () => void }
+      _setDefaultSpacing?: () => void
+    } } }
   } } | null)?._core
+}
+/** F176: xterm.js (5.5.0, DOM renderer) measures a glyph as the whole-pixel width of 32 copies, so a width is off by up to
+ *  1/64 px. Every cell then draws that much too wide or narrow and the error adds up along the line: about 3.4 px at 240
+ *  columns, which cut the last letter (a row is clipped at its own width). Measuring 1024 copies keeps a whole line within
+ *  a fraction of a pixel. There is no option for this, so the renderer's own measure is replaced; when these private names
+ *  are not there (another xterm.js version) nothing is changed and the terminal works as it did. */
+const GLYPH_MEASURE_COPIES = 1024
+function measureGlyphsFinely() {
+  try {
+    const renderer = xtermCore()?._renderService?._renderer?.value
+    const cache = renderer?._widthCache
+    const spans = cache?._measureElements
+    if (!renderer || !cache || !Array.isArray(spans) || typeof cache._measure !== 'function' || typeof cache.clear !== 'function'
+      || typeof renderer._setDefaultSpacing !== 'function') return
+    cache._measure = (text, variant) => {
+      const span = spans[variant]
+      if (!span) return 0
+      span.textContent = text.repeat(GLYPH_MEASURE_COPIES)
+      return span.offsetWidth / GLYPH_MEASURE_COPIES
+    }
+    cache.clear()
+    renderer._setDefaultSpacing()
+  } catch { /* the stock measure stays */ }
 }
 /** The screen is on the page again: the scroll area gets its real height and position, every row is drawn. */
 function showAgain() {
@@ -407,7 +435,7 @@ defineExpose({ reveal, requestClose })
   background: var(--fg2-status-warning-bg, #3a2f12); color: var(--fg2-status-warning-fg, #ffd98a); font-size: 12px; }
 .ft-screen-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
 /* F176: the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
-   spacing and then sets its own spacing on the rows, so every cell drew ~0.26px too wide and line ends were cut. */
+   spacing and then sets its own spacing on the rows, so every cell drew ~0.3px too wide and line ends were cut. */
 .ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; }
 .ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }
 .ft-ended, .ft-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(5, 14, 25, .78); }
