@@ -438,7 +438,17 @@ def _settle_tree(run_id: str, row: dict | None, ownership: dict) -> bool:
             record["owner_marker"] = proof.owner_marker(run_id)
         record.update({key: value for key, value in ownership.items() if value is not None})
         record["self_check_run_id"] = run_id
-        return proof.terminate_tree(record).state == proof.ABSENT
+        # A process can disappear during a host-wide marker scan. Keep the worker and its
+        # result until a fresh observation settles the uncertainty, instead of immediately
+        # handing a completed command to restart recovery. UNKNOWN never authorizes release.
+        deadline = time.monotonic() + 3.0
+        observed = proof.terminate_tree(record)
+        while observed.state == proof.UNKNOWN and time.monotonic() < deadline:
+            threading.Event().wait(0.1)
+            observed = proof.terminate_tree(record)
+        if observed.state != proof.ABSENT:
+            _log.warning("selfcheck %s: process tree still %s (%s)", run_id, observed.state, observed.detail)
+        return observed.state == proof.ABSENT
     except Exception:
         _log.warning("selfcheck %s: process tree check failed", run_id, exc_info=True)
         return False

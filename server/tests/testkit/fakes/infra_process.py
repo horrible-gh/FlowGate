@@ -127,11 +127,12 @@ def oom_kill(monkeypatch):
 class UnprovableTree:
     """The host cannot prove that a run's process tree is empty (``lift()`` makes it provable again)."""
 
-    def __init__(self, monkeypatch):
+    def __init__(self, monkeypatch, *, unknown_checks=None):
         from flowgate.delivery.report.self_check import proof
 
         self._proof = proof
         self._provable = False
+        self._unknown_checks = unknown_checks
         self.asked = 0
         monkeypatch.setattr(proof, "terminate_tree", self._terminate)
         monkeypatch.setattr(proof, "tree_state", self._observe)
@@ -143,6 +144,8 @@ class UnprovableTree:
 
     def _terminate(self, row, **kwargs):
         self.asked += 1
+        if self._unknown_checks is not None and self.asked > self._unknown_checks:
+            self.lift()
         return self._observe(row)
 
     def lift(self) -> None:
@@ -153,6 +156,12 @@ class UnprovableTree:
 @pytest.fixture
 def unprovable_tree(monkeypatch):
     return UnprovableTree(monkeypatch)
+
+
+@pytest.fixture
+def transient_unprovable_tree(monkeypatch):
+    """The first termination proof is inconclusive; the next proves the tree empty."""
+    return UnprovableTree(monkeypatch, unknown_checks=1)
 
 
 @pytest.fixture
