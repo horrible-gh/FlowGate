@@ -173,6 +173,23 @@ def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
     return None
 
 
+def _start_card_document(flow_id: str) -> Optional[str]:
+    """F172-11: the doc id of the Flow's start card document (requirement R or bug B) -- the one-stage mention tells
+    its writer to read it (the requirement its cases are written from). The Flow's bound root (``card_numbers.root_doc``:
+    else its first R/B document), followed to the live end of its supersede chain as the run's root is. Not the job's
+    ``doc_ref``: a card with a report slot has that bound to its report. Not found or unreadable: None (the mention as
+    before)."""
+    try:
+        from flowgate.flow.card.identity import card_numbers                        # noqa: PLC0415
+        from flowgate.workspace.document.core.roots import live as live_roots       # noqa: PLC0415
+        root = db_documents.get_by_id(card_numbers.root_doc(flow_id) or "")
+        if not live_roots.is_root_type(root):
+            return None
+        return live_roots.live_end_doc_id(root)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
@@ -230,7 +247,9 @@ def start_ai_invoke(job: dict) -> dict:
                 ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None,
                 one_stage=one_stage,
                 # F172-9: a rerun after the report's rejection reads the review findings first
-                rejected_report_id=_rejected_report(flow_id, job) if one_stage else None)
+                rejected_report_id=_rejected_report(flow_id, job) if one_stage else None,
+                # F172-11: a one-stage writer reads the requirement (the start card's document) its cases come from
+                start_doc_id=_start_card_document(flow_id) if one_stage else None)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={
