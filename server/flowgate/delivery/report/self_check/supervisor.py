@@ -1,8 +1,10 @@
 """POSIX self-check process owner.  Stdin EOF means the server disappeared."""
 from __future__ import annotations
 
+import base64
 import json
 import os
+import select
 import selectors
 import signal
 import subprocess
@@ -35,16 +37,126 @@ def _progress_frame(count: int) -> bool:
         os.set_blocking(fd, blocking)
 
 
-def _tail(pipe, output: bytearray, progress=None) -> None:
+def _tail(pipe, output: bytearray, progress=None, raw: "executor.OutputLines | None" = None) -> None:
     while True:
         chunk = getattr(pipe, "read1", pipe.read)(8192)
         if not chunk:
             return
         output.extend(chunk)
+        if raw is not None:
+            raw.add(chunk)   # F172-12: the evidence lines, as the bytes written
         if progress is not None:
             progress.add(len(chunk))
         if len(output) > LIMIT:
             del output[:-LIMIT]
+
+
+def _exit_waiter(pid: int):
+    """F172-12: a call that blocks until ``pid`` exits and does not reap it (the pinned leader keeps its PID
+    for the group checks), made ready before the target may run. ``waitid(WNOWAIT)`` (Linux, the BSDs);
+    a kqueue exit note (macOS, which has no waitid), registered here so an exit after this cannot be missed.
+    None when the platform offers neither."""
+    if hasattr(os, "waitid"):
+        return lambda: os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+    if hasattr(select, "kqueue"):
+        queue = select.kqueue()
+        try:
+            queue.control([select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                                         flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                         fflags=select.KQ_NOTE_EXIT)], 0)
+        except OSError:
+            queue.close()
+            return None
+
+        def wait():
+            try:
+                return queue.control(None, 1)
+            finally:
+                queue.close()
+        return wait
+    return None
+
+
+class ExitClock:
+    """F172-12: the target's execution time, on the boundaries of its run.
+
+    The target's last step before its exec (``preexec``) sends its PID and waits at a gate. This clock's
+    thread, already started, makes the exit waiter for that PID ready (``_exit_waiter``), notes ``began``
+    and opens the gate: the target runs no instruction of the command before ``began``. The thread then
+    blocks on the waiter and notes ``ended`` when the kernel reports the exit -- the waiter is ready before
+    the target can run, so an exit is never noted late because nothing was waiting yet (a short command
+    included). Nothing of the spawn handshake, the server's records, the group cleanup or the pipe joins
+    is inside. ``duration_ms()`` is None when the exit could not be watched (no waiter on the platform, the
+    target never reached its gate, a failed wait).
+    """
+
+    def __init__(self):
+        self.began = None
+        self.ended = None
+        self._pid_r, self._pid_w = os.pipe()
+        self._gate_r, self._gate_w = os.pipe()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def preexec(self, before=None):
+        """The child's step right before exec: ``before`` (the cgroup join: the target is inside its limit
+        from its first instruction) first, then the PID out and the wait at the gate. It only writes and
+        reads pipes. A closed gate (the clock's thread gone) lets the target run unmeasured."""
+        pid_w, gate_r = self._pid_w, self._gate_r
+
+        def step() -> None:
+            if before is not None:
+                before()
+            try:
+                os.write(pid_w, str(os.getpid()).encode("ascii"))
+                os.read(gate_r, 1)
+            except OSError:
+                pass
+        return step
+
+    def spawned(self) -> None:
+        """In this process once Popen returned or raised: drop its copies of the child's ends, so a child
+        that never reached its gate reads as end of file in the clock's thread."""
+        for fd in (self._pid_w, self._gate_r):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def _watch(self) -> None:
+        sent, wait = b"", None
+        try:
+            try:
+                sent = os.read(self._pid_r, 32)
+                wait = _exit_waiter(int(sent)) if sent else None
+            except (OSError, ValueError):
+                wait = None
+            if sent:
+                # The gate opens whatever happened above: a child waiting there must never hang its Popen.
+                # (A write, not a close: the child holds a copy of the gate's write end until its exec.)
+                self.began = time.monotonic()
+                os.write(self._gate_w, b"1")
+            if wait is None:
+                return
+            try:
+                wait()
+            except OSError:
+                return
+            self.ended = time.monotonic()
+        finally:
+            for fd in (self._gate_w, self._pid_r):
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+    def duration_ms(self, timeout: float = 1) -> int | None:
+        self._thread.join(timeout=timeout)
+        if self.began is None or self.ended is None:
+            return None
+        return max(0, int((self.ended - self.began) * 1000))
 
 
 def _leader_exited(proc: subprocess.Popen) -> bool:
@@ -154,7 +266,9 @@ def _cgroup_joiner(path):
     """(F127-3) The child's step right before exec: move itself into the command's cgroup v2
     (``memory.max`` = its RAM ceiling), so the target and everything under it are inside from
     their first instruction while this supervisor stays outside and survives an out-of-memory end.
-    None = no cgroup. The supervisor has no other thread yet, so the step is safe to run there."""
+    None = no cgroup. The supervisor's only other thread then is the exit clock's (F172-12,
+    ``ExitClock``), blocked in a pipe read and holding no lock the child needs, so the step is safe
+    to run there."""
     if not path:
         return None
     procs = os.path.join(path, "cgroup.procs")
@@ -287,8 +401,11 @@ def main() -> None:
         sys.stdout.flush()
         return
     joiner = _cgroup_joiner(payload.get("cgroup"))
-    if joiner is not None:
-        exec_args["preexec_fn"] = joiner
+    # F172-12: the target's execution time (ExitClock): its gate step runs last before the exec, after the
+    # cgroup join; the clock's thread is started before the Popen so it is waiting when the target reaches it.
+    clock = ExitClock()
+    exec_args["preexec_fn"] = clock.preexec(joiner)
+    clock.start()
     try:
         proc = subprocess.Popen(payload["argv"], shell=False, cwd=payload["cwd"], env=payload["env"],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -301,12 +418,14 @@ def main() -> None:
         sys.stdout.flush()
         return
     finally:
+        clock.spawned()
         if pinned is not None:
             os.close(pinned)
     # Read before anything can reap the target: the identity every later signal is checked
     # against, and the one the server records (its own read could meet a reused PID).
     leader_start = executor.start_identity(proc.pid)
     out, err = bytearray(), bytearray()
+    out_raw, err_raw = executor.OutputLines(), executor.OutputLines()
     def report(count):
         _progress_frame(count)
     # Threads only count bytes. The main thread emits protocol frames after started,
@@ -316,8 +435,8 @@ def main() -> None:
             with self.lock:
                 self.total += count
     progress = Counter()
-    threads = [threading.Thread(target=_tail, args=(pipe, dest, progress), daemon=True)
-               for pipe, dest in ((proc.stdout, out), (proc.stderr, err))]
+    threads = [threading.Thread(target=_tail, args=(pipe, dest, progress, raw), daemon=True)
+               for pipe, dest, raw in ((proc.stdout, out, out_raw), (proc.stderr, err, err_raw))]
     for thread in threads:
         thread.start()
     sys.stdout.write(json.dumps({"event": "started", "pid": proc.pid, "start_identity": leader_start}) + "\n")
@@ -352,6 +471,7 @@ def main() -> None:
             _terminate(proc, leader_start)
         except Exception:
             pass
+        duration_ms = clock.duration_ms()     # F172-12: the target's exit is long noted by now
         children_empty = None
         if subreaper:
             children_empty = proc.returncode is not None and _drain_adopted()
@@ -362,7 +482,10 @@ def main() -> None:
                   "timed_out": reason == "timeout", "cancelled": reason == "cancel",
                   "cpu_limit_violated": reason == "cpu_limit",
                   "stdout_tail": bytes(out).decode("utf-8", "ignore"),
-                  "stderr_tail": bytes(err).decode("utf-8", "ignore")}
+                  "stderr_tail": bytes(err).decode("utf-8", "ignore"),
+                  "duration_ms": duration_ms,
+                  "stdout_raw": base64.b64encode(out_raw.value()).decode("ascii"),
+                  "stderr_raw": base64.b64encode(err_raw.value()).decode("ascii")}
         if subreaper:
             result.update(subreaper_enabled=True, children_empty=children_empty)
         try:
