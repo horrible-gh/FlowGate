@@ -170,6 +170,9 @@ class Outcome:
         self.cancelled = self.status == command_queue.db.CANCELLED
         self.stdout_tail = row.get("stdout_tail") or ""
         self.stderr_tail = row.get("stderr_tail") or ""
+        # F172-12: how long the command's process ran (ms, measured by its worker); None when none ran
+        duration = row.get("duration_ms")
+        self.duration_ms = None if duration is None else int(duration)
         self.refusal = refusal(row)
         self.spawn_failed = self.error_code == command_queue.SPAWN_FAILED
         # ended without a result: refused, env unknown, interrupted by a restart, or no row
@@ -180,3 +183,10 @@ class Outcome:
 
 def outcome(row: dict | None) -> Outcome:
     return Outcome(row)
+
+
+def output_raw(result: Outcome) -> tuple[bytes | None, bytes | None]:
+    """F172-12: ``(stdout, stderr)`` of a finished request as the bytes the command wrote -- each stream's
+    last lines (``command_runs.output_raw``); None where the run kept none."""
+    run_id = (result.row or {}).get("run_id")
+    return command_queue.db.output_raw(run_id) if run_id else (None, None)

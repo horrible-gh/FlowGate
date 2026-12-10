@@ -33,6 +33,13 @@ def current_rows(doc, run, stored):
             read[run_id] = test_runs.list_cases(run_id)
         return read[run_id]
 
+    # F172-12: a Case the server ran keeps its execution time on the execution run's case row -- the one value its
+    # evidence summary (…-exit.txt) carries too (``evidence.record_execution``). A record without a server
+    # execution, or a row carried from an earlier record, has none here.
+    executed = spec.load_result_meta(run.get("result_meta")).get("execution_run_id") if run else None
+    durations = {spec.case_id_key(c.get("case_no") or ""): c.get("duration_ms")
+                 for c in (cases_of(executed) if executed else []) if (c.get("kind") or "case") == "case"}
+
     for row in rows:
         # F134: this projects the run's own record, so nothing is carried here. ``map_results`` marks every row it
         # takes from ``previous`` as carried from ``previous_run_id``; given the run's own id, each evidence line of
@@ -42,6 +49,7 @@ def current_rows(doc, run, stored):
         if kept is not None:
             row["result_origin"] = kept.get("result_origin") or "payload"
             row["carried_from_run_id"] = kept.get("carried_from_run_id") or None
+        row["duration_ms"] = None if row.get("carried_from_run_id") else durations.get(spec.case_id_key(row["case_id"]))
         files = [item for item in tagged
                  if spec.case_id_key(item["test_evidence"]["case_id"]) == spec.case_id_key(row["case_id"])]
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
