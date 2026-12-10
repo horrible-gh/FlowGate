@@ -297,6 +297,16 @@ def _supersede_once(old_id: str, new_id: str) -> bool:
     return False
 
 
+def retire_replaced_draft(old_id: Optional[str], new_id: str) -> bool:
+    """A line the card owns took a fresh document without a run result (an explicit retry / restart allocates a new
+    report): the card's own document it held is superseded by the new one, as ``adopt_result`` does for the draft a
+    result replaces. Left alive on no line, the Canvas would draw it as a free card nobody can delete or discard.
+    Nothing is deleted; idempotent."""
+    if not old_id or old_id == new_id:
+        return False
+    return _supersede_once(old_id, new_id)
+
+
 def settle_displaced(flow_id: str, node_key: str, stale: Optional[set[str]] = None) -> list[str]:
     """the repair of an earlier result a rework displaced before ``adopt_result`` superseded
     such documents — a document an invalidated attempt of the node registered (``legacy.invalidated_documents``) that

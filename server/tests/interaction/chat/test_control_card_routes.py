@@ -78,6 +78,28 @@ def test_retry_of_a_card_in_a_running_flow_needs_a_current_context(worker_client
     assert retried.json()["ok"] is True and "followup" in retried.json()
 
 
+def test_retry_supersedes_the_report_draft_the_card_made_so_it_is_not_left_as_a_free_card(worker_client, flow_id, card_key,
+                                                                                           started):
+    from flowgate.flow.card.documents import document_access, repository
+
+    def report_line():
+        return next(r for r in repository.rows(flow_id, [card_key]) if r["slot"] == "report")
+
+    before = report_line()
+    context = basis_of(worker_client, flow_id, card_key)["context"]
+
+    retried = worker_client.post(f"/api/v2/chat/flows/{flow_id}/nodes/{card_key}/retry",
+                                 json={"request_id": "retry-request-0003", "expected_context": context})
+
+    assert retried.status_code == 200, retried.text
+    after = report_line()
+    assert before["owned"] and after["owned"] and after["doc_id"] != before["doc_id"]
+    old = document_access.document(before["doc_id"])
+    assert old["superseded_by"] == after["doc_id"]
+    assert not document_access.is_alive(old, flow_id)
+    assert document_access.is_alive(document_access.document(after["doc_id"]), flow_id)
+
+
 def test_discard_of_a_card_in_a_running_flow_can_be_taken_back(worker_client, flow_id, card_key, started):
     discarded = worker_client.post(f"/api/v2/chat/flows/{flow_id}/nodes/{card_key}/discard", json={"reason": "not needed"})
     restored = worker_client.delete(f"/api/v2/chat/flows/{flow_id}/nodes/{card_key}/discard")
