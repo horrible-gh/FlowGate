@@ -88,6 +88,8 @@ CAUSE = "attempt_workspace"
 ATTEMPT_REF_PREFIX = "refs/flowgate/attempts/"
 REF_LAYOUT, BRANCH_LAYOUT = "ref", "branch"
 NEW_LAYOUT = REF_LAYOUT
+# an attempt's worktree folder inside its ``graph_attempts`` directory (next to its owner marker).
+ATTEMPT_TREE = "tree"
 
 
 def attempt(attempt_id):
@@ -104,7 +106,7 @@ def location(row, project_id):
     directory = base / project_dir_name(project_id) / key
     if base.resolve() not in directory.resolve().parents:
         raise port.GraphSourceError("graph_worktree_unavailable", reason="unsafe_path")
-    root = directory / merge_target.WORKSPACE_TREE
+    root = directory / ATTEMPT_TREE
     if root.resolve().parent != directory.resolve():
         raise port.GraphSourceError("graph_worktree_unavailable", reason="unsafe_path")
     return directory, root, merge_target.GRAPH_ATTEMPT_BRANCH_PREFIX + key
@@ -1089,7 +1091,7 @@ def _cleanup(attempt_id):
                 result = git._run_git(["branch", "-D", branch], cwd=repo)
                 if result.returncode:
                     return None
-            return "removed" if merge_target._remove_workspace(directory, repo) else None
+            return "removed" if merge_target._remove_workspace(directory, repo, tree=root) else None
     except _Preserved as kept:
         _note_preserved(row, kept)
         return "executing" if kept.reason == "executing" else "preserved"

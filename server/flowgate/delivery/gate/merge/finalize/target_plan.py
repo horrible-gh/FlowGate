@@ -13,9 +13,9 @@ from typing import Optional
 from flowgate.infra.git.credentials import GitServiceError
 
 from flowgate.delivery.gate.merge.finalize.target import (
-    MergeTargetContext, WORKSPACE_TREE, _base_context, normalize_requested_target, project_base_branch,
-    raise_if_base_checkout_off_branch, raise_if_workspace_unavailable, resolve_session_target,
-    validate_target_branch, workspace_dir, workspace_key,
+    MergeTargetContext, _base_context, marker_dir, merge_tree_dir, normalize_requested_target,
+    project_base_branch, raise_if_base_checkout_off_branch, raise_if_workspace_unavailable,
+    resolve_session_target, validate_target_branch, workspace_key,
 )
 
 
@@ -97,10 +97,10 @@ def plan_finalize_target(
             details={**(exc.details or {}), "work_base_ref": branch, "cause": exc.code},
         ) from exc
     raise_if_workspace_unavailable(project_id, branch)
-    wdir = workspace_dir(project_id, branch)
     return MergeTargetContext(
         project_id=project_id, base_branch=base_branch, target_branch=branch,
-        is_project_base=False, root=wdir / WORKSPACE_TREE, workspace_dir=wdir,
+        is_project_base=False, root=merge_tree_dir(project_id, branch),
+        workspace_dir=marker_dir(project_id, branch),
         workspace_key=workspace_key(branch), defaulted_to_work_base=defaulted,
     )
 
