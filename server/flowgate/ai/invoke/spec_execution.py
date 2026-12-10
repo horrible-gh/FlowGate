@@ -562,6 +562,39 @@ def _not_run(result) -> str | None:
     return None
 
 
+# F172-12: the end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
+ACTUAL_OUTPUT_CHARS = 1000
+ACTUAL_CHARS = 4000
+
+
+def _with_output(actual: str, output: str) -> str:
+    """A code Case's 「actual result」 with the output the command printed (``_shown_output``: the stream its
+    output evidence file holds) after its exit line; a long output keeps its end and says it was cut. No output: as is."""
+    if not output:
+        return actual[:ACTUAL_CHARS]
+    if len(output) > ACTUAL_OUTPUT_CHARS:
+        part = (f"\noutput (last {ACTUAL_OUTPUT_CHARS} of {len(output)} chars, truncated):\n"
+                + output[-ACTUAL_OUTPUT_CHARS:])
+    else:
+        part = "\noutput:\n" + output
+    return actual[:ACTUAL_CHARS - len(part)] + part
+
+
+def _shown_output(raw: bytes | None, text: str) -> str:
+    """F172-12: the output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
+    file keeps, decoded as UTF-8 with each byte that is not UTF-8 written ``\\xNN`` (nothing is dropped, so
+    a stream with any byte shows something). Without bytes (a run that kept none): the stream's text tail."""
+    if raw is None:
+        return text or ""
+    return bytes(raw).decode("utf-8", "backslashreplace")
+
+
+def _execution_ms(outcome) -> int:
+    """F172-12: how long a queued Case command ran -- its worker's measure from the process start
+    (``command_runs.duration_ms``), never the wait in the queue. 0 when no process ran."""
+    return int(getattr(outcome, "duration_ms", None) or 0)
+
+
 def _command_args(loc: dict, junit_path: Path) -> list[str]:
     """run_command arguments with the placeholders filled; ``{target}`` is cwd-relative."""
     command = loc["command"]
@@ -598,12 +631,13 @@ def _case_timeout(case: dict | None, active) -> int:
 class ExistingRunnerAdapter:
     @staticmethod
     def run_pytest(nodeid: str, root: Path, scratch: Path, active,
-                   case: dict | None = None) -> tuple[str, str, int | None, str]:
+                   case: dict | None = None) -> tuple[str, str, int | None, str, int]:
         """One pytest node in the run root, through the command queue (F127-6, test card line).
 
         Process ownership, timeout, cancel and output tails are the queue's controller's
         (the layer TR Self-check and Chat use); the command, its environment and what the
-        result means stay the spec run's own.
+        result means stay the spec run's own. The last value is the command's execution time in ms
+        (F172-12, ``_execution_ms``); the output and its evidence file stay as they were.
         """
         from flowgate.delivery.verify.runs import service as runner
         from flowgate.infra.process import command_requests
@@ -620,14 +654,14 @@ class ExistingRunnerAdapter:
             "testrun", port=port, scratch=str(scratch), root=str(root), command=None), timeout, active)
         reason = _not_run(outcome)
         if reason is not None:
-            return "error", "", None, reason
+            return "error", "", None, reason, _execution_ms(outcome)
         output = outcome.stdout_tail + outcome.stderr_tail
         if outcome.timed_out:
             result = "timeout"
         else:
             result = "pass" if outcome.exit_code == 0 else "fail"
         xml = junit_path.read_text(encoding="utf-8") if junit_path.is_file() else ""
-        return result, xml, outcome.exit_code, output[-4000:]
+        return result, xml, outcome.exit_code, output[-4000:], _execution_ms(outcome)
 
     @staticmethod
     def run_command(case: dict, loc: dict, root: Path, scratch: Path, active, *,
@@ -673,11 +707,19 @@ class ExistingRunnerAdapter:
         # the env (``command_env``) is built again where the queued command starts
         outcome = _queued_case(argv, cwd, command_requests.env_ref(
             "testrun", port=port, scratch=str(scratch), root=str(root), path=True, command=None), timeout, active)
+        base["duration_ms"] = _execution_ms(outcome)
         reason = _not_run(outcome)
         if reason is not None:
             return blocked(reason)
         base["exit_code"] = None if outcome.timed_out else outcome.exit_code
-        base["stderr_tail"] = outcome.stderr_tail or outcome.stdout_tail or ""
+        # stderr when the command wrote any, else stdout; the bytes decide when the run kept them (F172-12)
+        stdout_raw, stderr_raw = command_requests.output_raw(outcome)
+        use_stderr = bool(stderr_raw) if stderr_raw is not None else bool(outcome.stderr_tail)
+        base["stderr_tail"] = (outcome.stderr_tail if use_stderr else outcome.stdout_tail) or ""
+        # the same stream as written, for the output evidence file; ``execute`` takes it off the result
+        base["output_raw"] = stderr_raw if use_stderr else stdout_raw
+        # what the 「actual result」 shows of it: those same bytes, readable (``shown_output``)
+        shown_output = _shown_output(base["output_raw"], base["stderr_tail"])
         output = (outcome.stdout_tail + outcome.stderr_tail)[-4000:]
         if outcome.timed_out:
             return blocked(f"timeout after {timeout}s", output)
@@ -702,7 +744,9 @@ class ExistingRunnerAdapter:
                 evidence.extend(item["evidence"][0] for item in tests[:10])
         if output:
             evidence.append({"kind": "log", "value": output})
-        return {**base, "status": status, "actual": actual[:4000], "evidence": evidence}
+        # F172-12: the output shown is the stream the Case's output evidence file keeps, from its bytes.
+        return {**base, "status": status, "actual": _with_output(actual, shown_output),
+                "evidence": evidence}
 
 
 def _pytest_results(case: dict, loc: dict, xml: str, exit_code, output: str, *, run: dict,
@@ -805,7 +849,6 @@ def execute(run: dict) -> None:
         for case in spec_cases:
             if case["case_id"] not in selected_ids or active.cancel_event.is_set():
                 continue
-            started = time.monotonic()
             loc = AutomationRefResolver.resolve(case)
             if loc.get("command"):
                 # One Case, one command: its verdict belongs to this Case only.
@@ -816,6 +859,8 @@ def execute(run: dict) -> None:
                     break
                 exit_code = outcome.get("exit_code")
                 output = outcome.get("stderr_tail") or ""
+                output_raw = outcome.pop("output_raw", None)     # bytes: never kept in the run's results
+                duration_ms = int(outcome.get("duration_ms") or 0)
                 results.append(outcome)
                 node_results = [outcome]
             else:
@@ -823,8 +868,9 @@ def execute(run: dict) -> None:
                 if nodeid in executed_nodes:
                     continue
                 executed_nodes.add(nodeid)
-                _, xml, exit_code, output = ExistingRunnerAdapter.run_pytest(nodeid, root, scratch, active,
-                                                                             case=case)
+                _, xml, exit_code, output, duration_ms = ExistingRunnerAdapter.run_pytest(
+                    nodeid, root, scratch, active, case=case)
+                output_raw = None     # its output file stays the text tail as before (F172-12: the time only)
                 if active.cancel_event.is_set():
                     break
                 node_results = _pytest_results(case, loc, xml, exit_code, output, run=run,
@@ -832,8 +878,10 @@ def execute(run: dict) -> None:
                                                selected_ids=selected_ids, results=results)
             from flowgate.delivery.verify.runs import evidence as test_evidence_service
             for item in node_results:
+                # F172-12: one value, the command's execution time, for the case row (the report)
+                # and the evidence summary alike; the queue wait is not in it.
                 test_evidence_service.record_execution(doc, run, item["case_id"], exit_code,
-                    int((time.monotonic() - started) * 1000), output)
+                                                       duration_ms, output, output_raw)
                 if item.get("status") == "PASS" and exit_code != 0:
                     item["status"] = "FAIL"
             if node_results:
