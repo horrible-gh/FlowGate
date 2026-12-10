@@ -25,7 +25,9 @@ B: the press can be stopped before the browser knows its run id
 * nothing yet (the /start is still on its way, or never came) -- a ``cancelled`` entry is
   left behind, and a /start that arrives later with this id starts nothing;
 * ``pending`` -- the entry is marked; when admission ends, ``complete`` tells the route to
-  cancel the run it just admitted (``release`` leaves a ``cancelled`` entry instead);
+  cancel the run it just admitted (``release`` leaves a ``cancelled`` entry instead).
+  F175-3: admission also checks the mark between its long steps (``stop_requested``) and
+  ends early with 409 ``start_cancelled``, undoing what it took;
 * ``started`` -- the caller cancels the run id it gets back.
 
 Both the stop and the admission's outcome take the same lock, so no order of the two can
@@ -37,6 +39,8 @@ chat document, so one user's id never answers another user's request.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 import threading
 import time
@@ -83,6 +87,8 @@ class CancelOutcome:
 
 _lock = threading.Lock()
 _entries: dict[tuple[str, str, str], _Entry] = {}
+# F175-3: the press this thread is admitting (key, owner token), read by ``stop_requested``.
+_admitting: contextvars.ContextVar = contextvars.ContextVar("chat_start_admitting", default=None)
 
 
 def valid(value: object) -> bool:
@@ -165,6 +171,28 @@ def cancel(user_id: str, doc_ref: str, request_id: str) -> CancelOutcome:
         if entry.state == STARTED:
             return CancelOutcome(STARTED, run_id=entry.run_id)
         return CancelOutcome(PENDING)
+
+
+@contextlib.contextmanager
+def admitting(user_id: str, doc_ref: str, request_id: str, token: object):
+    """F175-3: mark the press the calling thread admits, so admission can see a stop between its steps."""
+    reset = _admitting.set((_key(user_id, doc_ref, request_id), token))
+    try:
+        yield
+    finally:
+        _admitting.reset(reset)
+
+
+def stop_requested() -> bool:
+    """F175-3: the press this thread is admitting was stopped. False outside ``admitting``."""
+    current = _admitting.get()
+    if current is None:
+        return False
+    key, token = current
+    with _lock:
+        entry = _entries.get(key)
+        return bool(entry is not None and entry.owner is token and entry.state == PENDING
+                    and entry.cancel_requested)
 
 
 def clear() -> None:

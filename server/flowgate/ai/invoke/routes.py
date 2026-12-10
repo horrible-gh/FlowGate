@@ -360,7 +360,9 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
 
         def run(**kwargs):
             try:
-                result = start(**kwargs)
+                # F175-3: admission checks this press's stop between its long steps.
+                with chat_start_requests.admitting(user_id, doc_ref, request_id, claim.token):
+                    result = start(**kwargs)
             except BaseException:
                 chat_start_requests.release(user_id, doc_ref, request_id, claim.token)
                 raise
