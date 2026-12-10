@@ -406,7 +406,9 @@ defineExpose({ reveal, requestClose })
 .ft-band { flex-shrink: 0; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--fg2-status-warning-border, #8a6a24);
   background: var(--fg2-status-warning-bg, #3a2f12); color: var(--fg2-status-warning-fg, #ffd98a); font-size: 12px; }
 .ft-screen-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
-.ft-screen { position: absolute; inset: 6px 4px 4px 10px; }
+/* F176: the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
+   spacing and then sets its own spacing on the rows, so every cell drew ~0.26px too wide and line ends were cut. */
+.ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; }
 .ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }
 .ft-ended, .ft-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(5, 14, 25, .78); }
 .ft-ended { align-content: center; gap: 8px; text-align: center; }
