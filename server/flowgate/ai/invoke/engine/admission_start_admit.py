@@ -19,6 +19,7 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.account.settings.ai import service as ai_settings_service
 
+from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine import oracle
 from flowgate.ai.invoke.engine import review
 from flowgate.ai.invoke.engine.runtime import (
@@ -305,9 +306,9 @@ def _start_select_provider(
 
 def _stop_if_start_cancelled() -> None:
     """F175-3: a chat press stopped while it is admitted ends at the next step boundary. The 409 unwinds what
-    admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback."""
-    from flowgate.interaction.chat.runtime import start_requests as chat_start_requests
-    if chat_start_requests.stop_requested():
+    admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback. The press
+    registry is interaction/chat's (runtime.start_requests.stop_requested), asked through chat_run_hooks."""
+    if chat_run_hooks.chat_start_stop_requested():
         raise _http_error(409, "start_cancelled", "This AI call was stopped before it started.")
 
 

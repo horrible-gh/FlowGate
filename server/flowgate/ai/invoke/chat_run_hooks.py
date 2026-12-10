@@ -38,6 +38,10 @@ ON_CONVERSATION_REPLY_APPENDED = "on_conversation_reply_appended"
 # to this port exactly once, before any schema validation; the handler answers the server
 # call context (or None).
 ACCEPT_CHAT_CALL = "accept_chat_call"
+# F175-2: the post-process recovery ends a chat run the user cancelled, before it releases the run's lease.
+ON_CHAT_RUN_CANCEL_RECOVERED = "on_chat_run_cancel_recovered"
+# F175-3: admission asks between its long steps whether the chat press it admits was stopped.
+CHAT_START_STOP_REQUESTED = "chat_start_stop_requested"
 
 HOOK_NAMES = (
     ON_CHAT_RUN_START,
@@ -47,6 +51,8 @@ HOOK_NAMES = (
     ON_CHAT_RUN_CANCEL,
     ON_CONVERSATION_REPLY_APPENDED,
     ACCEPT_CHAT_CALL,
+    ON_CHAT_RUN_CANCEL_RECOVERED,
+    CHAT_START_STOP_REQUESTED,
 )
 
 # Keys a provided chat tool must carry. ``handler(run, tool_input) -> (status, payload)``
@@ -145,6 +151,20 @@ def chat_run_cancel(run: dict, announce: Callable[[], None]) -> bool:
         return False
     ran, _ = _call(ON_CHAT_RUN_CANCEL, run, announce)
     return ran
+
+
+def chat_run_cancel_recovered(run: dict) -> None:
+    """Post-process recovery: it ends a chat run the user cancelled; called before the run's lease is released."""
+    if _is_chat(run):
+        _call(ON_CHAT_RUN_CANCEL_RECOVERED, run)
+
+
+def chat_start_stop_requested() -> bool:
+    """Admission, between its long steps: the chat press this thread is admitting was stopped.
+
+    False when nothing is registered, the handler failed, or no press is being admitted."""
+    ran, stopped = _call(CHAT_START_STOP_REQUESTED)
+    return bool(ran and stopped)
 
 
 def conversation_reply_appended(doc_id: str, turn: dict) -> None:
