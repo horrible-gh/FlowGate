@@ -46,6 +46,7 @@ from flowgate.ai.invoke.engine.admission_register import (
     _register_run,
     _bind_review_loop_first_hop,
 )
+from flowgate.ai.invoke.engine.admission_start_admit import _stop_if_start_cancelled
 from flowgate.ai.invoke.engine.admission_hops import (
     work_plan_attachment_service,
     _resolve_timeout_sec,
@@ -72,6 +73,8 @@ def _start_issue_token(
     # observe NONE, while reruns remain possible without a UNIQUE(doc_id, revision_no).
     issue = None
     try:
+        # F175-3: before the token (and an edit-once claim); the handler below gives the acquiring lease back.
+        _stop_if_start_cancelled()
         review_admission_superseded_review_id: Optional[int] = None
         if action_scope == "review" and review_intent is not None:
             doc = db_docs.get_by_id(doc_ref) or {}
@@ -279,6 +282,9 @@ def _start_prepare_run(
     target_to_end, scope_oracle_run, initial_stage=None,
     **_rest,
 ) -> dict:
+    # F175-3: before carryover and scratch; service.start_run's rollback revokes the token (restoring an
+    # edit-once claim) and releases the lease.
+    _stop_if_start_cancelled()
     # the handoff-note tab's common note and/or this hop's
     # individual note are prepended here, at the single point every hop's prompt (built by
     # whichever of the three builders ran above) has already converged into one string — see
@@ -477,6 +483,8 @@ def _start_launch_run(
     continuation_auto_approve_item_seqs, capability_warning, db_source_access,
     **_rest,
 ) -> dict:
+    # F175-3: last check before the run is registered; the rollback also deletes the scratch made above.
+    _stop_if_start_cancelled()
     # the chat run start port -- command
     # capability and the conversation head the run starts from. Chat-only and never
     # refuses the run. No-op when nothing is registered. the earlier change: the start-tree

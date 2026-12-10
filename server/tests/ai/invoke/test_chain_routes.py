@@ -158,6 +158,84 @@ def test_chat_press_stopped_while_it_is_admitted_cancels_its_run(client, body, c
     assert finished(start.json()["run_id"])["end_reason"] == "cancelled"
 
 
+def test_chat_press_stopped_mid_admission_ends_at_the_next_check(client, body, conversation, flow, provider,
+                                                                 provider_process, finished, monkeypatch):
+    """F175-3: a stop during admission (here after the token is issued) ends it early and leaves nothing behind."""
+    import threading
+    from flowgate.ai.invoke.repository import chat_ai_leases, group_ai_leases
+    from flowgate.interaction.chat.runtime import start_requests
+
+    reached, release, calls = threading.Event(), threading.Event(), []
+    check = start_requests.stop_requested
+
+    def held():
+        calls.append(1)
+        if len(calls) == 5:  # before/after the worktree, after the first sync, token, then this one: before scratch
+            reached.set()
+            release.wait(20)
+        return check()
+
+    monkeypatch.setattr(start_requests, "stop_requested", held)
+    payload = {"doc_ref": conversation["doc_id"], "client_request_id": "press-stop-mid"}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, START, json=body(action_scope="chat", **payload))
+        wait.until(reached.is_set, timeout=10, message="admission never reached the check before scratch")
+        stop = client.post("/api/v1/ai-invoke/start/cancel", json=payload)
+        release.set()
+        start = pending.result(timeout=20)
+    again = client.post(START, json=body(action_scope="chat", **payload))
+
+    assert stop.json() == {"ok": True, "run_id": None, "state": "cancel_pending"}
+    assert start.status_code == 409 and start.json()["code"] == "start_cancelled"
+    assert len(calls) == 5 and provider_process.calls == []
+    assert group_ai_leases.get_active(flow["group_id"]) is None
+    assert chat_ai_leases.get_active(conversation["doc_id"]) is None
+    assert again.status_code == 409 and again.json()["code"] == "start_cancelled"
+    fresh = client.post(START, json=body(action_scope="chat", doc_ref=conversation["doc_id"],
+                                         client_request_id="press-after-mid"))
+    assert fresh.status_code == 200, fresh.json()
+    finished(fresh.json()["run_id"])
+
+
+def test_chat_press_stopped_while_its_worktree_is_prepared_skips_the_first_sync(client, body, conversation, flow,
+                                                                               admin_user, provider,
+                                                                               provider_process, monkeypatch):
+    """F175-3: a stop that comes while the worktree is prepared ends admission before the first source sync runs."""
+    import threading
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.invoke.repository import chat_ai_leases, group_ai_leases
+    from testkit.seed import flow_card
+
+    flow_card.chat_mode(admin_user, flow, "edit")  # an edit chat prepares the worktree and syncs; a read chat skips both
+    reached, release, synced = threading.Event(), threading.Event(), []
+    prepare, sync = ai_invoke_service._require_group_worktree, ai_invoke_service._ensure_initial_source_sync
+
+    def held_prepare(*args, **kwargs):
+        reached.set()
+        release.wait(20)
+        return prepare(*args, **kwargs)
+
+    def watched_sync(*args, **kwargs):
+        synced.append(args)
+        return sync(*args, **kwargs)
+
+    monkeypatch.setattr(ai_invoke_service, "_require_group_worktree", held_prepare)
+    monkeypatch.setattr(ai_invoke_service, "_ensure_initial_source_sync", watched_sync)
+    payload = {"doc_ref": conversation["doc_id"], "client_request_id": "press-stop-tree"}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, START, json=body(action_scope="chat", **payload))
+        wait.until(reached.is_set, timeout=10, message="admission never prepared the group worktree")
+        stop = client.post("/api/v1/ai-invoke/start/cancel", json=payload)
+        release.set()
+        start = pending.result(timeout=20)
+
+    assert stop.json() == {"ok": True, "run_id": None, "state": "cancel_pending"}
+    assert start.status_code == 409 and start.json()["code"] == "start_cancelled"
+    assert synced == [] and provider_process.calls == []
+    assert group_ai_leases.get_active(flow["group_id"]) is None
+    assert chat_ai_leases.get_active(conversation["doc_id"]) is None
+
+
 def test_chat_press_stopped_after_its_run_started_cancels_that_run(client, body, conversation, provider,
                                                                   provider_process, finished):
     provider_process.runs_until_cancelled()

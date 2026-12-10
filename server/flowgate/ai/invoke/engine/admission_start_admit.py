@@ -303,6 +303,14 @@ def _start_select_provider(
     return locals()
 
 
+def _stop_if_start_cancelled() -> None:
+    """F175-3: a chat press stopped while it is admitted ends at the next step boundary. The 409 unwinds what
+    admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback."""
+    from flowgate.interaction.chat.runtime import start_requests as chat_start_requests
+    if chat_start_requests.stop_requested():
+        raise _http_error(409, "start_cancelled", "This AI call was stopped before it started.")
+
+
 def _cancelled_chat_run(doc_ref) -> "dict | None":
     """F175-2: the live chat run of conversation ``doc_ref`` that a cancel was accepted for and has not finished."""
     svc = _svc()
@@ -401,6 +409,7 @@ def _start_acquire_lease(
     # execute in the base tree must not start at all, and failing here keeps the
     # rollback trivial (nothing has been created yet). The doc's branch is only the
     # fallback-branch hint; the guard itself is about the group worktree.
+    _stop_if_start_cancelled()
     graph_source_root = None
     if not read_chat:
         graph_source_root = _svc()._require_group_worktree(
@@ -411,6 +420,8 @@ def _start_acquire_lease(
             **({"graph_exec_id": graph_exec_id} if graph_exec_id else {}),
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
         )
+    # A stop that came while the worktree was prepared ends here, before the first sync (minutes on a new Flow).
+    _stop_if_start_cancelled()
     # force the group worktree to the current
     # configured base HEAD exactly once, before the group's FIRST raw
     # source-capable (read/read_write) AI invocation ever uses it. Placed here
@@ -423,6 +434,7 @@ def _start_acquire_lease(
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
         )
 
+    _stop_if_start_cancelled()
     baseline_seq = db_docs.get_group_max_seq(group_id)
     # The -1 sentinel is accepted only at the original pre-decision admission. Once
     # kickoff resolves it, this internal flag preserves the run-to-end intent.
