@@ -13,13 +13,12 @@ from __future__ import annotations
 
 import logging
 import os
-import re
-import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from flowgate.account.settings.repository import system_settings as _settings
+from flowgate.infra.process.process_runner import user_service_linger
 
 logger = logging.getLogger(__name__)
 
@@ -204,18 +203,6 @@ def _read_service_mode() -> dict:
     return out
 
 
-def _linger() -> bool | None:
-    try:
-        proc = subprocess.run(
-            ["loginctl", "show-user", str(os.getuid()), "-p", "Linger"],
-            capture_output=True, text=True, timeout=3, check=False,
-        )
-        match = re.search(r"Linger=(yes|no)", proc.stdout or "")
-        return None if proc.returncode != 0 or not match else match.group(1) == "yes"
-    except Exception:  # noqa: BLE001 — no loginctl (not systemd, container, Windows)
-        return None
-
-
 def _restart_policy(mode: dict) -> str | None:
     """The container's restart policy as it was told to us: ``restart`` / ``restart_policy`` in
     ``.service_mode``, or the ``FLOWGATE_RESTART_POLICY`` environment value (docker-compose.yml
@@ -252,7 +239,7 @@ def autostart() -> dict:
     linger = None
     if kind == "user":
         raw = mode.get("linger", "")
-        linger = True if raw in ("yes", "true", "1", "on") else False if raw in ("no", "false", "0", "off") else _linger()
+        linger = True if raw in ("yes", "true", "1", "on") else False if raw in ("no", "false", "0", "off") else user_service_linger()
     policy = _restart_policy(mode) if kind == "container" else None
     return {"kind": kind, "linger": linger, "restart_policy": policy, "source": source}
 

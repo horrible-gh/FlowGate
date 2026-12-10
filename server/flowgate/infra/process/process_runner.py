@@ -734,6 +734,24 @@ def popen_kwargs(
     return kwargs
 
 
+def user_service_linger() -> bool | None:
+    """Read the service user's systemd linger flag, without running a user-supplied command."""
+    try:
+        proc = subprocess.run(
+            ["loginctl", "show-user", str(os.getuid()), "-p", "Linger"],
+            capture_output=True, text=True, timeout=3, check=False,
+        )
+        if proc.returncode == 0:
+            for line in (proc.stdout or "").splitlines():
+                if line == "Linger=yes":
+                    return True
+                if line == "Linger=no":
+                    return False
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        pass  # No loginctl, unsupported host, or timeout.
+    return None
+
+
 def kill_process_tree(proc: subprocess.Popen) -> None:
     """Force-terminate proc and every descendant using its ownership boundary."""
     owner = getattr(proc, "_flowgate_process_owner", None)

@@ -4,6 +4,7 @@ The probe starts the form's command on this host (a small Python child here), fe
 reports exit code, output tails and whether the command runs with permission confirmation switched off.
 """
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -33,8 +34,8 @@ def probe(client, **form):
     return response.json()
 
 
-def test_command_that_exits_zero_is_reported_ok(client, tmp_path, store):
-    body = probe(client, kind="custom", cli_command=script(tmp_path, "import sys\nsys.stdin.read()\n"))
+def test_command_that_exits_zero_and_answers_is_reported_ok(client, tmp_path, store):
+    body = probe(client, kind="custom", cli_command=script(tmp_path, "import sys\nprint(sys.stdin.read().split()[-1])\n"))
 
     assert (body["status"], body["launched"], body["timed_out"], body["exit_code"]) == ("ok", True, False, 0)
     assert (body["ok"], body["exec_type"], body["kind"], body["permission_skip"]) == (True, "cli", "custom", False)
@@ -42,13 +43,29 @@ def test_command_that_exits_zero_is_reported_ok(client, tmp_path, store):
     assert body["os"] and body["shell"] and "exited 0" in body["message"]
 
 
-@pytest.mark.parametrize("prompt, fed", [(None, "hi"), ("", "hi"), ("ping", "ping")])
+@pytest.mark.parametrize("output", ["", "version 1.0"])
+def test_exit_zero_without_the_default_challenge_answer_is_not_a_pass(client, tmp_path, store, output):
+    command = script(tmp_path, f"print({output!r}, end='')\n")
+
+    body = probe(client, kind="custom", cli_command=command)
+
+    assert (body["status"], body["reason"], body["exit_code"], body["launched"]) == (
+        "command_failed", "no_response", 0, True)
+    assert body["stdout_tail"] == output
+
+
+@pytest.mark.parametrize("prompt, fed", [(None, None), ("", None), ("ping", "ping")])
 def test_prompt_is_fed_on_stdin_and_an_empty_one_falls_back_to_the_default(client, tmp_path, store, prompt, fed):
     command = script(tmp_path, "import sys\nsys.stdout.write('got:' + sys.stdin.read())\n")
 
     body = probe(client, kind="custom", cli_command=command, prompt=prompt)
 
-    assert body["status"] == "ok" and body["stdout_tail"] == f"got:{fed}"
+    assert body["status"] == "ok", body
+    if fed is None:
+        assert re.fullmatch(r"got:Reply with exactly this text and nothing else: fg-probe-[0-9a-f]{12}",
+                            body["stdout_tail"])
+    else:
+        assert body["stdout_tail"] == f"got:{fed}"
 
 
 def test_prompt_is_fed_as_utf8_bytes(client, tmp_path, store):
@@ -106,7 +123,7 @@ def test_command_runs_in_a_throwaway_scratch_with_the_flowgate_environment(clien
 def test_codex_command_is_probed_as_a_run_would_spawn_it(client, tmp_path, store, extra):
     command = script(tmp_path, "import sys\nprint(' '.join(sys.argv[1:]))\n") + extra
 
-    body = probe(client, kind="codex", cli_command=command)
+    body = probe(client, kind="codex", cli_command=command, prompt="probe")
 
     assert body["status"] == "ok" and body["stdout_tail"].split().count("--skip-git-repo-check") == 1
 

@@ -10,9 +10,10 @@ import shutil
 import socket
 import subprocess
 import sys
-import time
 import urllib.request
 from pathlib import Path
+
+from testkit import wait
 
 SERVER = Path(__file__).resolve().parents[2]
 
@@ -30,13 +31,13 @@ def options():
 
 # What the install route does at its end (lock written, restart()), then stg.py as __main__.
 DRIVER = '''
-import runpy, sys, threading, time
+import runpy, sys, threading
 import install_app
 
 
 def finish():
     while install_app._server is None or not install_app._server.started:
-        time.sleep(0.05)
+        threading.Event().wait(0.05)
     assert install_app.restart_supported()
     install_app.env_file().write_text("INSTALL_LOCK=true\\n", encoding="utf-8")
     install_app._installed = True
@@ -81,13 +82,17 @@ def test_main_app_starts_by_itself_after_install(tmp_path):
     proc = subprocess.Popen([sys.executable, "driver.py"], cwd=str(tmp_path), env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     answer = None
+
+    def app_or_exit():
+        nonlocal answer
+        answer = _main_app(port)
+        return answer is not None or proc.poll() is not None
+
     try:
-        deadline = time.time() + 40
-        while time.time() < deadline and proc.poll() is None:
-            answer = _main_app(port)
-            if answer:
-                break
-            time.sleep(0.3)
+        try:
+            wait.until(app_or_exit, timeout=40, interval=0.3)
+        except AssertionError:
+            pass  # Keep the child output for the assertion below.
         still_running = proc.poll() is None
     finally:
         if answer and os.name == "nt":
