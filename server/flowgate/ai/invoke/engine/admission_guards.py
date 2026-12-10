@@ -175,10 +175,14 @@ def _is_project_scoped_run(action_scope: Optional[str], merge_id: Optional[int] 
     return False
 
 
+# F175-3/F175-10: the 409 start_cancelled of a chat press stopped while it is admitted.
+START_CANCELLED_MESSAGE = "This AI call was stopped before it started."
+
+
 def _require_group_worktree(
     project_id: str, module: str, group_id: str, branch: str, locale: Optional[str] = None,
     action_scope: Optional[str] = None, merge_id: Optional[int] = None,
-    graph_exec_id: Optional[str] = None,
+    graph_exec_id: Optional[str] = None, should_stop: Optional[Callable[[], bool]] = None,
 ):
     """Refuse to launch a run that would execute in the base tree.
 
@@ -193,6 +197,9 @@ def _require_group_worktree(
     Same shape as the remote-write gate on purpose: one synchronous ensure_worktree
     self-heal, then a 409 carrying the blocking cause. Non-integrated projects and
     group-less runs are untouched — they have no worktree to demand.
+
+    F175-10: ``should_stop`` is handed to ensure_worktree; its 'cancelled' (a stop seen once the shared base
+    checkout is ready, or before the Group's provision job is started or joined) ends with 409 start_cancelled.
     """
     if graph_exec_id:
         from flowgate.flow.graph.ports import graph_execution_hooks
@@ -214,15 +221,20 @@ def _require_group_worktree(
     root = storage_paths.resolve_project_src_root(project_id, branch, group_id=group_id)
     if _svc()._is_group_worktree(project_id, group_id, root):
         return
+    outcome = None
     try:
-        if git_service.ensure_worktree(
-            project_id, module or "default", group_id, trigger="ai_invoke_retry"
-        ) == "ok":
+        outcome = git_service.ensure_worktree(
+            project_id, module or "default", group_id, trigger="ai_invoke_retry",
+            **({"should_stop": should_stop} if should_stop is not None else {}),
+        )
+        if outcome == "ok":
             root = storage_paths.resolve_project_src_root(project_id, branch, group_id=group_id)
             if _svc()._is_group_worktree(project_id, group_id, root):
                 return
     except Exception:  # noqa: BLE001 — ensure_worktree never raises, but be certain
         logger.warning("ensure_worktree retry failed for group %s", group_id, exc_info=True)
+    if outcome == "cancelled":
+        raise _http_error(409, "start_cancelled", START_CANCELLED_MESSAGE)
 
     # Still not there. Report WHY — "worktree unavailable" with no cause is what makes
     # this class of incident unfixable after the fact.
@@ -296,7 +308,7 @@ def _worker_source_kind(token_rec: dict) -> str:
 def _ensure_initial_source_sync(
     project_id: str, module: str, group_id: str,
     action_scope: str, doc_ref: Optional[str], locale: Optional[str] = None,
-    merge_id: Optional[int] = None,
+    merge_id: Optional[int] = None, should_stop: Optional[Callable[[], bool]] = None,
 ) -> None:
     """Force the group worktree to the current base HEAD exactly once, before
     the group's FIRST raw source-capable (read/read_write) AI invocation
@@ -317,7 +329,13 @@ def _ensure_initial_source_sync(
     # straight into this gate.
     if _is_project_scoped_run(action_scope, merge_id):
         return
-    result = git_service.ensure_initial_group_source_sync(project_id, module, group_id)
+    if should_stop is None:
+        result = git_service.ensure_initial_group_source_sync(project_id, module, group_id)
+    else:
+        result = git_service.ensure_initial_group_source_sync(project_id, module, group_id, should_stop=should_stop)
+    if result.get("reason") == "cancelled":
+        # F175-10: stopped between the sync's git commands (marker not written, G released).
+        raise _http_error(409, "start_cancelled", START_CANCELLED_MESSAGE)
     if result.get("performed") or result.get("reason") in _INITIAL_SYNC_SAFE_SKIP_REASONS:
         return
     reason = result.get("reason") or "error"

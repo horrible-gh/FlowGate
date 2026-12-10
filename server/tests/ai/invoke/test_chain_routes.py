@@ -211,6 +211,44 @@ def test_chat_press_stopped_while_its_worktree_is_prepared_skips_the_first_sync(
     assert chat_ai_leases.get_active(conversation["doc_id"]) is None
 
 
+def test_a_stop_seen_once_the_base_checkout_is_ready_ends_admission_before_the_provision_job(git_remote, store):
+    """F175-10: a stop seen once the shared base checkout is made ends admission with 409 start_cancelled before the
+    Group's provision job runs; the next admission makes the worktree."""
+    from fastapi import HTTPException
+    from flowgate.ai.invoke.engine import admission_guards
+    from testkit.seed import infra_git
+
+    slot = infra_git.integrated_slot(git_remote("main"))
+    args = (slot.project_id, infra_git.MODULE, slot.group_id, "main")
+    with pytest.raises(HTTPException) as stopped:
+        admission_guards._require_group_worktree(*args, should_stop=lambda: True)
+
+    assert stopped.value.status_code == 409 and stopped.value.detail["code"] == "start_cancelled"
+    assert (slot.base_root / ".git").is_dir() and not slot.path.exists()
+    assert not (slot.ledger() or {}).get("provision_error")
+    admission_guards._require_group_worktree(*args, should_stop=lambda: False)
+    assert slot.ledger()["worktree_registered"] and slot.path.is_dir()
+
+
+def test_a_stop_seen_inside_the_first_sync_ends_admission_with_start_cancelled_and_the_next_one_syncs(git_remote,
+                                                                                                      store):
+    """F175-10: the sync's ``cancelled`` ends admission with 409 start_cancelled and leaves no marker; the next
+    admission syncs."""
+    from fastapi import HTTPException
+    from flowgate.ai.invoke.engine import admission_guards
+    from testkit.seed import infra_git
+
+    slot = infra_git.provision(infra_git.integrated_slot(git_remote("main")))
+    args = (slot.project_id, infra_git.MODULE, slot.group_id, "chat", "doc")
+    with pytest.raises(HTTPException) as stopped:
+        admission_guards._ensure_initial_source_sync(*args, should_stop=lambda: True)
+
+    assert stopped.value.status_code == 409 and stopped.value.detail["code"] == "start_cancelled"
+    assert not slot.ledger()["initial_source_sync_at"]
+    admission_guards._ensure_initial_source_sync(*args)
+    assert slot.ledger()["initial_source_sync_at"]
+
+
 def test_chat_press_stopped_after_its_run_started_cancels_that_run(client, body, conversation, provider,
                                                                   provider_process, finished):
     provider_process.runs_until_cancelled()

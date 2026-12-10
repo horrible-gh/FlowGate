@@ -33,6 +33,7 @@ from flowgate.ai.invoke.engine.runtime import (
     logger,
 )
 from flowgate.ai.invoke.engine.admission_guards import (
+    START_CANCELLED_MESSAGE,
     _RUN_ID_COLLISION_COPY,
     _is_project_scoped_run,
 )
@@ -309,7 +310,7 @@ def _stop_if_start_cancelled() -> None:
     admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback. The press
     registry is interaction/chat's (runtime.start_requests.stop_requested), asked through chat_run_hooks."""
     if chat_run_hooks.chat_start_stop_requested():
-        raise _http_error(409, "start_cancelled", "This AI call was stopped before it started.")
+        raise _http_error(409, "start_cancelled", START_CANCELLED_MESSAGE)
 
 
 def _cancelled_chat_run(doc_ref) -> "dict | None":
@@ -420,6 +421,8 @@ def _start_acquire_lease(
             action_scope=action_scope,
             **({"graph_exec_id": graph_exec_id} if graph_exec_id else {}),
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
+            # F175-10: a stop is also seen once the base checkout is ready / before the provision job is joined.
+            **({} if graph_exec_id else {"should_stop": chat_run_hooks.chat_start_stop_requested}),
         )
     # A stop that came while the worktree was prepared ends here, before the first sync (minutes on a new Flow).
     _stop_if_start_cancelled()
@@ -433,6 +436,8 @@ def _start_acquire_lease(
             project_id, module, group_id, action_scope, doc_ref,
             locale=continuation_locale,
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
+            # F175-10: a stop is also seen between the sync's git commands (409 start_cancelled).
+            should_stop=chat_run_hooks.chat_start_stop_requested,
         )
 
     _stop_if_start_cancelled()
