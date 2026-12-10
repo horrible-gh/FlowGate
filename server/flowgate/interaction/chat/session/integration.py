@@ -148,6 +148,9 @@ def on_chat_run_finalize(run: dict) -> None:
     # the chat commit point -- after the run change was stored. Never raises.
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
     chat_commit_service.commit_on_finalize(run)
+    # an edit-mode spill the commit did not measure (no Git, nothing to commit on).
+    from flowgate.ai.invoke.engine import finalize_steps
+    finalize_steps.record_deferred_source(run)
 
 
 def on_chat_run_cancel(run: dict, announce) -> None:
