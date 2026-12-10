@@ -10,6 +10,7 @@ the old worker's writes no longer match, and every recovery write is fenced to t
 """
 from __future__ import annotations
 
+import base64
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -28,7 +29,7 @@ _COLUMNS = (
     " error_code, slot_id, lease_owner, lease_until, supervisor_pid, supervisor_start_identity,"
     " target_pid, target_start_identity, requeue_count, queue_order, requested_by, enqueued_at,"
     " started_at, finished_at, created_at, updated_at, owner_marker, process_owner_kind, spawn_started_at,"
-    " recovery_reason, ram_mb")
+    " recovery_reason, ram_mb, duration_ms")
 RECOVERING_PREFIX = "recovering:"
 
 
@@ -169,18 +170,45 @@ def note_recovery(run_id: str, owner: str | None, reason: str | None) -> None:
         " AND lease_owner = ?", [reason, now_iso(), run_id, owner])
 
 
+def _b64(data: bytes | None) -> str | None:
+    return None if data is None else base64.b64encode(bytes(data)).decode("ascii")
+
+
 def finish(run_id: str, owner: str | None, status: str, *, exit_code: int | None = None,
            timed_out: bool = False, memory_exceeded: bool = False, stdout_tail: str | None = None,
-           stderr_tail: str | None = None, error_code: str | None = None) -> dict | None:
-    """End a running row, fenced to the claim ``owner`` (the worker's)."""
+           stderr_tail: str | None = None, error_code: str | None = None,
+           duration_ms: int | None = None, stdout_raw: bytes | None = None,
+           stderr_raw: bytes | None = None) -> dict | None:
+    """End a running row, fenced to the claim ``owner`` (the worker's). ``duration_ms``: how long the
+    command's process ran from its start to its exit (F172-12), None when no process ran.
+    ``stdout_raw`` / ``stderr_raw``: each stream's last lines as the bytes written (F172-12,
+    ``executor.output_lines``), kept apart from the row's columns (``output_raw``)."""
     now = now_iso()
     affected = get_store()._execute_affected(
         "UPDATE command_runs SET status = ?, exit_code = ?, timed_out = ?, memory_exceeded = ?,"
-        " stdout_tail = ?, stderr_tail = ?, error_code = ?, lease_until = NULL, finished_at = ?,"
+        " stdout_tail = ?, stderr_tail = ?, error_code = ?, duration_ms = ?, stdout_raw_b64 = ?,"
+        " stderr_raw_b64 = ?, lease_until = NULL, finished_at = ?,"
         " updated_at = ? WHERE run_id = ? AND status = 'running' AND lease_owner = ?",
         [status, exit_code, int(timed_out), int(memory_exceeded), _tail(stdout_tail), _tail(stderr_tail),
-         error_code, now, now, run_id, owner])
+         error_code, None if duration_ms is None else int(duration_ms), _b64(stdout_raw), _b64(stderr_raw),
+         now, now, run_id, owner])
     return get(run_id) if affected else None
+
+
+def output_raw(run_id: str) -> tuple[bytes | None, bytes | None]:
+    """F172-12: ``(stdout, stderr)`` of a finished run as the bytes the command wrote (each stream's last
+    ``executor.OUTPUT_LINES`` lines). Not in ``_COLUMNS``: the rows the queue polls and lists stay small.
+    None where the run kept none (no process, a recovered end, a row from before migration 232)."""
+    row = get_store()._fetch_one(
+        "SELECT stdout_raw_b64, stderr_raw_b64 FROM command_runs WHERE run_id = ?", [run_id]) or {}
+    out = []
+    for key in ("stdout_raw_b64", "stderr_raw_b64"):
+        value = row.get(key)
+        try:
+            out.append(None if value is None else base64.b64decode(str(value).encode("ascii"), validate=True))
+        except (ValueError, UnicodeEncodeError):
+            out.append(None)
+    return out[0], out[1]
 
 
 def end_queued(run_id: str, status: str, error_code: str | None, cancel: bool = False) -> dict | None:

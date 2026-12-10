@@ -27,6 +27,23 @@ def test_store_starts_without_rows_of_another_test(store):
     assert users_repository.get_by_username("left-by-one-test") is None
 
 
+def test_store_can_record_a_cancelled_run_gate(store):
+    from flowgate.ai.invoke.repository import ai_run_identity
+    from flowgate.flow.card.document_edit.chat import gate
+
+    run_id = ai_run_identity.allocate()
+    assert gate.close(run_id, gate.CANCELLED)
+    assert gate.closed_reason(run_id) == gate.CANCELLED
+
+
+def test_store_starts_without_closed_run_gates_of_another_test(store):
+    from flowgate.ai.invoke.repository import ai_run_identity
+    from flowgate.flow.card.document_edit.chat import gate
+
+    run_id = ai_run_identity.allocate()
+    assert gate.closed_reason(run_id) is None
+
+
 def test_user_service_reads_and_writes_the_test_database(store):
     created = seed.users.create_user(role_id="role_manager")
 

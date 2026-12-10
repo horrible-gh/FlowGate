@@ -61,15 +61,44 @@ else
         _prev="$_a"
         set -- "$@" "$_a"
     done
-    if [ "$_install" = 1 ]; then
-        # The console address must be where uvicorn listens (uvicorn's defaults when absent).
-        FLOWGATE_BIND_HOST="${_host:-${UVICORN_HOST:-127.0.0.1}}"
-        FLOWGATE_PORT="${_port:-${UVICORN_PORT:-8000}}"
-        export FLOWGATE_BIND_HOST FLOWGATE_PORT
-        set -- "$@" --no-access-log
+    if [ "$_install" != 1 ]; then
+        echo "[entrypoint] not installed yet; starting: $*"
+        exec "$@"
     fi
-    echo "[entrypoint] not installed yet; starting: $*"
-    exec "$@"
+    # The console address must be where uvicorn listens (uvicorn's defaults when absent).
+    _had_host="${FLOWGATE_BIND_HOST+1}"; _old_host="${FLOWGATE_BIND_HOST:-}"
+    _had_port="${FLOWGATE_PORT+1}"; _old_port="${FLOWGATE_PORT:-}"
+    FLOWGATE_BIND_HOST="${_host:-${UVICORN_HOST:-127.0.0.1}}"
+    FLOWGATE_PORT="${_port:-${UVICORN_PORT:-8000}}"
+    export FLOWGATE_BIND_HOST FLOWGATE_PORT
+    echo "[entrypoint] not installed yet; starting: $* --no-access-log"
+    # Not exec: when the wizard finishes, the install app ends and this script starts the main
+    # app itself, so the container needs no restart policy. Stop signals go on to the child.
+    _stopped=0
+    "$@" --no-access-log &
+    _pid=$!
+    trap '_stopped=1; kill -TERM "$_pid" 2>/dev/null || true' TERM INT
+    _rc=0
+    wait "$_pid" || _rc=$?
+    while kill -0 "$_pid" 2>/dev/null; do    # a trapped signal ends wait before the child does
+        _rc=0
+        wait "$_pid" || _rc=$?
+    done
+    trap - TERM INT
+    if [ "$_stopped" = 1 ] || ! ( cd "${FLOWGATE_SERVER_DIR:-/app/server}" \
+            && python -c 'import sys, install_app; sys.exit(0 if install_app.install_locked() else 1)' ); then
+        exit "$_rc"
+    fi
+    # Installed: run this script again with the original command (the main app).
+    if [ -n "$_had_host" ]; then FLOWGATE_BIND_HOST="$_old_host"; else unset FLOWGATE_BIND_HOST; fi
+    if [ -n "$_had_port" ]; then FLOWGATE_PORT="$_old_port"; else unset FLOWGATE_PORT; fi
+    for _a in "$@"; do
+        shift
+        if [ "$_a" = "install_app:app" ]; then _a="routers.main:app"; fi
+        set -- "$@" "$_a"
+    done
+    echo "[entrypoint] install finished; starting FlowGate"
+    exec "$0" "$@"
 fi
 
 # ── Defaults for required config (overridable via -e / compose environment) ──

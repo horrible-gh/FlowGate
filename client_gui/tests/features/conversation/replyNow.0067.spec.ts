@@ -217,6 +217,18 @@ describe('0067 card 3: [지금 멈추고 다시 답하기]', () => {
     expect(source.startChatRun).not.toHaveBeenCalled()
   })
 
+  it('F175-2: the run stays on screen until it ends; one that then ends failed is not answered again', async () => {
+    const { session, source, data, open } = await waitingChat()
+    await session.replyNow()
+    await settle()
+    expect(session.state.runId).toBe('run-live')
+    data.runDetails['run-live'] = run('run-live', 'finished', { endReason: 'worker_error', succeeded: false } as Partial<AiRunState>)
+    open()
+    await settle()
+    expect(session.state.runId).toBeNull()
+    expect(source.startChatRun).not.toHaveBeenCalled()
+  })
+
   it('[중지] alone still never calls again (card 1 stays as it was)', async () => {
     const { session, source, data, open } = await waitingChat()
     await session.stopRun()

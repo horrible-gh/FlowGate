@@ -142,6 +142,54 @@ def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
         return False
 
 
+def _one_stage_test(job: dict) -> bool:
+    """F172-3: the test execution belongs to an attempt planned without an instruction stage (a test card run without
+    ``scenario_pre_approval``): its writer writes or corrects the scenario, then runs it. Unreadable: two-stage wording."""
+    try:
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415
+        from flowgate.flow.graph.store import run_store                                  # noqa: PLC0415
+        attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
+                                                  if job.get("run_id") else None)
+        return stage_assignment.one_stage_test_attempt(attempt)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
+    """F172-9: the card's report (TSR) is rejected while its test execution starts -- the attempt was opened to run the
+    test again after its review (``report_rerun``, the review AI's automatic one or a person's command; the new attempt
+    keeps the card's report). Its doc id, for the mention to tell where the review findings are read; else None.
+    Unreadable: None (the mention as before)."""
+    try:
+        from flowgate.flow.card.documents import lines as card_lines                # noqa: PLC0415
+        node = job.get("node") or {}
+        line = card_lines.line_document(flow_id, job["node_key"], "report", node.get("node_type"),
+                                        node.get("doc_type")) or {}
+        doc = line.get("document")
+    except Exception:  # noqa: BLE001
+        return None
+    if doc and doc.get("type_code") == "TSR" and doc.get("doc_review_status") == "rejected":
+        return doc["doc_id"]
+    return None
+
+
+def _start_card_document(flow_id: str) -> Optional[str]:
+    """F172-11: the doc id of the Flow's start card document (requirement R or bug B) -- the one-stage mention tells
+    its writer to read it (the requirement its cases are written from). The Flow's bound root (``card_numbers.root_doc``:
+    else its first R/B document), followed to the live end of its supersede chain as the run's root is. Not the job's
+    ``doc_ref``: a card with a report slot has that bound to its report. Not found or unreadable: None (the mention as
+    before)."""
+    try:
+        from flowgate.flow.card.identity import card_numbers                        # noqa: PLC0415
+        from flowgate.workspace.document.core.roots import live as live_roots       # noqa: PLC0415
+        root = db_documents.get_by_id(card_numbers.root_doc(flow_id) or "")
+        if not live_roots.is_root_type(root):
+            return None
+        return live_roots.live_end_doc_id(root)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
@@ -192,10 +240,16 @@ def start_ai_invoke(job: dict) -> dict:
             from flowgate.delivery.verify.runs import service as test_run_service
             # F116-4: the test execution stage of a card right after a join card is handed the lines' result
             # documents too (only those: its own mention never carried the job's references)
+            one_stage = _one_stage_test(job)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
                 locale=job.get("locale") or "ko", specification=True,
-                ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None)
+                ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None,
+                one_stage=one_stage,
+                # F172-9: a rerun after the report's rejection reads the review findings first
+                rejected_report_id=_rejected_report(flow_id, job) if one_stage else None,
+                # F172-11: a one-stage writer reads the requirement (the start card's document) its cases come from
+                start_doc_id=_start_card_document(flow_id) if one_stage else None)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={

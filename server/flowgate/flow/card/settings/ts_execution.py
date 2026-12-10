@@ -17,6 +17,26 @@ def report_ready(report):
                 and runner.tsr_gate_state(report).get("passed"))
 
 
+def _instant(value):
+    from datetime import datetime, timezone
+    moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def run_of_attempt(run, attempt_id) -> bool:
+    """F172-9: the test run was made during the attempt (created at or after its opening). A test run records its
+    start to the second (``now_iso``) and an attempt its opening to the millisecond (``utc_now_ms``), so the opening is
+    compared to the second. Unreadable times are no proof: the run is not the attempt's."""
+    from flowgate.infra.db.connection import get_store
+    row = get_store()._fetch_one("SELECT created_at FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    if not row or not row.get("created_at") or not (run or {}).get("created_at"):
+        return False
+    try:
+        return _instant(run["created_at"]) >= _instant(row["created_at"]).replace(microsecond=0)
+    except (TypeError, ValueError):
+        return False
+
+
 def finish(work):
     if (work.get("mode") != "single" or work.get("document_review_loop")
             or work.get("end_reason") != "exited"
@@ -63,6 +83,10 @@ def finish(work):
             report = None
             try:
                 latest = test_runs.latest_by_doc(ts["doc_id"]) if ts else None
+                if latest and not run_of_attempt(latest, attempt):
+                    # F172-9: the run was made before this attempt (a rerun AI that ended without running the test):
+                    # an earlier attempt's results never become this attempt's report or open its review.
+                    latest = None
                 if latest and latest.get("status") not in ("running", "cancelling"):
                     if int(latest.get("revision_no") or 0) == int(ts.get("revision_no") or 0):
                         # Rebuild even after a rejected worker TSR upload; the results are authoritative.

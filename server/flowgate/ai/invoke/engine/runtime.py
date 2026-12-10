@@ -33,6 +33,7 @@ from contextlib import ExitStack
 from contextvars import ContextVar
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -138,7 +139,26 @@ API_STARTUP_TRANSPORT_BACKOFF_SEC = 0.1
 
 API_MAX_TOOL_NUDGES = 2          # retry when the model claims completion without using the tool
 
-ORACLE_SETTLE_SEC = 3            # wait before judging (late-commit slack)
+_DEFAULT_ORACLE_SETTLE_SEC = 3   # wait before judging (late-commit slack)
+
+
+def _oracle_settle_sec(raw: Optional[str]) -> float:
+    """``FLOWGATE_ORACLE_SETTLE_SEC`` (seconds, not negative) overrides the wait before judging -- the e2e
+    server sets "0": its fake CLI registers the result before it exits. Unset, unreadable or not finite
+    ("nan", "inf", "1e309" parse as floats but ``time.sleep`` refuses them): the default."""
+    if raw is None or not raw.strip():
+        return _DEFAULT_ORACLE_SETTLE_SEC
+    try:
+        value = float(raw)
+    except ValueError:
+        return _DEFAULT_ORACLE_SETTLE_SEC
+    if not math.isfinite(value):
+        return _DEFAULT_ORACLE_SETTLE_SEC
+    return max(value, 0.0)
+
+
+ORACLE_SETTLE_SEC = _oracle_settle_sec(os.environ.get("FLOWGATE_ORACLE_SETTLE_SEC"))
+
 
 CONCURRENT_RUNS_PER_GROUP = 1
 

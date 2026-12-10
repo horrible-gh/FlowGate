@@ -150,6 +150,7 @@ describe('F81-30 the inspector 지시서 line', () => {
     expect(w.find('[data-slot="brief"]').exists()).toBe(false)
   })
   it('used without a document: 지시서 above the scenario, 비어 있음, no open, no approval; ✎ opens the line\'s write window', async () => {
+    fixture.card.settings = { node: ref({ fields: { scenario_pre_approval: { value: true } } }) }
     const w = await open(target({ slot: 'brief', docId: null, ...used }))
     expect(w.findAll('[data-slot]').map(row => row.attributes('data-slot'))).toEqual(['brief', 'scenario', 'report'])
     const brief = w.get('[data-slot="brief"]')
@@ -162,6 +163,13 @@ describe('F81-30 the inspector 지시서 line', () => {
     expect(slotWriteWindowList()).toHaveLength(1)
     expect(slotWriteWindowList()[0].request).toMatchObject({ flowId: 'f_ts', nodeKey: 'gn_ts', slot: 'brief', name: '지시서' })
     expect(documentWindowList()).toHaveLength(0)
+  })
+  it('without scenario_pre_approval the scenario line has no ✓; only the report line keeps one', async () => {
+    const w = await open(target({ slot: 'brief', docId: null, ...used }))
+    expect(w.get('[data-slot="scenario"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+    expect(w.get('[data-slot="brief"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(1)
+    expect(w.get('[data-slot="report"]').get('[data-test="inspector-document-decision"]').attributes('title')).toBe('시나리오와 결과를 함께 확인한다')
   })
   it('used with an empty document: 비어 있음, ✎ opens its editor on the brief slot', async () => {
     const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: false, ...used }))

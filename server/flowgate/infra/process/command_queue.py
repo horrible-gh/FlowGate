@@ -603,7 +603,13 @@ def _execute(row: dict, slot) -> dict | None:
             stderr = (stderr or "") + "\n" + command_limits.memory_note(slot)
         final = db.finish(rid, owner, status, exit_code=result.exit_code, timed_out=result.timed_out,
                           memory_exceeded=result.memory_exceeded, stdout_tail=result.stdout_tail,
-                          stderr_tail=stderr, error_code=code)
+                          stderr_tail=stderr, error_code=code,
+                          # F172-12: measured where the target starts, from its start to its exit (the
+                          # queue wait, the spawn handshake and the cleanup after the exit are not in it),
+                          # and its output lines as written
+                          duration_ms=getattr(result, "duration_ms", None),
+                          stdout_raw=getattr(result, "stdout_raw", None),
+                          stderr_raw=getattr(result, "stderr_raw", None))
         return final
     except Exception as exc:  # noqa: BLE001
         _log.warning("command %s: run failed", rid, exc_info=True)

@@ -15,6 +15,9 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     on_conversation_reply_appended  reply append: move the run's activity anchors
     accept_chat_call                API worker: accept a received tool call (card document
                                     call ledger, the earlier change L#3 W1)
+    on_chat_run_cancel_recovered    post-process recovery of a cancelled run: give its edit-once
+                                    back before the lease goes (F175-2)
+    chat_start_stop_requested       admission: whether the press it admits was stopped (F175-3)
 
 L#3 W4: cancel and finalize first close the run's card document edit
 gate (``card_document_edit.chat_gate``) and only then do what they did before.
@@ -113,6 +116,40 @@ def _run_was_cancelled(run: dict) -> bool:
     )
 
 
+def _restore_edit_once(run: dict) -> None:
+    """F175-2: a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
+    of the conversation (held back with ``start_pending`` until then) is admitted with ``edit_once``. A run the
+    post-process recovery ended was handled there, before its lease went (worker_launch). Never raises."""
+    if not run.get("chat_edit_once_commit") or run.get("post_process_recovered") or not _run_was_cancelled(run):
+        return
+    try:
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.interaction.chat.repository import user_chat_source_access
+        user_chat_source_access.restore_once_for_run(run, now_iso())
+    except Exception:
+        logger.warning("chat edit_once restore failed for %s", run.get("run_id"), exc_info=True)
+
+
+def on_chat_run_cancel_recovered(run: dict) -> None:
+    """F175-2: the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
+    releases the lease (worker_launch), like finalize does. Never raises."""
+    if not run.get("chat_edit_once_commit"):
+        return
+    try:
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.interaction.chat.repository import user_chat_source_access
+        user_chat_source_access.restore_once_for_run(run, now_iso())
+    except Exception:
+        logger.warning("ai-invoke %s: edit_once restore failed in recovery", run.get("run_id"), exc_info=True)
+
+
+def chat_start_stop_requested() -> bool:
+    """F175-3: the chat press the calling admission thread admits was stopped (False outside an admission)."""
+    from flowgate.interaction.chat.runtime import start_requests
+
+    return start_requests.stop_requested()
+
+
 def on_chat_run_finalize(run: dict) -> None:
     """Commands first -- nothing of a finished run stays open and the end snapshot must
     not race a command still writing files -- then the run change.
@@ -122,6 +159,7 @@ def on_chat_run_finalize(run: dict) -> None:
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
 
     chat_gate.close_on_finalize(run)
+    _restore_edit_once(run)
     if run.get("post_process_recovered"):
         return
     reason = c.REASON_RUN_CANCELLED if _run_was_cancelled(run) else c.REASON_RUN_FINISHED
@@ -133,6 +171,9 @@ def on_chat_run_finalize(run: dict) -> None:
     # the chat commit point -- after the run change was stored. Never raises.
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
     chat_commit_service.commit_on_finalize(run)
+    # an edit-mode spill the commit did not measure (no Git, nothing to commit on).
+    from flowgate.ai.invoke.engine import finalize_steps
+    finalize_steps.record_deferred_source(run)
 
 
 def on_chat_run_cancel(run: dict, announce) -> None:
@@ -172,6 +213,8 @@ HANDLERS = {
     hooks.ON_CHAT_RUN_CANCEL: on_chat_run_cancel,
     hooks.ON_CONVERSATION_REPLY_APPENDED: on_conversation_reply_appended,
     hooks.ACCEPT_CHAT_CALL: accept_chat_call,
+    hooks.ON_CHAT_RUN_CANCEL_RECOVERED: on_chat_run_cancel_recovered,
+    hooks.CHAT_START_STOP_REQUESTED: chat_start_stop_requested,
 }
 
 

@@ -20,7 +20,8 @@ the card approval approves the documents of a card's approval lines
 (``approval_slots``): the instruction then the report of a research / work / apply / design / custom /
 test card (N + NR, T + TR, T2 + TR2, DS + design, TS + TSR), the requirement of R / B and the plan of WP.
 The record-only lines (AI delegation, deploy) are excluded. A test card approves its
-scenario (TS), then its report (TSR).
+scenario (TS), then its report (TSR). F172-2: a test card run in one stage approves its report once and the
+scenario that run used is recorded approved with it (``decisions._targets``).
 """
 from __future__ import annotations
 
@@ -63,6 +64,8 @@ BRIEF_DOC_TYPE = "T"
 # Stored next to a test card's ``instruction`` when that value is saved for the brief. Without it a stored value is
 # the earlier one, whose ``omit`` left out the scenario stage.
 BRIEF_SETTING = "instruction_brief"
+# F172-2: a test card setting (true / false, default false). True keeps the scenario review and approval before the test run.
+PRE_APPROVAL_SETTING = "scenario_pre_approval"
 # Instruction / report pair of each document node type (v0.1 AUTO_REPORT_MAP and DS -> design).
 _PAIRS = {
     "N": ("N", "NR"), "T": ("T", "TR"), "T2": ("T2", "TR2"),
@@ -115,6 +118,13 @@ def scenario_omitted(stored: Optional[dict]) -> bool:
     """A test card whose ``instruction: omit`` was stored before the brief keeps running without its scenario stage."""
     stored = stored or {}
     return stored.get("instruction") == "omit" and stored.get(BRIEF_SETTING) is not True
+
+
+def scenario_stage(stored: Optional[dict]) -> bool:
+    """F172-2: a test card runs a separate scenario stage (scenario review and approval before its test run) only with
+    ``scenario_pre_approval`` true. Otherwise one result stage writes (or takes) the scenario and runs it."""
+    stored = stored or {}
+    return stored.get(PRE_APPROVAL_SETTING) is True and not scenario_omitted(stored)
 
 
 def preparation_slot(node_type: Optional[str], doc_type: Optional[str]) -> str:

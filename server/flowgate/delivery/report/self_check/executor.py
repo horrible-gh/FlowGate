@@ -1,6 +1,7 @@
 """Process ownership for advisory TR self-checks."""
 from __future__ import annotations
 
+import base64
 import ctypes
 import json
 import logging
@@ -109,6 +110,15 @@ class ExecutionResult:
     cpu_limit_violated: bool = False
     # F127-3: the tree went over its command line's RAM ceiling and was ended for it. Never a success.
     memory_exceeded: bool = False
+    # F172-12: how long the target process ran, in ms: from the moment it may run its first instruction to
+    # its exit (the POSIX supervisor's exit clock; on Windows the resume and the kernel's exit time). None
+    # when not measured.
+    duration_ms: int | None = None
+    # F172-12: each stream's last ``OUTPUT_LINES`` lines as the bytes the command wrote, at most
+    # ``OUTPUT_BYTES`` of them (``output_lines``);
+    # the ``*_tail`` texts above are the 64 KiB tails decoded. None when not kept.
+    stdout_raw: bytes | None = None
+    stderr_raw: bytes | None = None
 
 
 # Four-way process judgement (①). start_identity's None
@@ -251,12 +261,65 @@ class OutputProgress:
         self.sent, self.last_sent = self.total, now
 
 
-def _read_tail(pipe, target: bytearray, progress: OutputProgress | None = None) -> None:
+# F172-12: what a command's output evidence keeps -- its last OUTPUT_LINES lines as the bytes it wrote
+# (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. F172-14: and at most
+# OUTPUT_BYTES of them per stream (``evidence.output_bytes`` uses this value too): when the last OUTPUT_LINES
+# lines are longer, only their last OUTPUT_BYTES bytes are kept and the first of them may start mid-line.
+OUTPUT_LINES = 200
+OUTPUT_BYTES = 65536
+
+
+def _line_ends(data) -> int:
+    """Line ends in ``data`` as ``bytes.splitlines`` counts them (``\\n``, ``\\r``, ``\\r\\n`` as one)."""
+    return data.count(b"\n") + data.count(b"\r") - data.count(b"\r\n")
+
+
+def output_lines(data: bytes) -> bytes:
+    """The last ``OUTPUT_LINES`` lines of ``data`` byte for byte (``bytes.splitlines``: ``\\n``, ``\\r\\n``,
+    ``\\r``), or their last ``OUTPUT_BYTES`` bytes when those lines are longer (the first line kept then
+    starts mid-line). Nothing is decoded; shorter output is returned unchanged."""
+    return b"".join(bytes(data).splitlines(keepends=True)[-OUTPUT_LINES:])[-OUTPUT_BYTES:]
+
+
+class OutputLines:
+    """A stream's raw output as it is read, holding at most ``OUTPUT_BYTES`` of it and at least what
+    ``output_lines`` keeps: ``value()`` is ``output_lines`` of everything added, byte for byte.
+
+    Whole lines leave the front once there are far more than ``OUTPUT_LINES`` of them; past ``OUTPUT_BYTES``
+    the front is cut whatever the lines (output without a newline stays bounded too), so the buffer may then
+    start inside a line. Neither drops anything ``value()`` returns: the last ``OUTPUT_LINES`` lines split the
+    same in the buffer, and a cut leaves the last ``OUTPUT_BYTES`` bytes. The last line may still grow (a
+    ``\\r`` may meet its ``\\n`` in the next chunk) and is kept.
+    """
+
+    def __init__(self):
+        self.data = bytearray()
+        self.ends = 0     # line ends in ``data``; a ``\\r\\n`` split across two chunks counts twice (an upper bound)
+
+    def add(self, chunk: bytes) -> None:
+        self.data.extend(chunk)
+        self.ends += _line_ends(chunk)
+        if self.ends > 2 * OUTPUT_LINES:
+            kept = b"".join(bytes(self.data).splitlines(keepends=True)[-OUTPUT_LINES:])
+            self.data = bytearray(kept)
+            self.ends = _line_ends(kept)
+        if len(self.data) > OUTPUT_BYTES:      # F172-14: a bound in bytes, with or without line ends
+            del self.data[:-OUTPUT_BYTES]
+            self.ends = _line_ends(self.data)
+
+    def value(self) -> bytes:
+        return output_lines(self.data)
+
+
+def _read_tail(pipe, target: bytearray, progress: OutputProgress | None = None,
+               raw: OutputLines | None = None) -> None:
     while True:
         data = getattr(pipe, "read1", pipe.read)(8192)
         if not data:
             break
         target.extend(data)
+        if raw is not None:
+            raw.add(data)
         if progress is not None:
             progress.add(len(data))
         if len(target) > 65536:
@@ -270,6 +333,9 @@ class ProcessControl:
         self._lock = threading.Lock()
         self.progress = None
         self.slot = None        # command_limits.Slot of the command (F127-3), when it has one
+        # F172-12 (Windows): the system time (FILETIME, 100 ns units) taken right before the suspended target
+        # was resumed -- it runs no instruction before that moment
+        self.began = None
 
     def cancel(self) -> bool:
         """Deliver the stop. False = it could not be delivered (the earlier implementation: reported to the
@@ -401,9 +467,14 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             if not owner._kernel32.AssignProcessToJobObject(owner.handle, proc._handle):
                 raise OwnershipError("selfcheck_process_owner_unavailable")
             proc._flowgate_process_owner = owner
+            # F172-12: created suspended, the target runs no instruction before the resume below; its exit
+            # is the one the kernel records (``_windows_exit_time``), not a later sighting
+            began = _windows_now()
             owner._resume(proc)
             owner._suspended = False
-            return ProcessControl(proc, owner), ownership
+            control = ProcessControl(proc, owner)
+            control.began = began
+            return control, ownership
         except Exception as exc:
             if isinstance(exc, OwnershipError) and not exc.created:
                 raise                     # Popen raised: no process, the owner is closed
@@ -495,6 +566,56 @@ def _measured(control: ProcessControl, result: ExecutionResult) -> ExecutionResu
     return result
 
 
+def _windows_now() -> int | None:
+    """F172-12 (Windows): the system time now as a FILETIME value (100 ns since 1601, UTC) -- the clock the
+    kernel's process exit time is kept in. None when it cannot be read."""
+    try:
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetSystemTimePreciseAsFileTime.argtypes = [ctypes.POINTER(wintypes.FILETIME)]
+        kernel.GetSystemTimePreciseAsFileTime.restype = None
+        now = wintypes.FILETIME()
+        kernel.GetSystemTimePreciseAsFileTime(ctypes.byref(now))
+        return (now.dwHighDateTime << 32) | now.dwLowDateTime
+    except Exception:
+        return None
+
+
+def _windows_exit_time(handle) -> int | None:
+    """F172-12 (Windows): when the process of ``handle`` exited, as the kernel recorded it (GetProcessTimes'
+    exit time, a FILETIME value). None while it runs or when it cannot be read."""
+    try:
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME),
+            ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME)]
+        kernel.GetProcessTimes.restype = wintypes.BOOL
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel.GetProcessTimes(int(handle), *(ctypes.byref(t) for t in times)):
+            return None
+        exited = (times[1].dwHighDateTime << 32) | times[1].dwLowDateTime
+        return exited or None
+    except Exception:
+        return None
+
+
+def filetime_ms(began: int | None, exited: int | None) -> int | None:
+    """F172-12: the ms between two FILETIME values (100 ns units); None without both."""
+    if began is None or exited is None:
+        return None
+    return max(0, (exited - began) // 10_000)
+
+
+def _raw_field(value) -> bytes | None:
+    """F172-12: a stream's raw output lines as the POSIX supervisor sends them (base64), None without them."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return base64.b64decode(value.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError):
+        return None
+
+
 def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Event) -> ExecutionResult:
     proc = control.proc
     progress = OutputProgress(getattr(control, "progress", None))
@@ -503,8 +624,9 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
         slot.start_monitor(control)
     if control.owner:
         out, err = bytearray(), bytearray()
-        threads = [threading.Thread(target=_read_tail, args=(pipe, dest, progress), daemon=True)
-                   for pipe, dest in ((proc.stdout, out), (proc.stderr, err))]
+        out_raw, err_raw = OutputLines(), OutputLines()
+        threads = [threading.Thread(target=_read_tail, args=(pipe, dest, progress, raw), daemon=True)
+                   for pipe, dest, raw in ((proc.stdout, out, out_raw), (proc.stderr, err, err_raw))]
         for thread in threads:
             thread.start()
         timed_out = False
@@ -514,11 +636,16 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
             timed_out = True
             control.cancel()
             proc.wait(timeout=5)
+        # F172-12: from the resume to the exit the kernel recorded for the target -- not when this thread saw
+        # it, and nothing of the pipe joins below
+        duration_ms = filetime_ms(getattr(control, "began", None), _windows_exit_time(proc._handle))
         for thread in threads:
             thread.join(timeout=5)
         progress.flush()
-        return _measured(control, ExecutionResult(proc.returncode, timed_out, cancelled.is_set(),
-                                                  out.decode("utf-8", "ignore"), err.decode("utf-8", "ignore")))
+        return _measured(control, ExecutionResult(
+            proc.returncode, timed_out, cancelled.is_set(),
+            out.decode("utf-8", "ignore"), err.decode("utf-8", "ignore"),
+            duration_ms=duration_ms, stdout_raw=out_raw.value(), stderr_raw=err_raw.value()))
     try:
         while True:
             line = proc.stdout.readline()
@@ -534,10 +661,15 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
         proc.wait(timeout=None if timeout_seconds == 0 else timeout_seconds + 10)
         if result.get("event") != "result":
             raise OwnershipError("selfcheck_process_owner_unavailable")
+        duration = result.get("duration_ms")
         return _measured(control, ExecutionResult(result.get("exit_code"), bool(result.get("timed_out")),
                                                   bool(result.get("cancelled")) or cancelled.is_set(),
                                                   result.get("stdout_tail", ""), result.get("stderr_tail", ""),
-                                                  bool(result.get("cpu_limit_violated"))))
+                                                  bool(result.get("cpu_limit_violated")),
+                                                  duration_ms=duration if isinstance(duration, int)
+                                                  and not isinstance(duration, bool) else None,
+                                                  stdout_raw=_raw_field(result.get("stdout_raw")),
+                                                  stderr_raw=_raw_field(result.get("stderr_raw"))))
     finally:
         if proc.poll() is None:
             control.cancel()

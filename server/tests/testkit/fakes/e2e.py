@@ -255,6 +255,8 @@ class ServerProcess:
             "FLOWGATE_TOKEN_PEPPER_ACTIVE_ID": "test",
             "FLOWGATE_TOKEN_PEPPER_test": "test-token-pepper-for-testing-only",
             "FLOWGATE_GIT_REMOTE_RETRY_DELAYS": "0,0",
+            # The fake CLI registers its result before it exits: no late commit for the judge to wait for.
+            "FLOWGATE_ORACLE_SETTLE_SEC": "0",
         })
         return env
 

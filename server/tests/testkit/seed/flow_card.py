@@ -28,6 +28,31 @@ def test_card(flow: dict, user: dict, *, label: str | None = None) -> dict:
                            doc_type="TS")[0]
 
 
+def scenario_worker(flow: dict, node: dict, doc: dict, user: dict, *, two_stage: bool = False) -> dict:
+    """A worker token mapped to an active TEST-card attempt with its persisted stage plan."""
+    from flowgate.ai.roles import assignment_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
+    from flowgate.infra.db.connection import get_store
+    from testkit.seed import ai_roles, tokens
+
+    token = tokens.issue_worker_token(doc, user, action_scope="test_run")
+
+    def bind():
+        attempt = ai_roles.stage_attempt(flow, node_key=node["node_key"])
+        get_store()._execute(
+            "INSERT INTO graph_node_runs (run_id, node_key, status, stage, updated_at) VALUES (?, ?, 'open', 'result', ?)",
+            [attempt["run_id"], node["node_key"], ai_roles.STAMP])
+        row = ai_roles.assignment_row(attempt, plan_instruction_type="TS" if two_stage else None,
+                                      plan_result_type="TSR")
+        assignment_store.insert_if_absent(row)
+        run_store.map_token(token["token_id"], attempt["run_id"], node["node_key"], "result",
+                            map_kind=run_store.MAP_AI_START)
+
+    with_flow_guard(flow["group_id"], bind)
+    return token
+
+
 def line(flow: dict, node: dict, slot: str) -> dict | None:
     """The card line ``slot`` as the card read shows it, with its live ``document`` row (None when it has none)."""
     from flowgate.flow.card.documents import lines

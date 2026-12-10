@@ -1,4 +1,5 @@
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -198,6 +199,101 @@ def test_initial_sync_resets_the_slot_to_the_fork_commit_once(provisioned):
     assert not (slot.path / "junk.txt").exists() and not (slot.path / "early.txt").exists()
     assert slot.ledger()["initial_source_sync_at"]
     assert sync(slot) == {"performed": False, "reason": "already_synced", "sha": None}
+
+
+def assert_group_lock_is_free(slot) -> None:
+    ctx = locks.new_context("req")
+    held = locks.acquire("G", slot.project_id, group_id=slot.group_id, holder_kind="branch_meta", ctx=ctx)
+    assert held.ok
+    locks.release(ctx, held.lock_key)
+
+
+@pytest.mark.parametrize("stop_at, reset, cleaned", [
+    pytest.param(1, False, False, id="before-the-first-command"),
+    pytest.param(2, False, False, id="after-the-base-commit-lookup"),
+    pytest.param(3, True, False, id="after-the-reset"),
+    pytest.param(4, True, True, id="after-the-clean"),
+    pytest.param(5, True, True, id="after-the-last-rev-parse"),
+])
+def test_initial_sync_stopped_at_a_check_runs_no_more_commands_and_the_next_call_syncs(provisioned, stop_at, reset,
+                                                                                    cleaned):
+    """F175-10: a stop seen before the first command or right after any one of them (the last ``rev-parse HEAD``
+    too) leaves no marker and frees G; the next call syncs from the start."""
+    slot = provisioned
+    fork = slot.work("rev-parse", "HEAD")
+    commit_file(slot, "early.txt")
+    (slot.path / "junk.txt").write_text("debris\n", encoding="utf-8")
+    asked = []
+
+    def should_stop():
+        asked.append(True)
+        return len(asked) >= stop_at
+
+    result = service.ensure_initial_group_source_sync(slot.project_id, MODULE, slot.group_id, should_stop=should_stop)
+
+    assert result == {"performed": False, "reason": "cancelled", "sha": None}
+    assert len(asked) == stop_at
+    assert (slot.path / "early.txt").exists() is not reset
+    assert (slot.path / "junk.txt").exists() is not cleaned
+    assert not slot.ledger()["initial_source_sync_at"]
+    assert_group_lock_is_free(slot)
+    assert sync(slot) == {"performed": True, "reason": "ok", "sha": fork}
+    assert_slot_is_whole(slot, fork)
+
+
+@pytest.mark.parametrize("stop, expected", [
+    pytest.param(True, "cancelled", id="stopped-while-it-ran"),
+    pytest.param(False, "reset_failed", id="not-stopped"),
+])
+def test_initial_sync_whose_reset_fails_ends_cancelled_only_when_a_stop_came_meanwhile(provisioned, stop, expected):
+    """F175-10: a stop that came while the reset ran wins over the reset's failure; without one the failure stays."""
+    slot = provisioned
+    fork = slot.work("rev-parse", "HEAD")
+    index_lock = Path(slot.work("rev-parse", "--absolute-git-dir")) / "index.lock"
+    asked = []
+
+    def should_stop():
+        asked.append(True)
+        if len(asked) == 2:  # after the base commit lookup: a held index makes the reset fail
+            index_lock.write_text("", encoding="utf-8")
+            return False
+        return stop and len(asked) > 2
+
+    result = service.ensure_initial_group_source_sync(slot.project_id, MODULE, slot.group_id, should_stop=should_stop)
+
+    assert result == {"performed": False, "reason": expected, "sha": None}
+    assert not slot.ledger()["initial_source_sync_at"]
+    index_lock.unlink()
+    assert sync(slot) == {"performed": True, "reason": "ok", "sha": fork}
+
+
+def test_request_stopped_once_the_base_checkout_is_made_joins_no_provision_job(integrated):
+    """F175-10: the base checkout stays; the stopped request makes no slot and records no failure."""
+    slot = integrated
+    asked = []
+
+    def should_stop():
+        asked.append(True)
+        return True
+
+    assert service.ensure_worktree(slot.project_id, MODULE, slot.group_id, should_stop=should_stop) == "cancelled"
+    assert len(asked) == 1 and (slot.base_root / ".git").is_dir()
+    assert not slot.path.exists() and service.take_worktree_failure_reason() is None
+    assert not (slot.ledger() or {}).get("worktree_registered")
+    assert ensure(slot) == "ok"
+    assert_slot_is_whole(slot, git.run(["rev-parse", "main"], slot.remote.bare))
+
+
+def test_request_stopped_before_the_provision_job_leaves_the_slot_to_the_next_request(provisioned):
+    """F175-10: with the base checkout in place the check comes right before the job is started or joined."""
+    slot = provisioned
+    head = slot.work("rev-parse", "HEAD")
+    directory_deleted_pruned_and_unregistered(slot)
+
+    assert service.ensure_worktree(slot.project_id, MODULE, slot.group_id, should_stop=lambda: True) == "cancelled"
+    assert not slot.path.exists() and service.take_worktree_failure_reason() is None
+    assert ensure(slot) == "ok"
+    assert_slot_is_whole(slot, head)
 
 
 @pytest.mark.parametrize("project_id, module, group_id, expected", [

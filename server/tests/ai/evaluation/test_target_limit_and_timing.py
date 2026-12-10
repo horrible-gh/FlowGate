@@ -82,7 +82,9 @@ def test_target_on_an_agent_that_runs_out_of_time_records_its_limit_and_the_agen
 
     body = timed_out(client, evaluation_run, remote, judge, target_limit_min=60)
 
-    assert [call["timeout"] for call in evaluation_run.transport.calls] == [PREPARE_TIMEOUT_SECONDS, 3600]
+    prepare, target_call = evaluation_run.transport.calls
+    assert prepare["timeout"] == PREPARE_TIMEOUT_SECONDS
+    assert 3595 < target_call["timeout"] <= 3600
     assert (body["lifecycle"], body["reason_code"], body["failure_stage"]) == ("failed", "timeout", "running")
     assert body["diagnostic_summary"] is None and body["target_limit_sec"] == 3600
     timing = body["target_timing"]
@@ -97,7 +99,7 @@ def test_target_on_this_server_has_no_agent_times_and_other_failures_no_timing(c
     body = timed_out(client, evaluation_run, local, judge)
     other = timed_out(client, evaluation_run, local, judge, failure="transport_failed")
 
-    assert evaluation_run.transport.calls[1]["timeout"] == 1800
+    assert 1795 < evaluation_run.transport.calls[1]["timeout"] <= 1800
     assert body["target_timing"]["limit_sec"] == 1800
     assert body["target_timing"]["agent_received_at"] is None and body["target_timing"]["agent_started_at"] is None
     assert (other["reason_code"], other["target_timing"]) == ("transport_failed", None)
