@@ -588,6 +588,8 @@ def run_all():
     configure_console_encoding()
     check_runtime_dependencies()
     record_deployment()
+    from flowgate.infra.storage import src_layout_migration  # before any request or background work
+    src_layout_migration.run()
     preload_singletons()
     migrate_rbac_0090()
     recover_ai_invoke_leases()
