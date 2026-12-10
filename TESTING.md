@@ -156,20 +156,92 @@ changed server paths to `--changed`. Run the whole suite only through `--all`; C
 
 ## 5. CI
 
-`.github/workflows/ci.yml` runs `python -m compileall`, then `python tools/test_run.py --all` for the server
-and the production build for the client.
+`.github/workflows/ci.yml` runs `python -m compileall`, then `python tools/test_run.py --all` for the server.
+For the client (job `Client checks`) it runs the production build and then the whole vitest suite (`npm test`); a spec
+file that takes more than 20 seconds fails the run (section 6).
 
 ## 6. Client
 
-The client is `client_gui/`. Run from that folder:
+The client is `client_gui/`. Its tests are in `client_gui/tests/` and run with vitest (jsdom). Run from `client_gui/`:
 
 ```text
-npm run typecheck                          # vue-tsc -b
-npm test                                   # vitest run, the whole suite
-npm run test:related -- <changed files>    # specs related to changed files
+npm run typecheck                                       # vue-tsc -b
+npx vitest run tests/shared/apiRecovery.spec.ts ...     # named spec files, full paths (while developing)
+npm run test:rules                                      # the test tree rules only
+npm test                                                # the whole suite; CI runs this
+npm run test:related -- <changed files>                 # specs related to changed files
 ```
 
-- Tests do not contact a real server: `tests/setup/blockNetwork.ts` blocks XHR and fetch. Mock
-  `@shared/api` when a response is needed.
-- Mount tests must observe a ready component tree. Before asserting that something is absent, verify
-  that the UI has rendered.
+### 6.1 Folders
+
+| Folder under `tests/` | What it holds |
+| --- | --- |
+| `app/`, `components/`, `core/`, `features/`, `login/`, `shared/` | Specs of the same folders of `client_gui/src` |
+| `architecture/` | Structure checks: the test tree rules (`testTree*.spec.ts`) and checks that read source files |
+| `testkit/` | Shared tools. It holds no specs. List and one-line descriptions: `tests/testkit/README.md` |
+| `setup/` | Files vitest loads before every spec (network, browser state, file time report). It holds no specs |
+
+- No other folder or file sits directly under `tests/`. A spec sits in the folder of the source it mainly tests, to any depth:
+  `src/features/designer/center/run/` is tested in `tests/features/designer/center/run/`. Every folder under the six source
+  folders has a folder of the same path in `src`. Browser checks outside vitest are not under `tests/`.
+- A spec file that grows past a limit is split into a folder named like the source file it tests (`FlowAttachmentWindow.vue`
+  -> `FlowAttachmentWindow/deleteQueue.spec.ts`). The folder holds specs only and has no subfolder; the original spec is
+  removed. When the spec is not named like a source file, split it into several differently named specs in the same folder.
+
+### 6.2 File rules
+
+- Name: `<what>.spec.ts`, one letter followed by letters and digits only. No number tag (three or more digits in a row, a
+  letter followed by two or more digits such as `F135` or `v02`) and no `part` word. Test titles are one English sentence
+  "<situation> <expected result>"; no Korean text, no internal ids, no repeated title in a file. Korean screen texts inside
+  assertions stay as they are.
+- A file has at most 400 lines, 30 test declarations (an `it.each` or a loop counts as one) and 20 seconds, counting setup
+  and teardown. The test time limit is never raised in a spec.
+- A spec imports only `@/`, `@shared/`, `@testkit/` (not `rules`), `vitest`, `@vue/test-utils`, `vue`, `pinia`, `vue-router`
+  and `vue-i18n`; never another spec, a relative path or `preview/`.
+- Forbidden in a spec, without exception: `vi.mock`, `vi.doMock`, `vi.unmock`, `vi.hoisted`; `wrapper.vm`; real timers,
+  `Date.now()` loops; fake timers by hand; `vi.waitFor`, `vi.waitUntil`, `expect.poll`; `vi.stubGlobal`, `vi.stubEnv`,
+  redefining or assigning browser globals; `vi.spyOn`; skip, only, todo; snapshots. `vi.fn()` for a function the test
+  passes in, and putting values into the jsdom storages, are allowed. Cleaning up is done by `setup/`.
+- Reading files and Node features belong to `architecture/` only (`node:fs`, `node:fs/promises`, `node:path`, `node:os`,
+  `?raw`, `import.meta.glob`, `@testkit/rules`); process execution is forbidden everywhere. Data that needs hashing or
+  compression is built in `testkit/seed`.
+- Comments and docs are English (section 0).
+
+### 6.3 Writing a spec
+
+- The real Pinia stores and the real api modules run. Server answers come from `apiFake`, which replaces XHR and fetch
+  below `@shared/api`, so the connection gate, token refresh, retries and time limits of `shared/api.ts` are the real ones.
+  A request without a reply set by the test fails the test and is named in the failure.
+- Browser features, time and waiting come from the tools in `testkit/` (`browser`, `time`, `mount`, `network`, `modules`).
+  Mount with `mountApp`; open a component's members only through `exposed`; wait with `settle`, `waitUntil` and `fakeClock`.
+- Test data of one feature goes in `testkit/seed/<src path>/`. When a tool is missing, compose the existing ones in your own
+  `seed` file; do not patch a module in a spec. Keep the existing tools unchanged.
+- Check what a request did through `apiFake.requests` (verb, path, query, body, token) and what the person sees through the
+  screen. Assert that something is absent only after asserting that the screen has rendered.
+
+### 6.4 Checking your work
+
+Run only the spec files you wrote or changed, each by its full path (vitest matches a path fragment, so a folder or a short
+name would also run other specs): `npx vitest run tests/<path>/<name>.spec.ts ...`. Run the files of one folder together, at
+most six per run, and run fewer when the printed `FILE-TIME` values add up to more than 60 seconds. Then run
+`npm run test:rules` once, and from the repository root the two comment checks:
+
+```text
+python tools/korean_comment_baseline.py --check
+python tools/internal_comment_baseline.py --check
+```
+
+Do not use `npm test`, a folder run or `npm run test:related` while developing; CI runs the whole suite.
+
+### 6.5 Time limit
+
+The vitest run prints `FILE-TIME <path> <seconds>` for every file. A file over 20 seconds is printed as
+`OVER-LIMIT <path>` and the run fails; vitest does not stop the file, the other files still run. Split the file instead of
+raising the limit.
+
+### 6.6 A product bug found while testing
+
+A product bug is not fixed in a test card. If the old expectation differs from today's behaviour and nothing (commit message,
+requirement, code comment) shows today's behaviour is intended, write the test for the expected behaviour and mark it
+`it.fails('product bug: <one line>', ...)`, then report it. `it.fails` fails once the bug is fixed, and the card that
+fixes it removes the mark. A test that is unstable is not marked: find the cause (real time, order dependence, missing cleanup).
