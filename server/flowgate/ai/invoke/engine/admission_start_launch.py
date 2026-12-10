@@ -19,7 +19,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.document.repository import document_reviews as db_document_reviews
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
-from flowgate.infra.db.connection import now_iso
+from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.infra.storage import paths as storage_paths
@@ -477,6 +477,27 @@ def _start_prepare_run(
     return locals()
 
 
+class EditOnceMarkLost(RuntimeError):
+    """F175-7: the commit's restart-restore mark changed no lease row; the commit is rolled back with it."""
+
+
+def _commit_edit_once(db_source_access, issued_to: str, run: dict, run_id: str, token_id: str, committed_at: str,
+                      *, holds_group_lease: bool) -> str:
+    """F175-7: the one-shot commit and its mark on the run's lease row, in one transaction.
+
+    A restart therefore never finds a consumed edit_once whose lease row lacks the commit stamp the startup restore
+    needs. A mark that changes no row raises and takes the commit back with it; the caller then aborts the handoff
+    like any other commit failure, and the token revoke rolls the claim back to edit_once. A run without a group
+    lease (project-scoped or Graph) has no row to mark, and the startup reclaim never looks for one.
+    """
+    with get_store().transaction():
+        outcome = db_source_access.commit(issued_to, run["project_id"], run["group_id"], token_id, committed_at)
+        if outcome == "COMMITTED" and holds_group_lease and not db_group_ai_leases.mark_edit_once_commit(
+                run["group_id"], run_id, issued_to, committed_at):
+            raise EditOnceMarkLost(run_id)
+    return outcome
+
+
 def _start_launch_run(
     *, run, chain, mention, issue, issued_to, run_id, project_scoped, graph_exec_id, document_review_loop,
     mode, group_id, action_scope, merge_id, doc_ref, docs_target, continuation_instruction_mode,
@@ -527,7 +548,10 @@ def _start_launch_run(
         # other writer (a settings save, a claim, a card hold) stamps whole seconds, even in the same second.
         committed_at = datetime.now(_COMMIT_TZ).isoformat(timespec="microseconds")
         try:
-            commit_outcome = db_source_access.commit(issued_to, run["project_id"], run["group_id"], issue["token_id"], committed_at)
+            commit_outcome = _commit_edit_once(
+                db_source_access, issued_to, run, run_id, issue["token_id"], committed_at,
+                holds_group_lease=not project_scoped and not graph_exec_id,
+            )
         except Exception:
             # Admission itself hits the failure here, so admission itself claims ABORT
             # and runs cleanup (unlike the two races above, where the worker got there
