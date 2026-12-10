@@ -222,15 +222,17 @@ def _build_test_run_mention(
     ref_doc_ids: Optional[list] = None,
     one_stage: bool = False,
     rejected_report_id: Optional[str] = None,
+    start_doc_id: Optional[str] = None,
 ) -> str:
     """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
     listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
-    card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run."""
+    card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
+    F172-11: ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
             continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids, one_stage=one_stage,
-            rejected_report_id=rejected_report_id,
+            rejected_report_id=rejected_report_id, start_doc_id=start_doc_id,
         )
     continuous_block = ""
     hand_off_note = ""
@@ -288,6 +290,7 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "ko": {
         "heading": "## 시나리오 작성 · 실행 (한 단계)\n---\n",
         "intro": "이 카드는 시나리오 작성과 실행을 한 단계로 한다. 이 TS는 검수·승인 전의 초안이다.\n",
+        "start_doc": "- 요구사항 문서(시작 카드의 요구사항 또는 버그)는 여기서 읽는다: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- 지난 레포트({report_id})가 검수에서 반려되어 이 시도가 열렸다. 실행 전에 검수 지적을 읽는다: "
             "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적)와 "
@@ -321,6 +324,7 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "en": {
         "heading": "## Scenario writing and run (one stage)\n---\n",
         "intro": "This card writes and runs its scenario in one stage. This TS is a draft, not reviewed or approved.\n",
+        "start_doc": "- The requirement document (the start card's requirement or bug) is read here: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- This attempt was opened because the previous report ({report_id}) was rejected in its review. Read the "
             "review findings before running: ai_review / ai_review_history (the review AI's findings) and "
@@ -362,6 +366,7 @@ _ONE_STAGE_SCENARIO_TEXT = {
     "ja": {
         "heading": "## シナリオ作成・実行 (一段階)\n---\n",
         "intro": "このカードはシナリオの作成と実行を一段階で行う。このTSはレビュー・承認前の草案である。\n",
+        "start_doc": "- 要件文書(開始カードの要件またはバグ)はここで読む: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- 前回のレポート({report_id})がレビューで差し戻されたため、この試行が開かれた。実行前にレビュー指摘を読む: "
             "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)と"
@@ -396,15 +401,19 @@ _ONE_STAGE_SCENARIO_TEXT = {
 
 
 def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str],
-                              rejected_report_id: Optional[str] = None) -> str:
+                              rejected_report_id: Optional[str] = None, start_doc_id: Optional[str] = None) -> str:
     """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default).
     F172-9: ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
-    the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was."""
+    the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was.
+    F172-11: ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
+    cases are written from is read, with or without cases; None (not found) keeps the section as it was."""
     words = _ONE_STAGE_SCENARIO_TEXT.get(locale or "ko") or _ONE_STAGE_SCENARIO_TEXT["ko"]
     body = words["with_cases"] if has_cases else words["without_cases"]
     rejected = words["rejected"] if rejected_report_id else ""
+    start = words["start_doc"] if start_doc_id and start_doc_id != doc_id else ""
     return (words["heading"] + words["intro"]
-            + (rejected + body + words["save"]).format(api=api_base_url, doc_id=doc_id, report_id=rejected_report_id)
+            + (start + rejected + body + words["save"]).format(
+                api=api_base_url, doc_id=doc_id, report_id=rejected_report_id, start_doc_id=start_doc_id)
             + "\n")
 
 
@@ -418,6 +427,7 @@ def _build_spec_result_mention(
     ref_doc_ids: Optional[list] = None,
     one_stage: bool = False,
     rejected_report_id: Optional[str] = None,
+    start_doc_id: Optional[str] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
 
@@ -459,7 +469,8 @@ def _build_spec_result_mention(
     project = doc.get("project_id")
     # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
     scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
-                                                and test_spec_service.has_cases(text), locale, rejected_report_id)
+                                                and test_spec_service.has_cases(text), locale, rejected_report_id,
+                                                start_doc_id)
                       if one_stage else "")
     read_line = "Read the TS as the scenario section above says. " if one_stage else "Read the approved TS. "
     no_edit = "" if one_stage else " Do not edit the TS in this step."
