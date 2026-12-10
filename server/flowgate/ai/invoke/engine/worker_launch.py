@@ -107,6 +107,19 @@ def _prepare_chat_start_tree(run: dict) -> None:
 _post_process_recovery_lock = threading.Lock()
 
 
+def _restore_cancelled_edit_once(run: dict) -> None:
+    """F175-2: a cancelled chat call the recovery ends gives its edit-once back before the lease goes, like finalize
+    (session.integration), so the next call of the conversation is not admitted read-only. Never raises."""
+    if run.get("action_scope") != "chat" or not run.get("chat_edit_once_commit"):
+        return
+    try:
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.interaction.chat.repository import user_chat_source_access
+        user_chat_source_access.restore_once_for_run(run, now_iso())
+    except Exception:
+        logger.warning("ai-invoke %s: edit_once restore failed in recovery", run.get("run_id"), exc_info=True)
+
+
 def _start_post_process_recovery(run: dict) -> tuple[threading.Event, threading.Timer]:
     """Bound every post-provider tail, including cancel and absent exit_code."""
     lifecycle_terminalized = threading.Event()
@@ -141,6 +154,8 @@ def _start_post_process_recovery(run: dict) -> tuple[threading.Event, threading.
             # The abandoned run will never checkpoint its loop again; close the row before
             # the lease is released so it does not stay "active" with nothing to reach it.
             review.force_stop_loop_after_abandon(run, stop_code=code)
+            if cancelled:
+                _restore_cancelled_edit_once(run)
             terminal.cleanup(run, reason=code)
 
     timer = threading.Timer(POST_PROCESS_RECOVERY_SEC, recover)

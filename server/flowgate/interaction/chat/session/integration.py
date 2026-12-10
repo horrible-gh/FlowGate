@@ -113,6 +113,20 @@ def _run_was_cancelled(run: dict) -> bool:
     )
 
 
+def _restore_edit_once(run: dict) -> None:
+    """F175-2: a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
+    of the conversation (held back with ``start_pending`` until then) is admitted with ``edit_once``. A run the
+    post-process recovery ended was handled there, before its lease went (worker_launch). Never raises."""
+    if not run.get("chat_edit_once_commit") or run.get("post_process_recovered") or not _run_was_cancelled(run):
+        return
+    try:
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.interaction.chat.repository import user_chat_source_access
+        user_chat_source_access.restore_once_for_run(run, now_iso())
+    except Exception:
+        logger.warning("chat edit_once restore failed for %s", run.get("run_id"), exc_info=True)
+
+
 def on_chat_run_finalize(run: dict) -> None:
     """Commands first -- nothing of a finished run stays open and the end snapshot must
     not race a command still writing files -- then the run change.
@@ -122,6 +136,7 @@ def on_chat_run_finalize(run: dict) -> None:
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
 
     chat_gate.close_on_finalize(run)
+    _restore_edit_once(run)
     if run.get("post_process_recovered"):
         return
     reason = c.REASON_RUN_CANCELLED if _run_was_cancelled(run) else c.REASON_RUN_FINISHED

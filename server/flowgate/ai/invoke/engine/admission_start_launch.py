@@ -11,7 +11,7 @@ module adds no import edge and no cycle.
 from __future__ import annotations
 
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException
@@ -54,6 +54,9 @@ from flowgate.ai.invoke.engine.admission_hops import (
     _inject_hop_notes,
     continuation_hop_item_seq,
 )
+
+# now_iso's zone (JST); the edit-once commit stamp below only adds microseconds to it.
+_COMMIT_TZ = timezone(timedelta(hours=9))
 
 
 def _start_issue_token(
@@ -512,8 +515,11 @@ def _start_launch_run(
             # PENDING -> ABORT and already ran abort_handoff itself -- do not repeat it
             # (§10.1 "only the CAS winner cleans up instead of admitting").
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
+        # F175-2: microseconds, so restore_once can tell this commit's stamp from any later write of the row: every
+        # other writer (a settings save, a claim, a card hold) stamps whole seconds, even in the same second.
+        committed_at = datetime.now(_COMMIT_TZ).isoformat(timespec="microseconds")
         try:
-            commit_outcome = db_source_access.commit(issued_to, run["project_id"], run["group_id"], issue["token_id"], now_iso())
+            commit_outcome = db_source_access.commit(issued_to, run["project_id"], run["group_id"], issue["token_id"], committed_at)
         except Exception:
             # Admission itself hits the failure here, so admission itself claims ABORT
             # and runs cleanup (unlike the two races above, where the worker got there
@@ -529,6 +535,8 @@ def _start_launch_run(
             if gate.abort():
                 _abort_handoff(run, "claim_already_cleared")
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
+        # F175-2: what a user cancel needs to give the one time back (user_chat_source_access.restore_once_for_run).
+        run["chat_edit_once_commit"] = {"user_id": issued_to, "updated_at": committed_at}
         if not gate.open_after_seal():
             logger.error(
                 "one_shot_consumed_without_handoff run_id=%s token_id=%s",
