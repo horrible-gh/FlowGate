@@ -493,6 +493,14 @@ def node_run_by_token(token_id: str) -> Optional[dict]:
     return _one("SELECT run_id, node_key, stage FROM graph_run_token_map WHERE token_id = ?", [token_id])
 
 
+def token_attempt(token_id: str) -> Optional[dict]:
+    """F172-3: the token's mapping with the attempt it was issued for (``attempt_id`` None: mapped before migration
+    151), or None (not a node token)."""
+    if not available():
+        return None
+    return _one("SELECT run_id, node_key, stage, attempt_id FROM graph_run_token_map WHERE token_id = ?", [token_id])
+
+
 def token_ids(run_id: str, node_key: str, skip_stage: Optional[str] = None) -> list[str]:
     """Q-R13, mapping order — without the tokens of ``skip_stage`` when it is given. the earlier implementation: never the tokens of
     an invalidated attempt (a Stop, a lost lease, a failed worktree): a node opened again takes nothing of them."""

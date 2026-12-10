@@ -43,10 +43,10 @@
         </template>
         <InspectorHistoryButton v-if="line.key !== 'scenario' && line.id" @click="openDocumentHistory(line.id)" />
         <InspectorOpenButton :disabled="!canOpen(line.kind)" :title="openReason(line.kind)" :data-test="line.key === 'report' ? 'test-spec-open' : 'test-card-scenario-open'" @click="openWindow(line.kind)" />
-        <!-- F81: the line's last button, as on every card: ✓ before approval, ✕ after (the scenario line too). -->
+        <!-- The scenario line draws ✓ only with `scenario_pre_approval`; without it the report line's ✓ confirms both. -->
         <InspectorDocumentDecision v-if="decisionOf(line).visible" :name="t(k(`slot.${line.key}`))"
           :action="decisionOf(line).action" :disabled="decisionOf(line).disabled"
-          :reason="decisionOf(line).reason" @click="decide(line)" />
+          :reason="decisionOf(line).reason" :approve-text="line.key === 'report' && !preApproval ? t(k('report_decision_hint')) : undefined" @click="decide(line)" />
       </InspectorSlotRow>
     </div>
     <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results_lead'))" data-test="test-spec-missing-results">
@@ -156,12 +156,16 @@ interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: strin
 const decisionSlot = (line: Line) => (line.key === 'report' ? 'report' : decisions.resource.data.value?.documents?.scenario ? 'scenario' : 'instruction')
 /** The cases the scenario window lists (F81-9: 0 cases → the scenario cannot be approved). */
 const caseCount = computed(() => (stage.value.hasScenario ? card.value?.cases?.value?.length ?? 0 : 0))
-/** The shared line decision; a scenario without cases cannot be approved (✓ off, "no cases" tooltip). */
+/** `scenario_pre_approval` of the card settings; absent counts as false. */
+const preApproval = computed(() => card.value?.settings?.node?.value?.fields?.scenario_pre_approval?.value === true)
+/** The shared line decision. The scenario line has none unless `preApproval`; then a scenario without cases cannot be approved (✓ off, "no cases" tooltip). */
 function decisionOf(line: Line) {
   const row = decisions.row(decisionSlot(line), line.id)
-  return row.action === 'approve' && line.key === 'scenario' && caseCount.value === 0 ? { ...row, reason: 'no_cases', disabled: true } : row
+  if (line.key !== 'scenario') return row
+  if (!preApproval.value) return { ...row, visible: false }
+  return row.action === 'approve' && caseCount.value === 0 ? { ...row, reason: 'no_cases', disabled: true } : row
 }
-function decide(line: Line) { if (!decisionOf(line).disabled) void decisions.decide(decisionSlot(line), line.id) }
+function decide(line: Line) { const row = decisionOf(line); if (row.visible && !row.disabled) void decisions.decide(decisionSlot(line), line.id) }
 function decisionLabel(line: Line) {
   const row = decisions.row(decisionSlot(line), line.id)
   return row.authoritative && row.state ? t(`gui.designer.inspector.review_status.${row.state === 'wf_done' ? 'approved' : row.state}`) : line.label

@@ -185,11 +185,13 @@ describe('D §8 UI conditions, settings remainder and preserved values', () => {
     await gear(w, 'review')
     expect(w.get('[data-test="inspector-run-settings-after_review_exhausted"]').attributes('disabled')).toBeUndefined()
   })
-  // F81: two zones (case writing · test run) of 작업 AI · 검수 AI; flowgate.v02test.0081: its one ⚙ (test run 작업 AI) holds the
-  // time settings, so a card whose answer has none of them has no ⚙ (testCardTime.0081.spec has the ⚙ itself).
+  // F81 / F172-5: without scenario_pre_approval the zones are 지시서 작성 and 작성 · 실행 (작업 AI · 검수 AI); flowgate.v02test.0081: its
+  // one ⚙ (작성 · 실행 작업 AI) holds the time settings, so a card whose answer has none of them has no ⚙ (testCardTime.0081.spec has the ⚙ itself).
   it('a 테스트 card has its zone rows and no ⚙ while the server gives no time setting (no advanced item)', async () => {
     const w = await tab('ai','test')
-    expect(w.findAll('[data-role]').map(row => row.attributes('data-role'))).toEqual(['execution','review','execution','review'])
+    expect(w.findAll('[data-test="ai-acc"]').map(zone => zone.attributes('data-zone'))).toEqual(['brief','write_run'])
+    await w.get('[data-zone="write_run"] [data-test="ai-acc-head"]').trigger('click'); await flushPromises()
+    expect(w.findAll('[data-role]').map(row => row.attributes('data-role'))).toEqual(['execution','review'])
     expect(w.find('[data-test="inspector-run-settings-review_count"]').exists()).toBe(true)
     expect(w.find('[data-test="inspector-run-settings-advanced"]').exists()).toBe(false)
     expect(w.find('[data-test="inspector-ai-gear"]').exists()).toBe(false)

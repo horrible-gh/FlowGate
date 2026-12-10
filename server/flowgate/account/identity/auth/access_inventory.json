@@ -461,6 +461,7 @@
   "POST /api/v1/documents/{ts_id}/test-spec/cases/{case_id}/remarks": "project:project.document.read",
   "POST /api/v1/documents/{ts_id}/test-spec/cases/{case_id}/run": "project:project.document.read",
   "POST /api/v1/documents/{ts_id}/test-spec/runs": "project:project.document.read",
+  "POST /api/v1/documents/{ts_id}/test-spec/scenario": "project:project.document.read",
   "POST /api/v1/documents/approval-jobs/{job_id}/{action}": "authenticated",
   "POST /api/v1/documents/attachments": "authenticated",
   "POST /api/v1/documents/body-recovery": "authenticated",
