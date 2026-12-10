@@ -737,11 +737,11 @@ def one_stage_scenario(flow_id: str, node: dict, plan: dict, stored: dict) -> Op
 
 def _record_scenario_start(scenario: str, run_id: str, node_key: str, attempt_id: str) -> None:
     """F172-3: the scenario's revision and cases as the one-stage write-and-run finds them at the opening, for the
-    report's scenario change section (``tsr_report.scenario_changes_section``). Not recorded: the report has no such
+    report's scenario change section (``scenario_history.scenario_changes_section``). Not recorded: the report has no such
     section; the opening goes on."""
-    from flowgate.delivery.verify.runs import tsr_report  # noqa: PLC0415 — the report owns the record
+    from flowgate.flow.card.documents import scenario_history  # noqa: PLC0415 — the report owns the record
     try:
-        run_steps.isolated(lambda: tsr_report.record_scenario_stage_start(
+        run_steps.isolated(lambda: scenario_history.record_scenario_stage_start(
             scenario, run_id=run_id, node_key=node_key, attempt_id=attempt_id), "fg_scenario_stage_start")
     except Exception:  # noqa: BLE001
         _log.warning("scenario stage start not recorded doc=%s node=%s", scenario, node_key, exc_info=True)

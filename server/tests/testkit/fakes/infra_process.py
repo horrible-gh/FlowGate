@@ -174,3 +174,10 @@ def lapsed_leases(monkeypatch):
     from flowgate.infra.process import command_queue
 
     monkeypatch.setattr(command_queue, "LEASE_SEC", -120)
+
+
+@pytest.fixture
+def no_exit_waiter(monkeypatch):
+    from flowgate.delivery.report.self_check import supervisor
+
+    monkeypatch.setattr(supervisor, "_exit_waiter", lambda pid: None)

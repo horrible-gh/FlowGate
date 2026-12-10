@@ -12,77 +12,61 @@ from flowgate.ai.invoke import spec_execution
 from flowgate.delivery.report.self_check import executor
 from flowgate.delivery.verify.runs import evidence, spec
 from flowgate.infra.process import command_requests
+from testkit.fakes.delivery_verify import recorded_evidence  # noqa: F401
 
 CASE = "TC-001"
 OUTPUT_FILE = f"{CASE}-attempt-1-output.txt"
 EXIT_FILE = f"{CASE}-attempt-1-exit.txt"
 
 
-def record(monkeypatch, exit_code, output, duration_ms=13, output_raw=None):
-    """Run ``record_execution`` for one case; returns (uploaded files by name -> bytes, the row observation)."""
-    files, observed = {}, {}
-    monkeypatch.setattr(evidence.test_runs, "list_cases", lambda run_id: [{"id": 7, "case_no": CASE}])
-    monkeypatch.setattr(evidence.test_runs, "update_case_observation", lambda **kw: observed.update(kw))
-    monkeypatch.setattr(evidence, "attempt_for", lambda doc_id, case_id, run_id=None: 1)
-
-    def upload(flow_id, part, user, mode, test_evidence):
-        files[part.filename] = part.file.read()
-
-    monkeypatch.setattr(evidence.flow, "upload", upload)
-    evidence.record_execution({"doc_id": "TS-1", "group_id": "g1"},
-                              {"run_id": "run-1", "runner_id": "u1", "locale": "en"},
-                              CASE, exit_code, duration_ms, output, output_raw)
-    return files, observed
-
-
 # -- the output evidence file ----------------------------------------------------------------------
 
-def test_output_file_holds_the_five_bytes_printf_hello_printed(monkeypatch):
-    files, _ = record(monkeypatch, 0, "hello", output_raw=b"hello")
+def test_output_file_holds_the_five_bytes_printf_hello_printed(recorded_evidence):
+    files, _ = recorded_evidence(0, "hello", output_raw=b"hello")
     assert files[OUTPUT_FILE] == b"hello" and len(files[OUTPUT_FILE]) == 5
 
 
-def test_output_file_keeps_spaces_and_newlines_as_printed(monkeypatch):
-    files, _ = record(monkeypatch, 0, "  first \n\nlast\n", output_raw=b"  first \n\nlast\n")
+def test_output_file_keeps_spaces_and_newlines_as_printed(recorded_evidence):
+    files, _ = recorded_evidence(0, "  first \n\nlast\n", output_raw=b"  first \n\nlast\n")
     assert files[OUTPUT_FILE] == b"  first \n\nlast\n"
 
 
-def test_long_output_keeps_its_last_lines_unchanged(monkeypatch):
+def test_long_output_keeps_its_last_lines_unchanged(recorded_evidence):
     lines = [f" line {i} \n" for i in range(evidence.OUTPUT_LINES + 50)]
-    files, _ = record(monkeypatch, 0, "".join(lines), output_raw="".join(lines).encode("utf-8"))
+    files, _ = recorded_evidence(0, "".join(lines), output_raw="".join(lines).encode("utf-8"))
     assert files[OUTPUT_FILE] == "".join(lines[-evidence.OUTPUT_LINES:]).encode("utf-8")
 
 
-def test_empty_output_still_writes_the_summary(monkeypatch):
-    files, _ = record(monkeypatch, 0, "")
+def test_empty_output_still_writes_the_summary(recorded_evidence):
+    files, _ = recorded_evidence(0, "")
     assert files[OUTPUT_FILE] == files[EXIT_FILE]
-    files, _ = record(monkeypatch, 0, "", output_raw=b"")
+    files, _ = recorded_evidence(0, "", output_raw=b"")
     assert files[OUTPUT_FILE] == files[EXIT_FILE]
 
 
-def test_output_file_holds_the_bytes_written_even_when_they_are_not_utf8(monkeypatch):
+def test_output_file_holds_the_bytes_written_even_when_they_are_not_utf8(recorded_evidence):
     written = b"caf\xe9 \x80\xff\r\nend \xfe"
-    files, _ = record(monkeypatch, 0, written.decode("utf-8", "ignore"), output_raw=written)
+    files, _ = recorded_evidence(0, written.decode("utf-8", "ignore"), output_raw=written)
     assert files[OUTPUT_FILE] == written
 
 
-def test_output_file_keeps_only_the_last_64_kib_of_a_longer_line(monkeypatch):
+def test_output_file_keeps_only_the_last_64_kib_of_a_longer_line(recorded_evidence):
     # F172-14: one 70000-byte line -> its last 65536 bytes (the line is cut, the bytes kept are unchanged)
     written = b"x" * 10 + b"y" * 69989 + b"\n"
-    files, _ = record(monkeypatch, 0, "", output_raw=written)
+    files, _ = recorded_evidence(0, "", output_raw=written)
     assert len(written) == 70000 and executor.OUTPUT_BYTES == 65536
     assert files[OUTPUT_FILE] == written[-65536:] and len(files[OUTPUT_FILE]) == 65536
 
 
-def test_raw_output_keeps_its_last_lines_unchanged(monkeypatch):
+def test_raw_output_keeps_its_last_lines_unchanged(recorded_evidence):
     lines = [b" line %d \r\n" % i for i in range(evidence.OUTPUT_LINES + 50)]
-    files, _ = record(monkeypatch, 0, "", output_raw=b"".join(lines))
+    files, _ = recorded_evidence(0, "", output_raw=b"".join(lines))
     assert files[OUTPUT_FILE] == b"".join(lines[-evidence.OUTPUT_LINES:])
 
 
-def test_pytest_case_output_file_stays_the_text_tail_as_before(monkeypatch):
+def test_pytest_case_output_file_stays_the_text_tail_as_before(recorded_evidence):
     # run_pytest passes no bytes: its evidence is not part of F172-12 (only its time is)
-    files, _ = record(monkeypatch, 0, "  1 passed \n")
+    files, _ = recorded_evidence(0, "  1 passed \n")
     assert files[OUTPUT_FILE] == b"1 passed\n"
 
 
@@ -135,8 +119,8 @@ def test_last_lines_longer_than_64_kib_keep_only_their_last_64_kib():
 
 # -- the execution time ------------------------------------------------------------------------------
 
-def test_report_row_and_evidence_summary_carry_the_same_execution_time(monkeypatch):
-    files, observed = record(monkeypatch, 0, "hello", duration_ms=13)
+def test_report_row_and_evidence_summary_carry_the_same_execution_time(recorded_evidence):
+    files, observed = recorded_evidence(0, "hello", duration_ms=13)
     assert observed["duration_ms"] == 13
     assert files[EXIT_FILE].decode("utf-8").rstrip("\n").endswith("Duration: 13 ms")
 
@@ -185,8 +169,8 @@ def test_actual_result_of_a_run_that_kept_no_bytes_shows_its_text_tail():
 
 # -- the report shows the execution time -------------------------------------------------------------
 
-def test_report_lists_a_server_run_case_with_the_time_of_its_evidence_summary(monkeypatch):
-    files, observed = record(monkeypatch, 0, "hello", duration_ms=13, output_raw=b"hello")
+def test_report_lists_a_server_run_case_with_the_time_of_its_evidence_summary(recorded_evidence):
+    files, observed = recorded_evidence(0, "hello", duration_ms=13, output_raw=b"hello")
     row = {"case_id": CASE, "title": "prints hello", "required": True, "execution_mode": "automated",
            "status": "PASS", "actual": "exit 0\noutput:\nhello", "evidence": [], "duration_ms": observed["duration_ms"]}
     manual = {"case_id": "TC-002", "title": "manual", "required": False, "status": "NOT_RUN", "evidence": [],

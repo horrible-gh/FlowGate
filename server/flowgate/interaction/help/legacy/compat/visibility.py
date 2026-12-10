@@ -124,7 +124,7 @@ def _one_stage_scenario_writer(ctx: dict) -> bool:
     if ctx.get("action_scope") != "test_run" or ctx.get("doc_type") != "TS":
         return False
     try:
-        from flowgate.delivery.verify.runs import scenario_save
+        from flowgate.flow.card.document_edit.agent import scenario_save
         return scenario_save.one_stage_attempt(ctx.get("token_rec") or {}) is not None
     except Exception:
         _logger.warning("help visibility: one-stage lookup failed for %s", ctx.get("doc_id"), exc_info=True)

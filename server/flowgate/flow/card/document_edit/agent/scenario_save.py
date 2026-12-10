@@ -1,4 +1,4 @@
-"""F172-3: the work AI of a one-stage test card saves its scenario (TS) with its own test_run token.
+"""the work AI of a one-stage test card saves its scenario (TS) with its own test_run token.
 
 A test card run without ``scenario_pre_approval`` hands its writer one test_run token for the whole write-and-run stage:
 the writer writes the scenario (or corrects the one written beforehand), saves it, then runs it and records the results
