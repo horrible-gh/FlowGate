@@ -112,12 +112,8 @@ def _restore_cancelled_edit_once(run: dict) -> None:
     (session.integration), so the next call of the conversation is not admitted read-only. Never raises."""
     if run.get("action_scope") != "chat" or not run.get("chat_edit_once_commit"):
         return
-    try:
-        from flowgate.infra.db.connection import now_iso
-        from flowgate.interaction.chat.repository import user_chat_source_access
-        user_chat_source_access.restore_once_for_run(run, now_iso())
-    except Exception:
-        logger.warning("ai-invoke %s: edit_once restore failed in recovery", run.get("run_id"), exc_info=True)
+    # The restore is interaction/chat's (session.integration.on_chat_run_cancel_recovered), reached through the port.
+    chat_run_hooks.chat_run_cancel_recovered(run)
 
 
 def _start_post_process_recovery(run: dict) -> tuple[threading.Event, threading.Timer]:

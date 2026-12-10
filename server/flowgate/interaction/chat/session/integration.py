@@ -15,6 +15,9 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     on_conversation_reply_appended  reply append: move the run's activity anchors
     accept_chat_call                API worker: accept a received tool call (card document
                                     call ledger, the earlier change L#3 W1)
+    on_chat_run_cancel_recovered    post-process recovery of a cancelled run: give its edit-once
+                                    back before the lease goes (F175-2)
+    chat_start_stop_requested       admission: whether the press it admits was stopped (F175-3)
 
 L#3 W4: cancel and finalize first close the run's card document edit
 gate (``card_document_edit.chat_gate``) and only then do what they did before.
@@ -127,6 +130,26 @@ def _restore_edit_once(run: dict) -> None:
         logger.warning("chat edit_once restore failed for %s", run.get("run_id"), exc_info=True)
 
 
+def on_chat_run_cancel_recovered(run: dict) -> None:
+    """F175-2: the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
+    releases the lease (worker_launch), like finalize does. Never raises."""
+    if not run.get("chat_edit_once_commit"):
+        return
+    try:
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.interaction.chat.repository import user_chat_source_access
+        user_chat_source_access.restore_once_for_run(run, now_iso())
+    except Exception:
+        logger.warning("ai-invoke %s: edit_once restore failed in recovery", run.get("run_id"), exc_info=True)
+
+
+def chat_start_stop_requested() -> bool:
+    """F175-3: the chat press the calling admission thread admits was stopped (False outside an admission)."""
+    from flowgate.interaction.chat.runtime import start_requests
+
+    return start_requests.stop_requested()
+
+
 def on_chat_run_finalize(run: dict) -> None:
     """Commands first -- nothing of a finished run stays open and the end snapshot must
     not race a command still writing files -- then the run change.
@@ -190,6 +213,8 @@ HANDLERS = {
     hooks.ON_CHAT_RUN_CANCEL: on_chat_run_cancel,
     hooks.ON_CONVERSATION_REPLY_APPENDED: on_conversation_reply_appended,
     hooks.ACCEPT_CHAT_CALL: accept_chat_call,
+    hooks.ON_CHAT_RUN_CANCEL_RECOVERED: on_chat_run_cancel_recovered,
+    hooks.CHAT_START_STOP_REQUESTED: chat_start_stop_requested,
 }
 
 
