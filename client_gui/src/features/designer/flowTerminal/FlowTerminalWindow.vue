@@ -287,10 +287,12 @@ function xtermCore() {
 }
 /** F176: xterm.js (5.5.0, DOM renderer) measures a glyph as the whole-pixel width of 32 copies, so a width is off by up to
  *  1/64 px. Every cell then draws that much too wide or narrow and the error adds up along the line: about 3.4 px at 240
- *  columns, which cut the last letter (a row is clipped at its own width). Measuring 1024 copies keeps a whole line within
- *  a fraction of a pixel. There is no option for this, so the renderer's own measure is replaced; when these private names
- *  are not there (another xterm.js version) nothing is changed and the terminal works as it did. */
-const GLYPH_MEASURE_COPIES = 1024
+ *  columns, which cut the last letter (a row is clipped at its own width). The same 32 copies read as a fractional width
+ *  keep a whole line within a fraction of a pixel at the stock cost (more copies were as exact, but the first draw of a
+ *  screen of new Hangul took about 8 times longer). There is no option for this, so the renderer's own measure is
+ *  replaced; when these private names are not there (another xterm.js version) nothing is changed and the terminal works
+ *  as it did. */
+const GLYPH_MEASURE_COPIES = 32
 function measureGlyphsFinely() {
   try {
     const renderer = xtermCore()?._renderService?._renderer?.value
@@ -302,7 +304,10 @@ function measureGlyphsFinely() {
       const span = spans[variant]
       if (!span) return 0
       span.textContent = text.repeat(GLYPH_MEASURE_COPIES)
-      return span.offsetWidth / GLYPH_MEASURE_COPIES
+      const whole = span.offsetWidth
+      const exact = span.getBoundingClientRect().width
+      // The two differ by rounding only. A scaled page (transform) scales `exact` alone: the stock whole-pixel width stays.
+      return (Math.abs(exact - whole) <= 1 ? exact : whole) / GLYPH_MEASURE_COPIES
     }
     cache.clear()
     renderer._setDefaultSpacing()
