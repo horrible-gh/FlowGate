@@ -8,7 +8,8 @@ import pytest
 
 from flowgate.ai.invoke import service as ai_invoke_service
 from testkit import seed, wait
-from testkit.fakes.ai_invoke import chat_press_hold, provider_process  # noqa: F401  (fixtures)
+from testkit.fakes.ai_invoke import (  # noqa: F401  (fixtures)
+    chat_press_hold, provider_process, stop_check_hold, worktree_prepare_hold)
 
 START = "/api/v1/ai-invoke/start"
 

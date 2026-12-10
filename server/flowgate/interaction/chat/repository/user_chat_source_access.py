@@ -152,6 +152,39 @@ def hold_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> 
     return affected == 1
 
 
+def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str, updated_at: str) -> bool:
+    """F175-2: a cancelled edit-once call did not use its one time -- put ``edit_once`` back.
+
+    Only the row the call's own commit left (``read_only``, no marker, ``updated_at`` still the commit's) changes.
+    The commit stamps microseconds and every other writer whole seconds, so any save, claim or card hold since then
+    -- in the same second too -- changed ``updated_at``, and a mode the user picked meanwhile stays.
+    """
+    affected = get_store()._execute_affected(
+        "UPDATE user_chat_source_access "
+        "SET source_access_mode = 'edit_once', "
+        "updated_at = ? "
+        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
+        "AND source_access_mode = 'read_only' "
+        "AND one_shot_token_id IS NULL "
+        "AND one_shot_claimed_at IS NULL "
+        "AND updated_at = ?",
+        [updated_at, user_id, project_id, group_id, committed_at],
+    )
+    return affected == 1
+
+
+def restore_once_for_run(run: dict, updated_at: str) -> bool:
+    """F175-2: :func:`restore_once` for the commit a cancelled chat run's admission recorded on it.
+
+    Finalize and the post-process recovery both call this before they release the lease; the record is taken off the
+    run, so only the first one restores.
+    """
+    commit = run.pop("chat_edit_once_commit", None)
+    if not commit:
+        return False
+    return restore_once(commit["user_id"], run["project_id"], run["group_id"], commit["updated_at"], updated_at)
+
+
 def end_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
     """F95: the edit-once work is over with no further wake-up (count spent, 안 함): back to ``read_only``.
 

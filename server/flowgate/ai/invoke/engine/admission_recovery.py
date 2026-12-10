@@ -202,6 +202,42 @@ def _recover_orphan_group_lease_row(row: dict) -> None:
         )
 
 
+# F175-7: waits between the tries of one edit-once restore; a storage error that outlasts them keeps the lease row.
+_RESTORE_RETRY_DELAYS_SEC = (0.2, 0.5)
+
+
+def _restore_cancelled_edit_once(lease_row: dict) -> bool:
+    """F175-7: a cancelled edit-once chat call whose process died before its cleanup gives its one time back here,
+    while its lease row is still on the table. The row carries the commit (user, microsecond stamp) and the cancel;
+    a call the restart merely cut off has no cancel and stays read_only. ``restore_once`` keeps its own guard, so a
+    mode the user saved after the commit stays, and a restore finalize already made is not repeated.
+
+    True: restored. False: nothing to restore (no commit or no cancel on the row) or the guard did not match -- the
+    caller may release the lease. A storage error is retried, then raised: the caller must keep the lease row, the
+    only record of the commit and the cancel, so a later sweep can try again.
+    """
+    committed_at = lease_row.get("edit_once_committed_at")
+    user_id = lease_row.get("edit_once_user_id")
+    if not committed_at or not user_id or not lease_row.get("cancel_requested_at"):
+        return False
+    # admission's own handle on the source-access repository (imported here, at call time, to stay out of the import
+    # cycle): this module adds no upward import of its own.
+    from flowgate.ai.invoke.engine import admission
+    for delay in (*_RESTORE_RETRY_DELAYS_SEC, None):
+        try:
+            return admission.db_source_access.restore_once(
+                user_id, lease_row["project_id"], lease_row["group_id"], committed_at, now_iso())
+        except Exception:
+            if delay is None:
+                logger.error("orphaned-lease edit_once restore failed for run %s; lease kept",
+                             lease_row.get("run_id"), exc_info=True)
+                raise
+            logger.warning("orphaned-lease edit_once restore failed for run %s; retrying",
+                           lease_row.get("run_id"), exc_info=True)
+            time.sleep(delay)
+    return False
+
+
 def _restart_held_run_ids() -> Optional[frozenset]:
     """Runs whose restart recovery waits for their remote Job (None = unknown)."""
     from flowgate.ai.invoke.engine.providers import remote_supervisor
@@ -433,6 +469,9 @@ def resume_remote_held_recovery(run_id: str) -> list[dict]:
     """
     lease = db_group_ai_leases.get_by_run_id(run_id)
     if lease:
+        # F175-7: a restore that could not be stored raises before the release: the lease row (the commit and the
+        # cancel) stays, the hold is not marked resumed, and the supervisor's next tick tries again.
+        _restore_cancelled_edit_once(lease)
         db_group_ai_leases.release(lease["group_id"], run_id, reason="orphaned_by_restart")
         _recover_orphan_group_lease_row(lease)
     store = db_connection.get_store()
@@ -462,6 +501,17 @@ def startup_recover_leases() -> int:
     global _startup_recovery_before
     before = now_iso()
     _startup_recovery_before = before
+    # F175-7: group leases carry a microsecond acquired_at, so one the dead process took in this same second is
+    # still older than the boundary; chat leases keep the whole-second one.
+    group_lease_before = db_group_ai_leases.stamp_us()
+    kept: list[dict] = []
+
+    def restore_or_keep(row: dict) -> None:
+        try:
+            _restore_cancelled_edit_once(row)
+        except Exception:
+            kept.append(row)
+            raise
     # (step 2): a run whose remote Job is not settled
     # keeps its leases (held); unknown holds keep every lease rather than free a live one.
     held = _restart_held_run_ids()
@@ -471,13 +521,18 @@ def startup_recover_leases() -> int:
     else:
         # v0.1 (aiv_) leases on the shared table are live v0.1 runs, not our orphans.
         victims = db_group_ai_leases.reclaim_orphaned(
-            before, keep_run_ids=held,
-            owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id))
+            group_lease_before, keep_run_ids=held,
+            owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id),
+            before_release=restore_or_keep)
         victims += db_chat_ai_leases.reclaim_orphaned(
             before, keep_run_ids=held,
             owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id))
-    for row in victims:
+    # A kept row's run is just as dead: it gets its end record and token revoke now, and its lease (the restore's
+    # record) waits for the next startup, which retries the restore and then reclaims it.
+    for row in victims + kept:
         _recover_orphan_group_lease_row(row)
+    if kept:
+        logger.error("[ai_invoke] startup kept %d orphaned group lease(s) whose edit_once restore failed", len(kept))
     if victims:
         logger.warning("[ai_invoke] startup reclaimed %d orphaned group lease(s)", len(victims))
     # work item 4: the same startup also recovers hop handoffs that were cut
@@ -515,6 +570,14 @@ def force_release_group_lease(group_id: str) -> dict:
         raise _http_error(409, "run_still_live",
                           "This group's AI run is still active; it cannot be force-released.",
                           group_id=group_id, run_id=run_id)
+    # F175-7: a lease the startup kept after a failed edit_once restore still carries the commit and the cancel;
+    # the manual release gives the one time back first, or refuses and keeps that record.
+    try:
+        _restore_cancelled_edit_once(lease)
+    except Exception:
+        raise _http_error(503, "edit_once_restore_failed",
+                          "The cancelled edit-once call could not get its one time back; the lease is kept. Retry.",
+                          group_id=group_id, run_id=run_id) from None
     released = db_group_ai_leases.release(group_id, run_id, reason="manual_force_release")
     if released:
         try:

@@ -17,7 +17,9 @@ provider API is started. The judge's settle wait (``ORACLE_SETTLE_SEC``) is cut 
 Unscripted executions end normally with exit code 0 and leave nothing.
 
 ``chat_press_hold`` holds a chat press between its admitted run and the press registry's record of
-that run, the window in which a stop of the press is still pending.
+that run, the window in which a stop of the press is still pending. ``stop_check_hold`` holds a chat
+press at one of admission's stop checks; ``worktree_prepare_hold`` holds it while its group worktree
+is prepared and records the first source syncs that ran.
 """
 from __future__ import annotations
 
@@ -166,5 +168,78 @@ def chat_press_hold(monkeypatch):
         return complete(*args, **kwargs)
 
     monkeypatch.setattr(start_requests, "complete", held)
+    yield hold
+    hold.release.set()
+
+
+class StopCheckHold(PressHold):
+    def __init__(self):
+        super().__init__()
+        self.calls: list[int] = []
+        self.at: Optional[int] = None
+
+    def hold_at(self, check: int) -> "StopCheckHold":
+        """Hold the press at its ``check``-th stop check (1-based), counted from this call on."""
+        self.calls.clear()
+        self.at = check
+        return self
+
+
+@pytest.fixture
+def stop_check_hold(monkeypatch):
+    """Count admission's stop checks (``start_requests.stop_requested``) and hold the press at the one set with
+    ``hold_at(n)``.
+
+    ``calls`` has one entry per check; ``reached`` is set once a press waits at the held check; set ``release``
+    to let it go on (it goes on by itself after ``HOLD_LIMIT_SECONDS``). Each check answers as the real one.
+    """
+    from flowgate.interaction.chat.runtime import start_requests
+
+    hold = StopCheckHold()
+    check = start_requests.stop_requested
+
+    def held():
+        hold.calls.append(1)
+        if len(hold.calls) == hold.at:
+            hold.reached.set()
+            hold.release.wait(HOLD_LIMIT_SECONDS)
+        return check()
+
+    monkeypatch.setattr(start_requests, "stop_requested", held)
+    yield hold
+    hold.release.set()
+
+
+class WorktreeHold(PressHold):
+    def __init__(self):
+        super().__init__()
+        self.synced: list[tuple] = []
+
+
+@pytest.fixture
+def worktree_prepare_hold(monkeypatch):
+    """Hold every AI start while its group worktree is prepared (``_require_group_worktree``) and record the first
+    source syncs (``_ensure_initial_source_sync``) that ran.
+
+    ``reached`` is set once a start waits there; set ``release`` to let it go on (it goes on by itself after
+    ``HOLD_LIMIT_SECONDS``). ``synced`` lists the positional arguments of each first sync; both steps then run
+    for real.
+    """
+    from flowgate.ai.invoke import service
+
+    hold = WorktreeHold()
+    prepare, sync = service._require_group_worktree, service._ensure_initial_source_sync
+
+    def held_prepare(*args, **kwargs):
+        hold.reached.set()
+        hold.release.wait(HOLD_LIMIT_SECONDS)
+        return prepare(*args, **kwargs)
+
+    def watched_sync(*args, **kwargs):
+        hold.synced.append(args)
+        return sync(*args, **kwargs)
+
+    monkeypatch.setattr(service, "_require_group_worktree", held_prepare)
+    monkeypatch.setattr(service, "_ensure_initial_source_sync", watched_sync)
     yield hold
     hold.release.set()

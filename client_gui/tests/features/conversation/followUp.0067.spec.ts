@@ -325,3 +325,63 @@ describe('0067 #46: followUps.ts', () => {
     expect(localStorage.getItem('flowgate.user.u1.chat.followups.' + A)).toBeNull()
   })
 })
+
+// F175-2: [중지] lets the screen go as soon as the server takes the stop. The run's end is still read behind it and
+// judged when it really ends; the next call waits for that end and reads the settings before it is sent (a cancelled
+// edit-once comes back on the server), and a call the server held back is never lost.
+describe('F175-2: [중지] lets the screen go at once', () => {
+  it('the input opens when the server takes the stop; the end is read and judged when the run really ends', async () => {
+    const { session, source, data, open } = setup()
+    await session.setScope(SCOPE)
+    await flushPromises()
+    expect(await session.send('one more')).toBe(true)
+    await flushPromises()
+    await session.stopRun()
+    expect(session.state.runId).toBeNull()
+    expect(session.state.cancelling).toBe(false)
+    data.runDetails['run-live'] = finished('run-live', 'cancelled')
+    open()
+    await settle()
+    expect(session.state.activities.some((a) => a.kind === 'status' && a.code === 'run_cancelled')).toBe(true)
+    expect(readFollowUps('guest', A)).toEqual([])
+    expect(source.startChatRun).not.toHaveBeenCalled()
+  })
+
+  it('a call after the stop waits for the stopped run to end and reads the settings before it is sent', async () => {
+    const { session, source, data, open } = setup({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: 'read_only' } })
+    await session.setScope(SCOPE)
+    await flushPromises()
+    await session.stopRun()
+    expect(session.state.runId).toBeNull()
+    const pressing = session.invokeAi()
+    await settle()
+    expect(session.state.runId).toBe('starting')
+    expect(source.startChatRun).not.toHaveBeenCalled()
+    // the server gives the cancelled edit-once back, then the stopped run ends
+    data.settings.sourceAccessMode = 'edit_once'
+    data.runDetails['run-live'] = finished('run-live', 'cancelled')
+    open()
+    await pressing
+    await settle()
+    expect(source.startChatRun).toHaveBeenCalledTimes(1)
+    expect(session.state.settings.sourceAccessMode).toBe('edit_once')
+  })
+
+  it('a call held back while the stopped run is cleaned up goes on off screen when its chat is left', async () => {
+    const { session, source, data, open } = setup()
+    await session.setScope(SCOPE)
+    await flushPromises()
+    await session.stopRun()
+    data.runDetails['run-live'] = finished('run-live', 'cancelled')
+    source.startChatRun.mockRejectedValueOnce(new ConversationRequestError('cleaning up', 409, 'start_pending', 'run-live'))
+    const pressing = session.invokeAi()
+    await settle()
+    expect(source.startChatRun).toHaveBeenCalledTimes(1)
+    await session.selectChat(B)
+    open()
+    await pressing
+    await settle()
+    expect(source.startChatRun).toHaveBeenCalledTimes(2)
+    expect(source.startChatRun.mock.calls[1][0]).toBe(A)
+  })
+})
