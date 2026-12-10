@@ -2,6 +2,7 @@
 import pytest
 
 from testkit import seed
+from testkit.fakes.flow_graph import unreadable_start_document  # noqa: F401
 
 from flowgate.flow.graph.engine.nodes import ai_node_starter
 
@@ -25,10 +26,5 @@ def test_flow_without_a_start_document_has_none(flow, admin_user):
     assert ai_node_starter._start_card_document(flow["group_id"]) is None
 
 
-def test_lookup_failure_has_none_and_never_raises(flow, monkeypatch):
-    def broken(_doc_id):
-        raise RuntimeError("store down")
-
-    monkeypatch.setattr(ai_node_starter.db_documents, "get_by_id", broken)
-
+def test_lookup_failure_has_none_and_never_raises(flow, admin_user, unreadable_start_document):
     assert ai_node_starter._start_card_document(flow["group_id"]) is None

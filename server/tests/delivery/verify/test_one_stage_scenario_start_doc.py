@@ -2,6 +2,9 @@
 import pytest
 
 from flowgate.delivery.verify.runs import service as runs
+from testkit.fakes.delivery_verify import empty_scenario  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("empty_scenario")
 
 API = "http://testserver/flowgate/api/v1"
 TS = "flowgate.v02test.0172.0020-TS"
@@ -18,12 +21,6 @@ def block(has_cases, locale="ko", **over):
 def mention(**over):
     return runs._build_test_run_mention(doc=DOC, api_base_url=API, raw_token="tok", locale="ko", specification=True,
                                         **over)
-
-
-@pytest.fixture(autouse=True)
-def empty_scenario(monkeypatch):
-    """The TS the mention reads has no body yet: a card whose writer writes the cases itself."""
-    monkeypatch.setattr(runs, "_read_doc_content_or_empty", lambda doc: "")
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
