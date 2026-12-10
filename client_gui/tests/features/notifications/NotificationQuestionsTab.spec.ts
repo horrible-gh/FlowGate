@@ -1,0 +1,40 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import NotificationQuestionsTab from '@/features/notifications/NotificationQuestionsTab.vue'
+import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWindows'
+import { eventSourceFake } from '@testkit/browser/eventSourceFake'
+import { mountApp } from '@testkit/mount/mountApp'
+import { settle } from '@testkit/time/settle'
+import { alphaProject } from '@testkit/seed/features/notifications/notificationReplies'
+import { questionItem, questionRow, serveQuestionDocument } from '@testkit/seed/features/notifications/questionReplies'
+
+beforeEach(() => {
+  eventSourceFake()
+  closeAllQnaWindows()
+})
+
+describe('question notification list', () => {
+  it('names one document for several of its questions, including an untitled one, and follows a rename', async () => {
+    const server = serveQuestionDocument({ items: [questionItem(42, 7), questionItem(43, 8, { title: 'Second question' })] })
+    const { wrapper: w } = await mountApp(NotificationQuestionsTab, {
+      props: { items: [questionRow, { ...questionRow, seq: 8, title: '' }], projectId: 'p', project: alphaProject, refreshKey: 0 },
+    })
+    await settle(2)
+
+    expect(w.findAll('[data-test="notification-question"]')).toHaveLength(2)
+    expect(w.text().match(/First Flow · Actual document title/g)).toHaveLength(2)
+    expect(w.text()).not.toContain(questionRow.title)
+
+    for (const action of w.findAll('.question-actions button').filter((_, index) => index % 3 === 0)) await action.trigger('click')
+    const [opened] = qnaWindowDocuments.value
+    expect(opened!.windows.map((win) => win.itemId)).toEqual([42, 43])
+    expect(opened!.target).toMatchObject({
+      title: 'Actual document title',
+      cardDocuments: [expect.objectContaining({ title: 'Actual document title' })],
+    })
+
+    server.title = 'Renamed document'
+    await w.setProps({ refreshKey: 1 })
+    await settle(2)
+    expect(w.text().match(/First Flow · Renamed document/g)).toHaveLength(2)
+  })
+})
