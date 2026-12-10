@@ -1,6 +1,6 @@
 """Shared setup of the remote source tool tests: a project whose source root is a real git repository.
 
-The root lives where the server looks for a project without a Git integration (``src/<name>/main`` in the
+The root lives where the server looks for a project without a Git integration (``src/<name>/branches/main`` in the
 storage folder), so ``POST /remote/<operation>`` reaches it through the ordinary fallback routing. Grants and
 worker tokens come from the real token service; an operation is always requested over HTTP.
 """

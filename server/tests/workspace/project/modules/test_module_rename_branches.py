@@ -16,9 +16,9 @@ def renamed(flow):
 
 
 def base_checkout(storage_root, project):
-    """Git on for ``project`` and its base checkout ``<storage>/src/<name>/main`` with one commit."""
+    """Git on for ``project`` and its base checkout ``<storage>/src/<name>/branches/main`` with one commit."""
     workflows.enable_git(project)
-    base = storage_root / "src" / project["project_name"] / "main"
+    base = storage_root / "src" / project["project_name"] / "branches" / "main"
     base.mkdir(parents=True)
     git.run(["init", "-b", "main", str(base)], base)
     git.run(["commit", "--allow-empty", "-m", "init"], base)

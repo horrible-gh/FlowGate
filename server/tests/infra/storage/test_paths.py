@@ -38,6 +38,30 @@ def test_document_folders_follow_the_layout(tmp_path):
         root / "documents/p1/main/m/0144/0003/0052-TR_r.md"
 
 
+@pytest.mark.parametrize("branch, folder", [
+    ("main", "branches/main"),
+    ("feature/v0.2.0", "branches/feature/v0.2.0"),
+    ("fg/flow/v02test/0168", "flows/v02test/0168/flow"),
+    ("fg/line/v02test/0168/02", "flows/v02test/0168/line/02"),
+    ("flowgate_v02test_0149", "flows/flowgate_v02test/0149/flow"),
+    ("flowgate_v02test_0149_02", "flows/flowgate_v02test/0149/line/02"),
+])
+def test_source_root_puts_flow_and_line_branches_apart_from_the_other_branches(storage_root, branch, folder):
+    assert paths.src_root("proj", branch) == storage_root / "src" / "proj" / folder
+
+
+@pytest.mark.parametrize("branch", [
+    "fg/flow/v02test", "fg/flow/v02test/0168/x", "fg/line/v02test/0168", "fg/line/v02test/0168/02/x",
+    "fg/other/v02test/0168", "release_12", "flowgate_v02test_0149_002", "team/x_0149",
+])
+def test_source_root_of_any_other_branch_name_is_under_branches(storage_root, branch):
+    assert paths.src_root("proj", branch) == storage_root / "src" / "proj" / "branches" / branch
+
+
+def test_source_root_defaults_to_the_main_branch(storage_root):
+    assert paths.src_root("proj") == storage_root / "src" / "proj" / "branches" / "main"
+
+
 @pytest.mark.parametrize("group_id, expected", [("a.b.0144", "0144"), ("a-b-12", "12"), ("plain", "plain"), ("", "")])
 def test_group_dir_name_uses_the_last_segment(group_id, expected):
     assert paths.group_dir_name(group_id) == expected

@@ -96,7 +96,7 @@ def record_step_result(requirement: dict, step: int, document: dict) -> None:
 
 
 def enable_git(project: dict) -> None:
-    """Turn the git integration on for ``project`` (its base checkout is ``<storage>/src/<name>/main``)."""
+    """Turn the git integration on for ``project`` (its base checkout is ``<storage>/src/<name>/branches/main``)."""
     from flowgate.delivery.gate.repository import git_integration
 
     git_integration.upsert_config(project["project_id"],
