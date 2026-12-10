@@ -114,7 +114,8 @@ class ExecutionResult:
     # its exit (the POSIX supervisor's exit clock; on Windows the resume and the kernel's exit time). None
     # when not measured.
     duration_ms: int | None = None
-    # F172-12: each stream's last ``OUTPUT_LINES`` lines as the bytes the command wrote (``output_lines``);
+    # F172-12: each stream's last ``OUTPUT_LINES`` lines as the bytes the command wrote, at most
+    # ``OUTPUT_BYTES`` of them (``output_lines``);
     # the ``*_tail`` texts above are the 64 KiB tails decoded. None when not kept.
     stdout_raw: bytes | None = None
     stderr_raw: bytes | None = None
@@ -261,9 +262,11 @@ class OutputProgress:
 
 
 # F172-12: what a command's output evidence keeps -- its last OUTPUT_LINES lines as the bytes it wrote
-# (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. No byte bound: a line
-# of any length inside the last OUTPUT_LINES lines is kept whole.
+# (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. F172-14: and at most
+# OUTPUT_BYTES of them per stream (``evidence.output_bytes`` uses this value too): when the last OUTPUT_LINES
+# lines are longer, only their last OUTPUT_BYTES bytes are kept and the first of them may start mid-line.
 OUTPUT_LINES = 200
+OUTPUT_BYTES = 65536
 
 
 def _line_ends(data) -> int:
@@ -273,17 +276,20 @@ def _line_ends(data) -> int:
 
 def output_lines(data: bytes) -> bytes:
     """The last ``OUTPUT_LINES`` lines of ``data`` byte for byte (``bytes.splitlines``: ``\\n``, ``\\r\\n``,
-    ``\\r``), however long each line is. Nothing is decoded or cut inside a line."""
-    return b"".join(bytes(data).splitlines(keepends=True)[-OUTPUT_LINES:])
+    ``\\r``), or their last ``OUTPUT_BYTES`` bytes when those lines are longer (the first line kept then
+    starts mid-line). Nothing is decoded; shorter output is returned unchanged."""
+    return b"".join(bytes(data).splitlines(keepends=True)[-OUTPUT_LINES:])[-OUTPUT_BYTES:]
 
 
 class OutputLines:
-    """A stream's raw output as it is read, holding at least its last ``OUTPUT_LINES`` lines: ``value()``
-    is ``output_lines`` of everything added, byte for byte.
+    """A stream's raw output as it is read, holding at most ``OUTPUT_BYTES`` of it and at least what
+    ``output_lines`` keeps: ``value()`` is ``output_lines`` of everything added, byte for byte.
 
-    Only whole lines leave the front, and only lines that can no longer be among the last ``OUTPUT_LINES``:
-    the buffer always starts at a line start of the whole output, so it splits into the same lines from
-    there; its last line may still grow (a ``\\r`` may meet its ``\\n`` in the next chunk) and is kept.
+    Whole lines leave the front once there are far more than ``OUTPUT_LINES`` of them; past ``OUTPUT_BYTES``
+    the front is cut whatever the lines (output without a newline stays bounded too), so the buffer may then
+    start inside a line. Neither drops anything ``value()`` returns: the last ``OUTPUT_LINES`` lines split the
+    same in the buffer, and a cut leaves the last ``OUTPUT_BYTES`` bytes. The last line may still grow (a
+    ``\\r`` may meet its ``\\n`` in the next chunk) and is kept.
     """
 
     def __init__(self):
@@ -297,6 +303,9 @@ class OutputLines:
             kept = b"".join(bytes(self.data).splitlines(keepends=True)[-OUTPUT_LINES:])
             self.data = bytearray(kept)
             self.ends = _line_ends(kept)
+        if len(self.data) > OUTPUT_BYTES:      # F172-14: a bound in bytes, with or without line ends
+            del self.data[:-OUTPUT_BYTES]
+            self.ends = _line_ends(self.data)
 
     def value(self) -> bytes:
         return output_lines(self.data)

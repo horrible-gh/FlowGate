@@ -157,9 +157,11 @@ def test_a_printf_hello_through_the_queue_keeps_its_bytes_and_a_short_time(store
     assert done["duration_ms"] is not None and 0 <= done["duration_ms"] < 100
 
 
-def test_one_long_line_reaches_the_evidence_file_whole(store, tmp_path, monkeypatch):
+def test_one_long_line_through_the_queue_keeps_only_its_last_64_kib(store, tmp_path, monkeypatch):
+    # F172-14: one line over 1 MiB, no newline -> the run stores its last 65536 bytes, unchanged
     source = tmp_path / "long.bin"
-    source.write_bytes(b"\xfe" + b"x" * (1024 * 1024) + b"\xff")      # one line over 1 MiB, no newline
+    source.write_bytes(b"\xfe" + b"x" * (1024 * 1024) + b"\xfd" + b"y" * 65534 + b"\xff")
     done = run_queued(seed.python_argv(WRITE, str(source)), tmp_path)
     stdout_raw, _ = command_requests.output_raw(command_requests.outcome(done))
-    assert stdout_raw == source.read_bytes()
+    assert done["status"] == "completed" and done["exit_code"] == 0
+    assert stdout_raw == source.read_bytes()[-65536:] and stdout_raw[:1] == b"\xfd" and len(stdout_raw) == 65536
