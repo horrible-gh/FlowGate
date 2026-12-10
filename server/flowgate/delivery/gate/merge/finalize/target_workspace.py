@@ -8,11 +8,12 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
+from typing import Optional
 
 from flowgate.infra.git.credentials import GitServiceError
 
 from flowgate.delivery.gate.merge.finalize.target import (
-    MergeTargetContext, OWNER_MARKER, OWN_ABSENT, OWN_MISMATCH, OWN_OWNED, OWN_STALE, WORKSPACE_TREE,
+    MergeTargetContext, OWNER_MARKER, OWN_ABSENT, OWN_MISMATCH, OWN_OWNED, OWN_STALE,
     _target_error, _write_owner_marker, read_owner_marker, resolve_session_target, target_record,
 )
 from flowgate.delivery.gate.merge.finalize.target_view import invalidate_check_targets
@@ -86,6 +87,53 @@ def _attached_tree(tree: Path, branch: str, base_root: Path) -> bool:
         return False
 
 
+def _registered_worktree(tree: Path, base_root: Path) -> bool:
+    """``git worktree list`` of the base repository names ``tree`` itself (read-only; ``False`` when unprovable)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        proc = _gs._run_git(["worktree", "list", "--porcelain"], cwd=base_root)
+        if proc.returncode != 0:
+            return False
+        target = tree.resolve()
+        return any(
+            Path(line[len("worktree "):].strip()).resolve() == target
+            for line in (proc.stdout or "").splitlines() if line.startswith("worktree ")
+        )
+    except Exception:  # noqa: BLE001 -- unprovable is "not registered"
+        return False
+
+
+def _dedicated_tree(tree: Path, branch: str, base_root: Path) -> bool:
+    """``tree`` is provably ``branch``'s dedicated worktree: a real folder (never a link) that git lists as a
+    worktree of the base repository, with ``branch`` checked out. Only such a folder in ``src`` is ever reused,
+    reset or removed; anything else found there is left with its content."""
+    if tree.is_symlink():
+        return False
+    return _attached_tree(tree, branch, base_root) and _registered_worktree(tree, base_root)
+
+
+def _absent_or_emptied(path: Path) -> bool:
+    """``True`` when nothing is at ``path``. An empty real folder (for example the ``topic`` folder a deleted
+    ``topic/one`` left behind) holds nothing to keep and is removed first; anything else is left as it is."""
+    if path.is_symlink():
+        return False
+    try:
+        if path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+    except OSError:
+        return False
+    return not path.exists()
+
+
+def _path_conflict(ctx: MergeTargetContext) -> GitServiceError:
+    """The branch's source folder holds something that is not its dedicated worktree: kept, never removed."""
+    return _target_error(
+        409, "merge_target_path_conflict",
+        "the target branch's folder exists but is not its dedicated worktree; it was left as it is",
+        ctx.target_branch, reason="not_dedicated_worktree",
+    )
+
+
 def _reset_tree(tree: Path, base_root: Path, wdir: Path, phase: str) -> bool:
     """Bring an attached tree back to its branch tip with nothing of an earlier merge left.
 
@@ -129,10 +177,17 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
     with somebody's merge state and no marker. A tree already checked out on the target
     branch (the branch's dedicated worktree, kept by :func:`release_workspace`) is reused:
     it is reset to the branch tip (the ref may have moved outside it) and cleaned instead
-    of being removed and added again. Any other leftover — a detached tree, another
-    branch, a tree git no longer knows, a failed reset, or a stale marker of a closed
-    attempt (verified by plan_finalize_target) without a reusable tree — is removed and
-    the tree is added again as before."""
+    of being removed and added again. Any other leftover FlowGate owns — the detached tree
+    of a base-target merge, a dedicated tree whose reset failed, or a stale marker of a
+    closed attempt (verified by plan_finalize_target) — is removed and the tree is added
+    again as before.
+
+    The branch's merge folder is its source folder (``src_root``), so only a provable
+    dedicated worktree (:func:`_dedicated_tree`) or an empty folder is ever removed there.
+    Any other folder at that path — unregistered, a link, another branch, or one git
+    refuses to remove — is left with its content and the attempt is refused with
+    ``merge_target_path_conflict`` before its marker is written. The detached folder of a
+    base-target merge sits inside the marker folder and is removed as before."""
     from flowgate.delivery.gate.merge import review as _gs
     if ctx.is_project_base or ctx.target_kind == "worktree" or not ctx.managed_workspace:
         return
@@ -140,16 +195,21 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
     base_root = _gs._base_root_of(ctx.project_id)
     if base_root is None:
         raise GitServiceError(409, "invalid_state", "base checkout is not available")
-    reuse = not detached and _attached_tree(ctx.root, ctx.target_branch, base_root)
-    if not reuse and (read_owner_marker(ctx.workspace_dir) is not None or ctx.root.exists()):
-        _remove_workspace(ctx.workspace_dir, base_root)
+    reuse = not detached and _dedicated_tree(ctx.root, ctx.target_branch, base_root)
+    if not reuse and not detached and not _absent_or_emptied(ctx.root):
+        raise _path_conflict(ctx)
+    if not reuse and (read_owner_marker(ctx.workspace_dir) is not None or ctx.root.exists()
+                      or ctx.root.is_symlink()):
+        _remove_workspace(ctx.workspace_dir, base_root, tree=ctx.root)
     _write_owner_marker(ctx)
     invalidate_check_targets(ctx.project_id)
     if reuse:
         if _reset_tree(ctx.root, base_root, ctx.workspace_dir, "prepare"):
             return
         _log.warning("merge target workspace %s could not be reset — removed and added again", ctx.root)
-        _remove_workspace(ctx.workspace_dir, base_root)
+        if not _remove_workspace(ctx.workspace_dir, base_root, tree=ctx.root, branch=ctx.target_branch) and (
+                ctx.root.exists() or ctx.root.is_symlink()):
+            raise _path_conflict(ctx)
         _write_owner_marker(ctx)
     _timed_git("prepare.prune", ["worktree", "prune"], base_root, ctx.workspace_dir)
     add_args = ["worktree", "add"]
@@ -165,11 +225,38 @@ def prepare_workspace(ctx: MergeTargetContext, *, detached: bool = False) -> Non
         )
 
 
-def _remove_workspace(wdir: Path, base_root: Path) -> bool:
+def _remove_workspace(wdir: Path, base_root: Path, *, tree: Path, branch: Optional[str] = None) -> bool:
+    """Remove the worktree ``tree`` and the marker folder ``wdir`` (its ``owner.json`` with it).
+
+    ``tree`` is passed separately: a branch's merge folder is its source folder, outside the
+    marker folder (only a base-target merge's detached folder or a Graph attempt's tree sits
+    inside it). ``True`` when neither is left on disk.
+
+    A tree inside ``wdir`` is FlowGate's own folder: ``git worktree remove`` and, when git
+    refuses, a recursive delete (a link there is unlinked, never followed). A tree outside
+    ``wdir`` is removed only when it is provably ``branch``'s dedicated worktree
+    (:func:`_dedicated_tree`), and only by ``git worktree remove``: without ``branch``, for any
+    other folder, or when git refuses, it is left with its content, the marker is kept and
+    ``False`` is returned."""
     from flowgate.infra.git.worktree.service import _force_rmtree
-    tree = wdir / WORKSPACE_TREE
-    if tree.exists():
+    inside = tree.parent == wdir and not wdir.is_symlink()
+    if tree.is_symlink():
+        if not inside:
+            _log.warning("merge target workspace is a link — left intact: %s", tree)
+            return False
+        try:
+            tree.unlink()  # the link itself, never what it points to
+        except OSError:
+            _log.warning("merge target workspace link could not be removed: %s", tree, exc_info=True)
+            return False
+    elif tree.exists():
+        if not inside and (branch is None or not _dedicated_tree(tree, branch, base_root)):
+            _log.warning("merge target workspace is not a dedicated worktree — left intact: %s", tree)
+            return False
         _timed_git("remove.worktree_remove", ["worktree", "remove", "--force", "--force", str(tree)], base_root, wdir)
+        if tree.exists() and not inside:
+            _log.warning("git could not remove the dedicated worktree — left intact: %s", tree)
+            return False
         if tree.exists():
             started = time.perf_counter()
             try:
@@ -188,7 +275,7 @@ def _remove_workspace(wdir: Path, base_root: Path) -> bool:
         wdir.rmdir()
     except OSError:
         pass
-    return not wdir.exists()
+    return not tree.exists() and not wdir.exists()
 
 
 def release_workspace(ctx: MergeTargetContext) -> bool:
@@ -203,6 +290,7 @@ def release_workspace(ctx: MergeTargetContext) -> bool:
     if (
         ctx.is_project_base
         or ctx.workspace_dir is None
+        or ctx.root is None
         or ctx.target_kind == "worktree"
         or not ctx.managed_workspace
     ):
@@ -222,17 +310,21 @@ def release_workspace(ctx: MergeTargetContext) -> bool:
     base_root = _gs._base_root_of(ctx.project_id)
     if base_root is None:
         return False
-    tree = ctx.workspace_dir / WORKSPACE_TREE
-    if _attached_tree(tree, ctx.target_branch, base_root) and _reset_tree(tree, base_root, ctx.workspace_dir, "release"):
+    tree = ctx.root
+    if _dedicated_tree(tree, ctx.target_branch, base_root) and _reset_tree(tree, base_root, ctx.workspace_dir, "release"):
         try:
             (ctx.workspace_dir / OWNER_MARKER).unlink()
         except FileNotFoundError:
             pass
         except OSError:
             _log.warning("merge target workspace marker could not be removed: %s", ctx.workspace_dir, exc_info=True)
+        try:
+            ctx.workspace_dir.rmdir()  # the marker folder holds nothing else for a kept tree
+        except OSError:
+            pass
         released = read_owner_marker(ctx.workspace_dir) is None
     else:
-        released = _remove_workspace(ctx.workspace_dir, base_root)
+        released = _remove_workspace(ctx.workspace_dir, base_root, tree=tree, branch=ctx.target_branch)
     invalidate_check_targets(ctx.project_id)
     return released
 
