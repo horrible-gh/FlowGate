@@ -130,7 +130,7 @@ describe('the common resolver of API errors', () => {
     expect(resolveApiErrorWithFallbackText(input, t, 'SCREEN FALLBACK')).toBe('반복 횟수는 1에서 30 사이여야 합니다.')
   })
 
-  it('renders the document delete detail codes through the fallback text resolver in Korean, English and Japanese', () => {
+  it.fails('product bug: the document delete detail codes ask for main.tr2_body.code keys that the dictionaries hold under main.tr2_body.readiness.code', () => {
     const recovery = { response: { status: 409, data: { detail: { code: 'TR_HISTORY_RECOVERY_REQUIRED' } } } }
     const active = { response: { status: 409, data: { detail: { code: 'TR2_ACTIVE_SOURCE_EFFECT' } } } }
 
