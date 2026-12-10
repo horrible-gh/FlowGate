@@ -4,10 +4,8 @@ A chat AI run is started the way a user starts it: ``POST /api/v1/ai-invoke/star
 The provider is a registered one whose executor is the ``ai_executor`` stand-in that keeps the run live until
 ``finish``. The worker token of the run is the one the executor receives with the run record.
 
-Run numbers restart at ``..._000001`` in every test database, while the chat command service and the chat gate keep
-their closed-run marks for the life of the process, keyed by run id. So each test gets its own block of run numbers:
-the fixture burns the daily counter up to the block's start through the public allocator, and no mark of an earlier
-test can name a run of a later one. Nothing of the server's state is cleared.
+The store fixture drains run finalization and resets the process-local run registries at the database boundary,
+so no closed-run mark from an earlier test can name a run in this test.
 
 Only the hold limit of ``ai_executor`` is raised here, so that a held run outlives a slow test. The command queue's
 controller runs while a live run exists, so that an approved command is executed.
@@ -19,19 +17,7 @@ import itertools
 import pytest
 
 HOLD_SECONDS = 60
-RUN_BLOCK = 20
 _turns = itertools.count(1)
-_blocks = itertools.count(1)
-
-
-def isolate_run_ids() -> None:
-    """Move the daily run counter of this test's database to the start of a block no earlier test used."""
-    from flowgate.ai.invoke.repository import ai_run_identity
-
-    floor = next(_blocks) * RUN_BLOCK
-    serial = 0
-    while serial < floor:
-        serial = int(ai_run_identity.allocate().rsplit("_", 1)[1])
 
 
 class LiveChatRun:
@@ -99,13 +85,11 @@ def live_chat(client, ai_executor, storage_root, command_controller):
     policy; ``keep_settings`` starts a further run under the settings the first run saved. Every run stays live until ``finish``; the fixture finishes the rest at the end of the test.
     """
     from flowgate.ai.invoke.engine import runtime
-    from testkit import seed, wait
+    from testkit import ai_lifecycle, seed, wait
     from testkit.fakes import ai
 
     held_before = ai.HOLD_LIMIT_SECONDS
     ai.HOLD_LIMIT_SECONDS = HOLD_SECONDS
-    isolate_run_ids()
-    runs: list[LiveChatRun] = []
 
     def start(flow: dict, chat: dict, *, mode: str = "edit", policy: str = "user_approval",
               keep_settings: bool = False) -> LiveChatRun:
@@ -131,17 +115,17 @@ def live_chat(client, ai_executor, storage_root, command_controller):
         wait.until(lambda: len(ai_executor.calls) > calls_before, timeout=30, message=f"no provider call: {body}")
         record = ai_executor.calls[-1]["run"]
         run = LiveChatRun(client, ai_executor, runtime, run_id, record["raw_token"], chat["doc_id"], record)
-        runs.append(run)
         return run
 
-    yield start
-    ai_executor.release()
-    for run in runs:
+    try:
+        yield start
+    finally:
+        ai_executor.release()
         try:
-            wait.until(lambda: not run.live, timeout=30)
-        except AssertionError:
-            pass
-    ai.HOLD_LIMIT_SECONDS = held_before
+            # Keep the command controller alive through run finalization.
+            ai_lifecycle.drain()
+        finally:
+            ai.HOLD_LIMIT_SECONDS = held_before
 
 
 def _drop(db_path, tables: tuple[str, ...], triggers: tuple[str, ...]) -> None:

@@ -146,4 +146,5 @@ def test_target_without_starting_files_is_told_there_are_none(client, evaluation
     completed_run(client, evaluation_run, api_target, judge, files=[])
 
     prompt = evaluation_run.transport.prompts[1]
-    assert "Starting files:\n- (none)" in prompt and "- add() returns the sum" in prompt
+    assert "Current files in `eval_" in prompt and "`:\n- (none)" in prompt
+    assert "- add() returns the sum" in prompt

@@ -58,7 +58,7 @@ class FakeAiExecutor:
 
 
 @pytest.fixture
-def ai_executor(monkeypatch):
+def ai_executor(store, monkeypatch):
     """A ``FakeAiExecutor`` in place of the CLI and API provider executors."""
     from flowgate.ai.invoke.engine import runtime
 
