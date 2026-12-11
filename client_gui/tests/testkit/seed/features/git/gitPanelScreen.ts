@@ -42,14 +42,14 @@ export function offlineSource(overrides: Partial<GitSource> = {}): GitFake {
   return fake
 }
 
-export function serveGitPanelRoutes() {
-  apiFake.on('GET /api/v1/projects', apiFake.ok({ data: [projectRow(PROJECT, developerProject())] }))
+export function serveGitPanelRoutes(capabilities: ReturnType<typeof developerProject> | null = developerProject()) {
+  apiFake.on('GET /api/v1/projects', capabilities ? apiFake.ok({ data: [projectRow(PROJECT, capabilities)] }) : apiFake.hold().reply)
   apiFake.on('GET /api/v1/flows/:flow/runs/current', apiFake.ok({ run: null }))
-  apiFake.on('GET /api/v1/projects/:project/capabilities', apiFake.ok({ capabilities: developerProject() }))
+  apiFake.on('GET /api/v1/projects/:project/capabilities', capabilities ? apiFake.ok({ capabilities }) : apiFake.hold().reply)
 }
 
-export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}) {
-  serveGitPanelRoutes()
+export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}, capabilities: ReturnType<typeof developerProject> | null = developerProject()) {
+  serveGitPanelRoutes(capabilities)
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: PROJECT, flow: FLOW, source: fake.source, ...props },
   })
