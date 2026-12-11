@@ -157,13 +157,32 @@ def _project(flow_id: str, state: str, snap: FlowSnapshot, row_keys, protected, 
         if mode == "revision" and run is not None:
             view.node_runs = {r["node_key"]: {k: v for k, v in r.items() if k not in ("node_key", "root_bound")}
                               for r in run["node_runs"]}
-        return _with_command_cards(flow_id, project_graph(flow_id, state, snap.documents, view, lookup))
+        return _with_free_document_bodies(state, _with_command_cards(flow_id, project_graph(flow_id, state, snap.documents, view, lookup)),
+                                          snap.docs_by_id)
     draft_view = d.view("draft") if state == "unassigned" and mode == "draft" else None
     hidden = draft_view.hidden_doc_ids if draft_view is not None else frozenset()
     proj = project(flow_id, state, snap.documents, snap.sequence, snap.rows, row_keys, protected, lookup, hidden)
     if draft_view is not None:
         add_draft(proj, state, snap.documents, draft_view, lookup, flow_id=flow_id)
-    return _with_command_cards(flow_id, proj)
+    return _with_free_document_bodies(state, _with_command_cards(flow_id, proj), snap.docs_by_id)
+
+
+def _with_free_document_bodies(state: str, proj: Projection, docs_by_id: dict) -> Projection:
+    """A free document card (no card line owns it) of a Flow the Graph engine owns carries ``has_body`` in its
+    ``document`` block: the screen offers delete only on one that is written nowhere (F178-4). Only a body read as
+    readable and empty is False; a conversation, an unreadable file or a read error stays True (never deletable)."""
+    if state not in ("graph", "unassigned"):
+        return proj
+    from flowgate.flow.card.documents import document_access   # noqa: PLC0415 - no import cycle at load
+    for key in proj.free_docs:
+        node = next((n for n in proj.nodes if n["node_key"] == key), None)
+        block = node.get("document") if node else None
+        doc = docs_by_id.get(block["doc_id"]) if block else None
+        if doc is None or str(doc.get("type_code") or "").upper() == "CH":
+            continue
+        written, body_state = document_access.line_body_facts(doc)
+        block["has_body"] = bool(written) or body_state != "readable"
+    return proj
 
 
 def _with_command_cards(flow_id: str, proj: Projection) -> Projection:
