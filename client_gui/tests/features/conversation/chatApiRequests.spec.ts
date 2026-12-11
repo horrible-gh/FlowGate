@@ -109,6 +109,9 @@ describe('turns', () => {
       nextAfterSeq: null,
       prevBeforeSeq: 1,
     })
+    apiFake.on('GET /api/v1/documents/c/conversation/turns', apiFake.ok({
+      turns: [], participants: [], me: null, head_seq: 7, next_after_seq: null, prev_before_seq: null,
+    }))
     await fetchTurns('c', { afterSeq: 7, limit: 50 })
     expect(lastSent('GET', '/api/v1/documents/c/conversation/turns').query).toEqual({ after_seq: '7', limit: '50' })
     await fetchTurns('c', { beforeSeq: 3, limit: 30 })

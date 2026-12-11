@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { apiFake } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { mountAt, serveFrame, users } from '@testkit/seed/features/settings/views/settingsScreens'
 import { settle } from '@testkit/time/settle'
@@ -12,6 +13,10 @@ afterEach(() => setCurrentUserWithCaps(null))
 async function openUsers(url = '/settings/manage/users') {
   serveFrame()
   apiFake.on('GET /api/v1/system/users', apiFake.ok(users()))
+  apiFake.on('GET /api/v1/system/users/:id', (request) => {
+    const user = users().users.find((row) => row.user_id === decodeURIComponent(request.path.split('/').at(-1) ?? ''))
+    return user ? apiFake.ok({ ...user, teams: [], projects: [] }) : httpError(404, { detail: 'user_not_found' })
+  })
   const opened = await mountAt(url)
   await waitUntil(() => opened.wrapper.find('[data-user]').exists())
   return opened

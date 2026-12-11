@@ -18,34 +18,34 @@ beforeEach(() => {
 })
 
 const names = (w: VueWrapper) => w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]').map((row) => row.get('[data-test="inspector-slot-name"]').text())
-const lineCount = (w: VueWrapper) => w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]').length
 const settingsPath = (nodeId: string) => `/api/v1/flows/${PLACED_FLOW}/nodes/${nodeId}/settings`
 
 const CARDS_WITH_INSTRUCTION = PLACED_CARDS.filter((entry) => entry.node.cardDocuments!.some((own) => own.slot === 'instruction'))
 
 describe('the instruction line follows the card settings', () => {
   // Every card with an instruction line, whatever its name (design cards call it the design instruction).
-  it.each(CARDS_WITH_INSTRUCTION)('$card: leaves the instruction line out when the settings omit it', async ({ node, names: expected }) => {
+  it.each(CARDS_WITH_INSTRUCTION)('$card: leaves the instruction line out when the settings omit it', async ({ node, names: expected, section }) => {
     apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(cardSettingsBody('omit')))
     const w = await mountCardFrame(node, placedGraph(node))
     expect(settingsReads().map((request) => request.path)).toContain(settingsPath(node.id))
-    expect(names(w)).toEqual(expected.slice(1))
+    // Reflection is a separate result line, not an instruction, so omission must leave it visible.
+    expect(names(w)).toEqual(section === 'taskCard' ? [...expected.slice(1), '반영결과'] : expected.slice(1))
   })
 
   it('keeps the instruction line when it is used, when the read failed, and on a card not saved yet', async () => {
     const task = placedCard('task').node
     let w = await mountCardFrame(task, placedGraph(task))
-    expect(lineCount(w)).toBe(2)
+    expect(names(w)).toEqual(['지시서', '레포트', '반영결과'])
     w.unmount()
     apiFake.on(CARD_SETTINGS_ROUTE, serverError('offline'))
     w = await mountCardFrame(task, placedGraph(task))
-    expect(lineCount(w)).toBe(2)
+    expect(names(w)).toEqual(['지시서', '레포트', '반영결과'])
     w.unmount()
     const before = settingsReads().length
     apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(cardSettingsBody('omit')))
     const unsaved = { ...task, id: 'tmp_abc' }
     w = await mountCardFrame(unsaved, placedGraph(unsaved))
-    expect(lineCount(w)).toBe(2)
+    expect(names(w)).toEqual(['지시서', '레포트'])
     expect(settingsReads()).toHaveLength(before)
   })
 
