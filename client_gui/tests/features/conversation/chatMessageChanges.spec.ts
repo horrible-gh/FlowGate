@@ -36,6 +36,40 @@ describe('message changes', () => {
     expect(w.find('[data-test="tl-deleted"]').exists()).toBe(true)
   })
 
+  it('edits at full width with Ctrl+Enter to save and Esc to cancel; a deletion asks with a red 삭제', async () => {
+    const { wrapper: w } = await mountApp(TimelineMessage, { props: { turn, pending: false, failed: false, myParticipantKey: 'user:me' } })
+    await w.get('[data-test="tl-more"]').trigger('click')
+    await w.get('[data-test="tl-edit"]').trigger('click')
+    await settle()
+    expect(w.get('.tl-bubble').classes()).toContain('is-editing')
+    expect(w.get('[data-test="tl-mutate-save"]').classes()).toContain('ui-btn--primary')
+    expect(w.get('[data-test="tl-mutate-cancel"]').classes()).toContain('ui-btn--secondary')
+    // 취소 comes before 저장.
+    expect(w.findAll('.tl-edit-actions button').map((b) => b.attributes('data-test'))).toEqual(['tl-mutate-cancel', 'tl-mutate-save'])
+    await w.get('[data-test="tl-edit-input"]').trigger('keydown', { key: 'Escape' })
+    expect(w.find('[data-test="tl-edit-input"]').exists()).toBe(false)
+    expect(w.get('.tl-bubble').classes()).not.toContain('is-editing')
+
+    await w.get('[data-test="tl-more"]').trigger('click')
+    await w.get('[data-test="tl-edit"]').trigger('click')
+    await w.get('[data-test="tl-edit-input"]').setValue('by keys')
+    await w.get('[data-test="tl-edit-input"]').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('mutate')).toBeUndefined()
+    await w.get('[data-test="tl-edit-input"]').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    const [seq, body, done] = w.emitted('mutate')![0] as [number, string, (ok: boolean, error?: string) => void]
+    expect([seq, body]).toEqual([1, 'by keys'])
+    done(true)
+    await settle()
+    expect(w.find('[data-test="tl-edit-input"]').exists()).toBe(false)
+
+    await w.get('[data-test="tl-more"]').trigger('click')
+    await w.get('[data-test="tl-delete"]').trigger('click')
+    const remove = w.get('[data-test="tl-mutate-save"]')
+    expect(remove.classes()).toContain('ui-btn--danger')
+    expect(remove.text()).not.toBe(w.get('[data-test="tl-mutate-cancel"]').text())
+    expect(w.get('.tl-bubble').classes()).not.toContain('is-editing')
+  })
+
   it('preserves old custom 30 while the hybrid starts at 5', async () => {
     const { wrapper: w } = await mountApp(ComposerSettings, {
       props: { settings: { ...DEFAULT_CHAT_SETTINGS, contextMode: 'recent', contextTurns: 30 }, saving: false, hasProviders: true },

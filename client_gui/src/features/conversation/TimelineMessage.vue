@@ -8,7 +8,8 @@
     :data-speaker="isUser ? 'user' : isSystem ? 'system' : 'ai'"
     :data-seq="turn.seq || undefined"
   >
-    <div class="tl-bubble">
+    <!-- flowgate.v02test.0180: while the message is edited the bubble takes the whole timeline width. -->
+    <div class="tl-bubble" :class="{ 'is-editing': editing && !turn.deletedAt }">
       <div class="tl-meta">
         <span class="tl-speaker">
           <span class="tl-avatar" aria-hidden="true">{{ isUser ? '●' : isSystem ? '■' : '◆' }}</span>
@@ -59,19 +60,40 @@
           :busy="checkpointBusy || mutating"
           :can-checkpoint="canCheckpoint"
           :can-mutate="canMutate"
-          @edit="editingVersion = turn.messageVersion ?? 1; editText = turn.body; editing = true; deleting = false"
-          @remove="editingVersion = turn.messageVersion ?? 1; deleting = true; editing = false"
+          @edit="startEdit"
+          @remove="startDelete"
           @checkpoint="(seq, kind) => (seq == null ? emit('checkpoint', null) : emit('checkpoint', seq, kind))"
         />
       </div>
       <!-- A person's own input stays plain text; an AI's message is Markdown (tables, code blocks with copy) rendered by
            the shared renderer in safe mode: raw HTML is shown as text, unsafe links and every image as text only. -->
       <div v-if="turn.deletedAt" class="tl-text" data-test="tl-deleted">{{ t('gui.conversation.message.deleted') }}</div>
-      <div v-else-if="editing || deleting" class="tl-text">
-        <textarea v-if="editing" v-model="editText" class="tl-edit-input" data-test="tl-edit-input" :disabled="mutating" />
-        <span v-else>{{ t('gui.conversation.message.delete_confirm') }}</span>
-        <button type="button" :disabled="mutating || (editing && !editText.trim())" data-test="tl-mutate-save" @click="saveMutation">{{ t('gui.conversation.save') }}</button>
-        <button type="button" :disabled="mutating" @click="editing = false; deleting = false">{{ t('gui.conversation.cancel') }}</button>
+      <!-- flowgate.v02test.0180 (시안 2판): the edit box starts at 6 lines, grows with the text and scrolls inside from half
+           the screen height; it opens with the caret at the end. Ctrl/⌘+Enter saves, Esc cancels. The shared buttons sit
+           at the bottom right: 취소 (secondary) then 저장 (primary); a deletion asks with a red 삭제. -->
+      <div v-else-if="editing || deleting" class="tl-edit" :class="{ 'is-deleting': deleting }" data-test="tl-edit-box" @keydown="onEditKeydown">
+        <textarea
+          v-if="editing"
+          ref="editInput"
+          v-model="editText"
+          class="tl-edit-input"
+          data-test="tl-edit-input"
+          rows="6"
+          :disabled="mutating"
+          @input="fitEditInput"
+        />
+        <span v-else class="tl-edit-question">{{ t('gui.conversation.message.delete_confirm') }}</span>
+        <div class="tl-edit-actions">
+          <Button size="sm" variant="secondary" :disabled="mutating" data-test="tl-mutate-cancel" @click="cancelMutation">{{ t('gui.conversation.cancel') }}</Button>
+          <Button
+            size="sm"
+            :variant="deleting ? 'danger' : 'primary'"
+            :loading="mutating"
+            :disabled="editing && !editText.trim()"
+            data-test="tl-mutate-save"
+            @click="saveMutation"
+          >{{ deleting ? t('gui.conversation.message.remove') : t('gui.conversation.save') }}</Button>
+        </div>
       </div>
       <!-- flowgate.v02test.0072 card 4: a message sent with quick messages shows only the typed text, and under it the
            quick message titles in row order in their kind colour (red 계속 / blue 1회); hovering a title shows its text.
@@ -116,8 +138,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
 import TimelineAudio from './TimelineAudio.vue'
@@ -178,6 +201,58 @@ const editText = ref('')
 const mutating = ref(false)
 const mutationError = ref('')
 const canMutate = computed(() => !props.readOnly && !props.pending && !props.turn.deletedAt && props.turn.seq > 0 && props.turn.speaker === 'user' && !!props.myParticipantKey && props.turn.participantKey === props.myParticipantKey)
+const editInput = ref<HTMLTextAreaElement | null>(null)
+function startEdit(): void {
+  editingVersion.value = props.turn.messageVersion ?? 1
+  editText.value = props.turn.body
+  mutationError.value = ''
+  deleting.value = false
+  editing.value = true
+}
+function startDelete(): void {
+  editingVersion.value = props.turn.messageVersion ?? 1
+  mutationError.value = ''
+  editing.value = false
+  deleting.value = true
+}
+function cancelMutation(): void {
+  if (mutating.value) return
+  editing.value = false
+  deleting.value = false
+  mutationError.value = ''
+}
+/** The box grows with its text; the CSS min (6 rows) and max (half the screen) bound it, past the max it scrolls. */
+function fitEditInput(): void {
+  const el = editInput.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+}
+/** Esc cancels (an edit or a deletion); Ctrl/⌘+Enter saves an edit. Never while an IME composes. */
+function onEditKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelMutation()
+    return
+  }
+  if (editing.value && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (editText.value.trim()) saveMutation()
+  }
+}
+// Opening the edit puts the caret at the end of the text, the box already sized to it.
+watch(editing, async (on) => {
+  if (!on) return
+  await nextTick()
+  const el = editInput.value
+  if (!el) return
+  fitEditInput()
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+})
 function saveMutation(): void {
   if (!canMutate.value || mutating.value) return
   mutating.value = true
