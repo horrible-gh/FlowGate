@@ -174,7 +174,7 @@ describe('Designer Shell: the exhausted-review card as the user sees it', () => 
     expect(reviewControls(new DOMWrapper(nodeEl(CARD_A).element))).toEqual([])
     expect(reviewControls(new DOMWrapper(pill().element.parentElement!))).toEqual([])
     expect(reviewControls(shell().get('[data-test="designer-top"]'))).toEqual([])
-    expect(nodeEl(CARD_A).findAll('button')).toHaveLength(0)
+    expect(nodeEl(CARD_A).findAll('button').map(button => button.attributes('data-test'))).toEqual(['designer-canvas-node-document'])
     await settle(6)
     expect(runPosts()).toEqual([])
   })
@@ -215,7 +215,7 @@ describe('Designer Shell: the exhausted-review card as the user sees it', () => 
     await expectSentence(true)
 
     // Full run: running, then the server's next run read says completed. The run control re-reads while an execution is requested.
-    const clock = fakeClock()
+    const clock = fakeClock(Date.now())
     cardServer.onStart = runningRun
     await command('menu', 'run.all')
     expect(chip(CARD_A).attributes('data-state')).toBe('writing_result')
@@ -252,7 +252,7 @@ describe('Designer Shell: the exhausted-review card as the user sees it', () => 
     await selectCard(CARD_A)
     await expectSentence(true)
 
-    const clock = fakeClock()
+    const clock = fakeClock(Date.now())
     cardServer.onStart = runningRun
     await command('menu', 'run.next')
     expect(runPosts()).toEqual([[RUNS_URL, { revision_no: null, mode: 'step', command_request_id: UUID_V4 }]])
@@ -263,7 +263,10 @@ describe('Designer Shell: the exhausted-review card as the user sees it', () => 
     expect(chip(CARD_A).attributes('data-state')).toBe('approved')
     await expectSentence(false)
     // The card after it waits for the next command (pending propagation of this run read).
-    expect(chip(CARD_B).attributes('data-state')).toBe('pending')
+    // Waiting cards have no Canvas header icon; selecting one exposes its pending run status.
+    expect(nodeEl(CARD_B).find('[data-test="designer-canvas-node-card-state"]').exists()).toBe(false)
+    await selectCard(CARD_B)
+    expect(pill().attributes('data-run-status')).toBe('pending')
     expect(toolbarRunCommands()).toEqual(['run.next', 'run.all'])
     expect(enabledIn(await openMenu('run'), ['run.next', 'run.all'])).toEqual(['run.next', 'run.all'])
     await closeMenu()
