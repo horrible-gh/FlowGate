@@ -169,7 +169,9 @@ describe('DesignerCenter — Canvas', () => {
     expect(cards.map((c) => c.attributes('data-kind'))).toEqual(['requirement', 'task', 'unknown'])
     expect(cards.map((c) => c.get('[data-test="designer-canvas-node-kind"]').text())).toEqual(['요구사항', '작업', '노드'])
     expect(cards.map((c) => c.get('[data-test="designer-canvas-node-title"]').text())).toEqual(['a n1', 'a n2', 'a n3'])
-    expect(cards[0].get('[data-test="designer-canvas-node-state"]').text()).toBe('완료')
+    const state = cards[0].get('[data-test="designer-canvas-node-state"]')
+    expect(state.attributes('role')).toBe('img')
+    expect(state.attributes('aria-label')).toBe('완료')
     // No state, and an unknown state key, both show no state.
     expect(cards[1].find('[data-test="designer-canvas-node-state"]').exists()).toBe(false)
     expect(cards[2].find('[data-test="designer-canvas-node-state"]').exists()).toBe(false)
@@ -205,20 +207,30 @@ describe('DesignerCenter — Canvas', () => {
     const w = await mountCenter()
     await openReady('a', 'Alpha')
 
+    await useVueFlow('designer-canvas:a').setViewport({ x: -40, y: -20, zoom: 0.5 })
+    await settle(4)
+    expect(center.activeView.value!.viewport).toEqual({ x: -40, y: -20, zoom: 0.5 })
+    expect(get(w, 'designer-canvas').attributes('data-zoom')).toBe('0.5')
+  })
+
+  it('clamps panning past the Canvas origin when all Nodes have nonnegative coordinates', async () => {
+    const w = await mountCenter()
+    await openReady('a', 'Alpha')
+
     await useVueFlow('designer-canvas:a').setViewport({ x: 40, y: -20, zoom: 0.5 })
     await settle(4)
-    expect(center.activeView.value!.viewport).toEqual({ x: 40, y: -20, zoom: 0.5 })
-    expect(get(w, 'designer-canvas').attributes('data-zoom')).toBe('0.5')
+    expect(center.activeView.value!.viewport).toEqual({ x: 0, y: -20, zoom: 0.5 })
+    expect(w.get('.vue-flow__transformationpane').attributes('style')).toContain('translate(0px,-20px) scale(0.5)')
   })
 
   it('applies a Viewport set on the session from elsewhere (later Minimap / Toolbar)', async () => {
     const w = await mountCenter()
     await openReady('a', 'Alpha')
 
-    center.recordViewport('a', { x: 12, y: 34, zoom: 1.5 })
+    center.recordViewport('a', { x: -12, y: -34, zoom: 1.5 })
     await settle(4)
     expect(get(w, 'designer-canvas').attributes('data-zoom')).toBe('1.5')
-    expect(w.get('.vue-flow__transformationpane').attributes('style')).toContain('translate(12px,34px) scale(1.5)')
+    expect(w.get('.vue-flow__transformationpane').attributes('style')).toContain('translate(-12px,-34px) scale(1.5)')
   })
 
   it('switching tabs swaps the Canvas Flow and Nodes and restores the other tab’s Selection and Viewport', async () => {
@@ -229,7 +241,7 @@ describe('DesignerCenter — Canvas', () => {
     expect(get(w, 'designer-canvas').attributes('data-flow-id')).toBe('b')
     expect(w.findAll('[data-test="designer-canvas-node"]').map((c) => c.attributes('data-node-id'))).toEqual(['b:x1', 'b:x2', 'b:x3'])
     await nodeCard(w, 'b:x3').trigger('click')
-    await useVueFlow('designer-canvas:b').setViewport({ x: 5, y: 6, zoom: 0.75 })
+    await useVueFlow('designer-canvas:b').setViewport({ x: -5, y: -6, zoom: 0.75 })
     await settle(4)
 
     await tabButton(w, 'a').trigger('click')
@@ -244,7 +256,7 @@ describe('DesignerCenter — Canvas', () => {
     expect(get(w, 'designer-canvas').attributes('data-flow-id')).toBe('b')
     expect(nodeCard(w, 'b:x3').classes()).toContain('is-selected')
     expect(get(w, 'designer-canvas').attributes('data-zoom')).toBe('0.75')
-    expect(w.get('.vue-flow__transformationpane').attributes('style')).toContain('translate(5px,6px) scale(0.75)')
+    expect(w.get('.vue-flow__transformationpane').attributes('style')).toContain('translate(-5px,-6px) scale(0.75)')
     expect(center.state.views.a.selectedNodeId).toBe('a:n1')
   })
 
