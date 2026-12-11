@@ -2,7 +2,7 @@
 
 Handle policies that cannot be decided by simple permission_id membership:
   - document.delete.own.draft : If project.document.delete is not held,
-    allow deletion only for documents owned by the user and in draft state (D011 r1 §3-2, PM decision No.4)
+    allow deletion only for documents owned by the user and in draft state
   - document.update : Allow updates until final approval, except terminal lifecycle states
 
 Usage:

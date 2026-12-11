@@ -771,7 +771,7 @@ def confirm_work_base(
     sync = (work_base_sync_sha or "").strip() or None
     if sync and sync.lower() == "none":
         sync = None
-    # unit 9b: the Group's G (the floor check reads only its worktree) through the
+    # Take the Group's G (the floor check reads only its worktree) through the
     # freeze guard, instead of the project mutex.
     from flowgate.infra.git.worktree.service import _slot_lock, _slot_unlock
     lock_ctx, held, refused = _slot_lock(project_id, group_id, holder_kind="work_base_confirm")

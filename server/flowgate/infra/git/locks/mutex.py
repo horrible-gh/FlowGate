@@ -14,7 +14,7 @@ _log = logging.getLogger(__name__)
 
 LOCK_WAIT_SEC = 5
 
-# unit 9c: the old project mutex (``_acquire_lock`` over git_project_lock) is gone.
+# The old project mutex (``_acquire_lock`` over git_project_lock) is gone.
 # Every Git/source path takes its domain locks through ``lock_manager``.
 
 

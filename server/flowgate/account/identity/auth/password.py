@@ -35,7 +35,7 @@ def validate_password(plain: str) -> list[str]:
     """Validate password against policy. Returns: list of violations (empty list = pass).
 
     Policy:
-    - At least N characters — N is 시스템 › 보안 › 비밀번호 길이 (8 / 10 / 12, default 12)
+    - At least N characters — N is the configured minimum password length in system security settings (8 / 10 / 12, default 12)
     - At least 3 of the following: uppercase, lowercase, digits, special characters
     """
     errors: list[str] = []

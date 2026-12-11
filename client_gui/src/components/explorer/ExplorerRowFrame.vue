@@ -15,8 +15,7 @@
 </template>
 
 <script setup lang="ts">
-// the thin row frame shared by the Designer left-dock explorers
-// (0024-D §8.1/§13): height, depth indentation, hover/selected/focus styling and the
+// The thin row frame shared by the Designer left-dock explorers: height, depth indentation, hover/selected/focus styling and the
 // lead/main/trail slot layout. It knows nothing about files, folders, Groups or Flows; the
 // meaning-specific rows (FolderRow/FileRow, and the Project Explorer rows) give it meaning.
 // Native listeners (click, dblclick, keydown, contextmenu) and extra attributes such as

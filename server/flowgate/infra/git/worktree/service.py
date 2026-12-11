@@ -209,15 +209,15 @@ def ensure_worktree(
             _note_worktree_failure("branch_merge_claim_active")
             return "failed"
 
-        # unit 7b: the plain path is a worktree_provision job (G/R/M) run once in
-        # this request; unit 7d adds a terminal reopen's start_point. A project whose
-        # base checkout is not established yet keeps the old mutex path below.
+        # The worktree_provision job (G/R/M) runs once in this request; a terminal
+        # reopen supplies its start_point. If the base checkout is not established
+        # yet, provision it first (below).
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
                                    start_point, legacy, should_stop)
         if routed is not None:
             return routed
 
-        # unit 9b: no base checkout yet. Provision it first (B/R, ``provision_base``),
+        # No base checkout yet. Provision it first (B/R, ``provision_base``),
         # then take the same job path; the old mutex path is no longer reached from here.
         provision = _gs.provision_base(project_id, trigger)
         if provision["status"] == "failed":
@@ -718,7 +718,7 @@ def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable
         if not project_name:
             return {"performed": False, "reason": "project_name_missing", "sha": None}
 
-        # unit 9b: the Group's G instead of the project mutex — reset --hard and
+        # Take the Group's G instead of the project mutex — reset --hard and
         # clean -fd touch only this Group's worktree. A frozen Group is not reset.
         lock_ctx, held, _refused = _slot_lock(project_id, group_id, holder_kind="initial_sync")
         if held is None:
@@ -1018,7 +1018,7 @@ def _cleanup_group_slot(
                 return False
         except Exception:
             return False
-        # unit 7a: a worktree_cleanup job in flight owns this slot.
+        # A worktree_cleanup job in flight owns this slot.
         from flowgate.infra.git.worktree.cleanup import owns_slot
         if owns_slot(group_id):
             return False

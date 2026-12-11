@@ -1,9 +1,7 @@
 # Korean comments in server Python sources that korean_comment_baseline.txt does not hold: <path><TAB><sha256><TAB><count>. Entries are only removed.
 # ceiling: 143
 server/flowgate/account/identity/tokens/routes.py	739b4fd2a3f8bee2a47cd69791b00debc6e082529f6b40058626cfa2c1fd0d89	1
-server/flowgate/account/settings/ai/routes.py	8b88109af3447540ebbb3fa34d95b199ae42d50301050377e2489daa8b54982a	1
 server/flowgate/account/settings/system/routes.py	003475115fca3d512ef1e82f38a3a6f300eb11030c8a97114c64f60c7e02c7a7	1
-server/flowgate/account/settings/system/runtime_values.py	7c6fd517a72c8a134f2a7a00a3726075220b6dad0986ff06b9d8968a224f1393	1
 server/flowgate/ai/invoke/engine/admission.py	1983cb8639dcaf276fdaaa3a7ec6f72e22dd62a623c8322a51e8ef7159fea127	1
 server/flowgate/ai/invoke/engine/admission.py	49ed2775b647f7578fa992e018b7b404d4b26621710ba5c79cd4518b1c57d133	1
 server/flowgate/ai/invoke/engine/admission.py	5bc07839b1e562b6c4506effb9efae66481b8bcb0cffe700032c07650363cdbe	1

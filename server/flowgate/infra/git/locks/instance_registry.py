@@ -1,11 +1,11 @@
-"""Server instance registry (unit 1a; the earlier implementation, steps 1~2).
+"""Server instance registry.
 
 Each server process registers one ``server_instance`` row at startup and keeps it alive
 with a CAS heartbeat. Locks and legacy mutex rows record that instance id, so a row
 whose owner is DEAD can later be reclaimed without touching a live owner's row.
 
-What this module does NOT do yet (later units): reclaim locks, sweep other nodes on a
-timer, run jobs. ``on_instance_lost`` is the hook the lock manager (unit 1b) attaches
+Outside this module: reclaim locks, sweep other nodes on a
+timer, run jobs. ``on_instance_lost`` is the hook the lock manager attaches
 to so its live contexts get marked lost when this instance is declared dead.
 """
 from __future__ import annotations

@@ -438,7 +438,7 @@ def gate_publish_park(job_id: str, now: str, code: str, note: str) -> int:
 
 
 def mark_cancel_for_release(job_id: str, release_intent: str, now: str) -> int:
-    """(b) Idle freeze job: persist release intent, including recovery before F1.
+    """Idle freeze job: persist release intent, including recovery before the first freeze step.
     Only release may claim it; pin verification still gates its terminal state.
     """
     return get_store()._execute_affected(
@@ -542,7 +542,7 @@ def projects_with_kind(kind: str) -> list[str]:
 
 
 def active_jobs_of_group(group_id: str, kind: str) -> list[dict]:
-    """Non-terminal jobs of one Group and kind, oldest first (unit 6b: the approval
+    """Non-terminal jobs of one Group and kind, oldest first (used by the approval
     in-flight probe and the approval-retry route; idx_job_group, migration 135)."""
     status_sql, statuses = _in(TERMINAL_STATUSES)
     return get_store()._fetch_all(
@@ -553,7 +553,7 @@ def active_jobs_of_group(group_id: str, kind: str) -> list[dict]:
 
 
 def jobs_of_group(group_id: str, kind: str, statuses: Iterable[str]) -> list[dict]:
-    """Jobs of one Group and kind in the given statuses, oldest first (unit 7a: the
+    """Jobs of one Group and kind in the given statuses, oldest first (used by the
     cleanup job's pin record and the orphan pin sweep's cleanup_terminal)."""
     status_sql, values = _in(statuses)
     return get_store()._fetch_all(

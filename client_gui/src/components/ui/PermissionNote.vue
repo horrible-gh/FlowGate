@@ -1,5 +1,5 @@
 <template>
-  <!-- One line that says why buttons are off (flowgate.v02test.0090). The server's refusals of the listed actions
+  <!-- One line that says why buttons are off. The server's refusals of the listed actions
        are grouped by reason: buttons refused for the same reason share one sentence, different reasons give
        one sentence each. Nothing is shown while every listed action is allowed or no answer is in yet. -->
   <p v-if="lines.length" class="fg-permission-note" role="note" data-test="permission-note">

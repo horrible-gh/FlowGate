@@ -474,7 +474,7 @@ def provision_base(project_id: str, trigger: str) -> dict:
     if not _gs.git_available():
         return _blocked("git_unavailable")
 
-    # unit 9b: B (the base slot) and R (clone / origin) instead of the project
+    # Take B (the base slot) and R (clone / origin) instead of the project
     # mutex, held for the whole judge-and-establish. Still synchronous: the manual
     # route and the worktree hook read the result in the same call.
     try:
@@ -577,7 +577,7 @@ def manual_fetch(project_id: str) -> dict:
         )
         if proc.returncode != 0:
             raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
-    # unit 7c: the fetch ran under R alone; the fast-forward of the base checkout
+    # The fetch ran under R alone; the fast-forward of the base checkout
     # takes B, so a slow network never holds the base slot.
     with _domain_locks(project_id, "B"):
         # a bare `fetch` only moved refs/remotes/origin/{base} and then

@@ -503,7 +503,7 @@ def project_git_status(project_id: str) -> dict:
     except Exception:
         _log.warning("base merge-in-progress lookup failed for %s", project_id, exc_info=True)
         base_dirty_merge = None
-    # (rejection 2): whether a base-branch AI cleanup run owns this
+    # Whether a base-branch AI cleanup run owns this
     # project RIGHT NOW, straight from the durable admission lease the start route
     # takes. Before this the panel only had its own in-browser latch, so a 409
     # "already running" refusal disabled the AI resolve action for good in that tab: the

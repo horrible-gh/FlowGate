@@ -1,5 +1,5 @@
 <template>
-  <!-- F91-18: a Flow's "chat AI responding" mark (the right dock's '대화' bubble at 14px), shared by the Flow tab and the project tree. -->
+  <!-- A Flow's "chat AI responding" mark (the right dock's '대화' bubble at 14px), shared by the Flow tab and the project tree. -->
   <span class="flow-chat-mark" role="img" :aria-label="label" :title="tooltip ? label : undefined"><ChatBubbleIcon :size="14" /></span>
 </template>
 

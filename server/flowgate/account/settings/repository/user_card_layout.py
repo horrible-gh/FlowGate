@@ -1,6 +1,6 @@
 """CRUD for the user_card_layout table (migration 228).
 
-One row per user: the account's card layout preference for the cards a chat places (F164-3) -- ``horizontal``,
+One row per user: the account's card layout preference for the cards a chat places -- ``horizontal``,
 ``vertical`` or ``auto``. The list and its meaning live in ``flowgate.flow.graph.model.card_layout``; a stored
 value outside it reads back as no preference there.
 
