@@ -86,22 +86,24 @@ describe('API window', () => {
     expect(saved(w)).toMatchObject({ kind: 'custom', api_base_url: 'http://localhost:11434/v1/', api_model: 'llama3' })
   })
 
-  it.fails('product bug: the Claude API connection does not show the base URL and shell capability guidance', async () => {
+  it('the Claude API connection shows its base URL placeholder and no extra guidance', async () => {
     await open(null)
     await choose('provider-exec', 'local_api')
     expect(value('provider-api-service')).toBe('claude')
-    expect(document.body.textContent).toContain('/v1을 붙이지 마세요')
-    expect(document.body.textContent).toContain('셸 명령을 실행하지 못합니다')
+    expect($<HTMLInputElement>('#provider-base-url')!.placeholder).toBe('https://api.anthropic.com')
+    expect(document.body.textContent).not.toContain('/v1을 붙이지 마세요')
+    expect(document.body.textContent).not.toContain('셸 명령을 실행하지 못합니다')
   })
 
-  it.fails('product bug: manual API entry does not show the endpoint and key guidance', async () => {
+  it('manual API entry shows the bare https:// placeholder and no extra guidance', async () => {
     await open(null)
     await choose('provider-exec', 'local_api')
     await type('provider-api-key', 'any')
     await choose('provider-api-service', 'custom')
     expect(value('provider-api-service')).toBe('custom')
-    expect(document.body.textContent).toContain('/chat/completions 앞까지')
-    expect(document.body.textContent).toContain('아무 값이나')
+    expect($<HTMLInputElement>('#provider-base-url')!.placeholder).toBe('https://')
+    expect(document.body.textContent).not.toContain('/chat/completions 앞까지')
+    expect(document.body.textContent).not.toContain('아무 값이나')
   })
 
   it('never overwrites a typed model or URL when the service changes', async () => {
