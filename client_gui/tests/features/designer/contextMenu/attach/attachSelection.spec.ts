@@ -11,7 +11,7 @@ import {
 } from '@testkit/seed/features/designer/contextMenu/attach/attachHarness'
 import { prepareCanvasEnvironment } from '@testkit/seed/features/designer/contextMenu/attach/shellMount'
 import {
-  closeWithEscape, item, itemTexts, items, menuEl, press, rightClick, states,
+  closeWithEscape, item, itemTexts, items, menuEl, rightClick, states,
 } from '@testkit/seed/features/designer/contextMenu/menuDom'
 import i18n from '@shared/i18n'
 
@@ -31,12 +31,20 @@ describe('Designer context menu: selection and invalidation', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(itemTexts()).toEqual(['⚙ 공통설정 편집', '▣ 복사', '≡ 정렬 ›', '× 삭제'])
     expect(states()).toEqual([
-      ['multi.editSettings', 'true', '미구현'], ['multi.copy', 'true', '미구현'], ['multi.arrange', 'false', ''], ['multi.delete', 'true', '미구현'],
+      ['multi.editSettings', 'false', ''], ['multi.copy', 'false', ''], ['multi.arrange', 'false', ''], ['multi.delete', 'false', ''],
     ])
     expect(items().some((entry) => /^node\./.test(entry.dataset.key!))).toBe(false)
-    for (const name of ['multi.editSettings', 'multi.copy', 'multi.delete']) press(item(name))
+    item('multi.editSettings').click()
     await settle(2)
-    expect(menuEl()).not.toBeNull()
+    expect(center.state.multiSettings).toMatchObject({ flowId: 'f1', nodeIds: ['gn_a', 'gn_b'] })
+    expect(menuEl()).toBeNull()
+    center.closeMultiSettings()
+    rightClick(card(w, 'gn_b'))
+    await settle(2)
+    item('multi.copy').click()
+    await settle(2)
+    expect(center.canPaste('f1')).toBe(true)
+    expect(menuEl()).toBeNull()
     expect(watched.removeNode).toEqual([])
     expect(calls.arrange).toEqual([])
     expect(invariants(center)).toBe(before)
@@ -52,6 +60,22 @@ describe('Designer context menu: selection and invalidation', () => {
     expect(graphOf(center).nodes.map((node) => node.id).sort()).toEqual(['gn_a', 'gn_b', 'gn_lock'])
     expect(center.state.views.f1.selectedNodeIds).toEqual(['gn_a', 'gn_b'])
     expect(center.selectMode.value).toBe(true)
+  })
+
+  it('multi-delete removes only the editable cards and keeps the locked card', async () => {
+    const { w, center } = await mountHarness()
+    center.setSelectMode(true)
+    center.selectNodes('f1', ['gn_c', 'gn_lock'])
+    await settle(2)
+    rightClick(card(w, 'gn_c'))
+    await settle(2)
+    expect(item('multi.delete').getAttribute('aria-disabled')).toBe('false')
+    item('multi.delete').click()
+    await settle(2)
+    expect(menuEl()).toBeNull()
+    expect(graphOf(center).nodes.map(node => node.id).sort()).toEqual(['gn_a', 'gn_b', 'gn_lock'])
+    expect(center.undoEdit('f1')).toBe(true)
+    expect(graphOf(center).nodes.map(node => node.title).sort()).toEqual(['A', 'B', 'C', 'L'])
   })
 
   it('a selection or select mode change while the menu is open closes it; nothing runs', async () => {
@@ -104,7 +128,11 @@ describe('Designer context menu: selection and invalidation', () => {
     expect(menuEl()).toBeNull()
     rightClick(tabEl(w, 'f1'))
     await settle(2)
+    // F148 retains the current Project while its active tab is open.
     center.setProject('q')
+    await settle(2)
+    expect(menuEl()).not.toBeNull()
+    center.openFlow({ projectId: 'q', flowId: 'f3', flowName: 'F3' })
     await settle(2)
     expect(menuEl()).toBeNull()
   })
@@ -123,7 +151,7 @@ describe('Designer context menu: selection and invalidation', () => {
     rightClick(card(w, 'gn_c'))
     await settle(2)
     const keys = items().map((entry) => entry.dataset.key)
-    expect(keys).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.delete', 'node.run.holdSet'])
+    expect(keys).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.run.holdSet', 'node.delete'])
     expect(menuEl()!.querySelectorAll('[data-level="0"] [role="separator"]')).toHaveLength(3)
     expect(item('node.run.holdSet').textContent).toContain(i18n.global.t('gui.designer.center.card_menu.hold_set'))
     item('node.run.holdSet').click()
@@ -131,16 +159,16 @@ describe('Designer context menu: selection and invalidation', () => {
     expect(state.holds).toEqual([['gn_c', true]])
   })
 
-  it('multi-selection on a server source (Hold, Time Machine): a selected card opens the multi menu without run items, runs nothing', async () => {
+  it('multi-selection on a server source (Hold, Time Machine): a selected card opens the multi menu without single-card run items, opening runs nothing', async () => {
     const { w, center, state } = await mountHarness({ server: true })
     // The source does offer the run menu: a single card shows it (gn_a is done, the Time Machine can run).
     rightClick(card(w, 'gn_a'))
     await settle(2)
-    expect(items().map((entry) => entry.dataset.key)).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.delete', 'node.run.holdSet', 'node.run.timeMachine'])
+    expect(items().map((entry) => entry.dataset.key)).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.run.holdSet', 'node.run.timeMachine', 'node.delete'])
     expect(item('node.run.timeMachine').getAttribute('aria-disabled')).not.toBe('true')
     rightClick(card(w, 'gn_c'))
     await settle(2)
-    expect(items().map((entry) => entry.dataset.key)).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.delete', 'node.run.holdSet'])
+    expect(items().map((entry) => entry.dataset.key)).toEqual(['node.detail', 'node.copy', 'node.copyId', 'node.run.holdSet', 'node.delete'])
     expect(item('node.run.holdSet').getAttribute('aria-disabled')).not.toBe('true')
 
     center.setSelectMode(true)
@@ -153,8 +181,9 @@ describe('Designer context menu: selection and invalidation', () => {
       await settle(2)
       expect(event.defaultPrevented).toBe(true)
       expect(items().map((entry) => entry.dataset.key)).toEqual(['multi.editSettings', 'multi.copy', 'multi.arrange', 'multi.delete'])
-      for (const name of ['multi.editSettings', 'multi.copy', 'multi.delete']) item(name).click()
-      await settle(2)
+      // Opening or dismissing does not dispatch a card run, and the menu is scoped to the selection.
+      expect(items().some(entry => entry.dataset.key?.startsWith('node.run.'))).toBe(false)
+      expect(invariants(center)).toBe(before)
       await closeWithEscape()
       expect(menuEl()).toBeNull()
     }

@@ -14,7 +14,7 @@ import {
 } from '@testkit/seed/features/designer/contextMenu/menuDom'
 
 describe('Designer context menu: Canvas', () => {
-  it('blank Canvas: the mockup menu with add card (9 built-in cards), paste (unimplemented), select all and alignment; opening changes nothing', async () => {
+  it('blank Canvas: the mockup menu with add card (9 built-in cards), paste (no clipboard), select all and alignment; opening changes nothing', async () => {
     const { w, center } = await mountHarness()
     const before = invariants(center)
     const event = rightClick(pane(w), 120, 90)
@@ -22,7 +22,7 @@ describe('Designer context menu: Canvas', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(itemTexts()).toEqual(['＋ 카드 추가 ›', '▣ 붙여넣기', '▢ 전체 선택', '≡ 정렬 · 배치 ›'])
     // No card selected: the Edit menu refuses every alignment / layout, so the parent is disabled (no reason: a condition).
-    expect(states()).toEqual([['canvas.addCard', 'false', ''], ['canvas.paste', 'true', '미구현'], ['canvas.selectAll', 'false', ''], ['canvas.arrange', 'true', '']])
+    expect(states()).toEqual([['canvas.addCard', 'false', ''], ['canvas.paste', 'true', ''], ['canvas.selectAll', 'false', ''], ['canvas.arrange', 'true', '']])
     expect(menuEl()!.querySelectorAll('[data-level="0"] [role="separator"]')).toHaveLength(2)
     hover(item('canvas.addCard'))
     await settle(2)
@@ -84,7 +84,7 @@ describe('Designer context menu: Canvas', () => {
     await settle(2)
     expect(invariants(center)).toBe(before)
     expect(itemTexts()).toEqual(['ⓘ 상세 보기', '▣ 복사', '# ID 복사', '× 삭제'])
-    expect(states()).toEqual([['node.detail', 'true', '미구현'], ['node.copy', 'true', '미구현'], ['node.copyId', 'true', ''], ['node.delete', 'false', '']])
+    expect(states()).toEqual([['node.detail', 'false', ''], ['node.copy', 'false', ''], ['node.copyId', 'true', ''], ['node.delete', 'false', '']])
     expect(item('node.delete').classList.contains('danger')).toBe(true)
     item('node.delete').click()
     await settle(2)
@@ -121,19 +121,21 @@ describe('Designer context menu: Canvas', () => {
     expect(calls.copied).toHaveLength(2)
   })
 
-  it('a locked card and a progressed line open an all-disabled menu: no command, Escape closes and returns focus', async () => {
+  it('a locked card and a progressed line block destructive commands; Escape returns focus', async () => {
     const { w, center } = await mountHarness()
     const trigger = document.createElement('button')
     document.body.appendChild(trigger)
-    for (const [element, keys] of [[card(w, 'gn_lock'), ['node.detail', 'node.copy', 'node.copyId', 'node.delete']], [line(w, 'ge_ab'), ['edge.disconnect']]] as const) {
+    for (const [element, keys] of [[card(w, 'gn_lock'), ['node.copyId', 'node.delete']], [line(w, 'ge_ab'), ['edge.disconnect']]] as const) {
       trigger.focus()
       const before = invariants(center)
       const event = rightClick(element)
       await settle(2)
       expect(event.defaultPrevented).toBe(true)
-      expect(disabledKeys()).toEqual(keys.map((name) => [name, 'true']))
-      // All disabled: the first shown item takes the focus.
-      expect(document.activeElement).toBe(item(keys[0]))
+      const expected = keys.map(name => [name, 'true'])
+      const lockedCard = keys[0] === 'node.copyId'
+      expect(disabledKeys()).toEqual(lockedCard ? [['node.detail', 'false'], ['node.copy', 'false'], ...expected] : expected)
+      // A locked card retains read/copy, while a progressed edge has no available action.
+      expect(document.activeElement).toBe(item(lockedCard ? 'node.detail' : keys[0]))
       for (const name of keys) press(item(name))
       await settle(2)
       expect(menuEl()).not.toBeNull()
