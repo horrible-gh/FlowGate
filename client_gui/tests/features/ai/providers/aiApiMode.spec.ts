@@ -82,7 +82,7 @@ describe('execution modes', () => {
     expect(isModeSupported({ exec_type: 'api', exec_location: 'remote' })).toBe(true)
   })
 
-  it('enables 로컬 API and 원격 API in the window for a system AI', async () => {
+  it('enables Local API and Remote API in the window for a system AI', async () => {
     await open(null)
     expect(execOption('local_api').disabled).toBe(false)
     expect(execOption('remote_api').disabled).toBe(false)

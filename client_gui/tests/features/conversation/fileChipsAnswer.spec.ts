@@ -1,4 +1,4 @@
-// v02test.0074 card "6-화면": an AI answer draws its `fg-attachment` links as file chips (icon, the file's current name,
+// an AI answer draws its `fg-attachment` links as file chips (icon, the file's current name,
 // size and ⬇). ⬇ downloads the original without opening the attachment window; the name asks the container to show the
 // file's row; a deleted file is struck through with no button; a replaced one uses the file that is there now.
 import type { VueWrapper } from '@vue/test-utils'

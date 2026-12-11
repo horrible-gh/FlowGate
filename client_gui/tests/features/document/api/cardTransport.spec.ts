@@ -46,7 +46,7 @@ describe('card line fields on the Canvas read', () => {
   })
 })
 
-describe('[작성] of a card line', () => {
+describe('[Write] of a card line', () => {
   it('posts the content to the slot path and reads the 201 answer', async () => {
     const route = apiFake.on(
       'POST /api/v1/flows/:flow_id/nodes/:node_key/slots/:slot/document',

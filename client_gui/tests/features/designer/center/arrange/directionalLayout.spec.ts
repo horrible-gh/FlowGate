@@ -257,7 +257,7 @@ describe('layout rules L1 ~ L15', () => {
   })
 })
 
-describe('자동정렬 cases', () => {
+describe('Auto align cases', () => {
   it('a cycle is laid out by the fallback rule; its way back is not judged, the Graph is not changed', () => {
     const g = graph([R(), card('A', 'A'), card('B', 'B')], [['R', 'A'], ['A', 'B'], ['B', 'A']])
     const edgesBefore = JSON.stringify(g.edges)

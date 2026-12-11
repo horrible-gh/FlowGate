@@ -30,7 +30,7 @@ const refuseDeploy = (times: number, code: string, then: (body: any) => ReturnTy
 const KEPT_WORDS = '저장했지만 카드의 지시 문서는 그대로 두었습니다.'
 const MISMATCH_WORDS = '저장했지만 카드 종류가 달라 지시를 쓰지 않았습니다.'
 
-describe('「지시 생략」: one click — write, save once, deploy', () => {
+describe('「Skip instruction」: one click — write, save once, deploy', () => {
   it('no deployed card: the text on the draft (origin human), one PUT, a first preview at the saved revision, its baseline executed', async () => {
     await open()
     await click(omit('c_t2|main'))
@@ -55,7 +55,7 @@ describe('「지시 생략」: one click — write, save once, deploy', () => {
     expect(omit('c_t2|main')!.title).toBe('지시 생략 — 내용 있음')
   })
 
-  it('a design row: the D Step’s own pre-instruction (the card’s 설계 지시); deployed cards → add', async () => {
+  it('a design row: the D Step’s own pre-instruction (the card’s Design instruction); deployed cards → add', async () => {
     deploy.status = statusAnswer({ deployed_count: 2, modes: { first: false, add: true, cleanup: true } })
     await open()
     await click(omit('c_d1|main'))
@@ -87,7 +87,7 @@ describe('「지시 생략」: one click — write, save once, deploy', () => {
     expect(notice()?.dataset.key).not.toBe('omit_deploy_failed')
   })
 
-  it('saved, the deploy refused: 「저장됨 · 전개 실패」, told apart from a refused save; 「전개 재시도」 sends no PUT, a new preview each time', async () => {
+  it('saved, the deploy refused: 「Saved · Deployment failed」, told apart from a refused save; 「Retry deployment」 sends no PUT, a new preview each time', async () => {
     refuseDeploy(2, 'draft_version_conflict', executed([deployCard('c_t2')]))
     await open()
     await click(omit('c_t2|main'))
@@ -110,7 +110,7 @@ describe('「지시 생략」: one click — write, save once, deploy', () => {
     expect(omit('c_t2|main')!.dataset.action).toBe('omit')
   })
 
-  it('a blocker after the save: nothing executed, 「저장됨 · 전개 실패」 (카드 연결) with the retry', async () => {
+  it('a blocker after the save: nothing executed, 「Saved · Deployment failed」 (Card linkage) with the retry', async () => {
     deploy.preview = (body) => apiFake.ok(deploy.previewOf(body, { blockers: [{ code: 'deploy_chain_nonlinear', node_keys: ['gn_x'], edge_ids: ['e1'] }], executable: false }))
     await open()
     await click(omit('c_d1|main'))
@@ -187,7 +187,7 @@ describe('「지시 생략」: one click — write, save once, deploy', () => {
   it.each([
     ['its instruction document kept (instruction_kept)', deployCard('c_t2', { instruction: 'instruction_kept', instruction_reason: 'has_body' }), 'omit_kept', KEPT_WORDS],
     ['the card of another type (kept_type_mismatch)', deployCard('c_t2', { result: 'kept_type_mismatch', reason: 'N', instruction: null }), 'omit_mismatch', MISMATCH_WORDS],
-  ])('an already deployed card, a preview with no change and %s: nothing executed, the reason told (not 「변경 없음」)', async (_name, own, key, words) => {
+  ])('an already deployed card, a preview with no change and %s: nothing executed, the reason told (not 「No changes」)', async (_name, own, key, words) => {
     deploy.status = statusAnswer({ deployed_count: 4, missing_count: 0, modes: { first: false, add: true, cleanup: true } })
     deploy.preview = (body) => apiFake.ok(deploy.previewOf(body, {
       cards: [own, deployCard('c_t1', { instruction: 'instruction_kept', instruction_reason: 'has_body' }), deployCard('c_d1', { doc_type: 'D', instruction: null })],
@@ -204,7 +204,7 @@ describe('「지시 생략」: one click — write, save once, deploy', () => {
     expect(omit('c_t2|main')!.dataset.action).toBe('omit')
   })
 
-  it('two rows saved but not deployed in turn: each keeps its own 「전개 재시도」 and retries with a new preview, no PUT', async () => {
+  it('two rows saved but not deployed in turn: each keeps its own 「Retry deployment」 and retries with a new preview, no PUT', async () => {
     let answerCards: unknown[] = []
     refuseDeploy(2, 'draft_version_conflict', (body) => executed(answerCards)(body))
     await open()

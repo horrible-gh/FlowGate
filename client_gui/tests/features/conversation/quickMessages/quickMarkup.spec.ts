@@ -7,7 +7,7 @@ import {
   type QuickMarkupItem,
 } from '@/features/conversation/quickMessages/quickMarkup'
 
-// flowgate.v02test.0072 card 4 (R rev 3, 시안 v7): a message sent with quick messages shows only the typed text, and
+// a message sent with quick messages shows only the typed text, and
 // under it the small titles in their kind colour; the AI still gets the quick message text (the markers are part of
 // the body). Old messages and broken markers are shown as written.
 const STICKY: QuickMarkupItem = { kind: 'sticky', title: 'Dev2확인', message: '서버 정보를 확인해 주세요.\

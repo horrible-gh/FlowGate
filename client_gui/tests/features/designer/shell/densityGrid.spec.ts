@@ -1,4 +1,4 @@
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { describe, expect, it } from 'vitest'
 import { CANVAS_GRID_MIN_SCREEN_GAP } from '@/features/designer/center/canvasView'
 import { DENSITY_MOVE_STEP } from '@/features/designer/top/designerTop'
@@ -9,7 +9,7 @@ import { cardMap, chooseDensity, dragCards, editCommand, tool, waitSaves } from 
 import { settle } from '@testkit/time/settle'
 
 describe('Designer Shell Canvas dot grid is the density step lattice', () => {
-  it('each density shows its own dot spacing (넓게 40, 보통 20, 좁게 10, 자율형 none) and moves no card', async () => {
+  it('each density shows its own dot spacing (Coarse 40, Normal 20, Fine 10, Freeform none) and moves no card', async () => {
     const w = await startDensityScene().mount()
     await openCanvasFlow(w)
     expect(viewOf().zoom).toBe(1)
@@ -128,7 +128,7 @@ describe('Designer Shell Canvas dot grid is the density step lattice', () => {
     expect(scene.saved).toEqual({ [R]: [10, 20], [N]: [310, 140], [D]: [100, 420] })
   })
 
-  it('자율형: no grid and no step, the card stays where it is dropped; a density again shows its grid and moves nothing', async () => {
+  it('Freeform: no grid and no step, the card stays where it is dropped; a density again shows its grid and moves nothing', async () => {
     const w = await startDensityScene().mount()
     await openCanvasFlow(w)
     await chooseDensity(w, 'free', 'toolbar')

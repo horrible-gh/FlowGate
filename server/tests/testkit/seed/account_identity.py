@@ -24,15 +24,19 @@ def remove_workspace_member(workspace_id: str, user_id: str) -> None:
     workspace_rows.remove_member(workspace_id, user_id)
 
 
-def pending_merge_review(flow: dict) -> int:
+def pending_merge_review(project: dict, flow: dict, remote) -> int:
     """An open merge review session of ``flow`` that waits for a human, pinned to a managed target workspace.
 
-    No git checkout exists behind it: it is enough for the review routes that only read the session and for the
-    prompt the review conversation hands to an AI run.
+    Provision a real base, source worktree and target branch so the review routes and run use valid Git paths.
     """
     from flowgate.delivery.gate.repository import git_integration as db_git
 
-    db_git.register_worktree(flow["group_id"], flow["project_id"], "group/review")
+    from flowgate.delivery.gate.merge.branches import catalog
+    from testkit.seed import delivery_gate
+
+    delivery_gate.connect_git(project, remote)
+    delivery_gate.open_worktree(flow)
+    catalog.create_branch(project["project_id"], "review/target", "main")
     context = {
         "review_state": "resolved_pending_review",
         "review_fingerprint": "fingerprint-0001",

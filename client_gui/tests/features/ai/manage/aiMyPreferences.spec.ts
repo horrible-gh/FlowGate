@@ -45,7 +45,7 @@ const selectValue = (wrapper: Awaited<ReturnType<typeof mountPanel>>) =>
   (wrapper.get('[data-test="my-title-ai-select"]').element as HTMLSelectElement).value
 const sent = (method: string) => apiFake.requests.filter((request) => request.method === method)
 
-describe('my repeat limit and title AI (기타 설정 tab)', () => {
+describe('my repeat limit and title AI (Other settings tab)', () => {
   it.each([false, true])('admin=%s: shows my values only, in one column, with no system column or its note', async (admin) => {
     const wrapper = await mountPanel({ admin })
     const repeatRow = wrapper.get('[data-test="repeat-row"]')
@@ -67,7 +67,7 @@ describe('my repeat limit and title AI (기타 설정 tab)', () => {
     wrapper.unmount()
   })
 
-  it('lists 답한 AI 그대로 (default), 끄기, a separator, then the enabled AI I can use in my order — no 자동', async () => {
+  it('lists Same AI that replied (default), Off, a separator, then the enabled AI I can use in my order — no Auto', async () => {
     const wrapper = await mountPanel()
     const options = wrapper.findAll('[data-test="my-title-ai-select"] option')
     expect(options.map((o) => o.text())).toEqual(['답한 AI 그대로', '끄기', '──────────', 'My A', 'System A'])

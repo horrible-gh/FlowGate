@@ -296,7 +296,7 @@ describe('the line', () => {
 })
 
 describe('in the Inspector', () => {
-  it('the line follows the 지시서 · 레포트 lines, before the memos', async () => {
+  it('the line follows the Instruction · Report lines, before the memos', async () => {
     apiFake.on(`GET ${PATH}`, answer(raw()))
     const w = await mountRow()
     expect(sections(w)).toEqual(['taskCard', 'verification', 'cardMemo'])

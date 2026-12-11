@@ -7,7 +7,7 @@ import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
 import { buildQuickBody, type QuickMarkupItem } from '@/features/conversation/quickMessages/quickMarkup'
 import type { ConversationTurn } from '@/features/conversation/types'
 
-// flowgate.v02test.0072 card 4: the sent bubble of a message with quick messages shows the typed text and its titles.
+// the sent bubble of a message with quick messages shows the typed text and its titles.
 const STICKY: QuickMarkupItem = { kind: 'sticky', title: 'Dev2확인', message: '서버 정보를 확인해 주세요.\
 둘째 줄' }
 const ONCE: QuickMarkupItem = { kind: 'once', title: '반려정리', message: '반려 사유를 정리해 주세요.' }

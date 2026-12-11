@@ -1,4 +1,4 @@
-// v02test.0074 card "6-화면": the files an answer links, listed once more under it with [미리보기] (inline, text or image
+// the files an answer links, listed once more under it with [미리보기] (inline, text or image
 // only), [다운로드] (the original) and, from two files up, [모두 받기(ZIP)]. The name goes to the attachment window.
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'

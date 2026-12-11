@@ -108,8 +108,8 @@ const HELD_READS = [
     { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 200], 'doc:p.ui.0022.0004-D': [260, 200] }],
 ] as const
 
-describe('a late 자동 배치 answer moves nothing once it no longer belongs to the shown Graph', () => {
-  it.each(HELD_READS)('cancelAutoLayout (자율형) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
+describe('a late Auto layout answer moves nothing once it no longer belongs to the shown Graph', () => {
+  it.each(HELD_READS)('cancelAutoLayout (Freeform) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
     const { server, settleSaves, savesOf, serverShown, openSession } = start()
     const { center, positions, scatter } = await openSession(flowId, flow())
     expect(scatter()).toBe(true)

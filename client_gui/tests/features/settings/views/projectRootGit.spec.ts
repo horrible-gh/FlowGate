@@ -60,7 +60,7 @@ describe('project storage root and git config values', () => {
     expectReadOnly(w, 'project-paths')
   })
 
-  it('p2 paths: null configured and override are 미설정, the default root is the effective one', async () => {
+  it('p2 paths: null configured and override are Not configured, the default root is the effective one', async () => {
     const w = await open('/settings/project/p2/paths')
     await waitFor(w, '[data-testid="root-effective"]')
     expect(text(w, 'root-configured')).toBe('미설정')
@@ -88,7 +88,7 @@ describe('project storage root and git config values', () => {
     expect(text(w, 'git-secret')).toBe('등록 안 됨')
   })
 
-  it('p2 git (configured=false, config=null): 미설정, not an error', async () => {
+  it('p2 git (configured=false, config=null): Not configured, not an error', async () => {
     const w = await open('/settings/project/p2/git')
     await waitFor(w, '[data-testid="git-unconfigured"]')
     expect(text(w, 'git-unconfigured')).toContain('Git이 설정되지 않았습니다')

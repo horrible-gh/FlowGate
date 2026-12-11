@@ -69,7 +69,7 @@ async function mountAiList(list: ProviderItem[]) {
 }
 
 describe('AI list: my remote CLI row whose saved connection changed', () => {
-  it('posts the shown row and words provider_changed as 「확인 불가 — 저장된 설정이 바뀌어 실행하지 않음」', async () => {
+  it('posts the shown row and words provider_changed as 「Unable to check — Stored settings changed, execution not attempted」', async () => {
     apiFake.on('POST /api/v1/me/ai-providers/my-rcli/test-provider', apiFake.ok({ status: 'skipped', reason: 'provider_changed' }))
     const wrapper = await mountAiList([myRemoteCli])
     const card = wrapper.findAll('.provider-card').find((c) => c.text().includes('My Remote CLI'))!
@@ -100,7 +100,7 @@ describe('AI list: my remote CLI row whose saved connection changed', () => {
     wrapper.unmount()
   })
 
-  it('words a keyless API row (api_key_not_set) as 「확인 불가 — API 키가 설정되지 않음」', async () => {
+  it('words a keyless API row (api_key_not_set) as 「Unable to check — API Key is not configured」', async () => {
     apiFake.on('POST /api/v1/me/ai-providers/my-api/test-provider',
       apiFake.ok({ status: 'skipped', reason: 'api_key_not_set', exec_type: 'api' }))
     const wrapper = await mountAiList([{ ...myApi, api_key_set: false }])

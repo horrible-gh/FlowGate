@@ -54,7 +54,7 @@ function settingsRaw(server: TestCardSessionServer, flow: string, key: string): 
   const rows: (readonly [string, unknown, readonly unknown[] | null])[] = values.case_review_count === undefined
     ? SETTING_ROWS
     : [...SETTING_ROWS, ['case_review_count', 1, [0, 1, 2]]]
-  // F172-5: the zones of the AI tab follow `scenario_pre_approval`; left out of the stored values, the field is not sent.
+  // the zones of the AI tab follow `scenario_pre_approval`; left out of the stored values, the field is not sent.
   if (values.scenario_pre_approval !== undefined) rows.push(['scenario_pre_approval', values.scenario_pre_approval, null])
   return {
     flow_id: flow,

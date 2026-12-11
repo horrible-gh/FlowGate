@@ -57,7 +57,7 @@ function serverPositions(flowId: string) {
   )
 }
 
-describe('자동 배치 on the real Canvas read path gives the server coordinates', () => {
+describe('Auto layout on the real Canvas read path gives the server coordinates', () => {
   it('the fixture is the server read: collapse hid the conversations only after placing every card', () => {
     for (const [flowId, flow] of Object.entries(SERVER_CANVAS)) {
       const whole = Object.fromEntries(flow.whole.nodes.map((node: any) => [node.node_key, node.position]))
@@ -119,7 +119,7 @@ describe('자동 배치 on the real Canvas read path gives the server coordinate
     expect(wholeReads()).toBe(0)
   })
 
-  it('only the latest 자동 배치 of a Flow moves the cards; a failed whole read moves nothing', async () => {
+  it('only the latest Auto layout of a Flow moves the cards; a failed whole read moves nothing', async () => {
     const { fail } = serveServerCanvas()
     const { center, positions, scatter } = await openSession('p.ui.0013')
     scatter()

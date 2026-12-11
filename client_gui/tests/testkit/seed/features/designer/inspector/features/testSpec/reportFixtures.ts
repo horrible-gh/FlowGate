@@ -1,7 +1,7 @@
 // The report window's fixtures: three cases (two failing or blocked, one human check), the rows of a confirmation, a
 // complete run, a previous result on a stale basis, and a rerun of the failing cases. Each builder returns the TS view
 // the server answers with; `replaceView` puts it into the card's server.
-import { tsDocument, counts, runRow } from './testSpecFixtures'
+import { tsDocument, counts, runRow } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 
 export const REPORT_CASES = [
   { case_id: 'TC-1', title: 'Expiry notice', category: 'normal', requirement: 'R §1', execution_mode: 'automated', required: true, procedure: 'Run', expected: 'Notice shown', check_points: 'c', automation_ref: 'tests/test_auth.py::test_1' },

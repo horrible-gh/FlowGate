@@ -1,4 +1,4 @@
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { describe, expect, it } from 'vitest'
 import { elementSize } from '@testkit/browser/elementSize'
 import { mountApp } from '@testkit/mount/mountApp'

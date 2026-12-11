@@ -52,7 +52,7 @@ const posts = () => apiFake.requests.filter((request) => request.method === 'POS
 const openFromCard = () => open({ external: () => 'read_only', card: () => runCard, submitted })
 
 describe('a person’s WP while its Flow runs', () => {
-  it('revision view of a running Flow, the card open: edit → [저장] → automatic registration (the card line write, no body) → the Flow is read again', async () => {
+  it('revision view of a running Flow, the card open: edit → [Save] → automatic registration (the card line write, no body) → the Flow is read again', async () => {
     await openFromCard()
     // Not 'read_only' / 'run_locked' any more.
     expect(q('wp-edit-lock')).toBeNull()
@@ -80,7 +80,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(posts()).toEqual([])
   })
 
-  it('a plan whose card waits on nothing (no node run, or done) stays read only in the revision view, with no [제출]', async () => {
+  it('a plan whose card waits on nothing (no node run, or done) stays read only in the revision view, with no [Submit]', async () => {
     runCard.status = null
     await openFromCard()
     expect(q('wp-edit-lock')!.dataset.reason).toBe('read_only')
@@ -99,7 +99,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(disabled(q('wp-edit-save'))).toBe(true)
   })
 
-  it('a rejected plan of a card in review: edit → [저장] → automatic registration is mark_revised', async () => {
+  it('a rejected plan of a card in review: edit → [Save] → automatic registration is mark_revised', async () => {
     plan.answer = planReadAnswer({ status: 'open', doc_review_status: 'rejected' })
     runCard.status = 'review'
     runCard.resultDocId = PLAN_DOC
@@ -112,7 +112,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(q('wp-edit-notice')!.dataset.key).toBe('submitted')
   })
 
-  it('a refused [제출] says why (작업 0세트: 422 empty_body) and the plan stays editable', async () => {
+  it('a refused [Submit] says why (Work 0sets: 422 empty_body) and the plan stays editable', async () => {
     apiFake.on(SUBMIT_ROUTE, httpError(422, { ok: false, error: { code: 'invalid_request', message: 'x', params: { errors: [{ field: 'content', reason: 'empty_body' }] } } }))
     await openFromCard()
     await click(q('wp-edit-save'))
@@ -122,7 +122,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(disabled(note())).toBe(false)
   })
 
-  it('「지시 생략」 stays a structure action: off in the revision view while the content is editable', async () => {
+  it('「Skip instruction」 stays a structure action: off in the revision view while the content is editable', async () => {
     await openFromCard()
     expect(disabled(note())).toBe(false)
     const omit = q('wp-edit-step-omit', row('c_t2|main')!)

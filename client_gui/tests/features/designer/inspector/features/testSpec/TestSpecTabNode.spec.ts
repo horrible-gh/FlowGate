@@ -116,7 +116,7 @@ describe('test section in the Frame (real registry)', () => {
     expect(w.find('[data-test="inspector-documents"]').exists()).toBe(false)
   })
 
-  it('▶ 실행 in the Frame starts the run of the selected TS', async () => {
+  it('▶ Run in the Frame starts the run of the selected TS', async () => {
     const w = await mountFrame(testSelection('unassigned', TS_NODE))
     await click(w, 'test-spec-run')
     expect(runsOf()[0]!.path).toContain(TS_DOC)
@@ -147,7 +147,7 @@ describe('test section — the card rules of its lines', () => {
     expect(el(w, 'test-spec-reason').exists()).toBe(false)
   })
 
-  it("the 시나리오 line's AI writing is the cards' [AI 호출] robot button (the 지시서 window only saves)", async () => {
+  it("the Scenario line's AI writing is the cards' [Invoke AI] robot button (the Instruction window only saves)", async () => {
     const w = await mountTab(tabTarget())
     const ai = el(w, 'test-card-scenario-ai')
     expect(ai.attributes('data-icon')).toBe('robot')

@@ -5,7 +5,7 @@
  * Bézier points parsed from the SVG path and PIERCE_SAMPLES + 1 points along the curve, within 1e-9 px.
  */
 import { describe, expect, it } from 'vitest'
-import { getBezierPath, Position } from '@vue-flow/core'
+import { getBezierPath, Position } from '@testkit/seed/features/designer/vueFlowAccess'
 import { edgeAnchors, type NodeRect } from '@/features/designer/center/canvas/edgeGeometry'
 import {
   ARROW_LENGTH,

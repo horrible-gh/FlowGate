@@ -74,7 +74,7 @@ describe('the confirm card approves on the mounted shell', () => {
     expect(gateCard(wrapper).find('[data-test="designer-canvas-node-cancel"]').exists()).toBe(false)
   })
 
-  it('shows [승인] while the server says can_decide and sends one confirm through the Inspector path', async () => {
+  it('shows [Approve] while the server says can_decide and sends one confirm through the Inspector path', async () => {
     serveGateFlow()
     const wrapper = await openGraph()
     const button = gateCard(wrapper).find('[data-test="designer-canvas-node-approve"]')
@@ -102,7 +102,7 @@ describe('the confirm card approves on the mounted shell', () => {
     ['pending', 'pending', gate({ can_decide: false })],
     ['a decision in progress', 'open', gate({ can_decide: false, decision_in_progress: true })],
     ['open but not decidable', 'open', gate({ can_decide: false })],
-  ])('offers no [승인] when %s', async (_name, status, gateState) => {
+  ])('offers no [Approve] when %s', async (_name, status, gateState) => {
     serveGateFlow()
     run = runOf(status as string, gateState as Record<string, unknown>)
     const wrapper = await openGraph()

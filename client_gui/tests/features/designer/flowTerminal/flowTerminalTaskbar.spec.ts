@@ -134,7 +134,7 @@ describe('FlowTerminalWindow — minimize to the Designer taskbar', () => {
     expect(modelessWindows.value).toHaveLength(0)
   })
 
-  it('the terminal kind has its own icon, the same as the pinned [터미널] button', () => {
+  it('the terminal kind has its own icon, the same as the pinned [Terminal] button', () => {
     expect(modelessKindOf({ kind: 'terminal', color: '#34c7a5' })).toBe('terminal')
     expect(KIND_ICONS.terminal).toBe(PIN_ICONS.terminal)
   })

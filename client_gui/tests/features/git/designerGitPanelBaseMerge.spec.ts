@@ -53,8 +53,8 @@ async function openMerge(t: WorktreeSetup, props: Record<string, unknown> = {}) 
   return wrapper
 }
 
-describe('Base 반영 — the count and no guidance line', () => {
-  it('shows the 미반영 커밋 count of the chosen target only; no uncommitted / tool artifact guidance', async () => {
+describe('Base Apply — the count and no guidance line', () => {
+  it('shows the Unapplied commits count of the chosen target only; no uncommitted / tool artifact guidance', async () => {
     const t = setupWorktree()
     t.wt.db.merge = manualMergeView({
       aheadOfTarget: 3,
@@ -69,7 +69,7 @@ describe('Base 반영 — the count and no guidance line', () => {
     expect(q('git-apply-reason')).toBeNull()
   })
 
-  it('nothing to merge: the count says 0, 머지 is off and its reason stays in the tooltip, not as a line', async () => {
+  it('nothing to merge: the count says 0, Merge is off and its reason stays in the tooltip, not as a line', async () => {
     const t = setupWorktree()
     t.wt.db.merge = manualMergeView({
       canMerge: false,
@@ -94,7 +94,7 @@ describe('Base 반영 — the count and no guidance line', () => {
   })
 })
 
-describe('Base 반영 — one label column and one input start column', () => {
+describe('Base Apply — one label column and one input start column', () => {
   it('the target row is [label, select, Fetch icon] and the switch row [label, switch], each label naming its control', async () => {
     const t = setupWorktree()
     await openMerge(t)
@@ -128,8 +128,8 @@ describe('Base 반영 — one label column and one input start column', () => {
   })
 })
 
-describe('Base 반영 — the 머지 후 Push switch', () => {
-  it('is an ON/OFF switch, OFF at first; the button reads 머지 and sends push=false', async () => {
+describe('Base Apply — the Push after merge switch', () => {
+  it('is an ON/OFF switch, OFF at first; the button reads Merge and sends push=false', async () => {
     const t = setupWorktree()
     t.wt.db.merge = manualMergeView({ aheadOfTarget: 2 })
     await openMerge(t)
@@ -145,7 +145,7 @@ describe('Base 반영 — the 머지 후 Push switch', () => {
     expect(callsOfWorktree(t.wt, 'manualMerge')).toContainEqual([GROUP, 'v0.2', false])
   })
 
-  it('ON: the button reads 머지 + Push and the dialog / request push; OFF again: back to 머지', async () => {
+  it('ON: the button reads Merge + Push and the dialog / request push; OFF again: back to Merge', async () => {
     const t = setupWorktree()
     t.wt.db.merge = manualMergeView({ aheadOfTarget: 2 })
     await openMerge(t)
@@ -172,7 +172,7 @@ describe('Base 반영 — the 머지 후 Push switch', () => {
   })
 })
 
-describe('Base 반영 — merge targets: allowed branches only', () => {
+describe('Base Apply — merge targets: allowed branches only', () => {
   it('lists only E8-admitted targets: internal work branches (by internal_slot, whatever their name) and other refused ones are hidden', async () => {
     const t = setupWorktree()
     t.wt.db.merge = manualMergeView({ targets: MIXED })
@@ -187,7 +187,7 @@ describe('Base 반영 — merge targets: allowed branches only', () => {
     expect(q('git-apply')!.textContent).not.toMatch(/feature-x|flowgate_v02_0067|내부 작업 브랜치/)
   })
 
-  it('a chosen target the server now marks internal leaves the choice: "대상 없음", 머지 off, the reason in the tooltip only', async () => {
+  it('a chosen target the server now marks internal leaves the choice: "No target", Merge off, the reason in the tooltip only', async () => {
     const t = setupWorktree()
     await openMerge(t)
     await choose('git-apply-target', 'release')
@@ -211,7 +211,7 @@ describe('Base 반영 — merge targets: allowed branches only', () => {
   })
 })
 
-describe('Base 반영 — the follow-up Push only while a merge waits for its remote', () => {
+describe('Base Apply — the follow-up Push only while a merge waits for its remote', () => {
   it('no merge result, or results already on the remote / moved / unmeasured: no follow-up Push part', async () => {
     const t = setupWorktree()
     t.wt.db.results = mergeResults({
@@ -277,8 +277,8 @@ describe('Base 반영 — the follow-up Push only while a merge waits for its re
   })
 })
 
-describe('Base 반영 — the existing judgment and rules stay', () => {
-  it('read-only: 머지 and Fetch off with 읽기 전용; the switch still shows its state', async () => {
+describe('Base Apply — the existing judgment and rules stay', () => {
+  it('read-only: Merge and Fetch off with Read only; the switch still shows its state', async () => {
     const t = setupWorktree()
     t.wt.db.results = mergeResults({ results: [mergeResultRow()] })
     await openMerge(t, { readOnly: true })

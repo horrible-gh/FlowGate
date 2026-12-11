@@ -7,7 +7,7 @@ import { conversationTurn } from '@testkit/seed/features/conversation/conversati
 import { mountPanel } from '@testkit/seed/features/conversation/panelMount'
 import type { ConversationSource } from '@/features/conversation/conversationSource'
 
-// flowgate.v02test.0090 (rework): the chat input is a card edit entry point. Posting, editing and deleting a message are the
+// the chat input is a card edit entry point. Posting, editing and deleting a message are the
 // server's `project.document.update` (documents/routers/conversation_turns.py), so a person that answer refuses sees the
 // input, send and the message menus off, with the server's sentence, and a stale click sends nothing.
 const A = 'p.m.0001.0002-CH'

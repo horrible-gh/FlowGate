@@ -1,11 +1,11 @@
 // Two tabs of one Flow race for the run command while a start answer is lost. Orphaned command identities hold every
 // command until the server resolves them, and a frozen tab cannot send after another tab took over the lease.
 // The server: the same id replays; a new id is a new command on an idle run; a new command on a running run is refused.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { reactive, watch } from 'vue'
 import { apiFake, type Reply, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
-import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { fakeClock, scheduleOnFakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { HOLD_MAX_MS } from '@shared/connectionGate'
@@ -65,7 +65,9 @@ function control(extra: Partial<FlowRunControlDeps> = {}, run: any = null) {
   const states = reactive<Record<string, FlowRunState>>({ f: { ...createFlowRunState(), readState: 'read', run } })
   const deps: FlowRunControlDeps = { source: source(), projectId: () => 'p', isOpen: () => true, username: () => 'kim',
     prepare: vi.fn(async () => true), diagnose: () => {}, refresh: () => {}, ...extra }
-  return { states, ctl: createFlowRunControl(deps, states) }
+  const ctl = createFlowRunControl(deps, states)
+  onTestFinished(() => ctl.clear())
+  return { states, ctl }
 }
 
 // --- the storage model --------------------------------------------------------------------------------------------
@@ -98,7 +100,7 @@ function atomicLeaseBackend(random: () => number) {
     atomic: true, kind: 'model-idb',
     async update<T>(key: string, decide: (c: { owner: string; until: number } | null) => { next?: { owner: string; until: number } | null; result: T }) {
       const d = Math.floor(random() * 300)
-      if (d) await new Promise(r => setTimeout(r, d))
+      if (d) await new Promise(r => scheduleOnFakeClock(r, d))
       const out = decide(values.get(key) ?? null)
       if (out.next === null) values.delete(key)
       else if (out.next) values.set(key, { ...out.next })
@@ -139,7 +141,7 @@ async function raceOnce(o: { scenario: 1 | 2; lag: number; offset: number; lose:
     if (phase === 'f5') resent.push(body.command_request_id)
     const index = ++posted
     const gate = apiFake.hold()
-    setTimeout(() => gate.release(answerPost(body.command_request_id, body.mode, index)), 5)
+    scheduleOnFakeClock(() => gate.release(answerPost(body.command_request_id, body.mode, index)), 5)
     return gate.reply
   })
   const confirmed = new Set<string>()
@@ -203,7 +205,8 @@ async function raceMatrix(backend: 'storage' | 'atomic', lags: number[]) {
 
 beforeEach(() => {
   clock = fakeClock()
-  apiFake.on('GET /auth/connection-check', apiFake.ok({}))
+  apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
+  apiFake.on('POST /api/v1/flows/:flowId/runs', request => created(request.body as { command_request_id: string }))
 })
 
 describe('two tabs, one lost start answer, both reload', () => {
@@ -211,13 +214,13 @@ describe('two tabs, one lost start answer, both reload', () => {
     const summary = await raceMatrix('storage', [0, 5, 20, 50, 200, 500, 1000])
     expect(summary.lock).toBe(true)
     expect(summary.violating).toBe(0)
-  }, 240_000)
+  })
 
   it('an atomic lease with step delays keeps every violation count at zero and never overlaps two bodies', async () => {
     const summary = await raceMatrix('atomic', [0, 50, 200, 1000])
     expect(summary.violating).toBe(0)
     expect(Object.values(summary.overlapByLag).every(n => n === 0)).toBe(true)
-  }, 240_000)
+  })
 
   it('another tab replacing our record keeps our id journaled, and a reload confirms it without a resend', async () => {
     const registry = new Map<string, Accepted>()
@@ -287,6 +290,7 @@ describe('no new identity around an unresolved one; the execution boundary', () 
     expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).not.toBeNull()
     const before = await lookups(X)
     await clock.advance(ORPHAN_RECHECK_MS)
+    await advanceUntil(() => apiFake.requests.filter(r => r.method === 'GET' && r.path.endsWith(`/commands/${X}`)).length > before)
     expect(await lookups(X)).toBeGreaterThan(before) // periodic re-lookup
     expect(await startPosts()).toHaveLength(0)
     // F5 while still unresolved: lookup only, the identity stays, still no start.
@@ -349,7 +353,7 @@ describe('no new identity around an unresolved one; the execution boundary', () 
       seen.push({ journaled: localStorage.getItem(runCommandOrphanKey(owner) + body.command_request_id) !== null,
         leased: Object.keys(localStorage).some(k => k.startsWith(RUN_COMMAND_LOCK_PREFIX)) })
       const gate = apiFake.hold()
-      setTimeout(() => { inFlight--; gate.release(created(body)) }, 400)
+      scheduleOnFakeClock(() => { inFlight--; gate.release(created(body)) }, 400)
       return gate.reply
     })
     // Default wiring: no commandStore injected.
@@ -367,6 +371,7 @@ describe('no new identity around an unresolved one; the execution boundary', () 
   })
 
   it('a tab frozen past its lease is taken over and sends, and the resumed tab never sends', async () => {
+    apiFake.on('GET /api/v1/flows/:flowId/runs/current', () => apiFake.ok({ run: apiFake.requests.some(r => r.method === 'POST' && r.path === RUNS) ? rawRun('idle', 1) : null }))
     const values = new Map<string, { owner: string; until: number }>()
     const backend = { atomic: true, kind: 'model-idb', async update(key: string, decide: (c: any) => any) {
       const out = decide(values.get(key) ?? null)

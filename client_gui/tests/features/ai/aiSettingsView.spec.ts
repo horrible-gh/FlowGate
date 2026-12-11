@@ -37,7 +37,7 @@ type View = Awaited<ReturnType<typeof mountView>>
 const tabs = (wrapper: View) => wrapper.findAll('.ui-tab')
 
 describe('AiSettingsView', () => {
-  it('opens on the AI list with the AI 관리 tabs and needs no current project', async () => {
+  it('opens on the AI list with the AI Management tabs and needs no current project', async () => {
     answerAiScreen()
     const wrapper = await mountView()
     expect(useProjectStore().currentProject).toBeFalsy()

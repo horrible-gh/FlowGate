@@ -44,7 +44,7 @@ describe('provider field rules', () => {
     ['over-long API model', 'api_model', 'x'.repeat(201), 'too_long'],
     ['over-long API base URL', 'api_base_url', 'x'.repeat(501), 'too_long'],
     ['over-long API key', 'api_key', 'x'.repeat(1001), 'too_long'],
-  ])('rejects an %s', (_label, field, value, reason) => {
+  ])('rejects a malformed %s', (_label, field, value, reason) => {
     expect(validateProvider({ ...apiItem, [field]: value })).toContainEqual({ field, reason })
   })
   it('accepts exact field lengths and counts Unicode like the server', () => {

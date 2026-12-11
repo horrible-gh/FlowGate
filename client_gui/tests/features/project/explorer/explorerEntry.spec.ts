@@ -50,7 +50,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('Designer left Project Explorer: list request on entry and after 열기', () => {
+describe('Designer left Project Explorer: list request on entry and after Open', () => {
   it('sends no list or tree request before a Project is opened (entry rule)', async () => {
     const { wrapper } = await mountApp(ProjectExplorer)
     await settle(3)
@@ -58,7 +58,7 @@ describe('Designer left Project Explorer: list request on entry and after 열기
     expect(wrapper.findAll('[data-explorer-row]')).toHaveLength(0)
   })
 
-  it("the guide's [프로젝트 열기] opens the project window, and 열기 there reads the tree once", async () => {
+  it("the guide's [Open project] opens the project window, and Open there reads the tree once", async () => {
     // The Designer's left panel next to the app's single ProjectDialog.
     const Host = defineComponent({ setup: () => () => [h(ProjectExplorer), h(ProjectDialog)] })
     const { wrapper } = await mountApp(Host)
@@ -96,7 +96,7 @@ describe('Designer left Project Explorer: list request on entry and after 열기
     expect(wrapper.find('[data-explorer-row][aria-selected="true"]').exists()).toBe(true)
   })
 
-  it('reads the tree once after 열기, fills it, and a same-person /auth/me re-read does not read it again', async () => {
+  it('reads the tree once after Open, fills it, and a same-person /auth/me re-read does not read it again', async () => {
     await loadCurrentUser()
     const firstUser = useCurrentUser().user.value
     expect(firstUser?.username).toBe('viewer1128')

@@ -108,7 +108,7 @@ describe('work plan edit window empty, unreadable and missing plans', () => {
     expect(qa('wp-edit-step').map((item) => item.dataset.step)).toEqual(['N#1', 'NR#1'])
   })
 
-  it('shows the stored text for 409 wp_unreadable and the missing line with [다시 읽기] for 404', async () => {
+  it('shows the stored text for 409 wp_unreadable and the missing line with [Read again] for 404', async () => {
     server.readReply = httpError(409, { code: 'wp_unreadable', raw: '{broken', revision_no: 3 })
     await open()
     expect(text(q('wp-edit-raw'))).toBe('{broken')

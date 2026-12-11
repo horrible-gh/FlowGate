@@ -95,7 +95,7 @@ describe('settings tab on a sequence step: reading', () => {
     expect(w.text()).not.toContain('완료')
   })
 
-  it('an in-progress row (result not approved yet): the values under one 🔒 실행 중 line, locked', async () => {
+  it('an in-progress row (result not approved yet): the values under one 🔒 Running line, locked', async () => {
     const server = serveSequenceSettings()
     server.state.rows[0] = { ...server.state.rows[0]!, status: 'in_progress' }
     const { wrapper: w } = await mountSettingsTab(sequenceTarget(STARTED))

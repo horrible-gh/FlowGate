@@ -63,7 +63,7 @@ describe('cancelling a run and sending again', () => {
 
     await session.stopRun()
     expect(countOf('cancelRun')).toBe(2)
-    // F175-2: the stop the server took lets the screen go at once; the run's end is still read behind it.
+    // the stop the server took lets the screen go at once; the run's end is still read behind it.
     expect(session.state.cancelling).toBe(false)
     expect(session.state.runId).toBeNull()
     await poll() // the stopped run still reads as running (cancelling maps to running)

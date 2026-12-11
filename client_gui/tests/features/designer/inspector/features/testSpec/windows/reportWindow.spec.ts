@@ -76,7 +76,7 @@ describe('the report window: the confirmation list', () => {
     expect(w.text()).not.toContain('연결 예정')
   })
 
-  it('환경 문제 reruns a case_selectable case through the session; a suite_only case stays disabled and sends nothing', async () => {
+  it('Environment issue reruns a case_selectable case through the session; a suite_only case stays disabled and sends nothing', async () => {
     const w = await ui.render(['report'], null)
     await w.get('[data-test="report-other"]').trigger('click')
     await w.get('[data-test="report-cause"][data-cause="env"]').trigger('click'); await settle(3)

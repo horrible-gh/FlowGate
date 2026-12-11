@@ -268,7 +268,7 @@ describe('case commands, results and the card runs', () => {
     expect(card.can('rawSave').reason).toBe('reason.ai_running')
   })
 
-  it('without scenario_pre_approval the AI tab has 지시서 작성 and one 작성 · 실행 zone that saves the review count and keeps it', async () => {
+  it('without scenario_pre_approval the AI tab has Write instruction and one Write · Run zone that saves the review count and keeps it', async () => {
     server.stored.set('gn_a', { review_count: 1, scenario_pre_approval: false })
     const w = await ui.render('ai')
     expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])

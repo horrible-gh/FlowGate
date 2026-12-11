@@ -13,7 +13,7 @@ import { useTestCard, type TestCardContext, type TestCardWindowKind } from '@/fe
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
-import { makeTarget } from './testCardSessionHarness'
+import { makeTarget } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionHarness'
 
 const WINDOWS: Record<TestCardWindowKind, Component> = {
   brief: BriefWindow, scenario: ScenarioWindow, case: CaseWindow, remark: RemarkWindow, report: ReportWindow, follow: FollowWindow,

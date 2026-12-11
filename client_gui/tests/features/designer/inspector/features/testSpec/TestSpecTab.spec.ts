@@ -56,7 +56,7 @@ const cancelsOf = (): RecordedRequest[] => server.calls('POST', '/cancel')
 const FAILURE_PERMISSION = '권한이 없어 거절되었습니다. 관리자 또는 테스트 실행 권한이 필요합니다.'
 
 describe('test section — reading', () => {
-  it('a specification TS: one read of its test view; state, verdict, Case tally, counts, recent runs, ▶ 실행 and the open buttons', async () => {
+  it('a specification TS: one read of its test view; state, verdict, Case tally, counts, recent runs, ▶ Run and the open buttons', async () => {
     const w = await mountTab(tabTarget())
     expect(reads()).toHaveLength(1)
     expect(reads()[0]!.path).toContain(TS_DOC)
@@ -77,7 +77,7 @@ describe('test section — reading', () => {
     expect(el(w, 'test-spec-gate').exists()).toBe(false)
   })
 
-  it('a TSR: its TS’s runs, the test gate, ↗ 테스트 지시; ▶ 실행 runs its TS', async () => {
+  it('a TSR: its TS’s runs, the test gate, ↗ Test instruction; ▶ Run runs its TS', async () => {
     const w = await mountTab(tabTarget('v01', TSR_NODE))
     expect(reads().some((request) => request.path.includes(TSR_DOC))).toBe(true)
     expect(el(w, 'test-spec-gate').exists()).toBe(false)
@@ -134,8 +134,8 @@ describe('test section — reading', () => {
   })
 })
 
-describe('test section — ▶ 실행 and ■ 취소', () => {
-  it('▶ 실행 starts once, waits busy, then reads the view and the guard again: queued, ■ 취소 instead of ▶ 실행', async () => {
+describe('test section — ▶ Run and ■ Cancel', () => {
+  it('▶ Run starts once, waits busy, then reads the view and the guard again: queued, ■ Cancel instead of ▶ Run', async () => {
     const w = await mountTab(tabTarget())
     const release = server.hold('start')
     await el(w, 'test-spec-run').trigger('click')
@@ -156,7 +156,7 @@ describe('test section — ▶ 실행 and ■ 취소', () => {
     expect(el(w, 'test-spec-failure').exists()).toBe(false)
   })
 
-  it('■ 취소 cancels the live run: cancelling (disabled with its reason) until the server’s finish event, then cancelled', async () => {
+  it('■ Cancel cancels the live run: cancelling (disabled with its reason) until the server’s finish event, then cancelled', async () => {
     const w = await mountTab(tabTarget())
     events.open()
     await click(w, 'test-spec-run')
@@ -245,7 +245,7 @@ describe('test section — ▶ 실행 and ■ 취소', () => {
     }
   })
 
-  it('403 on start: the refusal, then ▶ 실행 disabled with the permission reason; nothing more is sent for this document', async () => {
+  it('403 on start: the refusal, then ▶ Run disabled with the permission reason; nothing more is sent for this document', async () => {
     server.flags.allowed = false
     const w = await mountTab(tabTarget())
     // No permission list on the client: the operation is offered until the server answers.
@@ -262,7 +262,7 @@ describe('test section — ▶ 실행 and ■ 취소', () => {
     expect(isDisabled(w, 'test-spec-open')).toBe(false)
   })
 
-  it('403 holds for the document it was answered on: another TS offers ▶ 실행 again (and is refused again by the server)', async () => {
+  it('403 holds for the document it was answered on: another TS offers ▶ Run again (and is refused again by the server)', async () => {
     server.flags.allowed = false
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
@@ -277,7 +277,7 @@ describe('test section — ▶ 실행 and ■ 취소', () => {
     expect(isDisabled(w, 'test-spec-run')).toBe(false)
   })
 
-  it('403 on cancel: ■ 취소 disabled with the permission reason; the live run goes on', async () => {
+  it('403 on cancel: ■ Cancel disabled with the permission reason; the live run goes on', async () => {
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
     server.flags.allowed = false

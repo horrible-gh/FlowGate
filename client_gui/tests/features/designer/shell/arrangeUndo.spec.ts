@@ -1,4 +1,4 @@
-import { useVueFlow, type GraphNode } from '@vue-flow/core'
+import { useVueFlow, type GraphNode } from '@testkit/seed/features/designer/vueFlowAccess'
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import {
@@ -46,7 +46,7 @@ function startScene() {
 }
 
 describe('Designer Shell arrange, layout density and their undo', () => {
-  it('정렬 / 배치 ▾ waits for enough selected cards, then aligns them on the Canvas; one 실행 취소 brings them back', async () => {
+  it('Align / Layout ▾ waits for enough selected cards, then aligns them on the Canvas; one Undo brings them back', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Canvas')
     expect(cardsAt(w, ALL)).toEqual([[0, 0], [300, 120], [90, 400]])
@@ -78,7 +78,7 @@ describe('Designer Shell arrange, layout density and their undo', () => {
     expect(storedPositions()).toEqual({ [N]: [300, 0], [D]: [90, 0] })
   })
 
-  it('편집 › 정렬 / 배치 is the same: 균등 분배 and 가운데 정렬 act on the selection, each one 실행 취소', async () => {
+  it('Edit › Align / Layout is the same: Distribute evenly and Center alignment act on the selection, each one Undo', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Canvas')
     const sub = async () => {
@@ -102,7 +102,7 @@ describe('Designer Shell arrange, layout density and their undo', () => {
   })
 
   // The density is the step a card drag moves in; choosing it lays nothing out.
-  it('배치 밀도 moves no card: no 자동 배치, no save, no 실행 취소, no zoom change; Toolbar and View menu show one value', async () => {
+  it('Layout density moves no card: no Auto layout, no save, no Undo, no zoom change; Toolbar and View menu show one value', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Canvas')
     const left = [[0, 0], [300, 120], [90, 400]]
@@ -125,7 +125,7 @@ describe('Designer Shell arrange, layout density and their undo', () => {
 
   // The three documents carry no document number, so their order is their title (D, N, R card); one row of free
   // documents (horizontal) or one column (vertical).
-  it('자동 배치 (Toolbar ▾ and Edit menu) lays the cards out at the server spacing whatever the density', async () => {
+  it('Auto layout (Toolbar ▾ and Edit menu) lays the cards out at the server spacing whatever the density', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Canvas')
     const LAID = { horizontal: [[520, 0], [260, 0], [0, 0]], vertical: [[0, 352], [0, 176], [0, 0]] }
@@ -146,7 +146,7 @@ describe('Designer Shell arrange, layout density and their undo', () => {
     }
   })
 
-  it('a drop of several cards is one 실행 취소, also by Ctrl+Z on a Flow with no editable draft', async () => {
+  it('a drop of several cards is one Undo, also by Ctrl+Z on a Flow with no editable draft', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Legacy')
     const ids = ['doc:p.ui.0003.0001-R', 'doc:p.ui.0003.0002-N', 'doc:p.ui.0003.0003-D']

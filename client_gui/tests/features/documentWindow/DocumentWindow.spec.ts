@@ -14,7 +14,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 const REPORT = 'flowgate.v02.0053.0007-TR'
 const ORDER = 'flowgate.v02.0053.0008-T'
 const GONE = 'flowgate.v02.0053.0099-TR'
-/** F81-9: an old TS stored with the 지시서 role in its title (written while it sat in the instruction slot). */
+/** an old TS stored with the 지시서 role in its title (written while it sat in the instruction slot). */
 const OLD_TS = 'flowgate.v02.0053.0012-TS'
 const FRONT = '---\ntitle: 작업레포트 — T#2\n---'
 
@@ -74,7 +74,7 @@ async function open(docId: string, mode: 'view' | 'edit' = 'view'): Promise<HTML
 }
 
 describe('the document window shows its body in the view', () => {
-  it('F81-9: a TS opened from any opener (no card: the document explorer) never shows a stored 「지시서」 role in its title', async () => {
+  it('a TS opened from any opener (no card: the document explorer) never shows a stored 「Instruction」 role in its title', async () => {
     openDocumentWindow(OLD_TS)
     await waitUntil(() => panelOf(OLD_TS))
     const panel = panelOf(OLD_TS)
@@ -123,7 +123,7 @@ describe('the document window shows its body in the view', () => {
     expect(windows()).toEqual([])
   })
 
-  it('a document that no longer exists: a short note in place of the body, only [닫기]', async () => {
+  it('a document that no longer exists: a short note in place of the body, only [Close]', async () => {
     const panel = await open(GONE)
     await waitUntil(() => expect(q(panel, 'document-window-gone')!.textContent).toBe('문서를 찾을 수 없습니다'))
     expect(footer(panel)).toEqual(['document-window-close'])
@@ -131,7 +131,7 @@ describe('the document window shows its body in the view', () => {
 })
 
 describe('the document window edits its body in place', () => {
-  it('✎ turns the same window to the editor with the body (frontmatter aside); 저장 writes it back and returns to the view', async () => {
+  it('✎ turns the same window to the editor with the body (frontmatter aside); Save writes it back and returns to the view', async () => {
     const panel = await open(REPORT)
     await click(q(panel, 'document-window-edit'))
     expect(windows()).toEqual([[REPORT, 'edit']])
@@ -149,7 +149,7 @@ describe('the document window edits its body in place', () => {
     expect(store.recordReads(REPORT)).toBe(2)
   })
 
-  it('취소 without changes goes back to the view at once', async () => {
+  it('Cancel without changes goes back to the view at once', async () => {
     const panel = await open(REPORT, 'edit')
     expect(q(panel, 'document-window-textarea')).not.toBeNull()
     await click(q(panel, 'document-window-cancel'))
@@ -158,7 +158,7 @@ describe('the document window edits its body in place', () => {
     expect(store.saves()).toEqual([])
   })
 
-  it('취소 with unsaved text asks once: 계속 편집 keeps the text, 버리기 drops it without saving', async () => {
+  it('Cancel with unsaved text asks once: Continue editing keeps the text, Discard drops it without saving', async () => {
     const panel = await open(REPORT, 'edit')
     await type(q(panel, 'document-window-textarea'), '저장 안 한 글')
     await click(q(panel, 'document-window-cancel'))
@@ -175,7 +175,7 @@ describe('the document window edits its body in place', () => {
   })
 
   // The editor bar is [취소] · [저장] · [닫기]; [닫기] takes the × / Esc path, so unsaved text is asked about once.
-  it('[닫기] in the editor bar: the bar is 취소, 저장, 닫기; without changes the window closes at once', async () => {
+  it('[Close] in the editor bar: the bar is Cancel, Save, Close; without changes the window closes at once', async () => {
     const panel = await open(REPORT, 'edit')
     const close = q(panel, 'document-window-close')!
     expect(close.textContent?.trim()).toBe('닫기')
@@ -191,7 +191,7 @@ describe('the document window edits its body in place', () => {
     expect(store.saves()).toEqual([])
   })
 
-  it('[닫기] with unsaved text asks once: 계속 편집 keeps the window and the text, 버리기 closes it without saving', async () => {
+  it('[Close] with unsaved text asks once: Continue editing keeps the window and the text, Discard closes it without saving', async () => {
     const panel = await open(REPORT, 'edit')
     await type(q(panel, 'document-window-textarea'), '저장 안 한 글')
     await click(q(panel, 'document-window-close'))
@@ -207,7 +207,7 @@ describe('the document window edits its body in place', () => {
     expect(store.files.get(REPORT)).toBe(`${FRONT}\n# 결과\n\n본문입니다.\n`)
   })
 
-  it('closing a window with unsaved text asks once; 버리기 closes it', async () => {
+  it('closing a window with unsaved text asks once; Discard closes it', async () => {
     const panel = await open(REPORT, 'edit')
     await type(q(panel, 'document-window-textarea'), '저장 안 한 글')
     await click(panel.querySelector<HTMLElement>('[data-modeless-action="close"]'))

@@ -78,7 +78,7 @@ describe('the run commands while an AI holds a card\'s question', () => {
   })
 })
 
-describe('the band line "실행 중 · Q 답변 중"', () => {
+describe('the band line "Running · Answering Q"', () => {
   it('runBandView tells it for idle, running and paused runs the server says an AI holds, never for a stopping run', () => {
     for (const status of ['idle', 'running', 'paused']) {
       const band = runBandView({ status, idleReason: status === 'idle' ? 'needs_intervention' : null, qaResponding: true, qaResponders: [responder(), responder({ itemId: 12, seq: 2 }), responder({ label: '작업 B · Q 답변', nodeKey: 'gn_b', itemId: 13 })] })!

@@ -160,7 +160,7 @@ describe('the review history window shows the timeline', () => {
     expect(documentWindowList()).toEqual([])
   })
 
-  it("a rejection: who, when and the reason, the AI response under it; a person's rejection says 사용자 and has no response", async () => {
+  it("a rejection: who, when and the reason, the AI response under it; a person's rejection says User and has no response", async () => {
     const panel = await open(DOC)
     const byAi = entry(panel, 'reject:r1')
     expect(text(q(byAi, 'history-who'))).toBe('AI · Codex1')
@@ -202,7 +202,7 @@ describe('the review history window shows the timeline', () => {
 })
 
 describe('the history window filters, folds and reports its state', () => {
-  it('the filter: 반려 shows the rejections, AI 검수 the reviews, 전체 everything; the counts stay', async () => {
+  it('the filter: Reject shows the rejections, AI Review the reviews, All everything; the counts stay', async () => {
     const panel = await open(DOC)
     const filter = (name: string) => panel.querySelector<HTMLElement>(`[data-test="history-filter"][data-filter="${name}"]`)
     await click(filter('reject'))

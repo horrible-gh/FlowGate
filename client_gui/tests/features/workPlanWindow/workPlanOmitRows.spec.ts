@@ -18,14 +18,14 @@ beforeEach(async () => {
 
 afterEach(resetWindows)
 
-describe('「지시 생략」: the rows that offer it and when it is off', () => {
+describe('「Skip instruction」: the rows that offer it and when it is off', () => {
   it('the rule: N / T instruction and D / P / L / DB Steps; not TS, a result, a locked Step, DS or T2', () => {
     const of = (type: string, pair_role: string, locked = false) => omitEligible({ type, pair_role: pair_role as any, locked })
     expect([of('N', 'instruction'), of('T', 'instruction'), of('D', 'single'), of('P', 'single'), of('L', 'single'), of('DB', 'single')]).toEqual([true, true, true, true, true, true])
     expect([of('TS', 'instruction'), of('TR', 'result'), of('NR', 'result'), of('TR2', 'result'), of('TSR', 'result', true), of('T', 'instruction', true), of('DS', 'single'), of('T2', 'instruction')]).toEqual([false, false, false, false, false, false, false, false])
   })
 
-  it('an icon beside ✎ on the eligible rows only; text set → 「내용 있음」; the tooltips name it by the row', async () => {
+  it('an icon beside ✎ on the eligible rows only; text set → 「Has content」; the tooltips name it by the row', async () => {
     await open()
     expect(deploy.statusReads()).toBe(1)
     for (const id of ['c_t1|result', 'c_t2|result', 'c_ts1|main', 'c_ts1|result']) expect(omit(id)).toBeNull()
@@ -67,7 +67,7 @@ describe('「지시 생략」: the rows that offer it and when it is off', () =>
     expect(omit('c_d1|main')!.title).toBe('설계 지시 생략 — 최종 승인된 작업계획은 편집할 수 없습니다.')
   })
 
-  it('unsaved edits: 「먼저 저장」', async () => {
+  it('unsaved edits: 「Save first」', async () => {
     await open()
     await typeInto(q('wp-edit-step-note', row('c_t2|main')!), '바뀐 메모')
     expect(omit('c_t2|main')!.disabled).toBe(true)
@@ -87,7 +87,7 @@ describe('「지시 생략」: the rows that offer it and when it is off', () =>
     ['not deployable (not a card plan)', () => statusAnswer({ deployable: false, reason: 'wp_not_on_card', wp_node_key: null })],
     ['not deployable (the run lock)', () => statusAnswer({ deployable: false, reason: 'graph_run_locked' })],
     ['the status read failed', () => null],
-  ])('%s: 「전개 불가」', async (_name, status) => {
+  ])('%s: 「Cannot deploy」', async (_name, status) => {
     deploy.status = status()
     await open()
     expect(omit('c_t2|main')!.disabled).toBe(true)
@@ -95,7 +95,7 @@ describe('「지시 생략」: the rows that offer it and when it is off', () =>
     expect(omit('c_d1|main')!.title).toBe('설계 지시 생략 — 전개 불가')
   })
 
-  it('the status is read when the window opens and again after a plain [저장]', async () => {
+  it('the status is read when the window opens and again after a plain [Save]', async () => {
     await open()
     expect(deploy.statusReads()).toBe(1)
     await typeInto(q('wp-edit-step-note', row('c_t2|main')!), '메모')

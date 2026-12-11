@@ -13,7 +13,7 @@ import type { QuickMessage } from '@/features/conversation/quickMessages/api'
 import { buildOutgoingText, loadStickyIds } from '@/features/conversation/quickMessages/useQuickMessages'
 import { quickBlock as block } from '@/features/conversation/quickMessages/quickMarkup'
 
-// flowgate.v02test.0072 card 2: the quick message row above the chat input. Off = grey; on = red (계속, sticky) or
+// the quick message row above the chat input. Off = grey; on = red (계속, sticky) or
 // blue (1회, once); a send carries the typed text + the on quick messages in row order; sticky survives F5 (browser
 // storage per user and project); once turns off after an accepted send; a failed load hides the row and adds nothing.
 const PROJECT = 'p'

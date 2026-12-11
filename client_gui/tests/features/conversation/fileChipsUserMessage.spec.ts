@@ -1,4 +1,4 @@
-// v02test.0074 card "6-화면": a person's message draws the same chips and stays plain text otherwise; the container's
+// a person's message draws the same chips and stays plain text otherwise; the container's
 // Flow and its attachment window reach the chips of the open chat.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { downloadCapture, type DownloadCapture } from '@testkit/browser/downloadCapture'

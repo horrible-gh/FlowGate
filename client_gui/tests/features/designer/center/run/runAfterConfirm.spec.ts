@@ -12,7 +12,7 @@ import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/
 import type { FlowGraphSource, FlowRunCommand, FlowRunInfo } from '@/features/designer/center/graph/flowGraphSource'
 import { fixtureFlowGraphSource } from '@/features/designer/center/graph/fixtureFlowGraphSource'
 import { createFlowRunControl, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
-import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { fakeClock, scheduleOnFakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
 const P = 'flowgate'
@@ -67,7 +67,7 @@ function server() {
 function archiveRead(server: { archived: boolean; silent?: boolean } = { archived: false }) {
   return vi.fn((_flowId: string) => new Promise<{ archived: boolean }>((resolve) => {
     const archived = server.archived
-    if (!server.silent) setTimeout(() => resolve({ archived }), ARCHIVE_MS)
+    if (!server.silent) scheduleOnFakeClock(() => resolve({ archived }), ARCHIVE_MS)
   }))
 }
 

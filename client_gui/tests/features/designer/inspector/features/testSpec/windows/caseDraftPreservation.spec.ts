@@ -127,7 +127,7 @@ describe('a brief save is never reported as saved when it is refused or uncertai
 
 describe('the test card windows follow the existing window rules', () => {
   const heading = (w: VueWrapper) => w.get('.ui-modeless-title')
-  it('the scenario window header names 시나리오 without the TS code; ids use the identifier type and ✎ is an icon button', async () => {
+  it('the scenario window header names Scenario without the TS code; ids use the identifier type and ✎ is an icon button', async () => {
     const w = await ui.render(['scenario'])
     expect(heading(w).text()).toBe('시나리오')
     expect(heading(w).find('.mark').exists()).toBe(false)
@@ -147,7 +147,7 @@ describe('the test card windows follow the existing window rules', () => {
     expect(heading(w).text().match(/TC-1/g)).toHaveLength(1)
   })
 
-  it("the case window bar is the card memo window's: [AI 호출] robot, [삭제] · [저장] · [닫기] at the right end", async () => {
+  it("the case window bar is the card memo window's: [Invoke AI] robot, [Delete] · [Save] · [Close] at the right end", async () => {
     const w = await ui.render(['case'])
     const bar = w.get('.case-bar')
     expect(bar.findAll('[data-test]').map((b) => b.attributes('data-test'))).toEqual(['case-delete', 'case-save', 'case-close'])
@@ -165,7 +165,7 @@ describe('the test card windows follow the existing window rules', () => {
     expect(w.get('.case-bar').findAll('[data-test]').map((b) => b.attributes('data-test'))).toEqual(['case-save', 'case-close'])
   })
 
-  it("the scenario window: no number before 케이스, and its whole rewrite is the cards' robot button", async () => {
+  it("the scenario window: no number before Case, and its whole rewrite is the cards' robot button", async () => {
     const w = await ui.render(['scenario'])
     expect(w.get('.scenario > h3').text()).not.toContain('①')
     expect(w.get('.scenario > h3').text().startsWith('케이스')).toBe(true)
@@ -173,7 +173,7 @@ describe('the test card windows follow the existing window rules', () => {
     expect(rewrite.attributes('data-icon')).toBe('robot'); expect(rewrite.attributes('aria-label')).toBe('전체 다시 작성')
   })
 
-  it('the brief window is the requirement document editor: the title alone, the text filling it, [취소] · [저장] · [닫기] in the bar', async () => {
+  it('the brief window is the requirement document editor: the title alone, the text filling it, [Cancel] · [Save] · [Close] in the bar', async () => {
     const w = await ui.render(['brief'])
     expect(heading(w).text()).toBe('지시서')
     expect(heading(w).find('.mark').exists()).toBe(false)

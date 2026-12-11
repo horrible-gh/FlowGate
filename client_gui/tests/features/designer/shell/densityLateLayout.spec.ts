@@ -48,8 +48,8 @@ const CASES = [
   ['menu', 'the root document read', 'Legacy', 'document', LEGACY, [[2000, 1500], [2300, 1540], [2600, 1580]], [[0, 0], [0, 200], [260, 200]]],
 ] as const
 
-describe('Designer Shell density and 자동 배치 that waits on a read', () => {
-  it.each(CASES)('%s: every density on a Flow 자동 배치 would read (%s) reads and moves nothing', async (from, _read, label, held, ids, left) => {
+describe('Designer Shell density and Auto layout that waits on a read', () => {
+  it.each(CASES)('%s: every density on a Flow Auto layout would read (%s) reads and moves nothing', async (from, _read, label, held, ids, left) => {
     const { server, scene } = start()
     const w = await scene.mount()
     await openFlow(w, label)
@@ -69,7 +69,7 @@ describe('Designer Shell density and 자동 배치 that waits on a read', () => 
     expect(server.saves).toEqual([])
   })
 
-  it.each(CASES)('%s: 자동 배치 waiting on %s (%s) is laid out at the server spacing whatever density comes meanwhile', async (from, _read, label, held, ids, left, laidOut) => {
+  it.each(CASES)('%s: Auto layout waiting on %s (%s) is laid out at the server spacing whatever density comes meanwhile', async (from, _read, label, held, ids, left, laidOut) => {
     const { server, scene } = start()
     const w = await scene.mount()
     await openFlow(w, label)

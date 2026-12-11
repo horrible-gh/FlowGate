@@ -62,7 +62,7 @@ describe('work plan edit window review popover', () => {
     expect(server.saves()).toEqual([])
   })
 
-  it('changes count and reviewer of that row only, clears and disables the reviewer at 0, keeps values over close and reopen, and sends them with [저장]', async () => {
+  it('changes count and reviewer of that row only, clears and disables the reviewer at 0, keeps values over close and reopen, and sends them with [Save]', async () => {
     await open()
     await click(q('wp-edit-card-toggle', card('c_t2')!))
     await click(button('c_t2|main'))
@@ -98,7 +98,7 @@ describe('work plan edit window review popover', () => {
     expect(sent.filter((step: any) => step.key !== 'T#2')).toEqual(pairedDesignBody(planBody() as any).steps.filter((step: any) => step.key !== 'T#2'))
   })
 
-  it('closes on [완료], a press outside and Esc (Esc never closes the window), on the same button, and moves with another row’s button', async () => {
+  it('closes on [Done], a press outside and Esc (Esc never closes the window), on the same button, and moves with another row’s button', async () => {
     await open()
     await click(q('wp-edit-card-toggle', card('c_t1')!))
     await click(button('c_t1|main'))

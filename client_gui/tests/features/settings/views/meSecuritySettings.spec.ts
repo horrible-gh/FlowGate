@@ -89,7 +89,7 @@ beforeEach(async () => {
   await router.replace('/')
 })
 
-describe('the 보안 · 세션 screen', () => {
+describe('the Security · Sessions screen', () => {
   it('ending another session sends one DELETE and drops it from the list; the current session is only offered logout', async () => {
     const w = await open('/settings/me/security')
     expect(since()).toEqual(['GET /auth/sessions'])
@@ -208,7 +208,7 @@ describe('the 보안 · 세션 screen', () => {
 })
 
 describe('opening the password change', () => {
-  it('변경 opens the inputs, 취소 closes them and forgets the input; nothing is sent', async () => {
+  it('Change opens the inputs, Cancel closes them and forgets the input; nothing is sent', async () => {
     const w = await open('/settings/me/security')
     await w.get('[data-testid="password-open"]').trigger('click')
     await w.get('[data-testid="current-password"]').setValue(OLD_PASSWORD)

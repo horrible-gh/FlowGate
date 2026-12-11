@@ -90,7 +90,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('설정 › 팀', () => {
+describe('Settings › Teams', () => {
   it('lists all teams with their people, added workspaces and the project roles they hold; no workspace picker', async () => {
     const w = await open()
     expect(callLog()).toContain('GET /api/v1/teams')

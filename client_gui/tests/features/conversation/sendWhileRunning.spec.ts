@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 describe('sending while the AI answers', () => {
-  it('stores the message at once, marks it 대기 and starts no second run while the first runs', async () => {
+  it('stores the message at once, marks it Waiting and starts no second run while the first runs', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     expect(rig.session.state.runId).toBe('run-live')
@@ -39,7 +39,7 @@ describe('sending while the AI answers', () => {
     expect(rig.session.timeline.value.filter((item) => item.kind === 'message' && 'waiting' in item && item.waiting)).toHaveLength(2)
   })
 
-  it('starts one follow-up call once the run has ended, then the 대기 marks go', async () => {
+  it('starts one follow-up call once the run has ended, then the Waiting marks go', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     rig.data.activeRun = null

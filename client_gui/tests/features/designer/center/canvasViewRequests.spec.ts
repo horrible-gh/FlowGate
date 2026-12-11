@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { elementSize } from '@testkit/browser/elementSize'
 import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'

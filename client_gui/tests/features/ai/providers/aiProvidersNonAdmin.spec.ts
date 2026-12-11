@@ -48,7 +48,7 @@ async function mountPanel({
   return wrapper
 }
 
-describe('AI 목록 for someone who cannot change system AI', () => {
+describe('AI List for someone who cannot change system AI', () => {
   it('shows no owner filter, no switched-off system AI, and ranks the shown cards from 1', async () => {
     const wrapper = await mountPanel({ order: ['sys-a', 'sys-off', 'my-a', 'sys-b'] })
     expect(wrapper.find('.segmented').exists()).toBe(false)

@@ -156,7 +156,7 @@ describe('test scenario in the document window', () => {
     expect(q(panel, 'test-spec-overall')).toBeNull()
   })
 
-  it('✎ edits the stored text of a test document; 저장 writes it with the frontmatter and the view reads it again', async () => {
+  it('✎ edits the stored text of a test document; Save writes it with the frontmatter and the view reads it again', async () => {
     const panel = await open(SPEC)
     await click(q(panel, 'document-window-edit'))
     const area = q(panel, 'document-window-textarea') as HTMLTextAreaElement

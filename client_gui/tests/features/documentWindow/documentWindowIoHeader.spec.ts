@@ -65,7 +65,7 @@ async function open(docId: string, mode: 'view' | 'edit' = 'view'): Promise<HTML
   return panelOf(docId)
 }
 
-describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]', () => {
+describe('header: [Upload][Download] │ [copy / edit][minimize][close]', () => {
   it('the group leads the actions, parted by a line; the existing icons keep their order', async () => {
     await open(DOC)
     const order = [...titlebar(DOC).querySelectorAll('button, [data-test="document-io-divider"]')].map(
@@ -100,7 +100,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(q(titlebar(DOC), 'document-io')).not.toBeNull()
   })
 
-  it('the bottom bars stay as they are: view [편집][닫기], editor [취소][저장][닫기]', async () => {
+  it('the bottom bars stay as they are: view [Edit][Close], editor [Cancel][Save][Close]', async () => {
     await open(DOC)
     expect([...bar(DOC, 'viewer').querySelectorAll('button')].map((node) => node.textContent?.trim())).toEqual(['편집', '닫기'])
     await click(q(bar(DOC, 'viewer'), 'document-window-edit'))
@@ -115,7 +115,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(bubbled).not.toHaveBeenCalled()
   })
 
-  it('disabled buttons stay with their reason: 권한 없음 (read 403)', async () => {
+  it('disabled buttons stay with their reason: No permission (read 403)', async () => {
     store.denied.set(DOC, 403)
     openDocumentWindow(DOC)
     await waitUntil(() => panelOf(DOC))
@@ -128,7 +128,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(up.parentElement!.getAttribute('title')).toBe('권한 없음')
   })
 
-  it('a document that is not editable: upload disabled 편집 불가 상태, download usable', async () => {
+  it('a document that is not editable: upload disabled Not editable, download usable', async () => {
     store.record(DOC, { is_editable: false })
     await open(DOC)
     expect((q(titlebar(DOC), 'document-io-upload') as HTMLButtonElement).disabled).toBe(true)
@@ -137,7 +137,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
   })
 })
 
-describe('a work plan’s header: [다운로드] the stored body, [업로드] the plan window’s JSON import', () => {
+describe('a work plan’s header: [Download] the stored body, [Upload] the plan window’s JSON import', () => {
   let capture: DownloadCapture
   let planRead: { requests: unknown[] }
   let download: { requests: unknown[] }
@@ -149,7 +149,7 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     download = apiFake.on(DOWNLOAD, apiFake.ok('# md'))
   })
 
-  it('[다운로드]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
+  it('[Download]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
     await open(PLAN)
     await click(q(titlebar(PLAN), 'document-io-download'))
     await waitUntil(() => expect(capture.downloads).toHaveLength(1))
@@ -161,7 +161,7 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     expect(await documentIoReadFile(blob)).toBe(`${JSON.stringify(hiddenPlanBody(), null, 2)}\n`)
   })
 
-  it('[업로드] (with the Designer’s opener): the plan window’s [JSON 가져오기]; no text save', async () => {
+  it('[Upload] (with the Designer’s opener): the plan window’s [JSON Import]; no text save', async () => {
     setWorkPlanEditOpener(() => ({ external: () => null }))
     await open(PLAN)
     const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
@@ -176,7 +176,7 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     await waitUntil(() => expect(document.body.querySelector('[data-test="wp-json-window"]')?.getAttribute('data-mode')).toBe('import'))
   })
 
-  it('without a Designer to tell the Flow’s verdict the [업로드] stays, off as locked', async () => {
+  it('without a Designer to tell the Flow’s verdict the [Upload] stays, off as locked', async () => {
     await open(PLAN)
     const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
     expect(up.disabled).toBe(true)

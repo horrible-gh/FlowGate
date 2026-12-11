@@ -8,7 +8,7 @@ const node = (id: string, x: number, y: number, extra: Partial<FlowGraphNode> = 
   id, kind: 'design', title: id, x, y, movable: true, ...extra,
 })
 
-describe('정렬 / 균등 분배 of the selected cards', () => {
+describe('Align / Distribute evenly of the selected cards', () => {
   const cards = [node('a', 40, 300), node('b', 300, 100), node('c', 130, 520), node('d', 900, 900)]
   const run = (kind: ArrangeKind, nodes = cards, selected = ['a', 'b', 'c']) =>
     Object.fromEntries(arrangeSelection(nodes, selected, kind).map((p) => [p.nodeId, [p.x, p.y]]))
@@ -44,7 +44,7 @@ describe('정렬 / 균등 분배 of the selected cards', () => {
     expect(run('align-left', outside, ['a', 'b'])).toEqual({ b: [0, 100] })
   })
 
-  it('the Edit menu / Toolbar commands follow the selection size (2 for 정렬, 3 for 균등 분배)', () => {
+  it('the Edit menu / Toolbar commands follow the selection size (2 for Align, 3 for Distribute evenly)', () => {
     const commands = DESIGNER_ARRANGE_GROUPS.flat()
     expect(commands.map((c) => c.slice('edit.'.length))).toEqual([...ARRANGE_KINDS])
     const enabled = (count: number) => commands.filter((c) => isMenuCommandEnabled(c, null, { ...ALL_MENU_TARGETS, selectedCount: count }))

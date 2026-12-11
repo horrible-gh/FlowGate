@@ -124,7 +124,7 @@ describe('project reads that fail or arrive late', () => {
     [401, '로그인이 필요하거나 세션이 만료되어 저장 경로를 불러오지 못했습니다.'],
     [403, '이 프로젝트의 저장 경로를 볼 권한이 없습니다.'],
     [500, '저장 경로를 불러오지 못했습니다.'],
-  ])('the storage root answered %i: an error, never 미설정; retry repeats this read only', async (status, title) => {
+  ])('the storage root answered %i: an error, never Not configured; retry repeats this read only', async (status, title) => {
     projectState.fail[ROOT('p1')] = status
     const w = await open('/settings/project/p1/paths')
     await waitFor(w, '[data-testid="paths-error"]')
@@ -142,7 +142,7 @@ describe('project reads that fail or arrive late', () => {
     [401, '로그인이 필요하거나 세션이 만료되어 Git 설정을 불러오지 못했습니다.'],
     [403, '이 프로젝트의 Git 설정을 볼 권한이 없습니다.'],
     [500, 'Git 설정을 불러오지 못했습니다.'],
-  ])('the git config answered %i: an error, never "Git이 설정되지 않았습니다"', async (status, title) => {
+  ])('the git config answered %i: an error, never "Gitis not configured"', async (status, title) => {
     projectState.fail[GIT('p1')] = status
     const w = await open('/settings/project/p1/git')
     await waitFor(w, '[data-testid="git-error"]')

@@ -104,7 +104,7 @@ describe('work plan edit window as a modeless window', () => {
     expect(workPlanEditWindowList()[0].minimized).toBe(false)
   })
 
-  it('closes with × of the titlebar like [닫기] (asks first when dirty)', async () => {
+  it('closes with × of the titlebar like [Close] (asks first when dirty)', async () => {
     await open()
     await typeInto(q('wp-edit-step-note', row('c_d1|main')!), '변경')
     await click(document.body.querySelector<HTMLElement>('.ui-modeless-panel [data-modeless-action="close"]'))
@@ -115,7 +115,7 @@ describe('work plan edit window as a modeless window', () => {
 })
 
 describe('work plan edit window editing and the one save', () => {
-  it('makes the window dirty on a per-row AI and note and PUTs the whole body with base_revision_no on [저장]', async () => {
+  it('makes the window dirty on a per-row AI and note and PUTs the whole body with base_revision_no on [Save]', async () => {
     const saved = vi.fn()
     await open({ saved })
     await pick(q('wp-edit-step-provider', row('c_t1|main')!), 'aip_sonnet')
@@ -144,7 +144,7 @@ describe('work plan edit window editing and the one save', () => {
     expect(server.lastSave().base_revision_no).toBe(3)
   })
 
-  it('gives a new card no AI even with a default AI set, and [모두 적용] fills every unlocked Step', async () => {
+  it('gives a new card no AI even with a default AI set, and [Apply all] fills every unlocked Step', async () => {
     await open()
     await click(q('wp-edit-quantity-inc', box('T')!))
     expect(box('T')?.dataset.count).toBe('3')

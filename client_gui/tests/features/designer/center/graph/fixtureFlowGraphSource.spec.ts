@@ -69,7 +69,7 @@ describe('fixtureFlowGraphSource', () => {
     expect(Math.max(...inDegree.values())).toBeGreaterThan(1)
   })
 
-  it('sample node titles avoid Flow, 흐름 and 플로 not followed by 우', () => {
+  it('sample node titles avoid Flow, Korean word for flow and Incomplete Korean Flow spelling not followed by Final syllable', () => {
     for (const id of FLOW_IDS) {
       for (const node of buildFixtureFlowGraph(id).nodes) expect(node.title).not.toMatch(/Flow|흐름|플로(?!우)/)
     }

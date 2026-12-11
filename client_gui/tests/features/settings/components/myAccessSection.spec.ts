@@ -49,7 +49,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('내 설정 › 계정 › 내 팀 · 프로젝트 · 역할', () => {
+describe('My settings › Account › My teams · Project · Role', () => {
   it('shows the teams, the final role, where it came from and what the server allows', async () => {
     setCurrentUser({
       ...ME,

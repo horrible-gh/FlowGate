@@ -41,7 +41,7 @@ function many(folders: number, per: number): WorktreeFile[] {
   return files
 }
 
-describe('파일 관리 — 100+ files stay inside the window', () => {
+describe('File management — 100+ files stay inside the window', () => {
   it('150 files: one page of the first folder, more, fold per folder, search and type filter — all in the viewport above the commit line', async () => {
     const t = setupWorktree(worktreeStatus({ files: many(6, 25) }))
     await mountWorktree(t)
@@ -78,7 +78,7 @@ describe('파일 관리 — 100+ files stay inside the window', () => {
   })
 })
 
-describe('파일 관리 — folder selection', () => {
+describe('File management — folder selection', () => {
   it('the folder checkbox is apart from the fold and shows all / some / none of its selectable files', async () => {
     const t = setupWorktree(worktreeStatus({ files: many(6, 25) }))
     await mountWorktree(t)
@@ -138,7 +138,7 @@ describe('파일 관리 — folder selection', () => {
     expect(folderBox('pkg/f01').indeterminate).toBe(true)
   })
 
-  it('protected files: no checkbox, not in 전체 선택 or a folder; a folder of only protected files has its checkbox off', async () => {
+  it('protected files: no checkbox, not in Select all or a folder; a folder of only protected files has its checkbox off', async () => {
     const t = setupWorktree(
       worktreeStatus({
         files: [worktreeFile('src/a.ts'), managed('src/lock.ts'), managed('flowgate/m1.json'), managed('flowgate/m2.json')],
@@ -166,8 +166,8 @@ describe('파일 관리 — folder selection', () => {
   })
 })
 
-describe('파일 관리 — selection bar', () => {
-  it('left to right: 전체 선택 → Stage → Stage 해제 → 전체 Stage / 전체 해제, only the active ones, the count aside', async () => {
+describe('File management — selection bar', () => {
+  it('left to right: Select all → Stage → Stage Unstage → All Stage / Clear all, only the active ones, the count aside', async () => {
     const t = setupWorktree(worktreeStatus({ files: [worktreeFile('src/a.ts'), worktreeFile('src/b.ts'), staged('src/s.ts')] }))
     await mountWorktree(t)
     expect(bulk()).toEqual(['git-select-all', 'git-changes-stage-all'])
@@ -190,7 +190,7 @@ describe('파일 관리 — selection bar', () => {
     expect(callsOfWorktree(t.wt, 'unstage')).toContainEqual([GROUP, { paths: ['src/s.ts'] }, 'wt-1'])
   })
 
-  it('nothing left to stage: 전체 해제 takes the last place', async () => {
+  it('nothing left to stage: Clear all takes the last place', async () => {
     const t = setupWorktree(worktreeStatus({ files: [staged('src/s.ts'), staged('src/t.ts')] }))
     await mountWorktree(t)
     expect(bulk()).toEqual(['git-select-all', 'git-changes-unstage-all'])
@@ -200,8 +200,8 @@ describe('파일 관리 — selection bar', () => {
   })
 })
 
-describe('파일 관리 — commit line', () => {
-  it('Stage 0: message, 🤖 and 커밋 all disabled, with no line just for that; a Stage opens message and 🤖; an empty message keeps 커밋 off', async () => {
+describe('File management — commit line', () => {
+  it('Stage 0: message, 🤖 and Commit all disabled, with no line just for that; a Stage opens message and 🤖; an empty message keeps Commit off', async () => {
     const t = setupWorktree(worktreeStatus({ files: [worktreeFile('src/a.ts')] }))
     await mountWorktree(t)
     expect([message().disabled, ai().disabled, commit().disabled]).toEqual([true, true, true])

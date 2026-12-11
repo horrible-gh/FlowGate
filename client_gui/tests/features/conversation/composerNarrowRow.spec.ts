@@ -8,7 +8,7 @@ import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import ComposerSettings from '@/features/conversation/ComposerSettings.vue'
 import ComposerToolsMenu from '@/features/conversation/ComposerToolsMenu.vue'
 
-// F91-10: the composer row fits narrow widths (AI icon below 420px, ⚙ into the ⋯ menu below 370px).
+// the composer row fits narrow widths (AI icon below 420px, ⚙ into the ⋯ menu below 370px).
 const A = 'p.m.0001.0002-CH'
 const NAME = 'Claude Opus 5.5'
 
@@ -18,7 +18,7 @@ const mountNarrow = () => mountPanel(
   { listProviders: async () => ({ providers: [{ id: 'opus', name: NAME }, { id: 'sonnet', name: 'Sonnet 5' }], defaultProviderId: 'opus' }) },
 )
 
-describe('composer row at narrow widths (F91-10)', () => {
+describe('composer row at narrow widths', () => {
   it('keeps the AI name in title and aria-label for the icon button', async () => {
     const panel = await mountNarrow()
     const btn = panel.find('conv-provider-btn')

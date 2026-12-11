@@ -28,7 +28,7 @@ const fillCreateForm = async (w: Awaited<ReturnType<typeof open>>) => {
 }
 
 describe('system users screen: workspace UI gone, guards kept', () => {
-  it('no workspace tile / filter / column / drawer chips / create picker; no disabled "준비 중" row', async () => {
+  it('no workspace tile / filter / column / drawer chips / create picker; no disabled "Preparing" row', async () => {
     const w = await open(USERS)
     expect(calls()).toEqual([LIST])
     expect(w.find('[data-testid="tile-nows"]').exists()).toBe(false)
@@ -150,7 +150,7 @@ describe('system users screen: a re-read that fails after a change is not a succ
     expect(w.get(DRAWER).classes()).not.toContain('on')
   })
 
-  it('create 201 then the re-read 500: the invite link (shown once) stays, no "생성됨", the error stays over the list', async () => {
+  it('create 201 then the re-read 500: the invite link (shown once) stays, no "Created", the error stays over the list', async () => {
     const w = await open(USERS)
     await fillCreateForm(w)
     server.failUsersGet = 500

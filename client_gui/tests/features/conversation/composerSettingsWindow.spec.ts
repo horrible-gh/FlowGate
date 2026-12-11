@@ -1,5 +1,5 @@
-// settings window (v02test.0096, item 4): a modeless window with 대화 / 음성 / AI tabs on top, the last place, size and tab
-// remembered, always inside the viewport, and the AI tab's saves. F96-8: the height follows the content unless resized by
+// settings window: a modeless window with 대화 / 음성 / AI tabs on top, the last place, size and tab
+// remembered, always inside the viewport, and the AI tab's saves. The height follows the content unless resized by
 // hand, and the 대화 tab saves each change at once.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settle } from '@testkit/time/settle'
@@ -13,7 +13,7 @@ beforeEach(() => {
   resetAiFavoritesCache()
 })
 
-describe('settings window (v02test.0096, item 4)', () => {
+describe('settings window', () => {
   it('opens as a modeless window with chat / voice / AI tabs on top; a press elsewhere keeps it open', async () => {
     const w = await mountSettings()
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
@@ -57,7 +57,7 @@ describe('settings window (v02test.0096, item 4)', () => {
     expect(parseStoredWindow('{broken')).toEqual({ rect: null, tab: null, sized: false })
   })
 
-  it('F96-8: follows the content height; an old stored height (400) is not used, only a size set by hand', async () => {
+  it('follows the content height; an old stored height (400) is not used, only a size set by hand', async () => {
     localStorage.setItem(SETTINGS_WINDOW_KEY, JSON.stringify({ rect: { x: 20, y: 20, width: 360, height: 400 }, tab: 'chat' }))
     expect(parseStoredWindow(localStorage.getItem(SETTINGS_WINDOW_KEY)).sized).toBe(false)
     const w = await mountSettings()
@@ -80,7 +80,7 @@ describe('settings window (v02test.0096, item 4)', () => {
     expect(parseStoredWindow(localStorage.getItem(SETTINGS_WINDOW_KEY)).sized).toBe(false)
   })
 
-  it('F96-8: the chat tab has no cancel or save and saves a change at once; a failure puts the old value back', async () => {
+  it('the chat tab has no cancel or save and saves a change at once; a failure puts the old value back', async () => {
     const w = await mountSettings()
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
     expect(w.find('[data-test="conv-settings-save"]').exists()).toBe(false)
@@ -116,7 +116,7 @@ describe('settings window (v02test.0096, item 4)', () => {
     expect((w.get('[data-test="conv-setting-command-policy"]').element as HTMLSelectElement).value).toBe('user_approval')
   })
 
-  it('AI tab: pinned AI / chat max time / title AI and the pin; no this-chat AI or max repeat (F108-6)', async () => {
+  it('AI tab: pinned AI / chat max time / title AI and the pin; no this-chat AI or max repeat', async () => {
     const w = await mountSettings()
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
     await w.findAll('[role="tab"]')[2].trigger('click')

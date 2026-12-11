@@ -9,7 +9,7 @@ import { settle } from '@testkit/time/settle'
 
 const FLOW = 'p.ui.0002'
 
-describe('Designer Shell 배치 밀도 is the card drag step', () => {
+describe('Designer Shell Layout density is the card drag step', () => {
   // A drag of R by (47, 23), halfway at (23.5, 11.5): each density's step, from the Toolbar or the View menu.
   const CASES = [
     ['wide', 'toolbar', '40', [40, 0], [40, 40]],
@@ -48,7 +48,7 @@ describe('Designer Shell 배치 밀도 is the card drag step', () => {
     expect(scene.saved).toEqual({ [R]: end })
   })
 
-  it('the four densities move the same drag by visibly different steps; 자율형 forces none', async () => {
+  it('the four densities move the same drag by visibly different steps; Freeform forces none', async () => {
     const w = await startDensityScene().mount()
     await openCanvasFlow(w)
     const ends: Record<string, [number, number]> = {}
@@ -63,7 +63,7 @@ describe('Designer Shell 배치 밀도 is the card drag step', () => {
     expect(ends).toEqual({ wide: [240, 160], normal: [260, 140], narrow: [250, 140], free: [253, 143] })
   })
 
-  it('a dragged selection moves by one step offset and keeps its layout; one 실행 취소 brings it all back', async () => {
+  it('a dragged selection moves by one step offset and keeps its layout; one Undo brings it all back', async () => {
     const scene = startDensityScene()
     const w = await scene.mount()
     await openCanvasFlow(w)

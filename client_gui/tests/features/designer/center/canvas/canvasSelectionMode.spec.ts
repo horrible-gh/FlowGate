@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { VueFlow, type GraphNode } from '@vue-flow/core'
+import { VueFlow, type GraphNode } from '@testkit/seed/features/designer/vueFlowAccess'
 import { elementSize } from '@testkit/browser/elementSize'
 import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'

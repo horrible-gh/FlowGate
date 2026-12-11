@@ -36,7 +36,7 @@ describe('reflection reading', () => {
     expect(list.summary.storeAvailable).toBe(false)
   })
 
-  it('words a plain card as "작업 1 · 5파일" and lists only what a merge changed itself', () => {
+  it('words a plain card as "Work 1 · 5files" and lists only what a merge changed itself', () => {
     const files = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ file_id: index + 1, path: `${name}.txt`, change_type: 'M', before: { exists: true }, after: { exists: true } }))
     const list = toReflectionList({
       summary: { commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 }, unrecorded_count: 0 },
@@ -53,7 +53,7 @@ describe('reflection reading', () => {
     ])
   })
 
-  it('words a reverted card as "작업 1 · 되돌림 1 · 0파일" and keeps "작업 1 · 5파일" when nothing was reverted', () => {
+  it('words a reverted card as "Work 1 · Revert 1 · 0files" and keeps "Work 1 · 5files" when nothing was reverted', () => {
     const fill = (words: unknown, params: Record<string, number | string>) =>
       Object.entries(params).reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), String(words)).trim()
     const ko = APP_MESSAGES.ko.reflection_window as Record<string, unknown> & { line: Record<string, unknown> }
@@ -73,7 +73,7 @@ describe('reflection reading', () => {
     expect(toReflectionSummary({ commit_count: 1, revert_count: -1 }).revertCount).toBe(0)
   })
 
-  it('reads a new file with an empty 반영 전 and a binary file with no text', () => {
+  it('reads a new file with an empty Before apply and a binary file with no text', () => {
     const file = toReflectionFileContent({ file: { file_id: 9, path: 'x.bin', change_type: 'A', is_binary: true, before: { exists: false }, after: { exists: true, size: 3, text: null } } })
     expect(file?.before.exists).toBe(false)
     expect(file?.after).toMatchObject({ exists: true, text: null, truncated: false })

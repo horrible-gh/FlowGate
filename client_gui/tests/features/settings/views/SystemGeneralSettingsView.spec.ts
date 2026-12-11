@@ -63,7 +63,7 @@ describe('system general screen', () => {
       expect(writes()).toEqual([])
     })
 
-    it('an unset stored value is "미설정", not a path; no environment notice without the override', async () => {
+    it('an unset stored value is "Not configured", not a path; no environment notice without the override', async () => {
       server.root = { project_id: null, configured_value: null, project_override: null, effective_value: '/srv/flowgate/storage', effective_source: 'default', env_override: false }
       const w = await open(GENERAL)
       expect(w.get('[data-testid="root-configured"]').text()).toBe('미설정')

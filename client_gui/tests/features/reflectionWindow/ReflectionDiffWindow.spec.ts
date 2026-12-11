@@ -46,7 +46,7 @@ describe('reflection diff window', () => {
     expect(wrapper.get('[data-side="after"] [data-test="reflection-diff-inline"]').text()).toBe('2')
   })
 
-  it('shows no position, no steps and no marks without a change, and keeps the empty 반영 전 of a new file', async () => {
+  it('shows no position, no steps and no marks without a change, and keeps the empty Before apply of a new file', async () => {
     const same = await openDiff('a\nb', 'a\nb')
     expect(positionOf(same)).toBe('변경된 줄 없음')
     expect(same.get('[data-test="reflection-diff-prev"]').attributes('disabled')).toBeDefined()

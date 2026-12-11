@@ -33,7 +33,7 @@ describe('the run tab and the bell follow the Q-answer AIs', () => {
     expect(activity.qaResponders.map((r) => [r.key, r.flowName, r.label])).toEqual([['f1:11', 'F1', '작업 A · Q 답변']])
   })
 
-  it('the run tab lists each Q-answer AI as "<card name> · Q 답변" with its Flow and state, for anyone who reads the run', async () => {
+  it('the run tab lists each Q-answer AI as "<card name> · Answer Q" with its Flow and state, for anyone who reads the run', async () => {
     const qaRows = [
       { ...responder(), key: 'f1:11', flowId: 'f1', flowName: 'Flow 1' },
       { ...responder({ itemId: 12, seq: 2, state: 'retry_wait', responderRunId: null, docId: null }), key: 'f1:12', flowId: 'f1', flowName: 'Flow 1' },
@@ -49,7 +49,7 @@ describe('the run tab and the bell follow the Q-answer AIs', () => {
     expect(items[1].get('[data-test="notification-qa-responder-open"]').attributes('disabled')).toBeDefined()
   })
 
-  it('the project-wide read: Flows with a live AI and the live responders with their card ("<card name> · Q 답변")', () => {
+  it('the project-wide read: Flows with a live AI and the live responders with their card ("<card name> · Answer Q")', () => {
     const read = normalizeFlowActivity({ ok: true, flows: [{ group_id: 'f2', ai_runs: 2 }, { group_id: 'f9', ai_runs: 0 }, { ai_runs: 1 }],
       runs: [{ run_id: 'air_x', group_id: 'f2', doc_ref: 'p.m.0002.0003-T', kind: 'qa_answer', node_key: 'gn_b', card_name: '작업 B', item_seq: 3 },
         { run_id: 'air_y', group_id: 'f2', doc_ref: 'p.m.0002.0004-T', kind: 'qa_answer', node_key: null, card_name: null, item_seq: 1 },

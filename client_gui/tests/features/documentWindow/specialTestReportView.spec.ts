@@ -126,7 +126,7 @@ describe('test report in the document window: the record decides the verdict', (
     expect(shown(panel)).not.toMatch(TYPE_CODE)
   })
 
-  it('✎ on a test report: 저장 writes the report text, and the view shows it back and after the window is opened again', async () => {
+  it('✎ on a test report: Save writes the report text, and the view shows it back and after the window is opened again', async () => {
     const panel = await open(REPORT)
     await click(q(panel, 'document-window-edit'))
     const area = q(panel, 'document-window-textarea') as HTMLTextAreaElement

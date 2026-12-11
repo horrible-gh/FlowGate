@@ -1,4 +1,4 @@
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'

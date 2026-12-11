@@ -50,8 +50,8 @@ beforeEach(async () => {
   await router.replace('/')
 })
 
-describe('the 내 설정 hub and its account screen', () => {
-  it('a non-administrator sees the 내 설정 card with exactly its screens, and reads nothing on entry', async () => {
+describe('the My settings hub and its account screen', () => {
+  it('a non-administrator sees the My settings card with exactly its screens, and reads nothing on entry', async () => {
     const hub = await open('/settings')
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me'])
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '카드 실행 시간', '보안 · 세션'])

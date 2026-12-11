@@ -60,7 +60,7 @@ beforeEach(() => {
 })
 
 describe('connection editor layout', () => {
-  it('orders the body 이름 → 실행 방식 → 모델 구성 → 커맨드 and groups the four model fields in one card', async () => {
+  it('orders the body Name → Execution method → Model configuration → Command and groups the four model fields in one card', async () => {
     await open(null)
     const group = $('.model-group')!
     expect(group.querySelector('.group-title')!.textContent?.trim()).toBe('모델 구성')
@@ -78,7 +78,7 @@ describe('connection editor layout', () => {
     expect(document.querySelectorAll('.switch-label, .switch-cell')).toHaveLength(0)
   })
 
-  it('puts 사용 여부 in the title row with a 사용 / 사용 안 함 label and saves it', async () => {
+  it('puts Enabled status in the title row with a Enabled / Disabled label and saves it', async () => {
     const w = await open(null)
     const toggle = $<HTMLButtonElement>('.dialog-header .ui-toggle')!
     // The switch is now the first focusable, but opening still starts on the name.
@@ -93,7 +93,7 @@ describe('connection editor layout', () => {
     expect(saved(w)!.enabled).toBe(false)
   })
 
-  it('gives 실행 방식 the full row for local CLI and shares it with the target Agent for remote CLI', async () => {
+  it('gives Execution method the full row for local CLI and shares it with the target Agent for remote CLI', async () => {
     await open(null)
     expect(field('provider-exec').classList.contains('span-all')).toBe(true)
     await choose('provider-exec', 'remote_cli')
@@ -169,7 +169,7 @@ describe('opening a saved connection', () => {
     ['copilot', 'copilot', 'copilot --allow-all-tools --model gpt-6.1 -p -'],
     ['custom', 'custom', 'my-cli --flag'],
     ['hand-edited claude', 'claude', `${CLAUDE} --verbose`],
-  ])('opens %s as 사용자 정의 and saves kind and command as they were', async (_label, kind, cli) => {
+  ])('opens %s as Custom and saves kind and command as they were', async (_label, kind, cli) => {
     const w = await open(saved0({ name: 'Mine', kind, cli_command: cli }))
     expect(select('provider-kind').value).toBe('custom')
     expect(command()!.value).toBe(cli)
@@ -191,7 +191,7 @@ describe('opening a saved connection', () => {
     expect(saved(w)!.cli_command).toContain('--print-timeout 45m')
   })
 
-  it('falls back to 사용자 정의 when the catalog cannot be loaded, and still saves the command as it was', async () => {
+  it('falls back to Custom when the catalog cannot be loaded, and still saves the command as it was', async () => {
     apiFake.on('GET /api/v1/ai-settings/cli-model-catalog', serverError())
     const w = await open(saved0({}))
     expect(select('provider-kind').value).toBe('custom')

@@ -118,7 +118,7 @@ describe('upload: unsaved text is held', () => {
 })
 
 describe('upload: the guard', () => {
-  it('while guarded: an open clean editor is read only and [저장] disabled; then released', async () => {
+  it('while guarded: an open clean editor is read only and [Save] disabled; then released', async () => {
     await open(DOC, 'edit')
     const read = deferred<string>()
     const run = documentIoUpload(DOC, { card: cardContext(DOC), pick: async () => md(NEW), read: () => read.promise })
@@ -143,7 +143,7 @@ describe('upload: the guard', () => {
     expect(saveButton(DOC).disabled).toBe(false)
   })
 
-  it('a view window: [편집] is disabled while guarded and the Inspector’s edit request opens the view', async () => {
+  it('a view window: [Edit] is disabled while guarded and the Inspector’s edit request opens the view', async () => {
     await open(DOC)
     const read = deferred<string>()
     const run = documentIoUpload(DOC, { card: cardContext(DOC), pick: async () => md(NEW), read: () => read.promise })
@@ -307,7 +307,7 @@ describe('download: the server’s file', () => {
     expect(area(DOC)!.value).toBe('# 저장 안 한 내용\n')
   })
 
-  it('a download never rejects (404, then the document read 403 → 권한 없음)', async () => {
+  it('a download never rejects (404, then the document read 403 → No permission)', async () => {
     await open(DOC)
     apiFake.on(DOWNLOAD, httpError(404))
     store.denied.set(DOC, 403)

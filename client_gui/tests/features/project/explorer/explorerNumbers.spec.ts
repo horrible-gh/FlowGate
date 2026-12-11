@@ -114,7 +114,7 @@ describe('Project Explorer search by display id', () => {
     expect(searchCalls()).toHaveLength(0)
   })
 
-  it('puts the card of F12-3 on top, and Enter opens its Flow and selects the card', async () => {
+  it('puts the matching card-number search result on top, and Enter opens its Flow and selects the card', async () => {
     serveSearch([CARD_ITEM, { doc_id: 'p.ui.0001.0001-R', title: 'F12-3 in a title', group_id: 'p.ui.0001' }])
     const w = await mountExplorer()
     const opened: unknown[] = []
