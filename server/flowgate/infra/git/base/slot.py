@@ -45,7 +45,7 @@ ATTEMPT_RECORD_KEY = "git.provision.last_attempt.{project_id}"
 
 @contextmanager
 def _domain_locks(project_id: str, *domains: str):
-    """0669 unit 7c: B (base checkout) / R (remote) instead of the project mutex for the
+    """B (base checkout) / R (remote) for the
     direct base operations. Taken in order, held for the block, released in reverse. A
     refusal is the old git_busy 409, with the lock manager's reason (lock_busy /
     recovery_required / store_error) and blocker in details."""
@@ -140,7 +140,7 @@ def _load_attempt_record(project_id: str) -> Optional[dict]:
         record = json.loads(row["setting_value"])
         return record if isinstance(record, dict) else None
     except Exception:
-        # Broken JSON behaves like "no record" (DB0006 §5); next attempt overwrites.
+        # Broken JSON behaves like "no record"; next attempt overwrites.
         _log.warning("git provision attempt record unreadable for %s", project_id, exc_info=True)
         return None
 
@@ -380,7 +380,7 @@ def _bootstrap_empty_remote(
 def _provision_base_locked(cfg: dict, project_id: str, project_name: str, trigger: str) -> dict:
     """Judge the base slot and establish it (none / clone / adopt) — the earlier implementation
 
-    The caller holds B and R (0669 unit 9b: ``provision_base`` takes them).
+    The caller holds B and R (``provision_base`` takes them).
     """
     from flowgate.delivery.gate.merge import review as _gs
     base_branch = (cfg.get("base_branch") or "main").strip() or "main"
@@ -419,13 +419,13 @@ def _provision_base_locked(cfg: dict, project_id: str, project_name: str, trigge
     if state == "empty":
         base_root.parent.mkdir(parents=True, exist_ok=True)
         if _remote_lacks_base_branch(repo_url, username, secret, base_branch):
-            # 0313/the regression: a remote WITHOUT the base branch cannot be cloned with
+            # A remote WITHOUT the base branch cannot be cloned with
             # `--branch <base>` — the clone dies with "Remote branch <base> not found
             # in upstream origin", leaving the base checkout uncreated and every
             # downstream op (worktree/base-commit/first push) blocked. This covers a
-            # fully bare remote (0313) AND one that advertises other refs but no
+            # fully bare remote AND one that advertises other refs but no
             # <base> — e.g. a default-branch name mismatch or a repo initialized on
-            # another branch (0318). Initialize the slot with a seed commit so the
+            # another branch. Initialize the slot with a seed commit so the
             # base branch is born, instead of a clone that can never succeed.
             result = _bootstrap_empty_remote(
                 base_root, base_branch, repo_url, username, secret, project_id
@@ -588,7 +588,7 @@ def manual_fetch(project_id: str) -> dict:
         # the same fast-forward here whenever it is safe: base is clean and can be
         # fast-forwarded. A dirty base is left untouched (never force the server's
         # own checkout), and a genuine divergence (local-only commits) simply fails
-        # the ff-only and is reported as behind/ahead — that stays the E4
+        # the ff-only and is reported as behind/ahead — that stays the
         # base_diverged condition finalize already owns, not this recovery's job.
         advanced = False
         if (
@@ -608,11 +608,11 @@ def manual_fetch(project_id: str) -> dict:
 
 # ── Base-checkout explicit commit / revert ────
 # A src-content save writes straight into the base checkout (an admin edit),
-# leaving it dirty and tripping the E3 merge guard for EVERY group of the
+# leaving it dirty and tripping the dirty-base merge guard for EVERY group of the
 # project. These operations are the sanctioned way OUT of that state: an
 # explicit, visible commit onto the base branch (no push — the next merge
 # finalize carries it), or a per-file restore to HEAD. Scope always matches the
-# E3 guard exactly: tracked-file changes only.
+# dirty-base guard exactly: tracked-file changes only.
 
 
 def default_base_commit_message(files: list[str]) -> str:
@@ -672,7 +672,7 @@ def _base_commit_locked(
         if unknown:
             # `.gitignore` first: "not a pending change" would be a lie for an
             # ignored file that plainly exists on disk. It cannot be committed
-            # at all (NR §C4) — say so, and never force with `add -f`.
+            # at all — say so, and never force with `add -f`.
             ignored = _ignored_paths(base_root, unknown)
             if ignored:
                 raise GitServiceError(
@@ -703,7 +703,7 @@ def _base_commit_locked(
         proc = _gs._run_git(["add", "--", *files], cwd=base_root)
     else:
         # `add -u` = stage tracked changes only (mod/delete), never untracked
-        # build artifacts — the exact E3/_dirty_files scope.
+        # build artifacts — the exact dirty-base guard / _dirty_files scope.
         proc = _gs._run_git(["add", "-u"], cwd=base_root)
     if proc.returncode == 0:
         proc = _gs._run_git(
@@ -712,7 +712,7 @@ def _base_commit_locked(
         )
     if proc.returncode != 0:
         # The checkout stays dirty (staged-but-uncommitted is still porcelain
-        # output), so the E3 guard keeps holding and a retry re-stages.
+        # output), so the dirty-base guard keeps holding and a retry re-stages.
         raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
     head = _gs._run_git(["rev-parse", "--short", "HEAD"], cwd=base_root)
     return {"ok": True, "result": {
@@ -738,17 +738,16 @@ def base_commit(
 
     * `paths` omitted — unchanged legacy behaviour: commit ALL dirty **tracked**
       files via `add -u`. Untracked build artifacts are never swept in; this is
-      the E3/_dirty_files scope and 0165.0009 depends on it staying that way.
+      the dirty-base guard / _dirty_files scope.
     * `paths` given — commit exactly those paths via `add -- <paths>`, and they
-      MAY be untracked. This is the missing exit hatch from NR
-      §C3: a group worktree is checked out from a
-      commit (§C1), so a file that was never committed is invisible to every
+      MAY be untracked. A group worktree is checked out from a
+      commit, so a file that was never committed is invisible to every
       worker — yet the only in-app commit affordance refused to stage it, leaving
       "commit it and it appears" true but impossible without a terminal.
 
     `add -A` is deliberately NOT an option in either mode: it would drag
-    `__pycache__`/`.pytest_cache` into base history and undo the 0165.0009 scope
-    decision. Only paths the operator explicitly picked are staged.
+    `__pycache__`/`.pytest_cache` into base history and violate the tracked-only default commit scope.
+    Only paths the operator explicitly picked are staged.
 
     No push: the local commit rides on the next merge finalize's base push
     (ff-only against origin stays a no-op while origin/base remains an ancestor).
@@ -756,7 +755,7 @@ def base_commit(
     retry never turns a lost race into an error.
 
     `_holder` (internal): when the caller already holds the base checkout's B
-    (its lock key; 0669 unit 9a, before that the project git lock), reuse it
+    (its lock key), reuse it
     instead of acquiring a fresh one — lets `resolve_base_dirty` keep
     baseline capture, discard, and commit atomic under a single lock instead of
     three independently-locked calls that leave a race window between them.

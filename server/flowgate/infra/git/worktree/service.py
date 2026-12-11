@@ -36,7 +36,7 @@ BRANCH_MAX_LEN = 100
 # far larger budget; it is a local filesystem walk, not a network call.
 GIT_WORKTREE_RM_TIMEOUT_SEC = 300
 
-# v02test.0021: ``ensure_worktree`` keeps its 'skipped' | 'ok' | 'failed' contract, but a caller that must tell a
+# ``ensure_worktree`` keeps its 'skipped' | 'ok' | 'failed' contract, but a caller that must tell a
 # refusal that passes (another provision job queued / running: ``git_busy``; a branch merge holding the group:
 # ``branch_merge_claim_active``) from a broken slot reads this thread's last failure reason right after the call
 # (``take_worktree_failure_reason``). Every failure that goes through ``_fail_worktree`` is noted, so the reason also
@@ -161,7 +161,7 @@ def ensure_worktree(
     Returns 'skipped' | 'ok' | 'failed'. A failure only emits git_worktree_failed —
     the workflow itself proceeds on the fallback source path.
 
-    F175-10: ``should_stop`` (the caller's stop check) is asked once the shared base checkout is ready and right
+    ``should_stop`` (the caller's stop check) is asked once the shared base checkout is ready and right
     before this request would start or join the Group's provision job; True returns 'cancelled' with nothing
     recorded as a failure. The base checkout and a job already running (other requests may wait on it) go on.
     """
@@ -182,7 +182,7 @@ def ensure_worktree(
             module = module or _gs._module_of(group_id)
             branch = recorded or worktree_branch_name(project_id, module, group_id)
         except GitServiceError as exc:
-            _gs._fail_worktree(project_id, group_id, None, exc.code)  # E9
+            _gs._fail_worktree(project_id, group_id, None, exc.code)
             return "failed"
         legacy = ""
         if not recorded:
@@ -192,7 +192,7 @@ def ensure_worktree(
                 legacy = ""
         if not _gs.git_available():
             _record_attempt(project_id, "failed", "git_unavailable", trigger, "none")
-            _gs._fail_worktree(project_id, group_id, branch, "git_unavailable")  # E1
+            _gs._fail_worktree(project_id, group_id, branch, "git_unavailable")
             return "failed"
 
         try:
@@ -223,7 +223,7 @@ def ensure_worktree(
         if provision["status"] == "failed":
             _gs._fail_worktree(project_id, group_id, branch, provision["reason"] or "git_error")
             return "failed"
-        # F175-10: B/R are released here; a stopped request ends before the job (fetch, worktree add, reset).
+        # B/R are released here; a stopped request ends before the job (fetch, worktree add, reset).
         if _stop_asked(should_stop):
             return "cancelled"
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
@@ -242,7 +242,7 @@ def ensure_worktree(
 
 
 def _stop_asked(should_stop: Optional[Callable[[], bool]]) -> bool:
-    """F175-10: the caller's stop check; none, or one that raises, reads as not stopped."""
+    """The caller's stop check; none, or one that raises, reads as not stopped."""
     try:
         return bool(should_stop is not None and should_stop())
     except Exception:  # noqa: BLE001 — a broken stop check never fails the preparation
@@ -271,7 +271,7 @@ def _provision_by_job(
 ) -> Optional[str]:
     """None = not the job path (base checkout missing): the caller goes the old way. ``legacy``: the pre-``fg/``
     name of a group without a ledger name (its existing branch is kept). ``should_stop`` True right before the job
-    is started or joined: 'cancelled' (F175-10)."""
+    is started or joined: 'cancelled'."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.base.slot import _judge_base_slot
     from flowgate.infra.git.worktree import provision as worktree_provision
@@ -338,7 +338,7 @@ def _ensure_worktree_locked(
     secret = _gs._load_secret_for(cfg) or ""
 
     # Base checkout: clone (empty slot) or lossless adopt (occupied slot) —
-    # replaces the old clone-only path that died with E7 base_path_occupied.
+    # replaces the old clone-only path that failed with base_path_occupied.
     provision = _gs._provision_base_locked(cfg, project_id, project_name, trigger)
     if provision["status"] == "failed":
         _gs._fail_worktree(project_id, group_id, branch, provision["reason"] or "git_error")
@@ -361,7 +361,7 @@ def _ensure_worktree_locked(
             return "failed"
         if start_point:
             _record_reopen_floor(project_id, group_id, base_root, branch, work_base_ref, start_point)
-        _gs.db_git.clear_provision_failure(group_id)   # a stale marker must not linger (L §2.4)
+        _gs.db_git.clear_provision_failure(group_id)   # a stale marker must not linger
         _gs._emit_worktree_ready(
             project_id, group_id, branch, work_base_ref, wt_path,
             created=False, base_root=base_root,
@@ -369,7 +369,7 @@ def _ensure_worktree_locked(
         return "ok"
 
     if wt_path.exists():
-        # Unregistered directory squatting on the slot (E7): never delete automatically.
+        # Unregistered directory squatting on the slot: never delete automatically.
         _gs._fail_worktree(project_id, group_id, branch, "worktree_path_occupied")
         return "failed"
 
@@ -466,7 +466,7 @@ def _ensure_worktree_locked(
             start_ref=fork_sha, work_base_ref=work_base_ref, kind="fork",
             source_ref=fork_ref,
         )
-    _gs.db_git.clear_provision_failure(group_id)   # success clears the failure marker (L §2.4)
+    _gs.db_git.clear_provision_failure(group_id)   # success clears the failure marker
     _gs._emit_worktree_ready(
         project_id, group_id, branch, work_base_ref, wt_path,
         created=True, base_root=base_root,
@@ -481,15 +481,14 @@ def _worktree_start_point(base_root: Path, base_branch: str) -> str:
     started from the newest published state. But `base_commit` deliberately does
     NOT push (its commit rides along on the next finalize's base push), so a
     locally committed file stayed absent from every worktree created afterwards —
-    i.e. "commit it and the agent can see it" was still false even *after* 0296
-    gave the operator a way to commit untracked files. The whole fix would
-    have stopped one step short.
+    i.e. "commit it and the agent can see it" was still false even after the operator could commit
+    untracked files through the UI.
 
     So: prefer the LOCAL base branch whenever it already contains everything
     origin has (fast-forward-ahead or equal) — it is then strictly the newer of
     the two and loses nothing. Only when origin is ahead or the two have
     diverged does `origin/<base>` win, preserving the original intent; a genuine
-    divergence is the E4 `base_diverged` condition and stays finalize's problem,
+    divergence is the `base_diverged` condition and stays finalize's problem,
     not this function's.
     """
     from flowgate.delivery.gate.merge import review as _gs
@@ -567,7 +566,7 @@ def _emit_worktree_ready(
     }
     # `worktree add` checks out a COMMIT, so whatever is
     # sitting uncommitted in the base checkout does not exist in the tree the
-    # workers read (NR §C1). That isolation is correct and stays — but the
+    # workers read. That isolation is correct and stays — but the
     # operator learns about it, today, only by watching an agent claim a file is
     # missing. Ship the count at the moment the worktree appears so the UI can
     # warn up front. Advisory only: never let it fail the provisioning.
@@ -597,10 +596,10 @@ def _emit_worktree_failed(
 def _fail_worktree(
     project_id: str, group_id: str, branch: Optional[str], error: str
 ) -> None:
-    """Persist the provisioning failure (0205 L §2.4) then emit the live SSE.
+    """Persist the provisioning failure then emit the live SSE.
 
     The persistent record lets the status query resurface the failure long after
-    the one-shot SSE is gone (P scenario 4) — a worker without a slot no longer
+    the one-shot SSE is gone — a worker without a slot no longer
     fails silently. Persistence is best-effort so a bookkeeping error never
     swallows the operator-facing SSE."""
     from flowgate.delivery.gate.merge import review as _gs
@@ -645,14 +644,14 @@ def ensure_worktree_async(project_id: str, module: str, group_id: str) -> None:
 
 def _has_legacy_source_history(group_id: str) -> bool:
     """Trustworthy evidence this group already did real source work before this
-    marker existed (the earlier implementation SS16-19/SS24-25: a false-positive SKIP is preferable to
+    marker existed (a false-positive SKIP is preferable to
     destroying prior work). A tr_commit_ledger row -- live OR canceled -- proves a
     TR actually committed source under this group at some point; canceled still
     counts because the commit genuinely happened (FlowGate never erases
     history -- a cancel only records a revert on top of it, the design).
 
     A lookup failure is itself ambiguous evidence and is read the same way
-    (SS19: safety first, never destructively reset on an unclear signal).
+    (safety first, never destructively reset on an unclear signal).
     """
     try:
         return bool(db_tr_ledger.commit_rows_by_group(group_id))
@@ -676,13 +675,13 @@ def ensure_initial_group_source_sync(
     Never raises (same contract as ensure_worktree): every failure mode
     comes back as performed=False with a reason, and the caller decides
     which reasons are a safe no-op (git disabled, already synced, legacy
-    history) versus which must block the run (the earlier implementation SS26-28/SS34 -- a verify
+    history) versus which must block the run (a verification
     failure or a marker-write failure must never let the worker launch against
     an unconfirmed tree).
 
     Returns {"performed": bool, "reason": str, "sha": Optional[str]}.
 
-    F175-10: ``should_stop`` (the caller's stop check) is asked before the first git command and right after each
+    ``should_stop`` (the caller's stop check) is asked before the first git command and right after each
     one, before its result is read; True ends the sync with reason ``cancelled`` (also when that command failed):
     no further command, no marker, G released, so the next call syncs from the start. ``_run_git`` asks it too
     before it would re-run a command (``git_stop_check``), so a stopped call waits for one git process at most.
@@ -739,14 +738,14 @@ def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable
             if not wt_path.is_dir():
                 return {"performed": False, "reason": "worktree_missing", "sha": None}
 
-            # F175-10: a stop is asked before the first command and right after each one, before its result is
+            # A stop is asked before the first command and right after each one, before its result is
             # read -- a stopped call ends ``cancelled`` even when the command it waited on failed, and never
             # writes the marker.
             if stopped():
                 return dict(_SYNC_CANCELLED)
 
             if _has_legacy_source_history(group_id):
-                # SS18: safe backfill, never a destructive reset -- the group
+                # Safe backfill, never a destructive reset -- the group
                 # already has real source work; this only stops future invocations
                 # from re-running this same legacy check.
                 head_proc = _gs._run_git(["rev-parse", "HEAD"], cwd=wt_path)
@@ -763,7 +762,7 @@ def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable
                 return {"performed": False, "reason": "legacy_source_history", "sha": legacy_sha}
 
             # Reset to the group's frozen fork point, not the work-base branch's current
-            # tip.  This still removes any pre-admission commits/debris (0511 contract),
+            # tip.  This still removes any pre-admission commits/debris,
             # while a later movement of the selected source branch cannot rebaseline an
             # already-created group.  The resolver supplies the durable group value and
             # legacy groups naturally fall back to the project base.
@@ -802,7 +801,7 @@ def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable
                 return dict(_SYNC_CANCELLED)
             if reset_proc.returncode != 0:
                 return {"performed": False, "reason": "reset_failed", "sha": None}
-            # SS25: -fd only, never -x -- ignored files are not this
+            # Use -fd only, never -x -- ignored files are not this
             # feature's business, the same restraint the existing worktree-clean
             # paths use.
             clean_proc = _gs._run_git(
@@ -850,11 +849,11 @@ def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable
 def _slot_lock(project_id: str, group_id: str, *, holder_kind: str = "worktree_cleanup",
                publish: bool = False, mode: str = "interactive", guard: bool = True,
                fresh: bool = False) -> tuple:
-    """unit 9b: the Group's G (and R when the step may touch origin), in L 2.4 order,
+    """The Group's G (and R when the step may touch origin), in lock rank order,
     instead of the project mutex, for the inline slot paths (dispose / backlog cleanup,
     no-work discard, initial source sync, work-base confirm, approval retry).
 
-    ``guard``: pass the Group freeze guard (L 2.10) after G is won. ``fresh``: a context
+    ``guard``: pass the Group freeze guard after G is won. ``fresh``: a context
     of its own even when one is bound — for best-effort callers that may run inside
     another hold. Returns (ctx, held keys, None), or (ctx, None, refusal details) with
     nothing held. Never queues."""
@@ -920,9 +919,9 @@ def _abort_disposed_merge_session(project_id: str, group_id: str, base_root: Pat
         root = target.root if target is not None and target.root is not None else base_root
         merge_id = session.get("merge_id")
         if root.exists() and _gs._merge_in_progress(root):
-            # task 3(b): audited on the session; and a
+            # The abort is audited on the session; a
             # failed abort never closes the DB session over a workspace that is still
-            # merging — it stays open, marked "정리 실패" with git's reason, for a person.
+            # merging — it stays open, marked as a cleanup failure with git's reason, for a person.
             proc = _gs._abort_merge(
                 root, merge_id=int(merge_id) if merge_id is not None else None,
                 reason="disposed_group_abort",
@@ -944,7 +943,7 @@ def _abort_disposed_merge_session(project_id: str, group_id: str, base_root: Pat
 
 
 def _cleanup_line_slots(base_root: Path, project_name: str, branch: str, *, force: bool) -> None:
-    """F116-3, inside the slot cleanup (its lock held), before the Flow branch goes: every line worktree of the Flow
+    """Inside the slot cleanup (its lock held), before the Flow branch goes: every line worktree of the Flow
     (``src_root(project, line_branch_name(branch, N))``) is removed with ``--force`` as the group worktree is, and its
     branch deleted as the group branch would be -- always when ``force`` (a disposed or no-work group), otherwise only
     when the Flow branch or the base checkout's HEAD holds it. An unmerged line branch of a merged group is kept: it is
@@ -983,11 +982,11 @@ def _cleanup_group_slot(
     Removes, in order: the worktree directory (`git worktree remove --force` —
     merged/pushed content already lives in base/origin, and stray build
     artifacts must not park the leftovers forever), the local work branch, a
-    pre-0172 leftover origin work branch (merged groups only — a PUSHED branch
+    legacy leftover origin work branch (merged groups only — a PUSHED branch
     on origin is the user's chosen outcome and is never touched), and finally
     the ledger registration (status/merge_commit stay as history).
 
-    Scope guard, consistent with E7: only a ledger-registered slot that is in a
+    Scope guard: only a ledger-registered slot that is in a
     terminal status (merged/pushed), belongs to a disposed group, OR is being
     force-discarded (a no-work group, branch at base) is touched — an
     unregistered directory is never deleted. A disposed or force-discarded work
@@ -1001,7 +1000,7 @@ def _cleanup_group_slot(
     destroyed by a delete that was interrupted mid-run) is an ORPHAN: `worktree
     remove` rejects it on every attempt, so it is pruned + deleted directly and
     the teardown continues to the branch and the ledger. That does not widen the
-    E7 scope — we are past the gates above, so the ledger itself says this path is
+    cleanup scope — we are past the gates above, so the ledger itself says this path is
     THIS group's slot and the group is terminal/disposed/no-work. An undeterminable
     registration (git unavailable/timed out) still defers rather than deleting.
     """
@@ -1028,7 +1027,7 @@ def _cleanup_group_slot(
         # status. dispose_group never touched git, and the ledger gate below was
         # merged/pushed-only, so a discarded group's worktree dir + local work
         # branch + ledger row survived forever (and the stale row kept polluting
-        # the §2 dropdown). Its work branch is UNMERGED, so it is force-deleted
+        # the slot dropdown). Its work branch is UNMERGED, so it is force-deleted
         # (-D) — the discarded work is intentionally lost, matching the meaning of
         # disposal.
         disposed = _gs._is_group_disposed(group_id)
@@ -1112,13 +1111,13 @@ def _cleanup_group_slot(
             # worktree bookkeeping so the branch delete below can proceed.
             _gs._run_git(["worktree", "prune"], cwd=base_root)
 
-        # F116-3: the Flow's line worktrees (``<branch>_02``, ``fg/line/.../02``) go with the slot, before its branch.
+        # The Flow's line worktrees (``<branch>_02``, ``fg/line/.../02``) go with the slot, before its branch.
         _cleanup_line_slots(base_root, project_name, branch, force=disposed or force_discard)
 
         if _gs._ref_exists(base_root, f"refs/heads/{branch}"):
             if disposed or force_discard:
                 # disposed: unmerged work intentionally thrown away.
-                # force_discard (0199): branch sits at base tip with no unique
+                # force_discard: branch sits at base tip with no unique
                 # commit, so -D loses nothing; origin was never pushed, so no
                 # origin ref to retro-delete below. Force-delete (`-d` refuses).
                 proc = _gs._run_git(["branch", "-D", branch], cwd=base_root)
@@ -1150,7 +1149,7 @@ def _cleanup_group_slot(
                 )
 
         if status == "merged" and _gs._ref_exists(base_root, f"refs/remotes/origin/{branch}"):
-            # Work branches pushed before the 0172 fix were never meant to be
+            # Legacy work branches left behind by merge finalization were never meant to be
             # published; retro-delete best-effort (failure is not a cleanup failure).
             try:
                 # this is the one origin push in

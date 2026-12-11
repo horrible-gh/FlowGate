@@ -95,7 +95,7 @@ def _unpushed_local_merge_of(
     two meanings. The branch may simply have nothing (no work — discard it), or its
     work may already sit in LOCAL base through a merge commit that never reached
     origin (a merge whose command result was lost, then a retry). Reading the second
-    as the first is how 0600 was torn down without a push.
+    as the first can discard work before it is pushed.
 
     Returns the full sha of that merge commit, or None when there is none to find
     (branch already on origin, no origin ref, git cannot answer). A commit is only
@@ -294,10 +294,10 @@ def _cat_file_blob_head(base_root: Path, sha: str, limit: int) -> bytes:
 def _dirty(repo: Path, include_untracked: bool = True) -> bool:
     args = ["status", "--porcelain"]
     if not include_untracked:
-        # E3 guard scope: untracked build artifacts (e.g. __pycache__/*.pyc,
+        # Dirty-base guard scope: untracked build artifacts (e.g. __pycache__/*.pyc,
         # .pytest_cache) in the server's base checkout are NOT "local
         # modifications" — only changes to tracked files require operator
-        # intervention. See NR the earlier change.
+        # intervention.
         args.append("--untracked-files=no")
     from flowgate.delivery.gate.merge import review as _gs
     proc = _gs._run_git(args, cwd=repo)
@@ -308,7 +308,7 @@ def _dirty_files(repo: Path, include_untracked: bool = True) -> list[str]:
     """The changed paths behind `_dirty()` — same scope, but the actual file list.
 
     Used to tell the operator *which* files leave the base checkout dirty so the
-    E3 finalize block and the file-editor save warning name them instead of a bare
+    dirty-base finalize block and the file-editor save warning name them instead of a bare
     500. Parses `git status --porcelain` v1: the
     2-char status code occupies cols 0-1, the path starts at col 3; a rename is
     rendered `old -> new`, so keep the destination.
@@ -470,9 +470,9 @@ def _untracked_files(repo: Path, limit: int = UNTRACKED_LIST_MAX) -> list[str]:
     """The base checkout's untracked — i.e. never-committed — files.
 
     Deliberately the COMPLEMENT of `_dirty_files(include_untracked=False)`, and
-    deliberately carried in a SEPARATE field everywhere it surfaces. NR
-    §C3: `include_untracked=False` was one flag doing
-    two jobs — bounding the E3 guard (correct, NR the earlier change) and
+    deliberately carried in a SEPARATE field everywhere it surfaces.
+    Previously, `include_untracked=False` did
+    two jobs — bounding the dirty-base guard (correct) and
     bounding what the operator is *able* to commit (wrong: it left untracked files
     with no in-app commit path, so they never reached a group worktree). Splitting
     the list splits the concerns; the guard scope below is untouched.
@@ -480,7 +480,7 @@ def _untracked_files(repo: Path, limit: int = UNTRACKED_LIST_MAX) -> list[str]:
     `--untracked-files=all` expands directories into individual paths — a bare
     `?? newdir/` entry is not something the operator can reason about or hand to
     `git add` file-by-file. `.gitignore` is honoured by git itself, so ignored
-    files (NR §C4) never appear here: they cannot be committed, hence cannot be
+    files never appear here: they cannot be committed, hence cannot be
     offered. `limit` (0 = unbounded) caps the scan for display payloads.
     """
     from flowgate.delivery.gate.merge import review as _gs
@@ -505,7 +505,7 @@ def _untracked_files(repo: Path, limit: int = UNTRACKED_LIST_MAX) -> list[str]:
 
 def _ignored_paths(repo: Path, paths: list[str]) -> list[str]:
     """Which of `paths` `.gitignore` excludes — used to turn an impossible commit
-    into an explanation instead of a bare git failure (NR §C4). `git add -- <p>`
+    into an explanation instead of a bare git failure. `git add -- <p>`
     on an ignored path fails with "use -f if you really want to add them"; forcing
     is NOT the answer (an ignored file is ignored on purpose), so the caller
     rejects with a code the FE can phrase as "this file is git-ignored — a worker
@@ -572,9 +572,9 @@ def _base_ahead_behind(
     base_root: Optional[Path], base_branch: str
 ) -> tuple[Optional[int], Optional[int]]:
     """(ahead, behind) of the base checkout vs origin/{base}, from the last
-    fetch — no network git (P §2-1). Both None when origin/{base} is absent
+    fetch — no network git. Both None when origin/{base} is absent
     (never fetched), git is unavailable, or the base checkout is missing:
-    "unmeasured" is distinct from "in sync" (L §5)."""
+    "unmeasured" is distinct from "in sync"."""
     from flowgate.delivery.gate.merge import review as _gs
     if base_root is None or not _gs.git_available():
         return None, None
