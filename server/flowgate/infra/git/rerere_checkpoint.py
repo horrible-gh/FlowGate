@@ -368,7 +368,7 @@ def hold(group_id: str, merge_id: int) -> dict:
     session, _cfg, project_id, root = gs._session_context(group_id, merge_id)
     if gs.db_git.session_kind(session) != gs.db_git.SESSION_KIND_MERGE:
         raise GitServiceError(409, "hold_not_supported", "Only finalize merge conflicts can be held")
-    # unit 8a (D, "rerere checkpoint"): the session target's W or B, and M
+    # Take the session target's W or B, and M
     # only for the moment the shared rerere cache is written — not the project mutex.
     from flowgate.delivery.gate.publish import branch_merge as branch_merge_publish
     from flowgate.infra.git.locks import manager as locks

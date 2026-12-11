@@ -440,7 +440,7 @@ def issue(
 
 
 def _record_self_check_anchor(data: dict) -> None:
-    """(D 3.3): the Self-check work unit's pre-change basis, written once
+    """The Self-check work unit's pre-change basis, written once
     when the unit's first token is issued, before the token is handed back.
 
     This is the one point every issue path passes (manual issue, AI run admission, the
@@ -622,7 +622,7 @@ def _link_self_check_drafts(token_rec: dict, doc_id: Optional[str]) -> None:
     except Exception:
         _log.warning("self-check draft link failed for token %s -> %s",
                      token_rec.get("token_id"), doc_id, exc_info=True)
-    # (D 3.3-3): the draft's pre-change anchor joins the TR at the same point.
+    # The draft's pre-change anchor joins the TR at the same point.
     try:
         from flowgate.delivery.report.self_check import anchor as tr_self_check_anchor  # lazy -- import cycle
 

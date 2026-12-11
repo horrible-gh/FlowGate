@@ -752,7 +752,7 @@ def _db_release(ctx: ExecutionContext, h: Held, retry_delay: float = 0.0) -> Non
     _notify_released(h)
 
 
-# Release listeners (unit 5b): the Job Runner turns a committed release into a
+# Release listeners: the Job Runner turns a committed release into a
 # DOMAIN_RELEASED wake-up. Called after the delete committed, never raises.
 _released_listeners: list[Callable[[Held], None]] = []
 

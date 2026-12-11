@@ -588,7 +588,7 @@ def _build_mention_for_token(
     # propose-only run does not.
     write_requested_by_human: bool = False,
     allow_test_edits: bool = False,
-    # (rejection 3): only meaningful with action_scope="resolve_conflict" -
+    # Only meaningful with action_scope="resolve_conflict" -
     # whether this run is a merge-review CONVERSATION turn (a question typed at the approval
     # screen) rather than a resolver run. It gets a different prompt entirely.
     review_conversation: bool = False,
@@ -1060,7 +1060,7 @@ def _build_write_plan_section(
     )
 
 
-# (rejection 3): how much of the approval screen's chat is replayed to
+# How much of the approval screen's chat is replayed to
 # the run answering it, and how much of one turn survives the replay. Both caps exist so a
 # long review cannot push the task section out of a model's context, not for privacy.
 _REVIEW_CONVERSATION_MAX_TURNS = 20

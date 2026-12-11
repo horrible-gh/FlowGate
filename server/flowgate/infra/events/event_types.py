@@ -8,7 +8,7 @@ class EventType(str, Enum):
     EDIT_MARKER_ADDED                     = "edit_marker_added"
     QNA_Q_REGISTERED                      = "qna_q_registered"
     QNA_ANSWER_REGISTERED                 = "qna_answer_registered"
-    # (NR F3/F5): the automatic Q responder changed state
+    # The automatic Q responder changed state
     # without registering an answer — a technical failure ('failed', with an error code) or
     # an explicit hand-off to a human ('user_decision'). Refresh + toast signal; the Q&A
     # panel re-reads the item's `responder` block rather than trusting the payload.
