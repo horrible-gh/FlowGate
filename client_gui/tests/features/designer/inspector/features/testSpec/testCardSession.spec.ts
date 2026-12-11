@@ -144,28 +144,26 @@ describe('the shared test card session', () => {
     expect(w.find('[data-test="test-spec-reason"]').exists()).toBe(false)
   })
 
-  it('a setting changed by a window updates the settings tab; OFF closes the brief only after acceptance', async () => {
+  it('a setting changed by a window updates the settings tab; OFF removes the brief line only after acceptance', async () => {
     const w = await ui.render()
     const card = ui.contexts.one
-    card.openWindow('brief')
-    card.drafts.brief = 'unsaved instruction'
+    expect(w.get('[data-slot="brief"] [data-test="test-card-brief-edit"]').attributes('disabled')).toBeUndefined()
     expect(await ui.contexts.two.changeSetting('follow_scope', 'full')).toBe(true)
     await settle(3)
     expect(w.get('[data-test="settings-follow_scope"]').text()).toContain('요약 + 로그 · 증거')
-    // the write waits; the brief stays open until the server accepts the OFF
+    // the write waits; the brief line remains until the server accepts OFF
     const gate = apiFake.hold()
     server.next('setting', gate.reply)
     const change = card.changeSetting('instruction', 'omit')
     await settle(3)
-    expect(card.windows.brief.open).toBe(true)
+    expect(w.find('[data-slot="brief"]').exists()).toBe(true)
     server.stored.set('gn_a', { ...server.stored.get('gn_a'), instruction: 'omit' })
     gate.release(apiFake.ok(server.settingsOf('gn_a')))
     expect(await change).toBe(true)
     await settle(3)
-    expect(card.windows.brief.open).toBe(false)
-    expect(card.drafts.brief).toBe('unsaved instruction')
-    expect(w.find('[data-slot="instruction"]').exists()).toBe(true)
-    expect(w.get('[data-test="test-card-brief"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-slot="brief"]').exists()).toBe(false)
+    expect(w.find('[data-slot="scenario"]').exists()).toBe(true)
+    expect(ui.contexts.two.settings.node.value?.fields.instruction.value).toBe('omit')
   })
 
   it('a refused scope change restores the server value for every consumer and shows its failure', async () => {
