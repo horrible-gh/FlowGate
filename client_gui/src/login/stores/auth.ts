@@ -80,8 +80,7 @@ export interface InviteInfo {
 }
 
 interface ErrorPayload {
-  detail?: string
-  locked_until?: string
+  detail?: string | { code?: string; locked_until?: string }
 }
 
 /** Sign-in attempts before the server locks the account (shown as "n/5"). */
@@ -201,7 +200,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function enterLocked(caughtError: unknown) {
-    lockedUntil.value = getErrorPayload(caughtError)?.locked_until ?? null
+    const detail = getErrorPayload(caughtError)?.detail
+    lockedUntil.value = typeof detail === 'object' ? detail?.locked_until ?? null : null
     state.value = 'LOCKED'
   }
 

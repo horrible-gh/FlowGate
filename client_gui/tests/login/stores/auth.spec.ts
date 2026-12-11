@@ -71,10 +71,8 @@ describe('the sign-in state machine', () => {
     expect(store.state).toBe('LOCKED')
   })
 
-  // The server sends the unlock time inside `detail` ({ detail: { code, locked_until }}). The api layer replaces `detail` of
-  // every 423 with its run-lock hint and the store reads `locked_until` from the top of the answer, so the locked step never
-  // knows when the account opens again.
-  it.fails('product bug: the locked step has no unlock time because the one the server sends in detail never reaches the store', async () => {
+  // The server sends the unlock time inside `detail` ({ detail: { code, locked_until }}).
+  it('the locked step keeps the unlock time the server sends in detail', async () => {
     apiFake.on('POST /auth/login', lockedAnswer('2030-01-01T00:00:00Z'))
     const store = useAuthStore()
 
