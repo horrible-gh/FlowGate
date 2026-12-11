@@ -6,7 +6,7 @@ import type { ProviderItem } from '@/features/ai/types'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The AI list gives a system API row a execution check button, and a failed test names its cause (API key error, model name error, ...)
@@ -31,6 +31,7 @@ async function mountPanel() {
 const probeButton = (card: DOMWrapper<Element>) => card.find('button[aria-label="실행 확인"]')
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
   apiFake.on('GET /api/v1/me/ai-order', apiFake.ok({ order: [] }))
   cliPresetAnswers()

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import type { ProviderItem } from '@/features/ai/types'
-import { setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
@@ -35,6 +35,7 @@ async function mountPanel({
   systemDefault = 'sys-a' as string | null,
   system = systemAi,
 } = {}) {
+  serveSeededUserRefresh()
   setCurrentUser({ username: admin ? 'admin' : 'member', email: null, isAdmin: admin })
   if (admin) {
     apiFake.on('GET /api/v1/system/ai-settings', apiFake.ok({ providers: system, default_provider_id: systemDefault, updated_at: null }))

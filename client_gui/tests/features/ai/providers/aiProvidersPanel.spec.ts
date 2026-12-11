@@ -7,7 +7,7 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The AI list: system AI and my AI in one list. The project modes (inherit / custom / disabled) were retired with
@@ -45,6 +45,7 @@ const cardNames = (wrapper: Awaited<ReturnType<typeof mountPanel>>) =>
   wrapper.findAll('.provider-card').map((card) => card.find('.name-title-row b').text())
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   apiFake.on('GET /api/v1/me/ai-order', apiFake.ok({ order: [] }))
   cliPresetAnswers()
 })
@@ -62,7 +63,7 @@ describe('AiProvidersPanel', () => {
     const lists = mockLists()
     const wrapper = await mountPanel()
 
-    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'GPT-4o', 'My Gemini', 'My Haiku'])
+    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'GPT-4o', 'My Gemini *', 'My Haiku'])
     expect(wrapper.findAll('.provider-card').map((card) => card.text()).join(' ')).not.toContain('sys-1')
     expect(wrapper.findAll('.provider-card').map((card) => card.text()).join(' ')).not.toContain('my-1')
     const owners = wrapper.findAll('.provider-card .mode-icon.owner').map((icon) => icon.attributes('aria-label'))
@@ -77,7 +78,7 @@ describe('AiProvidersPanel', () => {
     const wrapper = await mountPanel()
 
     expect(wrapper.find('.segmented').exists()).toBe(false)
-    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'GPT-4o', 'My Gemini', 'My Haiku'])
+    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'GPT-4o', 'My Gemini *', 'My Haiku'])
 
     await wrapper.find('.detail-search input').setValue('sonnet')
     expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5'])
@@ -123,7 +124,7 @@ describe('AiProvidersPanel', () => {
     await settle()
     expect(saveOrder.requests).toHaveLength(1)
     expect(saveOrder.requests[0]!.body).toEqual({ order: ['sys-1', 'my-1', 'sys-2', 'my-2'] })
-    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'My Gemini', 'GPT-4o', 'My Haiku'])
+    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'My Gemini *', 'GPT-4o', 'My Haiku'])
     expect(saveMine.requests).toHaveLength(0)
     expect(saveSystem.requests).toHaveLength(0)
 
@@ -137,8 +138,8 @@ describe('AiProvidersPanel', () => {
     const wrapper = await mountPanel()
 
     const cards = wrapper.findAll('.provider-card')
-    expect(cards[2]!.text()).toContain('API 키 설정 필요')
-    expect(cards[1]!.text()).not.toContain('API 키 설정 필요')
+    expect(cards[2]!.get('.name-title-row b').text()).toBe('My Gemini *')
+    expect(cards[1]!.get('.name-title-row b').text()).toBe('GPT-4o')
   })
 
   it('lets an administrator change the system default', async () => {
@@ -276,6 +277,7 @@ describe('AiProvidersPanel', () => {
     const kind = document.querySelector('#provider-kind') as HTMLSelectElement
     kind.value = 'custom'
     kind.dispatchEvent(new Event('change'))
+    await settle()
     const clearCommand = document.querySelector('#provider-command') as HTMLTextAreaElement
     clearCommand.value = ''
     clearCommand.dispatchEvent(new Event('input'))
