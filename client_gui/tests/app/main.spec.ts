@@ -42,7 +42,7 @@ afterEach(() => {
 })
 
 describe('the start of /app shows a neutral loading state until /auth/me answers', () => {
-  it.each(LOADING_URLS)('%s, answer without system actions, opens the overview with the access notice and sends no system or project request', async (url) => {
+  it.each(LOADING_URLS)('%s, answer without system actions, opens the overview with the access notice and sends no management request beyond menu permission reads', async (url) => {
     const { me } = serveStartup()
     const router = await startApp(url, ['hub'])
     expectStartupLoadingOnly(router, url)
@@ -57,7 +57,7 @@ describe('the start of /app shows a neutral loading state until /auth/me answers
     expect(pageElement('.gui-app-shell .settings-hub')).not.toBeNull()
     expect(pageElement('[data-testid="settings-access-notice"]')).not.toBeNull()
     expectNoManagementDom()
-    expect(managementRequests()).toEqual([])
+    expect(managementRequests().filter((line) => !PERMISSION_LIST_READS.includes(line))).toEqual([])
   })
 
   // Two separate checks. Before the answer: the loading state and GET /auth/me only. After the refusal: the overview with

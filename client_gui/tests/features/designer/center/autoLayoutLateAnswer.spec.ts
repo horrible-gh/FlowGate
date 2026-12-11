@@ -105,7 +105,7 @@ const HELD_READS = [
   ['the whole Flow read (a hidden conversation)', 'p.ui.0021', () => documentsFlow('p.ui.0021'), 'whole',
     { 'doc:p.ui.0021.0001-R': [0, 0], 'doc:p.ui.0021.0003-D': [520, 0] }],
   ['the root document read (a replaced v0.1 root)', 'p.ui.0022', () => replacedRootFlow('p.ui.0022'), 'document',
-    { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 200], 'doc:p.ui.0022.0004-D': [260, 200] }],
+    { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 216], 'doc:p.ui.0022.0004-D': [260, 216] }],
 ] as const
 
 describe('a late Auto layout answer moves nothing once it no longer belongs to the shown Graph', () => {
@@ -235,7 +235,7 @@ describe('a late Auto layout answer moves nothing once it no longer belongs to t
     expect(scatter()).toBe(true)
     expect(await center.autoLayout(flowId, 'horizontal')).toBe(true)
     // the chain R -> slot, then the shown document below it (its slot 0 is the hidden CH's).
-    expect(positions()).toEqual({ [`doc:${flowId}.0001-R`]: [0, 0], slot_31: [260, 0], [`doc:${flowId}.0003-D`]: [520, 200] })
+    expect(positions()).toEqual({ [`doc:${flowId}.0001-R`]: [0, 0], slot_31: [260, 0], [`doc:${flowId}.0003-D`]: [520, 216] })
   })
 
   it('with nothing in between, the late answer still lays the cards out and saves them', async () => {

@@ -1,4 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { RouterView } from 'vue-router'
@@ -40,6 +41,7 @@ beforeEach(async () => {
   i18n.global.locale.value = 'ko'
   sessionStorage.clear()
   signIn('token-projects-root-git')
+  serveSeededUserRefresh()
   resetProjectState()
   serveProjects()
   setCurrentUserWithCaps(ADMIN)

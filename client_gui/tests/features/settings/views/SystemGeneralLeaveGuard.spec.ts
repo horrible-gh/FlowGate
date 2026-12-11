@@ -7,6 +7,7 @@ import {
 import { serveUsers } from '@testkit/seed/features/settings/views/usersServer'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
+import { apiFake } from '@testkit/network/apiFake'
 
 // Leaving the general screen with a change that is not saved asks first; saved or untouched screens leave freely.
 
@@ -24,6 +25,8 @@ beforeEach(async () => {
   await beginSession()
   server = serveGeneral()
   serveUsers()
+  // The settings overview reads the agent status for its attention list.
+  apiFake.on('GET /api/v1/system/agents', apiFake.ok({ agents: [] }))
 })
 afterEach(() => {
   endSession()
@@ -146,6 +149,7 @@ describe('leaving the general screen with unsaved changes', () => {
     await typeInto(w, SCRATCH, '6')
     expect(unloadHeld()).toBe(true)
     delete window.__accessToken__
+    sessionStorage.removeItem('fg_access_token')
     expect(unloadHeld()).toBe(false)
     expect(w.find(QUESTION).exists()).toBe(false)
   })
