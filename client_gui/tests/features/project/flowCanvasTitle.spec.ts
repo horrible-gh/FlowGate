@@ -103,11 +103,11 @@ describe('nodeTitleSave', () => {
     expect((refusal as Error & { cause?: unknown }).cause).toMatchObject({ response: { status } })
   })
 
-  it('no answer from the server: no code, the general sentence', async () => {
+  it('no answer from the server: no code, the shared network error sentence', async () => {
     const clock = fakeClock()
     apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
     apiFake.on(TITLE_ROUTE, networkError())
-    await expect(nodeTitleSave(F, 'n_2e7f', 'x')).rejects.toMatchObject({ code: null, status: null, message: 'Failed to save the card title.' })
+    await expect(nodeTitleSave(F, 'n_2e7f', 'x')).rejects.toMatchObject({ code: null, status: null, message: 'Network connection failed.' })
     await restoreConnection(clock)
   })
 

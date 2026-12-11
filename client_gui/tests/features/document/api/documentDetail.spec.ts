@@ -3,6 +3,7 @@ import { documentDetailRead, documentErrorOf, documentRelationsRead, toDocumentD
 import { getRetryDelayMs } from '@shared/api'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { fixedRandom } from '@testkit/browser/fixedRandom'
 import { apiFake } from '@testkit/network/apiFake'
 import { forbidden, httpError, networkError, notFound } from '@testkit/network/httpErrors'
@@ -148,6 +149,7 @@ describe('documentDetailRead', () => {
     const thrown = await failure
     expect(thrown).toMatchObject({ isAxiosError: true })
     expect(documentErrorOf(thrown)).toMatchObject({ kind: 'network', status: null })
+    await restoreConnection(clock)
   })
 })
 
@@ -185,6 +187,7 @@ describe('documentRelationsRead', () => {
     const clock = fakeClock()
     fixedRandom(0)
     apiFake.on('GET /api/v1/documents/:doc_id', networkError())
+    apiFake.on('GET /auth/connection-check', networkError())
     const pending = documentRelationsRead(['a', 'b'])
     await clock.advance(retryWait() * 2)
     await settle()
@@ -193,5 +196,6 @@ describe('documentRelationsRead', () => {
       ['a', null, 'network'],
       ['b', null, 'network'],
     ])
+    await restoreConnection(clock)
   })
 })

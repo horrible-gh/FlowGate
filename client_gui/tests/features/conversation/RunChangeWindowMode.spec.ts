@@ -37,6 +37,8 @@ const viewer = () => body().find('[data-test="rc-window"]')
 const q = (sel: string) => viewer().find(`[data-test="${sel}"]`)
 const row = (path: string) => viewer().find(`[data-test="rc-window-file"][data-path="${path}"]`)
 const fullLines = () => viewer().findAll('[data-test="rc-diff-full-line"]')
+// Counting large pages does not need thousands of Vue test wrappers.
+const fullLineCount = () => viewer().element.querySelectorAll('[data-test="rc-diff-full-line"]').length
 const modeOf = () => q('rc-diff').attributes('data-mode')
 async function click(sel: string) {
   await q(sel).trigger('click')
@@ -126,34 +128,51 @@ describe('change window view mode', () => {
     expect(fullLines().map((line) => line.text())).toEqual(['1r2 new'])
   })
 
-  it('pages a full text over 2,000 lines with show more and resets the page on file or mode change', async () => {
+  it('pages a full text over 2,000 lines with show more', async () => {
     const big = Array.from({ length: 4500 }, (_, i) => `line ${i + 1}`).join('\n')
     await mountWindow({
       [`R1\n${PATH_A}`]: storedDiff('', big, PATH_A, 'R1'),
       [`R1\n${PATH_B}`]: storedDiff('b old\n', 'b new\n', PATH_B, 'R1'),
     })
     await click('rc-mode-full')
-    expect(fullLines()).toHaveLength(2000)
+    expect(fullLineCount()).toBe(2000)
     expect(q('rc-diff-more').text()).toContain('2500')
     expect(q('rc-diff-show-more').text()).toBe('더 보기')
     await click('rc-diff-show-more')
-    expect(fullLines()).toHaveLength(4000)
+    expect(fullLineCount()).toBe(4000)
     expect(q('rc-diff-more').text()).toContain('500')
     await click('rc-diff-show-more')
-    expect(fullLines()).toHaveLength(4500)
-    expect(fullLines().at(-1)!.text()).toBe('4500line 4500')
+    expect(fullLineCount()).toBe(4500)
+    expect(viewer().element.querySelector('[data-test="rc-diff-full-line"]:last-child')!.textContent).toBe('4500line 4500')
     expect(q('rc-diff-show-more').exists()).toBe(false)
     expect(q('rc-diff-more').exists()).toBe(false)
+  })
+
+  async function openExpandedPage() {
+    const big = Array.from({ length: 2100 }, (_, i) => `line ${i + 1}`).join('\n')
+    await mountWindow({
+      [`R1\n${PATH_A}`]: storedDiff('', big, PATH_A, 'R1'),
+      [`R1\n${PATH_B}`]: storedDiff('b old\n', 'b new\n', PATH_B, 'R1'),
+    })
+    await click('rc-mode-full')
+    await click('rc-diff-show-more')
+    expect(fullLineCount()).toBe(2100)
+  }
+
+  it('resets the expanded page on a mode change', async () => {
+    await openExpandedPage()
     await click('rc-mode-changes')
     await click('rc-mode-full')
-    expect(fullLines()).toHaveLength(2000)
-    await click('rc-diff-show-more')
-    expect(fullLines()).toHaveLength(4000)
+    expect(fullLineCount()).toBe(2000)
+  })
+
+  it('resets the expanded page on a file change', async () => {
+    await openExpandedPage()
     await row(PATH_B).trigger('click')
     await settle()
     await row(PATH_A).trigger('click')
     await settle()
-    expect(fullLines()).toHaveLength(2000)
+    expect(fullLineCount()).toBe(2000)
   })
 
   it.each(['binary', 'too_large', 'error', 'missing_text', 'loading'] as const)('shows no original text in full mode for %s', async (kind) => {

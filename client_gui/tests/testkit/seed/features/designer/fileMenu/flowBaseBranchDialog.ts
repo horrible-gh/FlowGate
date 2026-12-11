@@ -1,5 +1,6 @@
 // The Flow base branch dialog of the File menu on fake group and project reads, with the helpers its specs share.
 import type { VueWrapper } from '@vue/test-utils'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import FlowBaseBranchDialog from '@/features/designer/fileMenu/FlowBaseBranchDialog.vue'
 import { mountApp } from '@testkit/mount/mountApp'
@@ -27,6 +28,7 @@ export const refused = (status: number, code?: string) => httpError(status, {
 /** Sign in as alice and answer the setting read, the branch options and the save like a healthy server. */
 export function serveBase(): void {
   setCurrentUser({ username: 'alice', email: null, isAdmin: false })
+  serveSeededUserRefresh()
   apiFake.on(WORK_BASE_ROUTE, apiFake.ok(baseView()))
   apiFake.on(OPTIONS_ROUTE, apiFake.ok(branchOptions(['main', 'feature'], 'main')))
   apiFake.on(PATCH_ROUTE, apiFake.ok({ group_id: 'p.m.1' }))

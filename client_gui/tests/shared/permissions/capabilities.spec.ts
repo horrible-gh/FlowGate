@@ -88,11 +88,15 @@ describe('system block', () => {
 
 describe('project block', () => {
   it('is false for projectCan and null for projectRefusal while nothing is known, so a missing answer does not turn a button off', async () => {
-    apiFake.on(PROJECT_CAPABILITIES, never())
+    const pending = apiFake.hold()
+    apiFake.on(PROJECT_CAPABILITIES, pending.reply)
     expect(projectCan('p1', 'project.run')).toBe(false)
     expect(projectRefusal('p1', 'project.run')).toBeNull()
     await settle()
     expect(apiFake.sequence()).toEqual(['GET /api/v1/projects/p1/capabilities'])
+    const read = loadProjectCapabilities('p1')
+    pending.release(serverError())
+    await read
   })
 
   it('gives a known no as a refusal with its reason and a known yes as none', () => {

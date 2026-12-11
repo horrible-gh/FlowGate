@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import TestEvidenceFiles from '@/features/documentWindow/TestEvidenceFiles.vue'
+import { getRetryDelayMs } from '@shared/api'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { fixedRandom } from '@testkit/browser/fixedRandom'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { networkError } from '@testkit/network/httpErrors'
@@ -51,13 +55,17 @@ describe('case evidence files', () => {
   })
 
   it('fails closed after a read error and prevents uploading', async () => {
+    const clock = fakeClock()
+    fixedRandom(0)
     apiFake.on(`GET ${EVIDENCE}`, networkError())
     const { wrapper } = await mountEvidence()
+    await clock.advance([0, 1, 2, 3, 4].reduce((total, attempt) => total + getRetryDelayMs(attempt), 0))
     await waitUntil(() => wrapper.find('[role="alert"]').exists())
     // the alert names the failed operation; the error text itself is the shared api's, not a fixed word
     expect(wrapper.get('[role="alert"]').text()).toContain('File operation failed')
     expect(wrapper.emitted('eligibility')?.at(-1)).toEqual(['evidence_unavailable'])
     expect(wrapper.findAll('input').every((input) => input.attributes('disabled') !== undefined)).toBe(true)
     wrapper.unmount()
+    await restoreConnection(clock)
   })
 })
