@@ -154,9 +154,8 @@ describe('the sign-in state machine', () => {
     expect(store.totpSetup).toBeNull()
   })
 
-  // The server answers an expired sign-in token with 401 token_expired, and the api layer turns every 401 without a stored
-  // refresh token into a session-ended redirect before the store sees the answer.
-  it.fails('product bug: an expired enrolment token is shown as a network error and reloads /login instead of returning to sign-in', async () => {
+  // The server answers an expired sign-in token with 401 token_expired.
+  it('an expired enrolment token returns to sign-in with the expired-session message', async () => {
     apiFake.on('POST /auth/totp', unauthorized('token_expired'))
     const store = useAuthStore()
     store.tempToken = 'tmp-enrol'

@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { getRequest, postRequest } from '@shared/api'
+import { businessUnauthorized, getRequest, postRequest } from '@shared/api'
 import { forgetSignInMethod, rememberSignInMethod, resolveSafeReturnPath } from '@shared/auth'
 
 // the sign-in state machine moved here from v0.1's
@@ -328,10 +328,11 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
 
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp', {
-        temp_token: tempToken.value,
-        code,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp',
+        { temp_token: tempToken.value, code },
+        businessUnauthorized(true),
+      )
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
       if (getErrorStatus(caughtError) === 423) {
@@ -354,10 +355,11 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
 
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp/backup', {
-        temp_token: tempToken.value,
-        backup_code: backupCode,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp/backup',
+        { temp_token: tempToken.value, backup_code: backupCode },
+        businessUnauthorized(true),
+      )
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
       if (getErrorStatus(caughtError) === 423) {
@@ -380,9 +382,11 @@ export const useAuthStore = defineStore('auth', () => {
     state.value = 'TOTP_SETUP_SUBMITTING'
     error.value = null
     try {
-      const response = await postRequest<TotpSetupInfo | { data: TotpSetupInfo }>('/auth/totp/enroll', {
-        temp_token: tempToken.value,
-      })
+      const response = await postRequest<TotpSetupInfo | { data: TotpSetupInfo }>(
+        '/auth/totp/enroll',
+        { temp_token: tempToken.value },
+        businessUnauthorized(true),
+      )
       const setup = unwrapResponseData(response.data)
       // Nothing is saved until the code is confirmed: leaving this step leaves the user
       // unenrolled, and the next sign-in starts the enrolment again with a new key.
@@ -405,10 +409,11 @@ export const useAuthStore = defineStore('auth', () => {
     state.value = 'TOTP_SETUP_SUBMITTING'
     error.value = null
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp', {
-        temp_token: tempToken.value,
-        code,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp',
+        { temp_token: tempToken.value, code },
+        businessUnauthorized(true),
+      )
       totpSetup.value = null
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
