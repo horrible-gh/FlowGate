@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { apiFake } from '@testkit/network/apiFake'
-import { conflict, serverError } from '@testkit/network/httpErrors'
+import { duplicateRefused, withServerWords } from '@testkit/seed/features/project/projectDialogFixtures'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 import { grantNewProject } from '@testkit/seed/shared/permissions/capabilities'
@@ -29,7 +29,7 @@ describe('Dialog open/close', () => {
   })
 
   it('closing clears loading/error', async () => {
-    apiFake.on(PROJECTS, serverError('offline'))
+    apiFake.on(PROJECTS, withServerWords(500, 'offline'))
     const store = useProjectStore()
     await store.fetchProjects()
     expect(store.error).toBe('offline')
@@ -126,12 +126,12 @@ describe('createProject', () => {
   })
 
   it('propagates a create failure without touching store.error', async () => {
-    apiFake.on('POST /api/v1/projects', conflict('duplicate name'))
+    apiFake.on('POST /api/v1/projects', duplicateRefused('project_name_conflict', 'project_name', 'existing', 'Dup', 'duplicate name'))
 
     const store = useProjectStore()
     await store.fetchProjects()
 
-    await expect(store.createProject({ name: 'Dup', id: 'dup' })).rejects.toThrow('duplicate name')
+    await expect(store.createProject({ name: 'Dup', id: 'dup' })).rejects.toMatchObject({ message: 'duplicate name', code: 'project_name_conflict', field: 'project_name', projectId: 'existing', projectName: 'Dup' })
     expect(store.error).toBeNull()
   })
 
@@ -158,13 +158,13 @@ describe('createProject', () => {
   it('clears loading once a create fails while an earlier fetch it invalidated is still in flight', async () => {
     const held = apiFake.hold()
     apiFake.on(PROJECTS, held.reply)
-    apiFake.on('POST /api/v1/projects', conflict('duplicate name'))
+    apiFake.on('POST /api/v1/projects', duplicateRefused('project_name_conflict', 'project_name', 'existing', 'Dup', 'duplicate name'))
 
     const store = useProjectStore()
     const fetchCall = store.fetchProjects()
     expect(store.loading).toBe(true)
 
-    await expect(store.createProject({ name: 'Dup', id: 'dup' })).rejects.toThrow('duplicate name')
+    await expect(store.createProject({ name: 'Dup', id: 'dup' })).rejects.toMatchObject({ message: 'duplicate name', code: 'project_name_conflict', field: 'project_name', projectId: 'existing', projectName: 'Dup' })
     expect(store.loading).toBe(false)
     expect(store.error).toBeNull()
 
@@ -232,7 +232,7 @@ describe('createProject', () => {
     store.openDialog()
     await settle()
 
-    held.release(conflict('duplicate name'))
+    held.release(duplicateRefused('project_name_conflict', 'project_name', 'existing', 'Dup', 'duplicate name'))
     const result = await createCall
 
     expect(result).toBeNull()

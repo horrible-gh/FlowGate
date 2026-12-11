@@ -42,6 +42,8 @@ function runDefaults(mine: number | null) {
 /** The card's answers plus the window routes; the card's own routes stay as `testCardSessionServer` answers them. */
 export function testCardWindowServer(): WindowServer {
   const base = testCardSessionServer()
+  // Keep the underlying queue method before extending the same server object.
+  const nextOnBase = base.next
   base.views.set(TS_DOC, keptView())
   const view = (): Record<string, unknown> => base.views.get(TS_DOC) ?? tsDocument()
   const queues: Record<WindowQueue, ReplyInput[]> = { raw: [], spec: [], brief: [], remark: [] }
@@ -66,7 +68,7 @@ export function testCardWindowServer(): WindowServer {
     history: {} as Record<string, unknown>,
     next: (kind: TestCardQueue | WindowQueue, input: ReplyInput) => {
       if (kind in queues) queues[kind as WindowQueue].push(input)
-      else base.next(kind as TestCardQueue, input)
+      else nextOnBase(kind as TestCardQueue, input)
     },
     holdTimeout: () => {
       gate = apiFake.hold()

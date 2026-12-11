@@ -44,7 +44,7 @@ describe('toVueFlowNodes', () => {
       { x: 300, y: -40 },
       { x: 300, y: 200 },
     ])
-    expect(nodes[0].data).toEqual({ kind: 'requirement', title: '요구사항 A', state: 'done', selected: false })
+    expect(nodes[0].data).toEqual({ kind: 'requirement', title: '요구사항 A', state: 'done', selected: false, documents: [] })
     expect(nodes[1].data!.state).toBeNull()
     // Unknown kind and state keys pass through untouched; the card decides how to show them.
     expect(nodes[2].data).toMatchObject({ kind: 'brand-new-kind', state: 'weird' })
