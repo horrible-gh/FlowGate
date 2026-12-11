@@ -15,7 +15,7 @@ export { ADMIN, router }
 
 // The settings menus read the workspace and project lists, and every System screen reads the start-time values once for
 // its restart strip; permission invalidation also refreshes the signed-in user. These are frame reads, not screen calls.
-const FRAME_PATHS = ['/auth/me', '/api/v1/system/startup-settings', '/api/v1/workspaces', '/api/v1/projects']
+const FRAME_PATHS = ['/auth/me', '/auth/connection-check', '/api/v1/system/startup-settings', '/api/v1/workspaces', '/api/v1/projects']
 const NO_STARTUP = { items: [], keys: [], pending_count: 0, restart_supported: false, interrupted: { ai_runs: null, self_checks: null }, agent_count: null }
 
 let wrapper: VueWrapper | null = null
