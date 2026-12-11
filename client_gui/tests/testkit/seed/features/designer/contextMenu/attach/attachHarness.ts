@@ -1,5 +1,6 @@
 // Mounts the Designer context menu connector over a real Center session with an editable draft Graph (fake source),
 // the real Center, the real Palette and the real menu view; gives readers for the cards, lines and tabs.
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
 import { defineComponent, h, ref, type PropType, type Ref } from 'vue'
 import type { VueWrapper } from '@vue/test-utils'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
@@ -12,6 +13,7 @@ import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
 import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_ARRANGE_GROUPS, isMenuCommandEnabled, type DesignerArrangeCommand } from '@/features/designer/top/designerTop'
 import type { ArrangeKind } from '@/features/designer/center/arrange/arrangeNodes'
+import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { prepareCanvasEnvironment } from '@testkit/seed/features/designer/contextMenu/attach/shellMount'
 import { settle } from '@testkit/time/settle'
@@ -169,6 +171,8 @@ export interface HarnessOptions {
 }
 
 export async function mountHarness(options: HarnessOptions = {}) {
+  serveIdleCanvasCompanions()
+  apiFake.on('GET /api/v1/groups/:group/git/execution', apiFake.ok({ ok: true, result: {} }))
   prepareCanvasEnvironment()
   const { source, state } = makeSource(options.editable ?? true, options.hold ?? false, options.server ?? false)
   const center = createDesignerCenterSession({
