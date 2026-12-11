@@ -88,8 +88,11 @@ export async function startSession() {
 
 const Host = defineComponent({ render: () => h(RouterView) })
 
-export function mountHost(): VueWrapper {
-  return mount(Host, { global: { plugins: [i18n, router], stubs: { teleport: true } } }) as unknown as VueWrapper
+export function mountHost(realTeleport = false): VueWrapper {
+  return mount(Host, {
+    ...(realTeleport ? { attachTo: document.body } : {}),
+    global: { plugins: [i18n, router], stubs: realTeleport ? undefined : { teleport: true } },
+  }) as unknown as VueWrapper
 }
 
 /** Direct entry or refresh: the browser already shows the URL and the router resolves it. */

@@ -1,5 +1,5 @@
 // System agents server: the registry the way the server keeps it (credentials, one pending enrollment per agent, route errors), switches for failing or holding a call, and the screen helpers around it.
-import type { VueWrapper } from '@vue/test-utils'
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { expect } from 'vitest'
 import { apiFake, type Hold, type RecordedRequest, type Reply } from '@testkit/network/apiFake'
 import { consoleCapture, type ConsoleCapture } from '@testkit/browser/consoleCapture'
@@ -287,7 +287,7 @@ export function watchConsole(): void {
 export const bodiesOf = (pattern: RegExp): unknown[] =>
   apiFake.requests.filter((r) => pattern.test(`${r.method} ${r.path}`)).map((r) => r.body)
 
-export const toastText = (w: VueWrapper): string => w.findAll('.ui-toast-host').map((t) => t.text()).join(' ')
+export const toastText = (w: VueWrapper | DOMWrapper<Element>): string => w.findAll('.ui-toast-host').map((t) => t.text()).join(' ')
 export const editName = (w: VueWrapper): string => (w.get('[data-testid="edit-name"]').element as HTMLInputElement).value
 export const fieldValue = (w: VueWrapper, selector: string): string => (w.get(selector).element as HTMLInputElement).value
 
@@ -308,7 +308,7 @@ export async function focusWindow(): Promise<void> {
 }
 
 /** The token may exist in exactly one place: the one-time box, never storage / URL / log / toast. */
-export function expectTokenOnlyInBox(w: VueWrapper, token: string, shown: boolean): void {
+export function expectTokenOnlyInBox(w: VueWrapper | DOMWrapper<Element>, token: string, shown: boolean): void {
   const html = w.html()
   expect(html.split(token).length - 1).toBe(shown ? 1 : 0)
   if (shown) expect(w.get('[data-testid="enrollment-token"]').text()).toBe(token)
