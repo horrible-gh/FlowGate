@@ -5,7 +5,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
 import { CHOICES, copy, initialProfiles, profile, readProfiles, roleProfileServer } from '@testkit/seed/features/ai/roleProfileServer'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { DEFAULT_PALETTE_ITEMS } from '@/features/palette/paletteCatalog'
 import AiRoleMatrix from '@/features/ai/groups/AiRoleMatrix.vue'
 import type { AiRoleProfiles } from '@/features/ai/types'
@@ -24,6 +24,7 @@ describe('the role matrix of a role group', () => {
 
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     saved = roleProfileServer(initialProfiles())
   })
   afterEach(() => setCurrentUserWithCaps(null))
@@ -72,9 +73,9 @@ describe('the role matrix of a role group', () => {
 
   it('restores the last confirmed cell and keeps rows after failed add/delete', async () => {
     saved.items.push(profile('T'))
-    apiFake.on('PUT /api/v1/ai-groups/:id/role-profiles/:key/roles/:role', httpError(500, { detail: 'write refused' }))
-    apiFake.on('DELETE /api/v1/ai-groups/:id/role-profiles/:key', httpError(500, { detail: 'delete refused' }))
-    apiFake.on('PUT /api/v1/ai-groups/:id/role-profiles/:key', httpError(500, { detail: 'add refused' }))
+    apiFake.on('PUT /api/v1/ai-groups/:id/role-profiles/:key/roles/:role', httpError(500, { error: { code: 'write_failed', message: 'write refused' } }))
+    apiFake.on('DELETE /api/v1/ai-groups/:id/role-profiles/:key', httpError(500, { error: { code: 'delete_failed', message: 'delete refused' } }))
+    apiFake.on('PUT /api/v1/ai-groups/:id/role-profiles/:key', httpError(500, { error: { code: 'add_failed', message: 'add refused' } }))
     const wrapper = await matrix()
     await wrapper.get('[data-type="T"] [data-role="review"]').setValue('provider:p1'); await settle()
     expect((wrapper.get('[data-type="T"] [data-role="review"]').element as HTMLSelectElement).value).toBe('inherit')
@@ -88,7 +89,7 @@ describe('the role matrix of a role group', () => {
   it('distinguishes committed write/read failure and retries only GET', async () => {
     const wrapper = await matrix()
     // The confirmation read after the write fails once; the retry reads again.
-    apiFake.on('GET /api/v1/ai-groups/:id/role-profiles', httpError(500, { detail: 'read failed' }), readProfiles(saved))
+    apiFake.on('GET /api/v1/ai-groups/:id/role-profiles', httpError(500, { error: { code: 'read_failed', message: 'read failed' } }), readProfiles(saved))
     await wrapper.get('[data-type="common"] [data-role="review"]').setValue('not_used'); await settle()
     expect(wrapper.get('[role="alert"]').text()).toContain('저장 확인 실패')
     expect((wrapper.get('[data-role="review"]').element as HTMLSelectElement).value).toBe('not_used')
