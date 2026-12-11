@@ -2,7 +2,7 @@
 placing, keeping, retyping and removing cards, and the documents each line owns."""
 import json
 
-from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
+from testkit.fakes.flow_card import card_flow, card_project, fail_orphan_draft_scan  # noqa: F401  (fixtures)
 from testkit.seed import flow_card, flow_graph
 
 
@@ -172,7 +172,7 @@ def test_startup_keeps_a_report_draft_another_line_shows_through_its_supersede_c
     assert flow_card.document(draft)["superseded_by"] is None
 
 
-def test_startup_cleanup_failure_names_the_flow_and_reaches_the_server_log_file(card_flow, admin_user, monkeypatch,
+def test_startup_cleanup_failure_names_the_flow_and_reaches_the_server_log_file(card_flow, admin_user, fail_orphan_draft_scan,
                                                                                  tmp_path):
     """F178-2 rework: ``lines``' records reach LogAssist's file handler (``logs/default.log``), and a Flow whose cleanup
     fails is handed back to the startup summary."""
@@ -183,10 +183,7 @@ def test_startup_cleanup_failure_names_the_flow_and_reaches_the_server_log_file(
     flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("a")])
     flow_id = card_flow["group_id"]
 
-    def boom(_flow_id):
-        raise RuntimeError("scan failed")
-
-    monkeypatch.setattr(lines, "orphan_drafts", boom)
+    fail_orphan_draft_scan()
     log_file = tmp_path / "default.log"
     handler = logging.FileHandler(log_file, encoding="utf-8")
     assist = logging.getLogger("LogAssist.log")
