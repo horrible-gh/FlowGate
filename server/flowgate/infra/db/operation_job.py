@@ -1,26 +1,25 @@
-"""Operation job storage (the earlier change units 5a/5b; 0666 0010-DB / (g)~(l), the earlier implementation~2.19.1).
+"""Operation job storage.
 
 ``operation_job`` (migration 131) CRUD and CAS writes. Every write that moves a job
 follows the contract of ``git_concurrency``: the WHERE carries the expected state
 (status set / lease_token / cancel flag) and success is the affected-row count from
 ``_execute_affected`` — never a re-read. Writes whose SET could equal the stored value
 bump ``touch_seq`` so MySQL/MariaDB (changed rows) agrees with SQLite/PostgreSQL
-(matched rows), DB §2.0.
+(matched rows).
 
 MySQL evaluates a multi-column SET left to right with already-updated values, so any
 assignment that reads a column (``claimed_from = status``) comes before the assignment
-that overwrites that column. DB §4(h) lists them the other way round; the order here is
-the one that means the same thing on all three engines.
+that overwrites that column. This order has the same meaning on all three engines.
 
 Time columns hold ``now_iso()`` strings and callers bind every threshold already
 computed in that format. No DB clock function, RETURNING, upsert or SKIP LOCKED.
 
-Unit 5b added the reconcile claim (DB §4(k)), the DOMAIN_RELEASED targets (l), the
-recovery_required retry claim (L 2.18) and a kind filter on the candidate reads.
+This module also handles reconciliation claims, DOMAIN_RELEASED wake-up targets,
+recovery_required retry claims and kind-filtered candidate reads.
 
-Unit 6a added the freeze/pin column writes (F1~F5, ``FREEZE_COLUMNS`` through
-``job_write(allow_freeze=True)``) and the Group freeze claim on ``group_git_state``
-(DB §4(q), migration 134).
+Freeze/pin column writes use ``FREEZE_COLUMNS`` through
+``job_write(allow_freeze=True)``; the Group freeze claim lives on ``group_git_state``
+(migration 134).
 """
 from __future__ import annotations
 
@@ -39,8 +38,8 @@ _INSERT_COLUMNS = (
     "requested_by", "created_at", "updated_at",
 )
 
-# Columns an executing context may write through job_write (L 2.15). Freeze/pin columns
-# belong to the F1~F5 transactions and need allow_freeze=True (approval_freeze only).
+# Columns an executing context may write through job_write. Freeze/pin columns
+# belong to approval-freeze transactions and need allow_freeze=True (approval_freeze only).
 WRITABLE_COLUMNS = frozenset((
     "status", "phase", "payload", "evidence", "attempt_count", "available_at",
     "lease_owner", "lease_token", "lease_until", "blocked_domain", "blocked_lock_key",
@@ -49,7 +48,7 @@ WRITABLE_COLUMNS = frozenset((
 ))
 FREEZE_COLUMNS = frozenset(("freeze_record", "freeze_completed", "frozen_sha", "frozen_tree", "pin_ref"))
 
-# DB §4(i): publish / freeze / release claimable, as one predicate. Bind order: now x3.
+# Publish / freeze / release claimable, as one predicate. Bind order: now x3.
 _CLAIMABLE = (
     "((status IN ('pending','blocked','retry_wait') AND available_at <= ? AND cancel_requested = 0 "
     "AND (has_freeze_phase = 0 OR freeze_completed = 1)) "
@@ -66,14 +65,14 @@ def _in(values: Iterable[str]) -> tuple[str, list]:
     return "(" + ", ".join("?" for _ in values) + ")", values
 
 
-# ── create / read (DB §4(g), L 2.13.2) ───────────────────────────────────────
+# ── create / read ───────────────────────────────────────
 
 def insert_job(row: dict) -> None:
     """Insert one job. Raises on a (project_id, kind, request_key_hash) collision; the
     caller re-reads with get_job_by_key and never retries the insert blindly.
 
     Under PostgreSQL an expected unique violation aborts its transaction, so the caller
-    runs this in a transaction of its own (DB §4, D 8.4).
+    runs this in a transaction of its own.
     """
     unknown = set(row) - set(_INSERT_COLUMNS)
     if unknown:
@@ -99,7 +98,7 @@ def get_job_by_key(project_id: str, kind: str, request_key_hash: str) -> Optiona
 
 
 def count_failed_or_cancelled_by_key_prefix(project_id: str, kind: str, key_prefix: str) -> int:
-    """final_approval_publish re-approval seq (L 2.13.1): failed/cancelled jobs of one doc.
+    """final_approval_publish re-approval seq: failed/cancelled jobs of one doc.
 
     The doc is identified by the request_key prefix 'fap:{doc_id}:r'; LIKE metacharacters
     in the prefix are escaped with '!' (portable — no backslash, which MySQL treats as a
@@ -150,7 +149,7 @@ def count_terminal_by_key_prefix(project_id: str, kind: str, key_prefix: str) ->
     return int((row or {}).get("n") or 0)
 
 
-# ── claim (DB §4(h), L 2.14) — one job per CAS ───────────────────────────────
+# ── claim — one job per CAS ───────────────────────────────
 
 def claim_publish(job_id: str, instance_id: str, lease_token: str, lease_until: str, now: str) -> int:
     """pending/blocked/retry_wait -> running. 1 = won, 0 = LOST."""
@@ -191,7 +190,7 @@ def claim_release(job_id: str, instance_id: str, lease_token: str, lease_until: 
     )
 
 
-# ── lease (L 2.15) ───────────────────────────────────────────────────────────
+# ── lease ───────────────────────────────────────────────────────────
 
 def renew_lease(job_id: str, lease_token: str, now: str, lease_until: str) -> int:
     """Extend a lease that is still unexpired by the holder's own clock. 0 = lost.
@@ -211,8 +210,8 @@ def job_write(job_id: str, lease_token: str, expected_statuses: Iterable[str],
               changes: dict, now: str, *, allow_freeze: bool = False) -> int:
     """Every phase/evidence/status write of an executing context. 0 = LeaseLost.
 
-    The lease_token + status set condition is what makes a late writer's record vanish
-    (D 3.6.4); touch_seq keeps a no-op SET at 1 affected row on MySQL.
+    The lease_token + status set condition rejects late writes; touch_seq keeps
+    a no-op SET at 1 affected row on MySQL.
     """
     allowed = WRITABLE_COLUMNS | FREEZE_COLUMNS if allow_freeze else WRITABLE_COLUMNS
     unknown = set(changes) - allowed
@@ -228,7 +227,7 @@ def job_write(job_id: str, lease_token: str, expected_statuses: Iterable[str],
     )
 
 
-# ── candidates (DB §4(i), §4(j)) ─────────────────────────────────────────────
+# ── candidates ─────────────────────────────────────────────
 
 def _kind_filter(kinds: Optional[Iterable[str]]) -> tuple[str, list]:
     """Optional 'AND kind IN (...)': the Runner only picks kinds it has an executor for,
@@ -312,7 +311,7 @@ def reconcile_claim(job_id: str, status: str, seen_token: Optional[str], seen_ow
 
 
 def recovery_retry_candidates(now: str, since_after: str, limit: int) -> list[dict]:
-    """L 2.18: recovery_required jobs due for an automatic reconcile, inside the window."""
+    """Jobs in recovery_required due for an automatic reconcile, inside the window."""
     return get_store()._fetch_all(
         "SELECT job_id FROM operation_job "
         "WHERE status = 'recovery_required' AND available_at <= ? AND recovery_since > ? "
@@ -323,7 +322,7 @@ def recovery_retry_candidates(now: str, since_after: str, limit: int) -> list[di
 
 def claim_recovery(job_id: str, instance_id: str, lease_token: str, lease_until: str,
                    now: str, since_after: str, threshold: str) -> int:
-    """L 2.18 claim_for_reconcile: lease on a recovery_required job, status unchanged.
+    """Reconciliation claim: lease on a recovery_required job, status unchanged.
 
     A lease another Sweeper still holds (lease_until >= threshold) loses the CAS, so a
     retry runs on one instance at a time.
@@ -338,7 +337,7 @@ def claim_recovery(job_id: str, instance_id: str, lease_token: str, lease_until:
     )
 
 
-# ── wake-up targets (DB §4(l), L 2.17.1 targets_of) ──────────────────────────
+# ── wake-up targets ──────────────────────────
 
 def blocked_job_ids(lock_key: str, limit: int) -> list[str]:
     rows = get_store()._fetch_all(
@@ -361,7 +360,7 @@ def blocked_job_ids_of_project(project_id: str, limit: int) -> list[str]:
     return [r["job_id"] for r in rows]
 
 
-# ── cancel (L 2.19.1) ────────────────────────────────────────────────────────
+# ── cancel ────────────────────────────────────────────────────────
 
 def cancel_unfrozen_waiting(job_id: str, now: str, result: str) -> int:
     """(a) Waiting job without a freeze record -> cancelled at once."""
@@ -484,7 +483,7 @@ def mark_cancel_requested(job_id: str, now: str) -> int:
     )
 
 
-# ── Group freeze claim (DB §4(q), L 2.11; migration 134) ─────────────────────
+# ── Group freeze claim (migration 134) ─────────────────────
 
 def touch_job_lease(job_id: str, lease_token: str, expected_statuses: Iterable[str], now: str) -> int:
     """(q) first UPDATE: the job lease still ours, inside the claim's transaction."""
@@ -509,7 +508,7 @@ def set_group_freeze_claim(group_id: str, job_id: str, state: str, now: str) -> 
 
 
 def clear_group_freeze_claim(group_id: str, job_id: str) -> int:
-    """L 2.11 clear_freeze_claim: only the owning job's claim. 0 = not (or no longer) ours."""
+    """Clear freeze claim: only the owning job's claim. 0 = not (or no longer) ours."""
     return get_store()._execute_affected(
         "UPDATE group_git_state "
         "SET approval_freeze_job_id = NULL, approval_freeze_state = NULL, approval_freeze_at = NULL, "
@@ -535,7 +534,7 @@ def group_state_exists(group_id: str) -> bool:
 
 
 def projects_with_kind(kind: str) -> list[str]:
-    """Orphan pin sweep (L 2.25): only projects that ever had a job of this kind can hold
+    """Orphan pin sweep: only projects that ever had a job of this kind can hold
     a pin the sweep may delete."""
     rows = get_store()._fetch_all(
         "SELECT DISTINCT project_id FROM operation_job WHERE kind = ? ORDER BY project_id", [kind])

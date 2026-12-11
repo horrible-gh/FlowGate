@@ -314,12 +314,12 @@ def resolve_project_src_root(
     a project_id must translate through the projects table and take the branch
     from project settings (falling back to *fallback_branch*). Passing a
     project_id straight into ``src_root()`` resolves a nonexistent directory
-    whenever project_id != project_name (the 0152 test-runner outage).
+    whenever project_id != project_name.
     Returns None when the project row or its name is missing.
 
     when *group_id* is given and the project is git-integrated with a
-    registered worktree for that group, the group worktree path wins (the earlier implementation
-    §2.2). Every other case — no group, no config, disabled, missing worktree —
+    registered worktree for that group, the group worktree path wins.
+    Every other case — no group, no config, disabled, missing worktree —
     falls back to the ordinary project-branch folder below (fallback first).
     """
     if not project_id:
