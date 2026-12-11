@@ -67,10 +67,13 @@ interface Restored extends Fake {
   open: () => Promise<void>
 }
 
-function restored(state: 'owed' | 'claimed' | 'done' | 'manual' | 'failed' | undefined = 'owed', hasUser = true): Restored {
+function restored(state: 'owed' | 'claimed' | 'done' | 'manual' | 'failed' | undefined = 'owed', hasUser = true, hasReply = hasUser): Restored {
   const init: Partial<ConversationFakeData> = {
     chats: [{ id: A, title: 'New chat', updatedAt: null, ...(state ? { autoTitle: marker(state) } : {}) }],
-    turns: { [A]: hasUser ? [{ seq: 1, speaker: 'user', body: 'stored synthetic input', sourceRunId: null, createdAt: null }] : [] },
+    turns: { [A]: [
+      ...(hasUser ? [{ seq: 1, speaker: 'user' as const, body: 'stored synthetic input', sourceRunId: null, createdAt: null }] : []),
+      ...(hasReply ? [{ seq: 2, speaker: 'ai' as const, body: 'stored assistant reply', sourceRunId: null, createdAt: null }] : []),
+    ] },
   }
   const fake = createConversationSourceFake(init)
   const session = createConversationSession({ source: fake.source, sleep: async () => undefined })
@@ -79,7 +82,7 @@ function restored(state: 'owed' | 'claimed' | 'done' | 'manual' | 'failed' | und
 }
 
 describe('persisted obligation, bounded recovery and attribution', () => {
-  it('remount recovers only server owed with a saved user turn and no send/start', async () => {
+  it('remount recovers server owed after a saved reply without another send or start', async () => {
     const x = restored()
     await x.open()
     expect(countOf(x, 'autoTitleChat')).toBe(1)
@@ -96,11 +99,29 @@ describe('persisted obligation, bounded recovery and attribution', () => {
     fresh.dispose()
   })
 
-  it.each(['claimed', 'done', 'manual', 'failed', undefined] as const)('does not infer owed for %s at reentry', async (state) => {
+  it.each(['claimed', 'done', 'manual', 'failed'] as const)('does not infer owed for %s at reentry', async (state) => {
     const x = restored(state)
-    if (state === undefined) x.data.chats[0].autoTitle = undefined
     await x.open(); await x.session.reloadChats(); await x.start.send('another synthetic input'); await settle()
     expect(countOf(x, 'autoTitleChat')).toBe(0)
+    x.session.dispose()
+  })
+
+  it('a default title with no marker may be checked once but the server refuses a debt it never recorded', async () => {
+    const x = restored()
+    x.data.chats[0].autoTitle = undefined
+    x.once('autoTitleChat', async () => { throw conversationRequestError(409, 'not owed', 'conversation_auto_title_not_owed') })
+    await x.open()
+    expect(countOf(x, 'autoTitleChat')).toBe(1)
+    expect(x.session.activeChat.value?.title).toBe('New chat')
+    expect(x.session.activeChat.value?.autoTitle).toBeUndefined()
+    x.session.dispose()
+  })
+
+  it('a saved user turn alone does not trigger title recovery before the first reply', async () => {
+    const x = restored('owed', true, false)
+    await x.open(); await x.session.reloadChats(); await settle()
+    expect(countOf(x, 'autoTitleChat')).toBe(0)
+    expect(x.session.activeChat.value?.autoTitle?.state).toBe('owed')
     x.session.dispose()
   })
 
