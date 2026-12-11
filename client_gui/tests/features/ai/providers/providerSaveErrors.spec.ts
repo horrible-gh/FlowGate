@@ -3,6 +3,9 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import * as api from '@/features/ai/api'
 import type { ProviderItem } from '@/features/ai/types'
+import { signedIn } from '@testkit/network/signedIn'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 
@@ -36,11 +39,18 @@ describe('provider save error presentation', () => {
     [403, null, 'error.forbidden'],
     [401, null, 'error.unauthorized'],
   ] as const)('distinguishes HTTP %i / %s', async (status, code, key) => {
-    apiFake.on('PUT /api/v1/me/ai-providers', httpError(status, { detail: code ? { code } : 'denied' }))
+    if (status === 401) {
+      signedIn({ refreshToken: 'provider-refresh' })
+      apiFake.on('POST /auth/refresh', apiFake.ok({ access_token: 'provider-refreshed', refresh_token: 'provider-refresh-next' }))
+    }
+    const route = apiFake.on('PUT /api/v1/me/ai-providers', httpError(status, { detail: code ? { code } : 'denied' }))
     await expect(api.saveMyAi([])).rejects.toThrow(String(i18n.global.t(key)))
+    expect(route.requests).toHaveLength(status === 401 ? 2 : 1)
   })
   it('distinguishes a network failure', async () => {
+    const clock = fakeClock()
     apiFake.on('PUT /api/v1/system/ai-settings', networkError())
     await expect(api.saveSystemAi([], null)).rejects.toThrow(String(i18n.global.t('error.network')))
+    await restoreConnection(clock)
   })
 })

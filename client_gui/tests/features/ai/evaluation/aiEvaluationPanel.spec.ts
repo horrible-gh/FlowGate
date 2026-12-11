@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -92,6 +92,7 @@ async function expandAll(wrapper: Awaited<ReturnType<typeof mountPanel>>) {
 describe('AiEvaluationPanel (judge-scored task evaluations)', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     apiFake.on(DETAIL, apiFake.ok(evaluation({ evaluation_id: 'ev-new', lifecycle: 'running' })))
     apiFake.on(`GET ${SETS}`, apiFake.ok({ items: [] }))
     apiFake.on(`GET ${GROUPS}`, groupsReply)
@@ -198,6 +199,7 @@ describe('AiEvaluationPanel (judge-scored task evaluations)', () => {
 
   it('shows results read-only to a non-administrator', async () => {
     setCurrentUserWithCaps({ username: 'member', email: null, isAdmin: false })
+    serveSeededUserRefresh()
     apiFake.on(`GET ${GROUPS}`, apiFake.ok({
       items: [adhocGroup(evaluation({ evaluation_id: 'ev-running', lifecycle: 'running', total_score: null, final_score: null }))],
       next_cursor: null,
@@ -219,6 +221,7 @@ describe('evaluation dates follow the app language', () => {
 
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     apiFake.on(DETAIL, apiFake.ok(evaluation({ started_at: STAMP, finished_at: null })))
     apiFake.on(`GET ${SETS}`, apiFake.ok({ items: [] }))
     apiFake.on(`GET ${GROUPS}`, apiFake.ok({ items: [adhocGroup(evaluation({ created_at: STAMP }))], next_cursor: null }))

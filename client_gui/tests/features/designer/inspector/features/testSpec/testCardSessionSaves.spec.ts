@@ -11,16 +11,19 @@ import {
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionHarness'
 import { TEST_CARD_FLOW, testCardSessionServer, type TestCardSessionServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
 import { TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
-import { fakeClock } from '@testkit/time/fakeClock'
+import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { settle } from '@testkit/time/settle'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 installInspectorFeatureMessages()
 
 const LOGOUT_FLAG = 'fg_logout_in_progress'
 let server: TestCardSessionServer
 let ui: CardUi
+let clock: FakeClock
 
 beforeEach(() => {
-  fakeClock() // a lost answer starts the transport's connection probe on a timer
+  clock = fakeClock() // a lost answer starts the transport's connection probe on a timer
   server = testCardSessionServer()
   ui = cardUi()
 })
@@ -159,8 +162,12 @@ describe('a structured save and its refusals', () => {
     server.next('save', httpError(401, { ok: false, error: { code: 'unauthorized', params: {} } }))
     expect(await card.saveCases(pin, () => [])).toBe(false)
     expect(card.refusal.value).toMatchObject({ kind: 'unauthorized', key: 'failure.unauthorized' })
+    sessionStorage.removeItem(LOGOUT_FLAG)
     server.next('save', networkError())
-    expect(await card.saveCases(pin, () => [])).toBe(false)
+    const lostSave = card.saveCases(pin, () => [])
+    await settle(5)
+    await restoreConnection(clock)
+    expect(await lostSave).toBe(false)
     expect(card.refusal.value).toMatchObject({ kind: 'uncertain', key: 'failure.uncertain' })
     const held = saves()[1]!.body as { idempotency_key: string; expected_revision: number }
     expect(held.idempotency_key).toBe(saves()[0]!.body.idempotency_key)

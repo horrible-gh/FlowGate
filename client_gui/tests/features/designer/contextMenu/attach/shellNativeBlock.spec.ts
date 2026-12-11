@@ -59,6 +59,8 @@ describe('native menu block in the whole Designer Shell', () => {
   it('places with no menu target show nothing: no Designer menu and no browser menu', async () => {
     const w = await mountShell()
     await openFlow(w, 'Canvas')
+    await w.get('[data-test="designer-right-tool-tabs"] [data-tab="palette"]').trigger('click')
+    await flush()
     for (const selector of ['[data-test="designer-minimap"]', '[data-test="designer-palette"]', '[data-test="designer-shell"]']) {
       const event = rightClick(w.get(selector).element)
       await flush()
@@ -78,6 +80,8 @@ describe('native menu block in the whole Designer Shell', () => {
   it('menu targets keep their menus (project row, tab, blank Canvas, card, Palette card)', async () => {
     const w = await mountShell()
     await openFlow(w, 'Canvas')
+    await w.get('[data-test="designer-right-tool-tabs"] [data-tab="palette"]').trigger('click')
+    await flush()
     const targets: [string, () => Element][] = [
       ['project row', () => explorerRow(w, 'Alpha').element],
       ['tab', () => w.get('[data-test="designer-flow-tab"]').element],

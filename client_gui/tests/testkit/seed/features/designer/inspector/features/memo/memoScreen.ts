@@ -4,7 +4,7 @@ import MemoButton from '@/features/designer/inspector/features/memo/MemoButton.v
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { DocumentWindows } from '@/features/documentWindow'
 import { mountApp } from '@testkit/mount/mountApp'
-import { SELECTIONS, targetOf } from '@testkit/seed/features/designer/inspector/inspectorSelections'
+import { installInspectorFeatureMessages, SELECTIONS, targetOf } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 
 /** The selection of a v0.1 Flow's document: the target the memo server of `memoDocumentServer` answers for. */
@@ -14,6 +14,7 @@ export const MEMO_BUTTON = '[data-test="designer-inspector-memo"]'
 
 /** Mount the document window host, then the button on `target` (the project event stream is open). Reads are not awaited. */
 export async function mountMemoButton(target: InspectorTarget = MEMO_TARGET): Promise<VueWrapper> {
+  installInspectorFeatureMessages()
   const frames = projectEventFrames()
   await mountApp(DocumentWindows)
   const { wrapper } = await mountApp(MemoButton, { props: { target } })
