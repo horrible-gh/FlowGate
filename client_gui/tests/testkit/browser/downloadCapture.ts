@@ -33,3 +33,13 @@ export function downloadCapture(): DownloadCapture {
   })
   return { downloads }
 }
+
+/** Read the browser's Blob directly; Node's Response does not consume a jsdom Blob. */
+export function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
