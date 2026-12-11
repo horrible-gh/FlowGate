@@ -125,10 +125,11 @@ describe('Designer Shell arrange, layout density and their undo', () => {
 
   // The three documents carry no document number, so their order is their title (D, N, R card); one row of free
   // documents (horizontal) or one column (vertical).
-  it('Auto layout (Toolbar ▾ and Edit menu) lays the cards out at the server spacing whatever the density', async () => {
+  it('Auto layout (Toolbar ▾ and Edit menu) lays the cards out at the directional layout spacing whatever the density', async () => {
     const w = await startScene().mount()
     await openFlow(w, 'Canvas')
-    const LAID = { horizontal: [[520, 0], [260, 0], [0, 0]], vertical: [[0, 352], [0, 176], [0, 0]] }
+    // Directional layout: fallback card sizes 176×108, with an 84-point flow gap.
+    const LAID = { horizontal: [[520, 0], [260, 0], [0, 0]], vertical: [[0, 384], [0, 192], [0, 0]] }
     for (const [level, from, dir] of [
       ['wide', 'menu', 'horizontal'], ['free', 'toolbar', 'vertical'], ['normal', 'menu', 'vertical'], ['narrow', 'toolbar', 'horizontal'],
     ] as const) {

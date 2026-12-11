@@ -100,6 +100,8 @@ export function startShellScene(options: SceneOptions): ShellScene {
     data: { group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee', base_branch: 'v0.2', changes: [] },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => apiFake.ok({ ok: true, active: false, group_id: request.query.group_id }))
+  // The real Designer keeps the Flow read-only until its archive read confirms it is active.
+  apiFake.on('GET /api/v1/flows/:flow/archive', apiFake.ok({ ok: true, archived: false, eligible: false, reason: 'run_not_completed' }))
   apiFake.on('GET /api/v1/flows/:flow/canvas', (request) => options.canvas(flowOf(request), request))
   if (options.document) {
     apiFake.on('GET /api/v1/documents/:doc', (request) => options.document!(decodeURIComponent(request.path.split('/')[4] ?? ''), request))

@@ -1,4 +1,5 @@
 import type { VueWrapper } from '@vue/test-utils'
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
 import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
@@ -46,6 +47,7 @@ const tabButton = (w: VueWrapper, flowId: string) => w.get(`[data-test="designer
 const nodeCard = (w: VueWrapper, nodeId: string) => w.get(`[data-test="designer-canvas-node"][data-node-id="${nodeId}"]`)
 
 beforeEach(() => {
+  serveIdleCanvasCompanions()
   canvasEnvironment()
   createCenter()
 })

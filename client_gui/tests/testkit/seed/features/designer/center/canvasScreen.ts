@@ -1,4 +1,5 @@
 // Mounts the designer center on a fake Graph source with Flow f1 open, plus the canvas size, key and edge helpers.
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
 import { useVueFlow, type GraphEdge } from '@vue-flow/core'
 import type { VueWrapper } from '@vue/test-utils'
 import { elementSize } from '@testkit/browser/elementSize'
@@ -36,6 +37,7 @@ export function measuredCanvas(): void {
  * Saves are not delayed unless `session` says so.
  */
 export async function mountCanvasScreen(options: CanvasScreenOptions): Promise<CanvasScreen> {
+  serveIdleCanvasCompanions()
   const { graph, source = {}, session = {}, locale } = options
   const center = createDesignerCenterSession({
     draftSaveDelayMs: 0,
