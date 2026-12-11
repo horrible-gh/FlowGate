@@ -57,7 +57,7 @@ function serverPositions(flowId: string) {
   )
 }
 
-describe('Auto layout on the real Canvas read path gives the server coordinates', () => {
+describe('Directional auto layout on the real Canvas read path', () => {
   it('the fixture is the server read: collapse hid the conversations only after placing every card', () => {
     for (const [flowId, flow] of Object.entries(SERVER_CANVAS)) {
       const whole = Object.fromEntries(flow.whole.nodes.map((node: any) => [node.node_key, node.position]))
@@ -69,20 +69,21 @@ describe('Auto layout on the real Canvas read path gives the server coordinates'
   // The explicit auto-layout is no longer the server's own placement: the read and the server's input (the whole Flow,
   // the supersede chain) stay the same; the last column is where horizontal auto-align puts the shown cards (the chain first,
   // the documents in one row below it, a hidden document keeping its slot and its real place as an obstacle).
+  // The directional layout uses a 108-point fallback card height plus 108-point band gap; vertical steps are 108 + 84.
   it.each([
     ['p.ui.0011', 'a v0.1 root with no slot is the chain: (0, 0), its documents below, D past the hidden conversation', 1, [],
-      { 'doc:p.ui.0011.0001-R': [0, 0], 'doc:p.ui.0011.0002-NR': [0, 200], 'doc:p.ui.0011.0004-D': [780, 200] }],
+      { 'doc:p.ui.0011.0001-R': [0, 0], 'doc:p.ui.0011.0002-NR': [0, 216], 'doc:p.ui.0011.0004-D': [780, 216] }],
     ['p.ui.0012', 'a lone slot (root cancelled) is the chain: (0, 0)', 0, [],
-      { slot_21: [0, 0], 'doc:p.ui.0012.0002-D': [0, 200] }],
+      { slot_21: [0, 0], 'doc:p.ui.0012.0002-D': [0, 216] }],
     ['p.ui.0013', 'documents R, CH, D with CH hidden: R (0, 0), D (520, 0)', 1, [],
       { 'doc:p.ui.0013.0001-R': [0, 0], 'doc:p.ui.0013.0003-D': [520, 0] }],
     ['p.ui.0014', 'a root replaced twice: found through the supersede chain, (0, 0)', 1,
       ['p.ui.0014.0001-R', 'p.ui.0014.0002-R', 'p.ui.0014.0005-R'],
-      { 'doc:p.ui.0014.0005-R': [0, 0], 'doc:p.ui.0014.0003-D': [0, 200], 'doc:p.ui.0014.0004-D': [260, 200] }],
+      { 'doc:p.ui.0014.0005-R': [0, 0], 'doc:p.ui.0014.0003-D': [0, 216], 'doc:p.ui.0014.0004-D': [260, 216] }],
     ['p.ui.0015', 'a cancelled root: the first document that replaced another stays a document', 1, ['p.ui.0015.0001-R'],
       { 'doc:p.ui.0015.0003-D': [0, 0], 'doc:p.ui.0015.0004-NR': [260, 0] }],
     ['p.ui.0016', 'root + two slots, two conversations hidden between the documents', 1, [],
-      { 'doc:p.ui.0016.0001-R': [0, 0], slot_61: [260, 0], slot_62: [520, 0], 'doc:p.ui.0016.0005-TR': [780, 200], 'doc:p.ui.0016.0006-NR': [1040, 200] }],
+      { 'doc:p.ui.0016.0001-R': [0, 0], slot_61: [260, 0], slot_62: [520, 0], 'doc:p.ui.0016.0005-TR': [780, 216], 'doc:p.ui.0016.0006-NR': [1040, 216] }],
   ] as const)('%s: %s', async (flowId, _title, whole, documents, laidOut) => {
     serveServerCanvas()
     const { center, positions, scatter } = await openSession(flowId)
@@ -100,14 +101,14 @@ describe('Auto layout on the real Canvas read path gives the server coordinates'
     expect(positions()).not.toEqual(laidOut)
   })
 
-  it('the reviewer case in numbers: R (0, 0) and D (520, 0) beside the hidden CH, horizontal; R (0, 0) and D (0, 352) vertical', async () => {
+  it('the reviewer case in numbers: R (0, 0) and D (520, 0) beside the hidden CH, horizontal; R (0, 0) and D (0, 384) vertical', async () => {
     serveServerCanvas()
     const { center, positions, scatter } = await openSession('p.ui.0013')
     scatter()
     await center.autoLayout('p.ui.0013', 'horizontal')
     expect(positions()).toEqual({ 'doc:p.ui.0013.0001-R': [0, 0], 'doc:p.ui.0013.0003-D': [520, 0] })
     await center.autoLayout('p.ui.0013', 'vertical')
-    expect(positions()).toEqual({ 'doc:p.ui.0013.0001-R': [0, 0], 'doc:p.ui.0013.0003-D': [0, 352] })
+    expect(positions()).toEqual({ 'doc:p.ui.0013.0001-R': [0, 0], 'doc:p.ui.0013.0003-D': [0, 384] })
   })
 
   it('a shown Graph that leaves nothing out is laid out at once, with no further read', async () => {
@@ -115,7 +116,7 @@ describe('Auto layout on the real Canvas read path gives the server coordinates'
     const { center, positions, scatter } = await openSession('p.ui.0012')
     scatter()
     expect(center.autoLayout('p.ui.0012', 'horizontal')).toBe(true)
-    expect(positions()).toEqual({ slot_21: [0, 0], 'doc:p.ui.0012.0002-D': [0, 200] })
+    expect(positions()).toEqual({ slot_21: [0, 0], 'doc:p.ui.0012.0002-D': [0, 216] })
     expect(wholeReads()).toBe(0)
   })
 

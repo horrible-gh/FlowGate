@@ -1,4 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { RouterView } from 'vue-router'
@@ -51,6 +52,7 @@ beforeEach(async () => {
   localStorage.clear()
   sessionStorage.clear()
   signIn('token-me-security')
+  serveSeededUserRefresh()
   sessions = [session('s1', true), session('s2', false)]
   password = OLD_PASSWORD
   failSessions = 0
