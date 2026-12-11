@@ -1153,7 +1153,13 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             recovery_exec_id = graph_execution_hooks.call(
                 "request_result_recovery", body.project, group_id, body.doc_ref, user_id,
                 body.document_review_loop.dict())
-        result = _settling_start_claim(start_claim, user_id, body)(ai_invoke_service.start_run)(
+        start = ai_invoke_service.start_run
+        if body.action_scope == "resolve_conflict" and body.merge_id is not None:
+            # F179-2: a person's resolve press; the server goes on with its run while files are left.
+            from flowgate.delivery.gate.merge import resolver_continue
+            start = resolver_continue.human_started(
+                start, provider_id=body.provider_id, user_id=user_id, locale=locale, messages=body.messages)
+        result = _settling_start_claim(start_claim, user_id, body)(start)(
             project_id=body.project,
             module=body.module,
             group_id=group_id,

@@ -193,6 +193,12 @@ def recover_git_sessions():
     except Exception as exc:
         logger.warning(f"[startup] git session recovery failed: {exc}")
     try:
+        from flowgate.delivery.gate.merge import resolver_continue
+
+        resolver_continue.recover()     # F179-2: a conflict resolve the server was going on with goes on
+    except Exception as exc:
+        logger.warning(f"[startup] resolver continuation recovery failed: {exc}")
+    try:
         from flowgate.delivery.report.self_check import queue as tr_self_check_queue
 
         if tr_self_check_queue.autostart_enabled():

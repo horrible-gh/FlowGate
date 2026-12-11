@@ -30,12 +30,28 @@ from flowgate.ai.invoke.engine.runtime import (
 # `diagnostics.get_status`, the same one-way edge it already had for
 # `diagnostics._run_detail_from_row`.
 
+def _stop_resolver_continuation(run_id: str, run: Optional[dict]) -> bool:
+    """F179-2: a stop also ends the server going on with a person's conflict resolve from this run (also
+    while it waits for the next run, when the run shown is already over)."""
+    if run is not None and (run.get("action_scope") != "resolve_conflict" or run.get("merge_id") is None):
+        return False
+    try:
+        from flowgate.delivery.gate.merge import resolver_continue
+        return resolver_continue.stop(run_id, None if run is None else run.get("merge_id"))
+    except Exception:
+        logger.warning("ai-invoke %s: resolver continuation stop failed", run_id, exc_info=True)
+        return False
+
+
 def cancel_run(run_id: str) -> dict:
     run = _svc().get_run_record(run_id)
     if run is None:
+        if _stop_resolver_continuation(run_id, None):
+            return {"ok": True, "run_id": run_id, "status": "finished"}
         raise _http_error(404, "run_not_found", "Unknown or expired run id.")
     if run["status"] == "finished":
         # Cancel raced the natural finish — idempotent OK, no kill.
+        _stop_resolver_continuation(run_id, run)
         return {"ok": True, "run_id": run_id, "status": "finished"}
     if run.get("action_scope") == "chat" and run.get("chat_edit_once_token_id"):
         # F175-7: an edit-once call's cancel goes on its lease row before anything is stopped, so a restart before
@@ -70,6 +86,7 @@ def cancel_run(run_id: str) -> dict:
     if run["status"] != "cancelling":
         announce()
     run["cancel_event"].set()
+    _stop_resolver_continuation(run_id, run)
     proc = run.get("proc")
     if proc is not None:
         try:

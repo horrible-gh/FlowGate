@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate.repository import git_integration as sessions
+from flowgate.delivery.gate.merge.resolver_continue import ai_failure
 from flowgate.flow.graph.store import run_store
 from flowgate.infra.git.credentials import GitServiceError
 
@@ -285,20 +286,6 @@ def reason_summary(result, reason):
                 items.append(f"{failure.get('checker') or '검사'} · {location}: {failure.get('message') or '검사 실패'}")
             raw = "; ".join(items) or "병합 검사 실패: " + str(verdict.get("status") or "unknown")
     return " ".join(raw.split())[:1000]
-
-
-def ai_failure(record):
-    if not record:
-        return "AI 실행 등록 전에 중단되었습니다"
-    failed = (record.get("outcome") in ("error", "failed")
-              or record.get("end_reason") in ("worker_error", "timeout", "provider_failed")
-              or record.get("stop_code") == "provider_failed"
-              or record.get("exit_code") not in (None, 0))
-    if not failed:
-        return None
-    detail = record.get("error_message") or record.get("message") or record.get("end_reason") or record.get("stop_code") or "실행 실패"
-    exit_code = record.get("exit_code")
-    return f"AI 실행 실패 (exit code {exit_code}): {detail}" if exit_code not in (None, 0) else f"AI 실행 실패: {detail}"
 
 
 def finish_attempt(row, result, reason=None):
