@@ -224,7 +224,7 @@ describe('/me/ai-preferences contract', () => {
     )
   }
 
-  it.fails('product bug: flat preference errors lose the server code and localized reason', async () => {
+  it('shows the localized reason for flat contract errors', async () => {
     await expectLocalizedErrors('flat')
   })
 
