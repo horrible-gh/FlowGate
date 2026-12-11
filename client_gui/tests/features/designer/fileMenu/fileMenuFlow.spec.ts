@@ -75,6 +75,10 @@ describe('File menu Flow commands', () => {
     // The Group chosen in the Explorer is preselected.
     expect(select.value).toBe('module:p:core')
 
+    // The title now starts localized; clear it to exercise the required-title guard.
+    const title = dialog('[data-test="designer-flow-create-title"]') as HTMLInputElement
+    expect(title.value).toBe('새 플로우')
+    await typeIn('[data-test="designer-flow-create-title"]', '')
     await clickIn('[data-test="designer-flow-create-submit"]')
     expect(posted('/api/v1/groups')).toEqual([])
     await typeIn('[data-test="designer-flow-create-title"]', 'Scheduler')
@@ -87,7 +91,7 @@ describe('File menu Flow commands', () => {
     expect(document.querySelector('[data-test="designer-flow-create"]')).toBeNull()
     expect(treeReads()).toBe(treeReadsBefore + 1)
     expect(w.findAll('[data-test="designer-flow-tab"]').map((tab) => [tab.attributes('data-flow-id'), tab.find('[role="tab"]').text()])).toEqual([
-      ['p.core.0002', 'Scheduler'],
+      ['p.core.0002', 'F2Scheduler'],
     ])
     expect(leftDock(w).attributes('data-unselected')).toBe('false')
     expect(rowLabels(w)).toEqual(['Alpha', 'UI 개선', 'core', 'Engine', 'Scheduler'])

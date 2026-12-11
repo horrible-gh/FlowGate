@@ -19,12 +19,12 @@ export function commandStates(pop: DOMWrapper<Element>) {
 
 /** The labels of the Explorer rows now on the screen. */
 export const treeLabels = (wrapper: VueWrapper): string[] =>
-  byTest(wrapper, 'project-explorer-tree').findAll('[data-test="project-explorer-label"]').map((label) => label.text())
+  wrapper.findAll('[data-test="project-explorer-tree"] [data-test="project-explorer-label"]').map((label) => label.text())
 
 /** The Explorer row (the element that carries `aria-selected`) with this label. */
 export function treeRow(wrapper: VueWrapper, label: string) {
-  const found = byTest(wrapper, 'project-explorer-tree')
-    .findAll('[data-explorer-row]')
+  const found = wrapper
+    .findAll('[data-test="project-explorer-tree"] [data-explorer-row]')
     .find((row) => row.find('[data-test="project-explorer-label"]').text() === label)
   if (!found) throw new Error(`row not rendered: ${label}`)
   return found
@@ -87,13 +87,14 @@ export function expectUnselectedState(wrapper: VueWrapper): void {
   expect(buttons.every(isDisabled)).toBe(true)
 }
 
-/** No Explorer row carries a selection, an active or a current state, and no current-Project mark is drawn. */
+/** No row is selected; the F148 active Project band is distinct from selection and there is no active Flow. */
 export function expectNoSelectionUi(wrapper: VueWrapper): void {
   const root = byTest(wrapper, 'project-explorer-tree')
   expect(root.findAll('[aria-selected="true"]')).toHaveLength(0)
-  expect(root.findAll('[aria-current]')).toHaveLength(0)
+  expect(root.findAll('[aria-current]').map(row => row.attributes('data-row-id'))).toEqual(['project:p'])
   expect(root.findAll('.explorer-row.is-selected')).toHaveLength(0)
-  expect(root.findAll('.explorer-row.is-active')).toHaveLength(0)
+  expect(root.findAll('.explorer-row.is-active')).toHaveLength(1)
+  expect(treeRow(wrapper, 'Alpha').find('.explorer-row').classes()).toContain('is-active')
   expect(root.find('.ui-badge').exists()).toBe(false)
   expect(root.text()).not.toContain('현재')
 }
