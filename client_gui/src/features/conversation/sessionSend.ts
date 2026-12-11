@@ -7,6 +7,7 @@ import { sameAudio, sameImageIds } from './sessionHelpers'
 import { isInterruptedSendFailure, isTerminalSendFailure, patchStoredSend } from './sessionOutbox'
 import { createSubmissionTrace, type SubmissionTrace } from './submissionTrace'
 import { mergeTurns, type PendingTurn, type SendFailure, sendFailureOf } from './timeline'
+import type { ConversationScope } from './types'
 
 export function createSessionSend(ctx: SessionContext): SessionSendMembers {
   const { acceptedSeqs, catchUp, enterFlowWait, flushDeferredRefresh, followUp, forgetFailedSend, isCurrentChat,
@@ -97,8 +98,10 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
    *
    * the AI run uses `providerId`, the AI pinned when the message was sent — never the picker's
    * current value. Without a usable one startAiRun ends with the `no_provider` notice (the turn itself stays stored).
+   *
+   * F175-12: off screen the call carries the mode of the Flow the message was sent in (`scope`; none: read_only).
    */
-  function runSendAction(chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn): void {
+  function runSendAction(chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, scope: ConversationScope | null): void {
     const seq = acceptedSeqs.get(item.localId) ?? null
     acceptedSeqs.delete(item.localId)
     if (ctx.disposed) return
@@ -120,7 +123,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       // 0067 #2: the chat already waits for its Flow: this message joins the wait (one call answers them all).
       else if (onScreen && followUp.value?.reason === 'flow_run') enterFlowWait(chatId, gen, item.providerId, item.providerOrigin, forSeq, false)
       else if (onScreen) void ctx.startAiRun(item.providerId, item.providerOrigin, forSeq)
-      else void ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq)
+      else void ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq, { scope })
     }
   }
 
@@ -221,10 +224,11 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       if (visibleOwner(owner)) flushDeferredRefresh()
       return false
     }
+    const sentIn = sendOwners.get(item.localId)
     settleStoredSend(item.localId)
     pendingDrafts.delete(item.localId)
     publishProgress(owner, null)
-    runSendAction(chatId, gen, trace, item)
+    runSendAction(chatId, gen, trace, item, sentIn ? { projectId: sentIn.projectId, groupId: sentIn.groupId } : null)
     // a signal held while this message was on its way is served once it is stored.
     if (visibleOwner(owner)) flushDeferredRefresh()
     return true

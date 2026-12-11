@@ -73,7 +73,7 @@ describe('v02test.0030 a new chat keeps the AI picked in its draft', () => {
     expect(made).toBeTruthy()
     expect(data.settings.providerId).toBe('sonnet') // stored as the Flow's AI
     // The first message's AI call ran on the picked AI, said to be the user's pick.
-    expect(source.startChatRun).toHaveBeenCalledWith(made, 'sonnet', expect.any(String), 'user_pick')
+    expect(source.startChatRun).toHaveBeenCalledWith(made, 'sonnet', expect.any(String), 'user_pick', expect.any(String))
     // The chat open meanwhile is a chat of the same Flow: once the pick is stored it shows the Flow's AI too (and its
     // next send goes on it); the made chat reopens on the picked one.
     expect(session.state.activeChatId).toBe(A)
@@ -81,7 +81,7 @@ describe('v02test.0030 a new chat keeps the AI picked in its draft', () => {
     expect(session.state.providerOrigin).toBe('stored')
     expect(await session.send('on A')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenLastCalledWith(A, 'sonnet', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenLastCalledWith(A, 'sonnet', expect.any(String), 'stored', expect.any(String))
     await session.selectChat(made)
     await flushPromises()
     expect(session.state.selectedProviderId).toBe('sonnet')
@@ -149,7 +149,7 @@ describe('a new chat\'s draft takes its Flow\'s stored AI; only a pick made in t
     await flushPromises()
     const made = session.state.activeChatId!
     expect(made).toBeTruthy()
-    expect(source.startChatRun).toHaveBeenCalledWith(made, 'sonnet', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenCalledWith(made, 'sonnet', expect.any(String), 'stored', expect.any(String))
     expect(pickSaves(source)).toEqual([])
     expect(data.settings.providerId).toBe('sonnet')
   })
@@ -162,7 +162,7 @@ describe('a new chat\'s draft takes its Flow\'s stored AI; only a pick made in t
     expect(await start.send('hello')).toBe(true)
     await flushPromises()
     const made = session.state.activeChatId!
-    expect(source.startChatRun).toHaveBeenCalledWith(made, 'opus', expect.any(String), 'user_pick')
+    expect(source.startChatRun).toHaveBeenCalledWith(made, 'opus', expect.any(String), 'user_pick', expect.any(String))
     expect(pickSaves(source)).toEqual([[{ provider_id: 'opus' }, SCOPE]])
     expect(data.settings.providerId).toBe('opus')
   })
@@ -204,7 +204,7 @@ describe('v02test.0030 a reopened chat waits for its stored AI', () => {
     expect(session.state.selectedProviderId).toBe('sonnet')
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'stored', expect.any(String))
   })
 
   it('a pick cached for the chat never makes it sendable: it waits for the Flow\'s AI, changed meanwhile in another chat', async () => {
@@ -236,7 +236,7 @@ describe('v02test.0030 a reopened chat waits for its stored AI', () => {
     expect(session.state.providerOrigin).toBe('stored')
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'opus', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'opus', expect.any(String), 'stored', expect.any(String))
   })
 
   it('a Flow read sent before a pick was saved never brings the earlier AI back, also when the save answers first', async () => {
@@ -269,8 +269,8 @@ describe('v02test.0030 a reopened chat waits for its stored AI', () => {
     expect(session.state.settings.providerId).toBe('opus')
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'opus', expect.any(String), 'stored')
-    expect(source.startChatRun).not.toHaveBeenCalledWith(B, 'sonnet', expect.any(String), expect.anything())
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'opus', expect.any(String), 'stored', expect.any(String))
+    expect(source.startChatRun).not.toHaveBeenCalledWith(B, 'sonnet', expect.any(String), expect.anything(), expect.any(String))
   })
 
   it('two picks in a row are saved one after the other, the newest last; the next draft sends on the newest', async () => {
@@ -304,7 +304,7 @@ describe('v02test.0030 a reopened chat waits for its stored AI', () => {
     expect(session.state.selectedProviderId).toBe('opus')
     expect(await start.send('hello')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenLastCalledWith(expect.any(String), 'opus', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenLastCalledWith(expect.any(String), 'opus', expect.any(String), 'stored', expect.any(String))
   })
 
   it('of the picks made while a save of the Flow is out only the newest is sent, and the Flow ends on it', async () => {
@@ -373,7 +373,7 @@ describe('v02test.0030 a reopened chat waits for its stored AI', () => {
     expect(session.state.chatProviderStatus).toBe('ready')
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'user_pick')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'user_pick', expect.any(String))
   })
 
   it('a server without per-chat settings (404) is a chat with nothing stored, not a failure', async () => {
@@ -433,7 +433,7 @@ describe('v02test.0030 a chat with no stored AI opens on the AI that last answer
     expect(session.state.notice).toBeNull()
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'last_answered')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'last_answered', expect.any(String))
   })
 
   it('falls back to my default only when that AI is gone, and says which AI it was', async () => {
@@ -476,7 +476,7 @@ describe('v02test.0030 the Flow blinking away (scope null) and back', () => {
     expect(session.state.chatProviderStatus).toBe('ready')
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'user_pick')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'user_pick', expect.any(String))
   })
 
   it('another Flow in between opens the newest chat as before', async () => {

@@ -80,7 +80,7 @@ describe('the Flow keeps one AI for all its chats', () => {
     await flushPromises()
     expect(await session.send('go')).toBe(true)
     await flushPromises()
-    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'stored')
+    expect(source.startChatRun).toHaveBeenCalledWith(B, 'sonnet', expect.any(String), 'stored', expect.any(String))
   })
 
   it('a stored AI that is no longer offered falls back to my default AI', async () => {
@@ -102,7 +102,7 @@ describe('the Flow keeps one AI for all its chats', () => {
     expect(data.settings.providerId).toBe('sonnet')
     expect(source.saveChatSettings).toHaveBeenCalledWith({ provider_id: 'sonnet' }, SCOPE)
     expect(session.state.selectedProviderId).toBe('sonnet')
-    expect(source.startChatRun).toHaveBeenCalledWith(chatId, 'sonnet', expect.any(String), 'user_pick')
+    expect(source.startChatRun).toHaveBeenCalledWith(chatId, 'sonnet', expect.any(String), 'user_pick', expect.any(String))
     start.startNew()
     expect(session.state.selectedProviderId).toBe('sonnet') // the next draft opens on the Flow's AI
   })
