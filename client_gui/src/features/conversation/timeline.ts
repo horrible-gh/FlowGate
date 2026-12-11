@@ -151,6 +151,11 @@ function activityItem(activity: ConversationActivity): TimelineItem {
  * until a later read places it. Status events are this client's own (run started / finished):
  * they keep the time rule — in front of the first turn later than them, an untimed one last.
  *
+ * F175: a run's result line (stopped / failed / no reply) belongs to that run, not to the time the run ended.
+ * It goes right after the last entry of its run on screen (its reply, command or change). A run with no entry
+ * on screen keeps the time rule, and a command or change of another run made later than the line stays below it —
+ * so a call that follows a stopped one never pushes the stop line under its own commands.
+ *
  * A: a failed message goes where it was sent — right after the turn its `basedOnSeq` saw (and
  * that turn's after-anchors), in front of every later turn — so a message that succeeded after it never shows above
  * it. The place is the seq, never `createdAt` (client and server clocks differ). Failed messages at one place keep
@@ -163,13 +168,24 @@ export function buildTimeline(
   pending: readonly PendingTurn[],
   readSeq = 0,
 ): TimelineItem[] {
-  const statuses = activities
+  // Runs that have an entry of their own on screen: their result lines follow that entry (placed after the pass).
+  const shownRuns = new Set<string>()
+  for (const turn of turns) if (turn.sourceRunId) shownRuns.add(turn.sourceRunId)
+  for (const activity of activities) if (activity.kind !== 'status' && activity.runId) shownRuns.add(activity.runId)
+  const sortedStatuses = activities
     .map((activity, index) => ({ activity, index, at: timeOf(activity.createdAt) }))
     .filter((s) => s.activity.kind === 'status')
     .sort((a, b) => {
       if (a.at == null || b.at == null) return a.at == null && b.at == null ? a.index - b.index : a.at == null ? 1 : -1
       return a.at - b.at || a.index - b.index
     })
+  const runOf = (activity: ConversationActivity): string | null => (activity.kind === 'status' ? activity.runId ?? null : null)
+  const statuses = sortedStatuses.filter((s) => !shownRuns.has(runOf(s.activity) ?? ''))
+  const runLines = new Map<string, ConversationActivity[]>()
+  for (const s of sortedStatuses) {
+    const runId = runOf(s.activity)
+    if (runId && shownRuns.has(runId)) runLines.set(runId, [...(runLines.get(runId) ?? []), s.activity])
+  }
   const anchored: Array<{ activity: ConversationActivity; index: number; seq: number; after: boolean }> = []
   const unplaced: ConversationActivity[] = []
   activities.forEach((activity, index) => {
@@ -194,6 +210,15 @@ export function buildTimeline(
   let nextAnchored = 0
   let nextStatus = 0
   let nextFailed = 0
+  // A command / change keeps its server place; a timed status line older than it goes above it.
+  const pushActivity = (activity: ConversationActivity): void => {
+    const madeAt = timeOf(activity.createdAt)
+    while (nextStatus < statuses.length && madeAt != null && statuses[nextStatus].at != null && statuses[nextStatus].at! < madeAt) {
+      out.push(activityItem(statuses[nextStatus].activity))
+      nextStatus += 1
+    }
+    out.push(activityItem(activity))
+  }
   for (const turn of turns) {
     // Failed messages sent before this turn existed: after the previous turn and its after-anchors. A status event
     // older than such a message goes ahead of it; its own send_failed line (recorded after it) stays below it.
@@ -209,7 +234,7 @@ export function buildTimeline(
     while (nextAnchored < anchored.length) {
       const a = anchored[nextAnchored]
       if (a.seq > turn.seq || (a.seq === turn.seq && a.after)) break
-      out.push(activityItem(a.activity))
+      pushActivity(a.activity)
       nextAnchored += 1
     }
     const turnAt = timeOf(turn.createdAt)
@@ -220,14 +245,31 @@ export function buildTimeline(
     if (turn.seq === boundarySeq) out.push({ kind: 'boundary', key: `boundary:${turn.seq}` })
     out.push({ kind: 'message', key: `turn:${turn.seq}`, turn, pending: false, failed: false, localId: null })
     while (nextAnchored < anchored.length && anchored[nextAnchored].seq === turn.seq && anchored[nextAnchored].after) {
-      out.push(activityItem(anchored[nextAnchored].activity))
+      pushActivity(anchored[nextAnchored].activity)
       nextAnchored += 1
     }
   }
-  for (; nextAnchored < anchored.length; nextAnchored++) out.push(activityItem(anchored[nextAnchored].activity))
-  for (const activity of unplaced) out.push(activityItem(activity))
+  for (; nextAnchored < anchored.length; nextAnchored++) pushActivity(anchored[nextAnchored].activity)
+  for (const activity of unplaced) pushActivity(activity)
   for (; nextStatus < statuses.length; nextStatus++) out.push(activityItem(statuses[nextStatus].activity))
   for (const p of trailing) out.push(pendingItem(p))
+  return runLines.size > 0 ? withRunLines(out, runLines) : out
+}
+
+/** Each run's result lines right after the last entry of that run in `items`. */
+function withRunLines(items: readonly TimelineItem[], runLines: ReadonlyMap<string, readonly ConversationActivity[]>): TimelineItem[] {
+  const lastOf = new Map<string, number>()
+  items.forEach((item, index) => {
+    const runId = item.kind === 'message' ? item.turn.sourceRunId : item.kind === 'boundary' || item.kind === 'status' ? null : item.activity.runId
+    if (runId && runLines.has(runId)) lastOf.set(runId, index)
+  })
+  const after = new Map<number, ConversationActivity[]>()
+  for (const [runId, index] of lastOf) after.set(index, [...(after.get(index) ?? []), ...(runLines.get(runId) ?? [])])
+  const out: TimelineItem[] = []
+  items.forEach((item, index) => {
+    out.push(item)
+    for (const line of after.get(index) ?? []) out.push(activityItem(line))
+  })
   return out
 }
 

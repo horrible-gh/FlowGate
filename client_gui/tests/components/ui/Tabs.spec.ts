@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import Tabs from '@/components/ui/Tabs.vue'
+import { mountApp } from '@testkit/mount/mountApp'
+import { settle } from '@testkit/time/settle'
 
 const TABS = [
   { key: 'a', label: 'A' },
@@ -8,10 +9,11 @@ const TABS = [
   { key: 'c', label: 'C', disabled: true },
 ]
 
-// active state, change event, disabled tab, no feature-state dependency.
-describe('components/ui/Tabs (T0004)', () => {
-  it('marks the active tab via aria-selected and a class, purely from the injected modelValue', () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'b' } })
+const mountTabs = (props: Record<string, unknown> = {}) => mountApp(Tabs, { props: { tabs: TABS, modelValue: 'a', ...props } })
+
+describe('Tabs', () => {
+  it('marks the active tab through aria-selected and a class, purely from the modelValue it is given', async () => {
+    const { wrapper } = await mountTabs({ modelValue: 'b' })
 
     const buttons = wrapper.findAll('button')
     expect(buttons.map((b) => b.attributes('aria-selected'))).toEqual(['false', 'true', 'false'])
@@ -19,7 +21,7 @@ describe('components/ui/Tabs (T0004)', () => {
   })
 
   it('emits update:modelValue and change when a tab is clicked', async () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'a' } })
+    const { wrapper } = await mountTabs()
 
     await wrapper.findAll('button')[1].trigger('click')
 
@@ -28,7 +30,7 @@ describe('components/ui/Tabs (T0004)', () => {
   })
 
   it('never selects a disabled tab', async () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'a' } })
+    const { wrapper } = await mountTabs()
 
     const disabledTab = wrapper.findAll('button')[2]
     expect(disabledTab.attributes('disabled')).toBeDefined()
@@ -36,39 +38,38 @@ describe('components/ui/Tabs (T0004)', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('moves selection with ArrowRight/ArrowLeft, skipping disabled tabs', async () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'a' } })
+  it('moves the selection with ArrowRight and ArrowLeft, skipping the disabled tab', async () => {
+    const { wrapper } = await mountTabs()
 
     await wrapper.findAll('button')[0].trigger('keydown', { key: 'ArrowRight' })
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['b'])
 
     await wrapper.findAll('button')[0].trigger('keydown', { key: 'ArrowLeft' })
-    // From 'a' (index 0) ArrowLeft wraps to the last enabled tab, which is 'b' (disabled 'c' skipped).
+    // From the first tab ArrowLeft wraps to the last enabled tab, which is 'b' because the disabled 'c' is skipped.
     expect(wrapper.emitted('update:modelValue')?.[1]).toEqual(['b'])
   })
 
-  it('moves DOM focus to the newly selected tab on ArrowRight/ArrowLeft, not just the emitted value (T0004 §5.6/§9)', async () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'a' }, attachTo: document.body })
+  it('moves DOM focus to the newly selected tab on ArrowRight and ArrowLeft, not only the emitted value', async () => {
+    const { wrapper } = await mountTabs()
 
     const buttons = wrapper.findAll('button')
     buttons[0].element.focus()
     expect(document.activeElement).toBe(buttons[0].element)
 
     await buttons[0].trigger('keydown', { key: 'ArrowRight' })
-    await wrapper.vm.$nextTick()
+    await settle()
     expect(document.activeElement).toBe(buttons[1].element)
 
     await buttons[1].trigger('keydown', { key: 'ArrowLeft' })
-    await wrapper.vm.$nextTick()
-    // 'c' is disabled and excluded from the enabled cycle, so ArrowLeft from 'b' moves back to 'a'.
+    await settle()
+    // The disabled 'c' is outside the enabled cycle, so ArrowLeft from 'b' moves back to 'a'.
     expect(document.activeElement).toBe(buttons[0].element)
-
-    wrapper.unmount()
   })
 
-  it('carries no router or feature-state dependency — only tabs/modelValue drive it', () => {
-    const wrapper = mount(Tabs, { props: { tabs: TABS, modelValue: 'a', ariaLabel: 'Sections' } })
+  it('carries no router or feature-state dependency, so only tabs and modelValue drive it', async () => {
+    const { wrapper, router } = await mountTabs({ ariaLabel: 'Sections' })
 
+    expect(router).toBeNull()
     expect(wrapper.get('[role="tablist"]').attributes('aria-label')).toBe('Sections')
   })
 })

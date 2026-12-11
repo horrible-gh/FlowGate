@@ -100,3 +100,19 @@ class ScopeRecord:
 def scope_record(monkeypatch):
     """A ``ScopeRecord``; the real record runs until ``scope_record.refuse(...)`` is called."""
     return ScopeRecord(monkeypatch)
+
+
+@pytest.fixture
+def merge_workspace_steps(monkeypatch):
+    """Observe the real managed workspace Git operations, without changing their behavior."""
+    from flowgate.delivery.gate.merge.finalize import target_workspace
+
+    steps = []
+    timed = target_workspace._timed_git
+
+    def spy(step, *args, **kwargs):
+        steps.append(step)
+        return timed(step, *args, **kwargs)
+
+    monkeypatch.setattr(target_workspace, "_timed_git", spy)
+    return steps
