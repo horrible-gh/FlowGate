@@ -1,4 +1,4 @@
-"""Authenticated account AI role API (P-1 §2); mounted under the application context.
+"""Authenticated account AI role API; mounted under the application context.
 
 ``POST /api/v1/flows/{flow_id}/ai-roles/first-setup`` saves the account's first AI setup and
 applies it to the Flow's AI-settings cards in one transaction (``first_setup``). Being a Flow write it answers in the

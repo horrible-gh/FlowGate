@@ -1,10 +1,10 @@
-"""L-1 §2.3 / P-1 §2: three account defaults, saved atomically with preservation."""
+"""Three account defaults, saved atomically with preservation."""
 from fastapi import HTTPException
 from flowgate.ai.roles import availability, role_store
 
 
 def value_detail(value):
-    """P-1 value grammar, shared by account and card writes. No normalization of ids."""
+    """Role value grammar, shared by account and card writes. No normalization of ids."""
     if not isinstance(value, dict):
         return "not_an_object"
     if "kind" not in value:

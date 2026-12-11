@@ -1,4 +1,4 @@
-"""L-3 §2.1: one read-only adapter for automatic Graph question responders."""
+"""One read-only adapter for automatic Graph question responders."""
 from flowgate.ai.roles import record_store, resolve, role_store
 from flowgate.ai.roles.account import valid_value
 from flowgate.flow.card.settings import fields, repository
