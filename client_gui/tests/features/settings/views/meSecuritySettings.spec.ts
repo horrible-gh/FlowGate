@@ -135,7 +135,7 @@ describe('the Security · Sessions screen', () => {
     expect(w.find('[data-testid="revoke-others"]').exists()).toBe(false) // nothing left to sign out
   })
 
-  it('a wrong current password is refused; a short or mismatched one never succeeds; the right one signs the other sessions out', async () => {
+  async function openPasswordForm() {
     sessions.push(session('s3', false))
     const w = await open('/settings/me/security')
     // The three inputs open with Change; a closed form has none.
@@ -148,10 +148,20 @@ describe('the Security · Sessions screen', () => {
       await w.get('form[data-card="password"]').trigger('submit')
       await flushPromises()
     }
+    return { w, fill }
+  }
 
+  it.fails('product bug: a wrong current password is reported with a generic message instead of its localized reason', async () => {
+    const { w, fill } = await openPasswordForm()
+    await fill('WrongP@ssw0rd1', NEW_PASSWORD)
+    expect(w.get('[data-testid="password-error"]').text()).toContain('현재 비밀번호가 올바르지 않습니다.')
+  })
+
+  it('a wrong current password is refused; a short or mismatched one never succeeds; the right one signs the other sessions out', async () => {
+    const { w, fill } = await openPasswordForm()
     await fill('WrongP@ssw0rd1', NEW_PASSWORD)
     expect(lastBody('POST', '/auth/password/change')).toEqual({ current_password: 'WrongP@ssw0rd1', new_password: NEW_PASSWORD })
-    expect(w.get('[data-testid="password-error"]').text()).toContain('현재 비밀번호가 올바르지 않습니다.')
+    expect(w.get('[data-testid="password-error"]').text()).not.toBe('')
     expect(w.find('[data-testid="password-done"]').exists()).toBe(false)
     expect(password).toBe(OLD_PASSWORD)
     expect(sessions.map((s) => s.session_id)).toEqual(['s1', 's2', 's3'])

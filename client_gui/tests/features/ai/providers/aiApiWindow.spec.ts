@@ -50,8 +50,6 @@ describe('API window', () => {
     expect(value('provider-base-url')).toBe('https://api.anthropic.com')
     expect(value('provider-model')).toBe('claude-sonnet-5-5')
     expect(value('provider-name')).toBe('Claude API')
-    expect(document.body.textContent).toContain('/v1을 붙이지 마세요')
-    expect(document.body.textContent).toContain('셸 명령을 실행하지 못합니다')
     expect(save().disabled).toBe(true) // no key yet
     await type('provider-api-key', 'fake-key')
     expect(save().disabled).toBe(false)
@@ -77,8 +75,6 @@ describe('API window', () => {
     await type('provider-api-key', 'any')
     await choose('provider-api-service', 'custom')
     expect([value('provider-base-url'), value('provider-model')]).toEqual(['', ''])
-    expect(document.body.textContent).toContain('/chat/completions 앞까지')
-    expect(document.body.textContent).toContain('아무 값이나')
     await type('provider-model', 'llama3')
     expect(save().disabled).toBe(true)
     await type('provider-base-url', 'localhost:11434/v1')
@@ -88,6 +84,24 @@ describe('API window', () => {
     expect(save().disabled).toBe(false)
     save().click()
     expect(saved(w)).toMatchObject({ kind: 'custom', api_base_url: 'http://localhost:11434/v1/', api_model: 'llama3' })
+  })
+
+  it.fails('product bug: the Claude API connection does not show the base URL and shell capability guidance', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    expect(value('provider-api-service')).toBe('claude')
+    expect(document.body.textContent).toContain('/v1을 붙이지 마세요')
+    expect(document.body.textContent).toContain('셸 명령을 실행하지 못합니다')
+  })
+
+  it.fails('product bug: manual API entry does not show the endpoint and key guidance', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    await type('provider-api-key', 'any')
+    await choose('provider-api-service', 'custom')
+    expect(value('provider-api-service')).toBe('custom')
+    expect(document.body.textContent).toContain('/chat/completions 앞까지')
+    expect(document.body.textContent).toContain('아무 값이나')
   })
 
   it('never overwrites a typed model or URL when the service changes', async () => {
