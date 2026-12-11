@@ -499,6 +499,8 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
   const record = data && typeof data === 'object' ? data as Record<string, any> : null
   const code = record?.error?.code ?? record?.code ?? record?.detail?.error?.code
   if (error.response?.status !== 423 && code !== 'GROUP_AI_RUN_LOCKED') return error
+  // An account lock is not a run lock: the sign-in page reads its unlock time from detail.
+  if (record?.detail?.code === 'account_locked') return error
 
   // 0401 NR0003 SS3 cause 3 / T0004 task 4: "진행 중" is only true when the lease's OWN run
   // is still live. A lease left behind by a dead process gets a sentence that tells the

@@ -83,10 +83,8 @@ describe('the sign-in page steps', () => {
     expect(wrapper.find('[data-testid="locked-countdown"]').exists()).toBe(true)
   })
 
-  // The server sends the unlock time inside `detail`. The api layer replaces `detail` of every 423 with its run-lock hint and
-  // the store reads `locked_until` from the top of the answer, so the countdown starts from nothing and shows 00:00 for an
-  // account that stays locked for another 90 seconds.
-  it.fails('product bug: the locked step counts down from 00:00 because the unlock time the server sends never reaches the store', async () => {
+  // The server sends the unlock time inside `detail`; the account stays locked for another 90 seconds.
+  it('the locked step counts down from the unlock time the server sends', async () => {
     const clock = fakeClock()
     apiFake.on('POST /auth/login', lockedAnswer(new Date(clock.now() + 90_000).toISOString()))
     const wrapper = await openPage()
