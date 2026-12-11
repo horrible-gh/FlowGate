@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import i18n from '@shared/i18n'
 import { apiFake } from '@testkit/network/apiFake'
+import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import type { ProviderItem } from '@/features/ai/types'
 
@@ -22,6 +23,8 @@ const names = (wrapper: VueWrapper) => wrapper.findAll('.provider-card').map((ca
 
 async function mountPanel({ order = [] as string[], admin = false, mine = myAi } = {}) {
   setCurrentUserWithCaps({ username: admin ? 'admin' : 'member', email: null, isAdmin: admin })
+  serveSeededUserRefresh()
+  cliPresetAnswers()
   if (admin) apiFake.on('GET /api/v1/system/ai-settings', apiFake.ok({ providers: systemAi, default_provider_id: 'sys-local', updated_at: null }))
   else apiFake.on('GET /api/v1/system/ai-providers', apiFake.ok({ providers: systemAi, default_provider_id: 'sys-local' }))
   apiFake.on('GET /api/v1/me/ai-providers', apiFake.ok({ providers: mine, default_provider_id: null, updated_at: null }))
