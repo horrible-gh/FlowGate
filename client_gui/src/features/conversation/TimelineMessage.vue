@@ -71,7 +71,7 @@
       <!-- flowgate.v02test.0180 (시안 2판): the edit box starts at 6 lines, grows with the text and scrolls inside from half
            the screen height; it opens with the caret at the end. Ctrl/⌘+Enter saves, Esc cancels. The shared buttons sit
            at the bottom right: 취소 (secondary) then 저장 (primary); a deletion asks with a red 삭제. -->
-      <div v-else-if="editing || deleting" class="tl-edit" :class="{ 'is-deleting': deleting }" data-test="tl-edit-box" @keydown="onEditKeydown">
+      <div v-else-if="editing || deleting" ref="editBox" class="tl-edit" :class="{ 'is-deleting': deleting }" data-test="tl-edit-box" @keydown="onEditKeydown">
         <textarea
           v-if="editing"
           ref="editInput"
@@ -252,6 +252,13 @@ watch(editing, async (on) => {
   fitEditInput()
   el.focus()
   el.setSelectionRange(el.value.length, el.value.length)
+})
+// Opening a deletion puts the focus on 취소 so Esc closes it and a stray Enter does not delete.
+const editBox = ref<HTMLElement | null>(null)
+watch(deleting, async (on) => {
+  if (!on) return
+  await nextTick()
+  editBox.value?.querySelector<HTMLElement>('[data-test="tl-mutate-cancel"]')?.focus()
 })
 function saveMutation(): void {
   if (!canMutate.value || mutating.value) return

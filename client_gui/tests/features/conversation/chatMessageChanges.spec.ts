@@ -68,6 +68,13 @@ describe('message changes', () => {
     expect(remove.classes()).toContain('ui-btn--danger')
     expect(remove.text()).not.toBe(w.get('[data-test="tl-mutate-cancel"]').text())
     expect(w.get('.tl-bubble').classes()).not.toContain('is-editing')
+    // Opened from the menu, the focus lands on 취소 so Esc closes the deletion without deleting.
+    await settle()
+    const cancel = w.get('[data-test="tl-mutate-cancel"]')
+    expect(document.activeElement).toBe(cancel.element)
+    await cancel.trigger('keydown', { key: 'Escape' })
+    expect(w.find('[data-test="tl-edit-box"]').exists()).toBe(false)
+    expect(w.emitted('mutate')).toHaveLength(1)
   })
 
   it('preserves old custom 30 while the hybrid starts at 5', async () => {
