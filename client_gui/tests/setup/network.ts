@@ -15,7 +15,9 @@ beforeEach(() => {
   }
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // Allow the unmount and its final promise callbacks to finish against their own routes.
+  await settle()
   try {
     apiFake.assertNoUnmatched()
   } finally {

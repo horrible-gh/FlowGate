@@ -4,6 +4,7 @@ import type { ConversationSession } from '@/features/conversation/conversationSe
 import i18n from '@shared/i18n'
 import { exposed } from '@testkit/mount/exposed'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveIdlePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { conversationTurn, createConversationSourceFake } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { settle } from '@testkit/time/settle'
 
@@ -26,6 +27,7 @@ describe('stale display removal keeps attribution and server placement', () => {
         runDetails: { r1: run }, activities: { [chatId]: [card] } }
       const stored = JSON.stringify(init)
       const fake = createConversationSourceFake(init)
+      serveIdlePanelRoutes()
       const { wrapper } = await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: 'p.m.0001', source: fake.source }, locale: lang })
       try {
         await settle(2)

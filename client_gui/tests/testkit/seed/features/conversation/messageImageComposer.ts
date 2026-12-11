@@ -7,6 +7,7 @@ import { imageDeps, type ImageSize } from '@/features/conversation/imageResize'
 import { downloadCapture } from '@testkit/browser/downloadCapture'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type ReplyInput } from '@testkit/network/apiFake'
+import { serveComposerReplies } from '@testkit/seed/features/conversation/composerReplies'
 
 export const COMPOSER_FLOW = 'p.m.0001'
 export const COMPOSER_CHAT = 'p.m.0001.0002-CH'
@@ -67,6 +68,7 @@ export function serveMessageImages(options: MessageImageServing = {}) {
 
 /** Mounts the composer on a chat, with its heavy children left out. */
 export async function mountComposer(props: Record<string, unknown> = {}) {
+  serveComposerReplies()
   const { wrapper } = await mountApp(ConversationComposer, {
     props: {
       chatId: COMPOSER_CHAT,
