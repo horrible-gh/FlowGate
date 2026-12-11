@@ -182,15 +182,72 @@ describe('the sign-in page steps', () => {
     expect(address.navigations).toEqual([])
   })
 
-  // The server tells a first sign-in with `first_login_required` beside the tokens (it sends no `pw_change_required`); the
-  // store looks for it on the person, so the page leaves for /app instead of asking for the new password.
-  it.fails('product bug: a first sign-in leaves for /app instead of showing the password change step', async () => {
+  // The server tells a first sign-in with `first_login_required` beside the tokens (it sends no `pw_change_required`).
+  it('a first sign-in shows the password change step instead of leaving for /app', async () => {
     apiFake.on('POST /auth/login', apiFake.ok(tokenAnswer(1, { firstLogin: true })))
     const wrapper = await openPage()
     await signIn(wrapper)
 
     expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
     expect(wrapper.find('#fg-login-current-password').exists()).toBe(false)
+    expect(address.navigations).toEqual([])
+  })
+
+  // /app sends a session still on an issued password here, with the address it was opened at (hash included) as `next`.
+  const resumeUrl = () =>
+    `${window.location.origin}/login?password_change=required&next=${encodeURIComponent('/app/settings/manage/users#2fa=none')}`
+
+  it('resumes the password change step /app sends back to, on the stored session', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', apiFake.ok({ is_admin: false, roles: [], first_login_required: true }))
+    apiFake.on('POST /auth/password/change', apiFake.ok({ message: 'Password changed successfully', first_login_required: false }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    // The server is asked first whether the stored session still needs the change.
+    const [me] = sentRequests('GET', '/auth/me')
+    expect(me?.authorization).toBe('Bearer access-1')
+    expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
+    expect(wrapper.find('#fg-login-current-password').exists()).toBe(false)
+
+    await wrapper.get('#fg-login-new-password').setValue('Str0ng-Passw0rd!')
+    await wrapper.get('#fg-login-confirm-password').setValue('Str0ng-Passw0rd!')
+    await wrapper.get('form').trigger('submit')
+    await settle(2)
+
+    const [change] = sentRequests('POST', '/auth/password/change')
+    expect(change?.body).toEqual({ new_password: 'Str0ng-Passw0rd!' })
+    expect(change?.authorization).toBe('Bearer access-1')
+    // Back at Manage > Users with its "no two-step sign-in" filter (#2fa=none) still on.
+    expect(address.navigations).toEqual([{ kind: 'replace', url: landingUrl('/app/settings/manage/users#2fa=none') }])
+  })
+
+  // The same session already changed its password (in this tab or another one); the change address is opened again.
+  it('a resumed change address whose session already changed its password returns to the requested address', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', apiFake.ok({ is_admin: false, roles: [], first_login_required: false }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    expect(address.navigations).toEqual([{ kind: 'replace', url: landingUrl('/app/settings/manage/users#2fa=none') }])
+    expect(wrapper.find('#fg-login-new-password').exists()).toBe(false)
+    expect(sentRequests('POST', '/auth/password/change')).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('access-1')
+  })
+
+  // Without an answer the page cannot tell an issued password from a changed one: it asks for the current password,
+  // which the server takes in both cases, instead of hiding it.
+  it('a resumed change address without an answer from the server asks for the current password', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', httpError(500, { detail: 'Internal error' }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
+    expect(wrapper.find('#fg-login-current-password').exists()).toBe(true)
     expect(address.navigations).toEqual([])
   })
 
