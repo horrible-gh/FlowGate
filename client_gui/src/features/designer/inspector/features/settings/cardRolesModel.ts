@@ -1,5 +1,5 @@
 import type { CardAiRoles, AiRole, AiRoleValue } from '@/features/document'
-import { REVIEW_COUNT_HIDDEN } from './reviewCountModel'
+import { REVIEW_COUNT_HIDDEN } from '@shared/utils/reviewCountChoices'
 const AI_ROLES = ['instruction', 'execution', 'review'] as const
 /**
  * F81: a test card's AI tab has two zones — case writing and test run — each with its work AI · review AI · review

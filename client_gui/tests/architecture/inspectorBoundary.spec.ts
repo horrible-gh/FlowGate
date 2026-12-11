@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { pathViolations, splitViolations } from '@testkit/rules/folderRules'
 import {
   documentFeatureViolations, documentImportViolations, featureFolders, featureViolations, frameViolations, realRegistrationModules,
-  registryHoldsFeatureFolders, registryViolations, undecidedViolations, windowOpenViolations,
+  registryHoldsFeatureFolders, registryViolations, sharedPureViolations, undecidedViolations, windowOpenViolations,
 } from '@testkit/rules/inspectorRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 
@@ -114,6 +114,10 @@ describe('designer inspector structure rules on the real source', () => {
 
   it('lets the document feature import the shared transport and its own files only, hold no screen and export through its index only', () => {
     expect(splitViolations(documentFeatureViolations(resolve(FEATURES_ROOT, 'document')), DOCUMENT_IMPORT_BUG).rest).toEqual([])
+  })
+
+  it('keeps the shared modules the inspector imports by exact edge pure: no import, no input or output', () => {
+    expect(sharedPureViolations(srcRoot)).toEqual([])
   })
 
   it('opens no browser tab from the inspector; the document opener opens the in-tab document window', () => {

@@ -2,7 +2,7 @@ import type { ComputedRef } from 'vue'
 import { durationParts } from '../../parts/durationModel'
 import { AI_ADVANCED_FIELDS } from './cardRolesModel'
 import type { CardSettingsDurationField, CardSettingsField } from './cardSettingsModel'
-import { visibleReviewCountOptions } from './reviewCountModel'
+import { visibleReviewCountOptions } from '@shared/utils/reviewCountChoices'
 import type { SettingsOption } from './settingsModel'
 
 /** One field as the settings tab draws it. */
