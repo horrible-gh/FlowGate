@@ -151,17 +151,14 @@
         />
       </template>
     </VueFlow>
-    <Badge v-if="sample" class="flow-canvas-sample" size="sm" tone="info" data-test="designer-canvas-sample">
-      {{ t('gui.designer.center.sample_data') }}
-    </Badge>
     <!-- one card menu for the Canvas, opened at the pointer (nothing wrapped). -->
     <ContextMenu ref="cardMenuEl" :items="cardMenuItems" @select="onCardMenuSelect" @close="menuNodeId = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id, sample
-// flag. Output: `select-node` (Node id or null), `viewport-change`, and
+// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id.
+// Output: `select-node` (Node id or null), `viewport-change`, and
 // `viewport-commit` (a user pan / zoom ended — Vue Flow reports no end for a programmatic fit)
 // and `nodes-move` (movable Nodes were dropped — the earlier change the earlier implementation: one event per drop). Never calls an API, changes the session, edits
 // the Graph or handles tabs. the earlier change: `canvas-resize` — the Canvas area size Vue Flow
@@ -228,7 +225,6 @@ import {
   type ViewportTransform,
   type VueFlowStore,
 } from '@vue-flow/core'
-import Badge from '../../../../components/ui/Badge.vue'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
 import {
   CANVAS_FIT_MAX_ZOOM,
@@ -263,7 +259,6 @@ const props = withDefaults(
     graph: FlowGraph
     viewport: CanvasViewport | null
     selectedNodeId: string | null
-    sample: boolean
     /** every selected Node (empty = `selectedNodeId` alone is shown selected). */
     selectedNodeIds?: readonly string[]
     /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode — area / click multi-selection. */

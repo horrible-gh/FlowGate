@@ -24,7 +24,7 @@ describe('lines on the Canvas', () => {
 
   it('writes no line band, name or branch over a card on the Canvas, and no join card note', async () => {
     const { wrapper } = await mountApp(FlowCanvas, {
-      props: { flowId: 'f1', flowName: 'F1', graph: graphOf(), viewport: null, selectedNodeId: null, sample: false },
+      props: { flowId: 'f1', flowName: 'F1', graph: graphOf(), viewport: null, selectedNodeId: null },
     })
     await settle(6)
     expect(wrapper.find('.vue-flow__node[data-id="C"]').exists()).toBe(true)

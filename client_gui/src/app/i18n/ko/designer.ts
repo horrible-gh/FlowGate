@@ -21,9 +21,6 @@ export default {
     card_document_scenario: '시나리오',
     card_document_brief: '지시서',
     card_document_brief_blank: '{kind} · 비어 있음 — 눌러서 쓰기',
-    latest_definition_notice: '최신 정의 {latest} 표시 중. 실행은 개정 {revision}을 유지합니다. 보호된 카드와 입력은 변경할 수 없습니다.',
-    pinned_revision_notice: '실행에 고정된 개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
-    past_revision_notice: '개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
     tabs_label: '열린 플로우',
     close_tab: '{name} 닫기',
     // flowgate.v02gui.0023: the tab strip's list button (only while the tabs overflow) and its list header.
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: '그래프를 불러오지 못했습니다',
     document_storage_unwritable: '저장 실패: 문서 저장소 오류. 편집 내용은 유지됩니다.',
     retry: '다시 시도',
-    sample_data: '샘플 데이터',
     canvas_label: '{name} 캔버스',
     // flowgate.v02.0045 T0019 — a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
