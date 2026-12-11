@@ -1,4 +1,4 @@
-"""L-1 §2.7/2.8 and P-1 §4/5: one role write and read-only ai_roles block."""
+"""One role write and read-only ai_roles block."""
 from flowgate.ai.roles import availability, role_store
 from flowgate.ai.roles.account import value_detail, value_json, same_value, valid_value
 from flowgate.ai.roles.resolve import applicable_roles, read_card_role_inputs, resolve_role
@@ -49,9 +49,9 @@ def apply_role_write(flow_id, node_key, kind, name, raw, user_id):
 
 
 def _mark_foreign_personal(roles, viewer):
-    """F138 TC7: a role holding another user's personal AI -- in no viewer's options, yet it runs on its owner's
+    """A role holding another user's personal AI -- in no viewer's options, yet it runs on its owner's
     Agent -- carries ``owner_display_name`` (the owner's username), so the card shows the owner instead of
-    "(없는 AI)". Only such a role gets the key; a system AI, the viewer's own AI, a deleted AI or a failed read
+    the missing-AI label. Only such a role gets the key; a system AI, the viewer's own AI, a deleted AI or a failed read
     gets none (the options list is never widened)."""
     ids = {r["provider_id"] for r in roles.values() if r.get("provider_id")}
     if not ids:

@@ -10,7 +10,7 @@ from flowgate.flow.graph.canvas.flow_guard import held_guard
 
 
 def creation_role_group(user_id=None):
-    """The role group a new card created by ``user_id`` copies from (F90-49): the creator's own role group when they
+    """The role group a new card created by ``user_id`` copies from: the creator's own role group when they
     have one, else the administrator's role group (also when the creator is unknown). Chosen as a whole group; cells
     are never mixed between the two."""
     group = ai_groups.get_role_group(user_id) if user_id else None
@@ -25,7 +25,7 @@ def creation_group_profiles(user_id=None):
 
 
 def card_review_count_choices():
-    """The card 검수 횟수 values a stored card setting may hold (-1, 0, 1..the effective max), as the card PATCH.
+    """The card review count values a stored card setting may hold (-1, 0, 1..the effective max), as the card PATCH.
     The same policy call as ``ai_group_role_profile_service.card_review_count_choices`` (the API's effective value)."""
     return ai_execution_policy_service.repeat_count_choices(allow_zero=True)
 
