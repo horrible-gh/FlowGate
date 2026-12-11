@@ -64,7 +64,8 @@ const numberWidths = (w: VueWrapper) =>
 describe('Project Explorer Flow numbers', () => {
   it('draws the F number ahead of the name, one column width per Group, the count untouched', async () => {
     const w = await mountExplorer()
-    await row(w, 'group', 'module:p:ui').find('.explorer-row').trigger('click', { detail: 1 })
+    row(w, 'group', 'module:p:ui').find('.explorer-row').element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await settle()
     const flow = row(w, 'flow', 'p.ui.0012')
     const number = flow.get('[data-test="project-explorer-flow-number"]')
     const label = flow.get('[data-test="project-explorer-label"]')
@@ -89,7 +90,8 @@ describe('Project Explorer Flow numbers', () => {
     const w = await mountExplorer()
     await w.get('[data-test="project-explorer-include-archived"]').setValue(true)
     await settle(3)
-    await row(w, 'group', 'module:p:ui').find('.explorer-row').trigger('click', { detail: 1 })
+    row(w, 'group', 'module:p:ui').find('.explorer-row').element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await settle()
     const live = row(w, 'flow', 'p.ui.0012')
     const archived = row(w, 'flow', 'p.ui.0103')
     expect(live.attributes('aria-label')).toBe('F12 Canvas')

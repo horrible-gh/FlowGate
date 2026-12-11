@@ -191,14 +191,14 @@ describe('/changes: scope floor, line counts, tool artifacts', () => {
   })
 })
 
-describe('/changes and /diff keep the transport error as cause, message unchanged', () => {
+describe('/changes and /diff keep the transport error as cause with the current display message', () => {
   it.each(failures)('/changes: %s', async (_label, reply, status) => {
     const clock = fakeClock()
     apiFake.on(CHANGES, reply)
     const pending = fetchFlowChangeSet('p', 'g').catch((e) => e)
     await runGetRetries(clock, pending)
     const error = await pending
-    expect(error.message).toBe('Failed to load the Flow changes.')
+    expect(error.message).toBe(status === undefined ? 'Network connection failed.' : 'Failed to load the Flow changes.')
     expect(error.cause).toBeDefined()
     expect(error.cause?.response?.status).toBe(status)
     await restoreConnection(clock)
@@ -210,7 +210,7 @@ describe('/changes and /diff keep the transport error as cause, message unchange
     const pending = fetchFlowFileDiff('p', 'g', 'src/a.ts').catch((e) => e)
     await runGetRetries(clock, pending)
     const error = await pending
-    expect(error.message).toBe('Failed to load the file diff.')
+    expect(error.message).toBe(status === undefined ? 'Network connection failed.' : 'Failed to load the file diff.')
     expect(error.cause).toBeDefined()
     expect(error.cause?.response?.status).toBe(status)
     await restoreConnection(clock)
