@@ -4,7 +4,7 @@ Group = name/description + members + custom roles + member-role mapping + option
 Supervisor. Runtime slots are a separate sub-resource (`runtime-binding`); team ON/OFF and
 the default team are `state`.
 
-Groups belong to no project (CH0006 (4)). F90-49: a group has an owner, fixed at creation
+Groups belong to no project; a group has an owner, fixed at creation
 (`owner_scope` of the create request). An administrator's group ('system') holds system AI only;
 everyone reads it and starts with it, and only system.settings.manage edits it. A user's own group
 ('user') holds system AI and its owner's own AI, and only its owner reads, edits or starts with it:
@@ -185,7 +185,7 @@ class AIGroupProfileValue(BaseModel):
 
 
 class AIGroupProfileReviewCount(BaseModel):
-    """flowgate.v02test.0027: a profile row's default review count, written apart from its AI cells.
+    """A profile row's default review count, written apart from its AI cells.
     Required and nullable: null clears it (type row inherits common, common falls back to 0)."""
     model_config = ConfigDict(extra='forbid', strict=True)
     review_count: int | None

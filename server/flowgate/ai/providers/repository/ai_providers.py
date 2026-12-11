@@ -4,7 +4,7 @@ Scope follows the document_types precedent: project_id NULL = the global (system
 set, a value = that project's own list. The routing chain is one scope's rows ordered
 by sort_order; the current default selection is NOT a column here — it lives in
 system_settings('ai_default_provider_id') for the global scope and in
-project_settings.ai_default_provider_id for a project scope (DB0005 §2.2/§2.3).
+project_settings.ai_default_provider_id for a project scope.
 
 Whole-list replace runs in ONE transaction (delete-missing → update/insert → persist
 default/mode) so a failed save never leaves a partial list (no partial save).
@@ -210,7 +210,7 @@ def get_system_row(provider_id: str) -> Optional[dict]:
 
 def get_secret(project_id: Optional[str], provider_id: str) -> Optional[str]:
     """Raw api_key for the follow-up execution module (internal use only — never
-    call from an HTTP serialization path; the earlier implementation).
+    call from an HTTP serialization path).
 
     Unlike the list/view path this does NOT swallow a decryption failure: a run that
     cannot read its own key must fail loudly (ApiKeyCryptoError) rather than start as
@@ -218,14 +218,14 @@ def get_secret(project_id: Optional[str], provider_id: str) -> Optional[str]:
     """
     # provider_id is the table's PK: the scope argument only mattered while projects owned
     # rows. A user's own AI is never readable here: its key is read as its owner's
-    # (get_user_secret, F130 remote API / personal local API).
+    # (get_user_secret, remote API / personal local API).
     del project_id
     row = _get_row_stored(None, provider_id)
     return _crypto.decrypt_api_key(row.get("api_key")) if row else None
 
 
 def get_user_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
-    """Raw api_key of one user's own AI, read as its owner (F130: the Job input of that owner's
+    """Raw api_key of one user's own AI, read as its owner (the Job input of that owner's
     Agent for a remote API; this server's guarded call for a local API). Same fail-loud rule
     as get_secret."""
     if not owner_user_id:
@@ -256,15 +256,15 @@ def replace_scope(
     mode: Optional[str] = None,
     updated_by: Optional[str] = None,
 ) -> None:
-    """Replace one scope's provider list atomically (L0004 §2.2 full-replace merge).
+    """Replace one scope's provider list atomically.
 
     `rows` carry final provider_id values (service issues ids for new items) with
     api_key already merged and in PLAINTEXT — encryption happens here, immediately
-    before the value reaches the column (0371 NR0007 §3 recommendation 3); KEEP_STORED_SECRET
+    before the value reaches the column; KEEP_STORED_SECRET
     means "this row's stored ciphertext is unreadable, leave it as it is". Rows absent
     from `rows` are deleted. The scope default —
     and for a project scope the tri-state `mode` — is persisted in the same
-    transaction (DB0005 §4).
+    transaction.
     """
     from flowgate.ai.providers.provider_usage import active_run_provider_ids
     active_ids = active_run_provider_ids()
@@ -344,8 +344,7 @@ def _replace_rows(s, scope: tuple[str, list], rows: list[dict], existing_ids: se
 
 def reorder_system(s, provider_ids: list[str]) -> None:
     """Rewrite the system AI's sort_order (= fallback order) to the given order, inside the
-    caller's transaction ``s`` (flowgate.v02test.0025: an administrator's reorder on the AI 관리
-    list). Only live system rows are touched; nothing else of a row changes."""
+    caller's transaction ``s`` (an administrator's reorder on the AI management list). Only live system rows are touched; nothing else of a row changes."""
     now = now_iso()
     where, params = _scope_where(None)
     for index, provider_id in enumerate(provider_ids):
@@ -386,7 +385,7 @@ def encrypt_plaintext_api_keys() -> int:
 
 
 def get_system_default_provider_id() -> Optional[str]:
-    """Global default selection. Key absence reads as NULL (DB0005 §2.3)."""
+    """Global default selection. Key absence reads as NULL."""
     return _system_settings.get_value(SYSTEM_DEFAULT_KEY)
 
 
