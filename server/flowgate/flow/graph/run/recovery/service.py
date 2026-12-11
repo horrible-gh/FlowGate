@@ -43,9 +43,12 @@ def fresh_result(group, node, user_id):
     """Allocate a new report slot, leaving the old document/revisions/reviews intact.
 
     Rebinding is projection-only. The old attempt and the reset event retain the
-    old document ID; no supersede, approval or deletion is performed.
+    old document ID; no approval or deletion is performed. A document the card itself
+    made for the line (its draft, ``owned``) is superseded by the new one: left alive on
+    no line it would be drawn as a free card that cannot be deleted or discarded. A result
+    an attempt registered (not owned) is settled by the line binding as before.
     """
-    from flowgate.flow.card.documents import repository, document_access, slots
+    from flowgate.flow.card.documents import repository, document_access, slots, lines
     if node.get("node_type") != "document" or node.get("doc_type") not in ("T", "TS"):
         return
     for slot in slots.card_slots(node.get("node_type"), node.get("doc_type")):
@@ -62,6 +65,8 @@ def fresh_result(group, node, user_id):
         run_store._affected("UPDATE graph_node_documents SET owned = 1 WHERE group_id = ? "
                             "AND node_key = ? AND slot = ? AND doc_type = ?",
                             [group["group_id"], node["node_key"], slot.slot, slot.doc_type])
+        if rows[0]["owned"]:
+            lines.retire_replaced_draft(rows[0]["doc_id"], doc_id)
 
 
 def _run(group, expected_id):

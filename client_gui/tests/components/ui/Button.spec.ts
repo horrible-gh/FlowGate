@@ -1,11 +1,10 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import Button from '@/components/ui/Button.vue'
+import { mountApp } from '@testkit/mount/mountApp'
 
-// domain-free button primitive — render, click, disabled, keyboard focus.
-describe('components/ui/Button (T0004)', () => {
-  it('renders slot content as a real <button> with default variant/size classes', () => {
-    const wrapper = mount(Button, { slots: { default: 'Save' } })
+describe('Button', () => {
+  it('renders slot content as a real button with the default variant and size classes', async () => {
+    const { wrapper } = await mountApp(Button, { slots: { default: 'Save' } })
 
     const el = wrapper.get('button')
     expect(el.text()).toBe('Save')
@@ -14,15 +13,15 @@ describe('components/ui/Button (T0004)', () => {
     expect(el.classes()).toContain('ui-btn--md')
   })
 
-  it('applies the requested variant and size classes', () => {
-    const wrapper = mount(Button, { props: { variant: 'primary', size: 'lg' }, slots: { default: 'Go' } })
+  it('applies the requested variant and size classes', async () => {
+    const { wrapper } = await mountApp(Button, { props: { variant: 'primary', size: 'lg' }, slots: { default: 'Go' } })
 
     expect(wrapper.classes()).toContain('ui-btn--primary')
     expect(wrapper.classes()).toContain('ui-btn--lg')
   })
 
   it('emits a click when enabled', async () => {
-    const wrapper = mount(Button, { slots: { default: 'Click' } })
+    const { wrapper } = await mountApp(Button, { slots: { default: 'Click' } })
 
     await wrapper.trigger('click')
 
@@ -30,30 +29,34 @@ describe('components/ui/Button (T0004)', () => {
   })
 
   it('is disabled and does not emit click when disabled', async () => {
-    const wrapper = mount(Button, { props: { disabled: true }, slots: { default: 'Click' } })
+    const { wrapper } = await mountApp(Button, { props: { disabled: true }, slots: { default: 'Click' } })
 
     expect(wrapper.get('button').attributes('disabled')).toBeDefined()
     await wrapper.trigger('click')
     expect(wrapper.emitted('click')).toBeUndefined()
   })
 
-  it('is disabled while loading, and shows a busy state', () => {
-    const wrapper = mount(Button, { props: { loading: true }, slots: { default: 'Save' } })
+  it('is disabled while loading, and shows a busy state', async () => {
+    const { wrapper } = await mountApp(Button, { props: { loading: true }, slots: { default: 'Save' } })
 
     expect(wrapper.get('button').attributes('disabled')).toBeDefined()
     expect(wrapper.get('button').attributes('aria-busy')).toBe('true')
     expect(wrapper.find('.ui-btn-spinner').exists()).toBe(true)
   })
 
-  it('is keyboard-focusable when enabled (no explicit tabindex removed)', () => {
-    const wrapper = mount(Button, { slots: { default: 'Focus me' } })
+  it('is keyboard-focusable when enabled, with no tabindex removing it from the tab order', async () => {
+    const { wrapper } = await mountApp(Button, { slots: { default: 'Focus me' } })
 
-    expect(wrapper.get('button').attributes('tabindex')).toBeUndefined()
-    expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
+    // The button is on screen with its label before the "no tabindex, not disabled" checks.
+    const el = wrapper.get('button')
+    expect(el.text()).toBe('Focus me')
+    expect(el.classes()).toContain('ui-btn--secondary')
+    expect(el.attributes('tabindex')).toBeUndefined()
+    expect(el.attributes('disabled')).toBeUndefined()
   })
 
-  it('forwards the submit type', () => {
-    const wrapper = mount(Button, { props: { type: 'submit' }, slots: { default: 'Submit' } })
+  it('forwards the submit type', async () => {
+    const { wrapper } = await mountApp(Button, { props: { type: 'submit' }, slots: { default: 'Submit' } })
 
     expect(wrapper.get('button').attributes('type')).toBe('submit')
   })

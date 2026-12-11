@@ -21,6 +21,9 @@ from flowgate.delivery.report.self_check import executor, supervisor
 from flowgate.delivery.verify.runs import evidence
 from flowgate.infra.process import command_queue, command_requests
 from testkit.seed import infra_process as seed
+from testkit import wait
+from testkit.fakes.delivery_verify import recorded_evidence  # noqa: F401
+from testkit.fakes.infra_process import no_exit_waiter  # noqa: F401
 
 QUEUE_WAIT_SEC = 1.5
 
@@ -54,7 +57,8 @@ def test_finished_request_keeps_its_execution_time_without_the_queue_wait(store,
     enqueued = time.monotonic()
     row = command_queue.enqueue("test", seed.python_argv("import time; time.sleep(0.3); print('hello', end='')"),
                                 tmp_path, timeout_seconds=30)
-    time.sleep(QUEUE_WAIT_SEC)                       # the request waits in the queue first
+    dispatch_after = time.monotonic() + QUEUE_WAIT_SEC
+    wait.until(lambda: time.monotonic() >= dispatch_after, timeout=QUEUE_WAIT_SEC + 1)
     assert command_queue.dispatch_once() == 1
     done = command_queue.wait(row["run_id"], timeout_sec=30)
     total_ms = (time.monotonic() - enqueued) * 1000
@@ -83,7 +87,7 @@ def test_request_that_never_started_a_process_has_no_execution_time(store, tmp_p
     assert command_requests.output_raw(command_requests.outcome(done)) == (None, None)
 
 
-def test_output_lines_reach_the_evidence_file_as_the_bytes_written(store, tmp_path, monkeypatch):
+def test_output_lines_reach_the_evidence_file_as_the_bytes_written(store, tmp_path, recorded_evidence):
     source = tmp_path / "written.bin"
     source.write_bytes(WRITTEN)
     done = run_queued(seed.python_argv(WRITE, str(source)), tmp_path)
@@ -93,14 +97,7 @@ def test_output_lines_reach_the_evidence_file_as_the_bytes_written(store, tmp_pa
     assert stdout_raw == expected and stderr_raw == b""
     assert done["stdout_tail"].encode("utf-8") != expected        # the text tail is decoded and loses bytes
 
-    files = {}
-    monkeypatch.setattr(evidence.test_runs, "list_cases", lambda run_id: [{"id": 7, "case_no": "TC-001"}])
-    monkeypatch.setattr(evidence.test_runs, "update_case_observation", lambda **kw: None)
-    monkeypatch.setattr(evidence, "attempt_for", lambda doc_id, case_id, run_id=None: 1)
-    monkeypatch.setattr(evidence.flow, "upload",
-                        lambda flow_id, part, user, mode, test_evidence: files.update({part.filename: part.file.read()}))
-    evidence.record_execution({"doc_id": "TS-1", "group_id": "g1"}, {"run_id": "run-1", "runner_id": "u1"},
-                              "TC-001", 0, done["duration_ms"], done["stdout_tail"], stdout_raw)
+    files, _ = recorded_evidence(0, done["stdout_tail"], duration_ms=done["duration_ms"], output_raw=stdout_raw)
     assert files["TC-001-attempt-1-output.txt"] == expected
 
 
@@ -129,7 +126,8 @@ def gated(argv, clock):
 def test_exit_clock_runs_from_the_gate_to_the_exit_even_when_nobody_looks_until_later():
     clock = supervisor.ExitClock()
     proc = gated([sys.executable, "-c", PRINTS_ITS_LIFE], clock)
-    time.sleep(0.5)                                   # the supervisor looks only now: the target has long exited
+    check_after = time.monotonic() + 0.5
+    wait.until(lambda: time.monotonic() >= check_after, timeout=1.5)
     looked = time.monotonic()
     first, last = (float(value) for value in proc.communicate()[0].split())
     duration = clock.duration_ms()
@@ -140,8 +138,7 @@ def test_exit_clock_runs_from_the_gate_to_the_exit_even_when_nobody_looks_until_
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the POSIX supervisor's exit clock")
-def test_exit_clock_without_an_exit_waiter_measures_nothing(monkeypatch):
-    monkeypatch.setattr(supervisor, "_exit_waiter", lambda pid: None)
+def test_exit_clock_without_an_exit_waiter_measures_nothing(no_exit_waiter):
     clock = supervisor.ExitClock()
     proc = gated([sys.executable, "-c", "pass"], clock)
     proc.communicate()
@@ -157,7 +154,7 @@ def test_a_printf_hello_through_the_queue_keeps_its_bytes_and_a_short_time(store
     assert done["duration_ms"] is not None and 0 <= done["duration_ms"] < 100
 
 
-def test_one_long_line_through_the_queue_keeps_only_its_last_64_kib(store, tmp_path, monkeypatch):
+def test_one_long_line_through_the_queue_keeps_only_its_last_64_kib(store, tmp_path):
     # F172-14: one line over 1 MiB, no newline -> the run stores its last 65536 bytes, unchanged
     source = tmp_path / "long.bin"
     source.write_bytes(b"\xfe" + b"x" * (1024 * 1024) + b"\xfd" + b"y" * 65534 + b"\xff")

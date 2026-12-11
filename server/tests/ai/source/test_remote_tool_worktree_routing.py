@@ -130,7 +130,8 @@ def test_a_flow_worker_of_a_project_without_git_integration_reads_the_base_folde
         status, body = remote(token, "read", {"path": "app/main.py"})
 
     assert status == 200 and body["content"] == source.get("app/main.py").decode("utf-8")
-    assert [folder.name for folder in source.root.parent.iterdir()] == ["main"]
+    assert [folder.name for folder in source.root.parent.iterdir()] == ["main"]          # src/<name>/branches/
+    assert [folder.name for folder in source.root.parent.parent.iterdir()] == ["branches"]  # no flows/ folder
     assert not [record for record in caplog.records if "fell back to base tree" in record.getMessage()]
 
 

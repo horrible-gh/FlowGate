@@ -43,7 +43,7 @@ def _file_tree_sort_key(name: str, is_dir: bool) -> tuple:
 def get_file_tree(project_id: str) -> dict:
     """Return the project's file tree.
 
-    Recursively scan the src/{project_name}/{branch} path.
+    Recursively scan the src/{project_name}/branches/{branch} path (the base checkout, see ``base_src_root``).
     Return an empty node list when the directory does not exist.
     Entries are ordered folders-first, then by natural case-insensitive name
     (see :func:`_file_tree_sort_key`).

@@ -159,3 +159,56 @@ def test_unknown_branch_merge_attempt_is_not_found(client, connected):
     assert abort.status_code == 404, abort.json()
     assert abort.json()["ok"] is False
     assert client.get(f"/api/v1/projects/{connected['project_id']}/git/merge/abc").status_code == 422
+
+
+def test_two_merges_into_a_branch_reuse_its_dedicated_worktree(client, connected, remote, monkeypatch):
+    project_id = connected["project_id"]
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    from flowgate.delivery.gate.merge.finalize import target_workspace
+    assert client.post(f"/api/v1/projects/{project_id}/git/branches",
+                       json={"name": "develop", "source_branch": "main"}).status_code == 200
+    tree = merge_target.merge_tree_dir(project_id, "develop")
+    wdir = merge_target.marker_dir(project_id, "develop")
+    admin = git.run(["rev-parse", "--absolute-git-dir"], tree)
+    steps = []
+    timed = target_workspace._timed_git
+
+    def spy(step, *args, **kwargs):
+        steps.append(step)
+        return timed(step, *args, **kwargs)
+
+    monkeypatch.setattr(target_workspace, "_timed_git", spy)
+    for branch in ("feature", "feature2"):
+        remote_branch(remote, branch, f"{branch}.txt", f"{branch}\n")
+        bring_in(client, connected, branch)
+        steps.clear()
+
+        response = merge(client, connected, branch, "develop")
+
+        assert response.status_code == 200, response.json()
+        # the folder made when the branch was created is reset and kept, never removed or added again
+        assert "prepare.reset" in steps and "release.reset" in steps, steps
+        assert "prepare.add" not in steps and "remove.worktree_remove" not in steps, steps
+        assert git.run(["rev-parse", "--absolute-git-dir"], tree) == admin
+        assert git.run(["symbolic-ref", "HEAD"], tree) == "refs/heads/develop"
+        assert not (wdir / merge_target.OWNER_MARKER).exists() and not wdir.exists()
+    assert git.run(["show", "develop:feature.txt"], tree) == "feature"
+    assert git.run(["show", "develop:feature2.txt"], tree) == "feature2"
+
+
+def test_merge_keeps_a_target_folder_that_is_not_its_worktree(client, connected, remote):
+    project_id = connected["project_id"]
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    remote_branch(remote, "feature", "feature.txt", "feature\n")
+    bring_in(client, connected, "feature")
+    git.run(["branch", "loose", "main"], delivery_gate.base_checkout(connected))
+    tree = merge_target.merge_tree_dir(project_id, "loose")
+    tree.mkdir(parents=True)
+    (tree / "keep.txt").write_text("keep\n", encoding="utf-8")
+
+    response = merge(client, connected, "feature", "loose")
+
+    assert response.status_code == 409, response.json()
+    assert response.json()["error"]["code"] == "merge_target_path_conflict"
+    assert sorted(path.name for path in tree.iterdir()) == ["keep.txt"]
+    assert not (merge_target.marker_dir(project_id, "loose") / merge_target.OWNER_MARKER).exists()

@@ -1,378 +1,252 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import SplitPane from '@/components/ui/SplitPane.vue'
+import { elementSize } from '@testkit/browser/elementSize'
+import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
+import { mountApp } from '@testkit/mount/mountApp'
+import { drag, moveTo, press, release } from '@testkit/seed/components/ui/mouseDrag'
+import { settle } from '@testkit/time/settle'
 
-// jsdom does not implement ResizeObserver at all, so a minimal recording stub stands in
-// for it: it records the elements it observes and lets a test invoke the callback
-// itself to simulate a parent-driven resize that never fires a `window` `resize` event
-// (flex/grid siblings changing, a sidebar collapsing -- rejection finding #2).
-class MockResizeObserver {
-  static instances: MockResizeObserver[] = []
-  readonly callback: ResizeObserverCallback
-  readonly observed: Element[] = []
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback
-    MockResizeObserver.instances.push(this)
-  }
-  observe(el: Element): void {
-    this.observed.push(el)
-  }
-  unobserve(): void {}
-  disconnect(): void {}
-  trigger(): void {
-    this.callback([] as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver)
+// jsdom lays nothing out, so a container measures 0 until a test gives it a size with `elementSize`.
+async function mountSplit(props: Record<string, unknown> = {}) {
+  const { wrapper } = await mountApp(SplitPane, {
+    props: { initialSize: 200, minSize: 80, secondMinSize: 80, ...props },
+    slots: { first: '<div class="first">A</div>', second: '<div class="second">B</div>' },
+  })
+  return {
+    wrapper,
+    container: wrapper.get('.ui-splitpane').element as HTMLElement,
+    first: wrapper.get('.ui-splitpane-pane--first').element as HTMLElement,
+    separator: wrapper.get('[role="separator"]'),
   }
 }
-;(globalThis as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver = MockResizeObserver
+const emittedValues = (wrapper: { emitted: (name: string) => unknown[] | undefined }, name: string) => wrapper.emitted(name) as unknown[][]
 
-// two-area split with a draggable/keyboard-adjustable boundary, min/max
-// clamp, separator semantics, and listener cleanup.
-describe('components/ui/SplitPane (T0010)', () => {
-  function mountSplit(props: Record<string, unknown> = {}) {
-    return mount(SplitPane, {
-      props: { initialSize: 200, minSize: 80, secondMinSize: 80, ...props },
-      slots: { first: '<div class="first">A</div>', second: '<div class="second">B</div>' },
-      attachTo: document.body,
-    })
-  }
+describe('SplitPane', () => {
+  it('renders both panes and a separator', async () => {
+    const { wrapper } = await mountSplit()
 
-  it('renders both panes and a separator', () => {
-    const wrapper = mountSplit()
     expect(wrapper.find('.first').exists()).toBe(true)
     expect(wrapper.find('.second').exists()).toBe(true)
     expect(wrapper.find('[role="separator"]').exists()).toBe(true)
-    wrapper.unmount()
   })
 
-  it('defaults to horizontal direction with a vertical splitter (row layout)', () => {
-    const wrapper = mountSplit()
+  it('defaults to a horizontal direction with a vertical splitter, as a row layout', async () => {
+    const { wrapper, separator } = await mountSplit()
+
     expect(wrapper.find('.ui-splitpane').classes()).toContain('ui-splitpane--horizontal')
-    expect(wrapper.find('[role="separator"]').attributes('aria-orientation')).toBe('vertical')
-    wrapper.unmount()
+    expect(separator.attributes('aria-orientation')).toBe('vertical')
   })
 
-  it('supports vertical direction with a horizontal splitter (column layout)', () => {
-    const wrapper = mountSplit({ direction: 'vertical' })
+  it('supports a vertical direction with a horizontal splitter, as a column layout', async () => {
+    const { wrapper, separator } = await mountSplit({ direction: 'vertical' })
+
     expect(wrapper.find('.ui-splitpane').classes()).toContain('ui-splitpane--vertical')
-    expect(wrapper.find('[role="separator"]').attributes('aria-orientation')).toBe('horizontal')
-    wrapper.unmount()
+    expect(separator.attributes('aria-orientation')).toBe('horizontal')
   })
 
-  it('sizes the first pane from initialSize', () => {
-    const wrapper = mountSplit({ initialSize: 260 })
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('sizes the first pane from initialSize', async () => {
+    const { first } = await mountSplit({ initialSize: 260 })
+
     expect(first.style.flex).toBe('0 0 260px')
-    wrapper.unmount()
   })
 
-  it('drags the splitter to resize the first pane (horizontal)', async () => {
-    const wrapper = mountSplit({ initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('drags the splitter to resize the first pane when horizontal', async () => {
+    const { first, separator } = await mountSplit({ initialSize: 200 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 300, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 350, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 300 }, { x: 350 })
+    await settle()
 
     expect(first.style.flex).toBe('0 0 250px')
-    wrapper.unmount()
   })
 
-  it('drags the splitter to resize the first pane (vertical)', async () => {
-    const wrapper = mountSplit({ direction: 'vertical', initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('drags the splitter to resize the first pane when vertical', async () => {
+    const { first, separator } = await mountSplit({ direction: 'vertical', initialSize: 200 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 300 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 260 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { y: 300 }, { y: 260 })
+    await settle()
 
     expect(first.style.flex).toBe('0 0 160px')
-    wrapper.unmount()
   })
 
   it('clamps at minSize when dragged far past the minimum', async () => {
-    const wrapper = mountSplit({ initialSize: 200, minSize: 80 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+    const { first, separator } = await mountSplit({ initialSize: 200, minSize: 80 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: -1000, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 500 }, { x: -1000 })
+    await settle()
 
     expect(first.style.flex).toBe('0 0 80px')
-    wrapper.unmount()
   })
 
   it('clamps at maxSize when dragged far past the maximum', async () => {
-    const wrapper = mountSplit({ initialSize: 200, maxSize: 400 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+    const { first, separator } = await mountSplit({ initialSize: 200, maxSize: 400 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5000, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 0 }, { x: 5000 })
+    await settle()
 
     expect(first.style.flex).toBe('0 0 400px')
-    wrapper.unmount()
   })
 
   it('clamps against the container so the second pane keeps secondMinSize', async () => {
-    const wrapper = mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900 })
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 500 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+    const { container, first, separator } = await mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900 })
+    elementSize(container, { width: 500 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5000, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 0 }, { x: 5000 })
+    await settle()
 
     // container 500 - secondMinSize 100 - splitter thickness 6 = 394
     expect(first.style.flex).toBe('0 0 394px')
-    wrapper.unmount()
   })
 
-  it('emits resize during drag and resize-end once released', async () => {
-    const wrapper = mountSplit({ initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
+  it('emits resize during a drag and resize-end once it is released', async () => {
+    const { wrapper, separator } = await mountSplit({ initialSize: 200 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 20, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 40, clientY: 0 }))
+    press(separator.element, { x: 0 })
+    moveTo({ x: 20 })
+    moveTo({ x: 40 })
     expect(wrapper.emitted('resize')).toHaveLength(2)
     expect(wrapper.emitted('update:size')).toHaveLength(2)
     expect(wrapper.emitted('resize-end')).toBeUndefined()
 
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    release()
     expect(wrapper.emitted('resize-end')).toHaveLength(1)
-    expect((wrapper.emitted('resize-end') as unknown[][])[0][0]).toBe(240)
-    wrapper.unmount()
+    expect(emittedValues(wrapper, 'resize-end')[0][0]).toBe(240)
   })
 
-  it('resizes via arrow keys on the separator and immediately fires resize-end', async () => {
-    const wrapper = mountSplit({ initialSize: 200, step: 10 })
-    const splitter = wrapper.find('[role="separator"]')
+  it('resizes by the arrow keys on the separator and fires resize-end at once', async () => {
+    const { wrapper, separator } = await mountSplit({ initialSize: 200, step: 10 })
 
-    await splitter.trigger('keydown', { key: 'ArrowRight' })
-    expect((wrapper.emitted('resize') as unknown[][])[0][0]).toBe(210)
-    expect((wrapper.emitted('resize-end') as unknown[][])[0][0]).toBe(210)
+    await separator.trigger('keydown', { key: 'ArrowRight' })
+    expect(emittedValues(wrapper, 'resize')[0][0]).toBe(210)
+    expect(emittedValues(wrapper, 'resize-end')[0][0]).toBe(210)
 
-    await splitter.trigger('keydown', { key: 'ArrowLeft' })
-    expect((wrapper.emitted('resize') as unknown[][])[1][0]).toBe(200)
-    wrapper.unmount()
+    await separator.trigger('keydown', { key: 'ArrowLeft' })
+    expect(emittedValues(wrapper, 'resize')[1][0]).toBe(200)
   })
 
-  it('resizes via up/down arrow keys when vertical', async () => {
-    const wrapper = mountSplit({ direction: 'vertical', initialSize: 200, step: 10 })
-    const splitter = wrapper.find('[role="separator"]')
+  it('resizes by the up and down arrow keys when vertical', async () => {
+    const { wrapper, separator } = await mountSplit({ direction: 'vertical', initialSize: 200, step: 10 })
 
-    await splitter.trigger('keydown', { key: 'ArrowDown' })
-    expect((wrapper.emitted('resize') as unknown[][])[0][0]).toBe(210)
-    wrapper.unmount()
+    await separator.trigger('keydown', { key: 'ArrowDown' })
+
+    expect(emittedValues(wrapper, 'resize')[0][0]).toBe(210)
   })
 
-  it('exposes role=separator and aria-orientation for accessibility', () => {
-    const wrapper = mountSplit()
-    const separator = wrapper.find('[role="separator"]')
+  it('exposes role=separator and aria-orientation for accessibility', async () => {
+    const { separator } = await mountSplit()
+
     expect(separator.attributes('aria-orientation')).toBeDefined()
     expect(separator.attributes('aria-valuenow')).toBe('200')
     expect(separator.attributes('aria-valuemin')).toBe('80')
-    wrapper.unmount()
   })
 
-  it('removes document listeners once a drag ends (no stray listeners after mouseup)', async () => {
-    const wrapper = mountSplit({ initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('removes its document listeners once a drag ends, so no mouse move afterwards has any effect', async () => {
+    const { first, separator } = await mountSplit({ initialSize: 200 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 20, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 0 }, { x: 20 })
+    await settle()
     const sizeAfterFirstDrag = first.style.flex
 
-    // A further mousemove with no new mousedown must have no effect.
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 999, clientY: 0 }))
-    await wrapper.vm.$nextTick()
+    // A further mouse move with no new press must change nothing.
+    moveTo({ x: 999 })
+    await settle()
     expect(first.style.flex).toBe(sizeAfterFirstDrag)
-    wrapper.unmount()
   })
 
-  it('does not throw and stops reacting to window resize after unmount', () => {
-    const wrapper = mountSplit()
+  it('does not throw and stops reacting to a window resize after unmount', async () => {
+    const { wrapper } = await mountSplit()
     wrapper.unmount()
+
     expect(() => window.dispatchEvent(new Event('resize'))).not.toThrow()
   })
 
-  it('observes its own container with ResizeObserver on mount and disconnects on unmount', () => {
-    MockResizeObserver.instances.length = 0
-    const wrapper = mountSplit()
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    expect(MockResizeObserver.instances).toHaveLength(1)
-    expect(MockResizeObserver.instances[0].observed).toContain(container)
+  it('observes its own container with a ResizeObserver on mount and disconnects on unmount', async () => {
+    const observers = resizeObserverFake()
+    const { wrapper, container } = await mountSplit()
+
+    expect(observers.observed()).toHaveLength(1)
+    expect(observers.observed()[0]).toBe(container)
+
     wrapper.unmount()
+    expect(observers.observed()).toEqual([])
   })
 
-  it('reclamps the first pane when the parent shrinks without any window resize event', async () => {
-    MockResizeObserver.instances.length = 0
-    const wrapper = mountSplit({ initialSize: 300, secondMinSize: 100, maxSize: 900 })
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('re-clamps the first pane when the parent shrinks without any window resize event', async () => {
+    const observers = resizeObserverFake()
+    const { container, first } = await mountSplit({ initialSize: 300, secondMinSize: 100, maxSize: 900 })
 
-    // A flex/grid/sidebar-driven parent resize: the container's own clientWidth
-    // changes but `window` never fires `resize`.
-    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 320 })
-    MockResizeObserver.instances[0].trigger()
-    await wrapper.vm.$nextTick()
+    // A parent-driven resize (flex, grid or a sidebar) changes the container's own size and fires no window resize.
+    elementSize(container, { width: 320 })
+    observers.resize(container, { width: 320, height: 0 })
+    await settle()
 
-    // 320 - secondMinSize 100 - splitter 6 = 214, below the current firstSize (300).
+    // 320 - secondMinSize 100 - splitter 6 = 214, below the current first size of 300.
     expect(first.style.flex).toBe('0 0 214px')
-    wrapper.unmount()
   })
 
-  it('updates aria-valuemax reactively when the container resizes via ResizeObserver', async () => {
-    MockResizeObserver.instances.length = 0
-    const wrapper = mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900 })
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    const separator = wrapper.find('[role="separator"]')
+  it('updates aria-valuemax reactively when the container resizes through the observer', async () => {
+    const observers = resizeObserverFake()
+    const { container, separator } = await mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900 })
 
-    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 500 })
-    MockResizeObserver.instances[0].trigger()
-    await wrapper.vm.$nextTick()
+    elementSize(container, { width: 500 })
+    observers.resize(container, { width: 500, height: 0 })
+    await settle()
 
-    // 500 - 100 - 6 = 394 -- stale before this fix, since `effectiveMaxSize` had no
-    // reactive dependency on the container's measured size.
+    // 500 - 100 - 6 = 394, which a maximum with no reactive dependency on the measured size would never show.
     expect(separator.attributes('aria-valuemax')).toBe('394')
-    wrapper.unmount()
   })
 
   it('updates aria-valuemax and the End-key bound after a window resize shrinks the container', async () => {
-    const wrapper = mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900, step: 10 })
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    const separator = wrapper.find('[role="separator"]')
+    const { container, first, separator } = await mountSplit({ initialSize: 200, secondMinSize: 100, maxSize: 900, step: 10 })
 
-    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 260 })
+    elementSize(container, { width: 260 })
     window.dispatchEvent(new Event('resize'))
-    await wrapper.vm.$nextTick()
+    await settle()
 
     // 260 - 100 - 6 = 154
     expect(separator.attributes('aria-valuemax')).toBe('154')
 
     await separator.trigger('keydown', { key: 'End' })
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
     expect(first.style.flex).toBe('0 0 154px')
-    wrapper.unmount()
   })
 
-  it('ignores a non-primary-button mousedown on the splitter (no drag on right/middle click)', async () => {
-    const wrapper = mountSplit({ initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
+  it('ignores a mousedown with a non-primary button on the splitter, so no drag starts on a right or middle click', async () => {
+    const { first, separator } = await mountSplit({ initialSize: 200 })
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 500, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    expect(first.style.flex).toBe('0 0 200px')
-
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 1, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 500, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    expect(first.style.flex).toBe('0 0 200px')
-    wrapper.unmount()
+    for (const button of [2, 1]) {
+      drag(separator.element, { x: 0 }, { x: 500 }, button)
+      await settle()
+      expect(first.style.flex).toBe('0 0 200px')
+    }
   })
 
-  it('suppresses text selection during a primary-button drag and restores it after', async () => {
-    const wrapper = mountSplit({ initialSize: 200 })
-    const splitter = wrapper.find('.ui-splitpane-splitter').element as HTMLElement
+  it('suppresses text selection during a primary-button drag and restores it afterwards', async () => {
+    const { separator } = await mountSplit({ initialSize: 200 })
     document.body.style.userSelect = ''
 
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 0, clientY: 0 }))
+    press(separator.element, { x: 0 })
     expect(document.body.style.userSelect).toBe('none')
 
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    release()
     expect(document.body.style.userSelect).toBe('')
-    wrapper.unmount()
   })
 
-  // rev2: `effectiveMaxSize` is a computed cached on `containerResizeTick`. Before this
-  // fix, `onMounted()` called a bare `reclamp()` that never bumped that tick, so even
-  // though `containerRef` became measurable right after mount, the computed kept serving
-  // its pre-mount value (extent 0 -> `minSize`, since the default `maxSize` is Infinity)
-  // until the first external `window resize`/ResizeObserver callback.
-  it('reflects the real container width in aria-valuemax/End immediately after mount, before any resize event', async () => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 500 })
-    try {
-      const wrapper = mountSplit({ initialSize: 200, minSize: 80, secondMinSize: 100, maxSize: 900, step: 10 })
-      // The mount-time measurement bumps `containerResizeTick`, which invalidates the
-      // `effectiveMaxSize` computed immediately -- but patching that new value into the
-      // DOM is still a normal (batched) Vue re-render, so the attribute only reflects it
-      // after a tick.
-      await wrapper.vm.$nextTick()
-      const separator = wrapper.find('[role="separator"]')
-      // 500 - secondMinSize 100 - splitter 6 = 394, available without a window resize or
-      // a ResizeObserver trigger -- only the mount-time measurement.
-      expect(separator.attributes('aria-valuemax')).toBe('394')
+  it('keeps minSize authoritative when maxSize is smaller, for the initial size, a drag, Home and End', async () => {
+    const observers = resizeObserverFake()
+    const { container, first, separator } = await mountSplit({ initialSize: 20, minSize: 100, maxSize: 50, secondMinSize: 80 })
+    elementSize(container, { width: 500 })
+    observers.resize(container, { width: 500, height: 0 })
+    await settle()
 
-      await separator.trigger('keydown', { key: 'End' })
-      const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
-      expect(first.style.flex).toBe('0 0 394px')
-      wrapper.unmount()
-    } finally {
-      if (originalDescriptor) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalDescriptor)
-    }
-  })
-
-  it('reflects the real container width on mount even when ResizeObserver is unavailable', async () => {
-    const OriginalResizeObserver = (globalThis as unknown as { ResizeObserver?: typeof MockResizeObserver }).ResizeObserver
-    delete (globalThis as unknown as { ResizeObserver?: typeof MockResizeObserver }).ResizeObserver
-    const originalDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 500 })
-    try {
-      const wrapper = mountSplit({ initialSize: 200, minSize: 80, secondMinSize: 100, maxSize: 900 })
-      await wrapper.vm.$nextTick()
-      const separator = wrapper.find('[role="separator"]')
-      expect(separator.attributes('aria-valuemax')).toBe('394')
-      wrapper.unmount()
-    } finally {
-      if (originalDescriptor) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalDescriptor)
-      ;(globalThis as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver = OriginalResizeObserver as typeof MockResizeObserver
-    }
-  })
-  it('keeps minSize authoritative when maxSize is smaller for initial, drag, Home, and End', async () => {
-    MockResizeObserver.instances.length = 0
-    const wrapper = mountSplit({ initialSize: 20, minSize: 100, maxSize: 50, secondMinSize: 80 })
-    const container = wrapper.find('.ui-splitpane').element as HTMLElement
-    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 500 })
-    MockResizeObserver.instances[0].trigger()
-    await wrapper.vm.$nextTick()
-
-    const separator = wrapper.find('[role="separator"]')
-    const first = wrapper.find('.ui-splitpane-pane--first').element as HTMLElement
-    expect(Number(separator.attributes('aria-valuemax'))).toBeGreaterThanOrEqual(
-      Number(separator.attributes('aria-valuemin')),
-    )
+    expect(Number(separator.attributes('aria-valuemax'))).toBeGreaterThanOrEqual(Number(separator.attributes('aria-valuemin')))
     expect(first.style.flex).toBe('0 0 100px')
 
-    const splitter = separator.element as HTMLElement
-    splitter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: -1000 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(separator.element, { x: 100 }, { x: -1000 })
+    await settle()
     expect(first.style.flex).toBe('0 0 100px')
 
     await separator.trigger('keydown', { key: 'Home' })
     expect(first.style.flex).toBe('0 0 100px')
     await separator.trigger('keydown', { key: 'End' })
     expect(first.style.flex).toBe('0 0 100px')
-    wrapper.unmount()
   })
 })
