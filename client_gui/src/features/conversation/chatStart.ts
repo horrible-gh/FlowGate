@@ -21,12 +21,13 @@
 import { beginChatActivity } from './flowChatActivity'
 import { isDefaultChatTitle } from '@/app/i18n/defaultTitles'
 import { subscribeProjectEvents } from '../project/projectEvents'
-import { computed, readonly, ref, watch, getCurrentScope, onScopeDispose, type ComputedRef, type Ref } from 'vue'
+import { computed, reactive, readonly, ref, watch, getCurrentScope, onScopeDispose, type ComputedRef, type Ref } from 'vue'
 import { draftIntent, draftCreateIntent, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { ConversationRequestError } from './api'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
-import type { ConversationSession, StartStopState } from './conversationSession'
+import type { ConversationSession, SendTarget, StartStopState } from './conversationSession'
 import type { ConversationSource } from './conversationSource'
+import { knownSendAction } from './sessionProviders'
 import type { SendAction } from './types'
 
 export interface ChatStart {
@@ -39,7 +40,8 @@ export interface ChatStart {
   readonly phase: ComputedRef<SubmissionPhase | null>
   /**
    * B: the stop button while the draft's chat is being created (its first message will call the
-   * AI). Once the message is being stored the session's own `startStop` takes over.
+   * AI). Once the message is being stored the session's own `startStop` takes over. A message sent before its Flow's
+   * settings answered keeps one here until its action is settled.
    */
   readonly stopState: ComputedRef<StartStopState>
   /** B: the chat and its first message are still made; the AI call is not started. */
@@ -63,22 +65,37 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
   const state = session.state
   const draftTitle = ref<string | null>(null)
   const draftIntentId = ref<string | null>(null)
-  // B: `sendAction` is the one pinned at the press; `stopAi` = the user pressed stop meanwhile.
-  const operations = ref<{ origin: DraftSendSnapshot; status: SubmissionPhase; active: boolean; sendAction: SendAction; stopAi: boolean }[]>([])
+  // B: `sendAction` is the one pinned at the press (undefined: its Flow's settings had not answered); `stopAi` = the user
+  // pressed stop meanwhile.
+  const operations = ref<{ origin: DraftSendSnapshot; status: SubmissionPhase; active: boolean; sendAction: SendAction | undefined; stopAi: boolean }[]>([])
   const ownsScreen = (snapshot: DraftSendSnapshot) => snapshot.owner.userId === draftUserId() &&
     snapshot.owner.projectId === state.scope?.projectId && snapshot.owner.groupId === state.scope?.groupId &&
     snapshot.owner.intentId === draftIntentId.value &&
     (state.activeChatId === snapshot.owner.chatId || state.activeChatId === snapshot.createdChatId)
   const starting = computed(() => operations.value.some((op) => op.active && ownsScreen(op.origin)))
   const phase = computed(() => session.submission.value ?? [...operations.value].reverse().find((op) => ownsScreen(op.origin))?.status ?? null)
-  const stoppableOperation = () => operations.value.find((op) => op.active && ownsScreen(op.origin) && op.sendAction === 'invoke_ai')
+  const stoppableOperation = () => operations.value.find((op) => op.active && ownsScreen(op.origin) &&
+    (op.sendAction === undefined || op.sendAction === 'invoke_ai'))
+  // a message sent before its Flow's settings answered, with the pins handed to session.send: it reads `stopAi` again
+  // when the action settles and writes that action into `sendAction`. Stoppable until then while its chat is open.
+  const waits = ref<{ userId: string; chatId: string; pins: SendTarget }[]>([])
+  const stoppableWait = () => waits.value.find((w) => w.userId === draftUserId() && w.chatId === state.activeChatId &&
+    w.pins.sendAction === undefined)
+  function holdStop(chatId: string, pins: SendTarget): SendTarget {
+    const wait = { userId: draftUserId(), chatId, pins: reactive(pins) }
+    waits.value = [...waits.value.filter((w) => w.pins.sendAction === undefined), wait]
+    return wait.pins
+  }
   const stopState = computed<StartStopState>(() => {
     const op = stoppableOperation()
-    return !op ? 'none' : op.stopAi ? 'requested' : 'available'
+    const wait = stoppableWait()
+    return !op && !wait ? 'none' : op?.stopAi || wait?.pins.stopAi ? 'requested' : 'available'
   })
   function stopCreate(): void {
     const op = stoppableOperation()
     if (op) op.stopAi = true
+    const wait = stoppableWait()
+    if (wait) wait.pins.stopAi = true
   }
   function clearSettledFailures(): void {
     operations.value = operations.value.filter((op) => op.active || (ownsScreen(op.origin) &&
@@ -147,8 +164,10 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     if (!isDraft.value) {
       const chatId = state.activeChatId
       operations.value = operations.value.filter((op) => !ownsScreen(op.origin))
-      const finish = state.settings.sendAction === 'invoke_ai' && state.scope ? beginChatActivity(state.scope.groupId) : () => {}
-      try { return settle(chatId, await session.send(text, undefined, trace, snapshot)) } finally { finish() }
+      const action = state.scope ? knownSendAction(state.settings, state.scope) : undefined
+      const finish = state.scope && action === 'invoke_ai' ? beginChatActivity(state.scope.groupId) : () => {}
+      const pins = chatId && state.scope && !action ? holdStop(chatId, { stopAi: false }) : undefined
+      try { return settle(chatId, await session.send(text, pins, trace, snapshot)) } finally { finish() }
     }
     if (starting.value || !text.trim() || !state.scope || !draftIntentId.value) return false
     // The draft's AI is its Flow's stored AI: nothing is sent (or stored as the Flow's AI) before it is known.
@@ -160,9 +179,13 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     const providerId = state.selectedProviderId
     // and how it was chosen, kept with it for the AI call's record.
     const providerOrigin = state.providerOrigin
+    // so is the send-time action of this Flow — the screen may show another Flow (with its own
+    // setting) by the time the create answers. Undecided while this Flow's settings have not answered.
+    const sendAction = knownSendAction(state.settings, state.scope)
     // the bubble shows now (Sending), before the create; a held try of this text keeps its intent.
     const held = session.holdFirstSend({ intentId: origin.owner.intentId, createIntentId: draftCreateIntent(origin.owner),
-      body: text, providerId, providerOrigin, sendAction: state.settings.sendAction, ...(origin.images?.length ? { images: origin.images } : {}),
+      // an undecided action stays absent on the held message (its PendingTurn.sendAction is optional).
+      body: text, providerId, providerOrigin, sendAction: sendAction as SendAction, ...(origin.images?.length ? { images: origin.images } : {}),
       ...(origin.audio ? { audio: origin.audio } : {}) })
     origin.createIntentId = held?.createIntentId ?? draftCreateIntent(origin.owner)
     const heldSendId = held?.localId
@@ -170,13 +193,10 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     const title = typed ?? defaultTitle()
     operations.value = operations.value.filter((op) => !ownsScreen(op.origin))
     const operation = { origin, status: { phase: 'creating', stage: 'create', attempt: 1 } as SubmissionPhase, active: true,
-      sendAction: state.settings.sendAction, stopAi: false }
+      sendAction, stopAi: false }
     operations.value.push(operation)
     const currentOperation = () => operations.value.find((op) => op.origin.createIntentId === origin.createIntentId)
     const update = (status: SubmissionPhase) => { const op = currentOperation(); if (op) op.status = status }
-    // so is the send-time action of this Flow — the screen may show another Flow (with its own
-    // setting) by the time the create answers.
-    const sendAction = operation.sendAction
     const finishActivity = sendAction === 'invoke_ai' ? beginChatActivity(origin.owner.groupId) : () => {}
     const stopAi = () => currentOperation()?.stopAi === true
     try {
@@ -214,7 +234,8 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       // No await between this ownership check and the explicitly addressed first send.
       if (!ownsScreen(origin)) return false
       update({ phase: 'sending', stage: 'send', attempt: 1 })
-      const ok = await session.send(text, { ...result, providerId, providerOrigin, sendAction, stopAi: stopAi(), heldSendId }, trace, origin)
+      const pins = { ...result, providerId, providerOrigin, stopAi: stopAi(), heldSendId }
+      const ok = await session.send(text, sendAction ? { ...pins, sendAction } : holdStop(result.chatId, pins), trace, origin)
       // Session owns send progress (and its retained failure bubble).
       operations.value = operations.value.filter((op) => op.origin.createIntentId !== origin.createIntentId)
       return settle(result.chatId, ok)
