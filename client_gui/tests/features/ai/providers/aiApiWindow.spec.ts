@@ -8,7 +8,7 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { settle } from '@testkit/time/settle'
 
-// The API connection window: Claude / GPT / Gemini / 직접 입력 (OpenAI-compatible).
+// The API connection window: Claude / GPT / Gemini / manual input (OpenAI-compatible).
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T | null
 const value = (id: string) => $<HTMLInputElement>(`#${id}`)!.value

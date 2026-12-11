@@ -13,7 +13,7 @@ import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies
 import { GIT, LIST, P1_GIT, P1_ROOT, ROOT, projectState, resetProjectState, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
 // Reads that go wrong or arrive late: a late answer for another project is dropped, and a failure is never shown
-// as an empty list, 미설정 or a success. Retry repeats only the read that failed.
+// as an empty list, Not set or a success. Retry repeats only the read that failed.
 
 registerAppMessages(i18n)
 

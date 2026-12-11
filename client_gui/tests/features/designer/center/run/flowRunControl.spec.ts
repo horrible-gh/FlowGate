@@ -70,9 +70,9 @@ describe('confirmed latest candidate', () => {
   })
 })
 
-// The top band's run buttons on the server Graph run: 전체 실행 starts or resumes the run, 다음 단계 runs one step
-// (start or resume, then stop at once), 중지 stops it. The draft is confirmed first; a refusal is kept with its server
-// code and the run is read again; every answer reads the Canvas again. A 중지 pressed while a start or resume is
+// The top band's run buttons on the server Graph run: Run all starts or resumes the run, Next step runs one step
+// (start or resume, then stop at once), Stop stops it. The draft is confirmed first; a refusal is kept with its server
+// code and the run is read again; every answer reads the Canvas again. A Stop pressed while a start or resume is
 // answered is kept and sent once the run is known. The Center session reads the run with every Graph read.
 
 const P = 'p'
@@ -189,7 +189,7 @@ describe('flowRunControl run buttons', () => {
     expect(source.calls).toEqual([`current ${F}`, `start ${F}`])
   })
 
-  // The Shell shows the waiting button as ■ 중지 (enabled): its click must not be lost.
+  // The Shell shows the waiting button as ■ Stop (enabled): its click must not be lost.
   it('keeps a stop pressed while the start is answered and stops the run once the start names it', async () => {
     const source = fakeSource()
     const { ctl, runs } = control(source)

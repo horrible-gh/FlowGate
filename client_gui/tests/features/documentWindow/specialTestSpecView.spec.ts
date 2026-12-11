@@ -1,6 +1,6 @@
 // A test scenario in the document window, as the App Shell mounts it (DocumentWindows): the scenario's Cases with result,
 // category, execution mode and required marks; a live run marks its Cases pending and shows its progress; ✎ edits the stored
-// text and 저장 writes it with its frontmatter and the view reads it again; a legacy, failed or not-yet-written scenario keeps
+// text and Save writes it with its frontmatter and the view reads it again; a legacy, failed or not-yet-written scenario keeps
 // the Markdown body, and turns into its scenario view once the server answers it as one; other types stay on the MD Viewer.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, openDocumentWindow } from '@/features/documentWindow'

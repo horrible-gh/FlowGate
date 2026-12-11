@@ -1,6 +1,6 @@
 // The document window's footer follows the body state: a report before its run opens as an empty document, an unreadable
 // body offers [복구] when the diagnosis says it is recoverable and [본문 다시 입력] otherwise, a person who may not edit gets
-// [닫기] only, and an exact window (the 「전환 전 문서」 link) shows that very id read only, without the chain.
+// [Close] only, and an exact window (the 「Document before conversion」 link) shows that very id read only, without the chain.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import i18n from '@shared/i18n'

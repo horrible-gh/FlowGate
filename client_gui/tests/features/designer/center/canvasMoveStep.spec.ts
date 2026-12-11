@@ -1,5 +1,5 @@
 /**
- * The move step of the 배치 밀도 (pure): the one table of steps, the dragged card on its nearest step point, one offset
+ * The move step of the layout density (pure): the one table of steps, the dragged card on its nearest step point, one offset
  * for a dragged group, the group pushed back inside the Canvas origin in whole steps, and the Canvas dot grid that draws the step.
  */
 import { describe, expect, it } from 'vitest'

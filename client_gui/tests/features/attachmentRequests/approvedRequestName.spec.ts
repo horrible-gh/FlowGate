@@ -39,7 +39,7 @@ describe('the file name of an approved request row', () => {
     expect(name().attributes('type')).toBe('button')
     expect(name().text()).toBe('report.md')
     expect(name().attributes('data-attachment-key')).toBe(KEY)
-    // the tooltip names the file as it was registered ("둘 다 유지" renamed it).
+    // the tooltip names the file as it was registered ("Keep both" renamed it).
     expect(name().attributes('title')).toBe('첨부파일 창에서 보기: report (2).md')
     await name().trigger('click')
     await settle()

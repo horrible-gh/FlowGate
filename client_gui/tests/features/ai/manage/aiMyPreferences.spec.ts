@@ -9,7 +9,7 @@ import { httpError, notFound, unprocessable } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// My own repeat limit and title AI (/me/ai-preferences), for every user, on the 기타 설정 tab.
+// My own repeat limit and title AI (/me/ai-preferences), for every user, on the Other settings tab.
 const systemAi: ProviderItem[] = [
   { id: 'sys-a', name: 'System A', exec_type: 'api', kind: 'claude', enabled: true, exec_location: 'local' },
   { id: 'sys-off', name: 'System off', exec_type: 'cli', kind: 'claude', enabled: false, exec_location: 'local' },
@@ -58,7 +58,7 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
     expect(value(wrapper)).toBe('3')
     expect(titleRow.get('.repeat-info b').text()).toBe('제목 짓기 AI')
     expect(titleRow.find('[data-test="my-title-ai-card"]').exists()).toBe(true)
-    expect(selectValue(wrapper)).toBe('executor') // A stored 'auto' shows as 답한 AI 그대로
+    expect(selectValue(wrapper)).toBe('executor') // A stored 'auto' shows as the AI that answered
     expect(wrapper.find('[data-test^="system-"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="title-ai-card"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('시스템 (관리자)')

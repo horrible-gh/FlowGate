@@ -1,5 +1,5 @@
 // A document's review and rejection history window, mounted by DocumentWindows beside the document windows. One
-// timeline of rejections (the AI response under each) and AI reviews, newest first; the 전체 / 반려 / AI 검수 filter with
+// timeline of rejections (the AI response under each) and AI reviews, newest first; the All / Rejection / AI review filter with
 // its counts; every entry folds to a short preview; a failed read shows its reason with a retry; a second open request
 // is the same window, read again; the window closes on its own × and with the document windows.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

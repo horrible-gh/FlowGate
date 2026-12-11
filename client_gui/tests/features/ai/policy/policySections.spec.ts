@@ -8,8 +8,8 @@ import { networkError, serverError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// 방침 › 질의 · 레포트 · 테스트: one box per section of the policy layer, each with its own text, its policy-AI check
-// (on/off, checking AI) and "AI와 정하기" drafting that section.
+// Policy > Q&A / Report / Test: one box per section of the policy layer, each with its own text, its policy-AI check
+// (on/off, checking AI) and "Decide with AI" drafting that section.
 
 // The ModelessShell window is replaced by a plain box that shows its content while open.
 const PassThroughShell = defineComponent({
@@ -59,7 +59,7 @@ describe('policy sections of the Policy tab', () => {
     const { wrapper: w } = await mountApp(AiPolicyPanel, { stubs })
     await settle()
     const items = w.findAll('.policy-nav-item')
-    // The former 질의 방침 is the policy layer's QA section.
+    // The former Q&A policy is the policy layer's QA section.
     expect(items.map(b => b.text())).toEqual(['QA (질의)', '레포트', '테스트'])
     expect(w.get('[data-test="question-policy"]').attributes('data-policy-section')).toBe('qa')
     expect(w.get('.qp-title').text()).toBe('QA 방침 (질의)')

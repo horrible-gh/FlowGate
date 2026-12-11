@@ -16,8 +16,8 @@ import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
-// The `Base 반영` tab of the Git modeless in the real panel over in-memory sources: the first look and
-// its controls, the target choice and its "확인 중" state, `머지` / `머지 + Push` with their dialogs, the
+// The `Base apply` tab of the Git modeless in the real panel over in-memory sources: the first look and
+// its controls, the target choice and its "Checking" state, `Merge` / `Merge + Push` with their dialogs, the
 // approval never a reason, the merge results (conflict, push_rejected, already recorded), a merge button
 // turned on again after a revert, and a Flow switch.
 
@@ -45,7 +45,7 @@ async function check(sel: string, value: boolean) {
   await settle()
 }
 
-/** Mounts the panel and opens the Git modeless on its `Base 반영` tab. */
+/** Mounts the panel and opens the Git modeless on its `Base apply` tab. */
 async function openApply(t: WorktreeSetup, props: Record<string, unknown> = {}) {
   const wrapper = await mountWorktree(t, props, { window: false })
   await openGitWindowTab('merge')
@@ -56,7 +56,7 @@ describe('Base Apply — first look and controls', () => {
   it('the `Base Apply` tab shows its body at once; its count is the E8 count of the chosen target', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 3 }) })
     await mountWorktree(t, {}, { window: false })
-    // Not in the Git tab itself: the `Base 반영` entry opens the modeless on its tab.
+    // Not in the Git tab itself: the `Base apply` entry opens the modeless on its tab.
     expect(q('git-apply')).toBeNull()
     expect(text('git-worktree-summary-changed')).toBe('1')
     await openGitWindowTab('merge')
@@ -67,7 +67,7 @@ describe('Base Apply — first look and controls', () => {
     expect(q('git-apply-toggle')).toBeNull()
     expect(q('git-apply-status')).toBeNull()
     expect(text('git-apply-ahead')).toBe('3')
-    // The window opens from the footer `Diff` entry, which reads the list once; `Base 반영` adds none.
+    // The window opens from the footer `Diff` entry, which reads the list once; `Base apply` adds none.
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
@@ -91,7 +91,7 @@ describe('Base Apply — first look and controls', () => {
     expect((q('git-apply-target') as HTMLSelectElement).value).toBe('v0.2')
     expect(q('git-apply-fetch')?.getAttribute('title')).toBe('원격 정보 갱신(Fetch) — 작업 파일과 로컬 브랜치는 바뀌지 않습니다')
     expect(pushSwitch().checked).toBe(false)
-    // `Diff` / `상태` are the modeless tabs now, not links of the Base apply body.
+    // `Diff` / `Status` are the modeless tabs now, not links of the Base apply body.
     expect(q('git-apply-diff')).toBeNull()
     expect(q('git-apply-state')).toBeNull()
     expect(text('git-apply-merge')).toBe('머지')

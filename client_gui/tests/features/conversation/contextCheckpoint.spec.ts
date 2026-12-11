@@ -153,7 +153,7 @@ describe('the checkpoint context setting in the panel', () => {
     expect(line.attributes('data-kind')).toBe('exclude')
     expect(line.text()).toContain('여기부터 전송됩니다')
 
-    // Closing and reopening shows 체크포인트 사용 selected.
+    // Closing and reopening shows Use checkpoint selected.
     await wrapper.find('[data-test="conv-settings-btn"]').trigger('click')
     await wrapper.find('[data-test="conv-settings-btn"]').trigger('click')
     expect((wrapper.find('[data-test="conv-setting-context"]').element as HTMLSelectElement).value).toBe('checkpoint')

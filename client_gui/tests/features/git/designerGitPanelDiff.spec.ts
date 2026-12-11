@@ -19,8 +19,8 @@ import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
 // The `Diff` tab of the Git modeless in the real panel over in-memory sources: the comparison list first,
-// with a path search and pages; a file opens in the same window and `목록으로` goes back to the list it
-// came from — `파일 관리` when it was opened there; `파일 경로` with the full path once and `비교 기준` on
+// with a path search and pages; a file opens in the same window and `Back to list` goes back to the list it
+// came from — `Files` when it was opened there; `File path` with the full path once and `Comparison base` on
 // its own; no difference and a failed read are different lines. A worktree change reads the open file
 // again, a target change closes a list file.
 
@@ -213,7 +213,7 @@ describe('`Diff` tab — the file detail', () => {
     await typeInto('git-changes-search-input', 'src')
     await clickEl(fileRow('src/a.ts', 'git-row-open'))
     expect(countWorktree(t.wt, 'loadFileDiff')).toBe(1)
-    // Stage another file from `파일 관리`: the status fingerprint changes and the open diff reads again.
+    // Stage another file from `Files`: the status fingerprint changes and the open diff reads again.
     await openTab('files')
     await clickEl(fileRow('src/b.ts', 'git-row-stage'))
     expect(countWorktree(t.wt, 'stage')).toBe(1)
@@ -221,7 +221,7 @@ describe('`Diff` tab — the file detail', () => {
       [PROJECT, GROUP, 'src/a.ts', null],
       [PROJECT, GROUP, 'src/a.ts', null],
     ])
-    // A target change leaves the `파일 관리` file open.
+    // A target change leaves the `Files` file open.
     await openTab('merge')
     const select = q('git-apply-target') as HTMLSelectElement
     select.value = 'release'
@@ -275,7 +275,7 @@ describe('`Diff` tab — reads that answer late', () => {
     const t = setup({}, { loadManualMerge: () => e8.promise })
     await mountDiff(t)
     expect(tab()).toBe('diff')
-    // No target is known yet: not 머지 대상 없음, the list is on its way.
+    // No target is known yet: not No merge target, the list is on its way.
     expect(q('git-apply-diff-none')).toBeNull()
     expect(text('git-apply-diff-loading')).toBe('읽는 중…')
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(0)

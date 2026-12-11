@@ -53,7 +53,7 @@ describe('Align / Distribute evenly of the selected cards', () => {
     expect(enabled(2)).toEqual(commands.slice(0, 6))
     expect(enabled(3)).toEqual(commands)
     expect(isMenuCommandEnabled('edit.align-left', null, { project: true, group: false, flow: false, selectedCount: 5 })).toBe(false)
-    // auto-layout (horizontal / 세로 자동정렬) needs the open Flow only.
+    // auto-layout (horizontal / vertical auto-align) needs the open Flow only.
     for (const command of ['edit.auto-layout-horizontal', 'edit.auto-layout-vertical'] as const) {
       expect(isMenuCommandEnabled(command, null, { ...ALL_MENU_TARGETS, selectedCount: 0 })).toBe(true)
       expect(isMenuCommandEnabled(command, null, { project: true, group: false, flow: false })).toBe(false)

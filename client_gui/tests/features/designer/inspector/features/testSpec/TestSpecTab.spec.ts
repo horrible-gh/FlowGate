@@ -1,5 +1,5 @@
 // The test section of a TS / TSR / legacy TS in the Inspector: its reading (state, verdict, counts, recent runs, the open
-// buttons, a failed read with its retry), ▶ 실행 (busy, the read again, the refusals of the start) and ■ 취소 (cancelling
+// buttons, a failed read with its retry), ▶ Run (busy, the read again, the refusals of the start) and ■ Cancel (cancelling
 // until the server's finish event, the refusals of the cancel).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import TestSpecTab from '@/features/designer/inspector/features/testSpec/TestSpecTab.vue'
@@ -64,7 +64,7 @@ describe('test section — reading', () => {
     expect(el(w, 'inspector-test-spec').attributes('data-form')).toBe('spec')
     expect(stateOfPage(w)).toBe('done')
     expect(textOf(w, 'test-spec-state')).toBe('확인 필요 1')
-    // the 시나리오 line is its state badge only — no case tally beside it.
+    // the scenario line is its state badge only — no case tally beside it.
     expect(el(w, 'test-card-scenario-summary').exists()).toBe(false)
     expect(el(w, 'test-card-instruction-summary').exists()).toBe(false)
     expect(textOf(w, 'test-card-report-summary')).toBe('통과 2 · 실패 0 · 막힘 0 · 미실행 1')

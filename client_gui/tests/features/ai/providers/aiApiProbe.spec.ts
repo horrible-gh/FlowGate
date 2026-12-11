@@ -9,7 +9,7 @@ import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
-// The AI list gives a system API row a 실행 확인 button, and a failed test names its cause (API 키 오류, 모델명 오류, ...)
+// The AI list gives a system API row a execution check button, and a failed test names its cause (API key error, model name error, ...)
 // instead of a bare failure.
 
 const systemAi: ProviderItem[] = [

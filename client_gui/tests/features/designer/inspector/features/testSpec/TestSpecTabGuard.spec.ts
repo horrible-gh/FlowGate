@@ -1,4 +1,4 @@
-// The test section's guards and its live view: ▶ 실행 blocked by an AI run, a disposed group or a read-only Flow; a
+// The test section's guards and its live view: ▶ Run blocked by an AI run, a disposed group or a read-only Flow; a
 // written TS that was never run starts without an approval; the test run events of the TS (started, progress, finished,
 // execution failure) and a reconnect read again; frames of other documents and Flows are ignored.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

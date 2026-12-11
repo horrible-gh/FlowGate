@@ -27,7 +27,7 @@ function start() {
   return { server, scene }
 }
 
-/** Auto-layout from the Toolbar's alignment / layout ▾ or from the Edit menu (가로 자동정렬). */
+/** Auto-layout from the Toolbar's alignment / layout ▾ or from the Edit menu (horizontal auto-align). */
 async function autoLayoutCommand(w: VueWrapper, from: 'toolbar' | 'menu') {
   if (from === 'toolbar') {
     await w.get('[data-tool="arrange"]').trigger('click')
@@ -40,7 +40,7 @@ async function autoLayoutCommand(w: VueWrapper, from: 'toolbar' | 'menu') {
   await settle(3)
 }
 
-// The last column is where 가로 자동정렬 puts the cards: Legacy has the root (the chain) at (0, 0) and the two documents in one row below it.
+// The last column is where horizontal auto-align puts the cards: Legacy has the root (the chain) at (0, 0) and the two documents in one row below it.
 const CASES = [
   ['toolbar', 'the whole Flow read', 'Docs', 'whole', [DOCS.R, DOCS.D], [[2000, 1500], [2300, 1540]], [[0, 0], [520, 0]]],
   ['menu', 'the whole Flow read', 'Docs', 'whole', [DOCS.R, DOCS.D], [[2000, 1500], [2300, 1540]], [[0, 0], [520, 0]]],

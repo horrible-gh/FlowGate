@@ -1,6 +1,6 @@
-// settings window: a modeless window with 대화 / 음성 / AI tabs on top, the last place, size and tab
+// settings window: a modeless window with Chat / Voice / AI tabs on top, the last place, size and tab
 // remembered, always inside the viewport, and the AI tab's saves. The height follows the content unless resized by
-// hand, and the 대화 tab saves each change at once.
+// hand, and the Chat tab saves each change at once.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settle } from '@testkit/time/settle'
 import { serveAiPrefs, mountSettings } from '@testkit/seed/features/conversation/settingsWindowFixture'

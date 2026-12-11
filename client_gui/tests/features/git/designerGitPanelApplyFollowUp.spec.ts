@@ -16,8 +16,8 @@ import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
-// The `Base 반영` tab of the Git modeless, second part: the follow-up Push that waits for a remote, the
-// Fetch and its refresh, the no-workspace area, read-only and a 403, and the `Diff` / `상태` tabs of the
+// The `Base apply` tab of the Git modeless, second part: the follow-up Push that waits for a remote, the
+// Fetch and its refresh, the no-workspace area, read-only and a 403, and the `Diff` / `Status` tabs of the
 // same window.
 
 type WorktreeOverrides = Parameters<typeof createWorktreeSourceFake>[1]
@@ -41,7 +41,7 @@ const list = (target: string, paths: Array<[string, string]>): FlowChangeSet => 
   changes: paths.map(([path, letter]) => ({ path, status: letter })),
 })
 
-/** Mounts the panel and opens the Git modeless on its `Base 반영` tab. */
+/** Mounts the panel and opens the Git modeless on its `Base apply` tab. */
 async function openApply(t: WorktreeSetup, props: Record<string, unknown> = {}) {
   const wrapper = await mountWorktree(t, props, { window: false })
   await openGitWindowTab('merge')

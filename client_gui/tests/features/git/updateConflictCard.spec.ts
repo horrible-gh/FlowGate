@@ -4,7 +4,7 @@ import { callsOf, countOf, GROUP, PROJECT } from '@testkit/seed/features/git/git
 import { createGitSourceFake, gitError, gitStatus, manualSleep, pendingRow } from '@testkit/seed/features/git/gitSourceFake'
 import { settle } from '@testkit/time/settle'
 
-// An open update (받아오기) conflict session is always resolvable in the conflict card, also when git/status
+// An open update (update) conflict session is always resolvable in the conflict card, also when git/status
 // has no conflict row for it (only the worktree status names the session).
 let session: GitSession | null = null
 afterEach(() => {

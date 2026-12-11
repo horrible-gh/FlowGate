@@ -41,7 +41,7 @@ export function pairRows(type: string, result: string, ordinal: number, fields: 
   ]
 }
 
-/** The default plan: D#1 (claude), D#2 (unassigned), T#1→TR#1 (codex, one review), T#2→TR#2 (claude). */
+/** The default plan: D#1 (claude), D#2 (unassigned), T step 1→TR#1 (codex, one review), T step 2→TR#2 (claude). */
 export function planSteps(): Record<string, unknown>[] {
   return [
     stepRow('D', 1, { provider_id: 'claude', provider_display_name: 'Claude (old)' }),

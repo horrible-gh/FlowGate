@@ -10,7 +10,7 @@ import { setCurrentUser } from '@/core/auth/currentUser'
 import { apiFake } from '@testkit/network/apiFake'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
 
-// The 내 설정 hub and the account screen on the real /app router: the language buttons, the username and email
+// The My settings hub and the account screen on the real /app router: the language buttons, the username and email
 // shown as text, and no finished-card retention row. Reading and writing nothing on entry is part of the check.
 
 registerAppMessages(i18n)

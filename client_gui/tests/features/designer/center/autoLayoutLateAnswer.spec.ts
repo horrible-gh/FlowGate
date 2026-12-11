@@ -1,5 +1,5 @@
 /**
- * A 자동 배치 whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
+ * A auto-layout whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
  * it was cancelled (the Shell's freeform), the session was disposed, or a read replaced the Graph it was asked for (a retry,
  * a change elsewhere, the re-read of an ignored / failed save, a reset). No card moves, no layout save goes out and no undo
  * entry is made; the next auto-layout lays the Graph now shown out from its own input.
@@ -99,7 +99,7 @@ function start() {
   return { server, watch, settleSaves, savesOf, stored, serverShown, openSession }
 }
 
-// The last column is where 가로 자동정렬 puts the shown cards: after the chain, the documents in one row below it;
+// The last column is where horizontal auto-align puts the shown cards: after the chain, the documents in one row below it;
 // a hidden document keeps its slot and its real place.
 const HELD_READS = [
   ['the whole Flow read (a hidden conversation)', 'p.ui.0021', () => documentsFlow('p.ui.0021'), 'whole',

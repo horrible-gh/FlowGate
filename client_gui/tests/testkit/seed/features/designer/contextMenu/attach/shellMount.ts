@@ -18,7 +18,7 @@ function node(partial: Record<string, unknown>) {
   return { type_code: null, number: null, filename: null, has_md: false, md_path: null, ...partial }
 }
 
-/** The project tree of the Shell specs: Project Alpha with the Groups ui (UI 개선) and api (서버), and two Flows of ui. */
+/** The project tree of the Shell specs: Project Alpha with the Groups ui (UI improvements) and api (server), and two Flows of ui. */
 export const SHELL_TREE = [
   node({ id: 'project:p', parent_id: null, node_type: 'project', label: 'Alpha' }),
   node({ id: 'module:p:ui', parent_id: 'project:p', node_type: 'module', label: 'ui', title: 'UI 개선' }),

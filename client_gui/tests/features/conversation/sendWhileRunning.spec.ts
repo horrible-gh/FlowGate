@@ -6,7 +6,7 @@ import {
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
-// A message sent while the chat's AI answers is stored at once and shown as 대기; its AI call is not started next to the
+// A message sent while the chat's AI answers is stored at once and shown as waiting; its AI call is not started next to the
 // running one but once that run has ended (one follow-up per chat), unless the answer already read it.
 let clock: FakeClock
 

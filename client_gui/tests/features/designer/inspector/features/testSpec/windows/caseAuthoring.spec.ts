@@ -1,6 +1,6 @@
 // The case window's authoring: adding and saving a case (its hidden fields, its time limit read first), the mode and
 // failure-policy choices and their defaults, deletion, the first case of an empty scenario, the run and pass buttons of
-// an approved scenario, and the remark window's ✓ 해결.
+// an approved scenario, and the remark window's ✓ Resolve.
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toTestSpecView } from '@/features/document'

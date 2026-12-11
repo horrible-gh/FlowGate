@@ -19,7 +19,7 @@ let archived: string[] = []
 let deleteAnswer: Reply | null = null
 
 /**
- * The server: "ui" has 3 Flows (one archived, so the default tree lists 2) and "api" (서버) none. A deleted Group leaves
+ * The server: "ui" has 3 Flows (one archived, so the default tree lists 2) and "api" (server) none. A deleted Group leaves
  * every tree read; an archived one leaves the default read.
  */
 function serveDelete(totals: Record<string, number> = { ui: 3, api: 0 }) {

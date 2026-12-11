@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { THIRTEEN, currentNumbers, openDiff, positionOf, side, texts } from '@testkit/seed/features/reflectionWindow/diffWindow'
 
-// The 파일 비교 window moves between changes: it opens at the first change, ▲▼ and the marks beside the scrollbar step
+// The File comparison window moves between changes: it opens at the first change, ▲▼ and the marks beside the scrollbar step
 // through them, unchanged stretches fold, and a replaced line marks the part that changed.
 describe('reflection diff window', () => {
   it('opens at change 1/13 (line 179), steps through the 13 changes with ▲▼ and marks the current one on both sides', async () => {

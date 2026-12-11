@@ -39,7 +39,7 @@ describe('settings tab on a sequence step: reading', () => {
     expect(w.text()).not.toContain('6단계')
     expect(w.text()).not.toContain('시작 전')
     expect(w.text()).not.toContain('저장')
-    // v7 execSettings order: instruction · 실행 설정 (no progress-after-review row, no 지시 AI on a v0.1 step).
+    // v7 execSettings order: instruction · execution settings (no progress-after-review row, no instruction AI on a v0.1 step).
     expect(
       w.findAll('[data-test="inspector-run-settings"], [data-test="settings-instruction"], [data-test="settings-policy"], [data-test="settings-instruction-ai"]').map((el) => el.attributes('data-test')),
     ).toEqual(['settings-instruction', 'inspector-run-settings'])

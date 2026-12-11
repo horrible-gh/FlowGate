@@ -1,4 +1,4 @@
-// While an AI holds a card's question ("Q 답변 중"): the run commands wait for an idle or paused run the server says an
+// While an AI holds a card's question ("Answering Q"): the run commands wait for an idle or paused run the server says an
 // AI holds (the server refuses them too), a running run keeps pause and stop, and the band line reads "실행 중 · Q 답변 중"
 // only while an AI holds a question. The run read carries the new fields only when the server sends them.
 import { describe, expect, it } from 'vitest'

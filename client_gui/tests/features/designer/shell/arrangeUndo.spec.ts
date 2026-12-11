@@ -52,7 +52,7 @@ describe('Designer Shell arrange, layout density and their undo', () => {
     expect(cardsAt(w, ALL)).toEqual([[0, 0], [300, 120], [90, 400]])
     let menu = await openArrange(w)
     const items = () => menu.findAll('[data-test="designer-arrange-item"]')
-    // No card selected: only auto-layout (horizontal / 세로 자동정렬) can be chosen.
+    // No card selected: only auto-layout (horizontal / vertical auto-align) can be chosen.
     expect(items().filter((el) => !disabled(el)).map((el) => el.attributes('data-arrange'))).toEqual(['edit.auto-layout-horizontal', 'edit.auto-layout-vertical'])
     await w.get('[data-tool="arrange"]').trigger('click')
     expect(w.find('[data-test="designer-arrange-menu"]').exists()).toBe(false)

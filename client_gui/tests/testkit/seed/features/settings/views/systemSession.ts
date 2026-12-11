@@ -6,14 +6,16 @@ import { registerAppMessages } from '@/app/i18n'
 import { apiFake } from '@testkit/network/apiFake'
 import { signedIn } from '@testkit/network/signedIn'
 import { ADMIN, mountHost, router } from '@testkit/seed/features/settings/settingsAccessFixtures'
+import { useCurrentUser } from '@/core/auth/currentUser'
+import { adminSystem, nobodySystem } from '@testkit/seed/shared/permissions/capabilityAnswers'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 export { ADMIN, router }
 
 // The settings menus read the workspace and project lists, and every System screen reads the start-time values once for
-// its restart strip: reads of the frame, not of the screen under test.
-const FRAME_PATHS = ['/api/v1/system/startup-settings', '/api/v1/workspaces', '/api/v1/projects']
+// its restart strip; permission invalidation also refreshes the signed-in user. These are frame reads, not screen calls.
+const FRAME_PATHS = ['/auth/me', '/api/v1/system/startup-settings', '/api/v1/workspaces', '/api/v1/projects']
 const NO_STARTUP = { items: [], keys: [], pending_count: 0, restart_supported: false, interrupted: { ai_runs: null, self_checks: null }, agent_count: null }
 
 let wrapper: VueWrapper | null = null
@@ -29,6 +31,12 @@ export async function beginSession(): Promise<void> {
   i18n.global.locale.value = 'ko'
   signedIn()
   setCurrentUserWithCaps(ADMIN)
+  apiFake.on('GET /auth/me', () => {
+    const user = useCurrentUser().user.value
+    if (!user) return apiFake.ok({})
+    return apiFake.ok({ username: user.username, email: user.email, is_admin: user.isAdmin,
+      capabilities: user.isAdmin ? adminSystem() : nobodySystem() })
+  })
   apiFake.on('GET /api/v1/system/startup-settings', apiFake.ok(NO_STARTUP))
   apiFake.on('GET /api/v1/workspaces', apiFake.ok({ can_create: false, workspaces: [] }))
   apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
@@ -83,7 +91,7 @@ export function unloadHeld(): boolean {
 
 /** Every request of the screen since the session began, "METHOD path", without the frame reads. */
 export const calls = (): string[] =>
-  apiFake.requests.slice(baseline).filter((r) => !FRAME_PATHS.includes(r.path)).map((r) => `${r.method} ${r.path}`)
+  apiFake.requests.slice(baseline).filter((r) => !(r.method === 'GET' && FRAME_PATHS.includes(r.path))).map((r) => `${r.method} ${r.path}`)
 export const writes = (): string[] => calls().filter((c) => !c.startsWith('GET '))
 export const bodyOf = (call: string): unknown =>
   apiFake.requests.slice(baseline).find((r) => `${r.method} ${r.path}` === call)?.body

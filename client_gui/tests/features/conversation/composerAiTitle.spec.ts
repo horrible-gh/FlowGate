@@ -1,4 +1,4 @@
-// settings AI tab: title AI without auto: the title AI offers 답한 AI 그대로, 끄기 and the chat AIs, never 자동.
+// settings AI tab: title AI without auto: the title AI offers the AI that answered, Off and the chat AIs, never Auto.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { apiFake } from '@testkit/network/apiFake'

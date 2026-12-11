@@ -8,7 +8,7 @@ import { exposed } from '@testkit/mount/exposed'
 import { DesignerGitPanel } from '@/features/git'
 import { mountApp } from '@testkit/mount/mountApp'
 
-// The Git tab with an open update (받아오기) conflict session that the git/status answer gives no conflict row for:
+// The Git tab with an open update (update) conflict session that the git/status answer gives no conflict row for:
 // the panel shows the session in the conflict card, with its actions, instead of a bare open-session line.
 const OPS = ['stage', 'unstage', 'commit', 'revert', 'remove']
 

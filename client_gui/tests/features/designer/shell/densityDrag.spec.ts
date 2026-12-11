@@ -37,7 +37,7 @@ describe('Designer Shell Layout density is the card drag step', () => {
     // The Edge R → N follows R on the MiniMap (its R end moves by R's offset).
     expect(miniMap(w).edges).not.toEqual(edgesBefore)
 
-    // One drop is one 실행 취소 / 다시 실행.
+    // One drop is one Undo / Redo.
     await tool(w, 'edit.undo').trigger('click')
     await settle(3)
     expect(cardMap(w, ALL)).toEqual(LEFT)
@@ -106,7 +106,7 @@ describe('Designer Shell Layout density is the card drag step', () => {
     }
     await waitSaves()
     expect(layoutPuts().length).toBe(saves)
-    // Still one 실행 취소 entry: the drag, not the density choices.
+    // Still one Undo entry: the drag, not the density choices.
     await tool(w, 'edit.undo').trigger('click')
     await settle(3)
     expect(cardMap(w, ALL)).toEqual(LEFT)

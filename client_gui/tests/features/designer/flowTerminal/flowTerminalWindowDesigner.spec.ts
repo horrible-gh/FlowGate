@@ -70,7 +70,7 @@ describe('FlowTerminalWindow — moving the same screen', () => {
     expect(sockets.sockets).toHaveLength(1)
     expect(closeRoute.requests).toHaveLength(0)
     expect(framesOf(socket)).toContainEqual({ type: 'resize', cols: 180, rows: 44 })
-    // The Designer title bar: the folder, [⇱ 모달리스로], [✕]. No Inspector | 터미널 switch, no [아래에 붙이기] / [떼기].
+    // The Designer title bar: the folder, [⇱ to modeless], [✕]. No Inspector | Terminal switch, no [Dock below] / [Undock].
     expect(q('flow-terminal-designer-cwd', target)!.textContent).toBe('C:/work/p/0001')
     expect(q('flow-terminal-to-modeless', target)!.textContent).toContain('⇱')
     expect(q('flow-terminal-to-modeless', target)!.textContent).toContain('모달리스로')

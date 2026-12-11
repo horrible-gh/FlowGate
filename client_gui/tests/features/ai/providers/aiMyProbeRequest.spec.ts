@@ -10,7 +10,7 @@ import { cliCatalogReplies } from '@testkit/seed/features/ai/cliCatalogReplies'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
-// My AI's 실행 확인 through the real probeMyAi, answered by the network fake.
+// My AI's execution check through the real probeMyAi, answered by the network fake.
 // The request the screen really sends (exec_type / exec_location of the row it shows) is what these tests check.
 
 const myApi: ProviderItem = { id: 'my-api', name: 'My GPT', exec_type: 'api', exec_location: 'local', kind: 'openai',

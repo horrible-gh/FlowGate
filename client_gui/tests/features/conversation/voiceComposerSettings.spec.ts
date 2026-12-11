@@ -52,7 +52,7 @@ describe('voice section of the settings', () => {
     await w.get('[data-test="conv-voice-service"]').trigger('click')
     await w.get('[data-service="sherpa-onnx"]').trigger('click')
     await settle(3)
-    // Not installed yet: the model list opens with 설치, and the current model stays in use meanwhile.
+    // Not installed yet: the model list opens with Install, and the current model stays in use meanwhile.
     expect(w.get('[data-test="conv-voice-model"]').text()).toContain('설치할 모델 고르기')
     expect(patches()).toHaveLength(0)
     await w.get('[data-test="conv-voice-install-zipformer-en-20m"]').trigger('click')

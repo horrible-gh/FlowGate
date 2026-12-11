@@ -12,7 +12,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { conflict, httpError, notFound, unauthorized, unprocessable } from '@testkit/network/httpErrors'
 import { callLog, lastBody, signIn } from '@testkit/seed/features/settings/settingsReplies'
 
-// The 보안 · 세션 screen on the real /app router: the session list (s1 is the current one, s2 and s3 are others),
+// The Security / Session screen on the real /app router: the session list (s1 is the current one, s2 and s3 are others),
 // revoking one or all other sessions, the password change, and logout of the current session.
 
 registerAppMessages(i18n)
@@ -136,7 +136,7 @@ describe('the Security · Sessions screen', () => {
   it('a wrong current password is refused; a short or mismatched one never succeeds; the right one signs the other sessions out', async () => {
     sessions.push(session('s3', false))
     const w = await open('/settings/me/security')
-    // The three inputs open with 변경; a closed form has none.
+    // The three inputs open with Change; a closed form has none.
     expect(w.find('[data-testid="current-password"]').exists()).toBe(false)
     await w.get('[data-testid="password-open"]').trigger('click')
     const fill = async (current: string, next: string, confirm = next) => {
@@ -212,7 +212,7 @@ describe('opening the password change', () => {
     const w = await open('/settings/me/security')
     await w.get('[data-testid="password-open"]').trigger('click')
     await w.get('[data-testid="current-password"]').setValue(OLD_PASSWORD)
-    await w.get('[data-testid="password-open"]').trigger('click') // now 취소
+    await w.get('[data-testid="password-open"]').trigger('click') // now Cancel
     expect(w.find('[data-testid="current-password"]').exists()).toBe(false)
     await w.get('[data-testid="password-open"]').trigger('click')
     expect((w.get('[data-testid="current-password"]').element as HTMLInputElement).value).toBe('')

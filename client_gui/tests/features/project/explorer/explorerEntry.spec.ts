@@ -1,6 +1,6 @@
 /**
  * The Designer's left Project Explorer and its list request: with no current Project it reads nothing and only
- * guides to the project window; the Project is current only after 열기, which reads the tree once.
+ * guides to the project window; the Project is current only after Open, which reads the tree once.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -105,7 +105,7 @@ describe('Designer left Project Explorer: list request on entry and after Open',
     await settle(3)
     expect(treeCalls()).toBe(0)
 
-    // 열기 in the project window: the Project becomes current and the one-shot explicit-open signal is raised.
+    // Open in the project window: the Project becomes current and the one-shot explicit-open signal is raised.
     const store = useProjectStore()
     store.setCurrentProject({ id: PROJECT, name: 'OPA 1128', description: '', color: null, isActive: true, createdAt: null, updatedAt: null, modules: [] })
     store.requestExplicitOpen(PROJECT)

@@ -12,8 +12,8 @@ import { settle } from '@testkit/time/settle'
 
 // The work plan window of a WP card a person writes while its Flow runs, opened the way the card's 「작업계획」 line opens it
 // (the Flow's verdict as `external`, the card as `card`, the Flow told through `submitted`): the person edits, saves and
-// [제출]s it; the card's own running execution locks it, the Flow's AI run on another document does not; a rejected plan's
-// [제출] is mark_revised; an ownership conflict locks it; a plan whose card is not waiting on it stays read only.
+// [Submit]s it; the card's own running execution locks it, the Flow's AI run on another document does not; a rejected plan's
+// [Submit] is mark_revised; an ownership conflict locks it; a plan whose card is not waiting on it stays read only.
 const SUBMIT_ROUTE = 'POST /api/v1/flows/:flow/nodes/:node/slots/:slot/document'
 const REVISED_ROUTE = 'POST /api/v1/documents/:doc/review_transitions/mark_revised'
 const SUBMIT_PATH = `/api/v1/flows/${encodeURIComponent(PLAN_FLOW)}/nodes/gn_wp/slots/plan/document`

@@ -1,5 +1,5 @@
 // The bell: a progress mark while an AI works in a Flow of the project (open or not), and the run tab's rows of the
-// Q-answer AIs as "<card name> · Q 답변". A Flow nobody opened still turns the mark on and lists its rows.
+// Q-answer AIs as "<card name> · Answer Q". A Flow nobody opened still turns the mark on and lists its rows.
 import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { apiFake } from '@testkit/network/apiFake'

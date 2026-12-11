@@ -58,7 +58,7 @@ describe('former addresses on the app router', () => {
     expect(route.name).toBe('settings-project')
   })
 
-  // AI 실행 became AI 작업; 서버 시작 설정 was split by subject and starts with 접속.
+  // AI Run became AI work; Server startup settings was split by subject and starts with Connection.
   it('/settings/system/run opens AI Work and /settings/system/startup opens Connection', async () => {
     expect((await go('/settings/system/run')).name).toBe('settings-system-work')
     await go('/')

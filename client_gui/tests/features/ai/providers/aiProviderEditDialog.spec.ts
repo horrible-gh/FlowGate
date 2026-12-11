@@ -21,7 +21,7 @@ let answers: ReturnType<typeof cliPresetAnswers>
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T | null
 const select = (id: string) => $<HTMLSelectElement>(`#${id}`)!
 const options = (id: string) => Array.from(select(id).options).filter((o) => !o.hidden).map((o) => ({ value: o.value, label: o.textContent?.trim(), disabled: o.disabled }))
-// 버전 · 모델 · 추론도 are Combobox inputs: the whole list renders only while the field is open.
+// Version / Model / Reasoning effort are Combobox inputs: the whole list renders only while the field is open.
 async function comboOptions(id: string) {
   select(id).dispatchEvent(new Event('click'))
   await settle()
@@ -67,7 +67,7 @@ describe('connection editor layout', () => {
     for (const id of ['provider-kind', 'provider-version', 'provider-model-name', 'provider-effort']) {
       expect(group.contains(select(id)), id).toBe(true)
     }
-    // 종류 on its own line, 버전 · 모델 · 추론도 together on the next one.
+    // Kind on its own line, Version / Model / Reasoning effort together on the next one.
     expect(field('provider-kind').closest('.model-row')).toBeNull()
     const row = field('provider-version').closest('.model-row')!
     expect(['provider-version', 'provider-model-name', 'provider-effort'].every((id) => row.contains(select(id)))).toBe(true)
@@ -131,7 +131,7 @@ describe('connection editor layout', () => {
     await open(null)
     expect(document.querySelectorAll('.dialog-form [placeholder]:not([placeholder=""])')).toHaveLength(0)
     expect(nameInput().closest('.form-group')!.querySelector('.command-chip')).toBeNull()
-    // The only line is the mode note under 실행 방식, not the name.
+    // The only line is the mode note under Execution mode, not the name.
     expect(document.querySelector('.dialog-form small:not(.mode-note)')).toBeNull()
     expect(nameInput().closest('.form-group')!.querySelector('small')).toBeNull()
   })

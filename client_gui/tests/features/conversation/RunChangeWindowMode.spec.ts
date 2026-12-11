@@ -9,7 +9,7 @@ import { settle } from '@testkit/time/settle'
 import { CHANGE_CHAT, PATH_A, PATH_B, changeActivity, storedDiff } from '@testkit/seed/features/conversation/runChangeData'
 import type { RunFileDiff, WorkChangeActivity } from '@/features/conversation/types'
 
-// The change window's window-local `변경 / 전체` view mode.
+// The change window's window-local `Changed / All` view mode.
 let wrapper: VueWrapper | null = null
 
 type Answers = Record<string, RunFileDiff | Error>

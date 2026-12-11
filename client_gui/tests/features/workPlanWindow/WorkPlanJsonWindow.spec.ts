@@ -138,7 +138,7 @@ describe('work plan JSON window', () => {
     await click(q('wp-json-apply'))
     expect(text(q('wp-json-issue'))).toBe('작업계획 형식 버전(3)이 이 작업계획의 버전(2)과 다릅니다.')
 
-    // the started 기본 설계 card (c_d1) put after 작업 1
+    // the started Basic design card (c_d1) put after Task 1
     await typeArea(q('wp-json-input'), json((b) => {
       const [ds, d1, ...rest] = b.steps
       b.steps = [ds, rest[0], rest[1], d1, ...rest.slice(2)]

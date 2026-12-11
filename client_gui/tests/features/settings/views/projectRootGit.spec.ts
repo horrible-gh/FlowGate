@@ -10,7 +10,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 import { signIn } from '@testkit/seed/features/settings/settingsReplies'
 import { resetProjectState, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
-// The storage root and the git config of a project, shown as the server answered them: null is 미설정, the
+// The storage root and the git config of a project, shown as the server answered them: null is Not set, the
 // secret only as registered or not, and each field kept apart (the override shadowed by the environment, etc.).
 
 registerAppMessages(i18n)
@@ -29,7 +29,7 @@ async function open(url: string): Promise<VueWrapper> {
 const waitFor = (w: VueWrapper, selector: string) => waitUntil(() => w.find(selector).exists())
 const text = (w: VueWrapper, testid: string) => w.get(`[data-testid="${testid}"]`).text().replace(/\s+/g, ' ').trim()
 
-/** A section panel offers no input and no change control: only 다시 불러오기 / 다시 시도. */
+/** A section panel offers no input and no change control: only Reload / Retry. */
 function expectReadOnly(w: VueWrapper, panel: string) {
   const el = w.get(`[data-panel="${panel}"]`)
   expect(el.findAll('input, select, textarea, form')).toHaveLength(0)

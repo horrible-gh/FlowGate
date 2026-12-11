@@ -55,7 +55,7 @@ describe('provider field rules', () => {
     const w = await dialog(null)
     // Wait until the first kind's command is composed, so the kind change starts from a settled form.
     await waitUntil(() => (document.querySelector('.command-preview')?.textContent ?? '').includes('--model'))
-    // 사용자 정의 starts with the command typed by hand (the other kinds compose it).
+    // Custom starts with the command typed by hand (the other kinds compose it).
     const kind = document.querySelector('#provider-kind') as HTMLSelectElement
     kind.value = 'custom'
     kind.dispatchEvent(new Event('change'))

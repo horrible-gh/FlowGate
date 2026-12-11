@@ -9,7 +9,7 @@ import {
 import { hiddenPlanBody, hiddenSteps, planBody, planReadAnswer, planStep } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
 import { settle } from '@testkit/time/settle'
 
-// A design sheet is named 「설계 지시」 (DS) / 「설계서」 (D / P / L / DB) — the names of the Designer 설계 card's lines — never
+// A design sheet is named 「Design instruction」 (DS) / 「Design document」 (D / P / L / DB) — the names of the Designer Design card's lines — never
 // 「설계 문서」 or 「설계 지시서」; the other rows keep their names.
 let server: PlanServer
 

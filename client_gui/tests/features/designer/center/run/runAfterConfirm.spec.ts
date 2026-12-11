@@ -1,4 +1,4 @@
-// One 전체 실행 / 다음 단계 click confirms the drawn draft AND starts the run.
+// One Run all / Next step click confirms the drawn draft AND starts the run.
 //
 // Reported on an earlier change: the draft was confirmed, but the run started only on a second click. The confirmation
 // re-reads the Canvas, and every Canvas read re-reads the archive state (unknown = read only until it answers). The run
@@ -28,7 +28,7 @@ const card = (id: string, kind: string, nodeType: string, docType: string | null
   definition: { nodeType, docType, paletteItemId, label, assignee: null },
 })
 
-/** The reported shape: 버그 -> 확인, a drawn draft (version 3), no revision, no run yet. */
+/** The reported shape: bug -> check, a drawn draft (version 3), no revision, no run yet. */
 const reportedFlow = (): FlowGraph => ({
   flowId: F,
   ownership: 'unassigned',

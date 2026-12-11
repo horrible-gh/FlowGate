@@ -7,7 +7,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// On the AI 관리 list someone who cannot change system AI is not shown the owner filter, a system AI's
+// On the AI management list someone who cannot change system AI is not shown the owner filter, a system AI's
 // switch or lock, or a switched-off system AI. The administrator's list is unchanged.
 const systemAi: ProviderItem[] = [
   { id: 'sys-a', name: 'System A', exec_type: 'cli', kind: 'claude', enabled: true, cli_command: 'claude -p', exec_location: 'local' },

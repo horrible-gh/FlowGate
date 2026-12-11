@@ -13,9 +13,9 @@ import {
   type WorktreeSetup,
 } from '@testkit/seed/features/git/worktreePanelScreen'
 
-// The `Base 반영` tab of the Git modeless in the real panel over in-memory sources: the `미반영 커밋`
-// count alone and no guidance line; the target row and the `머지 후 Push` switch on one label and input
-// start column; the switch OFF at first and the `머지` / `머지 + Push` label and request; only E8-admitted
+// The `Base apply` tab of the Git modeless in the real panel over in-memory sources: the `Unapplied commits`
+// count alone and no guidance line; the target row and the `Push after merge` switch on one label and input
+// start column; the switch OFF at first and the `Merge` / `Merge + Push` label and request; only E8-admitted
 // targets listed (internal work branches hidden by the server's `internal_slot`); Fetch as a small icon;
 // the follow-up Push only while a merge really waits for its remote.
 

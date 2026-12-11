@@ -158,7 +158,7 @@ describe('File management — folder selection', () => {
     expect(q('git-selected-count')).toBeNull()
     await click('git-select-all')
     expect(text('git-selected-count')).toBe('선택 1개')
-    // 전체 Stage is the server's whole-group request; it skips the protected files itself.
+    // All Stage is the server's whole-group request; it skips the protected files itself.
     await click('git-changes-stage-all')
     expect(callsOfWorktree(t.wt, 'stage')).toContainEqual([GROUP, { all: true }, 'wt-1'])
     expect(text('git-changes-notice')).toContain('보호·불가 항목 3개는 건너뜀')
@@ -185,7 +185,7 @@ describe('File management — selection bar', () => {
       'gw-act gw-bulk-unstage',
       'gw-act gw-bulk-all',
     ])
-    // Stage 해제 sends only the staged one of the selection.
+    // Stage Unstage sends only the staged one of the selection.
     await click('git-unstage-selected')
     expect(callsOfWorktree(t.wt, 'unstage')).toContainEqual([GROUP, { paths: ['src/s.ts'] }, 'wt-1'])
   })
@@ -242,7 +242,7 @@ describe('File management — commit line', () => {
     blockedWrapper.unmount()
     document.body.innerHTML = ''
 
-    // A Stage-only blocker with an empty message: message and 🤖 open, 커밋 waits for the message.
+    // A Stage-only blocker with an empty message: message and 🤖 open, Commit waits for the message.
     const stageOnly = setupWorktree(
       worktreeStatus({ files: [staged('src/s.ts')], blockers: [{ code: 'run_already_active', operations: ['stage'] }] }),
     )

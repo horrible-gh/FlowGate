@@ -1,6 +1,6 @@
 // The document window as the App Shell mounts it (DocumentWindows): one modeless window per document in this tab; the
 // title line is name, state dot, copy, minimize and close; the body is the MD Viewer. ✎ turns the same window to a text
-// editor of the body (frontmatter kept aside and put back), 저장 writes it and goes back to the view, 취소 drops it; unsaved
+// editor of the body (frontmatter kept aside and put back), Save writes it and goes back to the view, Cancel drops it; unsaved
 // text is asked about once. Several windows stack; the same document twice is one window.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow } from '@/features/documentWindow'
@@ -14,7 +14,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 const REPORT = 'flowgate.v02.0053.0007-TR'
 const ORDER = 'flowgate.v02.0053.0008-T'
 const GONE = 'flowgate.v02.0053.0099-TR'
-/** an old TS stored with the 지시서 role in its title (written while it sat in the instruction slot). */
+/** an old TS stored with the instruction role in its title (written while it sat in the instruction slot). */
 const OLD_TS = 'flowgate.v02.0053.0012-TS'
 const FRONT = '---\ntitle: 작업레포트 — T#2\n---'
 

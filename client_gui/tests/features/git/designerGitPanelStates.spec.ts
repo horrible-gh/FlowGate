@@ -5,7 +5,7 @@ import { settle } from '@testkit/time/settle'
 import { exposed } from '@testkit/mount/exposed'
 
 // The Git tab with Git off (unlinked), with a failed status read and with Git on:
-// exactly one of them shows. `Git 연결` opens the connect modeless next to the panel's own windows.
+// exactly one of them shows. `Connect Git` opens the connect modeless next to the panel's own windows.
 
 const off = () =>
   gitStatus({

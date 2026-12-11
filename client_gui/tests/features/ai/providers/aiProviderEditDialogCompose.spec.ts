@@ -19,7 +19,7 @@ const field = (id: string) => select(id).closest('.form-group') as HTMLElement
 const save = () => $<HTMLButtonElement>('.dialog-actions .ui-btn--primary')!
 const nameInput = () => $<HTMLInputElement>('#provider-name')!
 const command = () => $<HTMLTextAreaElement>('#provider-command')
-// The 직접 편집 button sits next to the command preview and opens the command editor.
+// The Edit manually button sits next to the command preview and opens the command editor.
 const commandSwitch = () => $<HTMLButtonElement>('.command-edit-btn')!
 const preview = () => $('.command-preview')
 const link = (text: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.link-btn')).find((b) => b.textContent?.trim() === text)
@@ -158,7 +158,7 @@ describe('composition', () => {
     const executable = $<HTMLInputElement>('#provider-executable')!
     expect(executable.getAttribute('aria-invalid')).toBe('true')
     expect(executable.classList.contains('is-invalid')).toBe(true)
-    // The 형식 오류 sits right under the wrong field, not in the top .form-error.
+    // The Format error sits right under the wrong field, not in the top .form-error.
     const error = $('#provider-executable-error')!
     expect(error.textContent?.trim()).toBe('형식 오류')
     expect(field('provider-executable').contains(error)).toBe(true)

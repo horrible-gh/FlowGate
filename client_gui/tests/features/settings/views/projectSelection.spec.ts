@@ -11,7 +11,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
 import { GIT, LIST, ROOT, projectState, resetProjectState, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
-// The 프로젝트 selection area with its all-projects table, and the General / Storage paths / Git sections on the
+// The Project selection area with its all-projects table, and the General / Storage paths / Git sections on the
 // real /app router. Only the transport is replaced; every read is recorded so each screen's request list is checked.
 
 registerAppMessages(i18n)
@@ -38,7 +38,7 @@ const text = (w: VueWrapper, testid: string) => w.get(`[data-testid="${testid}"]
 const options = (w: VueWrapper) => w.findAll('[data-testid="project-select"] option').map((o) => o.attributes('value'))
 const subnav = (w: VueWrapper) => w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))
 
-/** A section panel offers no input and no change control: only 다시 불러오기 / 다시 시도. */
+/** A section panel offers no input and no change control: only Reload / Retry. */
 function expectReadOnly(w: VueWrapper, panel: string) {
   const el = w.get(`[data-panel="${panel}"]`)
   expect(el.findAll('input, select, textarea, form')).toHaveLength(0)
@@ -148,7 +148,7 @@ describe('the project selection', () => {
     await open('/settings/project/p1')
     await waitForPath('/settings')
     expect(router.currentRoute.value.fullPath).toBe('/settings')
-    expect(requests()).toEqual(['GET /api/v1/system/agents']) // no project request; the overview's 확인 필요 read only
+    expect(requests()).toEqual(['GET /api/v1/system/agents']) // no project request; the overview's Needs attention read only
   })
 
   it('the former all-projects address opens the selection with the read-only table; a row opens its general section', async () => {
