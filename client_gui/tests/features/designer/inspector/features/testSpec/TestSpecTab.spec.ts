@@ -121,6 +121,7 @@ describe('test section — reading', () => {
   ])('a failed read (%s) shows why with a retry that reads again', async (_label, refusal, text) => {
     // the refusal is given for every read until the test changes it; a network failure is retried by the transport
     apiFake.on(VIEW_ROUTE, refusal())
+    if (_label === 'network') apiFake.on('GET /auth/connection-check', networkError())
     const w = await mountTab(tabTarget())
     for (let i = 0; i < 30 && (!el(w, 'inspector-pane-state').exists() || el(w, 'inspector-pane-state').attributes('data-state') !== 'error'); i += 1) {
       await clock.advance(1000)
