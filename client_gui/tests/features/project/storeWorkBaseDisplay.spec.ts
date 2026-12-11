@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
+import { signedIn } from '@testkit/network/signedIn'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { fixedRandom } from '@testkit/browser/fixedRandom'
 import { TREE, treeBody, workBaseBody, workBaseOptionsBody } from '@testkit/seed/features/project/storeFixtures'
 import { getRetryDelayMs } from '@shared/api'
-import { setCurrentUser } from '@/core/auth/currentUser'
+import { setCurrentUser, toCurrentUser } from '@/core/auth/currentUser'
 import { useProjectStore } from '@/features/project'
 
 const OPTIONS_P = 'GET /api/v1/projects/p/git/work-base-options'
@@ -22,7 +24,8 @@ let store: ReturnType<typeof useProjectStore>
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  setCurrentUser({ username: 'alice', email: null, isAdmin: false })
+  const actor = signedIn({ username: 'alice', admin: false })
+  setCurrentUser(toCurrentUser(actor.me))
   apiFake.on(OPTIONS_P, apiFake.ok(workBaseOptionsBody(true)))
   apiFake.on(OPTIONS_Q, apiFake.ok(workBaseOptionsBody(false)))
   apiFake.on(TREE, apiFake.ok(treeBody([])))
@@ -53,7 +56,7 @@ async function seedShared() {
 
 type Seed = Awaited<ReturnType<typeof seedShared>>
 
-async function expectSharedUnchanged(seed: Seed) {
+async function expectSharedUnchanged(seed: Seed, expectPermissionRefresh = false) {
   await settle()
   expect(store.knownGitEnabled).toEqual(seed.known)
   expect(store.knownGitEnabled).toEqual({ p: true, q: false })
@@ -67,8 +70,13 @@ async function expectSharedUnchanged(seed: Seed) {
   expect(await store.loadWorkBaseOptions('q')).toBe(seed.qOptions)
   await settle()
   expect(apiFake.requests.length).toBe(sent)
-  // Only the work-base GET went out: no git/status, options or group tree read.
-  expect(apiFake.requests.slice(seed.mark).every((request) => WORK_BASE_PATH.test(request.path))).toBe(true)
+  // No business-data reads other than work-base; a server 403 may refresh the signed-in actor.
+  const requests = apiFake.requests.slice(seed.mark)
+  const auth = requests.filter((request) => request.path === '/auth/me')
+  if (expectPermissionRefresh) expect(auth.length).toBeGreaterThan(0)
+  else expect(auth).toHaveLength(0)
+  expect(auth.every((request) => request.method === 'GET')).toBe(true)
+  expect(requests.filter((request) => request.path !== '/auth/me').every((request) => WORK_BASE_PATH.test(request.path))).toBe(true)
 }
 
 describe('project store readFlowWorkBaseForDisplay', () => {
@@ -164,6 +172,7 @@ describe('project store readFlowWorkBaseForDisplay', () => {
     await clock.advance(retryWait)
     await settle()
     expect(await failed).toBeInstanceOf(Error)
-    await expectSharedUnchanged(seed)
+    await expectSharedUnchanged(seed, true)
+    await restoreConnection(clock)
   })
 })

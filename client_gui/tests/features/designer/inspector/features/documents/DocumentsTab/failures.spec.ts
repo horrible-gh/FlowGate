@@ -49,12 +49,11 @@ describe('the documents tab when the document cannot be read', () => {
     expect(documentsFind(wrapper, 'documents-open').exists()).toBe(true)
 
     server.heal(documentsSequenceId)
+    await restoreConnection(clock)
     await documentsFind(wrapper, 'inspector-pane-retry').trigger('click')
     await settle()
     expect(documentsPaneState(wrapper).exists()).toBe(false)
     expect(documentsFind(wrapper, 'documents-current-title').text()).toBe('작업레포트 — T#1')
-    // After a dropped connection the recovery probe is still pending: let it finish before the test ends.
-    await restoreConnection(clock)
   })
 
   it('keeps the last data on show and says why when a read after a server event fails', async () => {
@@ -69,6 +68,7 @@ describe('the documents tab when the document cannot be read', () => {
     expect(documentsPaneState(wrapper).text()).toContain('서버에 연결하지 못했습니다.')
     expect(documentsFind(wrapper, 'documents-current-title').text()).toBe('작업레포트 — T#1')
     expect(documentsFind(wrapper, 'documents-rejection-reason').exists()).toBe(true)
+    server.heal(documentsSequenceId)
     await restoreConnection(clock)
   })
 
