@@ -20,6 +20,8 @@ export type AuthState =
   | 'BACKUP_CODE_INPUT'
   | 'BACKUP_CODE_SUBMITTING'
   | 'PW_CHANGE_REQUIRED'
+  /** `/login?password_change=required` reopened: the server is asked whether the session still needs the change. */
+  | 'PW_CHANGE_CHECKING'
   | 'LOCKED'
   | 'SUCCESS'
   | 'ERROR'
@@ -51,6 +53,8 @@ interface TokenResponse {
   access_token: string
   refresh_token: string
   token_type: string
+  /** The server sends it beside the tokens; `user.first_login_required` is only a fallback. */
+  first_login_required?: boolean
   user: UserProfile
 }
 
@@ -62,6 +66,7 @@ interface LoginResponse {
   access_token?: string
   refresh_token?: string
   token_type?: string
+  first_login_required?: boolean
   user?: UserProfile
   pw_change_required?: boolean
 }
@@ -88,6 +93,12 @@ export const MAX_LOGIN_ATTEMPTS = 5
 
 /** Where a signed-in user lands when there is no allow-listed `next`. */
 export const DEFAULT_LANDING = '/app'
+
+/** `/login?password_change=required`: /app sends a session still on an issued password back to the change step. */
+const passwordChangeSessionToken = (): string | null =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('password_change') === 'required'
+    ? sessionStorage.getItem('fg_access_token')
+    : null
 
 const unwrapResponseData = <T>(payload: T | { data: T }): T => {
   if (payload && typeof payload === 'object' && 'data' in payload) {
@@ -133,7 +144,9 @@ export const authRedirect = {
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const state = ref<AuthState>('IDLE')
+  const resumedToken = passwordChangeSessionToken()
+  if (resumedToken) window.__accessToken__ = resumedToken
+  const state = ref<AuthState>(resumedToken ? 'PW_CHANGE_CHECKING' : 'IDLE')
   const error = ref<string | null>(null)
   const tempToken = ref<string | null>(null)
   const lockedUntil = ref<string | null>(null)
@@ -230,8 +243,9 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
 
-    if (requirePasswordChange || data.user.first_login_required) {
-      isInitialChange.value = data.user.first_login_required ?? false
+    const firstLogin = data.first_login_required ?? data.user.first_login_required ?? false
+    if (requirePasswordChange || firstLogin) {
+      isInitialChange.value = firstLogin
       state.value = 'PW_CHANGE_REQUIRED'
       return
     }
@@ -302,6 +316,7 @@ export const useAuthStore = defineStore('auth', () => {
             access_token: data.access_token,
             refresh_token: data.refresh_token,
             token_type: data.token_type,
+            first_login_required: data.first_login_required,
             user: data.user,
           },
           data.pw_change_required,
@@ -480,6 +495,33 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // `/login?password_change=required` reopened (from /app, or a tab left on it): the address and the stored token only
+  // say a change was asked once. GET /auth/me (open to a session on an issued password) says whether it still is: then
+  // the initial change without the current password; already changed, back to the requested address; a refused session
+  // signs in again. Without an answer the change step asks for the current password, which the server takes either way.
+  async function resumePasswordChange() {
+    try {
+      const response = await getRequest<{ first_login_required?: boolean } | { data: { first_login_required?: boolean } }>(
+        '/auth/me',
+      )
+      if (unwrapResponseData(response.data)?.first_login_required === true) {
+        isInitialChange.value = true
+        state.value = 'PW_CHANGE_REQUIRED'
+        return
+      }
+      state.value = 'SUCCESS'
+      authRedirect.toDashboard()
+    } catch (caughtError: unknown) {
+      const status = getErrorStatus(caughtError)
+      if (status === 401 || status === 403) {
+        backToIdle()
+        return
+      }
+      isInitialChange.value = false
+      state.value = 'PW_CHANGE_REQUIRED'
+    }
+  }
+
   function goToBackup() {
     state.value = 'BACKUP_CODE_INPUT'
     error.value = null
@@ -506,6 +548,8 @@ export const useAuthStore = defineStore('auth', () => {
     clearAccessToken()
     clearRefreshTokens()
   }
+
+  if (resumedToken) void resumePasswordChange()
 
   return {
     state,

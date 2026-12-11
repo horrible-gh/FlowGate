@@ -105,9 +105,8 @@ describe('the sign-in state machine', () => {
     expect(store.state).toBe('SUCCESS')
   })
 
-  // The server tells a first sign-in with `first_login_required` beside the tokens; the store looks for it on the person, so
-  // the person goes straight into the app without the password change the account requires.
-  it.fails('product bug: a first sign-in is not asked for a new password because the store reads first_login_required on the user', async () => {
+  // The server tells a first sign-in with `first_login_required` beside the tokens, not on the person.
+  it('asks a first sign-in for a new password from the first_login_required the server sends beside the tokens', async () => {
     apiFake.on('POST /auth/login', apiFake.ok(tokenAnswer(4, { firstLogin: true })))
     const store = useAuthStore()
 
