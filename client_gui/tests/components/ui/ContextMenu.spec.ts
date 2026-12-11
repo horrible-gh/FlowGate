@@ -1,315 +1,227 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { h } from 'vue'
+import { describe, expect, it } from 'vitest'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
+import { elementSize } from '@testkit/browser/elementSize'
+import { exposed } from '@testkit/mount/exposed'
+import { mountApp } from '@testkit/mount/mountApp'
+import { settle } from '@testkit/time/settle'
 
-// Also clean up after an assertion fails, before removing Teleport nodes.
-enableAutoUnmount(afterEach)
+const MENU = '.ui-contextmenu-menu'
+const ITEMS = [
+  { key: 'rename', label: 'Rename' },
+  { key: 'disabled-item', label: 'Locked', disabled: true },
+  { key: 'delete', label: 'Delete', danger: true },
+]
 
-// contextmenu-event open, pointer-position placement, viewport clamp,
-// outside click / ESC close, keyboard nav, first-item focus, focus return, Teleport,
-// shared z-index, and no conflict with ModalShell's focus trap when opened inside one.
-describe('components/ui/ContextMenu (T0010)', () => {
-  afterEach(() => {
-    document.body.querySelectorAll('.ui-contextmenu-menu, .ui-modal-overlay').forEach((el) => el.remove())
-  })
+const mountMenu = () => mountApp(ContextMenu, { props: { items: ITEMS }, slots: { default: '<div class="target">right-click me</div>' } })
 
-  const items = [
-    { key: 'rename', label: 'Rename' },
-    { key: 'disabled-item', label: 'Locked', disabled: true },
-    { key: 'delete', label: 'Delete', danger: true },
-  ]
+// The same menu placed inside an open ModalShell, the way a dialog hosts one.
+const mountMenuInModal = () => mountApp(ModalShell, {
+  props: { open: true },
+  slots: {
+    default: () => [
+      h('div', { 'data-modal-autofocus': '', tabindex: '-1' }, 'modal body'),
+      h(ContextMenu, { items: ITEMS }, { default: () => h('div', { class: 'target' }, 'right-click me') }),
+    ],
+  },
+})
 
-  function mountMenu(props: Record<string, unknown> = {}) {
-    return mount(ContextMenu, {
-      props: { items, ...props },
-      slots: { default: '<div class="target">right-click me</div>' },
-      attachTo: document.body,
-    })
-  }
+function rightClick(target: Element, x = 10, y = 10): MouseEvent {
+  const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })
+  target.dispatchEvent(event)
+  return event
+}
+const menuEl = () => document.querySelector<HTMLElement>(MENU)!
+const focusedLabel = () => document.activeElement?.textContent?.trim()
+const itemLabelled = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.ui-contextmenu-item')).find((el) => el.textContent?.trim() === label)!
 
-  it('does not render the menu until opened', () => {
-    const wrapper = mountMenu()
-    expect(document.querySelector('.ui-contextmenu-menu')).toBeNull()
-    wrapper.unmount()
+async function openMenu() {
+  const mounted = await mountMenu()
+  rightClick(mounted.wrapper.get('.target').element)
+  await settle()
+  return mounted.wrapper
+}
+
+describe('ContextMenu', () => {
+  it('does not render the menu until it is opened', async () => {
+    await mountMenu()
+    expect(document.querySelector(MENU)).toBeNull()
   })
 
   it('opens on the native contextmenu event and prevents the browser default', async () => {
-    const wrapper = mountMenu()
-    const target = wrapper.get('.target')
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 60 })
-    target.element.dispatchEvent(event)
-    await wrapper.vm.$nextTick()
+    const { wrapper } = await mountMenu()
+    const event = rightClick(wrapper.get('.target').element, 50, 60)
+    await settle()
 
     expect(event.defaultPrevented).toBe(true)
-    expect(document.querySelector('.ui-contextmenu-menu')).not.toBeNull()
-    wrapper.unmount()
+    expect(document.querySelector(MENU)).not.toBeNull()
   })
 
   it('positions the menu at the pointer coordinates', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, clientX: 123, clientY: 77 }),
-    )
-    await wrapper.vm.$nextTick()
+    const { wrapper } = await mountMenu()
+    rightClick(wrapper.get('.target').element, 123, 77)
+    await settle()
 
-    const menu = document.querySelector('.ui-contextmenu-menu') as HTMLElement
-    expect(menu.style.left).toBe('123px')
-    expect(menu.style.top).toBe('77px')
-    wrapper.unmount()
+    expect(menuEl().style.left).toBe('123px')
+    expect(menuEl().style.top).toBe('77px')
   })
 
-  it('clamps position so the menu does not overflow the viewport', async () => {
-    const wrapper = mountMenu()
-    const menuEl = () => document.querySelector('.ui-contextmenu-menu') as HTMLElement
-
-    wrapper.get('.target').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, clientX: 5000, clientY: 5000 }),
-    )
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
-    Object.defineProperty(menuEl(), 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({ width: 200, height: 150, top: 0, left: 0, right: 200, bottom: 150 }),
-    })
-    // Re-open to trigger positioning against the stubbed rect. Clamping happens in a
-    // nextTick callback that itself writes a ref, so the write only reaches the DOM on
-    // the tick after that -- two awaits, matching how a real re-render settles.
-    wrapper.get('.target').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, clientX: 5000, clientY: 5000 }),
-    )
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+  it('clamps the position so the menu does not overflow the viewport', async () => {
+    const { wrapper } = await mountMenu()
+    const target = wrapper.get('.target').element
+    rightClick(target, 5000, 5000)
+    await settle()
+    elementSize(menuEl(), { width: 200, height: 150 })
+    // Opening again while it is open measures the menu at its new size and places it against the viewport edge.
+    rightClick(target, 5000, 5000)
+    await settle()
 
     expect(parseFloat(menuEl().style.left)).toBeLessThanOrEqual(window.innerWidth - 200)
     expect(parseFloat(menuEl().style.top)).toBeLessThanOrEqual(window.innerHeight - 150)
-    wrapper.unmount()
   })
 
-  it('closes on outside click', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
-    expect(document.querySelector('.ui-contextmenu-menu')).not.toBeNull()
+  it('closes on an outside click', async () => {
+    await openMenu()
+    expect(document.querySelector(MENU)).not.toBeNull()
 
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    expect(document.querySelector('.ui-contextmenu-menu')).toBeNull()
-    wrapper.unmount()
+    await settle()
+    expect(document.querySelector(MENU)).toBeNull()
   })
 
   it('closes on Escape', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+    await openMenu()
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await wrapper.vm.$nextTick()
-    expect(document.querySelector('.ui-contextmenu-menu')).toBeNull()
-    wrapper.unmount()
+    await settle()
+    expect(document.querySelector(MENU)).toBeNull()
   })
 
-  it('disables the disabled item: not clickable, not selectable, not a keyboard nav stop', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+  it('disables the disabled item: not clickable, not selectable and not a keyboard stop', async () => {
+    const wrapper = await openMenu()
 
-    const disabledBtn = Array.from(document.querySelectorAll('.ui-contextmenu-item')).find(
-      (el) => el.textContent?.trim() === 'Locked',
-    ) as HTMLButtonElement
-    expect(disabledBtn.disabled).toBe(true)
+    const disabledButton = itemLabelled('Locked')
+    expect(disabledButton.disabled).toBe(true)
 
-    disabledBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    disabledButton.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
     expect(wrapper.emitted('select')).toBeUndefined()
-    wrapper.unmount()
   })
 
   it('emits select with the chosen item and closes the menu', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+    const wrapper = await openMenu()
 
-    const renameBtn = Array.from(document.querySelectorAll('.ui-contextmenu-item')).find(
-      (el) => el.textContent?.trim() === 'Rename',
-    ) as HTMLButtonElement
-    renameBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    itemLabelled('Rename').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
 
     expect(wrapper.emitted('select')?.[0][0]).toEqual({ key: 'rename', label: 'Rename' })
-    expect(document.querySelector('.ui-contextmenu-menu')).toBeNull()
-    wrapper.unmount()
+    expect(document.querySelector(MENU)).toBeNull()
   })
 
-  it('moves focus to the first (non-disabled) item on open', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+  it('moves focus to the first non-disabled item on open', async () => {
+    await openMenu()
 
-    expect(document.activeElement?.textContent?.trim()).toBe('Rename')
-    wrapper.unmount()
+    expect(focusedLabel()).toBe('Rename')
   })
 
-  it('navigates items with ArrowDown/ArrowUp, skipping the disabled item', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+  it('navigates the items with ArrowDown and ArrowUp, skipping the disabled item', async () => {
+    await openMenu()
 
-    const menu = document.querySelector('.ui-contextmenu-menu') as HTMLElement
-    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    expect(document.activeElement?.textContent?.trim()).toBe('Delete')
+    menuEl().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(focusedLabel()).toBe('Delete')
 
-    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-    expect(document.activeElement?.textContent?.trim()).toBe('Rename')
-    wrapper.unmount()
+    menuEl().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(focusedLabel()).toBe('Rename')
   })
 
-  it('returns focus to the trigger element when closed', async () => {
-    const outside = document.createElement('button')
-    outside.textContent = 'origin'
-    document.body.appendChild(outside)
-    outside.focus()
+  it('returns focus to the element that had it before the menu opened', async () => {
+    const origin = document.createElement('button')
+    document.body.appendChild(origin)
+    origin.focus()
 
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement).not.toBe(outside)
+    await openMenu()
+    expect(document.activeElement).not.toBe(origin)
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement).toBe(outside)
-
-    wrapper.unmount()
-    outside.remove()
+    await settle()
+    expect(document.activeElement).toBe(origin)
   })
 
-  it('is teleported to <body>, not nested under its trigger', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+  it('is teleported to the body, not nested under its trigger', async () => {
+    const wrapper = await openMenu()
 
-    const menu = document.querySelector('.ui-contextmenu-menu') as HTMLElement
-    expect(menu.parentElement).toBe(document.body)
-    expect(wrapper.find('.ui-contextmenu-menu').exists()).toBe(false)
-    wrapper.unmount()
+    expect(menuEl().parentElement).toBe(document.body)
+    expect(wrapper.find(MENU).exists()).toBe(false)
   })
 
-  it('allocates a z-index higher than a menu opened before it', async () => {
-    const first = mountMenu()
-    const second = mountMenu()
+  it('allocates a higher z-index to a menu opened after another, which the new menu replaces', async () => {
+    const first = await mountMenu()
+    const second = await mountMenu()
 
-    first.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 1, clientY: 1 }))
-    await first.vm.$nextTick()
-    const firstMenu = document.querySelectorAll('.ui-contextmenu-menu')[0] as HTMLElement
-    const firstZ = Number(firstMenu.style.zIndex)
+    rightClick(first.wrapper.get('.target').element, 1, 1)
+    await settle()
+    const firstZ = Number(menuEl().style.zIndex)
 
-    second.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 1, clientY: 1 }))
-    await second.vm.$nextTick()
-    const secondMenu = document.querySelectorAll('.ui-contextmenu-menu')[1] as HTMLElement
+    // A new contextmenu event dismisses the open menu before the next trigger opens its own.
+    rightClick(second.wrapper.get('.target').element, 1, 1)
+    await settle()
 
-    expect(Number(secondMenu.style.zIndex)).toBeGreaterThan(firstZ)
-    first.unmount()
-    second.unmount()
+    expect(document.querySelectorAll(MENU)).toHaveLength(1)
+    expect(Number(menuEl().style.zIndex)).toBeGreaterThan(firstZ)
   })
 
-  it('opens above an open ModalShell and does not get pulled back into the modal focus trap', async () => {
-    const modal = mount(ModalShell, {
-      props: { open: true },
-      slots: { default: '<div data-modal-autofocus tabindex="-1">modal body</div>' },
-      attachTo: document.body,
-    })
-    await modal.vm.$nextTick()
+  it('opens above an open ModalShell and is not pulled back into the modal focus trap', async () => {
+    await mountMenuInModal()
+    await settle()
 
-    const menuWrapper = mount(ContextMenu, {
-      props: { items },
-      slots: { default: '<div class="target">right-click me</div>' },
-      attachTo: document.querySelector('.ui-modal-surface') as HTMLElement,
-    })
-    menuWrapper.get('.target').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }),
-    )
-    await menuWrapper.vm.$nextTick()
-    // ModalShell's document focusin guard re-runs asynchronously via nextTick chains in
-    // both components; flush one more tick so any (incorrect) yank-back would have landed.
-    await menuWrapper.vm.$nextTick()
+    rightClick(document.querySelector('.target')!)
+    await settle(2)
 
-    const menu = document.querySelector('.ui-contextmenu-menu') as HTMLElement
-    const modalSurface = document.querySelector('.ui-modal-surface') as HTMLElement
-    expect(Number(menu.style.zIndex)).toBeGreaterThan(Number(modalSurface.style.zIndex))
-    expect(menu.dataset.overlayFocusOwner).toBe(modalSurface.dataset.modalFocusScope)
-    expect(menu.contains(document.activeElement)).toBe(true)
+    const modalSurface = document.querySelector<HTMLElement>('.ui-modal-surface')!
+    expect(Number(menuEl().style.zIndex)).toBeGreaterThan(Number(modalSurface.style.zIndex))
+    expect(menuEl().dataset.overlayFocusOwner).toBe(modalSurface.dataset.modalFocusScope)
+    expect(menuEl().contains(document.activeElement)).toBe(true)
     expect(modalSurface.contains(document.activeElement)).toBe(false)
-
-    menuWrapper.unmount()
-    modal.unmount()
   })
 
-  it('Escape while open inside a ModalShell closes only the menu, not the modal', async () => {
-    const modal = mount(ModalShell, {
-      props: { open: true },
-      slots: { default: '<div data-modal-autofocus tabindex="-1">modal body</div>' },
-      attachTo: document.body,
-    })
-    await modal.vm.$nextTick()
+  it('closes only the menu on Escape while it is open inside a ModalShell, not the modal', async () => {
+    const { wrapper: modal } = await mountMenuInModal()
+    await settle()
 
-    const menuWrapper = mount(ContextMenu, {
-      props: { items },
-      slots: { default: '<div class="target">right-click me</div>' },
-      attachTo: document.querySelector('.ui-modal-surface') as HTMLElement,
-    })
-    menuWrapper.get('.target').element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }),
-    )
-    await menuWrapper.vm.$nextTick()
-    await menuWrapper.vm.$nextTick()
-    expect(document.querySelector('.ui-contextmenu-menu')).not.toBeNull()
+    rightClick(document.querySelector('.target')!)
+    await settle(2)
+    expect(document.querySelector(MENU)).not.toBeNull()
 
-    // A real Escape keypress originates at whatever currently has focus -- the first
-    // menu item here -- and bubbles up through <body>/<html>/document, so dispatching
-    // it there (rather than directly on `document`) actually exercises capture-vs-
-    // bubble ordering between ContextMenu's and ModalShell's document-level Escape
-    // handlers instead of plain listener-registration order.
-    const focused = document.activeElement as HTMLElement
-    focused.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    await menuWrapper.vm.$nextTick()
+    // A real Escape starts at the focused element (the first menu item) and bubbles up, so the menu's and the modal's
+    // document-level handlers are tested in the order a keypress really reaches them.
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
 
-    expect(document.querySelector('.ui-contextmenu-menu')).toBeNull()
+    expect(document.querySelector(MENU)).toBeNull()
     expect(modal.emitted('close')).toBeUndefined()
-
-    menuWrapper.unmount()
-    modal.unmount()
   })
 
-  it('preserves the original focus-return target when openAt is invoked again while already open', async () => {
-    const outside = document.createElement('button')
-    outside.textContent = 'origin'
-    document.body.appendChild(outside)
-    outside.focus()
+  it('keeps the original focus-return target when it is placed again while already open', async () => {
+    const origin = document.createElement('button')
+    document.body.appendChild(origin)
+    origin.focus()
 
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement?.textContent?.trim()).toBe('Rename')
+    const wrapper = await openMenu()
+    expect(focusedLabel()).toBe('Rename')
 
-    // Reposition while still open (e.g. an imperative re-invocation from a different
-    // trigger, the earlier implementation) -- focus is currently on the first menu item, which must
-    // NOT overwrite the real focus-return target captured on the first open.
-    ;(wrapper.vm as unknown as { openAt: (x: number, y: number) => void }).openAt(40, 40)
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement?.textContent?.trim()).toBe('Rename')
+    // Placing it again while open must not take the focused menu item as the element to return to.
+    exposed<{ openAt: (x: number, y: number) => void }>(wrapper).openAt(40, 40)
+    await settle()
+    expect(focusedLabel()).toBe('Rename')
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await wrapper.vm.$nextTick()
-    expect(document.activeElement).toBe(outside)
-
-    wrapper.unmount()
-    outside.remove()
+    await settle()
+    expect(document.activeElement).toBe(origin)
   })
 
-  it('removes document listeners on unmount (no stray outside-click/escape handling)', async () => {
-    const wrapper = mountMenu()
-    wrapper.get('.target').element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
-    await wrapper.vm.$nextTick()
+  it('removes its document listeners on unmount, so no stray outside-click or Escape handling is left', async () => {
+    const wrapper = await openMenu()
     wrapper.unmount()
 
     expect(() => {
