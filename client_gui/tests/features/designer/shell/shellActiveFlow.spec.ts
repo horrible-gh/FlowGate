@@ -55,7 +55,7 @@ describe('DesignerShell active Flow', () => {
     expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBeNull()
   })
 
-  it('clears the active Flow when the current Project changes', async () => {
+  it('keeps the active Flow and File context when another Project opens', async () => {
     const wrapper = await mountDesignerShell()
     await activateCanvas(wrapper)
     await openFileToolAsTab(wrapper)
@@ -64,14 +64,19 @@ describe('DesignerShell active Flow', () => {
     useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
     await settle(6)
 
-    expect(tabNames(wrapper)).toEqual([])
-    // the new Project starts without a work target — empty Center frame.
-    expect(wrapper.find('[data-test="designer-center-unselected"]').exists()).toBe(true)
-    // With no Flow the File tool says so instead of making its Explorer.
-    expect(wrapper.findComponent(DesignerFileExplorer).exists()).toBe(false)
-    expect(wrapper.find('[data-test="designer-right-file-no-flow"]').exists()).toBe(true)
+    expect(useProjectStore().openProjectIds).toEqual(['p', 'q'])
+    expect(tabNames(wrapper)).toEqual(['F2Canvas'])
+    expect(activeTab(wrapper).text()).toBe('F2Canvas')
+    expect(wrapper.findComponent(DesignerFileExplorer).props('flow')).toEqual({ groupId: 'p.ui.0002', name: 'Canvas' })
+    expect(wrapper.findComponent(ProjectExplorer).props('projectId')).toBe('p')
+    expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('p.ui.0002')
+    await doubleClick(wrapper, 'm')
+    await doubleClick(wrapper, 'Beta Flow')
+    expect(tabNames(wrapper)).toEqual(['F2Canvas', 'F1Beta Flow'])
+    expect(activeTab(wrapper).text()).toBe('F1Beta Flow')
+    expect(wrapper.findComponent(DesignerFileExplorer).props('flow')).toEqual({ groupId: 'q.m.0001', name: 'Beta Flow' })
     expect(wrapper.findComponent(ProjectExplorer).props('projectId')).toBe('q')
-    expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBeNull()
+    expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('q.m.0001')
   })
 
   it('shows the empty states of both Explorers and reads nothing of a Project without a current Project', async () => {
@@ -83,9 +88,9 @@ describe('DesignerShell active Flow', () => {
     // The File tool, shown as a tab of the right Dock, says there is no Flow.
     await openFileToolAsTab(wrapper)
     expect(wrapper.find('[data-test="designer-right-file-no-flow"]').exists()).toBe(true)
-    // The person's saved Dock sizes are read on every entry; nothing of a Project is.
+    // Entry reads preferences and access capabilities, but no Project work data.
     const reads = apiFake.requests.filter((request) => request.method === 'GET').map((request) => request.path)
-    expect(reads.filter((path) => !PERMISSION_READS.includes(path))).toEqual([])
+    expect(reads.filter((path) => !PERMISSION_READS.includes(path) && !/^\/api\/v1\/projects\/[^/]+\/capabilities$/.test(path))).toEqual([])
   })
 
   it.fails('product bug: the Window menu File row opens the File tool, which says there is no Flow', async () => {
