@@ -4,7 +4,7 @@ import { refusal, runControl } from '@testkit/seed/features/designer/center/runC
 import { createDesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import type { FlowGraphSource, FlowRunInfo } from '@/features/designer/center/graph/flowGraphSource'
 import { fixtureFlowGraphSource } from '@/features/designer/center/graph/fixtureFlowGraphSource'
-import { createFlowRunControl, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
+import { createFlowRunControl, createFlowRunState, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
 import { settle } from '@testkit/time/settle'
 
 describe('pre-confirm adoption assessment', () => {
@@ -70,11 +70,9 @@ describe('confirmed latest candidate', () => {
   })
 })
 
-// The top band's run buttons on the server Graph run: Run all starts or resumes the run, Next step runs one step
-// (start or resume, then stop at once), Stop stops it. The draft is confirmed first; a refusal is kept with its server
-// code and the run is read again; every answer reads the Canvas again. A Stop pressed while a start or resume is
-// answered is kept and sent once the run is known. The Center session reads the run with every Graph read.
-
+// The top band sends one command per button: full / step start, pause, resume, or stop.
+// A single pending action prevents other commands until the server answers.
+// The server owns the run identity, status, and step completion.
 const P = 'p'
 const F = 'p.ui.0001'
 
@@ -101,17 +99,22 @@ function fakeSource(initial: FlowRunInfo | null = null): FakeRunSource {
       await source.holds.current
       return source.run
     },
-    startRun: async (_p, flowId) => {
-      source.calls.push(`start ${flowId}`)
+    startRun: async (_p, flowId, mode) => {
+      source.calls.push(`start ${flowId} ${mode}`)
       await source.holds.start
-      if (source.refuseStart) throw Object.assign(new Error('refused'), { code: source.refuseStart })
-      seq += 1
-      source.run = { runId: `run_${seq}`, status: 'running', openNodeKeys: ['gn_a'] }
+      if (source.refuseStart) throw Object.assign(new Error('refused'), { code: source.refuseStart, status: 409 })
+      const runId = source.run?.runId ?? `run_${++seq}`
+      source.run = { runId, status: mode === 'step' ? 'idle' : 'running', openNodeKeys: ['gn_a'] }
       return source.run
     },
     stopRun: async (_p, runId) => {
       source.calls.push(`stop ${runId}`)
-      source.run = { ...source.run!, status: 'stopped' }
+      source.run = { ...source.run!, status: 'idle' }
+      return source.run
+    },
+    pauseRun: async (_p, runId) => {
+      source.calls.push(`pause ${runId}`)
+      source.run = { ...source.run!, status: 'paused' }
       return source.run
     },
     resumeRun: async (_p, runId) => {
@@ -135,7 +138,9 @@ function hold(source: FakeRunSource, request: Request): () => void {
 }
 
 function control(source: FakeRunSource, prepare: () => boolean | Promise<boolean> = () => true) {
-  const runs = reactive<Record<string, FlowRunState>>({})
+  const runs = reactive<Record<string, FlowRunState>>({
+    [F]: { ...createFlowRunState(), run: source.run, readState: 'read' },
+  })
   const refresh = vi.fn()
   let open = true
   const ctl = createFlowRunControl({ source, projectId: () => P, isOpen: () => open, prepare, refresh }, runs)
@@ -143,127 +148,115 @@ function control(source: FakeRunSource, prepare: () => boolean | Promise<boolean
 }
 
 describe('flowRunControl run buttons', () => {
-  it('runs all and keeps it going, stops, then resumes the same run with all', async () => {
+  it('runs all, stops, then starts a full command on the same idle run', async () => {
     const source = fakeSource()
     const { ctl, runs, refresh } = control(source)
     expect(ctl.available).toBe(true)
-
     expect(await ctl.run(F, 'all')).toBe(true)
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`])
-    expect(runs[F]).toMatchObject({ run: { runId: 'run_1', status: 'running' }, mode: 'all', action: null, error: null })
+    expect(source.calls).toEqual([`start ${F} full`])
+    expect(runs[F]).toMatchObject({ run: { runId: 'run_1', status: 'running' }, action: null, error: null })
     expect(refresh).toHaveBeenCalledWith(F)
 
     expect(await ctl.stop(F)).toBe(true)
-    expect(source.calls.slice(2)).toEqual(['stop run_1'])
-    expect(runs[F]).toMatchObject({ run: { status: 'stopped' }, mode: null })
+    expect(source.calls).toEqual([`start ${F} full`, 'stop run_1'])
+    expect(runs[F]).toMatchObject({ run: { status: 'idle' }, action: null })
 
     expect(await ctl.run(F, 'all')).toBe(true)
-    expect(source.calls.slice(3)).toEqual([`current ${F}`, 'resume run_1'])
-    expect(runs[F].run?.status).toBe('running')
+    expect(source.calls.slice(2)).toEqual([`start ${F} full`])
+    expect(runs[F].run).toMatchObject({ runId: 'run_1', status: 'running' })
   })
 
-  it('runs one step by starting then stopping at once; on a running run it only stops', async () => {
+  it('sends one step command and uses the server settled status without sending stop or resume', async () => {
     const source = fakeSource()
     const { ctl, runs } = control(source)
     expect(await ctl.run(F, 'next')).toBe(true)
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`, 'stop run_1'])
-    expect(runs[F]).toMatchObject({ run: { status: 'stopped' }, mode: null })
+    expect(source.calls).toEqual([`start ${F} step`])
+    expect(runs[F]).toMatchObject({ run: { runId: 'run_1', status: 'idle' }, action: null })
 
     expect(await ctl.run(F, 'next')).toBe(true)
-    expect(source.calls.slice(3)).toEqual([`current ${F}`, 'resume run_1', 'stop run_1'])
-
+    expect(source.calls).toEqual([`start ${F} step`, `start ${F} step`])
     source.run = { runId: 'run_9', status: 'running', openNodeKeys: [] }
-    expect(await ctl.run(F, 'next')).toBe(true)
-    expect(source.calls.slice(6)).toEqual([`current ${F}`, 'stop run_9'])
+    ctl.read(F)
+    await settle()
+    expect(await ctl.run(F, 'next')).toBe(false)
+    expect(source.calls.every(call => !call.startsWith('stop'))).toBe(true)
+    expect(runs[F].run).toMatchObject({ runId: 'run_9', status: 'running' })
   })
 
   it('keeps the pending action while the start is answered and takes no second command meanwhile', async () => {
     const source = fakeSource()
     const { ctl, runs } = control(source)
+    const release = hold(source, 'start')
     const going = ctl.run(F, 'all')
+    await settle()
     expect(runs[F].action).toBe('all')
     expect(await ctl.run(F, 'next')).toBe(false)
     expect(await ctl.run(F, 'all')).toBe(false)
+    release()
     expect(await going).toBe(true)
-    expect(runs[F]).toMatchObject({ action: null, run: { status: 'running' }, mode: 'all' })
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`])
+    expect(runs[F]).toMatchObject({ action: null, run: { status: 'running' } })
+    expect(source.calls).toEqual([`start ${F} full`])
   })
 
-  // The Shell shows the waiting button as ■ Stop (enabled): its click must not be lost.
-  it('keeps a stop pressed while the start is answered and stops the run once the start names it', async () => {
+  it('does not queue stop while start is pending and stops once the server names the run', async () => {
     const source = fakeSource()
     const { ctl, runs } = control(source)
     const release = hold(source, 'start')
     const going = ctl.run(F, 'all')
-    await settle(2)
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`])
+    await settle()
+    expect(source.calls).toEqual([`start ${F} full`])
     expect(runs[F].action).toBe('all')
-
-    const stopping = ctl.stop(F)
-    await settle(2)
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`])
+    expect(await ctl.stop(F)).toBe(false)
     release()
     expect(await going).toBe(true)
-    expect(await stopping).toBe(true)
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`, 'stop run_1'])
-    expect(source.run?.status).toBe('stopped')
-    expect(runs[F]).toMatchObject({ run: { runId: 'run_1', status: 'stopped' }, action: null, mode: null, error: null })
-
-    // The kept stop went with that action: the next all resumes and keeps going.
-    expect(await ctl.run(F, 'all')).toBe(true)
-    expect(source.calls.slice(3)).toEqual([`current ${F}`, 'resume run_1'])
-    expect(runs[F]).toMatchObject({ run: { status: 'running' }, mode: 'all' })
+    expect(source.calls).toEqual([`start ${F} full`])
+    expect(await ctl.stop(F)).toBe(true)
+    expect(source.calls).toEqual([`start ${F} full`, 'stop run_1'])
+    expect(runs[F]).toMatchObject({ run: { runId: 'run_1', status: 'idle' }, action: null, error: null })
   })
 
-  it('stops the resumed run when a stop is pressed while the resume is answered (all and next)', async () => {
-    const source = fakeSource({ runId: 'run_4', status: 'stopped', openNodeKeys: [] })
+  it('pauses, resumes and stops the known run without starting another command', async () => {
+    const source = fakeSource({ runId: 'run_4', status: 'running', openNodeKeys: [] })
     const { ctl, runs } = control(source)
-    let release = hold(source, 'resume')
-    let going = ctl.run(F, 'all')
-    await settle(2)
-    let stopping = ctl.stop(F)
+    expect(await ctl.pause(F)).toBe(true)
+    expect(runs[F].run?.status).toBe('paused')
+    const release = hold(source, 'resume')
+    const going = ctl.resume(F)
+    await settle()
+    expect(await ctl.stop(F)).toBe(false)
+    expect(await ctl.run(F, 'next')).toBe(false)
     release()
     expect(await going).toBe(true)
-    expect(await stopping).toBe(true)
-    expect(source.calls).toEqual([`current ${F}`, 'resume run_4', 'stop run_4'])
-    expect(runs[F]).toMatchObject({ run: { status: 'stopped' }, mode: null })
-
-    release = hold(source, 'resume')
-    going = ctl.run(F, 'next')
-    await settle(2)
-    stopping = ctl.stop(F)
-    release()
-    expect(await going).toBe(true)
-    expect(await stopping).toBe(true)
-    expect(source.calls.slice(3)).toEqual([`current ${F}`, 'resume run_4', 'stop run_4'])
-    expect(runs[F].run?.status).toBe('stopped')
+    expect(runs[F].run?.status).toBe('running')
+    expect(await ctl.stop(F)).toBe(true)
+    expect(source.calls).toEqual(['pause run_4', 'resume run_4', 'stop run_4'])
+    expect(runs[F].run?.status).toBe('idle')
   })
 
-  it('starts nothing when a stop went first; a refused start keeps its refusal', async () => {
+  it('drops a pending action when its tab closes and keeps a later refused start on a new tab', async () => {
     const source = fakeSource()
-    const { ctl, runs } = control(source)
-    const release = hold(source, 'current')
-    const going = ctl.run(F, 'all')
-    await settle(2)
-    const stopping = ctl.stop(F)
+    const first = control(source)
+    const release = hold(source, 'start')
+    const going = first.ctl.run(F, 'all')
+    await settle()
+    first.close()
+    first.ctl.forget(F)
     release()
     expect(await going).toBe(false)
-    expect(await stopping).toBe(true)
-    await settle(2)
-    expect(source.calls.filter((call) => !call.startsWith('current'))).toEqual([])
-    expect(runs[F]).toMatchObject({ run: null, action: null, mode: null, error: null })
+    expect(first.runs[F]).toBeUndefined()
 
-    // A start refused while a stop waited: nothing ran, the refusal is told, and the stop did not stop anything.
+    // A server refusal while another stop is attempted: only the refusal is recorded.
+    source.run = null
     source.refuseStart = 'run_policy_undecided'
+    const { ctl, runs } = control(source)
     const refused = hold(source, 'start')
     const failing = ctl.run(F, 'all')
-    await settle(2)
-    const stopped = ctl.stop(F)
+    await settle()
+    expect(await ctl.stop(F)).toBe(false)
     refused()
     expect(await failing).toBe(false)
-    expect(await stopped).toBe(false)
-    expect(runs[F].error?.code).toBe('run_policy_undecided')
-    expect(source.calls.filter((call) => call.startsWith('stop'))).toEqual([])
+    expect(runs[F].error).toMatchObject({ code: 'run_policy_undecided', outcome: 'rejected' })
+    expect(source.calls.filter(call => call.startsWith('stop'))).toEqual([])
   })
 
   it('starts nothing when the draft could not be confirmed', async () => {
@@ -281,7 +274,7 @@ describe('flowRunControl run buttons', () => {
     expect(await ctl.run(F, 'all')).toBe(false)
     await settle(2)
     expect(runs[F].error).toMatchObject({ code: 'run_policy_undecided', seq: 1 })
-    expect(source.calls).toEqual([`current ${F}`, `start ${F}`, `current ${F}`])
+    expect(source.calls).toEqual([`start ${F} full`, `current ${F}`])
     expect(await ctl.run(F, 'all')).toBe(false)
     expect(runs[F].error?.seq).toBe(2)
     source.refuseStart = null
@@ -290,16 +283,17 @@ describe('flowRunControl run buttons', () => {
   })
 
   it('keeps the server run on read; drops answers of a closed tab; forget and clear drop the state', async () => {
-    const source = fakeSource({ runId: 'run_7', status: 'stopped', openNodeKeys: [] })
+    const source = fakeSource({ runId: 'run_7', status: 'idle', openNodeKeys: [] })
     const { ctl, runs, close } = control(source)
     ctl.read(F)
     await settle(2)
-    expect(runs[F].run).toMatchObject({ runId: 'run_7', status: 'stopped' })
+    expect(runs[F].run).toMatchObject({ runId: 'run_7', status: 'idle' })
+    const release = hold(source, 'current')
+    ctl.read(F)
+    close()
     ctl.forget(F)
     expect(runs[F]).toBeUndefined()
-
-    close()
-    ctl.read(F)
+    release()
     await settle(2)
     expect(runs[F]).toBeUndefined()
     ctl.clear()
@@ -315,24 +309,27 @@ describe('flowRunControl run buttons', () => {
 
 describe('Center session run with the Graph', () => {
   it('reads the run with the Graph, runs and stops it, and forgets it with the tab', async () => {
-    const source = fakeSource({ runId: 'run_3', status: 'stopped', openNodeKeys: [] })
+    const source = fakeSource({ runId: 'run_3', status: 'idle', openNodeKeys: [] })
     const center = createDesignerCenterSession({ source })
     center.setProject(P)
     expect(center.canRun).toBe(true)
     center.openFlow({ projectId: P, flowId: F, flowName: 'Canvas' })
     await settle(2)
-    expect(center.activeRun.value?.run).toMatchObject({ runId: 'run_3', status: 'stopped' })
+    expect(center.activeRun.value?.run).toMatchObject({ runId: 'run_3', status: 'idle' })
     // What the Shell shows is derived (computed): every change of the run state must reach it.
     const shown = computed(() => `${center.activeRun.value?.action ?? '-'} ${center.activeRun.value?.run?.status ?? '-'}`)
-    expect(shown.value).toBe('- stopped')
+    expect(shown.value).toBe('- idle')
 
     const going = center.runFlow(F, 'all')
-    expect(shown.value).toBe('all stopped')
+    expect(shown.value).toBe('all idle')
     expect(await going).toBe(true)
     expect(shown.value).toBe('- running')
-    expect(center.activeRun.value).toMatchObject({ run: { status: 'running' }, mode: 'all' })
+    expect(center.activeRun.value).toMatchObject({ run: { status: 'running' }, action: null })
+    // The command refreshes the Canvas and the run; the next button waits for that read.
+    await settle()
+    expect(center.activeRunStatus.value.known).toBe(true)
     expect(await center.stopRun(F)).toBe(true)
-    expect(shown.value).toBe('- stopped')
+    expect(shown.value).toBe('- idle')
 
     center.closeFlow(F)
     expect(center.activeRun.value).toBeNull()
