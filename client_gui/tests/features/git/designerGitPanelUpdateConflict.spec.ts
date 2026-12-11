@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callsOf, clickEl, GROUP, mountPanel, PROJECT, q } from '@testkit/seed/features/git/gitPanelScreen'
+import { callsOf, GROUP, serveGitPanelRoutes, PROJECT, q } from '@testkit/seed/features/git/gitPanelScreen'
 import { conflictSession, createGitSourceFake, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
 import { worktreeStatus } from '@testkit/seed/features/git/worktreeData'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
@@ -20,6 +20,7 @@ async function open(kind: string) {
     { status: gitStatus({ pending: [] }), conflicts: { ...conflictSession(), mergeId: 553 } },
     { worktree: wt.source },
   )
+  serveGitPanelRoutes()
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: PROJECT, flow: { groupId: GROUP, name: 'Flow' }, source: fake.source, readOnly: false },
   })

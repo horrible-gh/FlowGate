@@ -1,3 +1,4 @@
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 // What the Project Explorer shows after a File menu open while its search hides the target.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
@@ -8,6 +9,8 @@ import {
 } from '@testkit/seed/features/designer/fileMenu/fileMenuShell'
 
 beforeEach(() => {
+  scrollIntoViewCapture()
+
   serveFlowCreate(serveFileMenu())
 })
 

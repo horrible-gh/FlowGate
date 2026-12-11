@@ -4,7 +4,7 @@ import type { GitConfigSave, GitConfigView } from '@/features/git/types'
 import { mountApp } from '@testkit/mount/mountApp'
 import { GIT_GROUP_ID, GIT_PROJECT_ID, createGitSourceFake, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
 import { apiFake } from '@testkit/network/apiFake'
-import { developerProject } from '@testkit/seed/shared/permissions/capabilityAnswers'
+import { developerProject, projectRow } from '@testkit/seed/shared/permissions/capabilityAnswers'
 import { settle } from '@testkit/time/settle'
 
 export const PROJECT = GIT_PROJECT_ID
@@ -42,9 +42,14 @@ export function offlineSource(overrides: Partial<GitSource> = {}): GitFake {
   return fake
 }
 
-export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}) {
+export function serveGitPanelRoutes() {
+  apiFake.on('GET /api/v1/projects', apiFake.ok({ data: [projectRow(PROJECT, developerProject())] }))
   apiFake.on('GET /api/v1/flows/:flow/runs/current', apiFake.ok({ run: null }))
   apiFake.on('GET /api/v1/projects/:project/capabilities', apiFake.ok({ capabilities: developerProject() }))
+}
+
+export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}) {
+  serveGitPanelRoutes()
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: PROJECT, flow: FLOW, source: fake.source, ...props },
   })

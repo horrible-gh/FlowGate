@@ -47,6 +47,7 @@ afterEach(() => {
 
 async function mountTab(target: InspectorTarget): Promise<Page> {
   const { wrapper } = await mountApp(TestSpecTab, { props: { target } })
+  await settle(3)
   return wrapper as unknown as Page
 }
 const reads = (): RecordedRequest[] => server.calls('GET', '/test-document')

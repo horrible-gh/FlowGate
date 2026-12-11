@@ -30,7 +30,6 @@ const X = '12345678-1234-4567-89ab-123456789abc'
 const Y = '12345678-1234-4567-89ab-123456789abd'
 const LEASE_MS = 6_000
 const STEP_MS = 50
-
 type Accepted = { run_id: string; command_seq: number; mode: string; cause: string }
 const rawRun = (status = 'idle', seq = 0) => ({ run_id: 'run_1', flow_id: 'f', status, last_event_seq: seq, idle_reason: status === 'idle' ? 'step_done' : null })
 const envelope = (code: string) => ({ ok: false, error: { code, message: 'private' } })
@@ -38,7 +37,6 @@ const created = (body: { command_request_id: string }) => apiFake.ok({ run: rawR
   command: { command_request_id: body.command_request_id, run_id: 'run_1', command_seq: 1, replayed: false } }, 201)
 
 let clock: FakeClock
-
 async function drive<T>(work: Promise<T>): Promise<T> {
   const box: { result?: { ok: T } | { error: unknown } } = {}
   void work.then((ok) => { box.result = { ok } }, (error: unknown) => { box.result = { error } })

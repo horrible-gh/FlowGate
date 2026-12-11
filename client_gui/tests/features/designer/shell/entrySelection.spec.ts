@@ -1,3 +1,4 @@
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ProjectExplorer } from '@/features/designer'
 import { useProjectStore } from '@/features/project'
@@ -14,6 +15,8 @@ import {
 import { settle } from '@testkit/time/settle'
 
 beforeEach(() => {
+  scrollIntoViewCapture()
+
   prepareShell()
 })
 

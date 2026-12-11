@@ -1,3 +1,4 @@
+import { authMeBody, nobodySystem } from '@testkit/seed/shared/permissions/capabilityAnswers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { mount, type VueWrapper } from '@vue/test-utils'
@@ -9,10 +10,10 @@ import { DesignerGitPanel } from '@/features/git'
 import { createHttpGitSource } from '@/features/git/gitSource'
 import FlowBaseBranchDialog from '@/features/designer/fileMenu/FlowBaseBranchDialog.vue'
 import { apiFake, type RecordedRequest, type Reply } from '@testkit/network/apiFake'
-import { clickEl, GROUP as G, PROJECT as P, q } from '@testkit/seed/features/git/gitPanelScreen'
+import { GROUP as G, PROJECT as P, q, serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
 import { createGitSourceFake, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
-import { openGitWindowTab } from '@testkit/seed/features/git/worktreePanelScreen'
+import { clickEl, openGitWindowTab } from '@testkit/seed/features/git/worktreePanelScreen'
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 import { exposed } from '@testkit/mount/exposed'
@@ -55,6 +56,8 @@ beforeEach(() => {
   store = useProjectStore()
   stored = BASE
   locked = false
+  serveGitPanelRoutes()
+  apiFake.on('GET /auth/me', apiFake.ok(authMeBody('alice', nobodySystem())))
   apiFake.on('GET /api/v1/groups/:id/work-base', workBaseReply)
   apiFake.on('GET /api/v1/projects/:id/git/work-base-options', apiFake.ok({ git_enabled: true, base_branch: 'main', branches: ['main', BASE, SAVED].map((name) => ({ name, is_project_base: name === 'main' })) }))
   apiFake.on('GET /api/v1/projects/:id/groups/tree', apiFake.ok({ data: { nodes: [] } }))

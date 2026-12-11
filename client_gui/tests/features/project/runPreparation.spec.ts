@@ -13,6 +13,7 @@ import { startFlowRun, fetchCurrentFlowRun, pauseFlowRun, resumeFlowRun, stopFlo
 import { createServerFlowGraphSource } from '@/features/designer/center/graph/serverFlowGraphSource'
 import { createFlowRunControl, createFlowRunState, type FlowRunState, type FlowRunControlDeps } from '@/features/designer/center/run/flowRunControl'
 import { createRunCommandStore, runCommandKey, runCommandOrphanKey, COMMAND_UUID, STALE_AFTER_MS, type CommandStorage } from '@/features/designer/center/run/runCommandStore'
+import { RUN_COMMAND_LOCK_PREFIX } from '@/features/designer/center/run/runCommandLock'
 import { recentRunFailureDiagnostics, RUN_FAILURE_DIAGNOSTICS_KEY, RUN_FAILURE_DIAGNOSTICS_LIMIT, type RunFailureDiagnostic } from '@/features/designer/center/run/runFailureDiagnostic'
 import { runErrorText } from '@/features/designer/shell/runFailureToast'
 import { AiRequestError } from '@/features/ai/api'

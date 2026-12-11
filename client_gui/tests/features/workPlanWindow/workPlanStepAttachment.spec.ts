@@ -1,3 +1,4 @@
+import { pencil } from '@testkit/seed/features/workPlanWindow/stepWindowHost'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { workPlanUploadInstruction } from '@/features/document'
 import { saveWorkPlanStep, uploadWorkPlanStepFile, workPlanStepPending } from '@/features/workPlanWindow/workPlanStepEditWindows'
@@ -6,7 +7,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import {
   child, chooseFile, confirm, disabled, fill, mountEditWindows, openStep, quantity, refFile, serveSteps, win, type StepServer,
 } from '@testkit/seed/features/workPlanWindow/stepWindowHost'
-import { PLAN_DOC, WP_PATH, click, open, pencil, q, resetWindows } from '@testkit/seed/features/workPlanWindow/planEditHost'
+import { PLAN_DOC, WP_PATH, click, open, q, resetWindows } from '@testkit/seed/features/workPlanWindow/planEditHost'
 import { settle } from '@testkit/time/settle'
 
 // The pre-instruction attachment of a Step: the reserved file the server holds, what an upload refusal does, and late answers.
