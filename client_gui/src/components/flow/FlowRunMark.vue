@@ -1,5 +1,5 @@
 <template>
-  <!-- F91-18: a Flow run's mark, shared by the Flow tab and the project tree. Running spins, stopping spins dimmed, paused shows two bars. -->
+  <!-- A Flow run's mark, shared by the Flow tab and the project tree. Running spins, stopping spins dimmed, paused shows two bars. -->
   <span class="flow-run-mark" :class="`is-${state}`" role="img" :aria-label="label" :title="tooltip ? label : undefined" />
 </template>
 

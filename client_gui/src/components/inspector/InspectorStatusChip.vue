@@ -1,8 +1,7 @@
 <template>
   <!-- Inspector status chip (parts): one short state label with a
        tone. The feature maps its own value to the label and tone; this part only shows them.
-       the v7 pill (insp-v4 `.pill` / `.status-pill`): seven tones (the five
-       0048 tones plus `running` (purple) and `hold` (steel)), an optional leading ● dot, an optional
+       Seven tones (including `running` in purple and `hold` in steel), an optional leading ● dot, an optional
        sub text after the label ("· 자동", "2/4") and a hover title (the reason behind the state). -->
   <span
     class="inspector-status-chip"

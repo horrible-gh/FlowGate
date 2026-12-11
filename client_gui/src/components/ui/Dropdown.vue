@@ -28,7 +28,7 @@
 // bubbles from the trigger element up through the wrapper). `toggle`/`open`/`close` are only
 // ever invoked once, by whatever element the caller wires them to via the scoped trigger slot.
 //
-// F160-3: opened from the Designer, the menu carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere); its
+// Opened from the Designer, the menu follows its overall font size zoom (`popupZoom`, 1 elsewhere); its
 // place is measured in viewport px and divided by that zoom (`popupPx`), so it still opens at the trigger.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
