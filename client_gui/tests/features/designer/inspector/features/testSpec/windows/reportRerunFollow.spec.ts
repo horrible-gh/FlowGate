@@ -30,7 +30,8 @@ beforeEach(() => {
 })
 afterEach(() => ui.dispose())
 
-const detailCase = (w: VueWrapper) => w.get('[data-test="report-detail"]').attributes('data-case')
+const caseRow = (w: VueWrapper, id: string) => w.get('[data-test="test-scenario-row"][data-case="' + id + '"]')
+const result = (w: VueWrapper, id: string) => caseRow(w, id).get('[data-test="test-scenario-result"]').text()
 
 /** The rerun of one case: the run is live until the run-finished event reloads the result. */
 const startRun = (caseId: string) => () => {
@@ -47,16 +48,16 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     frames = projectEventFrames()
   })
 
-  async function rerunTc2(filter: 'flagged' | 'all') {
+  async function rerunTc2() {
     server.next('retry', startRun('TC-2'))
-    const w = await ui.render(['report'], 'TC-2'); frames.open()
-    if (filter === 'all') { await w.get('[data-test="report-filter"] [data-value="all"]').trigger('click'); await settle(2) }
-    expect(detailCase(w)).toBe('TC-2')
-    await w.get('[data-test="report-other"]').trigger('click')
-    await w.get('[data-test="report-cause"][data-cause="env"]').trigger('click'); await settle(3)
+    const w = await ui.render(['report'], null); frames.open()
+    await caseRow(w, 'TC-2').get('[data-test="test-scenario-open"]').trigger('click'); await settle(3)
+    expect(ui.session().windows.case.caseId).toBe('TC-2')
+    await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
     expect(server.requests('POST', '/cases/TC-2/run')).toHaveLength(1)
-    // Accepted, not ended: the selection stays on the rerun case.
-    expect(detailCase(w)).toBe('TC-2'); expect(w.get('[data-test="report-decision"]').text()).toContain('이 케이스 재실행 중')
+    expect(ui.session().windows.case.caseId).toBe('TC-2')
+    expect(result(w, 'TC-2')).toBe('실행 중')
+    expect(result(w, 'TC-1')).toBe('불합격')
     return w
   }
 
@@ -72,34 +73,52 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     await clock.advance(INSPECTOR_REFRESH_COALESCE_MS); await settle(3)
   }
 
-  for (const filter of ['flagged', 'all'] as const) {
-    it(`a pass selects the next unchecked case after it (${filter} filter)`, async () => {
-      const w = await rerunTc2(filter)
-      await finish('passed', 'PASS')
-      expect(ui.session().presentation.value.stage).toBe(5)
-      expect(detailCase(w)).toBe('TC-3')
-    })
-  }
-
-  it('a failing rerun keeps the case selected as a confirmation target', async () => {
-    const w = await rerunTc2('flagged')
-    await finish('passed', 'FAIL')
-    expect(detailCase(w)).toBe('TC-2'); expect(w.get('[data-test="report-actual"]').text()).toContain('Still failing')
+  it('a passed rerun updates only its case result while unchecked cases remain available', async () => {
+    const w = await rerunTc2()
+    await finish('passed', 'PASS')
+    expect(ui.session().presentation.value.stage).toBe(5)
+    expect(result(w, 'TC-2')).toBe('합격')
+    expect(result(w, 'TC-1')).toBe('불합격')
+    expect(result(w, 'TC-3')).toBe('미실시')
+    expect(ui.session().windows.case.caseId).toBe('TC-2')
+    await caseRow(w, 'TC-3').get('[data-test="test-scenario-open"]').trigger('click'); await settle(3)
+    expect(ui.session().windows.case.caseId).toBe('TC-3')
   })
 
-  it('a cancelled rerun keeps the case selected and says so', async () => {
-    const w = await rerunTc2('all')
+  it('a passed rerun refreshes the shared list counts without sending a result entry', async () => {
+    const w = await rerunTc2()
+    await finish('passed', 'PASS')
+    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
+    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 1')
+    expect(w.get('[data-test="test-scenario-tally-fail"]').text()).toBe('불합격 1')
+    expect(server.requests('POST', '/test-results')).toHaveLength(0)
+  })
+
+  it('a failing rerun keeps the case open and the recorded failure visible', async () => {
+    const w = await rerunTc2()
+    await finish('passed', 'FAIL')
+    expect(ui.session().windows.case.caseId).toBe('TC-2')
+    expect(result(w, 'TC-2')).toBe('불합격')
+    expect(ui.session().rows.value.find(row => row.caseId === 'TC-2')?.actual).toBe('Still failing')
+  })
+
+  it('a cancelled rerun removes the running mark and retains the recorded failure', async () => {
+    const w = await rerunTc2()
     await finish('cancelled', 'FAIL')
-    expect(detailCase(w)).toBe('TC-2'); expect(w.get('[data-test="report-retry-outcome"]').text()).toContain('재실행 취소됨')
+    expect(ui.session().windows.case.caseId).toBe('TC-2')
+    expect(ui.session().view.value?.lastExecution?.status).toBe('cancelled')
+    expect(result(w, 'TC-2')).toBe('불합격')
+    expect(ui.session().presentation.value.stage).toBe(5)
   })
 })
 
 describe('the follow-up window', () => {
-  it('opens from the confirmed report window and shows the result line and scope', async () => {
+  it('opens after report confirmation and shows the result line and scope', async () => {
     server.views.set(TS_DOC, completeView())
     const w = await ui.render(['report'], null)
-    expect(w.get('[data-test="report-tag"]').text()).toBe('확인 완료')
-    await w.get('[data-test="report-follow"]').trigger('click'); await settle(3)
+    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 3')
+    expect(ui.session().presentation.value.canFollow).toBe(true)
+    expect(ui.session().openWindow('follow')).toBe(true); await settle(3)
     expect(ui.session().windows.follow.open).toBe(true)
     expect(w.get('[data-test="follow-result"]').text()).toContain('통과 3 · 실패 0 · 막힘 0 · 미실행 0')
     expect(w.get('[data-test="follow-scope"] [aria-checked="true"]').text()).toBe('결함 요약')

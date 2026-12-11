@@ -1,5 +1,4 @@
-// A test scenario in the document window, as the App Shell mounts it (DocumentWindows): the scenario's Cases with result,
-// category, execution mode and required marks; a live run marks its Cases pending and shows its progress; ✎ edits the stored
+// A test scenario in the document window, as the App Shell mounts it (DocumentWindows): the shared scenario list's Cases and results; a live run marks its Cases pending and shows its progress; ✎ edits the stored
 // text and Save writes it with its frontmatter and the view reads it again; a legacy, failed or not-yet-written scenario keeps
 // the Markdown body, and turns into its scenario view once the server answers it as one; other types stay on the MD Viewer.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -101,37 +100,24 @@ function shown(panel: HTMLElement): string {
 }
 
 describe('test scenario in the document window', () => {
-  it('a specification scenario shows its Cases with result, category, mode and required marks', async () => {
+  it('a specification scenario shows the read-only case list and recorded results', async () => {
     const panel = await open(SPEC)
     expect(q(panel, 'document-window-body')!.getAttribute('data-view')).toBe('test')
     expect(q(panel, 'test-spec-panel')).not.toBeNull()
     expect(q(panel, 'md-viewer')).toBeNull()
-
-    expect(text(q(panel, 'test-spec-count'))).toBe('케이스 2개')
-    expect(text(q(panel, 'test-spec-summary'))).toContain('필수 1개')
-    const overall = q(panel, 'test-spec-overall')!
-    expect(overall.getAttribute('data-tone')).toBe('danger')
-    expect(overall.getAttribute('title')).toBe('종합 결과: 실패')
-    // A result the live source moved past is a mark, not a band of text.
+    expect(text(q(panel, 'test-scenario-tally'))).toContain('2 케이스')
+    expect(text(q(panel, 'test-scenario-tally-pass'))).toBe('합격 1')
+    expect(text(q(panel, 'test-scenario-tally-fail'))).toBe('불합격 1')
     const stale = [...panel.querySelectorAll('[data-key="test.stale"]')]
     expect(stale).toHaveLength(1)
     expect(stale[0].getAttribute('title')).toBe('지금 소스와 다른 결과입니다')
     expect(stale[0].textContent).toBe('!')
-    expect(text(q(panel, 'test-spec-intro'))).toBe('로그인 화면을 확인한다.')
-
-    const cases = qa(panel, 'test-spec-case')
-    expect(cases.map((node) => node.getAttribute('data-case-id'))).toEqual(['C-1', 'C-2'])
-    expect(qa(panel, 'test-spec-case-verdict').map((node) => [node.textContent, node.getAttribute('title')])).toEqual([
-      ['✓', '통과'],
-      ['✕', '실패'],
+    const cases = qa(panel, 'test-scenario-row')
+    expect(cases.map(row => [row.getAttribute('data-case'), row.getAttribute('data-result'), text(row.querySelector('.tsl-title'))])).toEqual([
+      ['C-1', 'pass', '올바른 비밀번호'], ['C-2', 'fail', '잠긴 계정'],
     ])
-    const marks = (node: HTMLElement) => qa(node, 'test-mark').map((mark) => mark.getAttribute('title'))
-    expect(marks(cases[0])).toEqual(['자동 실행', '필수'])
-    expect(marks(cases[1])).toEqual(['사람이 확인', '선택'])
-    expect(text(cases[0].querySelector('.ts-chip'))).toBe('정상')
-    // The written fields, blank ones left out, in the v0.1 order.
-    expect([...cases[0].querySelectorAll('dt')].map((node) => node.textContent)).toEqual(['절차', '기대 결과'])
-    expect([...cases[0].querySelectorAll('dd')].map((node) => node.textContent)).toEqual(['1. 로그인', '대시보드'])
+    expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '불합격'])
+    expect(q(panel, 'test-scenario-list')!.querySelectorAll('button')).toHaveLength(0)
     expect(shown(panel)).not.toMatch(TYPE_CODE)
   })
 
@@ -148,12 +134,12 @@ describe('test scenario in the document window', () => {
         ),
     )
     const panel = await open(SPEC)
-    await waitUntil(() => expect(qa(panel, 'test-spec-case-pending').map((node) => node.getAttribute('title'))).toEqual(['결과 기다리는 중']))
+    await waitUntil(() => expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '실행 중']))
     const running = panel.querySelector('[data-key="test.running"]')!
     expect(running.textContent).toBe('⋯1/2')
     expect(running.getAttribute('title')).toBe('실행 중 1/2')
     // The previous verdict is not shown as this run's.
-    expect(q(panel, 'test-spec-overall')).toBeNull()
+    expect(panel.querySelector('[data-key="test.stale"]')).toBeNull()
   })
 
   it('✎ edits the stored text of a test document; Save writes it with the frontmatter and the view reads it again', async () => {
@@ -161,11 +147,13 @@ describe('test scenario in the document window', () => {
     await click(q(panel, 'document-window-edit'))
     const area = q(panel, 'document-window-textarea') as HTMLTextAreaElement
     expect(area.value).toBe('# 로그인 시나리오\n')
-    answers.set(SPEC, () => apiFake.ok(specAnswer({ intro: '바뀐 소개' })))
-    await type(area, '# 로그인 시나리오\n\n바뀐 소개\n')
+    const updated = specAnswer({ intro: '바뀐 소개' })
+    updated.cases = (updated.cases as Array<Record<string, unknown>>).map((item) => item.case_id === 'C-1' ? { ...item, title: '변경된 케이스' } : item)
+    answers.set(SPEC, () => apiFake.ok(updated))
+    await type(area, '# 로그인 시나리오\n\n바뀐 소개\n\n## 변경된 케이스\n')
     await click(q(panel, 'document-window-save'))
-    expect(store.saves()).toEqual([[SPEC, `${FRONT}\n# 로그인 시나리오\n\n바뀐 소개\n`]])
-    await waitUntil(() => expect(text(q(panel, 'test-spec-intro'))).toBe('바뀐 소개'))
+    expect(store.saves()).toEqual([[SPEC, `${FRONT}\n# 로그인 시나리오\n\n바뀐 소개\n\n## 변경된 케이스\n`]])
+    await waitUntil(() => expect(text(qa(panel, 'test-scenario-row')[0].querySelector('.tsl-title'))).toBe('변경된 케이스'))
     expect(specRoute.requests).toHaveLength(2)
   })
 
@@ -195,7 +183,7 @@ describe('test scenario in the document window', () => {
     await settle(3)
 
     await waitUntil(() => expect(q(panel, 'test-document-body')!.getAttribute('data-state')).toBe('structured'))
-    expect(qa(panel, 'test-spec-case')).toHaveLength(2)
+    expect(qa(panel, 'test-scenario-row')).toHaveLength(2)
   })
 
   it('a document of another type stays on the MD Viewer', async () => {

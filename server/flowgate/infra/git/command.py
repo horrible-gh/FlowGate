@@ -23,11 +23,11 @@ from flowgate.infra.git.credentials import GitServiceError, _scrub
 
 GIT_LOCAL_TIMEOUT_SEC = 30
 
-# flowgate.v02test.0128: every git command that talks to a remote goes through ``_run_git`` (an
+# Every git command that talks to a remote goes through ``_run_git`` (an
 # architecture test keeps it so), and ``_run_git`` retries such a command itself when it fails on
 # a passing remote / network fault: ``REMOTE_RETRY_DELAYS`` seconds before each further try (3 tries
 # in all). One place for every screen and step -- fetch before an update, push, ls-remote of a status,
-# clone of a base -- instead of a retry loop per caller (F120 had put one around one fetch only).
+# clone of a base -- instead of a retry loop per caller.
 # A failure that would fail the same way again (auth, a refused push, a missing ref / repository)
 # stops at once.
 REMOTE_GIT_COMMANDS = frozenset({"fetch", "push", "pull", "ls-remote", "clone"})
@@ -51,7 +51,7 @@ _log = logging.getLogger(__name__)
 
 
 class GitBudget:
-    """flowgate.v02.0098 T#1 (D0004 §3.2): one wall-clock budget shared by every git call made inside
+    """One wall-clock budget shared by every git call made inside
     ``git_budget``. Each call gets at most the time left (``subprocess.run`` kills a call that outlives it); once the
     budget is spent no further git process starts and ``expired`` stays true, so the caller discards what it read."""
 
@@ -78,7 +78,7 @@ _BUDGET: contextvars.ContextVar[Optional[GitBudget]] = contextvars.ContextVar("f
 @contextmanager
 def bind_git_budget(budget: GitBudget) -> Iterator[GitBudget]:
     """Bound every ``_run_git`` of this context (thread) to an existing budget -- one its creator may still
-    ``cancel`` from another thread (flowgate.v02test.0020: a background candidate computation). Nested: the inner one
+    ``cancel`` from another thread (such as a background candidate computation). Nested: the inner one
     only."""
     token = _BUDGET.set(budget)
     try:
@@ -100,7 +100,7 @@ _STOP_CHECK: contextvars.ContextVar[Optional[Callable[[], bool]]] = contextvars.
 
 @contextmanager
 def git_stop_check(check: Callable[[], bool]) -> Iterator[None]:
-    """F175-10: inside it, a failed ``_run_git`` asks ``check`` before it would start git again (the re-run after a
+    """Inside this context, a failed ``_run_git`` asks ``check`` before it would start git again (the re-run after a
     stale lock, a remote retry); True returns the failure it has and starts no further process. A git already
     running is not cut short. A check that raises reads as False. Nested: the inner one only."""
     token = _STOP_CHECK.set(check)
@@ -128,7 +128,7 @@ def _stop_requested() -> bool:
 # is switched off per invocation through git's command-scope environment config
 # (GIT_CONFIG_COUNT/KEY_n/VALUE_n, the env twin of `-c`; same precedence, argv
 # untouched). The repository's own config is never written. FlowGate has no other
-# gc/maintenance path of its own — see the 0607 TR for the follow-up note.
+# gc/maintenance path of its own.
 _REQUEST_PATH_GIT_CONFIG: tuple[tuple[str, str], ...] = (
     ("gc.auto", "0"),
     ("maintenance.auto", "false"),
@@ -201,7 +201,7 @@ def git_failure_cause(proc: subprocess.CompletedProcess) -> str:
     if any(p in stderr for p in _CONNECT_FAILURES) or any(p in stderr for p in _TRANSFER_DROPS):
         return "network"
     if "index.lock'" in stderr and "file exists" in stderr:
-        # flowgate.v02test.0128 F128-3: a checkout's index lock (a commit / add / reset met it), told
+        # A checkout's index lock (a commit / add / reset met it), told
         # apart from a ref lock so the screen can say "workspace lock file", not "overlapped a fetch".
         return "index_lock"
     if "cannot lock ref" in stderr or (".lock" in stderr and "file exists" in stderr):
@@ -215,7 +215,7 @@ _CONNECT_FAILURES = (
     "network is unreachable", "failed to connect to", "no route to host",
     "temporary failure in name resolution", "could not resolve hostname",
 )
-# flowgate.v02test.0128: the connection broke while talking (these were "unknown" before). A push may
+# The connection broke during transfer. A push may
 # or may not have landed, so a push retry that is then refused gives back this first failure.
 _TRANSFER_DROPS = (
     "the remote end hung up", "early eof", "rpc failed", "connection reset",
@@ -286,7 +286,7 @@ _PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s'\",;:]+|\S+[\\/]\S+")
 
 
 def git_failure_summary(stderr: Optional[str]) -> str:
-    """git's last line with every quoted string and path replaced (flowgate.v02test.0128 F128-3): what
+    """git's last line with every quoted string and path replaced: what
     went wrong, never which file -- safe for a response detail and the run record."""
     line = _last_stderr_line(stderr)
     return _PATHLIKE.sub("<path>", _QUOTED.sub("'<path>'", line))[:200]
@@ -316,7 +316,7 @@ def _run_git(
     extra_env: Optional[dict] = None,
 ) -> subprocess.CompletedProcess:
     """Run git once (see :func:`_run_git_once`); a remote command (``REMOTE_GIT_COMMANDS``) that
-    fails on a passing fault is tried again after each of ``REMOTE_RETRY_DELAYS`` (flowgate.v02test.0128).
+    fails on a passing fault is tried again after each of ``REMOTE_RETRY_DELAYS``.
 
     The caller sees one result: the first success, else the last failure -- except a push whose
     retry was refused after an earlier try that may have reached the remote: that earlier
@@ -333,11 +333,11 @@ def _run_git(
         return proc
     sub = git_subcommand(args)
     if sub not in REMOTE_GIT_COMMANDS:
-        # flowgate.v02test.0128 F128-3: a lock a dead git left behind (index.lock, HEAD.lock, the branch
+        # A lock a dead git left behind (index.lock, HEAD.lock, the branch
         # ref lock) is removed when it is old and no git works in the checkout any more
         # (``lockfile.clear_stale``), and the command runs ONCE more. Anything unconfirmed keeps the lock
         # and the first failure (with its cause) goes back to the caller. A stop seen (``git_stop_check``) keeps
-        # the lock and the failure too: no second process starts for a stopped caller (F175-10).
+        # the lock and the failure too: no second process starts for a stopped caller.
         if _stop_requested():
             return proc
         if lockfile.clear_stale(proc.stderr, lockfile.work_dir(args, cwd), command=sub):
@@ -389,7 +389,7 @@ def _run_git_once(
     """Run git with prompt-free auth injection and secret-scrubbed output.
 
     ``author_env`` carries GIT_AUTHOR_NAME/GIT_AUTHOR_EMAIL for a project-configured
-    commit author (0237); None keeps git's own default, which the `-c user.*` ident
+    commit author; None keeps git's own default, which the `-c user.*` ident
     on commit/merge argv resolves to the FlowGate identity. ``extra_env`` is a plain
     passthrough for anything else a caller needs set for one call — currently only
     ``GIT_INDEX_FILE``, which `_apply_write_plan_locked`'s isolated scratch-index helpers use
@@ -425,7 +425,7 @@ def _run_git_once(
         env["FLOWGATE_GIT_ASK_USER"] = username or ""
         env["FLOWGATE_GIT_ASK_PASS"] = secret
     where = lockfile.work_dir(args, cwd)
-    # flowgate.v02test.0128 F128-3: only a LOCAL git's locks are ever cleared after a kill; a remote
+    # Only a LOCAL git's locks are ever cleared after a kill; a remote
     # command (fetch/push/...) keeps its own retry and nothing else.
     local = git_subcommand(args) not in REMOTE_GIT_COMMANDS
     run: Optional[lockfile.Run] = None
@@ -452,7 +452,7 @@ def _run_git_once(
                 budget.expired = True
             # ``subprocess.run`` killed git and waited for it. A lock it is shown to have made (not there
             # at its start, no other git in the repository meanwhile or now) is FlowGate's own and nobody
-            # else would ever remove it (F57's index.lock); anything not shown stays for rule 2.
+            # else would ever remove it; anything not shown stays for rule 2.
             if local:
                 lockfile.clear_after_kill(seen, run, command=git_subcommand(args))
             return _git_result(

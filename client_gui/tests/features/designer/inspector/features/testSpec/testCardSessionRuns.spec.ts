@@ -35,15 +35,18 @@ const readsOf = (path: string): RecordedRequest[] => apiFake.requests.filter((re
 const bodiesOf = (method: string, part: string) => server.requests(method, part).map((request) => request.body as Record<string, unknown>)
 
 describe('case commands, results and the card runs', () => {
-  it('case retry and manual entry use their existing endpoints and reject suite/server-run cases', async () => {
+  it('case retry rejects suite-only cases while human result entry accepts code and manual cases', async () => {
     await ui.render()
     const card = ui.contexts.one
     expect(await card.rerunCase('TC-2')).toBe(false)
     expect(await card.rerunCase('TC-1')).toBe(true)
     expect(server.requests('POST', '/cases/TC-1/run')).toHaveLength(1)
-    expect(await card.enterResult({ case_id: 'TC-1', status: 'PASS' })).toBe(false)
-    expect(await card.enterResult({ case_id: 'TC-3', status: 'PASS' })).toBe(true)
-    expect(bodiesOf('POST', '/test-results')[0]).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-3', status: 'PASS' }] })
+    expect(await card.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(true)
+    expect(await card.enterResult({ case_id: 'TC-3', result: 'pass' })).toBe(true)
+    expect(bodiesOf('POST', '/test-results')).toEqual([
+      { doc_id: TS_DOC, results: [{ case_id: 'TC-1', result: 'pass' }] },
+      { doc_id: TS_DOC, results: [{ case_id: 'TC-3', result: 'pass' }] },
+    ])
     expect(card.can('caseAdd').reason).toBeNull()
     expect(card.can('decide').reason).toBe('guard.unconnected')
     expect(await card.rewriteAll()).toBe(true)
@@ -85,7 +88,7 @@ describe('case commands, results and the card runs', () => {
     expect(card.can('resultEntry', 'TC-3').reason).toBe('reason.run_active')
     expect(await card.run()).toBe(false)
     expect(await card.rerunCase('TC-1')).toBe(false)
-    expect(await card.enterResult({ case_id: 'TC-3', status: 'PASS' })).toBe(false)
+    expect(await card.enterResult({ case_id: 'TC-3', result: 'pass' })).toBe(false)
     expect(server.requests('POST', '/runs')).toHaveLength(0)
     expect(server.requests('POST', '/cases/')).toHaveLength(0)
     expect(server.requests('POST', '/test-results')).toHaveLength(0)
@@ -223,13 +226,15 @@ describe('case commands, results and the card runs', () => {
       expect(items.map((item) => item.attributes('title'))).toEqual(['시나리오를 작성하는 중입니다', '시나리오를 작성하는 중입니다'])
       card.writing.value = null
       expect(await card.changeSetting('instruction', 'omit')).toBe(true)
-      expect(card.openReason('brief', true)).toBe('guard.instruction_omitted')
+      await settle(3)
+      expect(w.find('[data-slot="brief"]').exists()).toBe(false)
+      expect(w.find('[data-slot="scenario"]').exists()).toBe(true)
     } finally {
       for (const key of connected) delete loaders[key]
     }
   })
 
-  it('stage 6 summarizes passed cases and highlights only briefly after stage 5', async () => {
+  it('stage 6 keeps the passing case results in the shared list and highlights only briefly after stage 5', async () => {
     const clock = fakeClock()
     const w = await ui.render()
     const card = ui.contexts.one
@@ -243,7 +248,10 @@ describe('case commands, results and the card runs', () => {
     await card.reload()
     await settle(3)
     expect(card.presentation.value.stage).toBe(6)
-    expect(w.get('[data-test="test-card-report-summary"]').text()).toBe('통과 3/3')
+    expect(w.find('[data-test="test-card-report-summary"]').exists()).toBe(false)
+    expect(card.scenarioRows.value.map(row => [row.caseId, row.result])).toEqual([
+      ['TC-1', 'pass'], ['TC-2', 'pass'], ['TC-3', 'pass'],
+    ])
     expect(w.get('[data-slot="report"]').classes()).toContain('is-focus')
     await clock.advance(1800)
     await settle(3)

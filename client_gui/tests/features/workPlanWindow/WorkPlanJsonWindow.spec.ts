@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setWorkPlanStepEditHandler } from '@/features/workPlanWindow'
 import { pairedDesignBody } from '@/features/workPlanWindow/workPlanEditModel'
-import { downloadCapture } from '@testkit/browser/downloadCapture'
+import { downloadCapture, readBlobText } from '@testkit/browser/downloadCapture'
 import {
   click, mountWindows, open, q, qa, resetWindows, row, servePlan, text, typeArea, typeInto,
   type PlanServer,
@@ -29,15 +29,6 @@ function json(change?: (body: Record<string, any>) => void): string {
   const body = hiddenPlanBody() as Record<string, any>
   change?.(body)
   return JSON.stringify(body)
-}
-
-function readBlob(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(blob)
-  })
 }
 
 describe('work plan JSON window', () => {
@@ -162,7 +153,7 @@ describe('work plan JSON window', () => {
     expect(capture.downloads).toHaveLength(1)
     expect(capture.downloads[0].filename).toBe(`${PLAN_DOC}.json`)
     expect(capture.downloads[0].blob?.type).toBe('application/json;charset=utf-8')
-    const exported = await readBlob(capture.downloads[0].blob!)
+    const exported = await readBlobText(capture.downloads[0].blob!)
     const expected = hiddenPlanBody() as Record<string, any>
     expected.steps[2].note = '내보낼 메모'
     expect(JSON.parse(exported)).toEqual(pairedDesignBody(expected as any))

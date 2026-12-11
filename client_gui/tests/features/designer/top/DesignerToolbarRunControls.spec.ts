@@ -6,7 +6,7 @@ describe('DesignerToolbar run controls', () => {
   it('shows the next-step and run-all buttons without a validation button', async () => {
     for (const canValidate of [true, false]) {
       const { wrapper } = await mountApp(DesignerToolbar, {
-        props: { runMode: null, density: 'normal', zoom: 100, canValidate },
+        props: { runPhase: 'idle', density: 'normal', zoom: 100, canValidate },
       })
       expect(wrapper.find('[data-command="run.validate"]').exists()).toBe(false)
       const group = wrapper.get('[data-command="run.next"]').element.parentElement!

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readClientFile, splitViolations } from '@testkit/rules/folderRules'
 import {
   appDictionaryParts, clientFolders, codeFilesOf, nativeDialogUses, nativeDialogViolations, productNameLiteralViolations,
-  removedNameViolations, slotLineKeyViolations,
+  removedNamesInText, removedNameViolations, slotLineKeyViolations,
 } from '@testkit/rules/forbiddenText'
 import { realRoots } from '@testkit/rules/sourceFiles'
 import { textExpectationViolations } from '@testkit/rules/styleRules'
@@ -18,14 +18,7 @@ const NAME_FILES = [
   'scripts/third-party-notices.ts', 'index.html', 'login.html',
 ]
 
-// The removed name is put together here so this file does not spell it either.
-const REMOVED_NAME = ['after', 'review'].join('_')
 // The exact lines of each known bug. A line that is not listed here is a new violation and stays in the rest of its judgment.
-const REMOVED_NAME_BUG = [
-  'ai/cardSettings/messages.ts', 'designer/center/graph/cardStateView.ts', 'designer/inspector/features/settings/SettingsTab.vue',
-  'designer/inspector/features/settings/cardRolesModel.ts', 'designer/inspector/features/settings/cardSettingsModel.ts',
-  'designer/inspector/features/settings/useSettingsFieldText.ts', 'designer/inspector/parts/InspectorRunSettings.vue',
-].map((path) => `src/features/${path}: ${REMOVED_NAME}`)
 const DICTIONARY_PART_BUG = [
   'ko/designerPanels.ts', 'ko/settings.ts', 'ko/settingsScopes.ts', 'ko/settingsSystem.ts', 'en/designerPanels.ts', 'en/settings.ts', 'ja/designerPanels.ts', 'ja/settings.ts',
 ].map((path) => `src/app/i18n/${path}`)
@@ -81,12 +74,19 @@ describe('no browser-native dialogs', () => {
 })
 
 describe('removed or fixed words', () => {
-  it.fails('product bug: the removed run-after-review setting name still appears in seven source files', () => {
-    expect(splitViolations(removedNameViolations(clientFolders(srcRoot, testsRoot)), REMOVED_NAME_BUG).known).toEqual([])
+  it('distinguishes the current exhaustion field from all removed setting names', () => {
+    const legacy = ['after', 'review'].join('_')
+    const legacyCamel = ['after', 'Review'].join('')
+    const legacyLabel = ['검수', '뒤', '진행'].join(' ')
+    const current = `${legacy}_exhausted`
+    expect(removedNamesInText(`fields.${current} + "inspector-run-settings-${current}"`)).toEqual([])
+    expect(removedNamesInText(`fields.${current} + fields.${legacy}`)).toEqual([legacy])
+    expect(removedNamesInText(`${legacy}_exhausted_legacy`)).toEqual([legacy])
+    expect(removedNamesInText(`${legacyCamel} ${legacyLabel}`)).toEqual([legacyCamel, legacyLabel])
   })
 
-  it('keeps the other removed names out of src, preview and the specs', () => {
-    expect(splitViolations(removedNameViolations(clientFolders(srcRoot, testsRoot)), REMOVED_NAME_BUG).rest).toEqual([])
+  it('keeps all removed names out of src, preview and the specs', () => {
+    expect(removedNameViolations(clientFolders(srcRoot, testsRoot))).toEqual([])
   })
 
   it.fails('product bug: app dictionary part files write the product name as a literal', () => {

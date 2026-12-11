@@ -64,9 +64,8 @@ describe('DesignerShell with the Designer Center: opening Flows', () => {
     expect(canvas.attributes('data-flow-id')).toBe('p.ui.0002')
     const nodes = wrapper.findAll('[data-test="designer-canvas-node"]')
     expect(nodes.length).toBeGreaterThan(0)
-    // real Flow Nodes from the canvas read, no sample badge and no ownership badge.
+    // real Flow Nodes from the canvas read, no ownership badge.
     expect(nodes.map((node) => node.attributes('data-node-id'))).toEqual(['doc:p.ui.0002.0001-R', 'doc:p.ui.0002.0002-N'])
-    expect(wrapper.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="designer-canvas-ownership"]').exists()).toBe(false)
     expect(canvas.text()).not.toContain('담당')
     expect(apiFake.requests.some((request) => request.method === 'GET' && request.path === '/api/v1/flows/p.ui.0002/canvas')).toBe(true)

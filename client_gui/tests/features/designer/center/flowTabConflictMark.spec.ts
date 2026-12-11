@@ -17,7 +17,7 @@ const tabMark = (w: VueWrapper, id: string) =>
 /** Puts tab `id` outside the strip's view and lets the strip measure again. */
 async function hideTab(w: VueWrapper, id: string): Promise<void> {
   const strip = w.get('[data-test="designer-flow-tabs"]').element as HTMLElement
-  elementSize(strip, { width: 300, height: 36 })
+  elementSize(strip, { width: 300, height: 36, scrollWidth: 900 })
   elementSize(w.get(`[data-test="designer-flow-tab"][data-flow-id="${id}"]`).element as HTMLElement, { left: 420, width: 140, height: 36 })
   strip.dispatchEvent(new Event('scroll'))
   await settle(2)
@@ -77,6 +77,8 @@ describe('flow tab conflict and AI resolving marks', () => {
     const w = await mountConflicts({ conflicts: { c: mark } })
     await setStripWidths(w, 900, 300)
     expect(listButton(w).attributes('data-has-mark')).toBeUndefined()
+    const shownTitle = tabMark(w, 'c').attributes('title')
+    expect(shownTitle).toBe(mark === true ? '병합 충돌' : 'AI 해결 중 · 1/46')
     await hideTab(w, 'c')
     expect(listButton(w).attributes('data-has-mark')).toBe('true')
     expect(listButton(w).attributes('aria-label')).toBe('열린 플로우 목록 — 가려진 탭에 확인할 표시가 있습니다')
@@ -84,7 +86,7 @@ describe('flow tab conflict and AI resolving marks', () => {
     await settle(2)
     const inList = listItems()[2].querySelector<HTMLElement>('[data-test="designer-flow-tab-list-conflict"]')
     expect(inList).not.toBeNull()
-    expect(inList!.getAttribute('title')).toBe(tabMark(w, 'c').attributes('title'))
+    expect(inList!.getAttribute('title')).toBe(shownTitle)
     expect(inList!.classList.contains('is-resolving')).toBe(mark !== true)
     expect(listItems()[0].querySelector('[data-test="designer-flow-tab-list-conflict"]')).toBeNull()
     // The mark gone (resolved): the dot goes too.

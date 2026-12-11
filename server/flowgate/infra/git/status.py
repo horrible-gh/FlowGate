@@ -79,8 +79,8 @@ def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
     # so it must not inherit the server process's own cwd via _run_git(cwd=None).
     # That cwd is FlowGate's own deployment/session concern, not this probe's, and
     # its .git metadata can be transiently broken (a linked worktree's gitdir
-    # pointer copied over a plain directory by unrelated preview tooling, the review
-    # §3) without the probe having any way to know. A throwaway temp directory has
+    # pointer copied over a plain directory by unrelated preview tooling) without
+    # the probe having any way to know. A throwaway temp directory has
     # no .git of its own, so git's repository discovery can only ever reach the
     # remote, never fail on unrelated local state first.
     probe_dir = Path(tempfile.mkdtemp(prefix="fg-gitprobe-"))
@@ -139,7 +139,7 @@ def base_checkout_dirty_status(project_id: str) -> dict:
 .
 
     A src-content save writes straight into the base checkout by design (an admin
-    edit), which leaves the base dirty and — via the E3 guard — blocks merge
+    edit), which leaves the base dirty and — via the dirty-base guard — blocks merge
     finalize for EVERY group of the project. The editor calls this right after a
     save so the contamination is visible immediately instead of surfacing later as
     a bare finalize 500. `dirty`/`files` scope matches the guard exactly:
@@ -147,7 +147,7 @@ def base_checkout_dirty_status(project_id: str) -> dict:
 
     `untracked` is a SEPARATE field and is NOT reflected
     in `dirty`: a brand-new file blocks nothing, but it is invisible to every
-    worker until committed (the group worktree is built from a commit — NR §C1),
+    worker until committed (the group worktree is built from a commit),
     so the editor needs to name it without the guard treating it as contamination.
 
     Never raises: the file write already succeeded, so a git-disabled project, a
@@ -227,7 +227,7 @@ def _build_unpushed(
 
 
 def update_conflict_sessions(rows: list) -> dict:
-    """group_id -> its open group_update (받아오기) session, for the registered slots in ``rows``.
+    """group_id -> its open group_update session, for the registered slots in ``rows``.
 
     One read of the open sessions serves every slot. Advisory like the rest of the status:
     a failed read shows no update conflict rather than failing the whole status call.
@@ -247,7 +247,7 @@ def project_git_status(project_id: str) -> dict:
     """GET …/projects/{id}/git/status — status + finalize-pending list + count.
 
     Local repository only (no network git). Realizes the lazy none→
-    awaiting_choice transition for wf_done groups at aggregation time (L §2.2).
+    awaiting_choice transition for wf_done groups at aggregation time.
     """
     from flowgate.delivery.gate.merge import review as _gs
     if db_projects.get_by_id(project_id) is None:
@@ -264,7 +264,7 @@ def project_git_status(project_id: str) -> dict:
 
     # the stored Base before the legacy "main" fallback. The fallback keeps
     # every server-side Base consumer working, but a reader that compares against "the
-    # project Base" (Designer File Explorer 변경됨, 0024-D §12) must not mistake it for a
+    # project Base" (Designer File Explorer modified status) must not mistake it for a
     # configured value — hence base_branch_configured in the response below.
     configured_base = (cfg.get("base_branch") or "").strip() or None
     base_branch = configured_base or "main"
@@ -331,8 +331,7 @@ def project_git_status(project_id: str) -> dict:
                     project_id, cfg, row, group_id
                 )
             except Exception:
-                # One broken group must not sink the whole aggregation
-                # (0115 batch-fetch exception-isolation lesson, L §5).
+                # One broken group must not sink the whole aggregation.
                 _log.warning(
                     "lazy git transition failed for %s", group_id, exc_info=True
                 )
@@ -342,7 +341,7 @@ def project_git_status(project_id: str) -> dict:
     # of the blanket read-only it applied to every selected group. `rows` is already
     # filtered to worktree_registered=1, so this only re-checks the on-disk side
     # (directory present, .git link intact) — a handful of stats per status call.
-    # (NR Set D): `r` IS this group's group_git_state row, already
+    # `r` is this group's group_git_state row, already
     # read by the one project-wide ledger scan above, so it is handed to the
     # writable probe instead of letting it run `SELECT * FROM group_git_state
     # WHERE group_id = ?` once per slot — the last group_git_state read that still
@@ -361,7 +360,7 @@ def project_git_status(project_id: str) -> dict:
     ]
     # a group's commits are no longer one absorb commit, so each slot
     # row carries its TR commit ledger — counts always, the newest rows for the folded
-    # list. One query for every slot (the N+1 this function paid off in 0282), and a
+    # list. One query for every slot (an N+1 query pattern), and a
     # lazy import because tr_commit_service imports this module.
     try:
         from flowgate.delivery.report.commit import commit as tr_commit_service
@@ -395,11 +394,11 @@ def project_git_status(project_id: str) -> dict:
                         pending_rows.append(ledger)
         except Exception:
             _log.warning('recovery status unavailable for %s', ledger['group_id'])
-    # flowgate.v02test.0068: an open 받아오기 (group_update) conflict never writes the group
-    # status (startup recovery leaves it alone on purpose), so the status filter above cannot
-    # see it and no conflict card showed: a run waiting on it, or a 받아오기 ↓, had no way to
-    # resolve it. It is the group's conflict row here, so the same conflict card (direct / AI
-    # resolve, abort) works on it; the resolve route already commits and records the update.
+    # An open group_update conflict never writes the group status (startup recovery
+    # leaves it alone), so the status filter above cannot see it. Surface it here
+    # as the group's conflict row so waiting runs and group updates can use the same
+    # conflict card (direct / AI resolve, abort). The resolve route already commits
+    # and records the update.
     update_sessions = update_conflict_sessions(rows)
     for ledger in rows:
         if ledger["group_id"] in update_sessions and ledger not in pending_rows:
@@ -417,11 +416,11 @@ def project_git_status(project_id: str) -> dict:
                       else r.get("merge_id")),
          # pending implies the workflow root is wf_done, so the
          # header [open] button targets the AC document (which hosts the git
-         # finalize UI since §3) instead of detouring through the R root.
+         # finalize UI) instead of detouring through the R root.
          "ac_doc_id": ac_doc_ids.get(r["group_id"])}
         for r in pending_rows
     ]
-    # P scenario 8: annotate conflict pending rows with how long they have
+    # Annotate conflict pending rows with how long they have
     # been unresolved (elapsed = now − conflict_since), so the panel can surface
     # the wait time and offer [resume resolution]/[hold]. Other rows carry no field.
     for row in pending:
@@ -455,7 +454,7 @@ def project_git_status(project_id: str) -> dict:
                 row["review_state"] = None
                 row["reconciliation_kind"] = None
                 row["final_approval_bound"] = False
-    # P scenario 8: persisted worktree provisioning failures (unregistered
+    # Persisted worktree provisioning failures (unregistered
     # rows with a provision_error) so a slot-less group's "not tracked by git" warning
     # survives the one-shot SSE. Disposed groups are excluded. Newest first.
     provision_failures: list[dict] = []
@@ -481,12 +480,12 @@ def project_git_status(project_id: str) -> dict:
     ahead, behind = _gs._base_ahead_behind(base_root, base_branch)
     base_path_state = _gs._judge_base_slot(base_root, base_branch) if base_root else "occupied"
     # base-checkout dirty set (tracked files only) so the header
-    # panel can offer commit/revert BEFORE a merge bounces off the E3 guard.
+    # panel can offer commit/revert BEFORE a merge bounces off the dirty-base guard.
     # Never-raise, matching base_checkout_dirty_status: a missing checkout or any
     # git failure reads as clean — the field is advisory display state.
     # the untracked set rides alongside in its OWN field.
-    # It must never fold into base_dirty — that would widen the E3 guard to build
-    # artifacts, the exact regression 0165.0009 fixed. It exists so the panel can
+    # It must never fold into base_dirty — that would widen the dirty-base guard to
+    # include untracked build artifacts. It exists so the panel can
     # say "N new files are not in any group worktree yet" and offer the commit.
     base_readable = (
         base_root is not None and (base_root / ".git").exists() and _gs.git_available()
@@ -504,10 +503,10 @@ def project_git_status(project_id: str) -> dict:
     except Exception:
         _log.warning("base merge-in-progress lookup failed for %s", project_id, exc_info=True)
         base_dirty_merge = None
-    # (rejection 2): whether a base-branch AI cleanup run owns this
+    # Whether a base-branch AI cleanup run owns this
     # project RIGHT NOW, straight from the durable admission lease the start route
     # takes. Before this the panel only had its own in-browser latch, so a 409
-    # "already running" refusal disabled [AI에게 맡기기] for good in that tab: the
+    # "already running" refusal disabled the AI resolve action for good in that tab: the
     # blocking run belongs to another session, so no SSE frame for it ever arrives
     # and nothing could clear the latch. Advisory display state, never-raise, exactly
     # like the two lookups above.

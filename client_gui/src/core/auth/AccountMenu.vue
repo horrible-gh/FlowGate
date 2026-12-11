@@ -1,14 +1,14 @@
 <template>
   <!-- The signed-in person's account menu, shared by the main screen Topbar and the Designer
-       Header (flowgate.v02test.0090 F90-40). The items, their destinations, the keyboard
-       handling, outside/focus dismissal and the 0016-CH card look are the ones the Designer
+       Header. The items, their destinations, the keyboard
+       handling, outside/focus dismissal and the raised card style are the ones the Designer
        Header had. Each screen draws its own trigger through the `trigger` slot, so the
        trigger keeps that screen's scoped styles; the slot hands over the aria attributes and
        the open actions. -->
   <div v-if="user" ref="root" class="account-menu-root">
     <slot name="trigger" :attrs="triggerAttrs" :toggle="toggle" :openFromKey="openFromKey" :initial="initial" :user="user" />
-    <!-- 0016-CH (mockup basodrr4 option B): who is signed in on a card at the top, then the
-         items with tinted line icons; 로그아웃 sits apart below a separator in red. -->
+    <!-- Who is signed in on a card at the top, then the
+         items with tinted line icons; the logout action sits apart below a separator in red. -->
     <div v-if="open" :id="menuId" ref="menu" role="menu" class="account-menu" @keydown="menuKey">
       <div class="account-menu-heading">
         <span class="account-menu-avatar" aria-hidden="true">{{ initial }}</span>
@@ -132,7 +132,7 @@ defineExpose({ close })
 
 <style scoped>
 .account-menu-root { position: relative; }
-/* 0016-CH (mockup basodrr4 option B): the raised card menu, on theme.css's type scale. */
+/* The raised card menu, on theme.css's type scale. */
 .account-menu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 100; width: 280px; max-width: calc(100vw - 24px); padding: 8px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-pop-radius); background: var(--fg2-pop-surface); color: var(--fg2-text); box-shadow: var(--fg2-pop-shadow); font-size: var(--fg2-fs-body); }
 .account-menu-heading { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 8px; padding: 12px; border: 1px solid var(--fg2-line); border-radius: 12px; background: var(--fg2-inset-bg); }
 .account-menu-avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #2563eb; color: #fff; font-size: 14px; font-weight: 700; }

@@ -15,11 +15,13 @@ describe('check card in the Frame (real registry)', () => {
     expect(entry.docTypes).toBeUndefined()
   })
 
-  it.each(['v01', 'graph', 'unassigned'] as const)('AC in a %s Flow: the section leads the documents tab alone, the final approval in the header', async (ownership) => {
+  it.each(['v01', 'graph', 'unassigned'] as const)('AC in a %s Flow: only settings and the final approval in the header', async (ownership) => {
     checkServer()
     const { wrapper: w } = await mountCheckFrame(acSelection({ ownership, viewMode: ownership === 'v01' ? null : 'draft' }))
-    expect(el(w, 'inspector-check').exists()).toBe(true)
-    // The common documents list is not repeated beneath the card.
+    expect(tabLabels(w)).toEqual(['설정'])
+    expect(el(w, 'inspector-check-settings').exists()).toBe(true)
+    expect(el(w, 'inspector-check').exists()).toBe(false)
+    // The documents and Q&A tabs are intentionally absent.
     expect(w.find('[data-test="inspector-documents"]').exists()).toBe(false)
     const actions = w.get('[data-test="designer-inspector-actions"]')
     expect(actions.find('[data-test="check-approve"]').text()).toBe('최종 확인')
@@ -27,11 +29,13 @@ describe('check card in the Frame (real registry)', () => {
     expect(actions.find('[data-test="inspector-actions"]').exists()).toBe(false)
   })
 
-  it("the section's Git panel button leaves the Frame as the Host intent show-tool: git", async () => {
-    checkServer()
+  it('the header final approval opens the dialog without submitting; the old document-section Git button is absent', async () => {
+    const server = checkServer()
     const { wrapper: w } = await mountCheckFrame(acSelection())
-    await click(w, 'check-open-git')
-    expect(w.emitted('host')).toEqual([[{ kind: 'show-tool', tool: 'git' }]])
+    expect(el(w, 'check-open-git').exists()).toBe(false)
+    await click(w, 'check-approve')
+    expect(document.body.querySelector('[data-test="check-dialog"]')).not.toBeNull()
+    expect(server.approvals()).toEqual([])
   })
 
   it.each([
@@ -68,11 +72,14 @@ describe('check card in the Frame (real registry)', () => {
   })
 
   it('a failed Git read leaves the header as it is', async () => {
-    // Both check parts (section and header action) read the Git state; both fail.
+    // The header action reads the Git state while the old documents tab stays hidden.
     const server = checkServer()
     server.failGitRead(httpError(500, {}), Infinity)
     const { wrapper: w } = await mountCheckFrame(acSelection())
-    expect(el(w, 'check-git-error').exists()).toBe(true)
+    expect(server.gitReads().length).toBeGreaterThan(0)
+    expect(tabLabels(w)).toEqual(['설정'])
+    expect(el(w, 'inspector-check').exists()).toBe(false)
+    expect(el(w, 'inspector-check-action').exists()).toBe(true)
     expect(w.find('[data-test="inspector-documents"]').exists()).toBe(false)
     expect(w.get('[data-test="designer-inspector-header"]').text()).toContain('Final Approval')
   })

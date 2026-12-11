@@ -1,5 +1,5 @@
 // System settings session: an administrator on the real app router, the reads every System screen makes, and helpers over the request list.
-import type { VueWrapper } from '@vue/test-utils'
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { expect } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
@@ -60,10 +60,10 @@ export function forgetWrapper(): void {
 
 export const mounted = (): VueWrapper => wrapper!
 
-export async function open(url: string): Promise<VueWrapper> {
+export async function open(url: string, realTeleport = false): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)
   await router.replace(url)
-  wrapper = mountHost()
+  wrapper = mountHost(realTeleport)
   await settle(5)
   return wrapper
 }
@@ -98,12 +98,12 @@ export const bodyOf = (call: string): unknown =>
 export const patches = (): unknown[] =>
   apiFake.requests.slice(baseline).filter((r) => r.method === 'PATCH' && r.path === '/api/v1/system/settings').map((r) => r.body)
 
-export async function type(w: VueWrapper, selector: string, value: string): Promise<void> {
+export async function type(w: VueWrapper | DOMWrapper<Element>, selector: string, value: string): Promise<void> {
   await w.get(selector).setValue(value)
   await settle(3)
 }
 
-export async function click(w: VueWrapper, selector: string): Promise<void> {
+export async function click(w: VueWrapper | DOMWrapper<Element>, selector: string): Promise<void> {
   await w.get(selector).trigger('click')
   await settle(5)
 }

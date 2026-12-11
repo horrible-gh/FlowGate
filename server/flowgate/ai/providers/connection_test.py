@@ -64,7 +64,7 @@ class ConnectionSubject:
     credential: str | None
     fingerprint: str
     version: int
-    # F130: a remote API connection calls its endpoint through this Agent (remote_api).
+    # A remote API connection calls its endpoint through this Agent (remote_api).
     exec_location: str = "local"
     target_agent_id: str | None = None
     owner_user_id: str | None = None
@@ -240,7 +240,7 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
     if subject.exec_type == "api":
         post, jobs = None, []
         if subject.exec_location == "remote":
-            # F130: the call runs on the connection's Agent, never from this server.
+            # The call runs on the connection's Agent, never from this server.
             from flowgate.ai.invoke.engine.providers import remote_api
             post = remote_api.probe_transport(subject.target_agent_id, subject.owner_user_id, handle,
                                               on_job=jobs.append)

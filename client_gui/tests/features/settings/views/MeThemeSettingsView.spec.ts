@@ -42,7 +42,7 @@ describe('personal taskbar style', () => {
     const w = await loadedView()
     expect(w.find('select').exists()).toBe(false)
     expect(w.get('[role="radiogroup"]').attributes('aria-label')).toBe(String(i18n.global.t('gui.taskbar.style')))
-    expect(cards(w).map(c => c.text().replace('✓', '').trim())).toEqual(['FlowGate', 'Modern', 'Dock', 'Classic'])
+    expect(cards(w).map(c => c.text().replace('✓', '').trim())).toEqual(['FlowGate', '모던', '독', '클래식'])
     expect(cards(w).every(c => c.find('.pv').exists())).toBe(true)
     // An unknown stored value falls back to FlowGate.
     expect(checked(w)).toEqual(['flowgate'])

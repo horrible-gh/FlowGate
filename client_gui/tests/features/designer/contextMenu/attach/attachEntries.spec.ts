@@ -57,7 +57,7 @@ describe('Designer context menu: project tree row against the tree', () => {
     await settle(2)
     item('group.newFlow').click()
     await settle(2)
-    expect(calls.flowCreate).toEqual(['module:p:ui'])
+    expect(calls.flowCreate).toEqual([['p', 'module:p:ui']])
   })
 })
 
@@ -146,28 +146,44 @@ describe('Designer context menu: Palette', () => {
 })
 
 // The items awaiting integration or unimplemented never reach the session.
-describe('Designer context menu: planned and unimplemented items request nothing', () => {
-  it('paste, detail and copy on the Canvas: click, Enter, Space change nothing and call no session path', async () => {
+describe('Designer context menu: availability and implemented card commands', () => {
+  it('paste without a clipboard is disabled; detail and copy create a usable clipboard', async () => {
     const { w, center, calls, state } = await mountHarness()
-    const watched = watchCalls(center, ['dropOnCanvas', 'removeNode', 'removeEdge', 'selectAll', 'arrangeNodes', 'chooseCardMenu', 'closeFlow'])
-    for (const [target, keys] of [[pane(w), ['canvas.paste']], [card(w, 'gn_c'), ['node.detail', 'node.copy']]] as const) {
-      const before = invariants(center)
-      rightClick(target)
-      await settle(2)
-      for (const name of keys) {
-        expect(item(name).getAttribute('aria-disabled')).toBe('true')
-        expect(item(name).title).toBe('미구현')
-        press(item(name))
-      }
-      await settle(2)
-      expect(menuEl()).not.toBeNull()
-      expect(invariants(center)).toBe(before)
-      await closeWithEscape()
-    }
-    for (const name of Object.keys(watched)) expect(watched[name], name).toEqual([])
+    const watched = watchCalls(center, ['pasteNodes', 'copyNodes', 'selectNode'])
+    const before = invariants(center)
+    rightClick(pane(w))
+    await settle(2)
+    expect(item('canvas.paste').getAttribute('aria-disabled')).toBe('true')
+    expect(item('canvas.paste').title).toBe('')
+    press(item('canvas.paste'))
+    await settle(2)
+    expect(invariants(center)).toBe(before)
+    expect(watched.pasteNodes).toEqual([])
+    await closeWithEscape()
+
+    rightClick(card(w, 'gn_c'))
+    await settle(2)
+    item('node.detail').click()
+    await settle(2)
+    expect(watched.selectNode).toEqual([['f1', 'gn_c']])
+    expect(center.state.views.f1.selectedNodeId).toBe('gn_c')
+    expect(menuEl()).toBeNull()
+    rightClick(card(w, 'gn_c'))
+    await settle(2)
+    item('node.copy').click()
+    await settle(2)
+    expect(watched.copyNodes).toEqual([['f1', ['gn_c']]])
+    expect(graphOf(center).nodes).toHaveLength(4)
+    expect(center.canPaste('f1')).toBe(true)
+    rightClick(pane(w))
+    await settle(2)
+    expect(item('canvas.paste').getAttribute('aria-disabled')).toBe('false')
+    item('canvas.paste').click()
+    await settle(2)
+    expect(watched.pasteNodes).toEqual([['f1']])
+    expect(graphOf(center).nodes.filter(node => node.id.startsWith('tmp_')).map(node => [node.title, node.x, node.y])).toEqual([['C', 640, 40]])
     expect(calls).toEqual(noCalls())
     expect(state.drafts).toEqual([])
-    expect(graphOf(center).nodes).toHaveLength(4)
   })
 
   it('a Flow row (rename and delete planned) runs nothing, and a project row has no info item any more', async () => {

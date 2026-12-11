@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { documentIoDownload, documentIoNotices, resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { openWorkPlanEditImport, setWorkPlanEditOpener, setWorkPlanStepEditHandler, workPlanEditWindowList, workPlanEditWindowOf } from '@/features/workPlanWindow'
+import { readBlobText } from '@testkit/browser/downloadCapture'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import {
@@ -38,21 +39,12 @@ afterEach(() => {
   resetWindows()
 })
 
-function readBlob(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(blob)
-  })
-}
-
 /** The plan's .json as the document [다운로드] saves it (the server's stored body). */
 async function downloaded(): Promise<string> {
   const files: Blob[] = []
   await documentIoDownload(PLAN_DOC, { save: (blob) => void files.push(blob) })
   expect(files).toHaveLength(1)
-  return readBlob(files[0])
+  return readBlobText(files[0])
 }
 
 describe('work plan edit window opened by the document upload', () => {

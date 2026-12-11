@@ -54,7 +54,14 @@ describe('a viewer: every card edit button is off with the server’s reason (sa
   it.each(CARDS)('$card: a developer (nothing refused) still edits: the edit button is enabled and opens the editor', async ({ node }) => {
     grantDeveloper()
     const w = await mountFrame(node)
-    const last = rows(w)[rows(w).length - 1]!
+    const editable = rows(w).filter((row) => row.attributes('data-slot') !== 'reflection')
+    expect(editable.length).toBeGreaterThan(0)
+    for (const row of editable) expect(row.get('[data-test="inspector-slot-edit"]').attributes('disabled')).toBeUndefined()
+    if (node.docType === 'T') {
+      const reflection = w.get('[data-test="inspector-slot"][data-slot="reflection"]')
+      expect(reflection.find('[data-test="inspector-slot-edit"]').exists()).toBe(false)
+    }
+    const last = editable[editable.length - 1]!
     const edit = last.get('[data-test="inspector-slot-edit"]')
     expect(edit.attributes('disabled')).toBeUndefined()
     expect(edit.attributes('title')).toBe('편집')

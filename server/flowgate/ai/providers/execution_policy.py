@@ -1,44 +1,13 @@
-"""AI execution policy — repeat-count ceiling SSOT.
+"""AI execution policy: the single source of truth for finite repeat-count ceilings.
 
-This is the ONLY place that reads or defines the finite ceiling a repeat-count
-selection (연속체인 재시작 / 단계별 검수 / 실패 재시작 / 문서 검수 루프) may reach. Every
-caller that used to carry its own fixed `(-1, 0, 1, 2, 3)`-shaped literal now asks
-this module instead, so raising the ceiling from 3 to (say) 30 is a system-settings
-write, never a code change.
+The system setting supplies the default ceiling, while a valid personal ceiling
+can independently range from 1 to 30. New selections use the current effective
+ceiling; stored selections use the full hard range so a valid personal selection
+is not silently demoted on read. Features retain their own unlimited (-1) and
+disabled (0) semantics.
 
-Follows settings/source_mode_service.py's shape on purpose (module constants,
-`_clean`, public getter/validator) — a second pattern for "one system setting +
-validation + effective getter" would just be a second thing to keep in sync with
-the first. `system_settings_service.py` is deliberately NOT imported here: it pulls
-in `subprocess`/git for its build-info helpers, and §4-2 has it import THIS module
-(for save-time range validation) — importing back would be a cycle.
-
-R9 asked write and read to be asymmetric — a stored/paused chain's
-`continuation_review_count_overrides` (etc.) was accepted under whatever max was in
-effect the day it was written, and re-checking it against TODAY's (possibly lower)
-max on read would silently demote it to the "not reviewed" default, which FlowGate's
-time-machine contract normally forbids. the earlier change could not ship
-that: the two read-side helpers this module feeds
-(`ai_invoke_service.resolve_review_count`, `ai_invoke_service._resolve_restart_max_attempts`)
-already had pre-the earlier implementation unit coverage (`test_ai_invoke_review_gate_0414.py`,
-`test_ai_invoke_restart_count_0443.py`) asserting the OLD, symmetric, bound-checked
-behavior, the earlier implementation forbids editing those two files, and no single bound satisfies
-both "an out-of-range read at the default ceiling degrades" (what they assert) and
-"an out-of-range read at a since-lowered ceiling survives" (what §19 R9 asks) for
-the same function. This module's decision — confirmed across three review rounds —
-keeps read and write SYMMETRIC: both `resolve_review_count` and
-`_resolve_restart_max_attempts` call `repeat_count_choices()` (and therefore
-`get_repeat_count_max()`) on every read, exactly like the write path. Lowering the
-ceiling now demotes an already-stored pick on read, same as it always did before this
-module existed — a deliberate, documented trade-off, not an oversight. Both helpers
-are called at hop-decision points (gate resolution), not inside a tight per-token
-engine loop, so the extra settings read is the same order of cost as the existing
-write-path check.
-
-v02test.0096 F96-11 changed two things: the administrator screen no longer edits the ceiling (the
-stored value is now only the default for a user without a personal value), and a personal value is
-no longer capped by it (1..30). The read helpers therefore use `stored_repeat_count_choices()`
-(1..30) so a pick written under a personal ceiling above the default is not demoted on read.
+The system-settings service imports this module for validation. This module
+reads the settings repository directly to avoid a circular dependency.
 """
 from __future__ import annotations
 
@@ -53,7 +22,7 @@ REPEAT_COUNT_HARD_MAX = 30
 def get_user_repeat_count_max(user_id) -> int:
     """The personal finite ceiling: my own value (1..REPEAT_COUNT_HARD_MAX) when set, else the stored default.
 
-    v02test.0096 F96-11: the administrator screen no longer edits ai_repeat_count_max, so it is no
+    The administrator screen no longer edits ai_repeat_count_max, so it is no
     longer a hidden cap on the personal value — it only supplies the default for a user who has not
     set one. A personal value is accepted in the full 1..30 range (`valid_user_repeat_count_max`).
     """
@@ -77,10 +46,8 @@ def get_repeat_count_max() -> int:
     """The current effective ceiling N. Never raises.
 
     A missing row, a legacy/corrupt value ("", "abc", "0", "31", non-numeric) or a
-    DB access failure all fall back to REPEAT_COUNT_DEFAULT_MAX silently — existing
-    tests (e.g. test_ai_invoke_document_review_loop_0417.py) call routes that reach
-    this function without going through the store-patched fixtures some other tests
-    use, so an exception here would fail unrelated tests, not just this feature.
+    DB access failure all fall back to REPEAT_COUNT_DEFAULT_MAX silently.
+    A settings read failure must not prevent callers from resolving a repeat count.
     """
     try:
         raw = _system_settings.get_value(SETTING_KEY)
@@ -121,9 +88,8 @@ def valid_setting_value(value: object) -> bool:
 def repeat_count_choices(*, allow_zero: bool, allow_unlimited: bool = True, user_id=None) -> tuple[int, ...]:
     """The full selectable set for one feature, built from the current effective max.
 
-    `allow_unlimited=True` prepends -1 ("될 때까지"), `allow_zero=True` prepends 0
-    ("검수/재시작 없음") — each feature keeps its own existing -1/0 semantics
-    ; only the finite tail `1..get_repeat_count_max()` is dynamic.
+    `allow_unlimited=True` prepends -1 (unlimited), `allow_zero=True` prepends 0
+    (no review or restart) — each feature keeps its own existing -1/0 semantics; only the finite tail `1..N` is dynamic.
     Always returns a sorted tuple: -1, then 0, then 1..N.
     """
     values: list[int] = []
@@ -138,7 +104,7 @@ def repeat_count_choices(*, allow_zero: bool, allow_unlimited: bool = True, user
 def stored_repeat_count_choices(*, allow_zero: bool, allow_unlimited: bool = True) -> tuple[int, ...]:
     """The set a STORED pick is read back against: -1, 0, then 1..REPEAT_COUNT_HARD_MAX.
 
-    v02test.0096 F96-11: a pick is validated when it is written (against the requester's own ceiling,
+    A pick is validated when it is written (against the requester's own ceiling,
     up to 30). Reading it back against the system default instead would silently demote a personal
     pick above that default (e.g. 10 under a default of 3) to "not reviewed" — exactly the hidden cap
     the personal setting must not have. Values outside 1..30 still degrade on read.
@@ -164,7 +130,7 @@ def valid_repeat_count(value: object, *, allow_zero: bool, allow_unlimited: bool
 
 
 def execution_policy_payload(user_id=None) -> dict:
-    """The client-facing shape ridden on GET /api/v1/ai-invoke/providers (§3.5)."""
+    """The client-facing shape returned by GET /api/v1/ai-invoke/providers."""
     return {
         "repeat_count_max": get_user_repeat_count_max(user_id) if user_id else get_repeat_count_max(),
         "repeat_count_min": REPEAT_COUNT_MIN_MAX,

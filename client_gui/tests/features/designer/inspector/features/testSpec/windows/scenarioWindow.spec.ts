@@ -30,44 +30,61 @@ const documentPosts = () => apiFake.requests
   .map((request) => request.path.slice(request.path.indexOf('/document/') + '/document/'.length))
 
 describe('the scenario list', () => {
-  it('shows NOT_RUN for cases with no result instead of empty cells', async () => {
+  it('shows not-run results for cases with no result instead of empty cells', async () => {
     setView(server, { latest_result: null, effective_result: null, last_execution: null, active_run: null, run_history: [] })
     const w = await ui.render(['scenario'])
-    for (const row of w.findAll('tbody tr[data-case]')) {
-      expect(row.get('td').text()).toContain('–')
+    const rows = w.findAll('[data-test="test-scenario-row"]')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.attributes('data-result')).toBe('not_run')
+      expect(row.get('[data-test="test-scenario-result"]').text()).toBe('미실시')
     }
     expect(ui.session().presentation.value.canFollow).toBe(false)
   })
 
-  it('renders the case table without the unused author column and opens the selected case through the session', async () => {
+  it('renders the shared case list without the obsolete author column and opens the selected case through the session', async () => {
     const w = await ui.render(['scenario'])
-    expect(w.findAll('thead th')).toHaveLength(7); expect(w.findAll('tbody tr')).toHaveLength(2)
-    expect(w.get('[data-case="TC-1"]').text()).toContain('R §1'); expect(w.get('[data-case="TC-2"]').text()).toContain('무시하고 진행')
-    await w.findAll('[data-test="scenario-edit"]')[1].trigger('click')
+    expect(w.findAll('thead th').map(th => th.text())).toEqual(['케이스ID', '제목', '결과', '지적', '', ''])
+    expect(w.findAll('[data-test="test-scenario-row"]')).toHaveLength(2)
+    expect(w.get('[data-case="TC-1"]').text()).toContain('Sort')
+    expect(w.get('[data-case="TC-2"]').text()).toContain('Manual')
+    await w.get('[data-case="TC-2"] [data-test="test-scenario-open"]').trigger('click')
     expect(ui.session().windows.case.open).toBe(true); expect(ui.session().windows.case.caseId).toBe('TC-2')
     expect(w.get('[data-test="scenario-add"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('shows the AI check in the scenario table and summary', async () => {
-    setView(server, { cases: [fullCases()[0], { ...fullCases()[1], execution_mode: 'ai' }] })
+  it('shows a recorded AI check in the scenario list and result tally', async () => {
+    setView(server, {
+      cases: [fullCases()[0], { ...fullCases()[1], execution_mode: 'ai', check: 'manual', checker: 'ai' }],
+      scenario_report: { cases: [{ case_id: 'TC-2', title: 'Manual', check: 'manual', checker: 'ai', result: 'pass',
+        result_by: { kind: 'ai', name: 'AI verifier' }, open_remarks: 0, resolved_remarks: 0,
+        evidence: { input: 0, log: 1, output: 0, total: 1 } }] },
+    })
     const w = await ui.render(['scenario'])
-    expect(w.get('[data-case="TC-2"]').text()).toContain('AI 확인')
-    expect(w.get('h3 small').text()).toContain('AI 확인 1')
+    const row = w.get('[data-case="TC-2"]')
+    expect(row.attributes('data-result')).toBe('pass')
+    expect(row.get('[data-test="test-scenario-result"]').attributes('title')).toBe('AI verifier')
+    expect(row.get('[data-test="test-scenario-evidence"]').text()).toContain('1')
+    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
   })
 
-  it.each(['ko', 'en', 'ja'] as const)('omits zero summary tokens and joins positive counts in %s', async (locale) => {
-    setView(server, { cases: [fullCases()[0]], case_capabilities: { 'TC-1': 'case_selectable' } })
-    const w = await ui.render(['scenario'])
-    i18n.global.locale.value = locale; await settle(2)
-    const count = i18n.global.t('gui.inspector.testSpec.window.scenario.count', { n: 1 })
-    const token = (key: string) => i18n.global.t(`gui.inspector.testSpec.window.scenario.summary_${key}`, { n: 1 })
-    expect(w.get('h3 small').text()).toBe(count)
-    setView(server, { cases: [{ ...fullCases()[0], required: false, automation_ref: '' }], case_capabilities: { 'TC-1': 'unbound' } })
+  it.each(['ko', 'en', 'ja'] as const)('counts recorded and not-run cases with translated result labels in %s', async (locale) => {
+    setView(server, { cases: [fullCases()[0]], latest_result: null, effective_result: null, last_execution: null, run_history: [] })
+    const w = await ui.render(['scenario'], null, locale)
+    const key = 'gui.document_window.test.scenario.'
+    const tally = (result: string) => w.get('[data-test="test-scenario-tally-' + result + '"]').text()
+    expect(w.get('.tsl-count').text()).toBe(i18n.global.t(key + 'count', { n: 1 }))
+    for (const result of ['pass', 'fail', 'skip', 'not_run']) {
+      expect(tally(result)).toBe(i18n.global.t(key + 'result_' + result) + (result === 'not_run' ? ' 1' : ' 0'))
+    }
+    setView(server, { cases: fullCases(), scenario_report: { cases: [
+      { case_id: 'TC-1', title: 'Sort', result: 'pass' }, { case_id: 'TC-2', title: 'Manual', result: 'fail' },
+    ] } })
     await ui.session().reload(); await settle(3)
-    expect(w.get('h3 small').text()).toBe([count, token('ignore'), token('noCode')].join(' · '))
-    setView(server, { cases: [{ ...fullCases()[1], required: true }] })
-    await ui.session().reload(); await settle(3)
-    expect(w.get('h3 small').text()).toBe([count, token('human')].join(' · '))
+    expect(w.get('.tsl-count').text()).toBe(i18n.global.t(key + 'count', { n: 2 }))
+    expect(tally('pass')).toBe(i18n.global.t(key + 'result_pass') + ' 1')
+    expect(tally('fail')).toBe(i18n.global.t(key + 'result_fail') + ' 1')
+    expect(tally('not_run')).toBe(i18n.global.t(key + 'result_not_run') + ' 0')
   })
 })
 
@@ -89,9 +106,8 @@ describe('the review history of the scenario', () => {
       ai_review_history: ['pass', 'hold', 'issues'].map((verdict, id) => ({ id, verdict, reviewed_at: at, findings: [] })),
       rejection_history: [{ id: 9, reason: 'Rejected detail', rejected_at: at }],
     }
-    const w = await ui.render(['scenario'])
+    const w = await ui.render(['scenario'], null, locale)
     await w.get('[data-test="scenario-history"]').trigger('click'); await settle(3)
-    i18n.global.locale.value = locale; await settle(2)
     expect(w.findAll('[data-test="scenario-history-verdict"]').map((item) => item.text())).toEqual(
       ['pass', 'hold', 'issues'].map((key) => i18n.global.t(`gui.document_window.history.verdict.${key}`, { n: 0 })))
     expect(w.findAll('[data-test="scenario-history-time"]').map((item) => item.text())).toEqual(Array(3).fill(documentHistoryWhen(at)))
@@ -117,17 +133,23 @@ describe('the whole rewrite and the result marks', () => {
     expect(w.find('[data-test="scenario-window"]').exists()).toBe(true); expect(w.findAll('[data-test="scenario-writing"]').length).toBeGreaterThan(0)
   })
 
-  it('hides stale result glyphs and uses the active execution glyph for code being run', async () => {
+  it('retains recorded stale observations and shows running only for code being executed', async () => {
     setView(server, {
       basis_valid: false, basis_verdict: { state: 'stale' },
       effective_result: { summary: { overall: 'PASS' }, cases: [{ case_id: 'TC-1', status: 'PASS' }] },
+      scenario_report: { cases: [{ case_id: 'TC-1', title: 'Sort', result: 'pass' },
+        { case_id: 'TC-2', title: 'Manual', result: 'not_run' }] },
     })
     const w = await ui.render(['scenario'])
-    expect(w.find('[data-case="TC-1"] [data-test="test-mark"]').exists()).toBe(false)
+    const result = (id: string) => w.get('[data-case="' + id + '"] [data-test="test-scenario-result"]')
+    expect(ui.session().presentation.value.resultState.key).toBe('stale')
+    expect(result('TC-1').text()).toBe('합격')
+    expect(result('TC-2').text()).toBe('미실시')
     setView(server, { active_run: liveRun('running-all', { selected_case_ids: ['TC-1', 'TC-2'] }) })
     await ui.session().reload(); await settle(3)
-    expect(w.get('[data-case="TC-1"] [data-test="test-mark"]').attributes('data-key')).toBe('test.pending')
-    expect(w.find('[data-case="TC-2"] [data-test="test-mark"]').exists()).toBe(false)
+    expect(result('TC-1').text()).toBe('실행 중')
+    expect(result('TC-2').text()).toBe('미실시')
+    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
   })
 })
 
