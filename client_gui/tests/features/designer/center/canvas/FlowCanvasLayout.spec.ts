@@ -39,10 +39,9 @@ describe('FlowCanvas with a server Graph', () => {
     expect(wrapper.get('[data-test="designer-canvas"]').text()).not.toMatch(/담당|표시할 노드가 없습니다/)
   })
 
-  it('shows neither the sample badge nor an ownership badge, whatever the ownership', async () => {
+  it('shows no ownership badge, whatever the ownership', async () => {
     for (const ownership of ['v01', 'conflict', 'unassigned', 'graph', 'someday']) {
       const { wrapper } = await mountCanvasScreen({ graph: layoutGraph(ownership) })
-      expect(wrapper.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="designer-canvas-ownership"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="designer-canvas"]').text()).not.toContain('담당')
       wrapper.unmount()

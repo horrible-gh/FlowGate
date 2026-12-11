@@ -260,17 +260,11 @@ describe('DesignerCenter — Canvas', () => {
     expect(center.state.views.a.selectedNodeId).toBe('a:n1')
   })
 
-  it('shows the sample badge only for a sample source', async () => {
-    let w = await mountCenter()
-    await openReady('a', 'Alpha')
-    expect(get(w, 'designer-canvas-sample').text()).toBe('샘플 데이터')
-    w.unmount()
-
+  it('renders the Canvas for a real data source', async () => {
     createCenter(false)
-    w = await mountCenter()
+    const w = await mountCenter()
     await openReady('a', 'Alpha')
     expect(w.find('[data-test="designer-canvas"]').exists()).toBe(true)
-    expect(w.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
   })
 
   // no empty-Graph text (and no replacement for it).
