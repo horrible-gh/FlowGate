@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
+import { apiFake } from '@testkit/network/apiFake'
 import { serveGeneral, type GeneralServer } from '@testkit/seed/features/settings/views/generalServer'
 import {
   beginSession, calls, click, endSession, expectNoForeignWrites, mounted, open, patches, type as typeInto, unloadHeld, writes,
@@ -186,6 +187,17 @@ describe('the general screen carries no explanatory text, range or default', () 
   })
 
   it('the attachment approval request limit has no description beside the title, and its toggle reads Expand ▾ / Collapse ▴', async () => {
+    // The accordion loads the system defaults on first expansion (20 MiB upload ceiling).
+    const mib = 1024 * 1024
+    const limits = {
+      max_file_bytes: [20 * mib, 1, 20 * mib], max_attachments_per_doc: [200, 1, 200],
+      max_pending_per_target: [10, 1, 50], max_requests_per_run: [20, 1, 100],
+      max_pending_bytes_per_project: [100 * mib, mib, 1024 * mib], max_filename_bytes: [200, 16, 200],
+      request_retention_days: [7, 1, 30], backup_retention_days: [7, 1, 30],
+    }
+    const values = { ...Object.fromEntries(Object.entries(limits).map(([key, [value]]) => [key, value])), blocked_extensions: [] }
+    const bounds = { ...Object.fromEntries(Object.entries(limits).map(([key, [value, min, max]]) => [key, { default: value, min, max }])), blocked_extensions: { default: [], max_entries: 100 } }
+    apiFake.on('GET /api/v1/settings/attachment-requests', apiFake.ok({ ok: true, values, defaults: values, stored: {}, bounds }))
     const w = await open(GENERAL)
     const card = w.get('[data-card="attachment-requests"]')
     expect(card.find('.fgs-sec-head .meta').exists()).toBe(false)

@@ -125,6 +125,8 @@ describe('an unreadable body has one set of states and one reading of a 404', ()
 describe('the unreadable viewer shows the reason and no buttons', () => {
   it.each(['ko', 'en', 'ja'] as const)('shows the reason and AI warning in %s on one line; the viewer itself has no buttons', async (locale) => {
     apiFake.on(CONTENT, httpError(404, { reason: 'file_path_missing' }))
+    // No recovery method can be offered while the diagnosis itself is unavailable.
+    apiFake.on('GET /api/v1/documents/body-diagnosis', httpError(500, { detail: 'diagnosis unavailable' }))
     const { wrapper } = await mountApp(MdViewer, { props: { docId: DOC }, locale })
     const w = wrapper as unknown as VueWrapper
     await waitUntil(() => expect(el(w, 'md-viewer-unreadable').exists()).toBe(true))

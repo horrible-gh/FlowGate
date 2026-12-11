@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import ConversationComposer from '@/features/conversation/ConversationComposer.vue'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveComposerReplies } from '@testkit/seed/features/conversation/composerReplies'
 
 const A = 'p.m.0001.0002-CH'
 
 function mountComposer(stopState: 'none' | 'available' | 'requested') {
+  serveComposerReplies()
   return mountApp(ConversationComposer, {
     props: {
       chatId: A,
