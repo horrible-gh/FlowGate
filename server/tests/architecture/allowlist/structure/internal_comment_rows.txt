@@ -1,7 +1,5 @@
 # Internal work references in server Python comments that internal_comment_baseline.txt does not hold: <path><TAB><sha256><TAB><count>. Entries are only removed.
 # ceiling: 65
-server/flowgate/ai/invoke/engine/admission.py	5db19c2ee0ef54eb7cc3a128f87a51410b245e50a7b7202ba7a019b827b3ab94	1
-server/flowgate/ai/invoke/engine/diagnostics.py	4d7765172a8cf5729ebf5491cfe464e2550f660857d81d57a3e277cb2c2ee367	1
 server/flowgate/ai/invoke/engine/providers/terminal.py	ca31424f70aec50fce3d8f2743af16a5b634f087d343cd3455ebe5a1b4336eb7	1
 server/flowgate/ai/invoke/routes.py	4adbdb0b2c8372aeb30f227fce330a87577218e1c30072773a5dc0e769178593	1
 server/flowgate/delivery/gate/merge/conflict.py	0f966eddb3453cac157062bb195405bc16705f30cdd7be0f9d0ab05c92905f78	1

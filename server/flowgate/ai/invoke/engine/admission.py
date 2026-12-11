@@ -53,7 +53,7 @@ from flowgate.infra.storage import paths as storage_paths
 # (which chain.py reaches) reaches worker, so an admission -> chain or admission ->
 # worker import would close a cycle. The one function this module used to reach on each
 # (`_provider_brief`, `_absolute_cap_sec`) now lives on their real owner -- `oracle`
-# (a pure formatter, §16) and `runtime` (the parameter block, §13) -- neither of which
+# (a pure formatter) and `runtime` (the parameter block) -- neither of which
 # admission's own callers create a path back through.
 from flowgate.ai.invoke.engine import carryover
 from flowgate.ai.invoke.engine import oracle
@@ -183,11 +183,11 @@ def list_runtime_providers(project_id: str, user_id: Optional[str] = None) -> di
     # offered after the system AI -- the chat composer, card settings and start dialogs all
     # read this list. The caller's default may be one of them.
     personal = ai_settings_service.personal_selectable(user_id)
-    # flowgate.v02test.0025: in the caller's display order (AI 관리 list) when they saved one. Only
+    # In the caller's display order (AI management list) when they saved one. Only
     # the order of this list changes -- the default and every fallback chain stay as they were.
     providers = ai_settings_service.apply_user_order(user_id, (effective.get("providers") or []) + personal)
-    # flowgate.v02test.0096: each brief says whose AI it is ("user" = the caller's own, "system" = a system AI), so
-    # the composer's AI picker can group 내 AI / 시스템 AI. Display only; nothing secret rides on it.
+    # Each brief says whose AI it is ("user" = the caller's own, "system" = a system AI), so
+    # The composer's AI picker can group personal and system AI. Display only; nothing secret rides on it.
     personal_ids = {p.get("id") for p in personal}
     return {
         "ok": True,
@@ -209,8 +209,8 @@ from flowgate.ai.roles import invocations as role_invocations
 
 
 def _refuse_unavailable_stored_provider(provider_id, doc_ref, item_seq, origin, graph_exec_id, card_reason=None):
-    # F138: a card run's refused personal AI names its owner's cause (owner_no_project_access, ...) instead of
-    # the generic stored_provider_not_selectable, so the card [상세] tells the real reason.
+    # A card run's refused personal AI names its owner's cause (owner_no_project_access, ...) instead of
+    # The generic stored_provider_not_selectable, so the card details tells the real reason.
     detail = {
         "requested_provider_id": provider_id,
         "stored_provider_id": provider_id,
@@ -293,7 +293,7 @@ def start_run(
     # STEP_TIMEOUT_MIN_SEC..STEP_TIMEOUT_MAX_SEC) falls back to the mode's own default:
     # HOP_TIMEOUT_SEC for continuous, the per-document formula for single.
     continuation_step_timeout_sec: Optional[int] = None,
-    # flowgate.default.0443 T0002 (R0001): the dialog's "재시작 횟수" pick — how many times
+    # The dialog's restart-count selection — how many times
     # a no-output hop retries on the SAME step-assigned provider (never a different one).
     # Session-scoped like the fields above; None or an unrecognized value falls back to
     # RESTART_MAX_ATTEMPTS_DEFAULT.
@@ -304,13 +304,13 @@ def start_run(
     node_restart_max_attempts: Optional[int] = None,
     graph_exec_id: Optional[str] = None,
     graph_attempt_id: Optional[str] = None,
-    # (P-1): a card call's origin (purpose, role, assignment target) kept on the run memory
+    # A card call's origin (purpose, role, assignment target) kept on the run memory
     # for the role invocation record. Internal only; no route passes it.
     invocation_origin: Optional[dict] = None,
-    # 0414 P0007: the [검수] tab's two session-scoped maps — mode-aware worker item_seq ->
+    # The review tab's two session-scoped maps — mode-aware worker item_seq ->
     # review count, and -> reviewer provider_id. They ride the RUN (never a token), exactly
     # like the provider/note maps, and are snapshotted into the paused row so a resume or a
-    # hop handoff keeps reviewing with the same selection (DB0009).
+    # Hop handoff keeps reviewing with the same selection.
     continuation_review_count_overrides: Optional[dict] = None,
     continuation_reviewer_overrides: Optional[dict] = None,
     document_review_loop: Optional[dict] = None,
@@ -328,9 +328,9 @@ def start_run(
     client_device: Optional[str] = None,
     # only meaningful for
     # action_scope="resolve_conflict" — whether THIS hop is the merge review's
-    # explicit [수정 적용] conversation turn (vs. the ordinary resolve/[반려] retry/
+    # Explicit apply-edits conversation turn (vs. the ordinary resolve/rejection retry/
     # propose-only question runs that share the same action_scope), and whether
-    # the human additionally chose [테스트 편집 포함 재지시]. Both ride the run the
+    # The human additionally chose re-instruction including test edits. Both ride the run the
     # same way merge_id already does (never persisted outside this row), and are
     # the run-start half of the bound write-plan contract (Q&A on the earlier implementation) — the
     # other half, `write_plan` itself, arrives later via `record_run_write_plan`
@@ -350,14 +350,14 @@ def start_run(
     is byte-identical to the copy-mention flow (the raw token never leaves the
     server — it is consumed only as the run's FLOWGATE_TOKEN env).
 
-    completion_oracle (0248 B0001): a caller-supplied "did the work land?" predicate for
+    completion_oracle: a caller-supplied "did the work land?" predicate for
     runs whose result is NOT a new document, so the document-reach oracle cannot see it.
     The Q&A [Request AI answer] run writes an answer row onto an existing document — under
     the document oracle it would settle as outcome='none' (docs_reached 0 < docs_target 1)
     no matter how well the worker did. Supplying an oracle switches the run to that scoped
     judge and pins docs_target to 0, mirroring the resolve_conflict branch below.
 
-    0259 B0001: that opt-in is now only an OVERRIDE. A scope that produces no document gets
+    that opt-in is now only an OVERRIDE. A scope that produces no document gets
     its default judge from `_SCOPE_PROBES` here in the engine, so forgetting to pass one no
     longer silently falls back to the unreachable document oracle."""
     # The body runs as phases (admission_start_admit, admission_start_launch). Each takes the
@@ -589,7 +589,7 @@ def start_run(
             if (mode == "continuous" or action_scope == "resolve_conflict")
             else None
         ),
-        # (Q153 opt-1): the per-step override map rides on the run so each
+        #: the per-step override map rides on the run so each
         # re-spawned hop can re-apply it (it never touches a token; it is session-scoped).
         "continuation_provider_overrides": (
             continuation_provider_overrides if mode == "continuous" else None
@@ -647,7 +647,7 @@ def start_run(
         # ai_invoke_paused_chains row and still queues no auto-resume hop. Keeping the value
         # is a record of the user's pick, not a new execution path.
         "continuation_step_timeout_sec": continuation_step_timeout_sec,
-        # flowgate.default.0443 T0002 (R0001): the dialog's "재시작 횟수" pick, carried
+        # The dialog's restart-count selection, carried
         # the same way the budget pick above is — read by attempts_max below and by every
         # pause/resume/handoff snapshot that already threads continuation_step_timeout_sec.
         "continuation_restart_max_attempts": (
@@ -663,7 +663,7 @@ def start_run(
             bool(provider_pinned and provider_id) if mode == "continuous" else False
         ),
         # keep the requester on the record so the global active list
-        # (active_all) can filter runs per user, and §2.1: the continuation target for
+        # (active_all) can filter runs per user, and the continuation target for
         # the paused-row snapshot (None = to-end, resolved again at resume time).
         "issued_to": issued_to,
         "continuation_target_seq": (
@@ -692,7 +692,7 @@ def start_run(
         # Which workflow slot this hop is filling — rides the run into the record, the
         # notification and the stop row so "where did the chain die?" has an answer.
         "hop_item_seq": hop_item_seq,
-        # 0414 P0007 / L0008 §2.9: the two [검수] maps ride the run hop to hop, exactly like
+        # The two review maps ride the run hop to hop, exactly like
         # the provider/note maps above. Dropped at ANY carrier, the chain reviews its first
         # step and then silently stops reviewing — the failure shape the earlier implementation names.
         "continuation_review_count_overrides": review_count_overrides,
@@ -705,7 +705,7 @@ def start_run(
         "hop_reviewer_provider_name": review._provider_name_of(project_id, hop_reviewer_provider_id),
         "attempts_used": 0,
         # a continuous hop resolves the user's
-        # "재시작 횟수" pick via _resolve_restart_max_attempts instead of the fixed
+        # Restart-count selection via _resolve_restart_max_attempts instead of the fixed
         # NO_OUTPUT_MAX_ATTEMPTS constant.
         # a record/display value — the real ceiling is the
         # `attempts_used >= NO_OUTPUT_MAX_ATTEMPTS` comparison in `_retry_eligible`. Leaving
@@ -745,15 +745,13 @@ def start_run(
 
 
 def _resolve_restart_max_attempts(continuation_restart_max_attempts: Optional[int]) -> int:
-    """Total attempts allowed for one hop (0443 R0001 "재시작 횟수").
+    """Total attempts allowed for one hop.
 
     The dialog picks a RESTART count, not a total-attempts count — this converts it: N
-    restarts == N+1 total attempts, and -1 stays -1 (the "될 때까지" unlimited sentinel
+    restarts == N+1 total attempts, and -1 stays -1 (the unlimited sentinel
     _retry_eligible/_retry_provider_chain both check for explicitly). An unset or
     unrecognized value falls back to RESTART_MAX_ATTEMPTS_DEFAULT, which reproduces the
-    fixed NO_OUTPUT_MAX_ATTEMPTS(2) behavior this feature replaces. The bound is read from
-    ai_execution_policy_service (SSOT) instead of a frozen literal, so raising the setting
-    also widens what a read accepts — the earlier change the earlier implementation
+    fixed NO_OUTPUT_MAX_ATTEMPTS(2) behavior this feature replaces. Stored choices are validated against the execution policy's hard range, not the current personal ceiling.
     """
     restart_count = continuation_restart_max_attempts
     choices = ai_execution_policy_service.stored_repeat_count_choices(allow_zero=True)

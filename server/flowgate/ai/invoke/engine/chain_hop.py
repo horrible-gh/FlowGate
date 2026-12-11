@@ -53,7 +53,7 @@ def _gate_hop_responder_scope(run: dict, pending: dict) -> dict:
     A gate-owned hop is single-mode, so it has no ``hop_item_seq`` and no header pin of its
     own. The step that asked is the slot it worked on -- the gate's pending slot, whose
     document is the hop's ``doc_ref`` -- and the header pick rides the queued bundle.
-    So do the run's [검수] picks: admission stores None for both maps on a single-mode run
+    So do the run's review selections: admission stores None for both maps on a single-mode run
     (admission.start_run), so reading them off the run would hand the question to the
     stored reviewer or the header pick instead of the reviewer named for THIS run, and
     judge the step's review count without its override (review). The
@@ -129,7 +129,7 @@ def _park_on_own_open_question(run: dict, pending: dict) -> bool:
     a question open -- and so whether its document rests on an unanswered assumption --
     cannot be told, and the gate past this point may approve the slot. The chain is parked
     on the gate's own unreadable-records stop (review_history_unreadable, a human's
-    [이어서 진행] re-reads everything), and no responder is dispatched for questions nobody
+    Resume re-reads everything), and no responder is dispatched for questions nobody
     could list. Returns True when the chain was parked here.
     """
     gate_owned = run.get("hop_kind") in CHAIN_MEMBER_HOP_KINDS
@@ -170,7 +170,7 @@ def _park_on_own_open_question(run: dict, pending: dict) -> bool:
 def _maybe_auto_resume_hop(run: dict) -> None:
 
     """After a hop's worker finalizes, re-spawn the next hop if the inbox self-chain queued
-    one (Q153 opt-1). Server-triggered automation of resume_chain: the next start_run
+    one. Server-triggered automation of resume_chain: the next start_run
     re-resolves the hop's provider, delivering true per-step providers on an unmanned chain.
     Any real stop (cancel / timeout / provider exhaustion / crash) drops the queued hop rather
     than continuing past it."""
@@ -206,7 +206,7 @@ def _maybe_auto_resume_hop(run: dict) -> None:
         "work_executor_provider_id": _carry_work_executor_provider_id(pending, run),
         "provider_pinned": _carry(pending, "provider_pinned",
                                   run, "continuation_provider_pinned"),
-        # 0346 T0005: carry the [전달멘트] note bundle forward the same way — the first-hop-only
+        # Carry the handoff note bundle forward the same way — the first-hop-only
         # gap is the exact regression shape this fix is guarding against (the design mandatory implementation
         # constraint 4).
         "note_overrides": _carry(pending, "note_overrides",
@@ -216,7 +216,7 @@ def _maybe_auto_resume_hop(run: dict) -> None:
         # dropping it here would silently reset a re-spawned hop back to HOP_TIMEOUT_SEC.
         "step_timeout_sec": _carry(pending, "step_timeout_sec",
                                    run, "continuation_step_timeout_sec"),
-        # flowgate.default.0443 T0002 (R0001): the "재시작 횟수" pick carries forward
+        # The restart-count selection carries forward
         # the same way the budget pick above does — dropped here, a re-spawned hop
         # silently falls back to RESTART_MAX_ATTEMPTS_DEFAULT.
         "restart_max_attempts": _carry(pending, "restart_max_attempts",
