@@ -44,7 +44,6 @@ const CENTER_FILES = [
   'arrange/layoutBands.ts',
   'arrange/layoutInput.ts',
   'arrange/layoutLanes.ts',
-  'RevisionNotice.vue',
   'canvas/canvasMenuContract.ts',
   'canvas/cardDocumentButtons.ts',
   'canvas/edgeRouting.ts',

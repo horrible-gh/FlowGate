@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'Scenario',
     card_document_brief: 'Instructions',
     card_document_brief_blank: '{kind} · Empty — click to write',
-    latest_definition_notice: 'Showing latest definition {latest}. The run keeps revision {revision}. Protected cards and inputs cannot be changed.',
-    pinned_revision_notice: 'Showing run-pinned revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
-    past_revision_notice: 'Showing revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
     tabs_label: 'Open flows',
     close_tab: 'Close {name}',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'Could not load the graph',
     document_storage_unwritable: 'Save failed: document storage error. Your edits are preserved.',
     retry: 'Retry',
-    sample_data: 'Sample data',
     canvas_label: '{name} canvas',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
