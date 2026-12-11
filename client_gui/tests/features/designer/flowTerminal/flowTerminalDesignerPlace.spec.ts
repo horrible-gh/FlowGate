@@ -160,8 +160,10 @@ describe('terminal Host — modeless and Designer', () => {
   })
 
   it('a terminal closed in Designer mode gives the Designer back', async () => {
+    const open = apiFake.on(SESSIONS_ROUTE, apiFake.ok(session()))
     const w = await mountHost()
     await openTerminal(w)
+    expect(standinOf(w, 'p.m.0001').attributes('data-session')).toBe('s1')
     standinOf(w, 'p.m.0001').get('[data-test="standin-designer-on"]').trigger('click')
     await settle(3)
     standinOf(w, 'p.m.0001').get('[data-test="standin-close"]').trigger('click')
@@ -169,6 +171,7 @@ describe('terminal Host — modeless and Designer', () => {
     expect(standinOf(w, 'p.m.0001').exists()).toBe(false)
     expect(host(w).designerActive('p.m.0001')).toBe(false)
     expect(standinsOf(w)).toHaveLength(0)
+    expect(open.requests).toHaveLength(1)
   })
 
   it('without an area to fill it stays modeless', async () => {

@@ -140,10 +140,10 @@ export function prepareCanvasEnvironment(): void {
 }
 
 /** Mount the Designer Shell with Project Alpha as the current project and wait for its first reads. */
-export async function mountShell(): Promise<VueWrapper> {
+export async function mountShell(readyLabel = 'UI 개선'): Promise<VueWrapper> {
   prepareCanvasEnvironment()
   const { wrapper } = await mountApp(ShellHost)
-  await waitUntil(() => labels(wrapper).includes('UI 개선'))
+  await waitUntil(() => labels(wrapper).includes(readyLabel))
   await flush()
   return wrapper
 }

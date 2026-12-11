@@ -10,11 +10,10 @@ import {
   countOf,
   dialogButtons,
   dialogMessage,
-  mountPanel,
   q,
   text,
 } from '@testkit/seed/features/git/gitPanelScreen'
-import { gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
+import { mountRecoveryPanel, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
 
 // The conflict review's abort: what the dialog says, the abort and then the cancel of the approval parked on it.
 let runs: Record<string, RawRun>
@@ -34,7 +33,7 @@ const posts = () => apiFake.requests.filter((request) => request.method === 'POS
 describe('the conflict review closes with an abort and cancels the approval parked on it', () => {
   it('the abort asks what is undone and what stays, with the buttons back and abort', async () => {
     const fake = conflictSource()
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     expect(q('git-conflict-abort')!.getAttribute('aria-label')).toBe('병합 중단')
     await click('git-conflict-abort')
     expect(dialogButtons()).toEqual(['돌아가기', '병합 중단'])
@@ -48,7 +47,7 @@ describe('the conflict review closes with an abort and cancels the approval park
 
   it('aborts first, then cancels the old approval the same way the new-commit approval does, then points at the check card', async () => {
     const fake = conflictSource({ abortMerge: async () => { order.push('abort') } })
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     await click('git-conflict-abort')
     await confirmDialog()
     expect(callsOf(fake, 'abortMerge')).toContainEqual([GROUP, 7])
@@ -83,7 +82,7 @@ describe('the conflict review closes with an abort and cancels the approval park
           }),
         ),
     })
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     await click('git-conflict-abort')
     await confirmDialog()
     expect(posts()).toHaveLength(0)
@@ -100,7 +99,7 @@ describe('the conflict review closes with an abort and cancels the approval park
     // The server does not allow cancelling the held decision: nothing is sent, and the person is told what is left.
     runs[GROUP] = rawRun('r1', [gateNode({ cancelable: false })])
     const fake = conflictSource({ abortMerge: async () => { order.push('abort') } })
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     await click('git-conflict-abort')
     await confirmDialog()
     expect(order).toEqual(['abort'])
@@ -115,7 +114,7 @@ describe('the conflict review closes with an abort and cancels the approval park
   it('without an approval parked on the conflict the abort only aborts', async () => {
     runs[GROUP] = rawRun('r1', [])
     const fake = conflictSource()
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     await click('git-conflict-abort')
     await confirmDialog()
     expect(callsOf(fake, 'abortMerge')).toContainEqual([GROUP, 7])
@@ -124,7 +123,7 @@ describe('the conflict review closes with an abort and cancels the approval park
 
   it("the merge-approval card's button is the same abort with the same dialog", async () => {
     const fake = createGitSourceFake({ status: gitStatus({ pending: [pendingRow({ reviewState: 'resolved_pending_review' })] }) })
-    await mountPanel(fake)
+    await mountRecoveryPanel(fake)
     expect(text('git-review-abort')).toBe('병합 중단')
     await click('git-review-abort')
     expect(dialogButtons()).toEqual(['돌아가기', '병합 중단'])

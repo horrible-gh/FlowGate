@@ -62,7 +62,7 @@ describe('Delete Flow in the Shell is the existing dispose', () => {
     await flush()
     expect(dialog()).toBeNull()
     expect(mutations()).toEqual([])
-    expect(tabNames(w)).toEqual(['Canvas'])
+    expect(tabNames(w)).toEqual(['F2Canvas'])
   })
 
   it('a reason chip fills the reason, still editable, and turns the button on; the request carries that reason', async () => {
@@ -98,15 +98,19 @@ describe('Delete Flow in the Shell is the existing dispose', () => {
     await flush()
     expect(submitButton().disabled).toBe(false)
     const reads = treeReads()
+    const beforeDispose = apiFake.requests.length
     submitButton().click()
     await flush()
     expect(mutations()).toEqual([['POST', '/api/v1/groups/p.ui.0002/dispose', { reason_detail: '중복 플로우' }]])
-    expect(apiFake.requests.filter((request) => /branches|documents|delete/.test(request.path))).toEqual([])
+    // Activating the remaining tab reloads its conversation list, but nothing is read or deleted on the disposed Flow.
+    expect(apiFake.requests.slice(beforeDispose).filter((request) => /branches|documents|delete/.test(request.path)).map(({ method, path, query }) => ({ method, path, query }))).toEqual([
+      { method: 'GET', path: '/api/v1/documents', query: { project_id: 'p', group_id: 'p.ui.0001', limit: '200', type_code: 'CH' } },
+    ])
     expect(dialog()).toBeNull()
     expect(treeReads()).toBeGreaterThan(reads)
     expect(labels(w)).not.toContain('Canvas')
     expect(w.find('[data-test="designer-flow-tab"][data-flow-id="p.ui.0002"]').exists()).toBe(false)
-    expect(tabNames(w)).toEqual(['Designer v0.2'])
+    expect(tabNames(w)).toEqual(['F1Designer v0.2'])
     expect(useProjectStore().recentFlows.map((flow) => flow.id)).not.toContain('p.ui.0002')
   })
 
@@ -128,7 +132,7 @@ describe('Delete Flow in the Shell is the existing dispose', () => {
     expect(q('dma-refusal')?.dataset.reason).toBe(reason)
     expect(q('dma-refusal')!.textContent).toContain(words)
     expect(dialog()).not.toBeNull()
-    expect(tabNames(w)).toEqual(['Canvas'])
+    expect(tabNames(w)).toEqual(['F2Canvas'])
     expect(treeReads()).toBe(reads)
     expect(labels(w)).toContain('Canvas')
     expect(useProjectStore().recentFlows.map((flow) => flow.id)).toContain('p.ui.0002')
