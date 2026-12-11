@@ -20,6 +20,8 @@ import {
   valueOf,
 } from '@testkit/seed/features/designer/inspector/features/settings/sequenceSettingsScreen'
 import { settle } from '@testkit/time/settle'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 const { started: STARTED, report: REPORT, pending: PENDING } = SEQUENCE_NODES
 
@@ -132,17 +134,26 @@ describe('settings tab on a sequence step: reading', () => {
     ['400 sequence_not_decided', httpError(400, { error: 'sequence_not_decided' }), '결정된 워크플로가 없습니다.'],
     ['network', networkError(), '서버에 연결하지 못했습니다.'],
     ['500', httpError(500, { error: 'internal_error' }), '설정을 불러오지 못했습니다.'],
-  ])('a failed read (%s): the read failure icon (why: its tooltip, no text on screen) with a retry that reads again', async (_label, refusal, text) => {
+  ])('a failed read (%s): the read failure icon (why: its tooltip, no text on screen) with a retry that reads again', async (label, refusal, text) => {
+    const clock = fakeClock()
     const server = serveSequenceSettings()
-    server.refuse('sequence', refusal)
+    const attempts = label === 'network' ? 6 : 1
+    server.refuse('sequence', refusal, attempts)
     const { wrapper: w } = await mountSettingsTab(sequenceTarget(PENDING))
+    if (label === 'network') {
+      await clock.advance(10_000) // initial GET and all five bounded transport retries
+      await settle(3)
+    }
+    expect(server.sequence.requests).toHaveLength(attempts)
     const failure = w.get('[data-test="inspector-read-failure"]')
     expect(failure.text()).toBe('')
     expect(failure.get('[data-test="inspector-failure-icon"]').attributes('title')).toBe(text)
     expect(failure.get('[data-test="inspector-read-retry"]').attributes('title')).toBe('다시 시도')
-    await w.find('[data-test="inspector-read-retry"]').trigger('click')
+    // A recovered connection broadcasts a resync; ordinary HTTP failures instead use the explicit retry.
+    if (label === 'network') await restoreConnection(clock)
+    else await w.find('[data-test="inspector-read-retry"]').trigger('click')
     await settle(3)
-    expect(server.sequence.requests).toHaveLength(2)
+    expect(server.sequence.requests).toHaveLength(attempts + 1)
     expect(valueOf(w, 'provider')).toBe('aip_haiku')
   })
 })
@@ -166,9 +177,12 @@ describe('settings tab on a sequence step: reading guards', () => {
 
   it('a failed guard read does not block (the server refuses on the same facts)', async () => {
     const server = serveSequenceSettings()
-    server.refuse('run', networkError(), 'always')
-    server.refuse('document', networkError(), 'always')
+    // The guards fail while transport is still connected; a disconnected app has its own global gate.
+    server.refuse('run', httpError(500, { error: 'internal_error' }), 'always')
+    server.refuse('document', httpError(500, { error: 'internal_error' }), 'always')
     const { wrapper: w } = await mountSettingsTab(sequenceTarget(PENDING))
+    expect(server.run.requests).toHaveLength(1)
+    expect(server.document.requests).toHaveLength(1)
     expect(isDisabled(selectOf(w, 'provider'))).toBe(false)
   })
 

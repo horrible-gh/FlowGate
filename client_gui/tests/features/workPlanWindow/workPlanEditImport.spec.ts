@@ -2,12 +2,13 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { documentIoDownload, documentIoNotices, resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { openWorkPlanEditImport, setWorkPlanEditOpener, setWorkPlanStepEditHandler, workPlanEditWindowList, workPlanEditWindowOf } from '@/features/workPlanWindow'
+import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import {
   click, mountWindows, open, q, resetWindows, row, servePlan, typeArea, typeInto,
   type PlanServer,
 } from '@testkit/seed/features/workPlanWindow/planEditHost'
-import { PLAN_DOC, hiddenPlanBody, planReadAnswer } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
+import { PLAN_DOC, PLAN_FLOW, hiddenPlanBody, planReadAnswer } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
 import { settle } from '@testkit/time/settle'
 
 // The document [업로드] of the plan opens this window's import (a new window once the plan is read, an open one reused;
@@ -24,6 +25,10 @@ beforeEach(async () => {
   setWorkPlanEditOpener(opener)
   server = servePlan()
   server.answer = planReadAnswer({ body: hiddenPlanBody() })
+  apiFake.on(`GET /api/v1/documents/${PLAN_DOC}`, apiFake.ok({
+    doc_id: PLAN_DOC, type_code: 'WP', project_id: 'flowgate', group_id: PLAN_FLOW,
+    title: server.answer.title, status: 'open', is_editable: true, download_available: true,
+  }))
   await mountWindows()
 })
 

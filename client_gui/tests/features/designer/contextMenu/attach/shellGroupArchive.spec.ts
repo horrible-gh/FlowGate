@@ -71,7 +71,7 @@ describe('Archive Group and Restore Group in the Shell', () => {
   it('"include archived" shows the archived Group dimmed with Restore Group, which needs no window and brings it back as it was', async () => {
     serveArchive()
     uiArchived = true
-    const w = await mountShell()
+    const w = await mountShell('서버')
     expect(labels(w)).not.toContain('UI 개선')
     await w.get('[data-test="project-explorer-include-archived"]').setValue(true)
     await flush()

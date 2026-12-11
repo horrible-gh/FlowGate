@@ -9,6 +9,7 @@ import { computed, ref } from 'vue'
 import { cardDocumentReplies, type CardDocumentReplies } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { workPlanDocuments, type WorkPlanDocuments } from '@testkit/seed/features/documentWindow/workPlanDocuments'
 import { DOC, FLOW } from '@testkit/seed/features/workPlanWindow/workPlanFixtures'
+import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { resetDocumentEditRegistry } from '@/features/documentWindow/documentEditRegistry'
 import {
@@ -70,7 +71,10 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // Settle the held GET before the next test reuses the same document id.
+  docs.releaseHeldReads()
+  await settle()
   resetAll()
 })
 

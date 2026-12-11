@@ -57,7 +57,7 @@ export interface SequenceSettingsServer {
   readonly run: RouteHandle
   readonly document: RouteHandle
   /** The next answer of `call` is `reply`, once or to every later call too. */
-  refuse(call: SequenceCall, reply: Reply, times?: 'once' | 'always'): void
+  refuse(call: SequenceCall, reply: Reply, times?: 'once' | 'always' | number): void
   /** The next save waits until the returned function is called; that applies it and answers. */
   holdNextSave(): () => void
 }
@@ -135,14 +135,15 @@ const settingsOf = (item: Record<string, unknown>): Partial<SequenceRawRow> => (
 export function serveSequenceSettings(): SequenceSettingsServer {
   const state: SequenceState = { rows: initialRows(), running: false, disposed: false }
   let nextId = 300
-  const refusals = new Map<SequenceCall, { reply: Reply; times: 'once' | 'always' }>()
+  const refusals = new Map<SequenceCall, { reply: Reply; times: 'once' | 'always' | number }>()
   let holding = false
   let releaseHeld: (() => void) | null = null
 
   const refusalOf = (call: SequenceCall): Reply | null => {
     const entry = refusals.get(call)
     if (!entry) return null
-    if (entry.times === 'once') refusals.delete(call)
+    if (entry.times === 'once' || entry.times === 1) refusals.delete(call)
+    else if (typeof entry.times === 'number') entry.times--
     return entry.reply
   }
 

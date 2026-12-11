@@ -1,14 +1,19 @@
 // The document window as the App Shell mounts it (DocumentWindows): one modeless window per document in this tab; the
-// title line is name, state dot, copy, minimize and close; the body is the MD Viewer. ✎ turns the same window to a text
+// title line is name, state dot, upload, download, copy, minimize and close; the body is the MD Viewer. ✎ turns the same window to a text
 // editor of the body (frontmatter kept aside and put back), Save writes it and goes back to the view, Cancel drops it; unsaved
 // text is asked about once. Several windows stack; the same document twice is one window.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow } from '@/features/documentWindow'
 import { setCurrentUser } from '@/core/auth/currentUser'
+import { apiFake } from '@testkit/network/apiFake'
+import { signedIn } from '@testkit/network/signedIn'
+import { specAnswer } from '@testkit/seed/features/documentWindow/specialDocumentWindowFixtures'
 import { cardContext } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { documentWindowStore, type DocumentWindowStore } from '@testkit/seed/features/documentWindow/documentWindowStore'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { waitUntil } from '@testkit/time/waitUntil'
 
 const REPORT = 'flowgate.v02.0053.0007-TR'
@@ -22,14 +27,15 @@ let store: DocumentWindowStore
 
 beforeEach(async () => {
   closeAllDocumentWindows()
+  signedIn({ username: 'worker', admin: false })
   setCurrentUser({ username: 'worker', email: null, isAdmin: false })
   store = documentWindowStore()
   store.files.set(REPORT, `${FRONT}\n# 결과\n\n본문입니다.\n`)
   store.files.set(ORDER, '# 지시\n')
   store.record(REPORT, { title: '작업레포트 — T#2', status: 'open', doc_review_status: 'pending_review' })
   store.record(ORDER, { type_code: 'T', title: '작업지시 — T#3', status: 'closed', doc_review_status: 'approved' })
-  store.record(GONE, { title: '삭제됨' })
   store.record(OLD_TS, { type_code: 'TS', title: '카드 · 테스트 · 지시서', status: 'draft', doc_review_status: null })
+  apiFake.on(`GET /api/v1/documents/${OLD_TS}/test-document`, apiFake.ok(specAnswer({ doc_id: OLD_TS, title: '카드 · 테스트 · 지시서' })))
   await mountApp(DocumentWindows, {})
 })
 
@@ -82,7 +88,7 @@ describe('the document window shows its body in the view', () => {
     expect(q(panel, 'document-window-body')!.getAttribute('data-view')).toBe('test')
   })
 
-  it('opens in this tab as a modeless window: name, state dot, copy, minimize, close, the MD Viewer as body', async () => {
+  it('opens in this tab as a modeless window: name, state dot, upload, download, copy, minimize, close, the MD Viewer as body', async () => {
     const panel = await open(REPORT)
     expect(q(panel, 'document-window-title')!.textContent).toBe('작업레포트 — T#2')
     const dot = q(panel, 'document-window-dot')!
@@ -93,7 +99,7 @@ describe('the document window shows its body in the view', () => {
       (node) => node.getAttribute('data-test') ?? node.getAttribute('aria-label'),
     )
     // The view's [편집] is in the footer; the title line keeps the body copy. The shell's controls are named in ko here.
-    expect(order).toEqual(['document-window-title', 'document-window-dot', 'md-viewer-copy', '최소화', '닫기'])
+    expect(order).toEqual(['document-window-title', 'document-window-dot', 'document-io-upload', 'document-io-download', 'md-viewer-copy', '최소화', '닫기'])
     expect(footer(panel)).toEqual(['document-window-edit', 'document-window-close'])
     expect(q(panel, 'document-window-edit')!.textContent!.trim()).toBe('편집')
     expect(q(panel, 'document-window-body')!.getAttribute('data-view')).toBe('markdown')
@@ -229,7 +235,10 @@ describe('the document window edits its body in place', () => {
   })
 
   it('a 401 is REJECTED: the draft stays, the answer is shown, and after re-authentication the same request (same key) is sent again', async () => {
-    store.saveFailures.push(v2Error(401, 'unauthorized'))
+    sessionStorage.setItem('fg_refresh_token', 'document-refresh')
+    const refresh = apiFake.on('POST /auth/refresh', apiFake.ok({ access_token: 'document-refreshed', refresh_token: 'document-refresh-next' }))
+    // A token refresh retries the original transport request; the server still rejects it.
+    store.saveFailures.push(v2Error(401, 'unauthorized'), v2Error(401, 'unauthorized'))
     const panel = await open(REPORT, 'edit')
     await type(q(panel, 'document-window-textarea'), '고친 글')
     await click(q(panel, 'document-window-save'))
@@ -237,9 +246,14 @@ describe('the document window edits its body in place', () => {
     await waitUntil(() => expect(q(panel, 'document-window-save-error')!.getAttribute('data-key')).toBe('unauthorized'))
     expect((q(panel, 'document-window-textarea') as HTMLTextAreaElement).value).toBe('고친 글')
     expect(q(panel, 'document-window-save')!.hasAttribute('disabled')).toBe(false)
-    await click(q(panel, 'document-window-save'))
+    expect(refresh.requests).toHaveLength(1)
     expect(store.cards.calls).toHaveLength(2)
     expect(store.cards.calls[1]).toEqual(store.cards.calls[0])
+    // Re-authenticate and explicitly retry the held intent.
+    signedIn({ username: 'worker', admin: false, accessToken: 'document-reauthenticated' })
+    await click(q(panel, 'document-window-save'))
+    expect(store.cards.calls).toHaveLength(3)
+    expect(store.cards.calls[2]).toEqual(store.cards.calls[0])
     expect(windows()).toEqual([[REPORT, 'view']])
   })
 
@@ -255,6 +269,7 @@ describe('the document window edits its body in place', () => {
   })
 
   it('a network failure is uncertain: the draft stays and an explicit save sends the very same request, never a new key', async () => {
+    const clock = fakeClock()
     store.saveFailures.push({ isAxiosError: true })
     const panel = await open(REPORT, 'edit')
     await type(q(panel, 'document-window-textarea'), '고친 글')
@@ -266,6 +281,7 @@ describe('the document window edits its body in place', () => {
     expect(store.cards.calls).toHaveLength(2)
     expect(store.cards.calls[1]).toEqual(store.cards.calls[0])
     expect(store.cards.calls[1]!.content).toBe(`${FRONT}\n고친 글`)
+    await restoreConnection(clock)
   })
 
   it('a conflict keeps the draft and base, shows the latest apart, and only the explicit adoption of the merged text makes a new intent', async () => {

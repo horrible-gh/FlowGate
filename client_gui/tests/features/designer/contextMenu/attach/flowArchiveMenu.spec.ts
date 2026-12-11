@@ -47,7 +47,7 @@ describe('clicked Flow archive menu', () => {
     entry.click(); entry.click()
     await settle()
     expect(c.archiveFlow).toHaveBeenCalledTimes(1)
-    expect(c.archiveFlow).toHaveBeenCalledWith('other-flow')
+    expect(c.archiveFlow).toHaveBeenCalledWith('p', 'other-flow')
   })
   it('blocks a running clicked Flow even when eligible and rechecks after the menu opens', async () => {
     const c = await connect(vi.fn(async () => ({ archived: false, eligible: true })))
@@ -75,7 +75,7 @@ describe('clicked Flow archive menu', () => {
     button('flow.restore').click()
     await settle()
     expect(c.restoreFlow).toHaveBeenCalledTimes(1)
-    expect(c.restoreFlow).toHaveBeenCalledWith('archived')
+    expect(c.restoreFlow).toHaveBeenCalledWith('p', 'archived')
     c.connector.api.project(new MouseEvent('contextmenu', { cancelable: true }), { kind: 'project', projectId: 'p' })
     await settle()
     expect(document.querySelector('[data-key="flow.restore"]')).toBeNull()
