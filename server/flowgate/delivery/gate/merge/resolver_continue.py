@@ -38,14 +38,15 @@ _loop: Optional[threading.Thread] = None
 _kicked = False
 
 
-def decide(start_remaining: int, end_remaining: int, stalls: int, end_reason: Optional[str]) -> tuple[str, int]:
-    """``(CONTINUE | HAND_OVER, stalls after this run)``."""
+def decide(start_remaining: int, end_remaining: int, stalls: int, end_reason: Optional[str],
+           limit: int = STALL_LIMIT) -> tuple[str, int]:
+    """``(CONTINUE | HAND_OVER, stalls after this run)``. Card merge hands over at the first stall (``limit=1``)."""
     if end_reason == "cancelled":
         return HAND_OVER, stalls
     if end_remaining < start_remaining:
         return CONTINUE, 0
     stalls += 1
-    return (HAND_OVER if stalls >= STALL_LIMIT else CONTINUE), stalls
+    return (HAND_OVER if stalls >= limit else CONTINUE), stalls
 
 
 def ai_failure(record):
