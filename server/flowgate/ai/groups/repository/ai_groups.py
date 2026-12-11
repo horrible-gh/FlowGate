@@ -6,8 +6,8 @@ member/role mapping, plus an optional Supervisor member. The concrete runtime sl
 Provider ids are logical ids without FKs so a removed connection stays visible as broken.
 The legacy ai_groups.*_provider_id columns (migration 124) are kept but never written.
 Migration 130 adds team ON/OFF (`enabled`), the default team (`default_key`, UNIQUE) and
-per-role evaluation criteria (`criteria`, JSON). Migration 135 (the earlier change the discussion )
-takes groups out of the project. Migration 218 (F90-49) gives a group an owner:
+per-role evaluation criteria (`criteria`, JSON). Migration 135
+takes groups out of the project. Migration 218 gives a group an owner:
 `owner_user_id` NULL = an administrator's group, a user id = that user's own group. `owner_key`
 ('system' / 'user:<id>', see owner_key()) carries the per-owner UNIQUE rules: one name, one role
 group and one default team (`default_key` = DEFAULT_KEY) among the administrator's groups, and

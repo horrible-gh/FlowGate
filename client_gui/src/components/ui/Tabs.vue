@@ -32,7 +32,7 @@
 // Domain-free tab strip: visual selection + interaction only. The screen owns
 // the tab list, the active value and what changing tabs does — this component never
 // hardcodes a feature's tab set or reads router/feature state itself.
-// `orientation` (flowgate.v02test.0096 ④): 'horizontal' (default, a row with ← →) or 'vertical' (a column with ↑ ↓),
+// `orientation`: 'horizontal' (default, a row with ← →) or 'vertical' (a column with ↑ ↓),
 // so a screen can switch its tab placement with one prop.
 import { nextTick } from 'vue'
 

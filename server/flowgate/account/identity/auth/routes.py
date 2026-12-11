@@ -31,7 +31,7 @@ def _tokens(user,request):
     if not user.get("is_active"):raise HTTPException(403,"account_inactive")
     if user.get("auth_source") == "os":_os_audit(user,"success")
     uid=user["user_id"]; sid=create_request_session(uid,request); roles=_roles(uid)
-    # flowgate.v02.0020 (시스템 › 사용자): the last successful sign-in, shown per user.
+    # The last successful sign-in, shown per user.
     db_users.update(uid,{"last_login_at":_now_utc().isoformat(timespec="seconds")})
     access,_=create_access_token(uid,user["username"],roles,bool(user.get("is_admin")),sid=sid)
     refresh,jti,expires=create_refresh_token(uid,sid=sid); store_refresh_token(jti,uid,expires,sid)
@@ -44,7 +44,7 @@ def _lock(user,prefix):
         if _now_utc()<until:raise HTTPException(423,{"code":"account_locked","locked_until":value})
 def _failed(user,prefix):
     from datetime import timedelta
-    # flowgate.v02.0020 (시스템 › 보안 › 실패 잠금): attempts and lock time come from the policy.
+    # Sign-in lockout: attempts and lock time come from the policy.
     attempts,minutes=_security.lock_rule()
     count=(user.get(prefix+"_failed_count") or 0)+1; values={prefix+"_failed_count":count}
     if count>=attempts:values[prefix+"_locked_until"]=(_now_utc()+timedelta(minutes=minutes)).isoformat(timespec="seconds")
@@ -71,7 +71,7 @@ def _finish_login(user,request):
     if not user.get("is_active"):raise HTTPException(403,"account_inactive")
     if user.get("totp_secret"):
         token,_=create_temp_token(user["user_id"]); return {"totp_required":True,"temp_token":token}
-    # flowgate.v02.0020 (시스템 › 보안 › 2단계 인증): a user the policy covers and whose grace
+    # Two-factor authentication: a user the policy covers and whose grace
     # period is over enrols before any token is issued (POST /totp/enroll, then /totp/verify).
     if _security.tfa_enrollment_due(user):
         token,_=create_temp_token(user["user_id"]); return {"totp_setup_required":True,"temp_token":token}
@@ -98,7 +98,7 @@ def login_options(request:Request,response:Response):
     return {"os_login":os_auth.available(),"admin_setup_failed":_admin_setup_failed()}
 
 def _allow_install_probe(request,response):
-    # F143 FR-3: the install wizard, still open on the old port, reads this on the new port of the same host.
+    # The install wizard, still open on the old port, reads this on the new port of the same host.
     origin=request.headers.get("origin") or ""
     try:
         o=urlsplit(origin);host=urlsplit("//"+(request.headers.get("host") or "")).hostname
@@ -108,7 +108,7 @@ def _allow_install_probe(request,response):
         response.headers["Vary"]="Origin"
 
 def _admin_setup_failed():
-    # F143 FR-5-4: the install wizard's administrator could not be created at start.
+    # The install wizard's administrator could not be created at start.
     try:
         import install_admin
         return install_admin.setup_failed()
@@ -181,7 +181,7 @@ def totp_setup(request:Request,current_user:dict=Depends(get_current_user)):
     secret=generate_totp_secret(); db_users.update(current_user["user_id"],{"totp_secret":encrypt_totp_secret(secret)}); codes=_issue_backup_codes(current_user["user_id"])
     return {"qr_uri":get_totp_provisioning_uri(secret,current_user.get("username",current_user["user_id"])),"backup_codes":codes,"secret_masked":secret[:4]+"****"}
 def _issue_backup_codes(uid):
-    # 시스템 › 보안 › 복구 코드 off: no codes are issued (and /totp/backup refuses).
+    # Recovery codes disabled in system security settings: no codes are issued (and /totp/backup refuses).
     if not _security.recovery_codes_enabled():return []
     codes=generate_codes(); store_codes(uid,codes); return codes
 @router.post("/totp/enroll")
@@ -246,7 +246,7 @@ def refresh(request:Request,body:RefreshRequest):
     if sid:
         session=get_session(sid)
         if not session or session.get("revoked_at"):raise _refresh_reject(request,"session_revoked","session_revoked",uid,sid)
-        # 시스템 › 보안 › 자동 로그아웃: the background token refresh is not activity, so it
+        # Automatic logout: the background token refresh is not activity, so it
         # neither extends last_used_at (API requests do, see middleware) nor survives idleness.
         if _session_idle(session):revoke_session(sid,uid,"admin"); raise _refresh_reject(request,"session_idle","session_idle",uid,sid)
     else:sid=create_session(uid); touch_session(sid)

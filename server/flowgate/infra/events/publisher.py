@@ -221,8 +221,8 @@ def publish_event_threadsafe(event: FlowEvent) -> int:
     FastAPI runs non-async path operations in a threadpool, where the queues' owning loop
     is not the running loop, and asyncio.get_event_loop() raises in a non-main thread. The
     previous q_service implementation (get_event_loop + run_until_complete) therefore raised
-    and was swallowed, so the qna_q_registered event was never emitted — the F5-only
-    symptom in the regression. Schedule the coroutine onto the captured main loop instead so
+    and was swallowed, so the qna_q_registered event was never emitted. The UI would
+    not see the question until it refreshed. Schedule the coroutine onto the captured main loop instead so
     delivery actually reaches the subscriber. Returns the delivered-queue count, -1 if
     scheduled from an async context, 0 if there is no subscriber / no usable loop.
     """

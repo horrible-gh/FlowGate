@@ -58,10 +58,10 @@ class SystemAiSettingsPut(BaseModel):
 
 
 class ProviderProbeIn(BaseModel):
-    """Current editor form values for a connection test (0281 T0005 / NR0003 R1).
+    """Current editor form values for a connection test.
 
     Carries the live form — not a saved provider id — so the operator can test BEFORE
-    saving, exactly as the Git settings test-connection does (GitSettingsView P0005 §3-2).
+    saving, exactly as the Git settings test-connection does.
     """
 
     exec_type: str = "cli"
@@ -71,12 +71,12 @@ class ProviderProbeIn(BaseModel):
     # a remote CLI form is refused, never launched on this host.
     exec_location: str | None = None
     prompt: str | None = None
-    # F130: an API row is tested from its saved settings (the key never travels in the form).
+    # An API row is tested from its saved settings (the key never travels in the form).
     provider_id: str | None = None
 
 
 class CliPresetCommandIn(BaseModel):
-    """Inputs for the canonical CLI command builder (flowgate.default.0519 T0007 §1).
+    """Inputs for the canonical CLI command builder.
 
     Read-only: this never touches a stored provider row. kind/model_name/skip_permissions
     map straight onto ai_settings_service.build_preset_command()'s own parameters.
@@ -119,7 +119,7 @@ class PolicyAssistantPost(BaseModel):
     body: str = Field(default="", max_length=4000)
     messages: list[PolicyMessage] = Field(default_factory=list, max_length=100)
     locale: Literal["ko", "ja", "en"] = "ko"
-    # flowgate.v02test.0057 F57-4: which section's policy the conversation drafts (qa = the question policy).
+    # Which section's policy the conversation drafts (qa = the question policy).
     section: Literal["qa", "report", "test"] = "qa"
 
 
@@ -162,7 +162,7 @@ def put_question_policy(body: QuestionPolicyPut, user=Depends(get_current_user))
 
 
 class PolicySectionPut(BaseModel):
-    """flowgate.v02test.0057 F57-4: an omitted field keeps its saved value. ``enabled: null`` = the section default,
+    """An omitted field keeps its saved value. ``enabled: null`` = the section default,
     ``provider_id: null`` = the policy AI follows the review AI setting."""
 
     body: str | None = Field(default=None, max_length=4000)
@@ -206,7 +206,7 @@ class DoctypeAssignmentIn(BaseModel):
 
 
 class DoctypeProvidersPut(BaseModel):
-    """Full-replace the project's "document type -> provider" assignment rules (0317 D0004).
+    """Full-replace the project's "document type -> provider" assignment rules.
     An empty list clears the map (back to the single default-provider behavior)."""
 
     assignments: list[DoctypeAssignmentIn] | None = None
@@ -235,7 +235,7 @@ def _conflict(exc: _svc.AiSettingsConflict) -> HTTPException:
 
 def _preset_command_payload(command: str | None) -> dict:
     """None means the kind has no preset (custom, or anything unrecognized) — answered
-    as the same 422 validation_failed shape as an invalid model_name (T0007 §1)."""
+    as the same 422 validation_failed shape as an invalid model_name."""
     if command is None:
         raise _validation_error(
             _svc.AiSettingsValidationError([{"field": "kind", "reason": "unsupported_kind"}])
@@ -304,7 +304,7 @@ def put_project_ai_settings(
 
 @router.get("/system/ai-providers")
 def get_visible_system_ai(user=Depends(get_current_user)):
-    """System AI as a read-only list for the AI 관리 screen (no commands or keys)."""
+    """System AI as a read-only list for the AI management screen (no commands or keys)."""
     return _svc.get_visible_system_ai()
 
 
@@ -325,7 +325,7 @@ def put_my_ai_providers(body: UserAiSettingsPut, user=Depends(get_current_user))
 
 
 class MyProviderProbeIn(BaseModel):
-    """F155: the row the screen showed; a saved connection that no longer matches is not run."""
+    """The row the screen showed; a saved connection that no longer matches is not run."""
 
     exec_type: str | None = None
     exec_location: str | None = None
@@ -337,10 +337,10 @@ def test_my_ai_provider(
     body: MyProviderProbeIn | None = None,
     user=Depends(get_current_user),
 ):
-    """F130: 실행 확인 of one of the caller's own saved API connections (one baseline prompt with
+    """Test execution of one of the caller's own saved API connections (one baseline prompt with
     its stored key: a local API from this server toward a public address only, a remote API on
     its Agent). Another user's AI is never tried. Diagnostic only — never persists anything."""
-    # F155: the body names the row the screen showed (exec_type / exec_location); if the saved
+    # The body names the row the screen showed (exec_type / exec_location); if the saved
     # connection changed meanwhile, nothing is run (skipped / provider_changed).
     expected = body.model_dump(exclude_none=True) if body is not None else None
     return _probe.probe_user_api(user["user_id"], provider_id, expected)
@@ -355,14 +355,14 @@ def put_my_ai_default(body: UserAiDefaultPut, user=Depends(get_current_user)):
 
 
 class UserAiOrderPut(BaseModel):
-    """Every AI of the AI 관리 list (system and own) in the caller's order."""
+    """Every AI of the AI management list (system and own) in the caller's order."""
 
     order: list[str] | None = None
 
 
 @router.get("/me/ai-order")
 def get_my_ai_order(user=Depends(get_current_user)):
-    """flowgate.v02test.0025: the caller's display order over system AI and their own AI."""
+    """The caller's display order over system AI and their own AI."""
     return _svc.get_user_ai_order(user["user_id"], link_system_order=_manages_system_ai(user))
 
 
@@ -421,9 +421,9 @@ def test_system_ai_provider(
     user=Depends(require_permission("system.settings.manage")),
 ):
     """Launch the form's cli_command on this host with a short timeout and report exit
-    code + stderr tail (0281 T0005 R1). Diagnostic only — never persists anything."""
+    code + stderr tail. Diagnostic only — never persists anything."""
     result = _probe.probe_provider(body.model_dump())
-    # F143-5: only a confirmed pass (ok) completes the first-run checklist's AI item; launched (timed out) does not;
+    # Only a confirmed pass (ok) completes the first-run checklist's AI item; launched (timed out) does not;
     # login_required is remembered so the checklist can say so.
     first_run_checklist.record_ai_test(result, user.get("user_id"))
     return result
@@ -445,8 +445,8 @@ def build_system_cli_preset_command(
     body: CliPresetCommandIn,
     user=Depends(require_permission("system.settings.manage")),
 ):
-    """Canonical claude/codex/copilot command for kind + model_name + permission state
-    (flowgate.default.0519 T0007 §1). Always calls ai_settings_service.build_preset_command()
+    """Canonical claude/codex/copilot command for kind + model_name + permission state.
+    Always calls ai_settings_service.build_preset_command()
     — this router never reimplements a CLI's flags. Read-only: never saves a provider row;
     the editor only persists the result through the ordinary settings PUT."""
     try:
@@ -492,7 +492,7 @@ def get_project_ai_doctype_providers(
     user=Depends(require_permission("project.settings.read", "project_id")),
 ):
     """The continuous chain's per-document-type provider assignment rules + the effective provider
-    options the UI renders (0317 D0004 §6)."""
+    options the UI renders."""
     try:
         return _svc.get_doctype_providers(project_id)
     except LookupError as exc:

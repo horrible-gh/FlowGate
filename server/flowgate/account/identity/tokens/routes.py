@@ -1,4 +1,4 @@
-"""Token issuance endpoint (D020 §2-7).
+"""Token issuance endpoint.
 
 POST /api/v1/token/issue
 Auth: login session cookie (get_current_user dependency)
@@ -53,7 +53,7 @@ _log = route_logging.get_logger(__name__)
 class TokenIssueInternalError(RuntimeError):
     """An unexpected /token/issue failure, re-raised with no message of its own.
 
-    0449 TR0005 rev4: the ``except Exception`` branch below used to re-raise the original
+    The ``except Exception`` branch below used to re-raise the original
     exception unchanged. That exception still has to escape past this router for FastAPI's
     default 500 handling to apply — but escaping the app is exactly what hands it to
     Starlette's ``ServerErrorMiddleware``, which builds the generic response and then
@@ -76,15 +76,14 @@ _WIRE_TOKEN_SCOPE = {"chat": "chat"}
 
 
 def _finish_chat_handoff(result: dict, mention: Optional[str], user_id: str) -> str:
-    """0515 T0009 §9 -- /token/issue's post-mint handoff gate for a CH token.
+    """/token/issue's post-mint handoff gate for a CH token.
 
     Every CH token (read_only / edit / edit_once) is revoked when the mention that
     would hand it to a worker never materializes -- ``one_shot_claimed`` is NOT
-    consulted to decide whether cleanup runs (T0009 §9 "do not decide whether cleanup runs
-    based on one_shot_claimed"). A one-shot (edit_once) claim that DID win the
+    consulted to decide whether cleanup runs. A one-shot (edit_once) claim that DID win the
     claim CAS additionally has to commit here before the token may leave this
     function: commit() is what turns CLAIMED into CONSUMED and makes the claim
-    un-revocable by a later stale-recovery sweep (T0009 §4.3, §5).
+    un-revocable by a later stale-recovery sweep.
     """
     token_id = result["token_id"]
     if not mention:
@@ -141,8 +140,8 @@ def _finish_chat_handoff(result: dict, mention: Optional[str], user_id: str) -> 
                 "chat_one_shot_claim_superseded token_id=%s user_id=%s",
                 token_id, user_id,
             )
-            # A user PATCH or a stale-recovery sweep cleared the marker first (the earlier implementation
-            # §3.4, §9) -- handoff never proceeds for this token regardless of cause.
+            # A user PATCH or a stale-recovery sweep cleared the marker first;
+            # handoff never proceeds for this token regardless of cause.
             token_service.revoke(token_id, reason="chat_one_shot_claim_superseded")
             raise HTTPException(
                 status_code=409,
@@ -161,11 +160,11 @@ class TokenIssueRequest(BaseModel):
     project: str
     module: Optional[str] = None
     group: str
-    # "new" | "edit" | "chat" | "resolve_conflict" | null → auto-determined (T244 §1-2).
+    # "new" | "edit" | "chat" | "resolve_conflict" | null → auto-determined.
     # "chat" mints the dedicated append-only conversation grant.
     action_scope: Optional[str] = None
     doc_ref: Optional[str] = None
-    selected_docs: Optional[list] = None  # T384: selected document list (for mention reference doc inclusion)
+    selected_docs: Optional[list] = None  # Selected document list (for mention reference doc inclusion)
     # Continuous work (option B): when continuation_target_seq is set,
     # the minted token carries the unmanned-chain stop point + AI-review-mode flag and the
     # mention swaps its Q-guard for the delegation/unmanned block. This is the fallback path;
@@ -186,10 +185,10 @@ class TokenIssueResponse(BaseModel):
     token_id: str
     expires_at: str
     scratch_dir: str
-    action_scope: str                    # resolved action_scope (T244 §1-2)
-    doc_ref: Optional[str] = None        # normalized doc_ref (T244 §1-3)
-    group_id: Optional[str] = None       # group_id in canonical form (D013 §3-1, T269)
-    mention: Optional[str] = None        # M020-format worker mention (when sequence head exists)
+    action_scope: str                    # resolved action_scope
+    doc_ref: Optional[str] = None        # normalized doc_ref
+    group_id: Optional[str] = None       # group_id in canonical form
+    mention: Optional[str] = None        # Worker mention (when sequence head exists)
 
 
 @router.post("/token/issue", response_model=TokenIssueResponse)
@@ -198,13 +197,13 @@ def issue_token(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ):
-    """Token issuance endpoint (D020 §2-7) — see :func:`_issue_token` for the steps.
+    """Token issuance endpoint — see :func:`_issue_token` for the steps.
 
     This wrapper exists only to record that the request reached this endpoint and how it
-    ended (0449 T0004 item 6). Refusals (`HTTPException`) are re-raised untouched — their
+    ended. Refusals (`HTTPException`) are re-raised untouched — their
     `.detail` is a deliberate, already-safe client message, so the wire contract for those is
     exactly what it was; only the operational record changed. An unexpected failure is not:
-    it still ends as a raised exception (never swallowed into a response), but rev4 swaps in
+    it still ends as a raised exception (never swallowed into a response), but the wrapper swaps in
     :class:`TokenIssueInternalError` first, because the original exception has to escape this
     function for FastAPI's generic-500 handling to run, and escaping puts it in front of
     Uvicorn's own ASGI-boundary logging — outside this module's leak-proof logger entirely.
@@ -281,10 +280,10 @@ def _issue_token(
     request: Request,
     current_user: dict,
 ) -> TokenIssueResponse:
-    """Token issuance endpoint (D020 §2-7).
+    """Token issuance endpoint.
 
     1. Session check (get_current_user)
-    2. action_scope validation (if explicit) / auto-determination (if null, T244 §1-2)
+    2. action_scope validation (if explicit) / auto-determination (if null)
     3. Project existence check
     4. Group resolution (group_name → group_id)
     5. Issuance permission check (project.document.read)
@@ -300,7 +299,7 @@ def _issue_token(
     if body.action_scope == "chat" and not body.doc_ref:
         raise HTTPException(status_code=422, detail="doc_ref is required for chat")
 
-    # Step 1-b: project_id / group / doc_ref canonical form validation (T261)
+    # Step 1-b: project_id / group / doc_ref canonical form validation
     try:
         validate_project_id(body.project)
     except ValueError as exc:
@@ -337,9 +336,9 @@ def _issue_token(
             detail="Token issuance permission denied (project.document.read required)",
         )
 
-    # Step 5: doc_ref canonical form validation — moved to Step 1-b in T261
+    # Canonical doc_ref validation already ran before group resolution.
 
-    # Step 6: auto-determine action_scope (T244 §1-2)
+    # Step 6: auto-determine action_scope
     if body.action_scope is not None:
         wire_scope = body.action_scope
     else:
@@ -398,7 +397,7 @@ def _issue_token(
 
     # a fresh selection arriving here is validated  the same way
     # /workflow/advance and /ai-invoke/start do — this endpoint is the fallback direct-issue
-    # path (T244 §1-2 docstring on issue_token above).
+    # path.
     continuation_auto_approve_item_seqs: list[int] = []
     if is_continuous:
         try:
@@ -434,7 +433,7 @@ def _issue_token(
         ),
     )
 
-    # Step 8: build M020 mention (when doc_ref + sequence head exist)
+    # Step 8: build worker mention (when doc_ref + sequence head exist)
     # Continuous work (the earlier change): a continuation token swaps the mention's Q-guard for the
     # delegation/unmanned/no-stop/autonomous block (mention_service continuous branch).
     if wire_scope == "chat":
@@ -518,23 +517,23 @@ def _get_group_by_title(project_id: str, title: str) -> Optional[dict]:
     )
 
 
-# ── T244 helpers ─────────────────────────────────────────────────────────────
+# ── Action scope helpers ─────────────────────────────────────────────────────────────
 
 def _determine_action_scope(doc_ref_raw: Optional[str]) -> str:
-    """Return 'edit' if doc_ref exists in the documents table, else 'new' (T244 §1-2)."""
+    """Return 'edit' if doc_ref exists in the documents table, else 'new'."""
     if not doc_ref_raw:
         return "new"
     doc = db_documents.get_by_id(doc_ref_raw)
     return "edit" if doc is not None else "new"
 
 
-# ── M020 mention helpers ──────────────────────────────────────────────────────
+# ── Worker mention helpers ──────────────────────────────────────────────────────
 
 from flowgate.workspace.document.core.type_code import DOC_ID_TAIL_RE as _DOC_CODE_RE
 
 
 def _derive_status(result_doc_id, result_review: str | None) -> str:
-    """Derive workflow slot status from result_doc_id + doc_review_status (D030 §2 SSOT)."""
+    """Derive workflow slot status from result_doc_id + doc_review_status."""
     if result_doc_id is None:
         return "pending"
     if result_review == "approved":
@@ -551,11 +550,10 @@ def _build_api_base(request: Request) -> str:
 
     It is NOT the agent-facing base, and it must not be handed to a CLI worker
     process as its API base. A CLI worker runs on the server host and may not be
-    able to reach the operator origin at all: in the 0472 B0001 deployment this
-    base carries no explicit port, so reusing it for the CLI produced
-    ``http://127.0.0.1/flowgate/api/v1``, which falls outside the reverse proxy's
-    ``Host: flowgate.stg`` route and answered every worker request with an empty
-    200. The agent-facing canonical base is derived from this value in exactly one
+    able to reach the operator origin at all: if this
+    base carries no explicit port, reusing it for the CLI can produce
+    ``http://127.0.0.1/flowgate/api/v1``, which can fall outside the reverse proxy's
+    configured host route and return an empty 200 to worker requests. The agent-facing canonical base is derived from this value in exactly one
     place, ``ai_invoke_service._resolve_agent_api_base``
     (``FLOWGATE_AGENT_API_BASE`` when set, otherwise loopback keeping the explicit
     operator port or ``settings.FLOWGATE_PORT``). Callers pass this operator base
@@ -590,12 +588,12 @@ def _build_mention_for_token(
     # propose-only run does not.
     write_requested_by_human: bool = False,
     allow_test_edits: bool = False,
-    # (rejection 3): only meaningful with action_scope="resolve_conflict" -
+    # Only meaningful with action_scope="resolve_conflict" -
     # whether this run is a merge-review CONVERSATION turn (a question typed at the approval
     # screen) rather than a resolver run. It gets a different prompt entirely.
     review_conversation: bool = False,
 ) -> Optional[str]:
-    """R015 token issuance flow — R018 improved mention generation.
+    """Build the worker mention for an issued token.
 
     Returns a mention whenever parent document info is available.
     Generates with placeholders even when no sequence/head exists.
@@ -680,7 +678,7 @@ def _build_mention_for_token(
                 if _pid and _pid not in merged_ref_ids:
                     merged_ref_ids.append(_pid)
 
-    # Recent group documents (R018 §2-3, P005 §3-3) — up to 5.
+    # Recent group documents — up to 5.
     # Anchor at the group's latest document, not the workflow-owning parent (whose
     # seq is the group minimum); otherwise docs created after the parent — e.g. a
     # memo produced earlier in this sequence — never appear in the recent-docs list.
@@ -774,7 +772,7 @@ def _split_conflict_chunks(content: str) -> list[dict]:
 
 
 def _conflict_task_section(kind: str, tr: dict) -> str:
-    """The mention's task paragraph — the one part a TR conflict cannot share (TR0019).
+    """The mention's task paragraph — the one part a TR conflict cannot share.
 
     Everything else about a conflict is genuinely the same for both kinds: the same chunk
     payload, the same bound endpoint, the same "no markers left" completion test. The task
@@ -784,7 +782,7 @@ def _conflict_task_section(kind: str, tr: dict) -> str:
     commit the person just asked to cancel.
     """
     if kind == "group_update":
-        # flowgate.v02test.0068: an update conflict used to get the merge paragraph below. That
+        # An update conflict used to get the merge paragraph below. That
         # told the worker a person approves the result (nobody does: the accepted submission IS
         # the commit) and never said which side is which - here the sides are the reverse of a
         # finalize merge.
@@ -1002,12 +1000,11 @@ def _build_write_plan_section(
     *, group_id: Optional[str], merge_id: int, raw_token: str, api_base_url: str, allow_test_edits: bool,
     locale: str = "ko",
 ) -> str:
-    """flowgate.default.0481 T0008 item 1 / L0007 §2.5-§2.9, Q&A on 0009-TR: the
-    ONLY way this run's write turn can change the source tree. There is no write
+    """The ONLY way this run's write turn can change the source tree. There is no write
     tool in this run's read-only toolset (SCOPE_BOUND_TOOLS demotes
     action_scope=resolve_conflict to "read") — the anchored plan below, submitted
     to the bound endpoint, is the sole channel, and the server validates and
-    applies it in isolation (git_service's L0007 §2.6 apply engine), never trusting the
+    applies it in isolation (git_service's apply engine), never trusting the
     plan's own claims about the source tree."""
     from flowgate.delivery.gate.repository import git_integration as db_git
 
@@ -1063,7 +1060,7 @@ def _build_write_plan_section(
     )
 
 
-# (rejection 3): how much of the approval screen's chat is replayed to
+# How much of the approval screen's chat is replayed to
 # the run answering it, and how much of one turn survives the replay. Both caps exist so a
 # long review cannot push the task section out of a model's context, not for privacy.
 _REVIEW_CONVERSATION_MAX_TURNS = 20
@@ -1082,7 +1079,7 @@ def _build_review_conversation_mention(
     allow_test_edits: bool = False,
     locale: str = "ko",
 ) -> Optional[str]:
-    """The prompt for a merge-review CONVERSATION turn (0481 T0010 rev6, rejection 3).
+    """The prompt for a merge-review CONVERSATION turn.
 
     A question typed into the approval screen used to be launched with
     `_build_conflict_mention`: "two branches changed the same lines, resolve every
@@ -1152,7 +1149,7 @@ def _build_review_conversation_mention(
             if len(notice) > _REVIEW_CONVERSATION_MAX_TURN_CHARS:
                 notice = notice[:_REVIEW_CONVERSATION_MAX_TURN_CHARS] + " ...(truncated)"
             lines.append(f"[{index}] {who}{tag}: {notice}")
-        # §2.1: the causes of a failed apply are DIAGNOSTIC data, not product copy --
+        # The causes of a failed apply are DIAGNOSTIC data, not product copy --
         # handed over structured, the same way `last_error` below is, never folded into
         # the sentence above.
         turn_errors = turn.get("apply_errors")
@@ -1307,7 +1304,7 @@ def _build_conflict_mention(
             })
     # chunk TEXT rides along only while the whole set is small. Past that the
     # mention carries where each chunk is and the worker reads it through the remote
-    # source tools — 0594's real conflicts (24 chunks, ~53k chars of chunk JSON) would
+    # source tools — a large conflict set (24 chunks, ~53k chars of chunk JSON) would
     # otherwise make the first prompt scale with the conflict, not with the task.
     inline = sum(
         len(json.dumps(chunks, ensure_ascii=False, indent=2)) for _file, chunks in open_files
@@ -1405,7 +1402,7 @@ def _build_conflict_mention(
 
 
 # the most chunk JSON the mention still inlines as text. A single small
-# conflict (the everyday case) keeps its chunks in the prompt; 0594's 24 real chunks
+# conflict (the everyday case) keeps its chunks in the prompt; a set of 24 chunks
 # (~53k chars) do not.
 CONFLICT_INLINE_CHUNKS_MAX_CHARS = 4_000
 
@@ -1444,9 +1441,9 @@ def _conflict_session_json(value, level: int = 0) -> str:
 
 def _conflict_remote_source_section(api_base_url: str, raw_token: str) -> str:
     """The "Remote project source CRUD" section every other worker mention carries
-    (NR0003 §3.4: the conflict mention never had it, so the read tools its task paragraph
-    asks for had no address). English, like the rest of this mention; the tool list is
-    tool_registry's judgment for resolve_conflict — the read tools only."""
+    so the read tools requested in the task paragraph have an address. English,
+    like the rest of this mention; the tool list is tool_registry's judgment for
+    resolve_conflict — the read tools only."""
     section = mention_service._remote_source_crud_section(
         api_base_url, raw_token, None, "en", action_scope="resolve_conflict",
     )
@@ -1457,7 +1454,7 @@ def _conflict_reading_section(
     api_base_url: str, *, inline: bool, has_open: bool, refs: Optional[dict],
     kind: str = "merge",
 ) -> str:
-    """How to read the conflicts and hand the result back (0608 T0005, NR0003 §3.4/§8)."""
+    """How to read the conflicts and hand the result back."""
     if not has_open:
         return (
             "## Reading the conflicts\n"

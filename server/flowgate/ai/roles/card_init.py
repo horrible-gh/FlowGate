@@ -1,16 +1,16 @@
-"""L-1 §2.4: creation copy, WP precedence/redeploy, and one pending fill.
+"""Card creation copy, WP precedence/redeploy, and one pending fill.
 
 All writes share the caller's Flow guard. Account read failures are isolated by a
 savepoint so a failed PostgreSQL SELECT cannot poison the draft transaction.
 
-flowgate.v02test.0027 (0007-T, A-server): a new card of a kind with a 검수 횟수 (``review_count``) also copies the AI
+A new card of a kind with a review count (``review_count``) also copies the AI
 role group's default review count once, in the same creation transaction: the card's document-type row, else the
 common row, else 0 — stored explicitly, 0 included, set by the card's creator (a log line tells the level it came
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
 (a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
 
-F90-49: the group read is the creator's own role group when they have one, else the administrator's role group
+The group read is the creator's own role group when they have one, else the administrator's role group
 (``role_reads.creation_role_group``); the AI cells and the review count come from that same group. Account roles keep
 their place behind the group values.
 """

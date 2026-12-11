@@ -1,10 +1,8 @@
-// The finished-card retention setting, in one place (the earlier change, the earlier implementation).
+// The finished-card retention setting, in one place.
 //
 // Two documents read this value — the header monitor in main.html and the account screen
 // in settings.html — and they must not each carry their own copy of the nine choices, of
-// the default, or of the rule that turns a stored number into a TTL. L0003 §2-1 is blunt
-// about why: two interpretations means the value on the screen and the value that decides
-// when a card disappears drift apart, and nothing reports it.
+// the default, or of the rule that turns a stored number into a TTL. Independent interpretations would let the displayed value and actual card expiry drift apart.
 //
 // The trap this file exists to close: `-1` is a full member of the domain ("never
 // expires"), not a lower bound. Anything shaped like `if (value < 0) value = DEFAULT`
@@ -13,7 +11,7 @@
 /** The stored column name, the API field name and this module's key are one string. */
 export const RETENTION_FIELD = 'ai_finished_card_retention_minutes'
 
-/** The closed list, in the order the account screen draws it (L0003 §1-1). */
+/** The closed list, in the order the account screen draws it. */
 export const RETENTION_DOMAIN_MINUTES = [-1, 0, 30, 60, 120, 180, 360, 720, 1440] as const
 
 /** Somebody who has never saved, or an invalid stored value, means "until manually deleted". */
@@ -44,7 +42,7 @@ function isDomainMember(value: number): boolean {
 }
 
 /**
- * Repair anything on the way in (L0003 §2-1).
+ * Repair anything on the way in.
  *
  * Membership, not a clamp — see the file header. `true` is deliberately refused before
  * the membership test, because JavaScript would otherwise compare it equal to 1.
@@ -70,7 +68,7 @@ export function parseRetentionMinutes(value: unknown): number {
 }
 
 /**
- * Minutes to milliseconds (L0003 §2-2).
+ * Minutes to milliseconds.
  *
  * `RETENTION_NEVER` becomes Infinity here and never reaches arithmetic as `-1`, where it
  * would turn "30 minutes ago" into "30 minutes from now".
@@ -84,7 +82,7 @@ export function retentionMs(minutes: number): number {
  * The last value this browser saw, or null when there is none we can trust.
  *
  * Null and "30" are different answers, and the caller decides what to do with null: the
- * session restore fails OPEN on it (L0003 §2-4) while everything else falls back to 30.
+ * session restore fails OPEN on it while everything else falls back to 30.
  * Collapsing them here would take that choice away.
  */
 export function readRetentionMirror(): number | null {
@@ -117,7 +115,7 @@ export function retentionFromResponse(body: UiSettingsResponse | null | undefine
 }
 
 /**
- * The choices to draw, taken from the server's envelope (L0003 §2-8).
+ * The choices to draw, taken from the server's envelope.
  *
  * The screen must not hold its own array of nine values. When the response cannot be
  * read at all, the shared constant is the fallback — that is still one copy, not two.

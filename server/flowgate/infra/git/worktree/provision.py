@@ -108,7 +108,7 @@ class _Slot:
     work_base_ref: str
     trigger: str
     plan: dict            # fetched record: mode, sha, fork_ref ({} before fetched)
-    start_point: str = ""  # terminal reopen's C1 (unit 7d); "" for a plain provision
+    start_point: str = ""  # terminal reopen's C1; "" for a plain provision
     legacy_branch: str = ""  # pre-``fg/`` name of a group without a ledger name; never forked beside
 
 
@@ -410,8 +410,7 @@ def check_start_point(base_root: Path, branch: str, work_base_ref: str,
     """The terminal reopen rules on C1 (condition 1) against the refs as
     they are now: None when the slot can come back holding C1, else the failure code.
     Read-only; raises _Stop (transient) when a ref cannot be read. The job applies the
-    rules after its fetch; the reopen request runs them before its transaction commits
-    (unit 7d)."""
+    rules after its fetch; the reopen request runs them before its transaction commits."""
     from flowgate.infra.git.worktree.service import _worktree_start_point
     present = _git(base_root, ["cat-file", "-e", f"{start_point}^{{commit}}"])
     if present.returncode != 0:

@@ -125,7 +125,7 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
     updates["updated_at"] = now_iso()
     set_clause = ", ".join(f"{k} = ?" for k in updates)
     # the administrator flag and the account state decide what the person may do: raise the
-    # permission version in the same statement (design 0004-D §3.3).
+    # permission version in the same statement.
     versioned = bool({"is_admin", "is_active"} & set(updates)) and _versions_enabled(store)
     if versioned:
         set_clause += ", authz_version = authz_version + 1"

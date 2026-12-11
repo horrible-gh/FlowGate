@@ -12,7 +12,7 @@ state machine when every resume condition holds, and otherwise parked in an expl
 recovery hold (``recovery_hold``) for a person. Only a session with no evidence keeps
 the old orphan close (``_close_orphan`` → ``orphan_recovered``).
 
-"No evidence" must be an observed fact, not a failed read (review rej_01M6ZWFPF1E6JE2M): when
+"No evidence" must be an observed fact, not a failed read: when
 a disk read that could carry evidence or contradict "no MERGE_HEAD" failed (the preservation
 ref listing, the MERGE_HEAD read; a non-zero exit or a timeout), the facts name it in
 ``unobserved`` and the verdict is ``unobserved`` — nothing is written, closed, discarded or

@@ -1,6 +1,6 @@
 """RBAC permission-checking dependencies.
 
-Every check goes through the one judgment ``rbac.access.can`` (design 0004-D §2.2):
+Every check goes through the one judgment ``rbac.access.can``:
 system administrators pass, ``system.*`` is for them only, and a ``project.*`` permission
 needs the caller's one role on that project to hold it. A role on ``__SYSTEM__`` is never
 added to a project.
