@@ -4,7 +4,7 @@
 // untouched, the fixed target across a supersede; the download of the stored file and its refusals.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow } from '@/features/documentWindow'
-import { documentIoGuarded, resetDocumentEditRegistry } from '@/features/documentWindow/documentEditRegistry'
+import { documentIoGuarded, documentIoHasUnresolved, resetDocumentEditRegistry } from '@/features/documentWindow/documentEditRegistry'
 import { documentIoDownload, documentIoNotices, documentIoUpload, resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { openDocument } from '@/features/designer/inspector/openDocument'
 import { apiFake, type RouteHandle } from '@testkit/network/apiFake'
@@ -16,6 +16,11 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
+import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
+import { connectionLost } from '@shared/connectionStatus'
+import { setCurrentUser } from '@/core/auth/currentUser'
+import { signedIn } from '@testkit/network/signedIn'
 
 const DOC = 'flowgate.v02.0053.0007-T'
 const NEXT = 'flowgate.v02.0053.0009-T'
@@ -26,15 +31,20 @@ const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
 const OLD = '---\ntitle: 옛 제목\n---\n# 옛 본문\n'
 const NEW = '---\ntitle: 새 제목\n---\n# 새 본문\n'
 
-const http = (status: number) => ({ isAxiosError: true, response: { status, data: { detail: 'x' } } })
+const http = (status: number) => ({ isAxiosError: true, response: { status, data: { error: { code: status === 403 ? 'permission_denied' : 'internal_error', params: {} } } } })
 const md = (text: string) => new File([text], 'upload.md', { type: 'text/markdown' })
 const upload = (docId: string, text: string, pick?: Promise<File | null>) =>
   documentIoUpload(docId, { card: cardContext(docId), pick: () => pick ?? Promise.resolve(md('x')), read: () => Promise.resolve(text) })
 
 let store: DocumentWindowStore
 let download: RouteHandle
+let clock: FakeClock
 
 beforeEach(async () => {
+  clock = fakeClock()
+  signedIn({ username: 'worker', admin: false })
+  setCurrentUser({ username: 'worker', email: null, isAdmin: false })
+  apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
   closeAllDocumentWindows()
   resetDocumentEditRegistry()
   resetDocumentIo()
@@ -49,8 +59,18 @@ beforeEach(async () => {
   await mountApp(DocumentWindows, { locale: 'ko' })
 })
 
-afterEach(() => {
+afterEach(async () => {
   closeAllDocumentWindows()
+  await restoreConnection(clock)
+  for (const docId of [DOC, NEXT, OTHER]) {
+    if (documentIoHasUnresolved(docId)) {
+      await documentIoUpload(docId)
+      expect(documentIoHasUnresolved(docId)).toBe(false)
+    }
+  }
+  await clock.advance(1000)
+  clock.restore()
+  setCurrentUser(null)
   resetDocumentEditRegistry()
   resetDocumentIo()
   document.body.querySelectorAll('.ui-modal-overlay').forEach((node) => node.remove())
@@ -85,7 +105,7 @@ async function type(docId: string, value: string) {
 }
 async function open(docId: string, mode: 'view' | 'edit' = 'view'): Promise<HTMLElement> {
   openDocumentWindow(docId, mode, { card: cardContext(docId) })
-  await waitUntil(() => panelOf(docId))
+  await waitUntil(() => mode === 'edit' ? area(docId) : q(panelOf(docId), 'md-viewer-content'))
   await settle(3)
   return panelOf(docId)
 }
@@ -122,22 +142,25 @@ describe('upload: the guard', () => {
     await open(DOC, 'edit')
     const read = deferred<string>()
     const run = documentIoUpload(DOC, { card: cardContext(DOC), pick: async () => md(NEW), read: () => read.promise })
-    await settle(3)
-    expect(documentIoGuarded(DOC)).toBe(true)
-    expect(area(DOC)!.hasAttribute('readonly')).toBe(true)
-    expect(saveButton(DOC).disabled).toBe(true)
-    expect(saveButton(DOC).getAttribute('title')).toBe('업로드 처리 중')
-    expect((q(titlebar(DOC), 'document-io-upload') as HTMLButtonElement).disabled).toBe(true)
-    expect(q(titlebar(DOC), 'document-io-upload')!.getAttribute('title')).toBe('업로드 처리 중')
-    expect(q(titlebar(DOC), 'document-io-upload')!.querySelector('.document-io-spinner')).not.toBeNull()
-    // Ctrl+S does not save either.
-    area(DOC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
-    await settle(3)
-    expect(store.saves()).toEqual([])
-    // [취소] still works (a clean editor has nothing to lose).
-    expect((q(bar(DOC, 'editor'), 'document-window-cancel') as HTMLButtonElement).disabled).toBe(false)
-    read.resolve(NEW)
-    await run
+    try {
+      await settle(3)
+      expect(documentIoGuarded(DOC)).toBe(true)
+      expect(area(DOC)!.hasAttribute('readonly')).toBe(true)
+      expect(saveButton(DOC).disabled).toBe(true)
+      expect(saveButton(DOC).getAttribute('title')).toBe('업로드 처리 중')
+      expect((q(titlebar(DOC), 'document-io-upload') as HTMLButtonElement).disabled).toBe(true)
+      expect(q(titlebar(DOC), 'document-io-upload')!.getAttribute('title')).toBe('업로드 처리 중')
+      expect(q(titlebar(DOC), 'document-io-upload')!.querySelector('.document-io-spinner')).not.toBeNull()
+      // Ctrl+S does not save either.
+      area(DOC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+      await settle(3)
+      expect(store.saves()).toEqual([])
+      // [취소] still works (a clean editor has nothing to lose).
+      expect((q(bar(DOC, 'editor'), 'document-window-cancel') as HTMLButtonElement).disabled).toBe(false)
+    } finally {
+      read.resolve(NEW)
+      await run
+    }
     await settle(3)
     expect(area(DOC)!.hasAttribute('readonly')).toBe(false)
     expect(saveButton(DOC).disabled).toBe(false)
@@ -216,6 +239,7 @@ describe('upload: the reflect', () => {
     await open(DOC)
     expect(q(panelOf(DOC), 'md-viewer-content')!.textContent).toContain('옛 본문')
     await upload(DOC, NEW)
+    await clock.advance(1000)
     await waitUntil(() => expect(q(panelOf(DOC), 'md-viewer-content')!.textContent).toContain('새 본문'))
   })
 
@@ -236,9 +260,13 @@ describe('upload: the reflect', () => {
     await open(DOC, 'edit')
     store.files.set(DOC, NEW)
     store.saveFailures.push({ isAxiosError: true })
-    await upload(DOC, NEW)
+    const work = upload(DOC, NEW)
+    await waitUntil(() => connectionLost.value)
+    await restoreConnection(clock)
+    await work
     await settle(3)
-    expect(notices()).toEqual(['save.network'])
+    expect(notices()).toEqual(['save.uncertain'])
+    expect(documentIoHasUnresolved(DOC)).toBe(true)
     expect(area(DOC)!.value).toBe('# 새 본문\n')
   })
 
@@ -271,8 +299,7 @@ describe('upload: the reflect', () => {
     const run = upload(DOC, NEW, pick.promise)
     store.record(DOC, { superseded_by: NEXT })
     openDocumentWindow(DOC) // a second open request reads the chain again
-    await settle(3)
-    expect(documentWindowList()[0].shown).toBe(NEXT)
+    await waitUntil(() => expect(documentWindowList()[0].shown).toBe(NEXT))
     pick.resolve(md(NEW))
     await run
     await settle(3)
