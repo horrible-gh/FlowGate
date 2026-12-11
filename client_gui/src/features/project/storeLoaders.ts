@@ -43,7 +43,7 @@ import {
   suggestProjectSlug,
   uploadSourceFiles as uploadSourceFilesApi,
 } from './api'
-import { fetchFlowCanvas, nodeTitleSave, saveFlowCanvasLayout as saveFlowCanvasLayoutApi } from './flowCanvasApi'
+import { deleteFlowDocument as deleteFlowDocumentApi, fetchFlowCanvas, nodeTitleSave, saveFlowCanvasLayout as saveFlowCanvasLayoutApi } from './flowCanvasApi'
 import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
@@ -163,6 +163,11 @@ export function saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayoutInpu
 // one card's title save; the version order of what is shown is the Center's.
 export function saveFlowNodeTitle(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState> {
   return nodeTitleSave(flowId, nodeKey, title)
+}
+
+// F178-4: an orphan empty document card's delete (the server's document delete).
+export function deleteFlowDocument(docId: string): Promise<void> {
+  return deleteFlowDocumentApi(docId)
 }
 
 // S3+S4: the Graph definition saver. Draft batching, version

@@ -23,6 +23,7 @@ import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { cardNodeRun } from './graph/cardStateView'
 import { CLIENT_KEY_PREFIX } from './edit/draftModel'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
+import { isOrphanEmptyDocument } from './graph/orphanDocument'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
@@ -311,6 +312,34 @@ export function createCenterCards(deps: CenterCardDeps) {
     })
   }
 
+  /**
+   * F178-4: an orphan empty document card (graph/orphanDocument.ts) whose 삭제 the menu offers now: the server's document
+   * delete, so not while the run locks the Flow, the Flow is read only or another card action is answered.
+   */
+  function orphanDeletable(flowId: string, nodeId: string): boolean {
+    const graph = readyGraph(flowId)
+    const node = graphNode(flowId, nodeId)
+    if (!graph || !node || source.isSample || !source.deleteDocument || isFlowReadOnly(flowId)) return false
+    const flowRun = state.runs[flowId]
+    return isOrphanEmptyDocument(node, graph.ownership) && runMarks(flowId).lock === null
+      && !flowRun?.action && flowRun?.approving == null && flowRun?.holding == null
+  }
+
+  /** F178-4: deletes the orphan empty document card's document, then reads the Flow again (the card leaves the Canvas). */
+  async function deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean> {
+    const projectId = flowTabProject(state, flowId)
+    const docId = graphNode(flowId, nodeId)?.document?.docId
+    if (projectId === null || !docId || !orphanDeletable(flowId, nodeId)) return false
+    try {
+      await source.deleteDocument!(projectId, docId)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshFlow(flowId)
+    }
+  }
+
   const menuItemEnabled = (flowId: string, nodeId: string, key: FlowCardMenuKey) =>
     cardMenu(flowId, nodeId).some((menuItem) => menuItem.key === key && !menuItem.disabled)
 
@@ -419,6 +448,8 @@ export function createCenterCards(deps: CenterCardDeps) {
     cancelGateNode,
     canApproveFlow,
     cardMenu,
+    orphanDeletable,
+    deleteOrphanDocument,
     chooseCardMenu,
     cardHold,
     cardHolds,

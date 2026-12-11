@@ -298,4 +298,6 @@ export interface FlowGraphSource {
    * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
    */
   setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>
+  /** F178-4: deletes a document (the server's document delete); a refusal rejects. Absent = no orphan card delete. */
+  deleteDocument?(projectId: string, docId: string): Promise<void>
 }

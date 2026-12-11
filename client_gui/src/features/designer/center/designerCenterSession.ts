@@ -925,6 +925,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     approveNode: cards.approveNode,
     cancelGateNode: cards.cancelGateNode,
     cardMenu: cards.cardMenu,
+    orphanDeletable: cards.orphanDeletable,
+    deleteOrphanDocument: cards.deleteOrphanDocument,
     chooseCardMenu: cards.chooseCardMenu,
     cardHold: cards.cardHold,
     cardHolds: cards.cardHolds,

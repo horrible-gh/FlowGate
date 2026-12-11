@@ -344,6 +344,10 @@ export interface DesignerCenterSession {
   // a card's context menu (run/flowCardMenu.ts).
   /** The items of the card's context menu now (empty: none). */
   cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[]
+  /** F178-4: the card is an orphan empty document card whose 삭제 is on now (the server's document delete). */
+  orphanDeletable(flowId: string, nodeId: string): boolean
+  /** F178-4: deletes that card's document and reads the Flow again; whether it was deleted. */
+  deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean>
   /** A menu item was chosen: Hold 설정 / 해제, or the Time Machine confirmation. Ignored when it is disabled now. */
   chooseCardMenu(flowId: string, nodeId: string, key: FlowCardMenuKey): void
   /**

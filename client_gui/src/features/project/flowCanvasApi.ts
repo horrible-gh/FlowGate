@@ -10,7 +10,7 @@ import { toRunGateState } from '@/features/document/api/run'
 //
 // a node's card title state (`title_state`) and its title save.
 
-import { extractApiErrorMessage, getRequest, putRequest } from '@shared/api'
+import { deleteRequest, extractApiErrorMessage, getRequest, putRequest } from '@shared/api'
 import { canvasHeaders } from '@shared/canvasClient'
 import { toAiRoleValue } from '@/features/ai/roles/roleValues'
 import type { ReportPolicyRecord, RoleRunFields, RoleSubmission, UncarriedChanges } from './types'
@@ -65,6 +65,7 @@ function toDocument(raw: Raw | null | undefined): FlowCanvasDocument | null {
     docReviewStatus: str(raw.doc_review_status),
     status: str(raw.status),
     supersedes: Array.isArray(raw.supersedes) ? raw.supersedes.filter((id: unknown) => typeof id === 'string') : [],
+    ...(typeof raw.has_body === 'boolean' ? { hasBody: raw.has_body } : {}),
   }
 }
 
@@ -437,6 +438,15 @@ export function wrapError(error: unknown, fallback: string): Error {
   wrapped.status = status
   wrapped.network = network
   return wrapped
+}
+
+/** F178-4: DELETE /api/v1/documents/{docId} - an orphan empty document card's 삭제. A refusal rejects with the server's message. */
+export async function deleteFlowDocument(docId: string): Promise<void> {
+  try {
+    await deleteRequest(`/api/v1/documents/${encodeURIComponent(docId)}`)
+  } catch (error) {
+    throw wrapError(error, 'Failed to delete the document.')
+  }
 }
 
 const canvasPath = (flowId: string) => `/api/v1/flows/${encodeURIComponent(flowId)}/canvas`
