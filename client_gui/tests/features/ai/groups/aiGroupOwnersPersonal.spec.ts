@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import AiGroupsPanel from '@/features/ai/groups/AiGroupsPanel.vue'
@@ -54,6 +54,7 @@ const primary = () => document.querySelector('.dialog-actions .ui-btn--primary')
 const head = (wrapper: VueWrapper) => wrapper.get('.group-detail-head h2').text()
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   apiFake.on('GET /api/v1/ai-groups/:id/role-profiles', (request) => apiFake.ok(roleProfiles(groupIdOf(request.path))))
   apiFake.on('GET /api/v1/ai-groups/:id/role-profile-options', apiFake.ok({
     types: [], providers: [], review_count_choices: [0, 1], review_count_default: 0,
@@ -119,7 +120,7 @@ describe('a non-administrator', () => {
   })
 
   it('makes their own role group from the notice when there is none at all, and may edit and delete it', async () => {
-    const created = group('my-roles', 'user', true, 'role')
+    const created = { ...group('my-roles', 'user', true, 'role'), name: 'My roles' }
     apiFake.on('POST /api/v1/ai-groups', apiFake.ok(created))
     apiFake.on('PUT /api/v1/ai-groups/:id', apiFake.ok({ ...created, name: 'Renamed roles' }))
     apiFake.on('DELETE /api/v1/ai-groups/:id', apiFake.ok())
@@ -131,7 +132,7 @@ describe('a non-administrator', () => {
     await typeName('My roles')
     primary().click(); await settle()
     expect(lastBody('POST', '/api/v1/ai-groups')).toEqual({ name: 'My roles', group_type: 'role', owner_scope: 'user' })
-    expect(head(wrapper)).toBe('my-roles')
+    expect(head(wrapper)).toBe('My roles')
     await waitUntil(() => wrapper.findAll('.role-matrix select').length > 0)
     expect(wrapper.find('.role-matrix').exists()).toBe(true)
     expect(wrapper.findAll('.role-matrix select').some((s) => s.attributes('disabled') === undefined)).toBe(true)
