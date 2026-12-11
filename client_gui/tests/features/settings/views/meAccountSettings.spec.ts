@@ -10,7 +10,7 @@ import { setCurrentUser } from '@/core/auth/currentUser'
 import { apiFake } from '@testkit/network/apiFake'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
 
-// The 내 설정 hub and the account screen on the real /app router: the language buttons, the username and email
+// The My settings hub and the account screen on the real /app router: the language buttons, the username and email
 // shown as text, and no finished-card retention row. Reading and writing nothing on entry is part of the check.
 
 registerAppMessages(i18n)
@@ -50,8 +50,8 @@ beforeEach(async () => {
   await router.replace('/')
 })
 
-describe('the 내 설정 hub and its account screen', () => {
-  it('a non-administrator sees the 내 설정 card with exactly its screens, and reads nothing on entry', async () => {
+describe('the My settings hub and its account screen', () => {
+  it('a non-administrator sees the My settings card with exactly its screens, and reads nothing on entry', async () => {
     const hub = await open('/settings')
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me'])
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '카드 실행 시간', '보안 · 세션'])

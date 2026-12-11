@@ -25,7 +25,7 @@ export function planTarget(flow: keyof typeof PLAN_FLOWS = 'sequence', node: Flo
   return targetOf(planSelection(flow, node))
 }
 
-/** A placed work plan card whose plan line has no document yet (the line offers the "[작성]" button). */
+/** A placed work plan card whose plan line has no document yet (the line offers the "[Write]" button). */
 export function emptyPlanCard(): InspectorTarget {
   const node: FlowGraphNode = {
     ...WP_EMPTY_NODE,

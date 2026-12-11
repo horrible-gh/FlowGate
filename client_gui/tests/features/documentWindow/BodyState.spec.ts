@@ -159,7 +159,7 @@ describe('the unreadable viewer shows the reason and no buttons', () => {
 })
 
 describe('the document window keeps an unreadable body out of the editor', () => {
-  it('flowgate.v02.0127 T#5: an unreadable body is never edited into an empty string; the editor is blocked and nothing is sent', async () => {
+  it('an unreadable body is never edited into an empty string; the editor is blocked and nothing is sent', async () => {
     setCurrentUser({ username: 'worker', email: null, isAdmin: false })
     // The card read answers the stored state of the file; the standalone and content reads answer the same missing file.
     const cards = cardDocumentReplies(

@@ -23,7 +23,7 @@ describe('the Toolbar run buttons follow a refused project.run', () => {
     expect(runButtons(w).map((b) => b.attributes('title'))).toEqual([expect.stringContaining('개발자 이상 필요'), expect.stringContaining('개발자 이상 필요')])
   })
 
-  it('a running run keeps its ■ 중지 button on even when project.run is refused (pause is off)', async () => {
+  it('a running run keeps its ■ Stop button on even when project.run is refused (pause is off)', async () => {
     const w = await toolbar({ runPhase: 'running', runRefused: true, runRefusedReason: 'x' })
     const stop = runButtons(w).find((b) => b.attributes('data-command') === 'run.stop')
     expect(stop).toBeTruthy()

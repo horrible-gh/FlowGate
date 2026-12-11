@@ -77,7 +77,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('설정 › 팀 on a short window', () => {
+describe('Settings › Teams on a short window', () => {
   it('a click on a team scrolls down to its panel with the title line at the top, again on the same team', async () => {
     const { calls: scrolled } = scrollIntoViewCapture()
     const w = await open()

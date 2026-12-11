@@ -1,3 +1,4 @@
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 // The Project entries of the Designer File menu on the real Shell: Open, New, Close and Recent.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useProjectStore } from '@/features/project'
@@ -6,7 +7,10 @@ import {
   rowLabels, serveFileMenu,
 } from '@testkit/seed/features/designer/fileMenu/fileMenuShell'
 
-beforeEach(() => { serveFileMenu() })
+beforeEach(() => {
+  scrollIntoViewCapture()
+  serveFileMenu()
+})
 
 describe('File menu Project commands', () => {
   it('opens the Project Dialog for Open and asks it for the create child for New', async () => {

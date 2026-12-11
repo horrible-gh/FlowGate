@@ -90,7 +90,7 @@ describe('every run card: the AI gear shows its two time settings as [number][un
 })
 
 describe('the test card: one gear beside the test run work AI', () => {
-  it('without scenario_pre_approval the AI tab has one 작성 · 실행 zone (작업 AI · 검수 AI · 검수 횟수) and its 작업 AI has the gear', async () => {
+  it('without scenario_pre_approval the AI tab has one Write · Run zone (Work AI · Review AI · Review count) and its Work AI has the gear', async () => {
     const { wrapper: w } = await tab('test')
     expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
     expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')

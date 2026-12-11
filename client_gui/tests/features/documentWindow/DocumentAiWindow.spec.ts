@@ -70,7 +70,7 @@ async function open(finished?: () => void): Promise<void> {
 }
 
 describe('the AI call window rules (documentAiModel)', () => {
-  it('phase, [실행] and the opinion sent', () => {
+  it('phase, [Run] and the opinion sent', () => {
     expect(documentAiPhase(true, null)).toBe('starting')
     expect(documentAiPhase(false, null)).toBe('idle')
     expect(documentAiPhase(false, { finished: false })).toBe('running')
@@ -109,7 +109,7 @@ describe('the AI call window', () => {
     expect(q('document-ai-hint')).toBeNull()
   })
 
-  it('[실행]: edit, single, the pinned AI and the opinion, no review loop; followed until it ends', async () => {
+  it('[Run]: edit, single, the pinned AI and the opinion, no review loop; followed until it ends', async () => {
     const finished = vi.fn()
     const start = apiFake.on(START, apiFake.ok({ run_id: 'run_1', status: 'running' }))
     await open(finished)

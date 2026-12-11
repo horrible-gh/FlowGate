@@ -161,23 +161,15 @@ def test_unknown_branch_merge_attempt_is_not_found(client, connected):
     assert client.get(f"/api/v1/projects/{connected['project_id']}/git/merge/abc").status_code == 422
 
 
-def test_two_merges_into_a_branch_reuse_its_dedicated_worktree(client, connected, remote, monkeypatch):
+def test_two_merges_into_a_branch_reuse_its_dedicated_worktree(client, connected, remote, merge_workspace_steps):
     project_id = connected["project_id"]
     from flowgate.delivery.gate.merge.finalize import target as merge_target
-    from flowgate.delivery.gate.merge.finalize import target_workspace
     assert client.post(f"/api/v1/projects/{project_id}/git/branches",
                        json={"name": "develop", "source_branch": "main"}).status_code == 200
     tree = merge_target.merge_tree_dir(project_id, "develop")
     wdir = merge_target.marker_dir(project_id, "develop")
     admin = git.run(["rev-parse", "--absolute-git-dir"], tree)
-    steps = []
-    timed = target_workspace._timed_git
-
-    def spy(step, *args, **kwargs):
-        steps.append(step)
-        return timed(step, *args, **kwargs)
-
-    monkeypatch.setattr(target_workspace, "_timed_git", spy)
+    steps = merge_workspace_steps
     for branch in ("feature", "feature2"):
         remote_branch(remote, branch, f"{branch}.txt", f"{branch}\n")
         bring_in(client, connected, branch)

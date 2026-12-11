@@ -27,3 +27,9 @@ export function fakeClock(start: Date | number | string = '2026-01-01T00:00:00Z'
     restore: () => { vi.useRealTimers() },
   }
 }
+
+/** Schedule a simulated server or storage response on the installed fake clock. */
+export function scheduleOnFakeClock(callback: () => void, ms: number): void {
+  if (!vi.isFakeTimers()) throw new Error('scheduleOnFakeClock requires fakeClock')
+  setTimeout(callback, ms)
+}

@@ -1,4 +1,4 @@
-// v02test.0074 card 1, panel side: the panel hands the Flow-level waiting count from its container down to the composer.
+// On the panel side: the panel hands the Flow-level waiting count from its container down to the composer.
 import { describe, expect, it } from 'vitest'
 import { settle } from '@testkit/time/settle'
 import { mountPanel } from '@testkit/seed/features/conversation/panelMount'

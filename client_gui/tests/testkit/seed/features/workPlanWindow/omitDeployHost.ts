@@ -68,7 +68,7 @@ export function serveDeploy(): DeployServer {
   return server
 }
 
-// A design card's 「설계 지시 생략」 and pre-instruction mark are on its 설계 지시 row, which edits the same Step (same data-row).
+// A design card's 「Omit design instruction」 and pre-instruction mark are on its Design instruction row, which edits the same Step (same data-row).
 const inRow = (rowId: string, id: string) => document.body.querySelector<HTMLElement>(`[data-row="${rowId}"] [data-test="${id}"]`)
 export const omit = (rowId: string) => inRow(rowId, 'wp-edit-step-omit') as HTMLButtonElement | null
 export const mark = (rowId: string) => inRow(rowId, 'wp-edit-step-instruction')

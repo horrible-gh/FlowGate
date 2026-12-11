@@ -49,7 +49,7 @@ async function mountReady(props: Record<string, unknown> = {}) {
 }
 
 describe('FlowTerminalWindow — moving the same screen', () => {
-  it('[⇲ 디자이너로] moves the screen into the Designer area: same Terminal, same WebSocket, fitted again with the new size sent', async () => {
+  it('[⇲ To Designer] moves the screen into the Designer area: same Terminal, same WebSocket, fitted again with the new size sent', async () => {
     const { wrapper, socket, term } = await mountReady()
     const section = q('flow-terminal-window')!
     const screen = screenOf()
@@ -70,7 +70,7 @@ describe('FlowTerminalWindow — moving the same screen', () => {
     expect(sockets.sockets).toHaveLength(1)
     expect(closeRoute.requests).toHaveLength(0)
     expect(framesOf(socket)).toContainEqual({ type: 'resize', cols: 180, rows: 44 })
-    // The Designer title bar: the folder, [⇱ 모달리스로], [✕]. No Inspector | 터미널 switch, no [아래에 붙이기] / [떼기].
+    // The Designer title bar: the folder, [⇱ to modeless], [✕]. No Inspector | Terminal switch, no [Dock below] / [Undock].
     expect(q('flow-terminal-designer-cwd', target)!.textContent).toBe('C:/work/p/0001')
     expect(q('flow-terminal-to-modeless', target)!.textContent).toContain('⇱')
     expect(q('flow-terminal-to-modeless', target)!.textContent).toContain('모달리스로')
@@ -87,7 +87,7 @@ describe('FlowTerminalWindow — moving the same screen', () => {
     expect(framesOf(socket)).toContainEqual({ type: 'resize', cols: 150, rows: 40 })
   })
 
-  it('[⇱ 모달리스로] asks to float; floating again the screen is back in the window where it was', async () => {
+  it('[⇱ To floating window] asks to float; floating again the screen is back in the window where it was', async () => {
     const { wrapper, term } = await mountReady({ designer: true })
     const screen = screenOf()
     expect(target.contains(screen)).toBe(true)
@@ -116,7 +116,7 @@ describe('FlowTerminalWindow — moving the same screen', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('[⇲ 디자이너로] is unavailable without an area to fill', async () => {
+  it('[⇲ To Designer] is unavailable without an area to fill', async () => {
     await mountReady({ fillTarget: null })
     expect((q('flow-terminal-to-designer') as HTMLButtonElement).disabled).toBe(true)
   })

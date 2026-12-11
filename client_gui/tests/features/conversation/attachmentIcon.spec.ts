@@ -7,7 +7,7 @@ import { LINE_ICON_PATHS } from '@/components/ui/LineIcon.vue'
 import { toAttachmentActivity, toAttachmentGroups } from '@/features/conversation/api'
 import TimelineAttachments from '@/features/conversation/TimelineAttachments.vue'
 
-// v02test.0074 0011-T: one shared paperclip line icon (LineIcon `paperclip`) for the chat input's attachments button and
+// one shared paperclip line icon (LineIcon `paperclip`) for the chat input's attachments button and
 // the chat's AI attachment request block — no 📎 emoji left in either, and no second copy of the SVG path.
 const RAW = { request_id: 'aur_0123456789abcdef01234567', status: 'pending', filename: 'report.md', size: 1, ai_run_id: 'run-1' }
 const sharedPathData = () => LINE_ICON_PATHS.paperclip.match(/d="([^"]+)"/)![1]

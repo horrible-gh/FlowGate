@@ -10,7 +10,7 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 const ADMIN = { username: 'admin', email: null, isAdmin: true }
@@ -59,6 +59,7 @@ const setMode = (value: string) => {
 const save = () => document.querySelector('.dialog-actions .ui-btn--primary') as HTMLButtonElement
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   cliPresetAnswers()
 })
 

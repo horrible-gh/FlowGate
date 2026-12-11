@@ -8,7 +8,7 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { settle } from '@testkit/time/settle'
 
-// The API connection window: Claude / GPT / Gemini / 직접 입력 (OpenAI-compatible).
+// The API connection window: Claude / GPT / Gemini / manual input (OpenAI-compatible).
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T | null
 const value = (id: string) => $<HTMLInputElement>(`#${id}`)!.value
@@ -71,7 +71,7 @@ describe('API window', () => {
     })
   })
 
-  it('custom (직접 입력) starts blank, requires URL and model, and rejects a malformed URL', async () => {
+  it('custom (Manual entry) starts blank, requires URL and model, and rejects a malformed URL', async () => {
     const w = await open(null)
     await choose('provider-exec', 'local_api')
     await type('provider-api-key', 'any')
@@ -99,7 +99,7 @@ describe('API window', () => {
     expect([value('provider-base-url'), value('provider-model')]).toEqual(['https://proxy.test', 'my-model'])
   })
 
-  it('switching from Gemini to 직접 입력 replaces the auto name, but never a typed one', async () => {
+  it('switching from Gemini to Manual entry replaces the auto name, but never a typed one', async () => {
     await open(null)
     await choose('provider-exec', 'local_api')
     await choose('provider-api-service', 'gemini')

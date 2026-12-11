@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { eventSourceFake } from '@testkit/browser/eventSourceFake'
 import { apiFake } from '@testkit/network/apiFake'
 import {
@@ -13,6 +14,8 @@ import {
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
+
+beforeEach(() => { scrollIntoViewCapture() })
 
 const $ = (selector: string) => document.querySelector(selector)
 

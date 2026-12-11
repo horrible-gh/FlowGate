@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 describe('judged from the chat, not the screen', () => {
-  it('F5 while the run goes on: the new screen shows 대기 again and answers once the run ends', async () => {
+  it('F5 while the run goes on: the new screen shows Waiting again and answers once the run ends', async () => {
     const first = followUpRig()
     await openScope(first.session)
     expect(await first.session.send('one more')).toBe(true)

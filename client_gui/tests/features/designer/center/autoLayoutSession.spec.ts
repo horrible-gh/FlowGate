@@ -74,7 +74,7 @@ describe('directional auto layout in the session', () => {
   it.each([
     ['horizontal', LAID_H, 'right'],
     ['vertical', LAID_V, 'bottom'],
-  ] as const)('%s: one 자동정렬 is one undo entry; redo and a read give the same positions and sides', async (dir, laid, side) => {
+  ] as const)('%s: one Auto align is one undo entry; redo and a read give the same positions and sides', async (dir, laid, side) => {
     const s = await open()
     expect(s.center.autoLayout('f1', dir)).toBe(true)
     expect(s.positions()).toEqual(laid)

@@ -24,7 +24,7 @@ const openTab = async (w: VueWrapper, label: string) => {
 }
 
 describe('settings tab in the Frame (real registry, on a sequence Flow)', () => {
-  it('a sequence step Node with a document: 설정 is the tab right after 문서; it reads nothing until opened', async () => {
+  it('a sequence step Node with a document: Settings is the tab right after Document; it reads nothing until opened', async () => {
     const { wrapper: w } = await mountFrame(selectionOf(SEQUENCE_GRAPH, STARTED.id))
     const server = serveSequenceSettings()
     expect(tabLabels(w).slice(0, 2)).toEqual(['문서', '설정'])
@@ -71,7 +71,7 @@ describe('settings tab in the Frame (real registry, on a sequence Flow)', () => 
     expect(server.sequence.requests).toHaveLength(0)
   })
 
-  it('the empty 설정 tab (a conflict Flow’s document) says nothing', async () => {
+  it('the empty Settings tab (a conflict Flow’s document) says nothing', async () => {
     const { wrapper: w } = await mountFrame(SELECTIONS.conflict)
     await openTab(w, '설정')
     expect(w.get('[data-test="designer-inspector-tab-state"]').text()).toBe('')

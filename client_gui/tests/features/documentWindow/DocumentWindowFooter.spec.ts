@@ -1,6 +1,6 @@
 // The document window's footer follows the body state: a report before its run opens as an empty document, an unreadable
 // body offers [복구] when the diagnosis says it is recoverable and [본문 다시 입력] otherwise, a person who may not edit gets
-// [닫기] only, and an exact window (the 「전환 전 문서」 link) shows that very id read only, without the chain.
+// [Close] only, and an exact window (the 「Document before conversion」 link) shows that very id read only, without the chain.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import i18n from '@shared/i18n'
@@ -140,7 +140,7 @@ describe('a report before its run opens as an empty document', () => {
 // with a recoverable diagnosis [복구] [본문 다시 입력] [닫기] and no [편집]; readable or empty [편집] [닫기]; not editable
 // [닫기]; editing: the editor bar. [복구] runs only on its click.
 describe('the view footer follows the body state', () => {
-  it('readable: [편집] [닫기]; a person who may not edit gets [닫기] only', async () => {
+  it('readable: [Edit] [Close]; a person who may not edit gets [Close] only', async () => {
     await expectFooter(await open(REPORT), ['document-window-edit', 'document-window-close'])
     await expectFooter(await open(LOCKED), ['document-window-close'])
     setCurrentUser(null)
@@ -148,14 +148,14 @@ describe('the view footer follows the body state', () => {
     await expectFooter(await open(REPORT), ['document-window-close'])
   })
 
-  it('an empty document: the empty view with [편집] only when allowed, no diagnosis', async () => {
+  it('an empty document: the empty view with [Edit] only when allowed, no diagnosis', async () => {
     const panel = await open(EMPTY_REPORT)
     await expectFooter(panel, ['document-window-edit', 'document-window-close'])
     expect(q(panel, 'document-window-body')!.textContent!.trim()).toBe('')
     expect(diagnosis.requests).toHaveLength(0)
   })
 
-  it('unreadable, diagnosed recoverable: [복구] [본문 다시 입력] [닫기], no [편집], no button in the body; 복구 only on click', async () => {
+  it('unreadable, diagnosed recoverable: [Restore] [Re-enter body] [Close], no [Edit], no button in the body; Restore only on click', async () => {
     store.unreadable.add(UNREADABLE)
     diagnoses([{ docId: UNREADABLE, method: 'regenerate_stub', recoverable: true }])
     const panel = await open(UNREADABLE)
@@ -181,7 +181,7 @@ describe('the view footer follows the body state', () => {
     await expectFooter(panel, ['document-window-edit', 'document-window-close'])
   })
 
-  it('unreadable, not recoverable: the guide line and [본문 다시 입력] [닫기]; it opens the editor (취소 · 저장 · 닫기)', async () => {
+  it('unreadable, not recoverable: the guide line and [Re-enter body] [Close]; it opens the editor (Cancel · Save · Close)', async () => {
     store.unreadable.add(UNREADABLE)
     diagnoses([{ docId: UNREADABLE, method: 'read_error_manual', recoverable: false }])
     const panel = await open(UNREADABLE)
@@ -197,13 +197,13 @@ describe('the view footer follows the body state', () => {
     ])
   })
 
-  it('unreadable when no diagnosis answers: [본문 다시 입력] [닫기]', async () => {
+  it('unreadable when no diagnosis answers: [Re-enter body] [Close]', async () => {
     store.unreadable.add(UNREADABLE)
     diagnosis = apiFake.on(DIAGNOSIS, httpError(500, { detail: 'x' }))
     await expectFooter(await open(UNREADABLE), ['document-window-reenter', 'document-window-close'])
   })
 
-  it('unreadable without the right to edit: [닫기] only, and no diagnosis is read', async () => {
+  it('unreadable without the right to edit: [Close] only, and no diagnosis is read', async () => {
     store.unreadable.add(LOCKED)
     const panel = await open(LOCKED)
     await waitUntil(() => expect(q(panel, 'md-viewer-unreadable')).not.toBeNull())
@@ -211,7 +211,7 @@ describe('the view footer follows the body state', () => {
     expect(diagnosis.requests).toHaveLength(0)
   })
 
-  it('a failed read: the body keeps its retry and the footer has [닫기] only', async () => {
+  it('a failed read: the body keeps its retry and the footer has [Close] only', async () => {
     store.failing.add(REPORT)
     const panel = await open(REPORT)
     await waitUntil(() => expect(q(panel, 'md-viewer-retry')).not.toBeNull())
@@ -254,7 +254,7 @@ describe('the exact window shows that very id, read only', () => {
     expect(q(panel, 'document-window-aside')).toBeNull()
   })
 
-  it("shows that very id read only: its title and body, [닫기] alone, its opener's part; the chain is not read", async () => {
+  it("shows that very id read only: its title and body, [Close] alone, its opener's part; the chain is not read", async () => {
     const panel = await openExact(OLD)
     await waitUntil(() => expect(q(panel, 'md-viewer-content')!.querySelector('h1')!.textContent).toBe('옛 본문'))
     expect(q(panel, 'document-window')!.getAttribute('data-shown')).toBe(OLD)
@@ -269,7 +269,7 @@ describe('the exact window shows that very id, read only', () => {
     expect(windows()).toEqual([])
   })
 
-  it('an unreadable old body offers no 복구 or 본문 다시 입력 and reads no diagnosis', async () => {
+  it('an unreadable old body offers no Restore or Re-enter body and reads no diagnosis', async () => {
     store.unreadable.add(OLD)
     diagnoses([{ docId: OLD, method: 'regenerate_stub', recoverable: true }])
     const panel = await openExact(OLD, false)

@@ -1,3 +1,5 @@
+import { downloadCapture } from '@testkit/browser/downloadCapture'
+import { mediaPlaybackFake } from '@testkit/browser/mediaPlaybackFake'
 // The voice section of the settings of the chat composer (the action after a recording, the service and model, realtime, install by an
 // administrator) and a voice message's player, which fetches the recording through the session on the first press.
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -50,7 +52,7 @@ describe('voice section of the settings', () => {
     await w.get('[data-test="conv-voice-service"]').trigger('click')
     await w.get('[data-service="sherpa-onnx"]').trigger('click')
     await settle(3)
-    // Not installed yet: the model list opens with 설치, and the current model stays in use meanwhile.
+    // Not installed yet: the model list opens with Install, and the current model stays in use meanwhile.
     expect(w.get('[data-test="conv-voice-model"]').text()).toContain('설치할 모델 고르기')
     expect(patches()).toHaveLength(0)
     await w.get('[data-test="conv-voice-install-zipformer-en-20m"]').trigger('click')
@@ -77,7 +79,8 @@ describe('voice section of the settings', () => {
 describe('voice message player', () => {
   beforeEach(() => {
     // jsdom has no media playback; the player's own controls are not needed here.
-    Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, value: () => Promise.resolve() })
+    downloadCapture()
+    mediaPlaybackFake()
   })
 
   it('fetches the recording through the session on the first press and plays it', async () => {

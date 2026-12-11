@@ -66,7 +66,7 @@ describe('place state (dock.ts)', () => {
 })
 
 describe('terminal Host — modeless and Designer', () => {
-  it('first opens modeless; [⇲ 디자이너로] fills the Designer with the same session; [⇱ 모달리스로] floats it again', async () => {
+  it('first opens modeless; [⇲ To Designer] fills the Designer with the same session; [⇱ To floating window] floats it again', async () => {
     const open = apiFake.on(SESSIONS_ROUTE, apiFake.ok(session()))
     const w = await mountHost()
     await openTerminal(w)
@@ -124,7 +124,7 @@ describe('terminal Host — modeless and Designer', () => {
     expect(standinOf(w, 'p.m.0002').attributes('data-designer')).toBe('false')
   })
 
-  it('[새로 열기] in Designer mode keeps the place; [✕] brings the Designer back and the next one opens modeless', async () => {
+  it('[Open new session] in Designer mode keeps the place; [✕] brings the Designer back and the next one opens modeless', async () => {
     apiFake.on(SESSIONS_ROUTE, apiFake.ok(session('s1')), apiFake.ok(session('s2')), apiFake.ok(session('s3')))
     const w = await mountHost()
     await openTerminal(w)

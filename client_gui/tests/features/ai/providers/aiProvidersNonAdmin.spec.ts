@@ -7,7 +7,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// On the AI 관리 list someone who cannot change system AI is not shown the owner filter, a system AI's
+// On the AI management list someone who cannot change system AI is not shown the owner filter, a system AI's
 // switch or lock, or a switched-off system AI. The administrator's list is unchanged.
 const systemAi: ProviderItem[] = [
   { id: 'sys-a', name: 'System A', exec_type: 'cli', kind: 'claude', enabled: true, cli_command: 'claude -p', exec_location: 'local' },
@@ -48,7 +48,7 @@ async function mountPanel({
   return wrapper
 }
 
-describe('AI 목록 for someone who cannot change system AI', () => {
+describe('AI List for someone who cannot change system AI', () => {
   it('shows no owner filter, no switched-off system AI, and ranks the shown cards from 1', async () => {
     const wrapper = await mountPanel({ order: ['sys-a', 'sys-off', 'my-a', 'sys-b'] })
     expect(wrapper.find('.segmented').exists()).toBe(false)

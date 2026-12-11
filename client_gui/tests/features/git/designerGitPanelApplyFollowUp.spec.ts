@@ -16,8 +16,8 @@ import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
-// The `Base 반영` tab of the Git modeless, second part: the follow-up Push that waits for a remote, the
-// Fetch and its refresh, the no-workspace area, read-only and a 403, and the `Diff` / `상태` tabs of the
+// The `Base apply` tab of the Git modeless, second part: the follow-up Push that waits for a remote, the
+// Fetch and its refresh, the no-workspace area, read-only and a 403, and the `Diff` / `Status` tabs of the
 // same window.
 
 type WorktreeOverrides = Parameters<typeof createWorktreeSourceFake>[1]
@@ -41,14 +41,14 @@ const list = (target: string, paths: Array<[string, string]>): FlowChangeSet => 
   changes: paths.map(([path, letter]) => ({ path, status: letter })),
 })
 
-/** Mounts the panel and opens the Git modeless on its `Base 반영` tab. */
+/** Mounts the panel and opens the Git modeless on its `Base apply` tab. */
 async function openApply(t: WorktreeSetup, props: Record<string, unknown> = {}) {
   const wrapper = await mountWorktree(t, props, { window: false })
   await openGitWindowTab('merge')
   return wrapper
 }
 
-describe('Base 반영 — the follow-up Push only while a merge waits for its remote', () => {
+describe('Base Apply — the follow-up Push only while a merge waits for its remote', () => {
   it('no result, or only published / moved rows: no Push part at all', async () => {
     const t = setup({
       results: mergeResults({
@@ -134,7 +134,7 @@ describe('Base 반영 — the follow-up Push only while a merge waits for its re
     expect(callsOfWorktree(t.wt, 'pushMergeResult')).toContainEqual([GROUP, 11, 'a'.repeat(40)])
   })
 
-  it('stale_target: the judgment is read again, "다시 확인 후 Push", nothing resent; a rejected Push then keeps the local merge', async () => {
+  it('stale_target: the judgment is read again, "Check again before Push", nothing resent; a rejected Push then keeps the local merge', async () => {
     const t = setup({ results: mergeResults({ results: [mergeResultRow()] }) })
     await openApply(t)
     const before = countWorktree(t.wt, 'loadMergeResults')
@@ -155,7 +155,7 @@ describe('Base 반영 — the follow-up Push only while a merge waits for its re
   })
 })
 
-describe('Base 반영 — Fetch, no workspace, read-only / 403', () => {
+describe('Base Apply — Fetch, no workspace, read-only / 403', () => {
   it('Fetch: E12 only (never a git fetch or push request), then git/status, E8 and E10 again', async () => {
     const t = setup()
     await openApply(t)
@@ -192,7 +192,7 @@ describe('Base 반영 — Fetch, no workspace, read-only / 403', () => {
     expect(countWorktree(t.wt, 'fetchRefs')).toBe(1)
   })
 
-  it('read-only: merge, Push and Fetch off with 읽기 전용; the panes still read', async () => {
+  it('read-only: merge, Push and Fetch off with Read only; the panes still read', async () => {
     const t = setup({ results: mergeResults({ results: [mergeResultRow()] }) })
     await openApply(t, { readOnly: true })
     expect([disabled('git-apply-merge'), disabled('git-result-push-button'), disabled('git-apply-fetch')]).toEqual([true, true, true])
@@ -202,7 +202,7 @@ describe('Base 반영 — Fetch, no workspace, read-only / 403', () => {
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
-  it('a 403 on a merge keeps every write off as 권한 없음', async () => {
+  it('a 403 on a merge keeps every write off as No permission', async () => {
     const t = setup()
     await openApply(t)
     t.wt.once('manualMerge', async () => {
@@ -217,7 +217,7 @@ describe('Base 반영 — Fetch, no workspace, read-only / 403', () => {
   })
 })
 
-describe('Base 반영 — the `Diff` / `상태` tabs of the Git modeless', () => {
+describe('Base Apply — the `Diff` / `Status` tabs of the Git modeless', () => {
   it('`Diff`: the chosen target list; a row opens its diff against that target in the tab; a target change closes it', async () => {
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', [['src/a.ts', 'M']]), release: list('release', [['r.ts', 'A'], ['x.ts', 'R']]) } })
     const w = await openApply(t)
@@ -248,7 +248,7 @@ describe('Base 반영 — the `Diff` / `상태` tabs of the Git modeless', () =>
     expect(w.emitted('git-center-diff-refresh')).toBeUndefined()
   })
 
-  it('`Diff` pages by 16 with `이전` / `다음`; another tab and back keeps the page without reading again', async () => {
+  it('`Diff` pages by 16 with `Previous` / `Next`; another tab and back keeps the page without reading again', async () => {
     const paths = Array.from({ length: 23 }, (_, i) => [`f${String(i).padStart(2, '0')}.ts`, 'M'] as [string, string])
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', paths) } })
     await mountWorktree(t, {}, { window: false })
@@ -269,7 +269,7 @@ describe('Base 반영 — the `Diff` / `상태` tabs of the Git modeless', () =>
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
-  it('`상태`: the numbers and rows from the values already read; a voided judgment never shows the old ones', async () => {
+  it('`Status`: the numbers and rows from the values already read; a voided judgment never shows the old ones', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 2 }) })
     await mountWorktree(t, {}, { window: false })
     await openGitWindowTab('status')
@@ -294,7 +294,7 @@ describe('Base 반영 — the `Diff` / `상태` tabs of the Git modeless', () =>
     expect(text('git-status-ahead')).toBe('5')
   })
 
-  it('`상태`: a failed judgment read says so', async () => {
+  it('`Status`: a failed judgment read says so', async () => {
     const t = setup({}, undefined, {
       loadManualMerge: async () => {
         throw gitError(500, 'git_error')

@@ -41,7 +41,7 @@ async function enterWhileLoading(url: string): Promise<VueWrapper> {
 }
 
 describe('settings screens while the permission answer is out', () => {
-  it.each(LOADING_URLS)('%s, answer P: the overview with the notice and no system or project request', async (url) => {
+  it.each(LOADING_URLS)('%s, answer P: the overview with the notice and no management request', async (url) => {
     const w = await enterWhileLoading(url)
     me.release(apiFake.ok(ME_P))
     await waitForRoute('/settings')
@@ -49,7 +49,7 @@ describe('settings screens while the permission answer is out', () => {
     expect(w.find('[data-testid="settings-loading"]').exists()).toBe(false)
     expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
     expectNoManagementDom(w)
-    expect(settingsRequests()).toEqual([])
+    expectOnlyPermissionListReads(settingsRequests())
   })
 
   // Before the answer: the loading state and GET /auth/me only. After the refusal: only the permission list reads,
@@ -73,7 +73,7 @@ describe('settings screens while the permission answer is out', () => {
     await settle()
     expect(router.currentRoute.value.fullPath).toBe('/settings/manage/users')
     // Besides the permission list reads of the settings menu: /auth/me, then the view's one read.
-    expect(requestLines().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /auth/me', USERS_READ])
+    expect(settingsRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual([USERS_READ])
   })
 
   it('the general system screen, answer A: the view mounts only now and starts its two reads', async () => {
@@ -82,7 +82,7 @@ describe('settings screens while the permission answer is out', () => {
     await waitUntil(() => w.find('[data-panel="system-general"]').exists())
     await settle()
     expect(router.currentRoute.value.fullPath).toBe('/settings/system/general')
-    expect(requestLines()).toEqual(['GET /auth/me', 'GET /api/v1/system/storage-root', 'GET /api/v1/system/settings'])
+    expect(settingsRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /api/v1/system/startup-settings', 'GET /api/v1/system/storage-root', 'GET /api/v1/system/settings'])
   })
 
   it('the system agents screen, answer A: the view mounts only now and starts its one read', async () => {
@@ -91,7 +91,7 @@ describe('settings screens while the permission answer is out', () => {
     await waitUntil(() => w.find('[data-panel="system-agents"]').exists())
     await settle()
     expect(router.currentRoute.value.fullPath).toBe('/settings/system/agents')
-    expect(requestLines()).toEqual(['GET /auth/me', 'GET /api/v1/system/agents'])
+    expect(settingsRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /api/v1/system/agents'])
   })
 
   it.each([
@@ -106,7 +106,7 @@ describe('settings screens while the permission answer is out', () => {
     await settle()
     expect(router.currentRoute.value.fullPath).toBe(shownAs(url))
     expect(w.find(panel).exists()).toBe(true)
-    expect(requestLines()).toEqual(['GET /auth/me', ...calls])
+    expect(settingsRequests().filter((r) => r !== 'GET /api/v1/workspaces')).toEqual(calls)
   })
 
   it('a project address without a section, answer A: not a screen, so the overview and no request', async () => {
@@ -116,7 +116,7 @@ describe('settings screens while the permission answer is out', () => {
     expect(w.find('.settings-hub').exists()).toBe(true)
     expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(false)
     // no project request; only the overview's needs-attention read
-    expect(settingsRequests()).toEqual(HUB_ADMIN_READ)
+    expect(settingsRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(HUB_ADMIN_READ)
   })
 
   it('a failed /auth/me never opens an administrator screen', async () => {

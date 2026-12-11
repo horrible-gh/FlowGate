@@ -1,5 +1,5 @@
 import type { VueWrapper } from '@vue/test-utils'
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
 import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'

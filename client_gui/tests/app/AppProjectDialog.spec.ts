@@ -1,3 +1,4 @@
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
@@ -24,6 +25,8 @@ async function openDialogFrom(wrapper: VueWrapper, selector: string): Promise<vo
 const noProjectGuide = (wrapper: VueWrapper) => wrapper.find('[data-test="project-explorer-no-project"]')
 
 beforeEach(() => {
+  scrollIntoViewCapture()
+
   startShellSession()
   serveProjectEntry()
 })

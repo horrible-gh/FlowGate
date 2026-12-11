@@ -109,6 +109,7 @@ const FORBIDDEN_CASES: [string, string][] = [
   ["vi.spyOn(console, 'log')", 'vi.spyOn'],
   ["it.skip('a', () => {})", 'skipped, only or todo tests'],
   ["it.only('a', () => {})", 'skipped, only or todo tests'],
+  ["fit('a', () => {})", 'skipped, only or todo tests'],
   ["it.todo('a')", 'skipped, only or todo tests'],
   ['expect(value).toMatchSnapshot()', 'snapshots'],
   ['vi.setConfig({ testTimeout: 60000 })', 'a longer test time limit'],
@@ -195,6 +196,7 @@ describe('T8 forbidden-call', () => {
       tests: {
         'shared/a.spec.ts': source(
           'const handler = vi.fn()',
+          'strip.fit()',
           "localStorage.setItem('key', 'value')",
           "// vi.mock('x') and setTimeout(f) in a comment",
           "const text = \"vi.spyOn(a, 'b') and wrapper.vm and window.x = 1\"",
@@ -224,6 +226,8 @@ describe('T9 test-title', () => {
         'shared/a.spec.ts': source(
           "it('한글 제목', () => {})",
           "it('covers CH0012 again', () => {})",
+          "it('covers v02test.0096', () => {})",
+          "it('covers F175-2', () => {})",
           "it('same title', () => {})",
           "it('same title', () => {})",
           "it.fails('plain title', () => {})",
@@ -234,9 +238,11 @@ describe('T9 test-title', () => {
     expect(describeViolations(checkTitles(roots)).map((line) => line.replace(/^T9 shared\/a.spec.ts: /, ''))).toEqual([
       'line 1: the title has Korean text',
       'line 2: the title has an internal id',
-      'line 4: the title repeats line 3: "same title"',
-      'line 5: an it.fails title must start with "product bug: "',
-      'line 6: the title has Korean text',
+      'line 3: the title has an internal id',
+      'line 4: the title has an internal id',
+      'line 6: the title repeats line 5: "same title"',
+      'line 7: an it.fails title must start with "product bug: "',
+      'line 8: the title has Korean text',
     ])
   })
 

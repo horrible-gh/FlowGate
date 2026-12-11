@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { changeReply, detail, mountAt, serveFrame, workspaceList } from '@testkit/seed/features/settings/views/settingsScreens'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -8,7 +8,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 const WORKSPACE = '/api/v1/workspaces/ws_default'
 const queries = (route: { requests: { query: Record<string, string> }[] }) => route.requests.map((r) => r.query)
 
-beforeEach(() => setCurrentUserWithCaps({ username: 'Jung-Min Shin', email: 'admin@flowgate.local', isAdmin: true }))
+beforeEach(() => { setCurrentUserWithCaps({ username: 'Jung-Min Shin', email: 'admin@flowgate.local', isAdmin: true }); serveSeededUserRefresh() })
 afterEach(() => setCurrentUserWithCaps(null))
 
 // Serve the workspace, its teams and the frame reads; returns the read route.

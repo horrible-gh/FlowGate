@@ -1,6 +1,6 @@
 // The case window's authoring: adding and saving a case (its hidden fields, its time limit read first), the mode and
 // failure-policy choices and their defaults, deletion, the first case of an empty scenario, the run and pass buttons of
-// an approved scenario, and the remark window's ✓ 해결.
+// an approved scenario, and the remark window's ✓ Resolve.
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toTestSpecView } from '@/features/document'
@@ -98,7 +98,7 @@ describe('verification modes and the case save contract', () => {
   })
 
   // A new case starts on the leftmost choices; a stored case keeps what it has.
-  it('starts a new case on 코드 실행 · 무시하고 진행 and saves those defaults', async () => {
+  it('starts a new case on Code execution · Ignore and continue and saves those defaults', async () => {
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
@@ -226,7 +226,7 @@ describe('the first case, the edit after approval, the run and the remark resolu
     expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-1', title: 'Edited after approval' })]))
   })
 
-  it('▶ 실행 runs the saved case through the existing case run and reads the card again (result and log box)', async () => {
+  it('▶ Run runs the saved case through the existing case run and reads the card again (result and log box)', async () => {
     const w = await ui.render(['case'])
     const run = w.get('[data-test="case-run"]')
     expect(run.attributes('disabled')).toBeUndefined()
@@ -237,7 +237,7 @@ describe('the first case, the edit after approval, the run and the remark resolu
     expect(w.find('[data-test="case-run-failure"]').exists()).toBe(false)
   })
 
-  it('a refused ▶ 실행 shows why in the case window; a changed command is saved before it can run', async () => {
+  it('a refused ▶ Run shows why in the case window; a changed command is saved before it can run', async () => {
     server.next('retry', httpError(409, { error: 'run_in_progress' }))
     const w = await ui.render(['case'])
     await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
@@ -247,13 +247,13 @@ describe('the first case, the edit after approval, the run and the remark resolu
     expect(w.find('[data-test="case-run-reason"]').exists()).toBe(true)
   })
 
-  it('a new case has no ▶ 실행', async () => {
+  it('a new case has no ▶ Run', async () => {
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     expect(w.find('[data-test="case-run"]').exists()).toBe(false)
   })
 
-  it('✓ 해결 resolves an open remark; the resolver comes before an older AI answer, an AI resolution shows its answer', async () => {
+  it('✓ Resolve resolves an open remark; the resolver comes before an older AI answer, an AI resolution shows its answer', async () => {
     server.remarks = [
       { remark_id: 'r1', case_id: 'TC-1', text: 'Check the edge', phase: 'case_write', state: 'open', author: { kind: 'ai', name: 'Reviewer' }, ai_reply: 'Old AI answer', created_at: '2026-11-26T01:00:00Z' },
       { remark_id: 'r2', case_id: 'TC-1', text: 'Typo', phase: 'case_write', state: 'resolved', author: { kind: 'human', name: 'Lee' }, ai_reply: 'Fixed by AI', created_at: '2026-11-26T00:00:00Z' },

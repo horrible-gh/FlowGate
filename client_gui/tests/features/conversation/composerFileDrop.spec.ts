@@ -5,7 +5,7 @@ import { settle } from '@testkit/time/settle'
 import { serveComposerReplies } from '@testkit/seed/features/conversation/composerReplies'
 import { mountComposer } from '@testkit/seed/features/conversation/composerQuickRowHarness'
 
-// flowgate.v02test.0074.0013-T (TR0014): a file dropped on the chat input is never opened by the browser, also while
+// a file dropped on the chat input is never opened by the browser, also while
 // a message is being sent or the input is locked. Nothing is attached then; drags without files keep their default.
 // The drag starts with dropEffect 'copy', so a page that leaves it alone shows as 'copy' and the 'none' checks mean something.
 function drag(target: Element, type: 'dragover' | 'drop', types: string[] = ['Files']) {
@@ -19,7 +19,7 @@ function drag(target: Element, type: 'dragover' | 'drop', types: string[] = ['Fi
 const composerEl = (w: VueWrapper) => w.get('[data-test="conv-composer"]').element
 const writesSent = () => apiFake.requests.filter((r) => r.method !== 'GET')
 
-describe('chat input file drop never reaches the browser (0074 TR0014)', () => {
+describe('chat input file drop never reaches the browser', () => {
   for (const [name, props] of [['sending', { sending: true }], ['disabled', { disabled: true }], ['read-only', { readOnly: true }]] as const) {
     it(`while ${name}: dragover / drop are prevented, dropEffect none, nothing is attached`, async () => {
       serveComposerReplies([])

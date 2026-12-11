@@ -7,7 +7,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// AI 관리 as one screen: one list of AI, evaluations and groups. It needs no current project.
+// AI management as one screen: one list of AI, evaluations and groups. It needs no current project.
 
 const systemProviders: ProviderItem[] = [
   { id: 'p1', name: 'Enabled Sonnet', exec_type: 'cli', kind: 'claude', enabled: true },
@@ -37,7 +37,7 @@ type View = Awaited<ReturnType<typeof mountView>>
 const tabs = (wrapper: View) => wrapper.findAll('.ui-tab')
 
 describe('AiSettingsView', () => {
-  it('opens on the AI list with the AI 관리 tabs and needs no current project', async () => {
+  it('opens on the AI list with the AI Management tabs and needs no current project', async () => {
     answerAiScreen()
     const wrapper = await mountView()
     expect(useProjectStore().currentProject).toBeFalsy()

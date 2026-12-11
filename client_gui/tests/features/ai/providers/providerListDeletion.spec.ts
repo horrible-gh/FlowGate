@@ -5,7 +5,7 @@ import type { ProviderItem } from '@/features/ai/types'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -29,6 +29,7 @@ async function panel() {
 }
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
   cliPresetAnswers()
 })

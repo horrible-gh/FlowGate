@@ -41,7 +41,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('관리 › 워크스페이스 설정 (one workspace)', () => {
+describe('Management › Workspace settings (one workspace)', () => {
   it('teams stays listed next to the workspace settings when the settings screen is opened', async () => {
     resetSettingsAccess()
     await loadSettingsAccess(true)

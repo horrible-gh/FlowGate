@@ -122,7 +122,7 @@ describe('work plan edit window opened by the document upload', () => {
     expect(q('wp-json-window')).toBeNull()
   })
 
-  it('only replaces the draft on import, and [저장] is the one PUT with base_revision_no', async () => {
+  it('only replaces the draft on import, and [Save] is the one PUT with base_revision_no', async () => {
     openWorkPlanEditImport(PLAN_DOC, IMPORT_ASK)
     await settle(2)
     const incoming = hiddenPlanBody() as Record<string, any>

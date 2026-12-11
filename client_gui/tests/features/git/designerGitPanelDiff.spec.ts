@@ -19,8 +19,8 @@ import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
 // The `Diff` tab of the Git modeless in the real panel over in-memory sources: the comparison list first,
-// with a path search and pages; a file opens in the same window and `목록으로` goes back to the list it
-// came from — `파일 관리` when it was opened there; `파일 경로` with the full path once and `비교 기준` on
+// with a path search and pages; a file opens in the same window and `Back to list` goes back to the list it
+// came from — `Files` when it was opened there; `File path` with the full path once and `Comparison base` on
 // its own; no difference and a failed read are different lines. A worktree change reads the open file
 // again, a target change closes a list file.
 
@@ -102,7 +102,7 @@ describe('`Diff` tab — the comparison list first', () => {
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
-  it('an empty list says 변경 없음 once, without search or pages', async () => {
+  it('an empty list says No changes once, without search or pages', async () => {
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', []) } })
     await mountDiff(t)
     expect(text('git-apply-diff-empty')).toBe('변경 없음')
@@ -112,7 +112,7 @@ describe('`Diff` tab — the comparison list first', () => {
 })
 
 describe('`Diff` tab — the file detail', () => {
-  it('a list row opens in the same window; `목록으로` comes back to the same search and page', async () => {
+  it('a list row opens in the same window; `Back to list` comes back to the same search and page', async () => {
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', many(40)) } })
     await mountDiff(t)
     await typeInto('git-apply-diff-search', 'src/f')
@@ -134,7 +134,7 @@ describe('`Diff` tab — the file detail', () => {
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
-  it('a `파일 관리` row opens the `Diff` tab; `목록으로` goes back to `파일 관리` with its search and selection', async () => {
+  it('a `File management` row opens the `Diff` tab; `Back to list` goes back to `File management` with its search and selection', async () => {
     const t = setup()
     await mountDiff(t, 'files')
     await typeInto('git-changes-search-input', 'src')
@@ -155,7 +155,7 @@ describe('`Diff` tab — the file detail', () => {
     expect(rows()).toEqual(['src/a.ts', 'src/b.ts', 'lib/c.ts'])
   })
 
-  it('`파일 경로` shows the full path once, `비교 기준` on its own; no file name besides', async () => {
+  it('`File path` shows the full path once, `Comparison base` on its own; no file name besides', async () => {
     const path = 'client_gui/src/features/git/a/very/deep/folder/LongFileName.vue'
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', [path], 'A') } })
     t.wt.db.fileDiffs[path] = fileDiff(path, { status: 'A' })
@@ -206,14 +206,14 @@ describe('`Diff` tab — the file detail', () => {
     expect(qa('.gw-diff-line').map((l) => l.dataset.kind)).toEqual(['del', 'add', 'context'])
   })
 
-  it('a worktree change reads the open file again; a target change closes a list file, not a `파일 관리` one', async () => {
+  it('a worktree change reads the open file again; a target change closes a list file, not a `File management` one', async () => {
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', ['src/a.ts']), release: list('release', ['r.ts']) } })
     await mountDiff(t, 'files')
     // `src/` is not the first folder: a search opens it.
     await typeInto('git-changes-search-input', 'src')
     await clickEl(fileRow('src/a.ts', 'git-row-open'))
     expect(countWorktree(t.wt, 'loadFileDiff')).toBe(1)
-    // Stage another file from `파일 관리`: the status fingerprint changes and the open diff reads again.
+    // Stage another file from `Files`: the status fingerprint changes and the open diff reads again.
     await openTab('files')
     await clickEl(fileRow('src/b.ts', 'git-row-stage'))
     expect(countWorktree(t.wt, 'stage')).toBe(1)
@@ -221,7 +221,7 @@ describe('`Diff` tab — the file detail', () => {
       [PROJECT, GROUP, 'src/a.ts', null],
       [PROJECT, GROUP, 'src/a.ts', null],
     ])
-    // A target change leaves the `파일 관리` file open.
+    // A target change leaves the `Files` file open.
     await openTab('merge')
     const select = q('git-apply-target') as HTMLSelectElement
     select.value = 'release'
@@ -275,7 +275,7 @@ describe('`Diff` tab — reads that answer late', () => {
     const t = setup({}, { loadManualMerge: () => e8.promise })
     await mountDiff(t)
     expect(tab()).toBe('diff')
-    // No target is known yet: not 머지 대상 없음, the list is on its way.
+    // No target is known yet: not No merge target, the list is on its way.
     expect(q('git-apply-diff-none')).toBeNull()
     expect(text('git-apply-diff-loading')).toBe('읽는 중…')
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(0)
@@ -287,7 +287,7 @@ describe('`Diff` tab — reads that answer late', () => {
     expect(rows()).toEqual(['src/a.ts', 'src/b.ts', 'lib/c.ts'])
   })
 
-  it('an E8 answer with no eligible default target says 머지 대상 없음 and reads no list', async () => {
+  it('an E8 answer with no eligible default target says No merge target and reads no list', async () => {
     const t = setup()
     t.wt.db.merge = manualMergeView({
       targets: [{ name: 'v0.2', kind: 'base', eligible: false, blockedReason: 'blocked', isWorkBase: true }],

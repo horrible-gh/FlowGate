@@ -1,6 +1,6 @@
 // The run commands while an automatic Q&A responder answers the open Flow's idle run: the server's `qa_responding`
 // reaches the run the header reads (the run read, the Canvas read's run block and the Center session's choice between
-// them), and only an idle run the server says a responder answers holds 다음 단계 / 전체 실행. An idle reason or a
+// them), and only an idle run the server says a responder answers holds Next step / Run all. An idle reason or a
 // card's question mark alone never holds, and the next run read without it releases at once.
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { settle } from '@testkit/time/settle'

@@ -1,4 +1,4 @@
-// One 전체 실행 / 다음 단계 click confirms the drawn draft AND starts the run.
+// One Run all / Next step click confirms the drawn draft AND starts the run.
 //
 // Reported on an earlier change: the draft was confirmed, but the run started only on a second click. The confirmation
 // re-reads the Canvas, and every Canvas read re-reads the archive state (unknown = read only until it answers). The run
@@ -12,7 +12,7 @@ import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/
 import type { FlowGraphSource, FlowRunCommand, FlowRunInfo } from '@/features/designer/center/graph/flowGraphSource'
 import { fixtureFlowGraphSource } from '@/features/designer/center/graph/fixtureFlowGraphSource'
 import { createFlowRunControl, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
-import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { fakeClock, scheduleOnFakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
 const P = 'flowgate'
@@ -28,7 +28,7 @@ const card = (id: string, kind: string, nodeType: string, docType: string | null
   definition: { nodeType, docType, paletteItemId, label, assignee: null },
 })
 
-/** The reported shape: 버그 -> 확인, a drawn draft (version 3), no revision, no run yet. */
+/** The reported shape: bug -> check, a drawn draft (version 3), no revision, no run yet. */
 const reportedFlow = (): FlowGraph => ({
   flowId: F,
   ownership: 'unassigned',
@@ -67,7 +67,7 @@ function server() {
 function archiveRead(server: { archived: boolean; silent?: boolean } = { archived: false }) {
   return vi.fn((_flowId: string) => new Promise<{ archived: boolean }>((resolve) => {
     const archived = server.archived
-    if (!server.silent) setTimeout(() => resolve({ archived }), ARCHIVE_MS)
+    if (!server.silent) scheduleOnFakeClock(() => resolve({ archived }), ARCHIVE_MS)
   }))
 }
 

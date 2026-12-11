@@ -1,5 +1,5 @@
 /**
- * A 자동 배치 whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
+ * A auto-layout whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
  * it was cancelled (the Shell's freeform), the session was disposed, or a read replaced the Graph it was asked for (a retry,
  * a change elsewhere, the re-read of an ignored / failed save, a reset). No card moves, no layout save goes out and no undo
  * entry is made; the next auto-layout lays the Graph now shown out from its own input.
@@ -99,7 +99,7 @@ function start() {
   return { server, watch, settleSaves, savesOf, stored, serverShown, openSession }
 }
 
-// The last column is where 가로 자동정렬 puts the shown cards: after the chain, the documents in one row below it;
+// The last column is where horizontal auto-align puts the shown cards: after the chain, the documents in one row below it;
 // a hidden document keeps its slot and its real place.
 const HELD_READS = [
   ['the whole Flow read (a hidden conversation)', 'p.ui.0021', () => documentsFlow('p.ui.0021'), 'whole',
@@ -108,8 +108,8 @@ const HELD_READS = [
     { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 200], 'doc:p.ui.0022.0004-D': [260, 200] }],
 ] as const
 
-describe('a late 자동 배치 answer moves nothing once it no longer belongs to the shown Graph', () => {
-  it.each(HELD_READS)('cancelAutoLayout (자율형) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
+describe('a late Auto layout answer moves nothing once it no longer belongs to the shown Graph', () => {
+  it.each(HELD_READS)('cancelAutoLayout (Freeform) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
     const { server, settleSaves, savesOf, serverShown, openSession } = start()
     const { center, positions, scatter } = await openSession(flowId, flow())
     expect(scatter()).toBe(true)

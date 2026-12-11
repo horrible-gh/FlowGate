@@ -57,7 +57,7 @@ function serverPositions(flowId: string) {
   )
 }
 
-describe('자동 배치 on the real Canvas read path gives the server coordinates', () => {
+describe('Auto layout on the real Canvas read path gives the server coordinates', () => {
   it('the fixture is the server read: collapse hid the conversations only after placing every card', () => {
     for (const [flowId, flow] of Object.entries(SERVER_CANVAS)) {
       const whole = Object.fromEntries(flow.whole.nodes.map((node: any) => [node.node_key, node.position]))
@@ -67,7 +67,7 @@ describe('자동 배치 on the real Canvas read path gives the server coordinate
   })
 
   // The explicit auto-layout is no longer the server's own placement: the read and the server's input (the whole Flow,
-  // the supersede chain) stay the same; the last column is where 가로 자동정렬 puts the shown cards (the chain first,
+  // the supersede chain) stay the same; the last column is where horizontal auto-align puts the shown cards (the chain first,
   // the documents in one row below it, a hidden document keeping its slot and its real place as an obstacle).
   it.each([
     ['p.ui.0011', 'a v0.1 root with no slot is the chain: (0, 0), its documents below, D past the hidden conversation', 1, [],
@@ -95,7 +95,7 @@ describe('자동 배치 on the real Canvas read path gives the server coordinate
     expect(positions()).toEqual(laidOut)
     expect(wholeReads()).toBe(whole)
     expect(documentReads()).toEqual(documents)
-    // One 실행 취소 takes the auto-layout back.
+    // One Undo takes the auto-layout back.
     expect(center.undoEdit(flowId)).toBe(true)
     expect(positions()).not.toEqual(laidOut)
   })
@@ -119,7 +119,7 @@ describe('자동 배치 on the real Canvas read path gives the server coordinate
     expect(wholeReads()).toBe(0)
   })
 
-  it('only the latest 자동 배치 of a Flow moves the cards; a failed whole read moves nothing', async () => {
+  it('only the latest Auto layout of a Flow moves the cards; a failed whole read moves nothing', async () => {
     const { fail } = serveServerCanvas()
     const { center, positions, scatter } = await openSession('p.ui.0013')
     scatter()

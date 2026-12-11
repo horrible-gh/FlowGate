@@ -41,7 +41,7 @@ function readBlob(blob: Blob): Promise<string> {
 }
 
 describe('work plan JSON window', () => {
-  it('has [JSON 가져오기] [JSON 내보내기] [JSON 원문 보기] in the title bar, not the document upload / download', async () => {
+  it('has [JSON Import] [JSON Export] [JSON View raw text] in the title bar, not the document upload / download', async () => {
     await open()
     const buttons = ['wp-edit-json-import', 'wp-edit-json-export', 'wp-edit-json-raw'].map((id) => q(id) as HTMLButtonElement)
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['JSON 가져오기', 'JSON 내보내기', 'JSON 원문 보기'])
@@ -69,7 +69,7 @@ describe('work plan JSON window', () => {
     expect(server.saves()).toEqual([])
   })
 
-  it('checks a pasted JSON and puts it in the draft (dirty, nothing sent), and [저장] PUTs that body whole', async () => {
+  it('checks a pasted JSON and puts it in the draft (dirty, nothing sent), and [Save] PUTs that body whole', async () => {
     await open()
     await click(q('wp-edit-json-import'))
     expect(q('wp-json-window')?.dataset.mode).toBe('import')
@@ -138,7 +138,7 @@ describe('work plan JSON window', () => {
     await click(q('wp-json-apply'))
     expect(text(q('wp-json-issue'))).toBe('작업계획 형식 버전(3)이 이 작업계획의 버전(2)과 다릅니다.')
 
-    // the started 기본 설계 card (c_d1) put after 작업 1
+    // the started Basic design card (c_d1) put after Task 1
     await typeArea(q('wp-json-input'), json((b) => {
       const [ds, d1, ...rest] = b.steps
       b.steps = [ds, rest[0], rest[1], d1, ...rest.slice(2)]
@@ -179,7 +179,7 @@ describe('work plan JSON window', () => {
     expect(server.lastSave().body).toEqual(pairedDesignBody(expected as any))
   })
 
-  it('turns [JSON 가져오기] off with its reason when locked, while the export and the raw view stay', async () => {
+  it('turns [JSON Import] off with its reason when locked, while the export and the raw view stay', async () => {
     server.answer = planReadAnswer({ body: hiddenPlanBody(), editable: false, edit_locked_reason: 'final_approved' })
     await open()
     const importButton = q('wp-edit-json-import') as HTMLButtonElement
@@ -209,7 +209,7 @@ describe('work plan JSON window', () => {
     expect((q('wp-edit-step-note', row('c_t2|main')!) as HTMLInputElement).value).toBe('')
   })
 
-  it('turns [JSON 가져오기] off while a Step window holds edits, until they are saved or dropped', async () => {
+  it('turns [JSON Import] off while a Step window holds edits, until they are saved or dropped', async () => {
     setWorkPlanStepEditHandler({ open: () => {}, pending: () => true })
     await open()
     const importButton = q('wp-edit-json-import') as HTMLButtonElement

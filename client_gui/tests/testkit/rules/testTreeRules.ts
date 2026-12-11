@@ -273,7 +273,7 @@ const FORBIDDEN: Pattern[] = [
   { pattern: GLOBAL_ASSIGNMENT, message: 'assigning a global: use the browser fakes or signedIn' },
   { pattern: GLOBAL_MUTATION_CALL, message: 'assigning a global: use the browser fakes or signedIn' },
   { pattern: /\bvi\s*\.\s*spyOn\s*\(/g, message: 'vi.spyOn: use apiFake records, consoleCapture, fakeClock, fixedRandom or downloadCapture' },
-  { pattern: /\b(?:it|test|describe|suite)\s*\.\s*(?:skip|only|todo|skipIf)\b|\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(/g, message: 'skipped, only or todo tests' },
+  { pattern: /\b(?:it|test|describe|suite)\s*\.\s*(?:skip|only|todo|skipIf)\b|(?<![.\w$])(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(/g, message: 'skipped, only or todo tests' },
   { pattern: /\.(?:toMatchSnapshot|toMatchInlineSnapshot|toMatchFileSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot)\s*\(/g, message: 'snapshots: assert the values' },
   { pattern: /\bvi\s*\.\s*setConfig\s*\(|\b(?:it|test)(?:\s*\.\s*\w+)*\s*\(\s*(?:'[^']*'|"[^"]*"|`[^`]*`)\s*,\s*\{[^}]*\btimeout\b/g, message: 'a longer test time limit' },
   { pattern: /\bimport\s*\.\s*meta\s*\.\s*glob\b/g, message: 'import.meta.glob is for architecture specs only', behaviorOnly: true },
@@ -304,7 +304,7 @@ export function checkForbiddenCalls(roots: TreeRoots): Violation[] {
 // ---------------------------------------------------------------- T9 test-title
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/
-const INTERNAL_ID = /\bflowgate\.(?:v02\w*|default)\.\d{4}(?:\.\d{4}-[A-Z]+)?\b|\b(?:NR|CH|TR|T|D|R)\s?\d{4}\b|\bT#\d+\b|\bgroup\s+\d{4}\b/
+const INTERNAL_ID = /\bflowgate\.(?:v02\w*|default)\.\d{4}(?:\.\d{4}-[A-Z]+)?\b|\b(?:NR|CH|TR|T|D|R)\s?\d{4}\b|\bT#\d+\b|\bgroup\s+\d{4}\b|\bv02(?:test|gui)?\.\d{4}\b|\bF\d{2,}-\d+\b/
 const TITLE_CALL = /(?<![.\w$])(it|test|describe|suite)((?:\s*\.\s*[A-Za-z]+)*)\s*([(`])/g
 
 export interface TitleFact {

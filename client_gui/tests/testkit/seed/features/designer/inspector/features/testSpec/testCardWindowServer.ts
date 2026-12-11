@@ -4,8 +4,8 @@
 // request for the next save of one kind, or holds the time-limit read until it releases it.
 import { apiFake, type Hold, type Reply, type ReplyInput, type RecordedRequest } from '@testkit/network/apiFake'
 import { notFound } from '@testkit/network/httpErrors'
-import { testCardSessionServer, type TestCardQueue, type TestCardSessionServer } from './testCardSessionServer'
-import { TS_DOC, tsDocument } from './testSpecFixtures'
+import { testCardSessionServer, type TestCardQueue, type TestCardSessionServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
+import { TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 
 export type WindowQueue = 'raw' | 'spec' | 'brief' | 'remark'
 

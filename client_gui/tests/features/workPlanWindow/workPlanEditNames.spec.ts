@@ -9,7 +9,7 @@ import {
 import { hiddenPlanBody, hiddenSteps, planBody, planReadAnswer, planStep } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
 import { settle } from '@testkit/time/settle'
 
-// A design sheet is named 「설계 지시」 (DS) / 「설계서」 (D / P / L / DB) — the names of the Designer 설계 card's lines — never
+// A design sheet is named 「Design instruction」 (DS) / 「Design document」 (D / P / L / DB) — the names of the Designer Design card's lines — never
 // 「설계 문서」 or 「설계 지시서」; the other rows keep their names.
 let server: PlanServer
 
@@ -24,7 +24,7 @@ afterEach(resetWindows)
 const docs = (cardId: string) => qa('wp-edit-card-doc', q('wp-edit-card-summary', card(cardId)!)!).map(text)
 
 describe('work plan document names', () => {
-  it('names DS 설계 지시, D / P / L / DB 설계서, and keeps instruction, result, TS and TSR as before', () => {
+  it('names DS Design instruction, D / P / L / DB Design document, and keeps instruction, result, TS and TSR as before', () => {
     expect(workPlanDocumentNameKey('DS', 'single')).toBe('document.design_instruction')
     for (const design of ['D', 'P', 'L', 'DB']) expect(workPlanDocumentNameKey(design, 'single')).toBe('document.design')
     expect(workPlanDocumentNameKey('N', 'instruction')).toBe('document.instruction')
@@ -34,7 +34,7 @@ describe('work plan document names', () => {
     expect(workPlanDocumentNameKey('TSR', 'result')).toBe('document.test_report')
   })
 
-  it('says 설계서 on every design sheet row, its card summary and its review popover, while work and test rows keep their names', async () => {
+  it('says Design document on every design sheet row, its card summary and its review popover, while work and test rows keep their names', async () => {
     const body = planBody() as Record<string, any>
     body.quantities.P = { unit: 'sheet', count: 1 }
     body.quantities.L = { unit: 'sheet', count: 1 }

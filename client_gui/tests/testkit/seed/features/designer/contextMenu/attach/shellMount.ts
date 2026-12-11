@@ -13,12 +13,13 @@ import { signedIn } from '@testkit/network/signedIn'
 import { flowCanvasBody } from '@testkit/seed/features/designer/flowCanvasReplies'
 import { PROJECT_ACTIONS, WORKSPACE_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 
 function node(partial: Record<string, unknown>) {
   return { type_code: null, number: null, filename: null, has_md: false, md_path: null, ...partial }
 }
 
-/** The project tree of the Shell specs: Project Alpha with the Groups ui (UI 개선) and api (서버), and two Flows of ui. */
+/** The project tree of the Shell specs: Project Alpha with the Groups ui (UI improvements) and api (server), and two Flows of ui. */
 export const SHELL_TREE = [
   node({ id: 'project:p', parent_id: null, node_type: 'project', label: 'Alpha' }),
   node({ id: 'module:p:ui', parent_id: 'project:p', node_type: 'module', label: 'ui', title: 'UI 개선' }),
@@ -77,7 +78,7 @@ export function serveShell(): ShellServer {
   apiFake.on('GET /api/v1/workspaces', apiFake.ok({
     workspaces: [{ workspace_id: 'ws_default', is_default: true, capabilities: ALL_ALLOWED(WORKSPACE_ACTIONS, 'admin') }],
   }))
-  apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({ settings: { designer_taskbar_style: 'modern' } }))
+  apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({ settings: { designer_taskbar_style: 'modern', designer_right_tab_floating: '' } }))
   apiFake.on('GET /api/v1/projects/:project/capabilities', apiFake.ok({ capabilities: ALL_ALLOWED(PROJECT_ACTIONS, 'role_admin') }))
   apiFake.on('GET /api/v1/projects/:project/groups/tree', (request) => apiFake.ok({
     data: { nodes: server.readTree ? server.readTree(request.query) : server.tree },
@@ -142,6 +143,7 @@ export function prepareCanvasEnvironment(): void {
 export async function mountShell(): Promise<VueWrapper> {
   prepareCanvasEnvironment()
   const { wrapper } = await mountApp(ShellHost)
+  await waitUntil(() => labels(wrapper).includes('UI 개선'))
   await flush()
   return wrapper
 }
@@ -174,12 +176,13 @@ export async function doubleClick(w: VueWrapper, label: string) {
 /** Open a Flow by its row, unfolding its Group first when the row is not shown yet. */
 export async function openFlow(w: VueWrapper, label: string) {
   if (!labels(w).includes(label)) await doubleClick(w, 'UI 개선')
+  await waitUntil(() => labels(w).includes(label))
   await doubleClick(w, label)
 }
 /** Open the File Explorer of the open Flow. */
 export async function showFileExplorer(w: VueWrapper) {
-  const tab = w.findAll('[data-test="designer-explorer-mode-tabs"] [role="tab"]').find((b) => b.text().includes('파일'))!
-  await tab.trigger('click')
+  await w.get('[data-test="taskbar-pin"][data-pin="files"]').trigger('click')
+  await waitUntil(() => w.find('[data-test="designer-right-tool-file"]').exists())
   await flush()
 }
 

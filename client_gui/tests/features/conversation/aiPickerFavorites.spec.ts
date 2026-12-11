@@ -90,7 +90,7 @@ describe('useAiFavorites', () => {
 })
 
 describe('ComposerModelPicker favorites', () => {
-  it('puts 자주 쓰는 AI on top, then 내 AI before 시스템 AI, each AI once', async () => {
+  it('puts Frequently used AI on top, then My AI before System AI, each AI once', async () => {
     store({ pinned: ['s2'], recent: ['m2', 's3', 's2'] })
     await mountPicker({ providers: [sys('s1'), sys('s2'), sys('s3'), mine('m1'), mine('m2')], selectedId: 's1', defaultId: 'm1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
@@ -103,7 +103,7 @@ describe('ComposerModelPicker favorites', () => {
     expect(wrapper!.find('[role="separator"]').exists()).toBe(true)
   })
 
-  it('without pins or recent use lists my default, then 내 AI, then 시스템 AI', async () => {
+  it('without pins or recent use lists my default, then My AI, then System AI', async () => {
     await mountPicker({ providers: [sys('s1'), sys('s2'), mine('m1'), mine('m2')], selectedId: 's2', defaultId: 's1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
     expect(shown()).toEqual(['frequent:s1', 'mine:m1', 'mine:m2', 'system:s2'])
@@ -120,7 +120,7 @@ describe('ComposerModelPicker favorites', () => {
     expect((scrolled.calls[0]!.element as Element).getAttribute('data-provider-id')).toBe('s11')
   })
 
-  it('records the picked AI as recently used, so it shows in 자주 쓰는 AI next time', async () => {
+  it('records the picked AI as recently used, so it shows in Frequently used AI next time', async () => {
     await mountPicker({ providers: [sys('s1'), sys('s2'), sys('s3')], selectedId: 's1', defaultId: 's1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
     await options().find((o) => o.attributes('data-provider-id') === 's3')!.trigger('click')

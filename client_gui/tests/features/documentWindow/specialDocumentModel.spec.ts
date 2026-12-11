@@ -59,7 +59,7 @@ describe('workPlanSheetCards', () => {
     ])
   })
 
-  it('the place label: n/total for a counted sheet type, n for a single sheet, n세트 for a set (result reads its pair)', () => {
+  it('the place label: n/total for a counted sheet type, n for a single sheet, nsets for a set (result reads its pair)', () => {
     const rows = workPlanSheetCards(doc).flatMap((card) => card.rows)
     expect(rows.map((row) => row.place)).toEqual([
       { key: 'work_plan.sheet_of', n: 1, total: 2 },

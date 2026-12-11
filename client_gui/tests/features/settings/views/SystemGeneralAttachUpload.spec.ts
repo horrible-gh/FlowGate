@@ -185,7 +185,7 @@ describe('the general screen carries no explanatory text, range or default', () 
     }
   })
 
-  it('the attachment approval request limit has no description beside the title, and its toggle reads 펼치기 ▾ / 접기 ▴', async () => {
+  it('the attachment approval request limit has no description beside the title, and its toggle reads Expand ▾ / Collapse ▴', async () => {
     const w = await open(GENERAL)
     const card = w.get('[data-card="attachment-requests"]')
     expect(card.find('.fgs-sec-head .meta').exists()).toBe(false)

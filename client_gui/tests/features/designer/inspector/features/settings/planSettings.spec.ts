@@ -189,7 +189,7 @@ describe('the plan card settings form', () => {
       '카드에만 저장 · 자동 작성은 아직 연결되지 않음 · 꺼도 단계의 사전 지시서는 지워지지 않음',
     )
     expect(isOn(w)).toBe(false)
-    // No instruction / 지시 AI rows on a plan card.
+    // No instruction / instruction AI rows on a plan card.
     expect(w.find('[data-test="settings-instruction"]').exists()).toBe(false)
     expect(w.find('[data-test="settings-instruction-ai"]').exists()).toBe(false)
     expect(rowLabels(w)).toEqual(['작업 AI', '재시작', '검수 AI', '검수 횟수'])

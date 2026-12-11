@@ -24,7 +24,7 @@ async function hideTab(w: VueWrapper, id: string): Promise<void> {
 }
 
 describe('flow tab conflict and AI resolving marks', () => {
-  it('shows 병합 충돌 for a conflict and AI 해결 중 · n/m while an AI resolves it, in the same 14px mark', async () => {
+  it('shows Merge conflict for a conflict and AI resolving · n/m while an AI resolves it, in the same 14px mark', async () => {
     const w = await mountConflicts({ conflicts: { a: true, b: { state: 'conflict' }, c: { state: 'resolving', done: 1, total: 46 } } })
     for (const id of ['a', 'b']) {
       expect(tabMark(w, id).attributes('title')).toBe('병합 충돌')
@@ -54,7 +54,7 @@ describe('flow tab conflict and AI resolving marks', () => {
     expect(tabMark(w, 'b').exists()).toBe(false)
   })
 
-  it('says AI 해결 중 without numbers while the server gave no count', async () => {
+  it('says AI resolving without numbers while the server gave no count', async () => {
     const w = await mountConflicts({ conflicts: { b: { state: 'resolving', done: null, total: null }, c: { state: 'resolving', done: 0, total: 0 } } })
     expect(tabMark(w, 'b').attributes('title')).toBe('AI 해결 중')
     expect(tabMark(w, 'c').attributes('title')).toBe('AI 해결 중')

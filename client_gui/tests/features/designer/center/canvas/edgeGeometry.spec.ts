@@ -1,4 +1,4 @@
-import { Position } from '@vue-flow/core'
+import { Position } from '@testkit/seed/features/designer/vueFlowAccess'
 import { describe, expect, it } from 'vitest'
 import { NODE_CARD_HEIGHT, NODE_CARD_WIDTH, edgeAnchors, facingSide, nodeRect } from '@/features/designer/center/canvas/edgeGeometry'
 

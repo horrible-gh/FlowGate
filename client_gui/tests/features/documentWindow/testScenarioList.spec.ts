@@ -9,7 +9,7 @@ const row = (caseId: string, openRemarks = 0): TestScenarioRow => ({
 })
 
 describe('scenario and report list column titles', () => {
-  it('draws the 지적 title as a th of the header row, with no remark in any row', async () => {
+  it('draws the Remark title as a th of the header row, with no remark in any row', async () => {
     const { wrapper } = await mountApp(TestScenarioList, { props: { rows: [row('TC-1'), row('TC-2')], interactive: true } })
     const titles = wrapper.findAll('thead th').map((th) => th.text())
     expect(titles.slice(0, 4)).toEqual(['케이스ID', '제목', '결과', '지적'])

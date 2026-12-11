@@ -1,4 +1,4 @@
-// The test section's guards and its live view: ▶ 실행 blocked by an AI run, a disposed group or a read-only Flow; a
+// The test section's guards and its live view: ▶ Run blocked by an AI run, a disposed group or a read-only Flow; a
 // written TS that was never run starts without an approval; the test run events of the TS (started, progress, finished,
 // execution failure) and a reconnect read again; frames of other documents and Flows are ignored.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -51,7 +51,7 @@ const approvesOf = (): RecordedRequest[] => server.calls('POST', '/review_transi
 const READ_ONLY_REVISION = '확정된 Graph revision 보기라 읽기 전용입니다. draft 보기에서 테스트를 실행합니다.'
 
 describe('test section — the guard and the TS state', () => {
-  it('AI running: ▶ 실행 disabled with the reason, nothing sent; ai_invoke_finished of the Flow opens it again', async () => {
+  it('AI running: ▶ Run disabled with the reason, nothing sent; ai_invoke_finished of the Flow opens it again', async () => {
     server.flags.running = true
     const w = await mountTab(tabTarget())
     events.open()
@@ -192,7 +192,7 @@ describe('test section — run events', () => {
 })
 
 describe('test section — read-only Flows', () => {
-  it('Graph revision view: ▶ 실행 shown but disabled with the read-only reason; reading and ↗ 열기 work', async () => {
+  it('Graph revision view: ▶ Run shown but disabled with the read-only reason; reading and ↗ Open work', async () => {
     const w = await mountTab(tabTarget('graphRevision'))
     expect(isDisabled(w, 'test-spec-run')).toBe(true)
     expect(reasonOf(w)).toBe(READ_ONLY_REVISION)
@@ -203,7 +203,7 @@ describe('test section — read-only Flows', () => {
     expect(isDisabled(w, 'test-spec-open')).toBe(false)
   })
 
-  it('Graph draft view: enabled; ■ 취소 of a live run in revision view is disabled the same way', async () => {
+  it('Graph draft view: enabled; ■ Cancel of a live run in revision view is disabled the same way', async () => {
     const draft = await mountTab(tabTarget('graph'))
     expect(isDisabled(draft, 'test-spec-run')).toBe(false)
     draft.unmount()

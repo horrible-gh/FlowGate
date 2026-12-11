@@ -43,7 +43,7 @@ export function serveHttpPanel(): HttpServer {
   apiFake.on('GET /api/v1/*', notFound())
   servePanelBaseline()
   apiFake.on('GET /api/v1/ai-invoke/:run', (request): Reply => {
-    const base = { run_id: chatOf(request, 3), action_scope: 'chat', group_id: HTTP_GROUP }
+    const base = { run_id: chatOf(request, 4), action_scope: 'chat', group_id: HTTP_GROUP }
     // The live detail omits doc_ref and the terminal fields.
     return apiFake.ok(server.run?.status === 'running' ? { ...base, status: 'running' }
       : { ...base, doc_ref: HTTP_CHAT, status: 'finished', end_reason: 'exited', outcome: 'complete', exit_code: 0 })
@@ -62,20 +62,20 @@ export function serveHttpPanel(): HttpServer {
   apiFake.on('GET /api/v1/documents/:id/conversation/settings', apiFake.ok({ settings: {} }))
   apiFake.on('GET /api/v1/documents', () => apiFake.ok(server.chats))
   apiFake.on('GET /api/v1/documents/:id/conversation/turns', (request) => {
-    const all = server.turns[chatOf(request, 3)] ?? []
+    const all = server.turns[chatOf(request, 4)] ?? []
     const after = request.query.after_seq
     const list = after != null ? all.filter((turn) => turn.seq > Number(after)) : all
     return apiFake.ok({ turns: list, participants: [], me: null, head_seq: all.at(-1)?.seq ?? 0, next_after_seq: null, prev_before_seq: null })
   })
   apiFake.on('POST /api/v1/documents/:id/conversation/read', (request) => apiFake.ok({ me: { participant_key: 'u', last_read_seq: bodyOf(request).last_read_seq } }))
   apiFake.on('POST /api/v1/documents/:id/conversation/turn', (request) => {
-    const list = (server.turns[chatOf(request, 3)] ??= [])
+    const list = (server.turns[chatOf(request, 4)] ??= [])
     const turn = { seq: list.length + 1, speaker: 'user', body: String(bodyOf(request).body), created_at: '2026-10-06T09:01:00Z' }
     list.push(turn)
     return apiFake.ok({ turn, head_seq: turn.seq })
   })
   apiFake.on('GET /api/v1/chat-activity/:id', (request) => {
-    const doc = chatOf(request, 3)
+    const doc = chatOf(request, 4)
     return apiFake.ok({
       ok: true,
       doc_id: doc,
@@ -94,7 +94,7 @@ export function serveHttpPanel(): HttpServer {
     },
   }))
   apiFake.on('POST /api/v1/chat-commands/:id/decision', (request) => {
-    const command = server.commands.find((entry) => entry.request_id === chatOf(request, 3))
+    const command = server.commands.find((entry) => entry.request_id === chatOf(request, 4))
     if (!command) return refusal(404, 'chat_command_not_found')
     if (command.status !== 'pending_approval') return refusal(409, 'chat_command_already_decided')
     Object.assign(command, bodyOf(request).decision === 'approve' ? { status: 'approved' } : { status: 'rejected', rejected_by: 'user' })
@@ -111,7 +111,8 @@ export function serveHttpPanel(): HttpServer {
   })
   // The one AI title of a chat created owing it, while its provisional title stands.
   apiFake.on('POST /api/v1/conversations/:id/auto-title', (request) => {
-    const chat = server.chats.find((entry) => entry.doc_id === chatOf(request, 3))!
+    const chat = server.chats.find((entry) => entry.doc_id === chatOf(request, 4))
+    if (!chat) return refusal(404, 'conversation_not_found')
     const provisional = owedTitles.get(String(chat.doc_id))
     owedTitles.delete(String(chat.doc_id))
     if (provisional === undefined) return refusal(409, 'conversation_auto_title_not_owed')

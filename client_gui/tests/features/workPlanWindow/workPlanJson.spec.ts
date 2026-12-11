@@ -10,7 +10,7 @@ const NONE: ReadonlySet<string> = new Set()
 /** The fixture's started card (the read answer's step_execution_status). */
 const STARTED: ReadonlySet<string> = new Set(['c_d1'])
 
-/** hiddenPlanBody as JSON, changed by `change`. Steps in order: DS#1 D#1 T#1 TR#1 T2#1 TR2#1 T#2 TR#2 TS#1 TSR#1. */
+/** hiddenPlanBody as JSON, changed by `change`. Steps in order: DS#1 D#1 T step 1 TR#1 T2#1 TR2#1 T step 2 TR#2 TS#1 TSR#1. */
 function json(change?: (body: Record<string, any>) => void): string {
   const body = hiddenPlanBody() as Record<string, any>
   change?.(body)

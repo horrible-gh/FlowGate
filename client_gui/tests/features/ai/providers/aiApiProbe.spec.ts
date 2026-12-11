@@ -9,7 +9,7 @@ import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
-// The AI list gives a system API row a 실행 확인 button, and a failed test names its cause (API 키 오류, 모델명 오류, ...)
+// The AI list gives a system API row a execution check button, and a failed test names its cause (API key error, model name error, ...)
 // instead of a bare failure.
 
 const systemAi: ProviderItem[] = [
@@ -40,7 +40,7 @@ afterEach(() => {
 })
 
 describe('AI list: API connection test', () => {
-  it('shows 실행 확인 on a system API row and badges the cause of a failure', async () => {
+  it('shows Check execution on a system API row and badges the cause of a failure', async () => {
     const probe = apiFake.on(SYSTEM_PROBE, apiFake.ok({ status: 'api_failed', reason: 'model_not_found' }))
     const wrapper = await mountPanel()
     const card = wrapper.findAll('.provider-card')[1]!
@@ -65,7 +65,7 @@ describe('AI list: API connection test', () => {
     expect(wrapper.findAll('.provider-card')[1]!.text()).toContain('실행 확인됨')
   })
 
-  it('shows 실행 확인 on my AI API rows (local and remote) and tries them on my route', async () => {
+  it('shows Check execution on my AI API rows (local and remote) and tries them on my route', async () => {
     const mine: ProviderItem[] = [
       { id: 'my-api', name: 'My GPT', exec_type: 'api', exec_location: 'local', kind: 'openai', enabled: true, api_key_set: true,
         api_base_url: 'https://api.openai.com/v1', api_model: 'gpt-5' },

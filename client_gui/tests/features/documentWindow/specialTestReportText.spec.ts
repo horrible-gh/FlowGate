@@ -99,7 +99,7 @@ describe('a report text the view shows as written', () => {
     ['a verdict of its own', REPORT_FILE.replace('| 오류 | **FAIL** |', '| 오류 | **REVIEW_REQUIRED** |'), 'REVIEW_REQUIRED'],
     ['a required word of its own', REPORT_FILE.replace('| 잠긴 계정 | 필수 |', '| 잠긴 계정 | required after review |'), 'required after review'],
     ['a mode of its own', REPORT_FILE.replace('| 필수 | manual |', '| 필수 | manual (review) |'), 'manual (review)'],
-  ])('a report text with %s: ✎ 저장 → the view and the window opened again show it as written', async (_case, edited, written) => {
+  ])('a report text with %s: ✎ Save → the view and the window opened again show it as written', async (_case, edited, written) => {
     expect(edited).not.toBe(REPORT_FILE)
     const panel = await open(REPORT)
     await click(q(panel, 'document-window-edit'))
@@ -139,7 +139,7 @@ describe('a report text’s evidence and escaped cells', () => {
     expect(text(row)).toContain('로그: 빌드 화면 참고')
   })
 
-  it('a report holding `\\|` and checkers with spaces: its Case table as the server wrote it; ✎ 저장 → the view and the window opened again keep it', async () => {
+  it('a report holding `\\|` and checkers with spaces: its Case table as the server wrote it; ✎ Save → the view and the window opened again keep it', async () => {
     store.files.set(REPORT, ESCAPED_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({ report: escapedRecord })))
     const check = (root: HTMLElement, otherActual: string) => {
@@ -185,7 +185,7 @@ describe('a report text’s evidence and escaped cells', () => {
     await waitUntil(() => check(again, '오류 \\| 재현'))
   })
 
-  it('a note put in the line of who checked a Case is held to the record: ✎ 저장 → the text is shown as written, then and when opened again', async () => {
+  it('a note put in the line of who checked a Case is held to the record: ✎ Save → the text is shown as written, then and when opened again', async () => {
     store.files.set(REPORT, ESCAPED_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({ report: escapedRecord })))
     const panel = await open(REPORT)
