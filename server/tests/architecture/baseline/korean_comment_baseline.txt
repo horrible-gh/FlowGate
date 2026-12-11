@@ -785,7 +785,6 @@ server/flowgate/flow/graph/engine/run/service.py	33a497b3e395a7f01c468f1ce8032fa
 server/flowgate/flow/graph/engine/run/service.py	8574226d100d3c0e93316bdd581ee599de7802b210794fb5fa2201b9ea421a37	1
 server/flowgate/flow/graph/engine/run/service.py	b119fe3453c593e3bf7dc40d042f4d41a33706de0d575baec5da986eb2388e25	1
 server/flowgate/flow/graph/engine/run/service.py	b1d8512c0463e77eb7fea2295f3daa1120852bef7f4e3b0842dd14651ecf1289	1
-server/flowgate/ai/invoke/service.py	4915933a88f27ce60e3fe1512f112fd981a774f961c720de4c0aa840cb4521be	1
 server/flowgate/interaction/chat/runtime/command.py	38a6d0a21abf3838b460a8ae4049c5c0f0752a81cfcaf1e6381b4228931ad957	1
 server/flowgate/interaction/chat/runtime/command.py	87d454d2bbddc48def35e0f7c9b6003a9914c9e3f667f8b295e42477dc1ec807	1
 server/flowgate/delivery/gate/publish/approval.py	1342e0e78d9b8222de410f2552a61706bc5e7784425043fdb5cd895e910dd612	1

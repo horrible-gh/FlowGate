@@ -132,7 +132,7 @@ def _start_issue_token(
                     source_doc_id=exc.source_doc_id,
                 )
             except HTTPException:
-                # (review rej_01M4HRWSVP3M0BSH finding 3): a builder may refuse the
+                # A builder may refuse the
                 # run before minting anything — the Q responder builder does when its durable
                 # item claim fails (a person answered first). Nothing was issued, so only the
                 # group lease acquired above has to be given back before the refusal surfaces.

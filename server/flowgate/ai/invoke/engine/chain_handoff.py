@@ -47,8 +47,8 @@ def _carry_work_executor_provider_id(pending: dict, run: dict) -> Optional[str]:
     Re-deriving from `run` in either case reaches into the CURRENT hop's own run, which —
     once the chain has moved on to its review/rework hop — is the reviewer's own run, not
     the work hop's; that reviewer would then be captured as the work executor and a
-    following rework would wrongly land on the reviewer instead of the original author
-    (human rejection 2026-09-21, rej_01M31D24MZB58B80). Only a truly absent key — the plain
+    following rework would wrongly land on the reviewer instead of the original author.
+    Only a truly absent key — the plain
     inbox handoff payload, which carries no gate fields at all — means "not yet captured".
     """
     if "work_executor_provider_id" in pending:
@@ -103,7 +103,7 @@ def _handoff_bundle(pending: dict, run: Optional[dict]) -> dict:
         # DOES populate run["provider_id"] (with the reviewer's own provider, once that hop
         # itself executes), so the guard here is the `pending` value taking precedence, not
         # the run's value being absent.
-        # rev4 (human rejection 2026-09-21, rej_01M31D24MZB58B80): "captured" is decided by
+        # "captured" is decided by
         # KEY PRESENCE, not `is not None` — see _carry_work_executor_provider_id.
         "work_executor_provider_id": _carry_work_executor_provider_id(pending, run),
         "provider_pinned": _carry(pending, "provider_pinned",

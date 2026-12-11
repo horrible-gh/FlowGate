@@ -296,7 +296,7 @@ def _inject_hop_notes(
     # validation is not swallowed here: PreInstructionAttachmentError propagates out of this
     # function so the hop stops before the AI is invoked ('s fail-closed contract).
     if item_seq_lookup_failed:
-        # rej_01M338WJ83A3JTZJ finding 1: we could not determine which sequence row this hop
+        # We could not determine which sequence row this hop
         # fills, so we cannot tell "this row has no pre-instruction" from "it might have one
         # and we failed to read it". A stable, dedicated code reuses the exact same
         # token-revoke + lease-release + 409 cleanup every other PreInstructionAttachmentError

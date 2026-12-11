@@ -82,7 +82,7 @@ def _record_lease_admission_rejected(
     so its name is resolved the same way `resolve_pinned_provider_name` names a mention
     (chain lookup by id). The blocking side has no provider_id on the lease row itself --
     only `token_id` -- so it is looked up one hop further via the blocking token's stored
-    provider_id (0164 DB0005 `tokens.provider_id`). Either lookup failing (deleted token,
+    provider_id (`tokens.provider_id`). Either lookup failing (deleted token,
     provider no longer in the effective chain) leaves the *_provider_name NULL rather than
     guessing -- the earlier implementation forbids inventing values that no longer exist.
 
@@ -271,7 +271,7 @@ def _bind_review_loop_first_hop(run: dict, *, holds_group_lease: bool) -> None:
     The loop's target document is pinned: a first token naming another document
     of the same project/group is refused like one outside the group, never adopted.
 
-    The group lease moves with the token (rejection rej_01M6Q2T0KPHYGK8M finding 1). start_run
+    The group lease moves with the token. start_run
     activated it with the RUN's scope ("review"), which is right for a review-first loop but
     not for one that starts with rework: its first token is edit, and
     mutation_policy.assert_group_mutation_allowed's owner match (token scope == lease scope)

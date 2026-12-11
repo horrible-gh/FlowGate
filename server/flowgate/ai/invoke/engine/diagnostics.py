@@ -443,7 +443,7 @@ def list_runs(*, group_id: Optional[str] = None, project: Optional[str] = None,
                limit: Optional[int] = None, cursor: Optional[str] = None,
                doc_ref: Optional[str] = None) -> dict:
     """GET /ai-invoke/runs: live runs (memory) merged with finished
-    runs (DB0008's `ai_invoke_runs`), newest first. Exactly one of group_id/project
+    runs (`ai_invoke_runs`), newest first. Exactly one of group_id/project
     scopes the query — the route layer validates format and permission; this
     function still enforces the XOR and existence checks so a direct caller gets
     the same contract.

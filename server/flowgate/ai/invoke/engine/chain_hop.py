@@ -201,7 +201,7 @@ def _maybe_auto_resume_hop(run: dict) -> None:
         # overwrite it — this only falls back to the run's value when the bundle has none
         # yet, so a review hop's own run["provider_id"] (its OWN reviewer, once that hop
         # executes) never reaches here even though it is not None.
-        # rev4 (human rejection 2026-09-21, rej_01M31D24MZB58B80): "captured" is decided by
+        # "Captured" is decided by
         # KEY PRESENCE, not `is not None` — see _carry_work_executor_provider_id.
         "work_executor_provider_id": _carry_work_executor_provider_id(pending, run),
         "provider_pinned": _carry(pending, "provider_pinned",
