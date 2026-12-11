@@ -1,7 +1,7 @@
 """CRUD for the user_designer_view table (migration 227).
 
 One row per user: the Designer's tab visibility (which of the project explorer / file explorer / palette / conversation / Git
-tabs are hidden, 0 or 1) and the layout density it starts in (F160-4), plus the right-hand tab order and the tabs taken out into floating windows (migration 228). The row is separate from ``user_ui_settings`` for the
+tabs are hidden, 0 or 1) and the layout density it starts in, plus the right-hand tab order and the tabs taken out into floating windows (migration 228). The row is separate from ``user_ui_settings`` for the
 reason ``user_designer_layout`` is: that row's existence means "this person chose a finished-card retention", and hiding a tab
 must not create it.
 

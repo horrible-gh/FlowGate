@@ -1,4 +1,4 @@
-"""User administration service (D018 r1 §B).
+"""User administration service.
 
 admin: full CRUD + role assignment
 manager: can only view members in their own projects (PM decision #2)

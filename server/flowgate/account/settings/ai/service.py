@@ -124,8 +124,8 @@ _CLI_PRESETS: dict[str, dict[str, str]] = {
 
 # A model name stops being free text the moment it lands in a preset: the string built
 # below becomes a provider's cli_command, which FlowGate eventually spawns with
-# shell=True — and the follow-up magic-tool UI fills the name in from a text box (the earlier implementation
-# §4). Quoting it is not a usable defence here, because one catalog serves both POSIX
+# shell=True — and the preset command builder UI fills the name in from a text box.
+# Quoting is not a usable defence here, because one catalog serves both POSIX
 # shells and cmd.exe and their quoting rules disagree (shlex.quote's single quotes are
 # literal characters to cmd.exe). So the identifier itself is constrained instead: an
 # allowlist of what real model ids are actually made of, and anything carrying whitespace
@@ -590,7 +590,7 @@ def normalize_cli_command(kind: Optional[str], cli_command: str) -> str:
 
 
 class AiSettingsValidationError(Exception):
-    """Carries the P0003 422 error array (code: validation_failed)."""
+    """Carries the 422 error array (code: validation_failed)."""
 
     def __init__(self, errors: list[dict]):
         super().__init__("validation_failed")
@@ -739,7 +739,7 @@ def validate_settings(
                 errors.append({"index": index, "field": "api_key", "reason": "too_long"})
             # Blank api_base_url falls back to the per-kind default URL — not an error.
 
-    # Default selection: id wins over index; both null = auto-pick at save (L §4.1).
+    # Default selection: id wins over index; both null = auto-pick at save.
     if default_provider_id is not None:
         payload_ids = [p.get("id") for p in providers if p.get("id") is not None]
         if default_provider_id not in payload_ids:
@@ -824,7 +824,7 @@ def _resolve_default(
     id_map: dict[str, str],
 ) -> Optional[str]:
     """Settle the default at save time. id_map translates a payload id
-    that was re-issued (unknown/foreign id treated as new row, L §5) to its saved id."""
+    that was re-issued (unknown/foreign id treated as new row) to its saved id."""
     saved_ids = [r["provider_id"] for r in saved_rows]
     if default_provider_id is not None:
         mapped = id_map.get(default_provider_id, default_provider_id)
@@ -891,7 +891,7 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
     """Validate the effective saved mode, preserving omitted fields and legacy NULLs.
 
     Ownership/existence errors deliberately share a reason. Availability is checked
-    only for a new assignment; online state belongs to execution. F130: a remote API
+    only for a new assignment; online state belongs to execution. A remote API
     connection needs a target Agent too, and a new assignment needs one that reports the
     ``ai_api`` capability (its model calls run on that Agent).
     """
@@ -1001,8 +1001,8 @@ def save_system_settings(
 
 
 def get_visible_system_ai() -> dict:
-    """The system AI every signed-in user sees read-only on the AI 관리 screen (flowgate.v02.0017
-    ): one list with the user's own AI. Name, kind and execution mode only — the
+    """The system AI every signed-in user sees read-only on the AI management screen, in one list with the user's own AI.
+    Name, kind and execution mode only — the
     command line, URL and key hint stay on the administrator's route."""
     hidden = ("cli_command", "api_base_url", "api_key_hint")
     return {
@@ -1064,7 +1064,7 @@ def save_user_settings(owner_user_id: str, providers: Optional[list[dict]]) -> d
 
 
 def _validate_personal_api_endpoints(existing: dict[str, dict], rows: list[dict]) -> None:
-    """F130: this server calls a user's own local API connection at the address its owner
+    """This server calls a user's own local API connection at the address its owner
     typed, so a new or changed one must point to a public internet address: a loopback,
     private, link-local or other non-public host (``localhost`` included) is refused as
     ``api_base_url: private_address``. An unchanged row is not looked up again; every call
@@ -1089,7 +1089,7 @@ def _validate_personal_api_endpoints(existing: dict[str, dict], rows: list[dict]
 # ── Display order over system AI and my AI ────────────
 #
 # One list per user over every system AI and the user's own AI (local or remote, enabled or not),
-# so the AI 관리 screen can drag any card above any other. Every selection list reads it
+# so the AI management screen can drag any card above any other. Every selection list reads it
 # (admission.list_runtime_providers). For an ordinary user it is display only: the fallback
 # chain keeps the system order. For an administrator the two are linked (decision of
 # ): when a save changes the order of the system AI among
@@ -1247,7 +1247,7 @@ def build_preset_command_for_project(
 
 def is_personal_runnable(row: Optional[dict]) -> bool:
     """A user's own AI that a run can execute (enabled): a remote CLI or a remote API assigned
-    to an Agent (F130: that Agent makes the API calls), or (F130) a local API, which this
+    to an Agent (that Agent makes the API calls), or a local API, which this
     server calls for its owner, toward public addresses only (providers.personal_api). A
     personal local CLI would run a program and a shell on this server, so it stays out
     exactly as before (it never appears in a selection list or a run)."""
@@ -1346,7 +1346,7 @@ def provider_selectable_any_owner(project_id: Optional[str], provider_id: Option
     return is_personal_runnable(_ai_db.get_user_row(provider_id))
 
 
-# ── A card's AI (flowgate.v02test.0138): the AI's owner + project RBAC, not the run starter ──
+# ── A card's AI: the AI's owner + project RBAC, not the run starter ──
 #
 # A card run's requester (issued_to) is whoever started the Flow run, but several people place cards in one
 # Flow (project RBAC). A card may therefore run the personal AI its settings name even when the run starter
@@ -1450,7 +1450,7 @@ def resolve_effective(project_id: str, user_id: Optional[str] = None) -> dict:
     """resolve_global() behind the project-exists check the project routes and the run path
     rely on (LookupError for an unknown project).
 
-    flowgate.v02.0020 (워크스페이스 › 공용 정책 › 사용할 수 있는 AI): when the project's workspace
+    Under the workspace allowed-AI policy, when the project's workspace
     allows only selected AI, the chain keeps just the approved ones. Every run start, provider
     pin and runtime provider list reads this chain, so a revoked AI cannot start a new run in
     that workspace; a run already started is not stopped."""
@@ -1482,7 +1482,7 @@ def get_provider_secret(project_id: Optional[str], provider_id: str) -> Optional
 
 
 def get_user_provider_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
-    """Raw api_key of a user's own API AI (F130): for the Job input of that owner's Agent
+    """Raw api_key of a user's own API AI: for the Job input of that owner's Agent
     (remote API), or for this server's call of their local API (personal_api). Same rules as
     get_provider_secret: never into a response or a log."""
     return _ai_db.get_user_secret(owner_user_id, provider_id)

@@ -1,6 +1,6 @@
-"""Token service — issue / verify / consume / revoke (D020 §2).
+"""Token service — issue / verify / consume / revoke.
 
-All hash comparisons use hmac.compare_digest() to prevent timing attacks (D020 §7-1).
+All hash comparisons use hmac.compare_digest() to prevent timing attacks.
 Pepper is managed via environment variables FLOWGATE_TOKEN_PEPPER_<id> / FLOWGATE_TOKEN_PEPPER_ACTIVE_ID.
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ def _hash_token(raw: str, pepper: str) -> str:
 
 
 def _verify_hash(stored_hash: str, candidate_hash: str) -> bool:
-    """Constant-time comparison to prevent timing attacks (D020 §7-1)."""
+    """Constant-time comparison to prevent timing attacks."""
     return hmac.compare_digest(stored_hash.encode(), candidate_hash.encode())
 
 
@@ -114,9 +114,9 @@ def _sanitize_project_name(name: str) -> str:
 
 
 def _scratch_dir(project_id: str, token_id: str) -> Path:
-    """Return the per-token scratch directory path (D020 §2-7).
+    """Return the per-token scratch directory path.
 
-    Uses project_name instead of project_id in the path for readability (T244 §1-1).
+    Uses project_name instead of project_id in the path for readability.
     Falls back to project_id if the project lookup fails.
     """
     project = db_projects.get_by_id(project_id)
@@ -126,7 +126,7 @@ def _scratch_dir(project_id: str, token_id: str) -> Path:
 
 
 def scratch_dir_path(project_id: str, token_id: str) -> str:
-    """Return the per-token scratch directory path as a string (single source of truth, D10 correction)."""
+    """Return the per-token scratch directory path as a string (single source of truth)."""
     return str(_scratch_dir(project_id, token_id))
 
 
@@ -461,7 +461,7 @@ def _record_self_check_anchor(data: dict) -> None:
 def verify(raw_token: str) -> dict:
     """Verify a token → return token record. Raises HTTPException on failure.
 
-    State check priority (D020 §2-2):
+    State check priority:
       1. revoked_at IS NOT NULL → 401
       2. consumed_at IS NOT NULL → 401
       3. expires_at < now() → 401
@@ -543,7 +543,7 @@ def _find_token_by_raw(raw_token: str) -> Optional[dict]:
     1) Compute hash with the active pepper → DB lookup
     2) If not found, cannot try other known peppers from raw_token alone → return None
        (pepper_id is only known from a record whose hash matches)
-    Note: Pepper rotation policy (§7-2) — old pepper tokens expire naturally within TTL. This
+    Note: Pepper rotation policy — old pepper tokens expire naturally within TTL. This
     implementation searches only with the active pepper, so old tokens issued just after a
     pepper rotation cannot be verified.
     Recommended: exhaust TTL of pre-rotation tokens before rotating pepper (operational procedure).
@@ -564,7 +564,7 @@ def consume(
     token_id: str, project_id: str, doc_id: Optional[str] = None,
     *, require_claim: bool = False,
 ) -> bool:
-    """consumed_at = now() + workflow_events.token_consumed (D020 §2-5).
+    """consumed_at = now() + workflow_events.token_consumed.
 
     Returns True when the token is consumed by this call. With ``require_claim=True``
     the consume is a compare-and-swap: a token some other request already consumed
@@ -643,7 +643,7 @@ def increment_dry_run(token_id: str) -> None:
 
 
 def revoke(token_id: str, reason: str = "user_cancel") -> None:
-    """revoked_at = now() + workflow_events.token_revoked (D020 §2-5).
+    """revoked_at = now() + workflow_events.token_revoked.
 
     Idempotent and race-safe across process boundaries (the earlier implementation
     review rev1): revoking a token that is already revoked is a successful
@@ -680,7 +680,7 @@ def revoke(token_id: str, reason: str = "user_cancel") -> None:
     edit_once rollback is attempted for ``token_id`` regardless of the
     ``token_revoked`` event's own outcome (``try`` the event, ``finally``
     attempt the rollback) -- and regardless of token kind: for a non-chat
-    token the rollback CAS's ``WHERE`` simply matches 0 rows (DB0008 §4.4). A
+    token the rollback CAS's ``WHERE`` simply matches 0 rows. A
     caller that raced and lost this revoke never reaches the rollback attempt.
     """
     token_rec = db_tokens.get_by_id(token_id)

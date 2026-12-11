@@ -6,7 +6,7 @@ so the screen cannot drift from the behaviour), its default and its range on thi
 ``save`` stores values in ``system_settings``; they apply without a restart.
 
 ``selfcheck_host_limit`` (the old "Self-check concurrency", a processor pool) is merged into the
-Self-check command line (F127-3): it reads as the pool the line's CPU x concurrency make, and a
+Self-check command line: it reads as the pool the line's CPU x concurrency make, and a
 saved value becomes the line's concurrency -- as many runs of the line's CPU as fill the pool.
 """
 from __future__ import annotations
@@ -182,7 +182,7 @@ def save(updates: dict[str, object], updated_by: str | None = None) -> None:
     _values.invalidate()
 
 
-# ── System > Command execution (F127-3; drawn by F127-4) ─────────────────────
+# ── System > Command execution ─────────────────────
 
 COMMAND_SCREEN_KEYS = tuple(key for key in _values.SPECS if key.startswith("command_")) + (
     "selfcheck_serial_reserve", "selfcheck_queue_wait_sec", "selfcheck_unblocked")

@@ -4,12 +4,11 @@ One row per user, holding the non-chat UI preferences.  Today that is a single c
 ``ai_finished_card_retention_minutes`` — how long a finished AI-run card survives in the
 header monitor.
 
-The absence of a row is itself the answer to "has this person ever chosen a retention"
-(DB0004 §2-6), so nothing here creates one implicitly: read paths call :func:`get` only,
-:func:`upsert` is the single write and its only caller is the PATCH handler (DB0004 §5-2).
+The absence of a row is itself the answer to "has this person ever chosen a retention", so nothing here creates one implicitly: read paths call :func:`get` only,
+:func:`upsert` is the single write and its only caller is the PATCH handler.
 
 The SET list is built from the columns the request actually sent even though there is
-only one of them today.  DB0004 §4-2 asks for that shape now so the day a second UI
+only one of them today.  The schema has that shape so the day a second UI
 preference lands, saving one of them cannot silently rewrite the other.
 """
 from __future__ import annotations
@@ -18,7 +17,7 @@ from typing import Optional
 
 from flowgate.infra.db.connection import get_store
 
-# The setting columns, in the order DB0004 §4-2's INSERT lists them.  A tuple so the SET
+# The setting columns, in INSERT order.  A tuple so the SET
 # list below is built from the same source as the VALUES list.
 SETTING_COLUMNS = ("ai_finished_card_retention_minutes",)
 
@@ -29,7 +28,7 @@ _SELECT = (
 
 
 def get(user_id: str) -> Optional[dict]:
-    """Return this user's stored row, or None when they have never saved (DB0004 §4-1)."""
+    """Return this user's stored row, or None when they have never saved."""
     return get_store()._fetch_one(_SELECT, [user_id])
 
 
@@ -44,7 +43,7 @@ def upsert(
 
     The UPDATE branch touches the sent columns plus ``updated_at`` and nothing else —
     notably not ``created_at``, which would otherwise be reset on every save and stop
-    meaning "when this row first appeared" (DB0004 §4-2).
+    meaning "when this row first appeared".
     """
     if not columns:
         # An empty patch must not reach storage at all: a row written here would flip
