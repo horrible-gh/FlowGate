@@ -33,8 +33,8 @@ OWNERSHIP_OPERATIONS = ("stage", "commit", "revert", "remove", "suggest")
 FLOOR_ERRORS = ("group_work_base_unverified", "group_work_base_diverged")
 
 
-# flowgate.v02test.0128 F128-3: commands that write the index or objects. They get the local (write)
-# limit, not the 15 s read limit: F57's `git add` was killed at 15 s under load and left index.lock.
+# Commands that write the index or objects. They get the local (write)
+# limit, not the 15 s read limit: a `git add` killed at 15 s under load can leave index.lock.
 _INDEX_WRITING = frozenset(("add", "reset", "read-tree", "write-tree", "update-index", "checkout",
                             "rm", "mv", "commit", "merge", "apply", "stash", "restore", "hash-object"))
 
@@ -44,7 +44,7 @@ def _git_timeout(args: list[str]) -> int:
 
 
 def _git_error(proc, stage: str | None, message: str) -> GitServiceError:
-    """``git_error`` with why (flowgate.v02test.0128 F128-3): ``details`` = the failed git step, its
+    """``git_error`` with why: ``details`` = the failed git step, its
     cause (``index_lock``, ``ref_lock``, ``timeout``, ...) and git's last line with every path and
     quoted name replaced (``git_failure_summary``); the raw stderr stays in the server log."""
     details = git_failure_details(proc, stage or "git")
@@ -226,7 +226,7 @@ def _blockers(group_id: str, state: dict) -> list[dict]:
         blocker = {"code": "session_open" if details.get("reason") == "session_open" else exc.code,
                    "operations": list(OPERATIONS)}
         if blocker["code"] == "session_open":
-            # flowgate.v02test.0068: which session holds the Flow, so the Git tab can name it and offer its abort
+            # Report which session holds the Flow, so the Git tab can name it and offer its abort
             # even when no conflict card shows it (a branch merge / graph attempt session is not a pending row).
             blocker.update(session_kind=details.get("session_kind"), merge_id=details.get("merge_id"))
         result.append(blocker)
@@ -402,7 +402,7 @@ def unstage(group_id: str, *, paths: list[str] | None = None, all: bool = False,
     return _change_index(group_id, paths=paths, all=all, worktree_token=worktree_token, unstage=True)
 
 
-# ── E4 commit, E5 revert, E6 remove ──────────────────
+# ── Commit, revert, remove ──────────────────
 
 def _commit_subject(message) -> str:
     # Same normalizer, limit and wording as FinalizeBody.commit_message; no lock yet.

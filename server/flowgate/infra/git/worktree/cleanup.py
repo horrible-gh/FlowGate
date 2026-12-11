@@ -1,14 +1,13 @@
-"""Group slot cleanup job (the earlier change unit 7a; the design,,
-).
+"""Group slot cleanup job.
 
 After a final approval lands (merged / pushed), the Group's slot is torn down by a
-``worktree_cleanup`` job instead of inline under the old project mutex. Phases (L 2.28):
+``worktree_cleanup`` job instead of inline under the old project mutex. Phases:
 
     start -> files_emptied (G) -> unregistered (M) -> branch_deleted (M)
           -> pins_deleted (M) -> remote_deleted (R) -> done (DB)
 
 Every value a step compares against is written into the payload when the job is
-created, never observed at run time (the L 2.28 write-ahead record): worktree path,
+created, never observed at run time (write-ahead record): worktree path,
 branch and its SHA, the approval pins (name, recorded SHA = the approval job's
 frozen_sha) and the origin work-branch SHA. Each step is idempotent: an already-applied
 step is detected and skipped; a value that is neither the recorded one nor absent stops
@@ -16,24 +15,23 @@ the job in recovery_required and nothing is deleted.
 
 The deletion rules are the old ``_cleanup_group_slot`` ones, unchanged: the local branch
 goes only when its content is already in base / the merge target (merged) or on origin
-(pushed); the origin work branch is retro-deleted only for merged slots (pre-0172
-leftovers) and that delete stays best-effort.
+(pushed); the origin work branch is retro-deleted only for merged slots (legacy leftovers) and that delete stays best-effort.
 
-Unit 7b adds the disposed Group (``register_for_dispose`` / ``clean_disposed``, from
+Disposed Group cleanup (``register_for_dispose`` / ``clean_disposed``, from
 ``cleanup_disposed_group``): same phases, the old dispose rules (work branch
 force-deleted at its recorded SHA, no TR-conflict gate), run once in the request.
 
 Entry points: ``register_after_approval`` (``complete_approve_git_action``), ``run``
-(Runner executor), ``install`` (executor + L 4.4 deciders), ``owns_slot`` (the old
+(Runner executor), ``install`` (executor and recovery deciders), ``owns_slot`` (the old
 cleanup paths step aside while a job is active) and ``pin_cleanup_ended`` (orphan pin
-sweep, L 2.25).
+sweep).
 
-Deviations from L, recorded as design changes (0669 chat):
+Cleanup constraints:
 
 * group_generation is the approval job's id (``wtc:{group}:approved:{fap job}``): the
   ledger has no generation counter, and one approval is one slot lifetime.
 * Only approvals that went through a final_approval_publish job, and disposed Groups
-  (unit 7b), register a job; any other terminal slot (no such job, job creation failed,
+  register a job; any other terminal slot (no such job, job creation failed,
   the manual backlog sweep) keeps the old inline cleanup.
 * A disposed Group's key is ``wtc:{group}:disposed:{n}``, n = this Group's terminal
   cleanup jobs, so a later dispose cleanup after a failed one gets a new job.
@@ -45,7 +43,7 @@ Deviations from L, recorded as design changes (0669 chat):
   re-run is harmless and a lock-free decider never touches the network.
 * A slot that is no longer this approval's (a time-machine reopen re-provisioned it, or
   the branch changed) fails the job PERMANENT ``slot_reopened`` without touching it; a
-  failed cleanup job still ends the pin wait (L 2.25 ``cleanup_terminal``).
+  failed cleanup job still ends the pin wait (``cleanup_terminal``).
 """
 from __future__ import annotations
 
@@ -328,7 +326,7 @@ def owns_slot(group_id: str) -> bool:
 
 
 def pin_cleanup_ended(approval_job: dict) -> bool:
-    """L 2.25 cleanup_terminal: the cleanup job that recorded this approval's pin ended."""
+    """``cleanup_terminal``: the cleanup job that recorded this approval's pin ended."""
     group_id = approval_job.get("group_id")
     if not group_id:
         return False
@@ -491,7 +489,7 @@ def _delete_branch(ctx: store.JobContext, s: _Slot) -> None:
 
 def _delete_pins(ctx: store.JobContext, s: _Slot) -> None:
     """branch_deleted -> pins_deleted, under M, M_MAX_CMDS_PER_HOLD per hold. The
-    expected value is the approval's recorded SHA, never the observed one (L 2.25)."""
+    expected value is the approval's recorded SHA, never the observed one."""
     per_hold = approval_freeze.m_max_cmds_per_hold()
     for i in range(0, len(s.pins), per_hold):
         m = _acquire(ctx, "M", s)
@@ -578,7 +576,7 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
         return stop.result
 
 
-# ── L 4.4 deciders (lock-free F reads) ───────────────────────────────────────
+# ── Recovery deciders (lock-free F reads) ───────────────────────────────────────
 
 def _decide_start(job: dict) -> "runner.Decision":
     if _leftovers(_slot_of(job).wt_path):
@@ -651,7 +649,7 @@ _DECIDERS = {
 
 
 def install() -> None:
-    """Executor and L 4.4 deciders. Idempotent."""
+    """Executor and Recovery deciders. Idempotent."""
     runner.register_executor(KIND, run)
     for phase, fn in _DECIDERS.items():
         runner.register_decider(KIND, phase, _guarded(fn))

@@ -27,7 +27,7 @@ from typing import Iterable, Optional
 from flowgate.delivery.gate.publish import approval_intent
 from flowgate.infra.git import preserve
 
-# ── evidence (§3.1, fixed order) ─────────────────────────────────────────────
+# ── evidence (fixed order) ─────────────────────────────────────────────
 
 EV_MERGE_COMMIT = "merge_commit"
 EV_PUBLISH_COMMIT = "publish_commit"
@@ -41,7 +41,7 @@ EVIDENCE_ORDER = (
     EV_RECONCILING, EV_RECONCILE_HISTORY, EV_RECONCILE_HANDOFF,
 )
 
-# ── verdicts (§3.1, first matching line wins) ────────────────────────────────
+# ── verdicts (first matching condition wins) ────────────────────────────────
 
 NOT_ORPHAN = "not_orphan"
 DELEGATE = "delegate"
@@ -62,7 +62,7 @@ STATE_RECONCILING = "reconciling"
 STATE_COMPLETED = "completed"
 DELEGATE_STATES = (STATE_RECONCILING, STATE_APPLYING, STATE_COMPLETED)
 
-# context keys / record shapes (§3.2, §3.3)
+# context keys / record shapes
 HOLD_KEY = "recovery_hold"
 RESUMED_KEY = "recovery_resumed"
 HOLD_CODE = "orphan_evidence_hold"
@@ -73,7 +73,7 @@ TRIGGER_STARTUP_ORPHAN = "startup_orphan"
 TRIGGER_SWEEP_TTL = "sweep_ttl"
 TRIGGERS = (TRIGGER_SWEEP_ORPHAN, TRIGGER_STARTUP_ORPHAN, TRIGGER_SWEEP_TTL)
 
-# resume conditions (§3.1 line 5), reported by name when one is missing
+# resume conditions, reported by name when one is missing
 RC_SHAS = "merge_commit_and_expected_remote_head"
 RC_PRESERVE = "preserve_verified"
 RC_HEAD = "head_is_publish_commit"
@@ -168,7 +168,7 @@ class Verdict:
 
 
 def resume_missing(facts: Facts) -> tuple:
-    """The resume conditions (§3.1 line 5) that do not hold, in fixed order."""
+    """The unmet resume conditions, in fixed order."""
     ctx = facts.context or {}
     merge_commit = ctx.get("merge_commit")
     publish = ctx.get("publish_commit") if is_sha40(ctx.get("publish_commit")) else merge_commit
@@ -185,7 +185,7 @@ def resume_missing(facts: Facts) -> tuple:
 
 
 def orphan_verdict(facts: Facts) -> Verdict:
-    """§3.1: the first matching line decides. Line 3b (review rej_01M6ZWFPF1E6JE2M): a
+    """The first matching condition decides. A
     failed read of the MERGE_HEAD or of the preservation refs decides nothing — neither a
     close (the refs may be the only evidence) nor a resume/hold — and writes nothing."""
     ctx = facts.context or {}
@@ -208,7 +208,7 @@ def orphan_verdict(facts: Facts) -> Verdict:
 # ── records ──────────────────────────────────────────────────────────────────
 
 def hold_record(facts: Facts, *, trigger: str, at: str, instance_id: Optional[str]) -> dict:
-    """The ``recovery_hold`` value (§3.3)."""
+    """The ``recovery_hold`` value."""
     ctx = facts.context or {}
     return {
         "code": HOLD_CODE,
@@ -227,7 +227,7 @@ def hold_record(facts: Facts, *, trigger: str, at: str, instance_id: Optional[st
 
 
 def apply_resume(context: dict, *, evidence: list, at: str, instance_id: Optional[str]) -> dict:
-    """§3.2: turn the fresh context into a due ``reconciling/push_remote_unknown`` session.
+    """Turn the fresh context into a due ``reconciling/push_remote_unknown`` session.
 
     The cumulative ``reconcile_attempt_count`` and ``reconcile_cycle_count`` are left alone
     (the reconcile counts its own cycles). An existing ``last_error`` is carried under
