@@ -178,6 +178,9 @@ class TokenIssueRequest(BaseModel):
     # this is the fallback direct-issue path, so a fresh selection is validated (422) here
     # too, exactly like /workflow/advance and /ai-invoke/start.
     continuation_auto_approve_item_seqs: Optional[list[int]] = None
+    # F175-11: the mode the chat screen showed when the mention was copied; only narrows the stored mode
+    # (token_service.narrow_chat_mode). Omitted: the stored mode. Chat only.
+    client_source_access_mode: Optional[str] = None
 
 
 class TokenIssueResponse(BaseModel):
@@ -299,6 +302,10 @@ def _issue_token(
         )
     if body.action_scope == "chat" and not body.doc_ref:
         raise HTTPException(status_code=422, detail="doc_ref is required for chat")
+    if (body.client_source_access_mode is not None
+            and body.client_source_access_mode not in token_service.CLIENT_SOURCE_ACCESS_VALUES):
+        raise HTTPException(status_code=422, detail="client_source_access_mode must be one of "
+                            + ", ".join(sorted(token_service.CLIENT_SOURCE_ACCESS_VALUES)))
 
     # Step 1-b: project_id / group / doc_ref canonical form validation (T261)
     try:
@@ -346,6 +353,8 @@ def _issue_token(
         wire_scope = _determine_action_scope(body.doc_ref)
     # The mention is chosen by the WIRE scope, the token by the mapped one.
     resolved_action_scope = _WIRE_TOKEN_SCOPE.get(wire_scope, wire_scope)
+    if body.client_source_access_mode is not None and resolved_action_scope != "chat":
+        raise HTTPException(status_code=422, detail="client_source_access_mode is only available for chat")
     if resolved_action_scope == "resolve_conflict" and group_id is None:
         raise HTTPException(status_code=404, detail=f"Group not found: {canonical_group_id}")
     if resolved_action_scope == "resolve_conflict":
@@ -432,6 +441,7 @@ def _issue_token(
         continuation_auto_approve_item_seqs=(
             continuation_auto_approve_item_seqs if is_continuous else None
         ),
+        client_source_access_mode=body.client_source_access_mode,
     )
 
     # Step 8: build M020 mention (when doc_ref + sequence head exist)
@@ -460,6 +470,7 @@ def _issue_token(
             command_access=result.get("command_access"),
             one_shot_claimed=result.get("one_shot_claimed", False),
             locale=req_locale,
+            client_source_access_mode=body.client_source_access_mode,
         )
         # mention-build failure/empty always revokes the just-minted CH
         # token; a one-shot claim that won additionally has to commit before the token

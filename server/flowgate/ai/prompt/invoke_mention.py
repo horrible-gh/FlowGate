@@ -379,6 +379,8 @@ def build_conversation_mention(
     # the screen the call was made from, as fixed on the token (``tokens.client_device``). "mobile": the chat
     # works in the chat alone, so nothing here names the card surface (account.identity.tokens.client_device).
     client_device: Optional[str] = None,
+    # F175-11: the mode the screen showed on this call; a call shown as read is not a card read.
+    client_source_access_mode: Optional[str] = None,
 ) -> str:
     """Build the single-turn chat mention used by copy and in-app invoke paths.
 
@@ -415,7 +417,8 @@ def build_conversation_mention(
     # A call taken as a read call because a card holds the Flow gets the full text: its mode block says why it
     # reads only (the compact read template would have the AI name the mode it needs instead).
     from flowgate.account.identity.tokens import service as token_service
-    card_read = token_service.chat_card_read(user_id, project, group_name, source_access, command_access)
+    card_read = token_service.chat_card_read(user_id, project, group_name, source_access, command_access,
+                                             client_mode=client_source_access_mode)
     compact = None if card_read else _compact_chat_mention(
         doc_id=doc_id, group_id=group_name, token_id=token_id, raw_token=raw_token,
         api_base=api_base, locale=locale, source_access=source_access, command_access=command_access,
