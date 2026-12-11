@@ -51,6 +51,9 @@ export async function mountConnectDesigner(selected: FlowGraphSelection | null, 
     runMarks: (flowId: string) => ({ ...NO_RUN_MARKS, lock: lock(flowId) }),
     refreshFlow: () => undefined,
     selectNode: () => undefined,
+    // This session only presents the work-plan run lock, with no discard actions.
+    cardMenu: () => [],
+    chooseCardMenu: () => undefined,
   }
   const { wrapper: host } = await mountApp(WorkPlanEditWindows)
   const { wrapper: column } = await mountApp(DesignerCenterColumn, {
