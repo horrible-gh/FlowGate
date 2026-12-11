@@ -23,15 +23,15 @@ from flowgate.ai.invoke.engine.oracle import map_lookup as _map_lookup
 # ── the review gate ───────────────────────────────────────────────────────────
 #
 # Three entry points call resolve_review_gate and they all get the same answer, because the
-# answer is DERIVED, never stored (§2.1/§2.3):
+# answer is DERIVED, never stored:
 #   1. the inbox self-chain boundary (_continuation_self_chain) — "is this slot reviewed?"
 #   2. the engine hop settlement (_maybe_auto_resume_hop) — "review / rework / approve / stop?"
 #   3. the human resume (resume_chain) — the same question after a restart, with no memory
 #
-# invariant R1: a step whose review count is not 0 never advances with
+# A step whose review count is not 0 never advances with
 # a reviewer's complaint left unanswered. It passed, or every round it was given was reviewed
 # AND reworked, or the chain stopped. There is no fourth path.
-# The earlier form of R1 — "never advances without a `pass`" — ended a spent budget by parking
+# The earlier rule — "never advances without a `pass`" — ended a spent budget by parking
 # the chain, which left the LAST round's findings recorded and never fixed. That is exactly
 # what the earlier implementation refused ("two reviews with findings must naturally yield two reworks"), so a finite count is now a
 # budget of review+rework PAIRS: N reviews, rework after each finding, then the next step after the final rework.
@@ -212,9 +212,7 @@ def resolve_step_executor(
     of `provider_pinned`: that flag only distinguishes an explicit user pick from an
     unpinned default elsewhere, but for rework the provider that just produced the work
     being reworked must not be quietly swapped out for whatever a sequence row happens to
-    hold (the earlier implementation — this is the same regression fixed once before in 0389f567 and
-    877da308 and lost again in a later merge; do not reintroduce the `provider_pinned`
-    gate here).
+    hold; do not reintroduce the `provider_pinned` gate here.
 
     `base_provider_id` is the run's header/
     default selection (`continuation_base_provider_id`), NOT necessarily the provider
@@ -226,8 +224,7 @@ def resolve_step_executor(
     `continuation_selected_provider_id` chain head, which a fallback can leave pointing at
     a provider that never ran) and must be checked ahead of `base_provider_id`, or a step
     whose real author was Opus while the header default is Sonnet silently reworks on
-    Sonnet after a GPT rejection. This
-    does not reopen the 0494/0508 regression above: that fix is "the CURRENT selection
+    Sonnet after a GPT rejection. The rule remains "the CURRENT selection
     outranks a stale stored-sequence row", and `work_executor_provider_id` (when present)
     IS the current selection — a more precise one than the header default ever was,
     because it reflects the tiers admission.start_run already resolved (step override →
@@ -237,7 +234,7 @@ def resolve_step_executor(
     which keys "already captured" off KEY PRESENCE, not truthiness — a captured-but-empty
     value (a pre-migration paused row, or a captured provider since deleted via the FK's
     `ON DELETE SET NULL`) is preserved as `None` here rather than getting refilled from a
-    later reviewer's own run (human rejection 2026-09-21, rej_01M31D24MZB58B80): `None`
+    later reviewer's own run: `None`
     falls straight through the `if work_executor_provider_id and ...` check below to
     `base_provider_id` → stored sequence → default, exactly like "never captured" did
     before this field existed.

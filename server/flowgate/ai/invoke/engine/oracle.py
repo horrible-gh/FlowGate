@@ -354,7 +354,7 @@ def _rework_hop_no_output_recovery_open(mode: Optional[str], action_scope: Optio
 
 
 def _scope_oracle_retry_run(run: dict) -> bool:
-    """The same question asked of a live run dict — `scope_oracle_run` rides on it (§3-1).
+    """The same question asked of a live run dict — `scope_oracle_run` rides on it.
 
     ORs in `_review_hop_recovery_open` above, so every no-output-retry
     consumer (`_retry_eligible`, `_recheck_no_output`, the docs_target=0 guard) treats an
@@ -507,7 +507,7 @@ def _truncate_front(text: Optional[str], max_bytes: int = LAST_MESSAGE_MAX_BYTES
 
 
 def _observe_group_max_seq(run: dict) -> Optional[int]:
-    """The document signal, or None for "could not observe" (§3-5).
+    """The document signal, or None for "could not observe".
 
     Deliberately the same draft-INCLUSIVE max-seq `_work_landed` falls back on: counting
     a stray draft as progress only makes this guard more reluctant to kill, and that is

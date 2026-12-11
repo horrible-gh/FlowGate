@@ -66,7 +66,7 @@ def _user_pause_row_pending(group_id: Optional[str]) -> bool:
 
 
 def _settle_gate_pass(group_id: str, slot: dict, bundle: dict, run: dict) -> str:
-    """Everything that follows a step FINISHING — the SAME helper the inbox uses (§2.7).
+    """Everything that follows a step FINISHING — the SAME helper the inbox uses.
 
     A second implementation of "approve → target reached? → user pause? → continue" would
     drift from the first, so the reviewed path and the unreviewed path share one.
@@ -363,7 +363,7 @@ def _spawn_rework_hop(group_id: str, bundle: dict, gate: dict) -> dict:
         doc_ref=slot["doc_id"],
         # The TOKEN scope is what start_run receives (ai_invoke_routes maps rework->edit
         # before calling it), and it is also what picks _probe_doc_revision as the judge:
-        # "did the revision number go up?" — the same fact §2.3 checks for review_stalled.
+        # "did the revision number go up?" — the same fact used to detect review_stalled.
         action_scope="edit",
         mode="single",
         continuation_target_seq=None,

@@ -42,7 +42,7 @@ def _judge_hop(run: dict) -> None:
     Judgment content is unchanged from the pre-0359 _settle_and_judge; only the finalize call
     that used to be welded to each branch has been lifted out.
     """
-    # A user-cancelled attempt skips the late-commit wait (F175-4).
+    # A user-cancelled attempt skips the late-commit wait.
     cancel_event = run.get("cancel_event")
     if not ((cancel_event is not None and cancel_event.is_set())
             or run.get("end_reason") == "cancelled"):
@@ -112,7 +112,7 @@ def _judge_hop(run: dict) -> None:
     docs_reached = len(new_docs)
     run["docs_reached"] = docs_reached
     run["reached_doc_ids"] = [d["doc_id"] for d in new_docs]
-    # (Q153 opt-1): under per-hop re-spawn each continuous hop delivers ONE
+    # Under per-hop re-spawn each continuous hop delivers ONE
     # document and then hands the chain off (the self-chain withheld next_token and queued
     # the next hop). Judge such a hop against 1, not the whole remaining chain target, so an
     # intermediate hop settles "complete" (scratch cleaned) instead of a misleading "partial".
