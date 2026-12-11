@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { apiFake, type Hold } from '@testkit/network/apiFake'
-import { PROJECT_ACTIONS, grantProject, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { PROJECT_ACTIONS, grantProject, resetCapabilities, serveSeededUserRefresh, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { conversationTurn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { mountPanel } from '@testkit/seed/features/conversation/panelMount'
@@ -16,6 +16,7 @@ const VIEWER = { 'project.document.update': { reason: 'role_limit', minimum_role
 
 beforeEach(() => {
   setCurrentUser({ username: 'tester', email: null, isAdmin: false })
+  serveSeededUserRefresh()
 })
 afterEach(() => {
   setCurrentUser(null)

@@ -5,7 +5,7 @@ import AiRoleSelect from '@/features/ai/roles/AiRoleSelect.vue'
 import type { AiRoleProfiles } from '@/features/ai/types'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The AI model pickers opt into `appearance: base-select`; nothing else does. jsdom has no layout or pseudo-element
@@ -16,6 +16,7 @@ const ADMIN = { username: 'admin', email: null, isAdmin: true }
 describe('class wiring and unchanged behaviour', () => {
   beforeEach(() => {
     setCurrentUserWithCaps(ADMIN)
+    serveSeededUserRefresh()
   })
   afterEach(() => {
     setCurrentUserWithCaps(null)
