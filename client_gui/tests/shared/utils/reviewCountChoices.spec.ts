@@ -26,7 +26,7 @@ describe('shared review-count choices', () => {
     expect([-1, 0, 1, 7].map(reviewCountKind)).toEqual(['until_pass', 'none', 'times', 'times'])
   })
 
-  it.fails('product bug: the Inspector duplicates the shared hidden review-count set instead of reusing it', () => {
+  it('the Inspector reuses the shared hidden review-count set instead of duplicating it', () => {
     expect(AI_REVIEW_COUNT_HIDDEN).toBe(REVIEW_COUNT_HIDDEN)
   })
 

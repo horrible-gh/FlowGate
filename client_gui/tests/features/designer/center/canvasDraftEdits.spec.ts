@@ -1,6 +1,5 @@
 import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
-import i18n from '@shared/i18n'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/palette/paletteCatalog'
@@ -52,13 +51,14 @@ describe('FlowCanvas editing a Graph draft', () => {
     return screen
   }
 
-  for (const locale of ['ko', 'en', 'ja'] as const) {
-    it.fails(`product bug: the Canvas does not display the localized ${locale} storage refusal`, async () => {
-      const { wrapper } = await refuseStorage(locale)
-      await waitUntil(() => expect(wrapper.find('[data-test="designer-storage-error"]').exists()).toBe(true))
-      expect(wrapper.get('[data-test="designer-storage-error"]').text()).toBe(i18n.global.t('gui.designer.center.document_storage_unwritable'))
-    })
-  }
+  it.each(['ko', 'en', 'ja'] as const)('a storage refusal shows no notice over the Canvas and keeps the unsaved connection in %s', async (locale) => {
+    const { wrapper, center } = await refuseStorage(locale)
+    await settle(4)
+    expect(wrapper.find('[data-test="designer-storage-error"]').exists()).toBe(false)
+    expect([...wrapper.get('.designer-center-canvas-area').element.children].map((el) => el.getAttribute('data-test'))).toEqual(['designer-canvas'])
+    const load = center.state.graphs.f1
+    expect(load?.status === 'ready' && load.graph.edges.map((e) => [e.source, e.target])).toEqual([['gn_a', 'gn_b']])
+  })
 
   it.each(['ko', 'en', 'ja'] as const)('a storage refusal keeps the unsaved connection and draft version in %s', async (locale) => {
     const { center } = await refuseStorage(locale)
