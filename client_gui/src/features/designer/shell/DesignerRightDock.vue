@@ -237,7 +237,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, reactive, ref, shallowReactive, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onUpdated, reactive, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
@@ -459,6 +459,8 @@ watch(
   () => { if (restorePending.size > 0) restoreScroll() },
   { flush: 'post' },
 )
+// The pane's v-show is applied after that watcher runs, so a box moved back to its tab is laid out only by now.
+onUpdated(() => { if (restorePending.size > 0) restoreScroll() })
 
 // rightDockTools `focusTool`: a window is restored and raised; a tab is selected (the Shell opens the Dock on it).
 watch(() => rightDockTools.focus.seq, async () => {
