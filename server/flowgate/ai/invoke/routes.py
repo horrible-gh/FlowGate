@@ -167,6 +167,9 @@ class AiInvokeStartRequest(BaseModel):
     # the screen this chat call was made from -- mobile (the phone / tablet screen) or desktop. Fixed on the
     # chat token; a mobile-screen chat works in the chat alone (flowgate.account.identity.tokens.client_device). Chat only.
     client_device: Optional[str] = None
+    # F175-11: the mode the chat screen showed for this call (read_only / execute / edit_once / edit). The call is
+    # taken with the narrower of it and the stored mode; it never widens the grant. Omitted: the stored mode. Chat only.
+    client_source_access_mode: Optional[str] = None
 
 
 # the values client_provider_origin may take.
@@ -575,6 +578,14 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
         elif body.client_device not in chat_client_device.VALUES:
             errors.append({"loc": chat_client_device.FIELD,
                            "msg": "must be one of " + ", ".join(sorted(chat_client_device.VALUES))})
+    if body.client_source_access_mode is not None:
+        shown_mode_values = token_service.CLIENT_SOURCE_ACCESS_VALUES
+        if body.action_scope != "chat":
+            errors.append({"loc": token_service.CLIENT_SOURCE_ACCESS_FIELD,
+                           "msg": "only available for action_scope=chat"})
+        elif body.client_source_access_mode not in shown_mode_values:
+            errors.append({"loc": token_service.CLIENT_SOURCE_ACCESS_FIELD,
+                           "msg": "must be one of " + ", ".join(sorted(shown_mode_values))})
     if errors:
         return _validation_failed(errors)
 
@@ -768,6 +779,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 command_access=_chat_token_rec.get("command_access"),
                 # the screen the call was made from, as fixed on the token ("mobile": no card surface).
                 client_device=_chat_token_rec.get("client_device"),
+                client_source_access_mode=body.client_source_access_mode,
                 # this token belongs to a live run, so the CLI
                 # provider is told how to request commands for it (chat run hook port).
                 command_execution=True,
@@ -1191,6 +1203,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             capability_warning_ack=body.capability_warning_ack,
             client_provider_origin=body.client_provider_origin,
             client_device=body.client_device,
+            client_source_access_mode=body.client_source_access_mode,
         )
     except HTTPException as exc:
         if recovery_exec_id:
