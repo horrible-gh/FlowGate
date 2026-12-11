@@ -27,13 +27,13 @@ const graphNode = (fields: Record<string, unknown>) => ({ ...UNASSIGNED_REQ_NODE
 const graphOwned = (node: ReturnType<typeof graphNode>, ownership = 'graph') => selectionOf({ ...UNASSIGNED_GRAPH, ownership, nodes: [node] } as typeof UNASSIGNED_GRAPH, node.id as string)
 
 describe('the real registry on Nodes without a document', () => {
-  it('shows a Graph gate with the result box owning the decisions and none in the card body', async () => {
+  it('shows a Graph gate with settings only and approval in its header', async () => {
     const { wrapper } = await mountFrame(SELECTIONS.graphGate)
-    expect(tabLabels(wrapper)).toEqual(['문서', '설정', 'Q&A'])
-    // The approval bar belongs to a Graph Flow's documents tab; a gate draws none, and the card memos follow the card lines.
-    expect(sections(wrapper)).toEqual(['gateCard', 'cardMemo'])
+    expect(tabLabels(wrapper)).toEqual(['설정'])
+    // Check cards no longer draw the documents/Q&A tabs; decisions stay in the header.
+    expect(sections(wrapper)).toEqual(['checkSettings'])
     expect(wrapper.find('[data-test="inspector-card-approval"]').exists()).toBe(false)
-    expect(get(wrapper, 'gate-result').text()).toContain('확인 결과')
+    expect(wrapper.find('[data-test="gate-result"]').exists()).toBe(false)
     const confirm = get(wrapper, 'designer-inspector-header').get('[data-test="gate-confirm"]')
     expect(confirm.attributes('disabled')).toBeDefined()
   })
@@ -63,14 +63,10 @@ describe('the real registry on Nodes without a document', () => {
 })
 
 describe('the layout of the Inspector', () => {
-  it('keeps the tabs and a result line on a Graph gate without a document, with check settings and an empty Q&A', async () => {
+  it('shows automatic approval and Git settings immediately for a Graph gate without a document', async () => {
     const { wrapper } = await mountFrame(SELECTIONS.graphGate)
-    expect(tabLabels(wrapper)).toEqual(['문서', '설정', 'Q&A'])
-    expect(get(wrapper, 'inspector-gate-card').get('[data-test="gate-result"] strong').text()).toBe('확인 결과')
-    await clickTab(wrapper, 'Q&A')
-    expect(get(wrapper, 'designer-inspector-tab-state').attributes('data-state')).toBe('empty')
-    expect(get(wrapper, 'designer-inspector-tab-state').text()).toBe('')
-    await clickTab(wrapper, '설정')
+    expect(tabLabels(wrapper)).toEqual(['설정'])
+    expect(wrapper.find('[data-test="inspector-gate-card"]').exists()).toBe(false)
     expect(sections(wrapper)).toEqual(['checkSettings'])
     expect(wrapper.find('[data-test="designer-inspector-tab-state"]').exists()).toBe(false)
     expect(get(wrapper, 'inspector-check-settings').exists()).toBe(true)
