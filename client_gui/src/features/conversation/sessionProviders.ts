@@ -4,7 +4,39 @@ import { ConversationRequestError } from './api'
 import { draftUserId } from './drafts'
 import type { ChatPick, SessionContext, SessionProvidersMembers, SettingsAnswer } from './sessionContext'
 import { messageOf } from './sessionHelpers'
-import type { ChatSettings, ConversationScope } from './types'
+import type { ChatSettings, ConversationScope, SendAction } from './types'
+
+function sameScope(left: ConversationScope | null, right: ConversationScope | null): boolean {
+  return left === null ? right === null : !!right && left.projectId === right.projectId && left.groupId === right.groupId
+}
+
+/**
+ * The send action a message of `scope` pins when sent: the setting shown once it is that Flow's answer, else undefined
+ * (settled when the message is accepted: settleSendAction).
+ */
+export function knownSendAction(settings: ChatSettings, scope: ConversationScope | null): SendAction | undefined {
+  return !scope || sameScope(settings.sourceAccessScope, scope) ? settings.sendAction : undefined
+}
+
+/**
+ * The send action of an accepted message pinned undecided: the answer of its own Flow, never of the Flow on screen.
+ * A screen still on that Flow without its answer takes it too. A failed read is `none`: nothing runs, the chat goes on.
+ */
+export async function settleSendAction(ctx: SessionContext, scope: ConversationScope | null): Promise<SendAction> {
+  if (!scope) return ctx.state.settings.sendAction
+  const known = knownSendAction(ctx.state.settings, scope)
+  if (known) return known
+  const gen = ctx.scopeGen
+  const mark = ctx.settingsMark()
+  try {
+    const settings = await ctx.source.fetchChatSettings(scope)
+    if (!sameScope(settings.sourceAccessScope, scope)) return 'none'
+    if (ctx.settingsCurrent(gen, scope) && !knownSendAction(ctx.state.settings, scope)) ctx.applySettings(settings, scope, { mark })
+    return settings.sendAction
+  } catch {
+    return 'none'
+  }
+}
 
 export function createSessionProviders(ctx: SessionContext): SessionProvidersMembers {
   const { chatProviders, notify, ownerKey, providerName, source, state } = ctx
@@ -333,10 +365,6 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       ctx.providersShownProject = null
     }
   }
-  function sameScope(left: ConversationScope | null, right: ConversationScope | null): boolean {
-    return left === null ? right === null : !!right && left.projectId === right.projectId && left.groupId === right.groupId
-  }
-
   function settingsCurrent(gen: number, scope: ConversationScope | null): boolean {
     return !ctx.disposed && gen === ctx.scopeGen && sameScope(scope, state.scope)
   }
