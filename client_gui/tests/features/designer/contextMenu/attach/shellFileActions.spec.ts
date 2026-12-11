@@ -17,6 +17,7 @@ import {
 import { choose, dialog, q, submitButton } from '@testkit/seed/features/designer/contextMenu/attach/menuActionWindow'
 import { rightClick, states } from '@testkit/seed/features/designer/contextMenu/menuDom'
 import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 let server: ShellServer
 beforeEach(() => {
@@ -155,15 +156,19 @@ describe('File Explorer file commands in the Shell: Review changes', () => {
     apiFake.on('GET /auth/connection-check', networkError())
     const w = await openFileExplorer()
     const clock = fakeClock()
-    await openDiff(w)
-    await clock.advance(20_000)
-    await flush()
-    expect(q('dma-refusal')?.dataset.reason).toBe('network')
-    expect(q('dma-refusal')!.textContent).toContain('연결하지 못했습니다')
-    expect(q('dma-refusal')!.dataset.status).toBeUndefined()
-    expect(q('dma-refusal-text')!.getAttribute('title')).toBeNull()
-    expect(q('dma-diff-lines')).toBeNull()
-    expect(q('dma-retry')).not.toBeNull()
+    try {
+      await openDiff(w)
+      await clock.advance(20_000)
+      await flush()
+      expect(q('dma-refusal')?.dataset.reason).toBe('network')
+      expect(q('dma-refusal')!.textContent).toContain('연결하지 못했습니다')
+      expect(q('dma-refusal')!.dataset.status).toBeUndefined()
+      expect(q('dma-refusal-text')!.getAttribute('title')).toBeNull()
+      expect(q('dma-diff-lines')).toBeNull()
+      expect(q('dma-retry')).not.toBeNull()
+    } finally {
+      await restoreConnection(clock)
+    }
   })
 
   it('a removed final newline is a change marked as no newline at the end, not as no difference', async () => {
