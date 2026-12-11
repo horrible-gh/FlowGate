@@ -355,6 +355,8 @@ const loadReadErrorKey = ref<string | null>(null)
 const editDocId = ref(props.win.shown)
 /** An editor read was deferred for an upload guard: read once the guard ends (the editor shows "불러오는 중"). */
 const needReloadFlag = ref(false)
+/** An upload guard started on a clean editor: its text stays read only and is read again at the release. */
+const reloadAfterGuard = ref(false)
 let latestSequence = 0
 
 /** the session target's own read / revision route (card coordinates or the standalone doc_id). */
@@ -416,6 +418,7 @@ watch(draft, (value) => {
 
 function resetEditor(): void {
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   latestSequence += 1
   session.value = discardSession(session.value)
   draft.value = ''
@@ -445,6 +448,7 @@ async function loadEditor(): Promise<void> {
 async function readEditor(focus: boolean, adopt = true): Promise<'ok' | 'failed' | 'superseded'> {
   const docId = props.win.shown
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   if (!adopt) {
     const ctx = session.value.context
     if (!ctx) return 'superseded'
@@ -625,6 +629,7 @@ function reflect(docId: string): Promise<DocumentReflectResult> {
   }
   if (editing.value) {
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     return readEditor(false).then((result) => (result === 'superseded' ? 'skipped' : result))
   }
   body.value?.refresh({ docId: props.win.shown, revisionNo: null })
@@ -642,11 +647,12 @@ const unregisterEdit = registerDocumentEditEntry({
     // A surviving clean editor must read after release even if the Designer leaves during saving.
     // Its old text stays read-only until release starts the deferred read synchronously.
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
-    needReloadFlag.value = true
+    reloadAfterGuard.value = true
   },
   onRelease: () => {
-    if (!needReloadFlag.value || documentIoGuarded(ioDocId.value)) return
+    if (!(needReloadFlag.value || reloadAfterGuard.value) || documentIoGuarded(ioDocId.value)) return
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
     void loadEditor()
   },
