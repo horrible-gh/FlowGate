@@ -116,9 +116,8 @@ describe('the sign-in page steps', () => {
     expect(address.navigations).toEqual(landing)
   })
 
-  // The server answers a wrong one-time code with 401 invalid_code, and the api layer turns every 401 without a stored
-  // refresh token into a session-ended redirect before the page sees the answer.
-  it.fails('product bug: a wrong one-time code sends the page back to /login instead of showing the invalid-code message', async () => {
+  // The server answers a wrong one-time code with 401 invalid_code; the page stays on the code step.
+  it('a wrong one-time code keeps the code step and shows the invalid-code message', async () => {
     apiFake.on('POST /auth/login', apiFake.ok({ totp_required: true, temp_token: 't-2' }))
     apiFake.on('POST /auth/totp', unauthorized('invalid_code'))
     const wrapper = await openPage()
@@ -129,6 +128,26 @@ describe('the sign-in page steps', () => {
 
     expect(sentBodies('POST', '/auth/totp')).toEqual([{ temp_token: 't-2', code: '123456' }])
     expect(wrapper.get('[data-testid="login-status"]').text()).toBe('인증 코드가 올바르지 않습니다.')
+    expect(address.navigations).toEqual([])
+  })
+
+  // The server answers a wrong backup code with 401 invalid_backup_code; the page stays on the backup-code step.
+  it('a wrong backup code keeps the backup-code step and shows the invalid-backup-code message', async () => {
+    apiFake.on('POST /auth/login', apiFake.ok({ totp_required: true, temp_token: 't-3' }))
+    apiFake.on('POST /auth/totp/backup', unauthorized('invalid_backup_code'))
+    const wrapper = await openPage()
+    await signIn(wrapper)
+    await wrapper.get('[data-testid="totp-use-backup"]').trigger('click')
+
+    await wrapper.get('#fg-login-backup-code').setValue('WXYZ-0000')
+    await wrapper.get('form').trigger('submit')
+    await settle(2)
+
+    expect(sentBodies('POST', '/auth/totp/backup')).toEqual([{ temp_token: 't-3', backup_code: 'WXYZ-0000' }])
+    expect(apiFake.sequence()).not.toContain('POST /auth/refresh')
+    expect(wrapper.get('h1').text()).toBe('백업 코드 입력')
+    expect(wrapper.find('#fg-login-backup-code').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('백업 코드가 올바르지 않습니다.')
     expect(address.navigations).toEqual([])
   })
 
@@ -147,6 +166,22 @@ describe('the sign-in page steps', () => {
     expect(sentBodies('POST', '/auth/totp/enroll')).toEqual([{ temp_token: 'tmp-1' }])
     expect(wrapper.get('[data-testid="totp-setup-secret"]').text()).toBe('ABCD EFGH IJKL')
     expect(wrapper.get('[data-testid="totp-setup-backup"]').text()).toContain('A-1')
+  })
+
+  // The server answers an expired sign-in token at the enrolment start with 401 token_expired.
+  it('an expired sign-in token at the enrolment start returns to the sign-in form with the expired-session message', async () => {
+    apiFake.on('POST /auth/login', apiFake.ok({ totp_setup_required: true, temp_token: 'tmp-2' }))
+    apiFake.on('POST /auth/totp/enroll', unauthorized('token_expired'))
+    const wrapper = await openPage()
+    await signIn(wrapper)
+    await wrapper.get('[data-testid="totp-setup-start"]').trigger('click')
+    await settle(2)
+
+    expect(sentBodies('POST', '/auth/totp/enroll')).toEqual([{ temp_token: 'tmp-2' }])
+    expect(apiFake.sequence()).not.toContain('POST /auth/refresh')
+    expect(wrapper.get('h1').text()).toBe('FlowGate 로그인')
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('세션이 만료되었습니다. 다시 로그인해 주세요.')
+    expect(address.navigations).toEqual([])
   })
 
   // The server tells a first sign-in with `first_login_required` beside the tokens (it sends no `pw_change_required`); the

@@ -60,6 +60,24 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _getRetryCount?: number
   /** This call shows its own refusal: the common "no permission" box is not raised for its 403. */
   fgSuppressForbidden?: boolean
+  /** 401 answers that are this call's own refusal, not a session end: every 401 (`true`) or those whose `detail` is listed. */
+  fgBusinessUnauthorized?: BusinessUnauthorized
+}
+
+export type BusinessUnauthorized = true | readonly string[]
+
+/** Request config declaring which 401 answers the caller handles itself; they are handed back without a refresh. */
+export const businessUnauthorized = (codes: BusinessUnauthorized): AxiosRequestConfig => {
+  const config: AxiosRequestConfig & Pick<RetryableRequestConfig, 'fgBusinessUnauthorized'> = { fgBusinessUnauthorized: codes }
+  return config
+}
+
+const isBusinessUnauthorized = (config: RetryableRequestConfig, data: unknown): boolean => {
+  const declared = config.fgBusinessUnauthorized
+  if (declared === true) return true
+  if (!declared) return false
+  const detail = data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined
+  return typeof detail === 'string' && declared.includes(detail)
 }
 
 export const getBaseUrl = (): string =>
@@ -656,6 +674,10 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status !== 401 || !originalRequest || originalRequest._retry) {
+      return Promise.reject(error)
+    }
+
+    if (isBusinessUnauthorized(originalRequest, error.response?.data)) {
       return Promise.reject(error)
     }
 
