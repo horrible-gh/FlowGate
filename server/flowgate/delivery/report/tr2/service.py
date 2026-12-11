@@ -407,7 +407,7 @@ def write_body_atomically(path, body: dict) -> None:
 
 # every way the source root can be missing, by who can fix it. Git on: the
 # group worktree is not usable YET (still provisioning, or provisioning lost a lock race) -
-# a retry or a synchronous ensure can fix it. Git off: src/<project_name>/<branch> is not
+# a retry or a synchronous ensure can fix it. Git off: src/<project_name>/branches/<branch> is not
 # there and nothing in FlowGate creates it - only an operator can, so it is not retryable.
 SOURCE_ROOT_ERROR_CODES = frozenset({
     "tr2_git_unavailable", "tr2_source_root_missing", "tr2_worktree_provision_failed",

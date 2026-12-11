@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { themeTokenViolations } from '@testkit/rules/designerRules'
+import { readSource, splitViolations } from '@testkit/rules/folderRules'
+import { realRoots } from '@testkit/rules/sourceFiles'
+import { blockFrom, ruleByPattern, ruleFromSelector, ruleViolations, styleAfter, textExpectationViolations } from '@testkit/rules/styleRules'
+
+const { srcRoot } = realRoots
+const NARROW = '@media (max-width: 1120px)'
+const INSPECTOR = 'features/designer/inspector/DesignerInspector.vue'
+const MENU_VIEW = 'features/designer/contextMenu/DesignerContextMenu.vue'
+
+describe('designer at narrow widths', () => {
+  const narrow = () => blockFrom(readSource(srcRoot, 'app/App.vue'), NARROW) ?? ''
+
+  it('keeps the full-screen app shell pinned to the viewport', () => {
+    expect(textExpectationViolations('App.vue narrow block', narrow(), {
+      has: [
+        /\.gui-app-shell\.is-fullscreen\s*\{[^}]*height:\s*100vh;[^}]*overflow:\s*hidden;/,
+        /\.gui-app-shell\.is-fullscreen \.gui-route-content\s*\{[^}]*overflow:\s*hidden;/,
+      ],
+    })).toEqual([])
+  })
+
+  it('lets ordinary screens still scroll as a page', () => {
+    expect(textExpectationViolations('App.vue narrow block', narrow(), { has: [/\.gui-app-shell\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/] })).toEqual([])
+  })
+
+  it('has no page-height minimum of its own in the designer shell at that width', () => {
+    expect(textExpectationViolations('DesignerShell.vue', readSource(srcRoot, 'features/designer/shell/DesignerShell.vue'), { lacks: [NARROW] })).toEqual([])
+  })
+})
+
+describe('designer tab strips at narrow widths', () => {
+  it('keeps every inspector tab on screen: tabs shrink to the minimum and the strip never wraps', () => {
+    const style = styleAfter(readSource(srcRoot, INSPECTOR), '<style scoped>')
+    expect(ruleViolations('DesignerInspector.vue', style, ruleFromSelector, [
+      // The gap and side padding come from the tab strip style, not from a CSS literal that could drift.
+      { selector: '.designer-inspector-tabs', has: [/flex-wrap:\s*nowrap;/, /min-width:\s*0;/], lacks: [/\bgap:|\bpadding:/] },
+      {
+        selector: '.designer-inspector-tabs :deep(.ui-tab)',
+        has: [/flex:\s*0 1 auto;/, /min-width:\s*var\(--inspector-tab-min-width\);/, /box-sizing:\s*border-box;/, /text-overflow:\s*ellipsis;/, /white-space:\s*nowrap;/],
+      },
+    ])).toEqual([])
+  })
+
+  const dockLines = (file: string, selector: string): string[] => {
+    const style = styleAfter(readSource(srcRoot, `features/designer/shell/${file}`), '<style scoped>')
+    const expectations = [
+      { selector, has: [/flex-wrap:\s*nowrap;/] },
+      {
+        selector: `${selector} :deep(.ui-tab)`,
+        has: [
+          /flex:\s*1 1 0;/, /min-width:\s*0;/, /box-sizing:\s*border-box;/, /white-space:\s*nowrap;/, /overflow:\s*hidden;/, /text-overflow:\s*ellipsis;/,
+          /border:\s*1px solid var\(--fg2-line-strong\);/,
+        ],
+      },
+      { selector: `${selector} :deep(.ui-tab.is-active)`, has: [/background:\s*var\(--fg2-status-info-bg\);/] },
+      ...(file === 'DesignerRightDock.vue'
+        ? [
+            { selector: '.designer-right-tab-icon', has: [/flex:\s*none;/] },
+            { selector: '.designer-right-tab-label', has: [/min-width:\s*0;/, /text-overflow:\s*ellipsis;/] },
+          ]
+        : []),
+    ]
+    return ruleViolations(file, style, ruleFromSelector, expectations)
+  }
+
+  // The lines of each known bug; every other line of the same dock must stay empty.
+  for (const [file, selector, bug, known] of [
+    ['ExplorerModeTabs.vue', '.explorer-mode-tabs', 'ExplorerModeTabs.vue has no scoped tab rules', /: no rule for /],
+    ['DesignerRightDock.vue', '.designer-right-tabs', 'the right dock tab rule lacks min-width: 0', /\.designer-right-tabs :deep\(\.ui-tab\) lacks \/min-width/],
+  ] as const) {
+    it.fails(`product bug: ${bug}`, () => {
+      expect(splitViolations(dockLines(file, selector), known).known).toEqual([])
+    })
+
+    it(`keeps the other tab rules of ${file} to the shared dock tab style`, () => {
+      expect(splitViolations(dockLines(file, selector), known).rest).toEqual([])
+    })
+  }
+})
+
+describe('designer context menu styles', () => {
+  it('uses only theme tokens that the theme file defines', () => {
+    expect(themeTokenViolations(readSource(srcRoot, MENU_VIEW), readSource(srcRoot, 'app/styles/theme.css'))).toEqual([])
+  })
+
+  it('carries the mock-up sizes in its source CSS: width 186 to 236, 5px padding, 33px items, 16px icon column', () => {
+    const css = styleAfter(readSource(srcRoot, MENU_VIEW), '<style scoped>')
+    expect(ruleViolations('DesignerContextMenu.vue', css, ruleByPattern, [
+      {
+        selector: '.designer-context-panel',
+        has: [
+          'min-width: min(186px, calc(100vw - 16px))', 'max-width: min(236px, calc(100vw - 16px))', 'max-height: calc(100vh - 16px)',
+          'padding: 5px', 'border-radius: var(--fg2-control-radius-lg)', 'box-shadow: 0 14px 38px',
+        ],
+      },
+      { selector: '.designer-context-item', has: ['gap: 10px', 'min-height: 33px', 'padding: 7px 9px', 'border-radius: 5px'] },
+      { selector: '.designer-context-item[aria-disabled="true"]', has: ['opacity: 0.4'] },
+      { selector: '.designer-context-icon', has: ['flex: 0 0 16px', 'font-size: 13px'] },
+      { selector: '.designer-context-label', has: ['white-space: nowrap'] },
+      { selector: '.designer-context-separator', has: ['height: 1px', 'margin: 5px'] },
+    ])).toEqual([])
+  })
+})

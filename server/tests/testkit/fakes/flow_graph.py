@@ -96,3 +96,13 @@ def undecided_policy():
     yield make
     for key, (value, version) in previous.items():
         policies.set_system_default(key, value, version)
+
+
+@pytest.fixture
+def unreadable_start_document(monkeypatch):
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+
+    def broken(_doc_id):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(ai_node_starter.db_documents, "get_by_id", broken)

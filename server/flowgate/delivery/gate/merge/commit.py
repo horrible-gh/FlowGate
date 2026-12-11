@@ -240,7 +240,8 @@ _ADD_PATHSPEC_CHUNK = 50
 FINALIZE_ARTIFACT_LIST_MAX = 200
 
 
-def _stage_worker_edits(wt_path: Path) -> tuple[list[str], bool]:
+def _stage_worker_edits(wt_path: Path,
+                        untracked: Optional[Sequence[str]] = None) -> tuple[list[str], bool]:
     """Stage a worktree's leftover edits under the tool-debris rule — the shared half.
 
     Returns ``(excluded_artifacts, has_staged)``. Two callers use it and they must not
@@ -258,10 +259,13 @@ def _stage_worker_edits(wt_path: Path) -> tuple[list[str], bool]:
     ``has_staged`` is false when the index came out empty — a worktree dirty ONLY because
     of debris. That is the gate doing its job, not a failure, and each caller decides what
     to do with it (finalize skips the commit; the TR path reports ``artifacts_only``).
+
+    ``untracked``: the caller's listing of the same tree, taken under the lock it holds;
+    the tree is not listed again.
     """
     from flowgate.delivery.gate.merge import review as _gs
     kept, artifacts = path_exclusion_rules.partition_paths(
-        _worktree_untracked_paths(wt_path)
+        _worktree_untracked_paths(wt_path) if untracked is None else sorted(untracked)
     )
     proc = _gs._run_git(["add", "-u"], cwd=wt_path)
     if proc.returncode != 0:
@@ -346,7 +350,8 @@ TR_COMMIT_LOCK_WAIT_SEC = 0
 
 
 def create_tr_commit(group_id: str, subject: str, *,
-                     before_commit: Optional[Callable[[Path], Optional[str]]] = None) -> dict:
+                     before_commit: Optional[Callable[[Path], Optional[str]]] = None,
+                     prepare: Optional[Callable[[Path], tuple]] = None) -> dict:
     """Commit the group worktree's pending work as one TR's commit point.
 
     Called right after a TR approval has committed, so it must **never
@@ -362,6 +367,10 @@ def create_tr_commit(group_id: str, subject: str, *,
 
     The gates mirror the cancel side's G2~G9 in the same order, so the
     two halves of this feature never disagree about what "this group has git" means.
+
+    ``prepare(wt_path) -> (skip_reason, subject, untracked)`` runs under the lock right
+    before staging: a skip_reason ends the attempt as that skip, a subject replaces the
+    given one, and an untracked listing is staged instead of listing the tree again.
     """
     from flowgate.delivery.gate.merge import review as _gs
     blank = {
@@ -420,8 +429,14 @@ def create_tr_commit(group_id: str, subject: str, *,
             reason = before_commit(wt_path)
             if reason:
                 return skip(reason)
+        untracked = None
+        if prepare is not None:
+            reason, prepared_subject, untracked = prepare(wt_path)
+            if reason:
+                return skip(reason)
+            subject = prepared_subject or subject
 
-        return _commit_worktree(wt_path, subject, cfg, group_id)
+        return _commit_worktree(wt_path, subject, cfg, group_id, untracked=untracked)
     except Exception:
         _log.warning("tr commit point failed for group %s", group_id, exc_info=True)
         return skip("commit_failed")
@@ -430,13 +445,14 @@ def create_tr_commit(group_id: str, subject: str, *,
 
 
 def _commit_worktree(wt_path: Path, subject: str, cfg: dict, owner: str, *,
-                     body: Optional[str] = None, expected_parent: Optional[str] = None) -> dict:
+                     body: Optional[str] = None, expected_parent: Optional[str] = None,
+                     untracked: Optional[Sequence[str]] = None) -> dict:
     """Shared staging/exclusions/commit/HEAD flow. The caller owns its G or W lock."""
     from flowgate.delivery.gate.merge import review as _gs
     def skip(reason, artifacts=None):
         return _attempt_skip(reason, artifacts)
 
-    artifacts, has_staged = _stage_worker_edits(wt_path)
+    artifacts, has_staged = _stage_worker_edits(wt_path, untracked)
     if not has_staged:
         # K3 / the plan: "changed nothing" and "changed only debris" are
         # two different sentences on screen, so they stay two different codes.

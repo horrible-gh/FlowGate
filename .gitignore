@@ -72,6 +72,8 @@ eggs/
 lib/
 lib64/
 parts/
+# client_gui keeps real source/test folders named `parts` (inspector parts and their test seeds); the Python-build `parts/` rule above must not hide them.
+!/client_gui/**/parts/
 sdist/
 var/
 wheels/

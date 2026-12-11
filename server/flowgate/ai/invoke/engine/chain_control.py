@@ -37,6 +37,18 @@ def cancel_run(run_id: str) -> dict:
     if run["status"] == "finished":
         # Cancel raced the natural finish — idempotent OK, no kill.
         return {"ok": True, "run_id": run_id, "status": "finished"}
+    if run.get("action_scope") == "chat" and run.get("chat_edit_once_token_id"):
+        # F175-7: an edit-once call's cancel goes on its lease row before anything is stopped, so a restart before
+        # its cleanup still gives the one time back. Unrecorded, nothing is cancelled and the caller is told to retry
+        # -- answering "cancelling" would let the startup reclaim read the user's cancel as a restart cut-off. False
+        # (no lease row left) needs nothing: no restart can find the run.
+        try:
+            db_group_ai_leases.mark_cancel_requested(run.get("group_id"), run_id, now_iso())
+        except Exception:
+            logger.warning("ai-invoke %s: cancel mark failed; cancel refused", run_id, exc_info=True)
+            raise _http_error(503, "cancel_not_recorded",
+                              "The cancel could not be recorded. Nothing was stopped; retry the cancel.",
+                              run_id=run_id) from None
 
     def announce() -> None:
         run["status"] = "cancelling"

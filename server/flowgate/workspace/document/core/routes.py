@@ -188,7 +188,7 @@ def preflight_next_empty_document(
 ) -> dict:
     """Would ``POST /next-empty`` for this type be refused for a reason a retry cannot fix?
 
-    0660 T0004 §1.2: a git-off project with no ``src/<project_name>/<branch>`` can never
+    A git-off project with no ``src/<project_name>/branches/<branch>`` can never
     get a TR2, however often the user presses [생성]. The create dialog asks here when it
     opens, so the operator guidance shows up front instead of after a failed attempt.
     Read-only: a git-on group whose worktree is not ready yet answers ``ok`` because the

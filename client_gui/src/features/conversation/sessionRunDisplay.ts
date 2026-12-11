@@ -142,11 +142,15 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
         createdAt: run.finishedAt ?? run.startedAt ?? null, tone: line.tone, code: line.code, text: line.text,
       })
     }
-    if (body === 'present' && ctx.trackedRunId === run.runId && !settingsRefreshedRuns.has(run.runId)) {
+    // F175-2: every end of the tracked run reads the settings again, with or without a reply (a cancelled edit-once
+    // comes back, a used one goes). A run the screen let go at its stop is read here only while no call has started
+    // since; a call started after the stop reads them itself before it is sent (sessionAiRun settleStop).
+    const tracked = ctx.trackedRunId === run.runId && (state.runId == null || state.runId === run.runId)
+    const stopped = ctx.stoppedRuns.has(run.runId) && state.runId == null
+    if ((tracked || stopped) && !settingsRefreshedRuns.has(run.runId)) {
       settingsRefreshedRuns.add(run.runId)
       const gen = ctx.chatGen
-      void ctx.loadSettings(state.scope, () => ctx.isCurrentChat(chatId, gen) && ctx.trackedRunId === run.runId &&
-        (state.runId == null || state.runId === run.runId))
+      void ctx.loadSettings(state.scope, () => ctx.isCurrentChat(chatId, gen) && (state.runId == null || state.runId === run.runId))
     }
   }
 

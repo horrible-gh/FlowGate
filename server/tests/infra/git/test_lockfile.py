@@ -244,6 +244,26 @@ def test_stale_lock_in_a_failure_message_is_removed_once(git_remote, process_tab
     assert lockfile.clear_stale(message, seed) is False
 
 
+def test_command_stopped_before_its_stale_lock_rerun_starts_no_second_git(git_remote, process_table):
+    """F175-10: inside ``git_stop_check`` a stop seen after the failure keeps the stale lock and returns that failure;
+    the same command without a stop clears the lock and runs again."""
+    from flowgate.infra.git import command
+
+    seed = git_remote().seed
+    lock = make_lock(seed / ".git" / "index.lock")
+    asked = []
+
+    def stopped():
+        asked.append(True)
+        return True
+
+    with command.git_stop_check(stopped):
+        first = command._run_git(["reset", "--hard", "HEAD"], cwd=seed)
+    assert first.returncode != 0 and lock.exists() and asked == [True]
+    again = command._run_git(["reset", "--hard", "HEAD"], cwd=seed)
+    assert again.returncode == 0 and not lock.exists() and asked == [True]
+
+
 def test_old_lock_in_a_failure_message_is_kept_while_git_works_in_the_repository(git_remote, process_table):
     seed = git_remote().seed
     lock = make_lock(seed / ".git" / "index.lock")

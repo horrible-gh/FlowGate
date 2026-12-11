@@ -38,7 +38,6 @@ from flowgate.delivery.gate.repository.git_integration import (  # pure session 
     MERGE_REVIEW_SESSION_KINDS as _MERGE_REVIEW_KINDS,
     is_branch_merge_session as _is_branch_merge_session,
 )
-from flowgate.infra.storage.paths import project_dir_name
 
 from flowgate.infra.process.route_logging import forward_to_file_log
 from flowgate.infra.git.credentials import GitServiceError
@@ -91,8 +90,13 @@ MERGE_ACTIONS = ("merge", "merge_only")
 ORIGIN_MANUAL_MERGE = "manual_merge"
 RECOVERY_MERGE_COMMIT_KEY = "recovery_merge_commit"
 
-WORKSPACES_DIR = "git_merge_targets"
-WORKSPACE_TREE = "tree"
+# Managed target workspace layout. The merge folder of an ordinary branch is that branch's own
+# source folder (``src_root(project_name, branch)``). Its owner marker never sits in ``src``: it lives
+# in the base repository's git common dir under ``flowgate/merge_targets/<workspace_key>/``. A
+# base-target branch merge cannot use the base branch's source folder (that is the shared base
+# checkout), so its temporary detached folder is ``DETACHED_TREE`` next to its marker.
+MERGE_TARGETS_DIR = ("flowgate", "merge_targets")
+DETACHED_TREE = "detached"
 OWNER_MARKER = "owner.json"
 _SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _SLUG_MAX = 40
@@ -172,22 +176,83 @@ def workspace_key(branch: str) -> str:
     return f"{slug}-{digest}"
 
 
-def workspaces_root() -> Path:
+# base checkout path -> its git common dir, as ``git rev-parse --git-common-dir`` answered.
+_COMMON_DIRS: dict[str, Path] = {}
+
+
+def _git_common_dir(project_id: str) -> Path:
+    """The git common dir of the project's base repository (``git rev-parse --git-common-dir``
+    run in the base checkout). Remembered per base checkout path once git answered; while git
+    cannot answer, the checkout's own ``.git`` (the common dir of a primary checkout) is used
+    and nothing is remembered."""
     from flowgate.delivery.gate.merge import review as _gs
-    return _gs.get_storage_root() / WORKSPACES_DIR
+    base_root = _gs._base_root_of(project_id)
+    if base_root is None:
+        raise GitServiceError(409, "invalid_state", "base checkout is not available")
+    key = str(base_root)
+    known = _COMMON_DIRS.get(key)
+    if known is not None and known.is_dir():
+        return known
+    try:
+        proc = _gs._run_git(["rev-parse", "--git-common-dir"], cwd=base_root)
+        out = (proc.stdout or "").strip() if proc.returncode == 0 else ""
+    except Exception:  # noqa: BLE001 -- an unreadable checkout falls back to its .git path
+        out = ""
+    if not out:
+        return base_root / ".git"
+    common = (base_root / out).resolve()
+    _COMMON_DIRS[key] = common
+    return common
 
 
-def workspace_dir(project_id: str, branch: str) -> Path:
-    """``{storage}/git_merge_targets/{project_dir}/{workspace_key}``.
+def marker_dir(project_id: str, branch: str) -> Path:
+    """``<git common dir>/flowgate/merge_targets/<workspace_key>``: where ``branch``'s owner marker
+    (and the detached folder of a base-target merge) lives.
 
-    Outside ``{storage}/src`` (the source explorer / src_root area) and outside the
-    OS temp directory; recomputable from (project, branch) alone after a restart."""
-    root = workspaces_root()
-    path = root / project_dir_name(project_id) / workspace_key(branch)
-    resolved_root = root.resolve()
-    resolved = path.resolve()
-    if resolved_root not in resolved.parents:
+    Outside ``{storage}/src`` and outside the OS temp directory; recomputable from
+    (project, branch) alone after a restart."""
+    root = _git_common_dir(project_id).joinpath(*MERGE_TARGETS_DIR)
+    path = root / workspace_key(branch)
+    # the marker folder itself is never a link: its marker and detached folder are removed through it.
+    if path.is_symlink() or root.resolve() not in path.resolve().parents:
         raise GitServiceError(422, "invalid_request", "unsafe merge target workspace path")
+    return path
+
+
+def merge_tree_dir(project_id: str, branch: str, *, detached: bool = False) -> Path:
+    """The folder a merge into ``branch`` runs in.
+
+    An ordinary branch merges in its own source folder, ``src_root(project_name, branch)``
+    (the folder is the branch's dedicated worktree, kept between merges). A base-target
+    branch merge (``detached``) merges in ``DETACHED_TREE`` under :func:`marker_dir`, because
+    the base branch's source folder is the shared base checkout. The folder must stay inside
+    the area ``src_root`` puts branch folders in, and the shared base checkout is never
+    returned. The detached folder must be a real folder directly inside the marker folder:
+    a link there (or anything resolving elsewhere) is refused, so preparing and removing it
+    never reaches outside the marker folder."""
+    if detached:
+        wdir = marker_dir(project_id, branch)
+        path = wdir / DETACHED_TREE
+        if path.is_symlink() or path.resolve().parent != wdir.resolve():
+            raise GitServiceError(422, "invalid_request", "unsafe merge target workspace path")
+        return path
+    from flowgate.delivery.gate.merge import review as _gs
+    project_name = _gs._project_name(project_id)
+    if not project_name:
+        raise GitServiceError(409, "invalid_state", "project name is not available")
+    parts = branch.split("/")
+    if not branch or any(part in ("", ".", "..") for part in parts):
+        raise GitServiceError(422, "invalid_request", "unsafe merge target workspace path")
+    path = _gs.src_root(project_name, branch)
+    root = path
+    for _ in parts:
+        root = root.parent
+    resolved = path.resolve()
+    if root.resolve() not in resolved.parents:
+        raise GitServiceError(422, "invalid_request", "unsafe merge target workspace path")
+    base_root = _gs._base_root_of(project_id)
+    if base_root is not None and resolved == base_root.resolve():
+        raise GitServiceError(422, "invalid_request", "the base checkout is not a merge target workspace")
     return path
 
 
@@ -327,11 +392,13 @@ def resolve_session_target(session: dict) -> MergeTargetContext:
             target_branch=branch, is_project_base=False, root=root,
             workspace_dir=None, workspace_key=None, **common,
         )
-    wdir = workspace_dir(project_id, branch)
+    # a base-target branch merge ran in the detached folder, never in the branch's source folder.
+    detached = bool(rec.get("detached") or rec.get("target_is_base"))
     return MergeTargetContext(
         project_id=project_id, base_branch=rec.get("base_branch") or base_branch,
-        target_branch=branch, is_project_base=False, root=wdir / WORKSPACE_TREE,
-        workspace_dir=wdir, workspace_key=workspace_key(branch), **common,
+        target_branch=branch, is_project_base=False,
+        root=merge_tree_dir(project_id, branch, detached=detached),
+        workspace_dir=marker_dir(project_id, branch), workspace_key=workspace_key(branch), **common,
     )
 
 
@@ -505,7 +572,7 @@ def inspect_workspace(project_id: str, branch: str) -> tuple[str, dict]:
                of an unknown/other owner, unreadable marker): fail closed
     """
     from flowgate.delivery.gate.merge import review as _gs
-    wdir = workspace_dir(project_id, branch)
+    wdir = marker_dir(project_id, branch)
     claims = []
     for session in open_merge_attempts(project_id):
         rec = target_record(session)

@@ -18,7 +18,7 @@ def test_review_with_findings_is_followed_by_a_rework_and_a_passing_review(graph
 
     start_run(client, flow_id)
     try:
-        until_status(client, flow_id, card, "done")
+        until_status(client, flow_id, card, "done", timeout=60)
     except AssertionError as error:
         raise failure_report(client, flow_id, error) from None
 

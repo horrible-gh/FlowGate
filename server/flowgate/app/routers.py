@@ -42,6 +42,7 @@ from flowgate.workspace.project.projects.slug_routes import router as _slug_rout
 from flowgate.workspace.project.dashboard.routes import router as _dashboard_router
 from flowgate.ai.source.tools.routes import router as _remote_router
 from flowgate.delivery.verify.runs.routes import router as _test_run_router
+from flowgate.flow.card.document_edit.agent.scenario_routes import router as _scenario_save_router
 from flowgate.ai.invoke.routes import router as _ai_invoke_router
 from flowgate.ai.providers.engine_recipe_routes import router as _engine_recipe_router
 from flowgate.delivery.gate.git_routes import router as _git_router
@@ -143,6 +144,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_dashboard_router, prefix=f"{CONTEXT}", tags=["Dashboard"])
     app.include_router(_remote_router, prefix=f"{CONTEXT}", tags=["RemoteTool"])
     app.include_router(_test_run_router, prefix=f"{CONTEXT}", tags=["TestRun"])
+    app.include_router(_scenario_save_router, prefix=f"{CONTEXT}", tags=["TestRun"])
     app.include_router(_ai_invoke_router, prefix=f"{CONTEXT}", tags=["AiInvoke"])
     app.include_router(_engine_recipe_router, prefix=f"{CONTEXT}", tags=["EngineRecipes"])
     app.include_router(_git_router, prefix=f"{CONTEXT}", tags=["Git"])

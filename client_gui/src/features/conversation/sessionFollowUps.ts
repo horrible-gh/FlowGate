@@ -152,6 +152,15 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     settleFollowUp(chatId, gen, last && ended(last) >= since ? runEndOf(last) : 'done')
   }
 
+  /**
+   * F175-2: the end of a run [중지] let go of at once (its input opened when the server took the stop) is judged here,
+   * when the run has really ended -- the same as any end. A call the chat started since judges the marks at its own end.
+   */
+  function settleStoppedRun(chatId: string, gen: number, end: RunEnd): void {
+    if (running.value) return
+    void Promise.resolve().then(() => settleFollowUp(chatId, gen, end))
+  }
+
   watch(() => state.runId, (runId) => {
     if (runId !== null) return
     const ended = ctx.runEnd
@@ -274,6 +283,6 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     runEnd: null,
     flowWait: null,
     activeChat, timeline, running, followUpMarks, followUp, storeFollowUps, queueFollowUp, noteRunEnd, runEndOf,
-    settleFollowUpOnOpen, flowRunSeen, flowRunning, enterFlowWait, wakeFlowWait, cancelFlowWait, onStorage,
+    settleFollowUpOnOpen, settleStoppedRun, flowRunSeen, flowRunning, enterFlowWait, wakeFlowWait, cancelFlowWait, onStorage,
   }
 }
