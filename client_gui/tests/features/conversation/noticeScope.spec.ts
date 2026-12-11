@@ -14,6 +14,8 @@ import { deferred } from '@testkit/time/deferred'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
+import { resetCapabilities } from '@testkit/seed/shared/permissions/capabilities'
 
 // A notice line belongs to the Flow and the chat (or the draft) it was raised for: a create failure of one Flow must not
 // stay on top of another Flow's open chat, and a late answer of the previous Flow must not raise one there.
@@ -66,6 +68,8 @@ async function setup() {
 }
 
 async function mountPanel(source: ConversationSource, groupId: string): Promise<VueWrapper> {
+  resetCapabilities()
+  servePanelRoutes()
   const { wrapper } = await mountApp(ConversationPanel, { props: { projectId: 'p', groupId, source } })
   await settle(6)
   return wrapper

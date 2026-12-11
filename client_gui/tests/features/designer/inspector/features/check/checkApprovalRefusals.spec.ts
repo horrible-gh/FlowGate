@@ -13,6 +13,8 @@ import {
   openDialog,
   submit,
 } from '@testkit/seed/features/designer/inspector/features/check/checkScreen'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 
 const readCounts = (server: ReturnType<typeof checkServer>) =>
@@ -37,6 +39,7 @@ describe('final approval: refusals are shown and the state is read again', () =>
     ['500', httpError(500, {}), '최종 확인을 마치지 못했습니다.'],
     ['network', networkError(), '서버에 연결하지 못했습니다.'],
   ])('%s: the dialog stays open with the reason, the header line too, everything read again', async (_label, refusal, text) => {
+    const clock = fakeClock()
     const server = checkServer()
     server.answerNextApproval(refusal)
     const { wrapper: w, intents } = await mountCheck(CheckAction)
@@ -46,6 +49,10 @@ describe('final approval: refusals are shown and the state is read again', () =>
     expect(inDialog('check-dialog-failure')!.textContent).toBe(text)
     expect(line(w).attributes('data-kind')).toBe('failure')
     expect(line(w).text()).toBe(text)
+    if (_label === 'network') {
+      await restoreConnection(clock)
+      await settle(3)
+    }
     expect(readCounts(server)).toEqual([2, 2, 2])
     expect(isDisabled(w, 'check-approve')).toBe(false)
     // A refused call changed nothing: no Canvas read again.

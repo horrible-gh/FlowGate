@@ -75,14 +75,13 @@ describe('the work plan summary when the plan cannot be read', () => {
     expect(openedWorkPlans()).toEqual([WP_DOC])
 
     server.refuseNone()
+    await restoreConnection(clock)
     const readsBefore = server.planReads().length
     await planFind(wrapper, 'inspector-pane-retry').trigger('click')
     await settle()
     expect(server.planReads()).toHaveLength(readsBefore + 1)
     expect(planPaneState(wrapper).exists()).toBe(false)
     expect(planFind(wrapper, 'work-plan-progress').exists()).toBe(false)
-    // After a dropped connection the recovery probe is still pending: let it finish before the test ends.
-    await restoreConnection(clock)
   })
 
   it('keeps the plan on show and says why when a read after a server event fails', async () => {

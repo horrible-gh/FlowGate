@@ -3,10 +3,11 @@ import i18n from '@shared/i18n'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import * as api from '@/features/ai/api'
 import type { ProviderItem } from '@/features/ai/types'
-import { setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { cliCatalogReplies } from '@testkit/seed/features/ai/cliCatalogReplies'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
@@ -45,6 +46,7 @@ describe('probeMyAi request body', () => {
     await settle()
     expect(settled).toBe(true)
     await probe
+    await restoreConnection(clock)
   })
 
   it('sends local for a row without exec_location', async () => {
@@ -57,6 +59,7 @@ describe('probeMyAi request body', () => {
 
 async function mountAiList(list: ProviderItem[]) {
   setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+  serveSeededUserRefresh()
   apiFake.on('GET /api/v1/system/ai-settings', apiFake.ok({ providers: [], default_provider_id: null, updated_at: null }))
   apiFake.on('GET /api/v1/me/ai-providers', apiFake.ok({ providers: list, default_provider_id: null, updated_at: null }))
   apiFake.on('GET /api/v1/me/ai-order', apiFake.ok({ order: [] }))
