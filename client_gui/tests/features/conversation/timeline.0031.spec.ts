@@ -108,6 +108,55 @@ describe('buildTimeline', () => {
     expect(items.map((i) => i.key)).toEqual(['turn:1', 'status:early', 'turn:2', 'command:k', 'status:untimed'])
   })
 
+  // F175: a run's result line sits at its run, not at the time the run ended.
+  const runCommand = (id: string, runId: string, anchor: ActivityAnchor | null, createdAt: string | null = null): ConversationActivity =>
+    ({ ...command(id, anchor, createdAt), runId } as ConversationActivity)
+  const runStatus = (id: string, runId: string, createdAt: string | null): ConversationActivity =>
+    ({ kind: 'status', id, runId, createdAt, tone: 'info', code: 'run_cancelled', text: null })
+
+  it('puts a stopped run\'s line right after that run\'s last command, above the next call\'s commands', () => {
+    const runStart: ActivityAnchor = { seq: 1, position: 'after', state: 'run_start' }
+    const items = buildTimeline(
+      [turn(1, '2026-10-06T08:00:00Z')],
+      [
+        runCommand('a1', 'run-a', runStart, '2026-10-06T08:00:10Z'),
+        runCommand('a2', 'run-a', runStart, '2026-10-06T08:00:20Z'),
+        runCommand('b1', 'run-b', runStart, '2026-10-06T08:01:10Z'),
+        runCommand('b2', 'run-b', runStart, '2026-10-06T08:01:20Z'),
+        // The stop finished after run-b's commands were listed: its time must not move it under them.
+        runStatus('stop-a', 'run-a', '2026-10-06T08:02:00Z'),
+        status('running', null),
+      ],
+      [],
+    )
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'command:a1', 'command:a2', 'status:stop-a', 'command:b1', 'command:b2', 'status:running'])
+  })
+
+  it('puts a run\'s line after its reply and change, whatever its time says', () => {
+    const reply: ConversationTurn = { ...turn(2, '2026-10-06T08:03:00Z', 'ai'), sourceRunId: 'run-a' }
+    const items = buildTimeline(
+      [turn(1, '2026-10-06T08:00:00Z'), reply, turn(3, '2026-10-06T08:05:00Z')],
+      [runStatus('fail-a', 'run-a', '2026-10-06T09:00:00Z'), { ...change('c', at(2, 'after')), runId: 'run-a' } as ConversationActivity],
+      [],
+    )
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'turn:2', 'change:c', 'status:fail-a', 'turn:3'])
+  })
+
+  it('keeps a stopped run with nothing on screen above a later call\'s commands at the same place', () => {
+    const runStart: ActivityAnchor = { seq: 1, position: 'after', state: 'run_start' }
+    const items = buildTimeline(
+      [turn(1, '2026-10-06T08:00:00Z')],
+      [runCommand('b1', 'run-b', runStart, '2026-10-06T08:01:10Z'), runStatus('stop-a', 'run-a', '2026-10-06T08:00:30Z')],
+      [],
+    )
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'status:stop-a', 'command:b1'])
+    // A line later than the command, or a command without a time, keeps the old order.
+    const late = buildTimeline([turn(1, '2026-10-06T08:00:00Z')], [runCommand('b1', 'run-b', runStart, '2026-10-06T08:01:10Z'), runStatus('stop-a', 'run-a', '2026-10-06T08:02:00Z')], [])
+    expect(late.map((i) => i.key)).toEqual(['turn:1', 'command:b1', 'status:stop-a'])
+    const untimed = buildTimeline([turn(1, '2026-10-06T08:00:00Z')], [runCommand('b1', 'run-b', runStart), runStatus('stop-a', 'run-a', '2026-10-06T08:00:30Z')], [])
+    expect(untimed.map((i) => i.key)).toEqual(['turn:1', 'command:b1', 'status:stop-a'])
+  })
+
   it('appends unsent messages last, pending or failed', () => {
     const pending: PendingTurn[] = [
       { localId: 'a', idempotencyKey: 'a', body: 'hi', basedOnSeq: 1, createdAt: '2026-10-06T07:00:00Z', failed: false, providerId: '' },
