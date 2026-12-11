@@ -38,7 +38,7 @@ export function modelFor(target: MenuTarget, connected = COMMANDS as readonly ty
       return paletteMenu({ target, connected, available: { canPlace: true, ...overrides } })
     default:
       return canvasMenu({ target, connected, definitions, available: { editable: true, hasSaveTarget: true,
-        canSelectAll: true, graphReady: true, structureEditable: true, definitionExists: true, progressed: false, ...overrides } })
+        canSelectAll: true, graphReady: true, canPaste: true, writable: true, structureEditable: true, definitionExists: true, progressed: false, ...overrides } })
   }
 }
 export const actions = (items: readonly MenuItem[]): MenuAction[] => items.flatMap((item) =>

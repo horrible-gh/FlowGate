@@ -15,7 +15,7 @@ import type { InspectorTarget } from '@/features/designer/inspector/inspectorTar
 import { targetOf } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { answerReadsNotFound } from '@testkit/seed/features/designer/inspector/silentReads'
 import {
-  LEGACY_TS_DOC, TEST_FLOWS, TSR_DOC, TS_DOC, TS_NODE, counts, legacyDocument, liveRun, runRow, testSelection, tsDocument, tsrDocument,
+  CASES, LEGACY_TS_DOC, TEST_FLOWS, TSR_DOC, TS_DOC, TS_NODE, counts, legacyDocument, liveRun, runRow, testSelection, tsDocument, tsrDocument,
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 
 export const FLOW = TEST_FLOWS.v01.flowId
@@ -99,11 +99,20 @@ export function testSpecTabServer(): TestSpecTabServer {
     }
     if (tsr) return tsrDocument({ ...runFields, report: state.history[0] ?? null, ts_review_status: state.review, doc_review_status: state.tsrReview })
     const latest = state.history[0] ?? null
+    // The current case results belong to effective_result, not just the summary counts.
+    const resultCounts = (latest?.summary as { counts?: ReturnType<typeof counts> } | null)?.counts
+    const statuses = resultCounts ? [
+      ...Array(resultCounts.pass).fill('PASS'), ...Array(resultCounts.fail).fill('FAIL'),
+      ...Array(resultCounts.blocked).fill('BLOCKED'), ...Array(resultCounts.not_run).fill('NOT_RUN'),
+    ] : []
+    const resultCases = latest ? CASES.map((item, index) => ({
+      ...item, status: statuses[index] ?? 'NOT_RUN',
+    })) : []
     return tsDocument({
       doc_id: docId,
       ...runFields,
       latest_result: latest,
-      effective_result: latest ? { summary: { overall: latest.overall, counts: (latest.summary as Record<string, unknown> | null)?.counts ?? null } } : null,
+      effective_result: latest ? { summary: { overall: latest.overall, counts: (latest.summary as Record<string, unknown> | null)?.counts ?? null }, cases: resultCases } : null,
       doc_review_status: state.review,
       tsr_review_status: state.tsrReview,
     })
@@ -171,7 +180,7 @@ export function testSpecTabServer(): TestSpecTabServer {
     finishLive: (docId, status, overall = 'PASS') => {
       const state = stateOf(docId)
       const live = state.active!
-      const done = { ...live, status, phase: 'finished', overall, summary: overall ? { counts: counts(2, 0, 0, 1) } : null, created_at: '2026-10-09T12:00:00Z' }
+      const done = { ...live, status, phase: 'finished', overall, summary: overall ? { counts: overall === 'FAIL' ? counts(1, 1, 0, 1) : counts(2, 0, 0, 1) } : null, created_at: '2026-10-09T12:00:00Z' }
       state.active = null
       state.last = done
       if (status !== 'cancelled') state.history = [done, ...state.history]

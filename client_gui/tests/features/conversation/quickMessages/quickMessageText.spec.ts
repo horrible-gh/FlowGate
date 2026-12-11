@@ -10,16 +10,10 @@ describe('outgoing text and list rows', () => {
   it('wraps each quick message in its marker block after the typed text (card 4), and alone when nothing is typed', () => {
     const a = qm(1, 'A', '문구 A', 'sticky')
     const b = qm(2, 'B', '문구 B', 'once')
-    expect(buildOutgoingText('안녕', [a, b])).toBe(`안녕\
-\
-${block(a)}\
-\
-${block(b)}`)
+    expect(buildOutgoingText('안녕', [a, b])).toBe(`안녕\n\n${block(a)}\n\n${block(b)}`)
     expect(buildOutgoingText('   ', [a])).toBe(block(a))
     expect(buildOutgoingText('안녕', [])).toBe('안녕')
-    expect(block(a)).toBe('<!--fg-quick kind="sticky" title="A"-->\
-문구 A\
-<!--/fg-quick-->')
+    expect(block(a)).toBe('<!--fg-quick kind="sticky" title="A"-->\n문구 A\n<!--/fg-quick-->')
   })
 
   it('normalizes a server row and drops rows without an id or text', () => {

@@ -63,9 +63,9 @@ describe('the settings menu', () => {
     setCurrentUser(ADMIN)
     const w = await render()
     expect(pages(w)).toEqual([
-      'me:account', 'me:theme', 'me:agents', 'me:security',
+      'me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security',
       'manage:users', 'manage:teams', 'manage:workspace', 'project:project',
-      'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice',
+      'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents',
     ])
     expect(w.get('[data-page="manage:workspace"]').attributes('data-path')).toBe('/settings/workspaces') // two workspaces: the list
   })
@@ -74,7 +74,7 @@ describe('the settings menu', () => {
     serve(['workspace.view'], ['project.settings.read', 'project.member.read', 'project.member.manage'])
     setCurrentUser(PROJECT_ADMIN)
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'project:project'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security', 'project:project'])
   })
 
   it('a view-only member is not offered the workspace settings entry', async () => {
@@ -99,7 +99,7 @@ describe('the settings menu', () => {
     serve(['workspace.view'], [])
     setCurrentUser({ ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.user.read']) })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security', 'manage:users'])
     expect(w.get('[data-page="manage:users"]').attributes('data-path')).toBe('/settings/manage/users')
   })
 
@@ -126,23 +126,23 @@ describe('the settings menu', () => {
   it('a non-member sees the me scope only, because the lists are empty', async () => {
     serveAccessLists([], [])
     setCurrentUser(PROJECT_ADMIN)
-    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security'])
+    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security'])
   })
 
   it('a failed read of the lists offers nothing beyond the me scope', async () => {
     serveAccessLists('refused', [])
     setCurrentUser(PROJECT_ADMIN)
-    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security'])
+    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security'])
   })
 
   it('an older server keeps the old menu and reads no lists', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents'])
     expect(listReads()).toEqual([])
     resetSettingsAccess()
     setCurrentUser({ username: 'kim', email: null, isAdmin: false })
-    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security'])
+    expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security'])
   })
 
   it('the two lists are read once however many menus ask', async () => {
@@ -152,6 +152,7 @@ describe('the settings menu', () => {
     await render()
     await loadSettingsAccess()
     expect(listReads().filter((call) => call.startsWith('GET /api/v1/workspaces'))).toHaveLength(1)
-    expect(listReads().filter((call) => call.startsWith('GET /api/v1/projects'))).toHaveLength(1)
+    expect(listReads().filter((call) => call === 'GET /api/v1/projects?status=all')).toHaveLength(1)
+    expect(listReads().filter((call) => call === 'GET /api/v1/projects?status=active')).toHaveLength(1)
   })
 })

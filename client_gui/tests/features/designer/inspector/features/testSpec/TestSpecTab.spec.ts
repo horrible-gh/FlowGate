@@ -20,6 +20,7 @@ import {
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecTabServer'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 installInspectorFeatureMessages()
 
@@ -67,8 +68,9 @@ describe('test section — reading', () => {
     // the scenario line is its state badge only — no case tally beside it.
     expect(el(w, 'test-card-scenario-summary').exists()).toBe(false)
     expect(el(w, 'test-card-instruction-summary').exists()).toBe(false)
-    expect(textOf(w, 'test-card-report-summary')).toBe('통과 2 · 실패 0 · 막힘 0 · 미실행 1')
+    expect(el(w, 'test-card-report-summary').exists()).toBe(false)
     expect(await historyRuns(w)).toEqual(['tr_0'])
+    expect(document.querySelector('[data-test="test-spec-history-row"][data-run="tr_0"]')?.textContent).toContain('통과 2 · 실패 0 · 막힘 0 · 미실행 1')
     expect(isDisabled(w, 'test-spec-run')).toBe(false)
     expect(el(w, 'test-spec-cancel').exists()).toBe(false)
     expect(el(w, 'test-spec-reason').exists()).toBe(false)
@@ -96,7 +98,7 @@ describe('test section — reading', () => {
     const w = await mountTab(tabTarget('v01', LEGACY_TS_NODE))
     expect(el(w, 'inspector-test-spec').attributes('data-form')).toBe('legacy')
     expect(w.find('[data-test="test-spec-legacy"]').exists()).toBe(false)
-    expect(w.findAll('[data-slot]').length).toBe(3)
+    expect(w.findAll('[data-slot]').map(row => row.attributes('data-slot'))).toEqual(['scenario', 'report'])
   })
 
   it('the scenario and report entries are connected; opening them is independent of execution', async () => {
@@ -120,7 +122,7 @@ describe('test section — reading', () => {
     // the refusal is given for every read until the test changes it; a network failure is retried by the transport
     apiFake.on(VIEW_ROUTE, refusal())
     const w = await mountTab(tabTarget())
-    for (let i = 0; i < 30 && !el(w, 'inspector-pane-state').exists(); i += 1) {
+    for (let i = 0; i < 30 && (!el(w, 'inspector-pane-state').exists() || el(w, 'inspector-pane-state').attributes('data-state') !== 'error'); i += 1) {
       await clock.advance(1000)
       await settle(2)
     }
@@ -129,7 +131,11 @@ describe('test section — reading', () => {
     expect(isDisabled(w, 'test-spec-run')).toBe(true)
     const failed = reads().length
     apiFake.on(VIEW_ROUTE, apiFake.ok(server.view(TS_DOC)))
-    await click(w, 'inspector-pane-retry')
+    if (_label === 'network') {
+      // Connection recovery automatically rereads the document; the retry button goes away.
+      await restoreConnection(clock)
+      expect(el(w, 'inspector-pane-state').exists()).toBe(false)
+    } else await click(w, 'inspector-pane-retry')
     expect(reads().length).toBeGreaterThan(failed)
     expect(stateOfPage(w)).toBe('done')
   })
@@ -182,7 +188,7 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     events.open()
     await click(w, 'test-spec-run')
     // The server reads its run list and its live run separately (seen live: active_run null, last_execution cancelling).
-    apiFake.on(VIEW_ROUTE, apiFake.ok({ ...server.view(TS_DOC), active_run: null }), (request) => apiFake.ok(server.view(request.path.split('/')[4]!)))
+    apiFake.on(VIEW_ROUTE, () => apiFake.ok({ ...server.view(TS_DOC), active_run: null }), (request) => apiFake.ok(server.view(request.path.split('/')[4]!)))
     await click(w, 'test-spec-cancel')
     expect(cancelsOf()[0]!.path).toContain('/tr_1/cancel')
     expect(stateOfPage(w)).toBe('cancelling')
@@ -206,11 +212,6 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     ['500', 'server', '테스트를 실행하지 못했습니다.'],
     ['network', 'network', '서버에 연결하지 못했습니다.'],
   ])('a refused start (%s) shows the refusal and reads the view and the guard again', async (_label, code, text) => {
-    const state = server.state()
-    if (code === 'run_in_progress') state.active = liveRun('tr_other')
-    if (code === 'doc_not_approved') state.review = 'revised'
-    if (code === 'tsr_already_approved') state.tsrReview = 'approved'
-    if (code === 'locked') server.flags.running = true
     server.refuse('start', code === 'locked'
       ? httpError(423, { error: { code: 'GROUP_AI_RUN_LOCKED', message: 'm', run_live: true } })
       : code === 'server'
@@ -219,6 +220,11 @@ describe('test section — ▶ Run and ■ Cancel', () => {
           ? networkError()
           : httpError(code === 'no_automated_bindings' ? 422 : 409, { error: code }))
     const w = await mountTab(tabTarget())
+    const state = server.state()
+    if (code === 'run_in_progress') state.active = liveRun('tr_other')
+    if (code === 'doc_not_approved') state.review = 'revised'
+    if (code === 'tsr_already_approved') state.tsrReview = 'approved'
+    if (code === 'locked') server.flags.running = true
     await click(w, 'test-spec-run')
     if (code === 'network') {
       // the failed start starts the connection probe, which holds the reads until it answers
@@ -227,8 +233,9 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     }
     expect(runsOf()).toHaveLength(1)
     expect(textOf(w, 'test-spec-failure')).toBe(text)
-    expect(reads()).toHaveLength(2)
-    expect(activityReads()).toHaveLength(2)
+    // A transport failure also triggers an automatic reconnect read.
+    expect(reads()).toHaveLength(code === 'network' ? 3 : 2)
+    expect(activityReads()).toHaveLength(code === 'network' ? 3 : 2)
     // What the read again found decides the buttons now.
     if (code === 'run_in_progress') {
       expect(stateOfPage(w)).toBe('executing')

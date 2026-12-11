@@ -34,8 +34,9 @@ describe('the Group menu part: archive and restore', () => {
     expect(keysOf(unconnected)).toEqual(['group.newFlow', '|', 'group.rename'])
     const bucket = projectTreeMenu({ target: group, available: { currentProject: true, groupArchivable: false }, connected: ARCHIVE_SET })
     expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename'])
-    const otherProject = projectTreeMenu({ target: group, available: { currentProject: false }, connected: ARCHIVE_SET })
-    expect(otherProject.request('group.archive')).toBeNull()
+    const other = { ...group, projectId: 'other', groupId: 'module:other:ui' }
+    const otherProject = projectTreeMenu({ target: other, available: { currentProject: false }, connected: ARCHIVE_SET })
+    expect(otherProject.request('group.archive')).toEqual({ command: 'group.archive', target: other })
   })
 
   it.each(['ko', 'en', 'ja'] as const)('has its archive labels and window strings in %s', (locale) => {
@@ -67,14 +68,15 @@ describe('the Group menu part: delete', () => {
     expect(keysOf(archived).slice(-3)).toEqual(['group.restore', '|', 'group.delete'])
   })
 
-  it('is hidden where not connected; never for the "All" bucket; off in another project', () => {
+  it('is hidden where not connected; never for the "All" bucket; uses the selected group in another open project', () => {
     const unconnected = projectTreeMenu({ target: group, available: { currentProject: true }, connected: ALL.filter((c) => c !== 'group.delete') })
     expect(keysOf(unconnected)).not.toContain('group.delete')
     expect(keysOf(unconnected).at(-1)).toBe('group.archive')
     const bucket = projectTreeMenu({ target: group, available: { currentProject: true, groupArchivable: false }, connected: ALL })
     expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename'])
-    const otherProject = projectTreeMenu({ target: group, available: { currentProject: false }, connected: ALL })
-    expect(otherProject.request('group.delete')).toBeNull()
+    const other = { ...group, projectId: 'other', groupId: 'module:other:ui' }
+    const otherProject = projectTreeMenu({ target: other, available: { currentProject: false }, connected: ALL })
+    expect(otherProject.request('group.delete')).toEqual({ command: 'group.delete', target: other })
   })
 
   it.each(['ko', 'en', 'ja'] as const)('has its delete label and the window strings in %s, and no hint lines', (locale) => {

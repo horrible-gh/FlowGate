@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import AiOtherSettingsPanel from '@/features/ai/manage/AiOtherSettingsPanel.vue'
 import * as api from '@/features/ai/api'
 import type { MyAiPreferences, ProviderItem } from '@/features/ai/types'
-import { setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
-import { httpError, notFound, unprocessable } from '@testkit/network/httpErrors'
+import { httpError, notFound } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
@@ -20,6 +20,11 @@ const basePrefs: MyAiPreferences = {
   title_provider: 'auto', title_provider_effective: 'executor',
   repeat_count_max: null, repeat_count_max_effective: 3, repeat_count_default: 5, repeat_count_min: 1, repeat_count_hard_max: 30,
 }
+
+beforeEach(() => {
+  setCurrentUser({ username: 'member', email: null, isAdmin: false })
+  serveSeededUserRefresh()
+})
 
 async function mountPanel({ admin = false, prefs = apiFake.ok(basePrefs), locale = 'ko' as 'ko' | 'en' | 'ja' }: {
   admin?: boolean
@@ -36,7 +41,7 @@ async function mountPanel({ admin = false, prefs = apiFake.ok(basePrefs), locale
   apiFake.on('GET /api/v1/me/ai-order', apiFake.ok({ order: ['my-a', 'sys-a', 'sys-off'] }))
   apiFake.on('GET /api/v1/me/ai-preferences', prefs)
   const { wrapper } = await mountApp(AiOtherSettingsPanel, { locale })
-  await settle()
+  await settle(3)
   return wrapper
 }
 
@@ -80,10 +85,10 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
   it('saves a title AI choice at once and puts the previous back when the save fails', async () => {
     apiFake.on('PATCH /api/v1/me/ai-preferences',
       apiFake.ok({ ...basePrefs, title_provider: 'sys-a', title_provider_effective: 'sys-a' }),
-      unprocessable('저장 실패'))
+      httpError(422, { ok: false, error: { code: 'invalid_title_provider' } }))
     let wrapper = await mountPanel()
     await wrapper.get('[data-test="my-title-ai-select"]').setValue('sys-a')
-    await settle()
+    await settle(3)
     expect(sent('PATCH')).toHaveLength(1)
     expect(sent('PATCH')[0].body).toEqual({ title_provider: 'sys-a' })
     expect(selectValue(wrapper)).toBe('sys-a')
@@ -91,10 +96,10 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
 
     wrapper = await mountPanel()
     await wrapper.get('[data-test="my-title-ai-select"]').setValue('off')
-    await settle()
+    await settle(3)
     expect(sent('PATCH')).toHaveLength(2)
     expect(selectValue(wrapper)).toBe('executor')
-    expect(document.body.textContent).toContain('저장 실패')
+    expect(document.body.textContent).toContain(String(i18n.global.t('gui.ai.errors.invalid_title_provider')))
     wrapper.unmount()
   })
 
@@ -107,12 +112,12 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
     })
     const wrapper = await mountPanel({ prefs: apiFake.ok({ ...basePrefs, repeat_count_max: 5, repeat_count_max_effective: 5 }) })
     await wrapper.get('[data-test="my-repeat-increase"]').trigger('click')
-    await settle()
+    await settle(3)
     expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: 6 }) // above the default 5
     expect(value(wrapper)).toBe('6')
     expect((wrapper.get('[data-test="my-repeat-increase"]').element as HTMLButtonElement).disabled).toBe(false)
     await wrapper.get('[data-test="my-repeat-decrease"]').trigger('click')
-    await settle()
+    await settle(3)
     expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: 5 })
     expect(value(wrapper)).toBe('5')
     wrapper.unmount()
@@ -122,7 +127,7 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
     const wrapper = await mountPanel({ prefs: apiFake.ok({ ...basePrefs, repeat_count_max: 30, repeat_count_max_effective: 30 }) })
     expect((wrapper.get('[data-test="my-repeat-increase"]').element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-test="my-repeat-increase"]').trigger('click')
-    await settle()
+    await settle(3)
     expect(sent('PATCH')).toHaveLength(0)
     expect(value(wrapper)).toBe('30')
     wrapper.unmount()
@@ -134,7 +139,7 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
     const reset = wrapper.get('[data-test="my-repeat-reset"]')
     expect(reset.text()).toBe('기본값으로')
     await reset.trigger('click')
-    await settle()
+    await settle(3)
     expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: null })
     expect(value(wrapper)).toBe('5')
     expect(wrapper.find('[data-test="my-repeat-reset"]').exists()).toBe(false)
@@ -142,12 +147,12 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
   })
 
   it('puts the previous repeat limit back when the save is refused', async () => {
-    apiFake.on('PATCH /api/v1/me/ai-preferences', unprocessable('범위 밖'))
+    apiFake.on('PATCH /api/v1/me/ai-preferences', httpError(422, { ok: false, error: { code: 'repeat_count_out_of_range' } }))
     const wrapper = await mountPanel()
     await wrapper.get('[data-test="my-repeat-decrease"]').trigger('click')
-    await settle()
+    await settle(3)
     expect(value(wrapper)).toBe('3')
-    expect(document.body.textContent).toContain('범위 밖')
+    expect(document.body.textContent).toContain(String(i18n.global.t('gui.ai.errors.repeat_count_out_of_range')))
     wrapper.unmount()
   })
 
@@ -186,15 +191,15 @@ describe('/me/ai-preferences contract', () => {
   it('reads GET /api/v1/me/ai-preferences', async () => {
     apiFake.on('GET /api/v1/me/ai-preferences', apiFake.ok(basePrefs))
     await expect(api.fetchMyAiPreferences()).resolves.toEqual(basePrefs)
-    await settle()
-    expect(apiFake.sequence()).toEqual(['GET /api/v1/me/ai-preferences'])
+    await settle(3)
+    expect(apiFake.sequence().filter((request) => request !== 'GET /auth/me')).toEqual(['GET /api/v1/me/ai-preferences'])
   })
 
   it('sends only the changed field on PATCH /api/v1/me/ai-preferences', async () => {
     apiFake.on('PATCH /api/v1/me/ai-preferences', apiFake.ok(basePrefs))
     await api.saveMyAiPreferences({ repeat_count_max: null })
     await api.saveMyAiPreferences({ title_provider: 'off' })
-    await settle()
+    await settle(3)
     expect(sent('PATCH').map((request) => [request.path, request.body])).toEqual([
       ['/api/v1/me/ai-preferences', { repeat_count_max: null }],
       ['/api/v1/me/ai-preferences', { title_provider: 'off' }],
@@ -206,7 +211,7 @@ describe('/me/ai-preferences contract', () => {
     const refused = (code: string, extra: Record<string, unknown> = {}) => httpError(422,
       shape === 'flat' ? { code, ...extra } : { ok: false, error: { code } })
     apiFake.on('PATCH /api/v1/me/ai-preferences',
-      refused('repeat_count_out_of_range', { max: 3 }),
+      refused('repeat_count_out_of_range', { max: 30 }),
       refused('invalid_title_provider'))
     await expect(api.saveMyAiPreferences({ repeat_count_max: 99 })).rejects.toThrow(
       String(i18n.global.t('gui.ai.errors.repeat_count_out_of_range')),

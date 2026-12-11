@@ -13,6 +13,8 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { GIT_GROUP_ID, GIT_PROJECT_ID } from '@testkit/seed/features/git/gitSourceFake'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { recoveryRequests, serveGateRun, wireRun, type GateRunState } from '@testkit/seed/features/git/gateRunReplies'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
+import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
 // The gate operations of a parked push: the recovery actions, the evidence the person opened, and the notices.
@@ -202,12 +204,16 @@ describe('existing Git operation details', () => {
       return apiFake.ok({ run: wireRun(box.current) })
     })
     const w = await show()
+    const clock = fakeClock(Date.now())
+    apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
     const before = apiFake.requests.length
     await w.get('[data-test="git-job-retry"]').trigger('click')
+    await clock.advance(60_000)
+    await restoreConnection(clock)
     await settle(2)
-    expect(apiFake.requests.slice(before).map((request) => `${request.method} ${request.path}`)).toEqual([
+    expect(apiFake.requests.slice(before).filter(request => request.path !== '/auth/connection-check').map((request) => `${request.method} ${request.path}`)).toEqual([
       `POST ${RUN_PATH}/retry`,
-      'GET /api/v1/flows/' + GIT_PROJECT_ID + '/runs/current',
+      'GET /api/v1/flows/' + GIT_GROUP_ID + '/runs/current',
       `POST ${RUN_PATH}/retry`,
     ])
     const [first, second] = recoveryRequests()

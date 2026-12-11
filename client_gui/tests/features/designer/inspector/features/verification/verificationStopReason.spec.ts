@@ -1,7 +1,7 @@
 // The stop-failed line says why the stop could not be confirmed (stop_reason), and may offer mark_ended next to the retry,
 // asked in a dialog first. A new retry answer brings its own reason. An older server (no stop_reason, no mark_ended) draws
 // the line as before; other states are untouched.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DesignerInspector from '@/features/designer/inspector/DesignerInspector.vue'
 import verificationRegistration from '@/features/designer/inspector/features/verification/register'
@@ -60,8 +60,9 @@ const fixture = createInspectorRegistry({
   './features/verification/register.ts': { default: verificationRegistration },
 })
 
+beforeEach(() => { answerReadsNotFound() })
+
 async function mountRow(locale: 'ko' | 'en' | 'ja' = 'ko') {
-  answerReadsNotFound()
   const { wrapper } = await mountApp(DesignerInspector, { props: { selection: selection(), registry: fixture }, locale })
   await settle(2)
   return wrapper
@@ -70,9 +71,11 @@ const q = (w: { find: (s: string) => any }, test: string) => w.find(`[data-test=
 const badge = (w: { find: (s: string) => any }) => w.find('[data-test="verification-row"] [data-test="inspector-slot-state"]')
 const buttons = (w: { findAll: (s: string) => any[] }) => w.findAll('[data-test="verification-row"] button:not([data-test="inspector-slot-name"])').map((b) => b.attributes('data-test'))
 const dialog = (w: { findComponent: (c: unknown) => any }) => w.findComponent(ConfirmDialog)
-const dialogButton = (w: { findComponent: (c: unknown) => any }, position: 'first' | 'last') => {
-  const buttonsOfDialog = dialog(w).findAll('button') as Array<{ trigger: (e: string) => Promise<void> }>
-  return position === 'first' ? buttonsOfDialog[0]! : buttonsOfDialog.at(-1)!
+async function pressDialog(position: 'first' | 'last') {
+  const buttons = document.body.querySelectorAll<HTMLButtonElement>('.ui-confirm-actions button')
+  expect(buttons).toHaveLength(2)
+  buttons[position === 'first' ? 0 : 1]!.click()
+  await settle()
 }
 
 afterEach(() => { resetVerificationAnswers() })
@@ -165,7 +168,7 @@ describe('the stop-failed line', () => {
     // Not an in-place [confirm] [cancel]: the line keeps its buttons under the dialog.
     expect(buttons(w)).toEqual(['verification-retry_stop', 'verification-mark_ended'])
 
-    await dialogButton(w, 'first').trigger('click')
+    await pressDialog('first')
     await settle(2)
     expect(dialog(w).props('open')).toBe(false)
     expect(act.requests).toHaveLength(0)
@@ -176,7 +179,7 @@ describe('the stop-failed line', () => {
     const w = await mountRow()
     const act = apiFake.on(`POST ${PATH}/runs/scr_1/mark-ended`, answer(raw({ state: 'stopped', actions: [], run: runRaw({ status: 'cancelled', finished_at: '2026-11-19T08:50:00Z' }) })))
     await q(w, 'verification-mark_ended').trigger('click')
-    await dialogButton(w, 'last').trigger('click')
+    await pressDialog('last')
     await waitUntil(() => act.requests.length === 1)
     await settle(2)
     expect(act.requests).toHaveLength(1)
@@ -191,7 +194,7 @@ describe('the stop-failed line', () => {
     apiFake.on(`POST ${PATH}/runs/scr_1/mark-ended`, httpError(409, { ok: false, error: { code: 'selfcheck_not_running', message: 'no' } }))
     const w = await mountRow()
     await q(w, 'verification-mark_ended').trigger('click')
-    await dialogButton(w, 'last').trigger('click')
+    await pressDialog('last')
     await waitUntil(() => read.requests.length === 2)
     await settle(2)
     expect(read.requests).toHaveLength(2)

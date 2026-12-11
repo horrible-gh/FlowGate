@@ -13,7 +13,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { projectEventFrames, type ProjectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
-import { TSR_NODE, TS_DOC, liveRun } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { TSR_DOC, TSR_NODE, TS_DOC, liveRun } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import {
   FLOW, OTHER_TS, click, el, emitFrame, historyRuns, isDisabled, reasonOf, stateOfPage, tabTarget, testSpecTabServer, textOf,
   type Page, type TestSpecTabServer,
@@ -43,6 +43,7 @@ afterEach(() => {
 
 async function mountTab(target: InspectorTarget): Promise<Page> {
   const { wrapper } = await mountApp(TestSpecTab, { props: { target } })
+  await settle(3)
   return wrapper as unknown as Page
 }
 const reads = (): RecordedRequest[] => server.calls('GET', '/test-document')
@@ -146,8 +147,10 @@ describe('test section — run events', () => {
     server.finishLive(TS_DOC, 'passed', 'FAIL')
     await emitFrame(events, clock, 'test_run_finished', TS_DOC)
     expect(stateOfPage(w)).toBe('done')
-    expect(textOf(w, 'test-card-report-summary')).toContain('통과')
+    expect(textOf(w, 'test-spec-state')).toBe('확인 필요 2')
+    expect(el(w, 'test-card-report-summary').exists()).toBe(false)
     expect(await historyRuns(w)).toEqual(['tr_9', 'tr_0'])
+    expect(document.querySelector('[data-test="test-spec-history-row"][data-run="tr_9"]')?.textContent).toContain('통과 1 · 실패 1 · 막힘 0 · 미실행 1')
     expect(el(w, 'test-spec-run').exists()).toBe(true)
   })
 

@@ -4,7 +4,7 @@ import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import type { ProviderItem } from '@/features/ai/types'
 
@@ -28,6 +28,7 @@ const echoOrder = (changed = false) => (request: RecordedRequest) => apiFake.ok(
 })
 
 async function mountPanel(order: string[] = [], admin = false) {
+  serveSeededUserRefresh()
   setCurrentUserWithCaps({ username: admin ? 'admin' : 'member', email: null, isAdmin: admin })
   const system = admin
     ? apiFake.on('GET /api/v1/system/ai-settings', apiFake.ok({ providers: systemAi, default_provider_id: 'sys-local', updated_at: null }))

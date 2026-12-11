@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   ADMIN, HUB_ADMIN_READ, NON_ADMINS, enterDirectly, mountHost, requestLines, router, shownUrl, startSession, waitForRoute,
 } from '@testkit/seed/features/settings/settingsAccessFixtures'
+import { setCurrentUser } from '@/core/auth/currentUser'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
-// A retired address is replaced by the overview: no old screen, and Back does not return to it.
+// Workspace addresses are retired only on older servers, without capability answers. Their redirects
+// remain supported; the current-server workspace routes are covered by the settings access specs.
 
 const RETIRED_URLS = [
   '/settings/workspaces',
@@ -20,10 +22,10 @@ beforeEach(async () => {
 })
 afterEach(() => setCurrentUserWithCaps(null))
 
-describe('retired and moved settings addresses', () => {
+describe('retired and moved settings addresses on older servers', () => {
   for (const [label, person] of [['A', ADMIN], ['P', NON_ADMINS[0][1]]] as const) {
     it.each(RETIRED_URLS)(`${label}: direct entry or refresh of %s`, async (url) => {
-      setCurrentUserWithCaps(person)
+      setCurrentUser(person)
       const w = await enterDirectly(url)
       expect(router.currentRoute.value.fullPath).toBe('/settings')
       // no query or hash of the old screen survives
@@ -36,7 +38,7 @@ describe('retired and moved settings addresses', () => {
   }
 
   it.each([['A', ADMIN], ['P', NON_ADMINS[0][1]]] as const)('%s: Back onto an old workspace entry lands on the overview once, then moves on', async (label, person) => {
-    setCurrentUserWithCaps(person)
+    setCurrentUser(person)
     await router.push('/projects')
     // The entry an earlier build's workspace screen left in this tab's history (vue-router state included).
     const previous = window.history.state as { current: string; position: number }
@@ -73,7 +75,7 @@ describe('retired and moved settings addresses', () => {
   })
 
   it('A: the old users address opens the user management with its query and hash kept', async () => {
-    setCurrentUserWithCaps(ADMIN)
+    setCurrentUser(ADMIN)
     const w = await enterDirectly('/settings/system/users?create=1#2fa=none')
     const route = router.currentRoute.value
     expect(route.path).toBe('/settings/manage/users')
@@ -86,7 +88,7 @@ describe('retired and moved settings addresses', () => {
   })
 
   it('A: the old all-projects address opens the project selection with the projects table', async () => {
-    setCurrentUserWithCaps(ADMIN)
+    setCurrentUser(ADMIN)
     const w = await enterDirectly('/settings/system/projects')
     await waitUntil(() => w.find('[data-card="all-projects"]').exists())
     expect(router.currentRoute.value.fullPath).toBe('/settings/project')
@@ -96,7 +98,7 @@ describe('retired and moved settings addresses', () => {
   })
 
   it('P: the old users address is judged as the user management: the overview with the notice and no request', async () => {
-    setCurrentUserWithCaps(NON_ADMINS[0][1])
+    setCurrentUser(NON_ADMINS[0][1])
     const w = await enterDirectly('/settings/system/users?create=1#2fa=none')
     expect(router.currentRoute.value.fullPath).toBe('/settings')
     expect(shownUrl()).toBe('/app/settings')
@@ -105,7 +107,7 @@ describe('retired and moved settings addresses', () => {
   })
 
   it('other unknown settings paths go to the overview; paths outside settings keep their URL', async () => {
-    setCurrentUserWithCaps(ADMIN)
+    setCurrentUser(ADMIN)
     await enterDirectly('/settings/whatever/deep?x=1')
     expect(router.currentRoute.value.fullPath).toBe('/settings')
 

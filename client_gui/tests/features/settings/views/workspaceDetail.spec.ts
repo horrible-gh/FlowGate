@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { resetSettingsAccess, loadSettingsAccess } from '@/features/settings/capabilities'
 import WorkspaceDetailView from '@/features/settings/views/WorkspaceDetailView.vue'
 import { apiFake } from '@testkit/network/apiFake'
@@ -28,6 +29,7 @@ const DETAIL = {
 beforeEach(() => {
   i18n.global.locale.value = 'ko'
   setCurrentUser({ username: 'pa', email: null, isAdmin: false, capabilities: block(['system.settings.read', 'system.user.read'], []) })
+  serveSeededUserRefresh()
   serveAccessLists([{
     workspace_id: 'w1', name: 'WS 1', status: 'active', is_default: true, member_count: 3, project_count: 1, ai_policy_mode: 'off', owner: null,
     my_role: 'admin', can_manage: true, can_admin: false, capabilities: block(WORKSPACE_ACTIONS, WORKSPACE_ACTIONS),

@@ -1,5 +1,12 @@
 // Serves the Graph Flow of the exhausted-review card scenario: its Canvas, its one run and the run command.
+import { onTestFinished } from 'vitest'
+import { setCurrentUser } from '@/core/auth/currentUser'
+import { webLocksFake } from '@testkit/browser/webLocksFake'
+import { accountRaw } from '@testkit/seed/features/ai/roleReplies'
 import { apiFake } from '@testkit/network/apiFake'
+import { notFound } from '@testkit/network/httpErrors'
+import { signedIn } from '@testkit/network/signedIn'
+import { PROJECT_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { flowCanvasBody } from '@testkit/seed/features/designer/flowCanvasReplies'
 import { groupNode, serveShellProject } from '@testkit/seed/features/designer/shell/designerShellScreen'
 
@@ -83,6 +90,17 @@ export function graphCanvasNow(): Raw {
 
 /** Register the shell's project reads, the Graph canvas, the run read and the run command. Call it before mounting. */
 export function serveCardIntervention(): void {
+  // The scenario serves the active project and its run; unrelated reads may be absent, not a network outage.
+  apiFake.on('GET /api/v1/*', notFound())
+  webLocksFake()
+  signedIn()
+  setCurrentUser({ username: 'tester', email: null, isAdmin: true })
+  onTestFinished(() => setCurrentUser(null))
+  apiFake.on('GET /api/v1/me/ai-roles', apiFake.ok(accountRaw(true)))
+  apiFake.on('GET /api/v1/flows/:flow/runs/revision-adoption', apiFake.ok({ adoptable: true }))
+  apiFake.on('GET /api/v1/projects/:project/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_admin') }))
+  apiFake.on('GET /api/v1/flows/:flow/graph', apiFake.ok({ ok: true, ownership: { state: 'graph', graph_revision_no: 1, sequence_root_doc_id: null } }))
+  apiFake.on('GET /api/v1/groups/:group/git/execution', apiFake.ok({ ok: true, result: {} }))
   cardServer.run = exhaustedRun()
   cardServer.onStart = () => exhaustedRun()
   serveShellProject({

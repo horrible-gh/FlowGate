@@ -93,11 +93,7 @@ describe('the row in the composer', () => {
     await w.get('[data-test="conv-composer"]').trigger('submit')
     await settle(3)
     expect(onSend).toHaveBeenCalledTimes(1)
-    expect(onSend.mock.calls[0][0]).toBe(`요약해 줘\
-\
-${block(LIST[0])}\
-\
-${block(LIST[2])}`)
+    expect(onSend.mock.calls[0][0]).toBe(`요약해 줘\n\n${block(LIST[0])}\n\n${block(LIST[2])}`)
     expect((w.get('[data-test="conv-input"]').element as HTMLTextAreaElement).value).toBe('')
     expect(buttons(w)[0].attributes('data-state')).toBe('on')
     expect(buttons(w)[2].attributes('data-state')).toBe('off')
@@ -124,9 +120,7 @@ ${block(LIST[2])}`)
     await type(w, '질문')
     await w.get('[data-test="conv-composer"]').trigger('submit')
     await settle(3)
-    expect(onSend.mock.calls[0][0]).toBe(`질문\
-\
-${block(LIST[1])}`)
+    expect(onSend.mock.calls[0][0]).toBe(`질문\n\n${block(LIST[1])}`)
     expect(buttons(w)[1].attributes('data-state')).toBe('on')
     expect((w.get('[data-test="conv-input"]').element as HTMLTextAreaElement).value).toBe('질문')
   })

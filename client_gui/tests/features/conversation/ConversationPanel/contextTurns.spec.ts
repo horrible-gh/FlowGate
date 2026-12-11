@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { PANEL_CHAT_B as B, panelChats } from '@testkit/seed/features/conversation/panelChatData'
 import { callsOf, mountPanel, PANEL_SCOPE as SCOPE, type MountedPanel } from '@testkit/seed/features/conversation/panelMount'
+import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import { settle } from '@testkit/time/settle'
+
+// These cases exercise an already selected recent-turn mode, not the default checkpoint mode.
+const recentChats = () => panelChats({ settings: { ...DEFAULT_CHAT_SETTINGS, contextMode: 'recent', contextTurns: 20 } })
 
 const select = (panel: MountedPanel) => panel.find('conv-setting-context').element as HTMLSelectElement
 const turnsBox = (panel: MountedPanel) => panel.find('conv-setting-turns').element as HTMLInputElement
@@ -29,7 +33,7 @@ async function saveTyped(panel: MountedPanel, text: string) {
 
 describe('choosing the last N turns', () => {
   it('saves a typed value from 1 to 999 and keeps the select and the input in step', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     const { find } = panel
     await find('conv-settings-btn').trigger('click')
     // The default 20 is no preset, so the window opens as the custom option.
@@ -52,8 +56,19 @@ describe('choosing the last N turns', () => {
     expect(saves(panel).at(-1)).toEqual([expect.objectContaining({ context_mode: 'recent', context_turns: 10 }), SCOPE])
   })
 
+  it('starts with checkpoint and five recent turns by default, then saves the explicit switch to recent', async () => {
+    const panel = await mountPanel(panelChats())
+    await openSettings(panel)
+    expect(select(panel).value).toBe('checkpoint_recent')
+    expect(turnsBox(panel).value).toBe('5')
+    expect(saves(panel)).toEqual([])
+    await panel.find('conv-setting-context').setValue('custom')
+    await settle()
+    expect(saves(panel)).toEqual([[expect.objectContaining({ context_mode: 'recent', context_turns: 5 }), SCOPE]])
+  })
+
   it('lists the custom option and shows the number box only while it is selected', async () => {
-    const { find } = await mountPanel(panelChats())
+    const { find } = await mountPanel(recentChats())
     await find('conv-settings-btn').trigger('click')
     const field = find('conv-setting-context')
     const options = field.findAll('option')
@@ -76,7 +91,7 @@ describe('choosing the last N turns', () => {
   })
 
   it('starts the number box from the preset that was selected when the custom option is chosen', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     await panel.find('conv-settings-btn').trigger('click')
     await panel.find('conv-setting-context').setValue('15')
     await panel.find('conv-setting-context').setValue('custom')
@@ -84,7 +99,7 @@ describe('choosing the last N turns', () => {
   })
 
   it.each(['0', '-3', '1.5', 'abc', '', '  ', '1000', '12345'])('rejects %j: a short error shows, and nothing is sent or corrected', async (bad) => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     const { find } = panel
     await find('conv-settings-btn').trigger('click')
     await find('conv-setting-context').setValue('custom')
@@ -99,7 +114,7 @@ describe('choosing the last N turns', () => {
   })
 
   it('keeps "all" saveable even after an invalid typed value', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     const { find } = panel
     await find('conv-settings-btn').trigger('click')
     await find('conv-setting-context').setValue('custom')
@@ -114,7 +129,7 @@ describe('choosing the last N turns', () => {
 // The saved value is the one the server confirmed, and every later screen shows it.
 describe('the last N turns the server confirmed', () => {
   it.each([1, 999])('shows the saved %i again when the window is reopened, from the server answer', async (n) => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     await saveTyped(panel, String(n))
     expect(saves(panel)).toHaveLength(1)
     expect(saves(panel)[0]).toEqual([expect.objectContaining({ context_mode: 'recent', context_turns: n }), SCOPE])
@@ -128,7 +143,7 @@ describe('the last N turns the server confirmed', () => {
   })
 
   it('keeps preset, typed, all and typed saves in step with the server, and keeps the number through "all"', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     const { find, data } = panel
 
     await openSettings(panel)
@@ -174,7 +189,7 @@ describe('the last N turns the server confirmed', () => {
   })
 
   it('survives a remount: a fresh panel reads the stored value from the server', async () => {
-    const first = await mountPanel(panelChats())
+    const first = await mountPanel(recentChats())
     await saveTyped(first, '999')
     const stored = { ...first.data.settings }
     expect(stored.contextTurns).toBe(999)
@@ -196,7 +211,7 @@ describe('the last N turns the server confirmed', () => {
   })
 
   it('keeps the saved value when the conversation is switched', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     await saveTyped(panel, '999')
     await panel.find('conv-list-btn').trigger('click')
     await panel.findAll('conv-list-item')[1].trigger('click')
@@ -208,7 +223,7 @@ describe('the last N turns the server confirmed', () => {
   })
 
   it('keeps the saved value when the Flow changes, asking the server for the new Flow', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     await saveTyped(panel, '1')
     await panel.wrapper.setProps({ groupId: 'p.m.0002' })
     await settle()
@@ -219,7 +234,7 @@ describe('the last N turns the server confirmed', () => {
   })
 
   it('does not adopt a value the server did not confirm: a failed save leaves the old one', async () => {
-    const panel = await mountPanel(panelChats())
+    const panel = await mountPanel(recentChats())
     await saveTyped(panel, '40')
     expect(panel.data.settings.contextTurns).toBe(40)
     panel.once('saveChatSettings', async () => { throw new Error('boom') })

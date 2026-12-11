@@ -9,6 +9,7 @@ import {
 } from '@testkit/seed/features/settings/views/systemSession'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 
 const AGENTS = '/settings/system/agents'
@@ -40,9 +41,11 @@ const REFUSALS = [
 
 describe('system agent enrollment', () => {
   it.each(REFUSALS)('issuance $status retains the created ID; retry issues only, never creates a duplicate', async ({ status, data, text }) => {
+    const clock = fakeClock(NOW)
     const w = await open(AGENTS)
     server.failNext(/enrollments$/, status, data)
     await createAgent(w)
+    if (status === 503) await restoreConnection(clock)
     expect(w.get('[data-testid="enrollment-error"]').text()).toBe(text)
     expect(w.find(TOKEN_BOX).exists()).toBe(false)
     expect(calls().at(-1)).toBe(LIST)
@@ -69,10 +72,12 @@ describe('system agent enrollment', () => {
   })
 
   it('an issuance failure and failed confirmation GET still retain the same ID for retry', async () => {
+    const clock = fakeClock(NOW)
     const w = await open(AGENTS)
     server.failNext(/enrollments$/, 503, { detail: 'boom' })
     server.failListGet = 500
     await createAgent(w)
+    await restoreConnection(clock)
     expect(w.find(RETRY).exists()).toBe(true)
     expect(w.find('[data-testid="agents-refresh-error"]').exists()).toBe(true)
     server.failListGet = 0
@@ -169,9 +174,11 @@ describe('system agent enrollment', () => {
   })
 
   it('a retry waiting for a GET does not issue another token after the machine has enrolled', async () => {
+    const clock = fakeClock(NOW)
     const w = await open(AGENTS)
     server.failNext(/enrollments$/, 503, { detail: 'retry' })
     await createAgent(w)
+    await restoreConnection(clock)
     const out = server.hold('list')
     await focusWindow()
     await click(w, RETRY)
@@ -210,7 +217,10 @@ describe('system agent answers that arrive late', () => {
       setCurrentUserWithCaps({ ...ADMIN, username: 'other-admin' })
       await settle(5)
     }
-    if (change === 'token') delete window.__accessToken__
+    if (change === 'token') {
+      delete window.__accessToken__
+      sessionStorage.removeItem('fg_access_token')
+    }
     const before = calls().length
     out.release()
     await settle(5)

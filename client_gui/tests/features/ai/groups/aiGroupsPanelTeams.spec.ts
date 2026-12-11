@@ -3,7 +3,7 @@ import AiGroupsPanel from '@/features/ai/groups/AiGroupsPanel.vue'
 import type { AiGroup, ProviderItem } from '@/features/ai/types'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 type Locale = 'ko' | 'en' | 'ja'
@@ -61,6 +61,7 @@ function mountPanel(locale: Locale = 'ko', groups: AiGroup[] = [teamA, teamB]) {
 describe('AiGroupsPanel team index and actions', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
   })
 
   afterEach(() => {
@@ -148,6 +149,7 @@ describe('AiGroupsPanel team index and actions', () => {
 describe('AiGroupsPanel delete confirms', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
   })
   afterEach(() => {
     setCurrentUserWithCaps(null)
