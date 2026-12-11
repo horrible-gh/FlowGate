@@ -29,6 +29,8 @@ export interface FlowCanvasDocument {
   docReviewStatus: string | null
   status: string | null
   supersedes: string[]
+  /** F178-4: a free document card's body is written (absent: not sent, read as written). */
+  hasBody?: boolean
 }
 
 export interface FlowCanvasSlot {
