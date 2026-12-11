@@ -82,6 +82,8 @@ export interface FlowCanvasLoaders {
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
   /** F116-5: a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
   setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
+  /** F178-4: the server's document delete (an orphan empty document card). */
+  deleteFlowDocument?(docId: string): Promise<void>
 }
 
 /** a card's Hold write through the card settings (features/document settingsNodeHoldWrite). */
@@ -397,6 +399,7 @@ export function createServerFlowGraphSource(
     saveNodeTitle: loaders.saveFlowNodeTitle
       ? async (_projectId, flowId, nodeKey, title) => ({ ...(await loaders.saveFlowNodeTitle!(flowId, nodeKey, title)) })
       : undefined,
+    deleteDocument: loaders.deleteFlowDocument ? (_projectId, docId) => loaders.deleteFlowDocument!(docId) : undefined,
     setLineMainline: loaders.setFlowLineMainline
       ? (_projectId, flowId, source, target) => loaders.setFlowLineMainline!(flowId, source, target)
       : undefined,
