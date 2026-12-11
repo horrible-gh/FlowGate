@@ -240,6 +240,13 @@ describe('AI run', () => {
     expect(error).toMatchObject({ status: 409, code: 'start_pending' })
   })
 
+  it('flowgate.v02test.0175 F175-12: carries the mode the screen shows as client_source_access_mode', async () => {
+    postRequest.mockResolvedValueOnce({ data: { ok: true, run_id: 'r1' } })
+    expect(await startChatRun('flowgate.v02.0031.0003-CH', 'a', 'run-1', 'stored', 'read_only')).toBe('r1')
+    expect(postRequest).toHaveBeenLastCalledWith('/api/v1/ai-invoke/start', expect.objectContaining({
+      client_request_id: 'run-1', client_provider_origin: 'stored', client_source_access_mode: 'read_only' }))
+  })
+
   it('carries code and run id of a 409 run_in_progress', async () => {
     postRequest.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 409, data: { code: 'run_in_progress', run_id: 'r9' } } }))
     const error = await startChatRun('p.m.0001.0002-CH', null).catch((e) => e)
