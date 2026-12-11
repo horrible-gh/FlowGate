@@ -90,15 +90,28 @@ describe('every run card: the AI gear shows its two time settings as [number][un
 })
 
 describe('the test card: one gear beside the test run work AI', () => {
-  it('keeps the AI tab rows and draws a gear only on the test run work AI', async () => {
+  it('without scenario_pre_approval the AI tab has one 작성 · 실행 zone (작업 AI · 검수 AI · 검수 횟수) and its 작업 AI has the gear', async () => {
     const { wrapper: w } = await tab('test')
-    expect(aiRowLabels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수', '작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+    expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')
+    expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
+    expect(aiRowLabels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
     expect(w.findAll('[data-test="inspector-ai-gear"]').map((item) => item.attributes('data-gear'))).toEqual(['execution'])
-    expect(w.find('[data-zone="case_write"] [data-test="inspector-ai-gear"]').exists()).toBe(false)
     const pop = await openAiGear(w, 'execution')
     expect(pop.get('.inspector-ai-pop-title').text()).toBe('테스트 실행 시간 설정')
     // the window's rows do not count to the tab's: the tab's own rows are the same with it open
-    expect(aiRowLabels(w).filter((label) => !aiRowLabels(pop).includes(label))).toEqual(['작업 AI', '검수 AI', '검수 횟수', '작업 AI', '검수 AI', '검수 횟수'])
+    expect(aiRowLabels(w).filter((label) => !aiRowLabels(pop).includes(label))).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+  })
+
+  it('with scenario_pre_approval the AI tab keeps case writing and test run; only the test run work AI has the gear', async () => {
+    const { wrapper: w } = await tab('test', { scenario_pre_approval: true })
+    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
+    await w.get('[data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click'); await settle(2)
+    expect(aiRowLabels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.find('[data-test="inspector-ai-gear"]').exists()).toBe(false)
+    await w.get('[data-zone="test_run"] [data-test="ai-acc-head"]').trigger('click'); await settle(2)
+    expect(aiRowLabels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
+    expect(w.findAll('[data-test="inspector-ai-gear"]').map((item) => item.attributes('data-gear'))).toEqual(['execution'])
   })
 
   it('case count is the default judge mode, with no runs row and a time box of [2][minute]', async () => {

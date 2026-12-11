@@ -45,7 +45,7 @@ describe('a fresh session restores past runs', () => {
 })
 
 describe('cancelling a run and sending again', () => {
-  it('keeps the lock with one notice after a failed cancel and ends as cancelled after a retried cancel', async () => {
+  it('keeps the lock with one notice after a failed cancel; a retried cancel lets go at once and ends as cancelled', async () => {
     const chat = await openChat()
     const { session, once, countOf } = chat
     let detail = RUNNING_RUN
@@ -63,10 +63,12 @@ describe('cancelling a run and sending again', () => {
 
     await session.stopRun()
     expect(countOf('cancelRun')).toBe(2)
-    expect(session.state.cancelling).toBe(true)
-    await poll() // still running: cancelling maps to running
-    expect(session.state.runId).toBe('r1')
-    expect(session.state.cancelling).toBe(true)
+    // F175-2: the stop the server took lets the screen go at once; the run's end is still read behind it.
+    expect(session.state.cancelling).toBe(false)
+    expect(session.state.runId).toBeNull()
+    await poll() // the stopped run still reads as running (cancelling maps to running)
+    expect(session.state.runId).toBeNull()
+    expect(statusCodes(session)).toEqual([])
     detail = CANCELLED_RUN
     await poll()
     expect(session.state.runId).toBeNull()

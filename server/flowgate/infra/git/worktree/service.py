@@ -12,14 +12,14 @@ import stat
 import sys
 import threading
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from flowgate.delivery.report.repository import tr_commit_ledger as db_tr_ledger
 from flowgate.infra.storage.paths import get_storage_root
 
 from flowgate.infra.git.base.slot import _record_attempt
 from flowgate.infra.git.branch_namespace import FG_BRANCH_PREFIX
-from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
+from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC, git_stop_check
 
 from flowgate.infra.git.credentials import GitServiceError, _scrub
 from flowgate.infra.git.refs import _commits_present, _untracked_files
@@ -154,12 +154,16 @@ def _force_rmtree(path: Path) -> bool:
 
 def ensure_worktree(
     project_id: str, module: str, group_id: str, trigger: str = "remote_access",
-    start_point: Optional[str] = None,
+    start_point: Optional[str] = None, should_stop: Optional[Callable[[], bool]] = None,
 ) -> str:
     """Create/guarantee the group's branch + worktree. Idempotent; never raises.
 
     Returns 'skipped' | 'ok' | 'failed'. A failure only emits git_worktree_failed —
     the workflow itself proceeds on the fallback source path.
+
+    F175-10: ``should_stop`` (the caller's stop check) is asked once the shared base checkout is ready and right
+    before this request would start or join the Group's provision job; True returns 'cancelled' with nothing
+    recorded as a failure. The base checkout and a job already running (other requests may wait on it) go on.
     """
     from flowgate.delivery.gate.merge import review as _gs
     _note_worktree_failure(None)
@@ -209,7 +213,7 @@ def ensure_worktree(
         # this request; unit 7d adds a terminal reopen's start_point. A project whose
         # base checkout is not established yet keeps the old mutex path below.
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
-                                   start_point, legacy)
+                                   start_point, legacy, should_stop)
         if routed is not None:
             return routed
 
@@ -219,8 +223,11 @@ def ensure_worktree(
         if provision["status"] == "failed":
             _gs._fail_worktree(project_id, group_id, branch, provision["reason"] or "git_error")
             return "failed"
+        # F175-10: B/R are released here; a stopped request ends before the job (fetch, worktree add, reset).
+        if _stop_asked(should_stop):
+            return "cancelled"
         routed = _provision_by_job(cfg, project_id, project_name, group_id, branch, trigger,
-                                   start_point, legacy)
+                                   start_point, legacy, should_stop)
         if routed is not None:
             return routed
         _gs._fail_worktree(project_id, group_id, branch, "base_checkout_missing")
@@ -232,6 +239,14 @@ def ensure_worktree(
         except Exception:
             pass
         return "failed"
+
+
+def _stop_asked(should_stop: Optional[Callable[[], bool]]) -> bool:
+    """F175-10: the caller's stop check; none, or one that raises, reads as not stopped."""
+    try:
+        return bool(should_stop is not None and should_stop())
+    except Exception:  # noqa: BLE001 — a broken stop check never fails the preparation
+        return False
 
 
 def _pre_fg_branch(base_root: Path, branch: str, legacy: str) -> str:
@@ -252,9 +267,11 @@ def _pre_fg_branch(base_root: Path, branch: str, legacy: str) -> str:
 def _provision_by_job(
     cfg: dict, project_id: str, project_name: str, group_id: str, branch: str, trigger: str,
     start_point: Optional[str] = None, legacy: str = "",
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> Optional[str]:
     """None = not the job path (base checkout missing): the caller goes the old way. ``legacy``: the pre-``fg/``
-    name of a group without a ledger name (its existing branch is kept)."""
+    name of a group without a ledger name (its existing branch is kept). ``should_stop`` True right before the job
+    is started or joined: 'cancelled' (F175-10)."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.base.slot import _judge_base_slot
     from flowgate.infra.git.worktree import provision as worktree_provision
@@ -289,6 +306,8 @@ def _provision_by_job(
             created=False, base_root=base_root,
         )
         return "ok"
+    if _stop_asked(should_stop):
+        return "cancelled"
     return worktree_provision.provision(cfg, project_id, project_name, group_id, branch, trigger,
                                         start_point, legacy if legacy != branch else "")
 
@@ -642,7 +661,12 @@ def _has_legacy_source_history(group_id: str) -> bool:
         return True
 
 
-def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str) -> dict:
+_SYNC_CANCELLED = {"performed": False, "reason": "cancelled", "sha": None}
+
+
+def ensure_initial_group_source_sync(
+    project_id: str, module: str, group_id: str, should_stop: Optional[Callable[[], bool]] = None,
+) -> dict:
     """One-time, forced reset --hard + clean -fd of the group worktree to
     the current configured base-branch HEAD.
 
@@ -657,8 +681,22 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
     an unconfirmed tree).
 
     Returns {"performed": bool, "reason": str, "sha": Optional[str]}.
+
+    F175-10: ``should_stop`` (the caller's stop check) is asked before the first git command and right after each
+    one, before its result is read; True ends the sync with reason ``cancelled`` (also when that command failed):
+    no further command, no marker, G released, so the next call syncs from the start. ``_run_git`` asks it too
+    before it would re-run a command (``git_stop_check``), so a stopped call waits for one git process at most.
     """
+    def stopped() -> bool:
+        return _stop_asked(should_stop)
+
+    with git_stop_check(stopped):
+        return _initial_group_source_sync(project_id, group_id, stopped)
+
+
+def _initial_group_source_sync(project_id: str, group_id: str, stopped: Callable[[], bool]) -> dict:
     from flowgate.delivery.gate.merge import review as _gs
+
     # A config lookup failure must not block a run (same contract as
     # _require_group_worktree's own get_config try/except above): an unreadable
     # config reads as "not integrated", never as license to hold the AI run hostage.
@@ -701,11 +739,19 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
             if not wt_path.is_dir():
                 return {"performed": False, "reason": "worktree_missing", "sha": None}
 
+            # F175-10: a stop is asked before the first command and right after each one, before its result is
+            # read -- a stopped call ends ``cancelled`` even when the command it waited on failed, and never
+            # writes the marker.
+            if stopped():
+                return dict(_SYNC_CANCELLED)
+
             if _has_legacy_source_history(group_id):
                 # SS18: safe backfill, never a destructive reset -- the group
                 # already has real source work; this only stops future invocations
                 # from re-running this same legacy check.
                 head_proc = _gs._run_git(["rev-parse", "HEAD"], cwd=wt_path)
+                if stopped():
+                    return dict(_SYNC_CANCELLED)
                 legacy_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else None
                 try:
                     _gs.db_git.set_initial_source_sync(group_id, legacy_sha)
@@ -734,6 +780,8 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
             base_sha = None
             if state.get("work_base_sha") and state.get("work_base_state") in ("verified", "confirmed"):
                 base_sha = _gs._rev_parse(wt_path, f"{state['work_base_sha']}^{{commit}}")
+                if stopped():
+                    return dict(_SYNC_CANCELLED)
                 if not base_sha:
                     return {"performed": False, "reason": "reset_failed", "sha": None}
             if base_sha is None:
@@ -741,6 +789,8 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
                     ["merge-base", "HEAD", work_base_ref], cwd=wt_path,
                     timeout=GIT_LOCAL_TIMEOUT_SEC,
                 )
+                if stopped():
+                    return dict(_SYNC_CANCELLED)
                 if fork_proc.returncode != 0 or not fork_proc.stdout.strip():
                     return {"performed": False, "reason": "reset_failed", "sha": None}
                 base_sha = fork_proc.stdout.strip()
@@ -748,6 +798,8 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
             reset_proc = _gs._run_git(
                 ["reset", "--hard", base_sha], cwd=wt_path, timeout=GIT_LOCAL_TIMEOUT_SEC,
             )
+            if stopped():
+                return dict(_SYNC_CANCELLED)
             if reset_proc.returncode != 0:
                 return {"performed": False, "reason": "reset_failed", "sha": None}
             # SS25: -fd only, never -x -- ignored files are not this
@@ -756,10 +808,14 @@ def ensure_initial_group_source_sync(project_id: str, module: str, group_id: str
             clean_proc = _gs._run_git(
                 ["clean", "-fd"], cwd=wt_path, timeout=GIT_LOCAL_TIMEOUT_SEC,
             )
+            if stopped():
+                return dict(_SYNC_CANCELLED)
             if clean_proc.returncode != 0:
                 return {"performed": False, "reason": "reset_failed", "sha": None}
 
             verify_proc = _gs._run_git(["rev-parse", "HEAD"], cwd=wt_path)
+            if stopped():
+                return dict(_SYNC_CANCELLED)
             if verify_proc.returncode != 0 or verify_proc.stdout.strip() != base_sha:
                 return {"performed": False, "reason": "head_mismatch", "sha": None}
 

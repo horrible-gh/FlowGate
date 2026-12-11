@@ -177,10 +177,10 @@ def _readonly_target(group_id: str, project_id: str, cfg: dict,
             409, "merge_target_owner_mismatch",
             "the target workspace owner does not match any open attempt; refusing to take it over",
             branch, **details)
-    wdir = merge_target.workspace_dir(project_id, branch)
     return merge_target.MergeTargetContext(
         project_id=project_id, base_branch=base_branch, target_branch=branch,
-        is_project_base=False, root=wdir / merge_target.WORKSPACE_TREE, workspace_dir=wdir,
+        is_project_base=False, root=merge_target.merge_tree_dir(project_id, branch),
+        workspace_dir=merge_target.marker_dir(project_id, branch),
         workspace_key=merge_target.workspace_key(branch), defaulted_to_work_base=defaulted,
     )
 

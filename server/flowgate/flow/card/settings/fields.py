@@ -76,7 +76,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
-from flowgate.flow.card.documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, brief_omitted, instruction_and_report
+from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
+                                                instruction_and_report)
 
 # F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
 # ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
@@ -175,7 +176,9 @@ _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the no
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
-CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)
+CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # F172-2: the two-stage run only
+# F172-2: true runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
+SCENARIO_PRE_APPROVAL = Field(PRE_APPROVAL_SETTING, FLAG, False)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
@@ -225,7 +228,7 @@ _FIELDS = {
         Field("run_pre_instruction", "stage_text", ""),
     ),
     TEST: (
-        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT, SCENARIO_PRE_APPROVAL,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),

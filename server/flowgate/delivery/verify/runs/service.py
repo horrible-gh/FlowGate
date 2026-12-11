@@ -220,13 +220,19 @@ def _build_test_run_mention(
     locale: Optional[str] = None,
     specification: bool = False,
     ref_doc_ids: Optional[list] = None,
+    one_stage: bool = False,
+    rejected_report_id: Optional[str] = None,
+    start_doc_id: Optional[str] = None,
 ) -> str:
     """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
-    listed after the TS in the reference section; none keeps the mention byte for byte."""
+    listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
+    card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
+    F172-11: ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
-            continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids,
+            continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids, one_stage=one_stage,
+            rejected_report_id=rejected_report_id, start_doc_id=start_doc_id,
         )
     continuous_block = ""
     hand_off_note = ""
@@ -277,6 +283,140 @@ def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[lis
     return f"## Reference documents\n---\n{listed}\n"
 
 
+# F172-3: what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
+# ``with_cases``: cases were written beforehand (a chat AI or a person); ``without_cases``: it writes them. The kinds of a
+# change reason (``scenario_fix`` / ``expected_change``) are the ones the report reads (``tsr_report.SCENARIO_CHANGE_KINDS``).
+_ONE_STAGE_SCENARIO_TEXT = {
+    "ko": {
+        "heading": "## 시나리오 작성 · 실행 (한 단계)\n---\n",
+        "intro": "이 카드는 시나리오 작성과 실행을 한 단계로 한다. 이 TS는 검수·승인 전의 초안이다.\n",
+        "start_doc": "- 요구사항 문서(시작 카드의 요구사항 또는 버그)는 여기서 읽는다: GET {api}/document/{start_doc_id}\n",
+        "rejected": (
+            "- 지난 레포트({report_id})가 검수에서 반려되어 이 시도가 열렸다. 실행 전에 검수 지적을 읽는다: "
+            "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적)와 "
+            "rejection_reason·rejection_history(반려 사유).\n"
+            "- 지적이 시나리오를 가리키면 케이스를 고쳐 저장한 뒤 실행한다. 고친 케이스마다 이 절의 비고 규칙"
+            "(`scenario_fix:` / `expected_change:`)을 그대로 따른다. 레포트(TSR)는 서버가 실행 결과로 다시 만든다. "
+            "레포트를 직접 고치지 않는다.\n"),
+        "without_cases": "- 이 TS에는 케이스가 없다. 요구사항으로 케이스를 직접 써서 저장하고 곧바로 실행한다.\n",
+        "with_cases": (
+            "- 이 TS에는 미리 쓴 케이스가 있다. 케이스마다 요구사항과 실제 동작에 비추어 읽어 보고, 맞으면 그대로 실행한다.\n"
+            "- 틀린 케이스는 고쳐서 실행한다. 고친 케이스마다(추가·삭제 포함) 무엇을 왜 고쳤는지 비고 한 건으로 남기고, "
+            "첫머리에 구분을 적는다.\n"
+            "  - `scenario_fix:` 시나리오 오류를 바로잡음 — 절차·조건·명령·케이스 구성이 틀렸다.\n"
+            "  - `expected_change:` 기대값을 바꿈 — 요구사항에 비추어 기대 결과 자체가 틀렸다. 근거가 된 요구사항을 적는다.\n"
+            "- 실행 결과에 맞추려고 기대값을 바꾸지 않는다. 결과가 기대값과 다르면 기대값을 두고 FAIL로 기록한다.\n"
+            "- 비고: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
+            "{{\"text\": \"scenario_fix: <무엇을 왜 고쳤는지>\", \"phase\": \"case_write\"}} (같은 Bearer). "
+            "삭제할 케이스의 비고는 삭제를 저장하기 전에, 추가한 케이스의 비고는 저장한 뒤에 남긴다.\n"
+            "- 레포트의 「시나리오 변경」 절에 단계 시작 때와 실행 때의 케이스 차이와 이 비고가 실린다. "
+            "비고가 없는 변경은 「사유 없음」으로 표시된다.\n"),
+        "save": ("- TS 저장: POST {api}/documents/{doc_id}/test-spec/scenario (같은 Bearer)\n"
+                 "  {{\"expected_revision\": <GET {api}/document/{doc_id} 의 revision_no>, \"content\": \"<TS 전체>\", "
+                 "\"body_chars\": <content 글자 수>, \"body_sha256\": \"<content의 UTF-8 sha256>\"}}\n"
+                 "  - content는 명세 형식으로 쓰고 기존 머리말(문서 식별 항목)을 그대로 둔다. 머리말에 test_contract_version: 2, "
+                 "케이스는 '### TC-001: <제목>' 형식이다 (작성 규칙: GET {api}/help/items/authoring_guide/TS).\n"
+                 "  - 저장해도 이 토큰은 소비되지 않는다. 응답의 revision_no를 다음 저장의 expected_revision으로 쓴다.\n"
+                 "  - inbox의 action edit는 이 토큰으로 쓸 수 없다. 실행 중에는 저장할 수 없다(409 run_in_progress). "
+                 "마지막 저장 뒤에 실행한다.\n"
+                 "- 아래 케이스 목록은 이 요청 시점의 것이다. TS를 저장한 뒤에는 저장한 케이스로 실행하고 기록한다.\n"),
+    },
+    "en": {
+        "heading": "## Scenario writing and run (one stage)\n---\n",
+        "intro": "This card writes and runs its scenario in one stage. This TS is a draft, not reviewed or approved.\n",
+        "start_doc": "- The requirement document (the start card's requirement or bug) is read here: GET {api}/document/{start_doc_id}\n",
+        "rejected": (
+            "- This attempt was opened because the previous report ({report_id}) was rejected in its review. Read the "
+            "review findings before running: ai_review / ai_review_history (the review AI's findings) and "
+            "rejection_reason / rejection_history (the rejection) of GET {api}/document/{report_id}.\n"
+            "- Where a finding points at the scenario, correct the cases, save them, then run. Each case you change "
+            "follows this section's remark rule (`scenario_fix:` / `expected_change:`) as it is. The server builds the "
+            "report (TSR) again from the run's results; never edit the report yourself.\n"),
+        "without_cases": "- This TS has no cases. Write the cases from the requirement yourself, save them and run them "
+                         "right away.\n",
+        "with_cases": (
+            "- This TS has cases written beforehand. Read each case against the requirement and the actual behaviour; "
+            "run it as it is when it is right.\n"
+            "- Correct a wrong case, then run it. For each case you change (added and removed ones too) leave one remark "
+            "saying what you changed and why, headed by its kind:\n"
+            "  - `scenario_fix:` corrected a scenario error -- the procedure, a condition, a command or the case set was "
+            "wrong.\n"
+            "  - `expected_change:` changed the expected result -- the expected result itself was wrong against the "
+            "requirement. Name the requirement it rests on.\n"
+            "- Never change an expected result to match the run result. When the result differs from the expected one, "
+            "keep the expected result and record FAIL.\n"
+            "- Remark: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
+            "{{\"text\": \"scenario_fix: <what you changed and why>\", \"phase\": \"case_write\"}} (same Bearer). "
+            "Leave the remark of a case you remove before saving the removal, of a case you add after saving it.\n"
+            "- The report's \"Scenario Changes\" section lists the case differences between the stage start and the run "
+            "with these remarks. A change without a remark shows \"no reason given\".\n"),
+        "save": ("- Saving the TS: POST {api}/documents/{doc_id}/test-spec/scenario (same Bearer)\n"
+                 "  {{\"expected_revision\": <revision_no of GET {api}/document/{doc_id}>, \"content\": \"<the whole TS>\", "
+                 "\"body_chars\": <characters of content>, \"body_sha256\": \"<UTF-8 sha256 of content>\"}}\n"
+                 "  - Write content as a specification and keep the existing frontmatter (the document identity) as it is: "
+                 "test_contract_version: 2 in the frontmatter, cases as '### TC-001: <title>' (authoring rules: "
+                 "GET {api}/help/items/authoring_guide/TS).\n"
+                 "  - Saving does not consume this token. Use the revision_no of the response as the expected_revision of "
+                 "your next save.\n"
+                 "  - The inbox action edit does not accept this token. It cannot be saved while a run is in progress "
+                 "(409 run_in_progress). Run after your last save.\n"
+                 "- The case lists below are those of this request. After you save the TS, run and record the cases you "
+                 "saved.\n"),
+    },
+    "ja": {
+        "heading": "## シナリオ作成・実行 (一段階)\n---\n",
+        "intro": "このカードはシナリオの作成と実行を一段階で行う。このTSはレビュー・承認前の草案である。\n",
+        "start_doc": "- 要件文書(開始カードの要件またはバグ)はここで読む: GET {api}/document/{start_doc_id}\n",
+        "rejected": (
+            "- 前回のレポート({report_id})がレビューで差し戻されたため、この試行が開かれた。実行前にレビュー指摘を読む: "
+            "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)と"
+            "rejection_reason・rejection_history(差し戻し理由)。\n"
+            "- 指摘がシナリオを指していればケースを修正して保存してから実行する。修正したケースごとにこの節の備考規則"
+            "(`scenario_fix:` / `expected_change:`)をそのまま守る。レポート(TSR)は実行結果からサーバーが作り直す。"
+            "レポートを自分で修正しない。\n"),
+        "without_cases": "- このTSにはケースがない。要件からケースを自分で書いて保存し、すぐに実行する。\n",
+        "with_cases": (
+            "- このTSには事前に書かれたケースがある。ケースごとに要件と実際の動作に照らして読み、正しければそのまま実行する。\n"
+            "- 誤ったケースは修正してから実行する。修正したケースごと(追加・削除を含む)に何をなぜ修正したかを備考1件で残し、"
+            "先頭に区分を書く。\n"
+            "  - `scenario_fix:` シナリオの誤りを修正 — 手順・条件・コマンド・ケース構成が誤っていた。\n"
+            "  - `expected_change:` 期待値を変更 — 要件に照らして期待結果そのものが誤っていた。根拠の要件を書く。\n"
+            "- 実行結果に合わせるために期待値を変えない。結果が期待値と異なれば期待値はそのままにしてFAILを記録する。\n"
+            "- 備考: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
+            "{{\"text\": \"scenario_fix: <何をなぜ修正したか>\", \"phase\": \"case_write\"}} (同じBearer)。"
+            "削除するケースの備考は削除を保存する前に、追加したケースの備考は保存した後に残す。\n"
+            "- レポートの「シナリオ変更」節に段階開始時と実行時のケースの差分とこの備考が載る。"
+            "備考のない変更は「理由なし」と表示される。\n"),
+        "save": ("- TSの保存: POST {api}/documents/{doc_id}/test-spec/scenario (同じBearer)\n"
+                 "  {{\"expected_revision\": <GET {api}/document/{doc_id} のrevision_no>, \"content\": \"<TS全体>\", "
+                 "\"body_chars\": <contentの文字数>, \"body_sha256\": \"<contentのUTF-8 sha256>\"}}\n"
+                 "  - contentは仕様形式で書き、既存のフロントマター(文書の識別項目)はそのまま残す。フロントマターに"
+                 "test_contract_version: 2、ケースは '### TC-001: <タイトル>' 形式 (作成規則: GET {api}/help/items/authoring_guide/TS)。\n"
+                 "  - 保存してもこのトークンは消費されない。応答のrevision_noを次の保存のexpected_revisionに使う。\n"
+                 "  - inboxのaction editはこのトークンでは使えない。実行中は保存できない(409 run_in_progress)。"
+                 "最後の保存の後に実行する。\n"
+                 "- 以下のケース一覧はこの依頼時点のものである。TSを保存した後は保存したケースで実行・記録する。\n"),
+    },
+}
+
+
+def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str],
+                              rejected_report_id: Optional[str] = None, start_doc_id: Optional[str] = None) -> str:
+    """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default).
+    F172-9: ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
+    the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was.
+    F172-11: ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
+    cases are written from is read, with or without cases; None (not found) keeps the section as it was."""
+    words = _ONE_STAGE_SCENARIO_TEXT.get(locale or "ko") or _ONE_STAGE_SCENARIO_TEXT["ko"]
+    body = words["with_cases"] if has_cases else words["without_cases"]
+    rejected = words["rejected"] if rejected_report_id else ""
+    start = words["start_doc"] if start_doc_id and start_doc_id != doc_id else ""
+    return (words["heading"] + words["intro"]
+            + (start + rejected + body + words["save"]).format(
+                api=api_base_url, doc_id=doc_id, report_id=rejected_report_id, start_doc_id=start_doc_id)
+            + "\n")
+
+
 def _build_spec_result_mention(
     *,
     doc: dict,
@@ -285,6 +425,9 @@ def _build_spec_result_mention(
     continuous: bool = False,
     locale: Optional[str] = None,
     ref_doc_ids: Optional[list] = None,
+    one_stage: bool = False,
+    rejected_report_id: Optional[str] = None,
+    start_doc_id: Optional[str] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
 
@@ -297,7 +440,8 @@ def _build_spec_result_mention(
     runner exists for is not entered either; it stays NOT_RUN. POSTing without results hands
     the step to the server run instead.
     """
-    cases = test_spec_service.parse_spec(_read_doc_content_or_empty(doc))["cases"]
+    text = _read_doc_content_or_empty(doc)
+    cases = test_spec_service.parse_spec(text)["cases"]
     entry_ids = {case["case_id"] for case in cases if test_spec_service.case_check(case)[0] != "code"}
     entry_cases = [case for case in cases if case["case_id"] in entry_ids]
     server_cases = [case for case in cases if case["case_id"] not in entry_ids]
@@ -323,6 +467,17 @@ def _build_spec_result_mention(
     entry_block = "\n".join(_case_line(case) for case in entry_cases) or "- (none)"
     server_block = "\n".join(_case_line(case) for case in server_cases) or "- (none)"
     project = doc.get("project_id")
+    # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
+    scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
+                                                and test_spec_service.has_cases(text), locale, rejected_report_id,
+                                                start_doc_id)
+                      if one_stage else "")
+    read_line = "Read the TS as the scenario section above says. " if one_stage else "Read the approved TS. "
+    no_edit = "" if one_stage else " Do not edit the TS in this step."
+    hand_off = ("- Run each automated Case with the code case execution below, after your last TS save.\n"
+                if one_stage else
+                "- POST without `results`/`junit_xml` to hand this step to the server run of the "
+                "automated Cases instead (the TS approval already queued it).\n")
     return (
         terminal_prompt.prepare("## Document information\n"
         "---\n"
@@ -332,6 +487,7 @@ def _build_spec_result_mention(
         "type: TS (test specification, test_contract_version: 2)\n"
         f"title: {doc.get('title') or ''}\n\n"
         f"{continuous_block}"
+        f"{scenario_block}"
         "## Server assembled report contract\n"
         "Do NOT write or upload TSR markdown. Record results and evidence per case; the server assembles the report.\n"
         "A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it. "
@@ -344,7 +500,7 @@ def _build_spec_result_mention(
         "Completion means all case results are recorded and the server report is assembled, not a document submission.\n\n"
         "## AI/manual/external result entry\n"
         "---\n"
-        "Read the approved TS. Verify ONLY the Cases listed under \"Cases you record\" and "
+        f"{read_line}Verify ONLY the Cases listed under \"Cases you record\" and "
         "submit one result per Case ID. The EXPECTED result comes from the requirement, never "
         "from the current implementation.\n"
         "- `ai` Cases (AI check) are verified by you: follow the procedure against the actual "
@@ -356,13 +512,12 @@ def _build_spec_result_mention(
         "the results array below, with actual observations and evidence; use BLOCKED or "
         "NOT_RUN when verification could not be completed.\n"
         "- Never report PASS for a case you did not verify, and never weaken an expected "
-        "result to match the actual one. Do not edit the TS in this step.\n"
+        f"result to match the actual one.{no_edit}\n"
         "- The automated Cases are NOT yours: their official result comes from the FlowGate "
         "server run only. A submitted result for one of them is refused "
         "(`refused_results`); the rest of the submission still records. An automated Case "
         "the server has no runner for stays NOT_RUN -- do not submit it either.\n"
-        "- POST without `results`/`junit_xml` to hand this step to the server run of the "
-        "automated Cases instead (the TS approval already queued it).\n"
+        f"{hand_off}"
         f"{chain_note}\n"
         "## Code case execution\n"
         f"POST {api_base_url}/documents/{doc['doc_id']}/test-spec/cases/<case_id>/run\n"
@@ -394,7 +549,7 @@ def _build_spec_result_mention(
         '"value": "<evidence>"}], "defect_ref": "<optional>"}\n'
         "  ],\n"
         '  "junit_xml": "<optional: a JUnit XML report for the Cases you record>"\n'
-        "}\n", kind='test_spec', locale=locale)
+        "}\n", kind='test_write_run' if one_stage else 'test_spec', locale=locale)
     )
 
 

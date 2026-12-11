@@ -23,6 +23,9 @@ GUARDED = {
     "flowgate/workspace/question/tapi_routes.py::post_register_answer": "_gate_answer_body(",
     "flowgate/workspace/question/tapi_routes.py::post_register_answer_by_path": "_gate_answer_body(",
     "flowgate/workspace/question/tapi_routes.py::post_escalate_to_user": "_encoding_gate(",
+    # F172-3: the scenario goes through the card document store (``revise``), whose agent-origin save runs the encoding
+    # guard (``common_checks.encoding_guard``) with the request's body_sha256 / body_chars.
+    "flowgate/flow/card/document_edit/agent/scenario_routes.py::post_spec_scenario": "scenario_save.save_scenario(",
 }
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {}

@@ -51,15 +51,24 @@ def run_test(caller, path, body):
 
 
 def test_a_command_that_exits_cleanly_is_reported_as_working(client, probe_process):
+    # F143-5: exit 0 counts only with a model answer; with a prompt of the form, any output is that answer.
     probe_process.finish(exit_code=0, stdout="hello")
 
-    response = client.post("/api/v1/system/ai-settings/test-provider", json=cli_form())
+    response = client.post("/api/v1/system/ai-settings/test-provider", json=cli_form(prompt="Say hello"))
 
     body = response.json()
     assert response.status_code == 200 and body["ok"] is True
     assert body["status"] == "ok" and body["launched"] is True and body["timed_out"] is False
     assert body["exit_code"] == 0 and body["stdout_tail"] == "hello" and body["stderr_tail"] == ""
     assert len(probe_process.calls) == 1 and probe_process.calls[0]["command"] == "echo hi"
+
+
+def test_a_command_that_exits_cleanly_without_answering_the_probe_token_is_not_a_connection(client, probe_process):
+    probe_process.finish(exit_code=0, stdout="usage: tool [options]")
+
+    body = client.post("/api/v1/system/ai-settings/test-provider", json=cli_form()).json()
+
+    assert body["status"] == "command_failed" and body["reason"] == "no_response" and body["launched"] is True
 
 
 def test_the_command_gets_the_prompt_of_the_form_and_no_credentials(client, probe_process):

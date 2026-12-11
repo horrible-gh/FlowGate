@@ -19,6 +19,7 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.account.settings.ai import service as ai_settings_service
 
+from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine import oracle
 from flowgate.ai.invoke.engine import review
 from flowgate.ai.invoke.engine.runtime import (
@@ -32,6 +33,7 @@ from flowgate.ai.invoke.engine.runtime import (
     logger,
 )
 from flowgate.ai.invoke.engine.admission_guards import (
+    START_CANCELLED_MESSAGE,
     _RUN_ID_COLLISION_COPY,
     _is_project_scoped_run,
 )
@@ -303,6 +305,24 @@ def _start_select_provider(
     return locals()
 
 
+def _stop_if_start_cancelled() -> None:
+    """F175-3: a chat press stopped while it is admitted ends at the next step boundary. The 409 unwinds what
+    admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback. The press
+    registry is interaction/chat's (runtime.start_requests.stop_requested), asked through chat_run_hooks."""
+    if chat_run_hooks.chat_start_stop_requested():
+        raise _http_error(409, "start_cancelled", START_CANCELLED_MESSAGE)
+
+
+def _cancelled_chat_run(doc_ref) -> "dict | None":
+    """F175-2: the live chat run of conversation ``doc_ref`` that a cancel was accepted for and has not finished."""
+    svc = _svc()
+    with svc._runs_lock:
+        for run in svc._runs.values():
+            if run.get("action_scope") == "chat" and run.get("doc_ref") == doc_ref and run.get("status") == "cancelling":
+                return run
+    return None
+
+
 def _start_acquire_lease(
     *, project_id, module, group_id, doc_ref, action_scope, mode, issued_to, provider_id, chain, chain_id,
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
@@ -328,6 +348,14 @@ def _start_acquire_lease(
     # (token_service.resolve_chat_call_access, the same judgement as the token issue). It takes the conversation
     # lease, a read token and no command access. The wake-up call of card_followup is refused instead and retries.
     card_read = False
+    if action_scope == "chat" and not graph_exec_id and not chat_followup:
+        # F175-2: this conversation's run was cancelled and is still being cleaned up. Its lease is held until the
+        # cleanup (and the edit-once restore) is over, so the call is not refused: the browser resends it (409
+        # start_pending, like a press still being admitted) and it is admitted once the cleanup is done.
+        cleaning = _cancelled_chat_run(doc_ref)
+        if cleaning is not None:
+            raise _http_error(409, "start_pending", "The stopped AI call is still being cleaned up; ask again shortly.",
+                              run_id=cleaning["run_id"])
     if action_scope == "chat" and not graph_exec_id:
         source_access, deferred, card_read = token_service.resolve_chat_call_access(
             issued_to, project_id, group_id,
@@ -383,6 +411,7 @@ def _start_acquire_lease(
     # execute in the base tree must not start at all, and failing here keeps the
     # rollback trivial (nothing has been created yet). The doc's branch is only the
     # fallback-branch hint; the guard itself is about the group worktree.
+    _stop_if_start_cancelled()
     graph_source_root = None
     if not read_chat:
         graph_source_root = _svc()._require_group_worktree(
@@ -392,7 +421,11 @@ def _start_acquire_lease(
             action_scope=action_scope,
             **({"graph_exec_id": graph_exec_id} if graph_exec_id else {}),
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
+            # F175-10: a stop is also seen once the base checkout is ready / before the provision job is joined.
+            **({} if graph_exec_id else {"should_stop": chat_run_hooks.chat_start_stop_requested}),
         )
+    # A stop that came while the worktree was prepared ends here, before the first sync (minutes on a new Flow).
+    _stop_if_start_cancelled()
     # force the group worktree to the current
     # configured base HEAD exactly once, before the group's FIRST raw
     # source-capable (read/read_write) AI invocation ever uses it. Placed here
@@ -403,8 +436,11 @@ def _start_acquire_lease(
             project_id, module, group_id, action_scope, doc_ref,
             locale=continuation_locale,
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
+            # F175-10: a stop is also seen between the sync's git commands (409 start_cancelled).
+            should_stop=chat_run_hooks.chat_start_stop_requested,
         )
 
+    _stop_if_start_cancelled()
     baseline_seq = db_docs.get_group_max_seq(group_id)
     # The -1 sentinel is accepted only at the original pre-decision admission. Once
     # kickoff resolves it, this internal flag preserves the run-to-end intent.

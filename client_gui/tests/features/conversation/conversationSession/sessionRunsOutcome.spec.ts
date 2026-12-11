@@ -137,14 +137,15 @@ describe('how a finished run is judged by its body, end reason and outcome', () 
 })
 
 describe('which turns count as the reply of a run', () => {
-  it('ignores growth from another run and blank own turns for delivery and for the edit-once settings', async () => {
+  it('ignores growth from another run and blank own turns for delivery; the end reads the settings once, with or without a reply', async () => {
     const { session, data, time, countOf } = await openWithManualSleep()
     const n = countOf('fetchChatSettings')
     await session.invokeAi()
     data.turns[RUNS_CHAT_A].push(turn(2, 'ai', 'other answer', null, { sourceRunId: 'other' }), turn(3, 'ai', ' \n ', null, { sourceRunId: 'r1' }))
     await time.tick()
     expect(statusCodes(session)).toEqual(['run_no_reply'])
-    expect(countOf('fetchChatSettings')).toBe(n)
+    // F175-2: every end of the tracked run reads the settings again (a cancelled edit-once comes back, a used one goes).
+    expect(countOf('fetchChatSettings')).toBe(n + 1)
   })
 
   it('keeps unattributed legacy AI text and reports the attribution as unconfirmed', async () => {

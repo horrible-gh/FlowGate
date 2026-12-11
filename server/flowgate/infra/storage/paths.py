@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Literal, Optional
 
+from flowgate.infra.git.branch_namespace import FG_BRANCH_PREFIX
+
 _log = logging.getLogger(__name__)
 
 
@@ -203,12 +205,49 @@ def project_dir_name(project_id: str) -> str:
     return _sanitize_part(project_id)
 
 
-def src_root(project_name: str, branch: str = 'main') -> Path:
-    """Source exploration root path.
+# Flow and line branches are kept apart from the other branches under ``src/<project>/``. The Git branch names
+# themselves do not change (``flowgate.infra.git.worktree.service`` names them); only their folders follow this rule.
+_FG_FLOW_PREFIX = FG_BRANCH_PREFIX + "flow/"
+_FG_LINE_PREFIX = FG_BRANCH_PREFIX + "line/"
+# A Flow branch named before ``fg/`` (``<project>_<module>_<number>``) and its lines (``<that name>_<NN>``), told by
+# the name alone. The part before the number is kept whole.
+_LEGACY_FLOW_RE = re.compile(r"([^/]+)_([0-9]{4,})")
+_LEGACY_LINE_RE = re.compile(r"([^/]+)_([0-9]{4,})_([0-9]{2})")
 
-    {storage_root}/src/{project_name}/{branch}
+
+def _src_branch_dir(branch: str) -> Path:
+    """The folder of ``branch`` relative to ``{storage_root}/src/{project_name}/``.
+
+    - ``fg/flow/<module>/<number>``          → ``flows/<module>/<number>/flow``
+    - ``fg/line/<module>/<number>/<NN>``     → ``flows/<module>/<number>/line/<NN>``
+    - ``<prefix>_<number>`` (older Flow)     → ``flows/<prefix>/<number>/flow``
+    - ``<prefix>_<number>_<NN>`` (older line) → ``flows/<prefix>/<number>/line/<NN>``
+    - any other name (an ``fg/flow/`` or ``fg/line/`` name of another shape too) → ``branches/<branch>``
+
+    ``<number>`` of an older name has 4 or more digits and ``<NN>`` exactly 2; an older name has no ``/``.
     """
-    return get_storage_root() / 'src' / project_name / branch
+    parts = branch.split("/")
+    if branch.startswith(_FG_FLOW_PREFIX) and len(parts) == 4 and all(parts):
+        return Path("flows", parts[2], parts[3], "flow")
+    if branch.startswith(_FG_LINE_PREFIX) and len(parts) == 5 and all(parts):
+        return Path("flows", parts[2], parts[3], "line", parts[4])
+    line = _LEGACY_LINE_RE.fullmatch(branch)
+    if line:
+        return Path("flows", line.group(1), line.group(2), "line", line.group(3))
+    flow = _LEGACY_FLOW_RE.fullmatch(branch)
+    if flow:
+        return Path("flows", flow.group(1), flow.group(2), "flow")
+    return Path("branches") / branch
+
+
+def src_root(project_name: str, branch: str = 'main') -> Path:
+    """Source exploration root path of ``branch``: its checkout or worktree.
+
+    ``{storage_root}/src/{project_name}/`` + ``_src_branch_dir(branch)``:
+    a Flow or line branch under ``flows/<module>/<number>/`` (``flow`` or ``line/<NN>``),
+    every other branch under ``branches/<branch>`` (e.g. ``branches/main``, ``branches/feature/v0.2.0``).
+    """
+    return get_storage_root() / 'src' / project_name / _src_branch_dir(branch)
 
 
 def _group_worktree_on_disk(

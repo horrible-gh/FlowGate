@@ -278,10 +278,10 @@ def _require_enabled_config(project_id: str) -> dict:
 # ── Base source-root resolution for the file explorer ────────────
 # The base file explorer and the editable base-checkout APIs resolved their source
 # directory from project_settings.branch (default "main"), while Git provisioning
-# clones/adopts the connected repo into src/{project}/{base_branch} (the git
+# clones/adopts the connected repo into src/{project}/branches/{base_branch} (the git
 # integration config). When a connected repo's base branch is not "main" these two
 # paths diverge: provisioning lands the existing source under base_branch, but the
-# explorer walks an empty src/{project}/main and shows nothing — the the regression report
+# explorer walks an empty src/{project}/branches/main and shows nothing — the the regression report
 # ("the branch name is even the same, yet the file explorer is empty"). The source
 # is never actually "not fetched"; the read layer just looks at the wrong branch
 # folder. Resolve the base tree from the Git base_branch whenever integration is

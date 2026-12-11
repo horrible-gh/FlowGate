@@ -409,16 +409,100 @@ def _finalize_scratch(run: dict) -> None:
 
 
 def _finalize_source(run: dict) -> None:
-    baseline = run.get("dirty_baseline")
-    now_paths = _svc()._git_status_paths(Path(run["source_root"]) if run.get("source_root") else None)
     if run.get("post_process_recovered"):
         return
-    if baseline is None or now_paths is None:
+    access = _source_access(run)
+    if access == "read":
+        # A read-mode run cannot change source: no worktree query, nothing spilled.
+        _set_source_spill(run, None if run.get("dirty_baseline") is None else [])
+        return
+    if access == "read_write" and run.get("action_scope") == "chat":
+        # Measured once after the run's commands are closed (record_deferred_source).
+        run["source_measure_deferred"] = True
+        return
+    _record_status_paths(run)
+
+
+def _source_access(run: dict) -> Optional[str]:
+    """The run token's source access: read / read_write / execute; None otherwise or on failure."""
+    token_id = run.get("token_id")
+    if not token_id:
+        return None
+    try:
+        from flowgate.account.identity.repository import tokens as db_tokens
+        token = db_tokens.get_by_id(str(token_id))
+    except Exception:
+        return None
+    if not token:
+        return None
+    if token.get("source_access") == "read" and token.get("command_access"):
+        return "execute"
+    return token.get("source_access")
+
+
+def _set_source_spill(run: dict, spilled: Optional[list[str]]) -> None:
+    if spilled is None:
         run["source_dirty"], run["source_dirty_files"] = None, []
     else:
-        spilled = sorted(now_paths - baseline)
         run["source_dirty"] = bool(spilled)
         run["source_dirty_files"] = spilled[:SOURCE_DIRTY_FILES_LIMIT]
+
+
+def _record_status_paths(run: dict) -> None:
+    baseline = run.get("dirty_baseline")
+    now_paths = _svc()._git_status_paths(Path(run["source_root"]) if run.get("source_root") else None)
+    if baseline is None or now_paths is None:
+        _set_source_spill(run, None)
+    else:
+        _set_source_spill(run, sorted(now_paths - baseline))
+
+
+def record_deferred_source(run: dict, status: Optional[tuple] = None) -> None:
+    """Record a deferred edit-mode chat spill once.
+
+    ``status`` = ``(tracked, untracked)`` from the commit's ``git status -z -uall`` of the
+    run's source root; without it the tree is queried here. Baseline entries are
+    ``git status --porcelain`` lines, so a collapsed ``dir/`` covers the files under it.
+    """
+    if not run.pop("source_measure_deferred", False):
+        return
+    if status is None:
+        _record_status_paths(run)
+        return
+    baseline = run.get("dirty_baseline")
+    if baseline is None:
+        _set_source_spill(run, None)
+        return
+    known = {_porcelain_path(entry) for entry in baseline}
+    dirs = tuple(entry for entry in known if entry.endswith("/"))
+    tracked, untracked = status
+    spilled = [path for path in tracked if path not in known]
+    spilled += [path for path in untracked if path not in known and not path.startswith(dirs)]
+    _set_source_spill(run, sorted(set(spilled)))
+
+
+_C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def _porcelain_path(entry: str) -> str:
+    """A non-``-z`` porcelain path as ``-z`` prints it: a rename's target, C-unquoted."""
+    if " -> " in entry:
+        entry = entry.split(" -> ", 1)[1]
+    if len(entry) < 2 or entry[0] != '"' or entry[-1] != '"':
+        return entry
+    body, out, i = entry[1:-1], bytearray(), 0
+    while i < len(body):
+        octal = body[i + 1:i + 4]
+        if body[i] == "\\" and len(octal) == 3 and all(c in "01234567" for c in octal):
+            out.append(int(octal, 8) & 0xFF)
+            i += 4
+        elif body[i] == "\\" and body[i + 1:i + 2] in _C_ESCAPES:
+            out.append(_C_ESCAPES[body[i + 1]])
+            i += 2
+        else:
+            out += body[i].encode("utf-8")
+            i += 1
+    return out.decode("utf-8", errors="replace")
 
 
 def _finalize_chat_run(run: dict) -> None:
@@ -438,6 +522,7 @@ def _finalize_chat_run(run: dict) -> None:
         chat_command_service.cancel_for_run(run["run_id"])
     except Exception:
         logger.warning("chat command cleanup failed for %s", run.get("run_id"), exc_info=True)
+    record_deferred_source(run)
     chat_run_changes_service.finalize_run(run)
 
 

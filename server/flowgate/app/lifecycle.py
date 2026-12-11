@@ -565,6 +565,30 @@ def repair_graph_drafts():
     return thread
 
 
+def _recover_report_reruns_in_background():
+    try:
+        from flowgate.flow.card.settings.review import report_rerun
+        replaced = report_rerun.recover()
+        if replaced:
+            logger.info(f"[startup] rejected test reports run again: {replaced}")
+    except Exception as exc:
+        logger.warning(f"[startup] report rerun recovery failed: {exc}")
+
+
+def recover_report_reruns():
+    """F172-9, after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
+    before the process ended runs its test again (``report_rerun.recover``) on its own daemon thread, since each card
+    takes its Flow's exclusive Stop gate (never holds the lifespan)."""
+    try:
+        thread = threading.Thread(target=_recover_report_reruns_in_background, name="startup-report-rerun-recovery",
+                                  daemon=True)
+        thread.start()
+    except Exception as exc:
+        logger.warning(f"[startup] report rerun recovery thread could not start: {exc}")
+        return None
+    return thread
+
+
 def check_runtime_dependencies():
     """make dependency drift and pool shortfall loud.
 
@@ -588,6 +612,8 @@ def run_all():
     configure_console_encoding()
     check_runtime_dependencies()
     record_deployment()
+    from flowgate.infra.storage import src_layout_migration  # before any request or background work
+    src_layout_migration.run()
     preload_singletons()
     migrate_rbac_0090()
     recover_ai_invoke_leases()
@@ -615,6 +641,7 @@ def run_all():
         recover_graph_executions()
     except Exception as exc:
         logger.warning(f"[startup] graph execution recovery failed: {exc}")
+    recover_report_reruns()          # F172-9: after the Graph recovery, off the lifespan
     repair_graph_drafts()            # after the Graph recovery, off the lifespan
     start_remote_ai_supervisor()     # after the Graph recovery it may resume
     encrypt_ai_provider_keys()

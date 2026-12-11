@@ -155,6 +155,8 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
   // one on screen are never merged into the list (that put the whole chat on screen right after it opened and left
   // nothing for scrolling up to load). What such a read saw is kept here only as evidence of a stored reply.
   const offscreenReplies = new Set<string>()
+  const stoppedRuns = new Set<string>()
+  const stopSettles = new Map<string, string>()
 
   return {
     // The draft intent the composer shows while no chat is open (chatStart).
@@ -205,6 +207,6 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
     submission, draftOwnerKey, visibleOwner, visiblePending, sendOwners, persistSend, storeSendPhase,
     settleStoredSend, forgetFailedSend, publishOutbox, publishProgress, chatProviders, unlistedChats, titleGuard,
     titleRevisions, manualTitlesPending, titleRevision, touchTitle, titleTerminal, terminalRuns, runChecks,
-    settingsRefreshedRuns, offscreenReplies,
+    settingsRefreshedRuns, offscreenReplies, stoppedRuns, stopSettles,
   }
 }

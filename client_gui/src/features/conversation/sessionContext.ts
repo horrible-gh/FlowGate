@@ -105,6 +105,10 @@ export interface SessionCoreMembers {
   runChecks: Map<string, number>
   settingsRefreshedRuns: Set<string>
   offscreenReplies: Set<string>
+  /** F175-2: runs whose stop the server accepted; the screen let go of them at once (never adopted again). */
+  stoppedRuns: Set<string>
+  /** F175-2: per chat, the run stopped last; the chat's next call waits for its end and reads the settings first. */
+  stopSettles: Map<string, string>
 }
 
 export interface SessionFollowUpsMembers {
@@ -120,6 +124,7 @@ export interface SessionFollowUpsMembers {
   noteRunEnd: (chatId: string, gen: number, end: RunEnd) => void
   runEndOf: (run: AiRunState) => RunEnd
   settleFollowUpOnOpen: (chatId: string, gen: number, ready: Promise<unknown>) => Promise<void>
+  settleStoppedRun: (chatId: string, gen: number, end: RunEnd) => void
   flowRunSeen: Ref<{ chatId: string | null; locked: boolean; }, { chatId: string | null; locked: boolean; } | { chatId: string | null; locked: boolean; }>
   flowRunning: ComputedRef<boolean>
   enterFlowWait: (chatId: string, gen: number, providerId: string, providerOrigin: ProviderOrigin | undefined, forSeq: number | null, flowLocked: boolean) => void

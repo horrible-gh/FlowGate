@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
+import { ConversationRequestError, DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import { readFollowUps } from '@/features/conversation/followUps'
 import { conversationTurn as turn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import {
-  endRun, FU_CHAT_A, finishedRun, followUpLine, followUpRig, openScope, waitingSeqs,
+  endRun, FU_CHAT_A, FU_CHAT_B, finishedRun, followUpLine, followUpRig, openScope, runState, waitingSeqs,
 } from '@testkit/seed/features/conversation/followUpRig'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
@@ -124,5 +124,61 @@ describe('one follow-up after the running answer', () => {
     expect(rig.session.state.runId).toBeNull()
     expect(rig.countOf('startChatRun')).toBe(0)
     expect(readFollowUps('guest', FU_CHAT_A)).toEqual([])
+  })
+})
+
+// F175-2: [중지] lets the screen go as soon as the server takes the stop. The run's end is still read behind it and
+// judged when it really ends; the next call waits for that end and reads the settings before it is sent (a cancelled
+// edit-once comes back on the server), and a call the server held back is never lost.
+describe('F175-2: [중지] lets the screen go at once', () => {
+  it('the input opens when the server takes the stop; the end is read and judged when the run really ends', async () => {
+    const rig = followUpRig()
+    await openScope(rig.session)
+    expect(await rig.session.send('one more')).toBe(true)
+    await settle(6)
+    await rig.session.stopRun()
+    expect(rig.session.state.runId).toBeNull()
+    expect(rig.session.state.cancelling).toBe(false)
+    rig.data.runDetails['run-live'] = runState('run-live', 'finished')
+    await endRun(clock, rig.data)
+    expect(rig.session.state.activities.some((a) => a.kind === 'status' && a.code === 'run_cancelled')).toBe(true)
+    expect(readFollowUps('guest', FU_CHAT_A)).toEqual([])
+    expect(rig.countOf('startChatRun')).toBe(0)
+  })
+
+  it('a call after the stop waits for the stopped run to end and reads the settings before it is sent', async () => {
+    const rig = followUpRig({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: 'read_only' } })
+    await openScope(rig.session)
+    await rig.session.stopRun()
+    expect(rig.session.state.runId).toBeNull()
+    const pressing = rig.session.invokeAi()
+    await settle(6)
+    expect(rig.session.state.runId).toBe('starting')
+    expect(rig.countOf('startChatRun')).toBe(0)
+    // the server gives the cancelled edit-once back, then the stopped run ends
+    rig.data.settings.sourceAccessMode = 'edit_once'
+    rig.data.runDetails['run-live'] = runState('run-live', 'finished')
+    await endRun(clock, rig.data)
+    await pressing
+    await settle(6)
+    expect(rig.countOf('startChatRun')).toBe(1)
+    expect(rig.session.state.settings.sourceAccessMode).toBe('edit_once')
+  })
+
+  it('a call held back while the stopped run is cleaned up goes on off screen when its chat is left', async () => {
+    const rig = followUpRig()
+    await openScope(rig.session)
+    await rig.session.stopRun()
+    rig.data.runDetails['run-live'] = runState('run-live', 'finished')
+    rig.failNext('startChatRun', new ConversationRequestError('cleaning up', 409, 'start_pending', 'run-live'))
+    const pressing = rig.session.invokeAi()
+    await settle(6)
+    expect(rig.countOf('startChatRun')).toBe(1)
+    await rig.session.selectChat(FU_CHAT_B)
+    await endRun(clock, rig.data)
+    await pressing
+    await settle(6)
+    expect(rig.countOf('startChatRun')).toBe(2)
+    expect(rig.callsOf('startChatRun')[1][0]).toBe(FU_CHAT_A)
   })
 })

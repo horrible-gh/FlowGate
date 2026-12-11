@@ -98,7 +98,8 @@ def test_failing_check_is_counted_and_the_judge_scores_execution_on_it(client, e
     assert "FAILED (failures=1)" in run["output_tail"]
     review = evaluation_run.transport.prompts[2]
     assert CHECK_COMMAND in review and "exit code: 1, 2 of 3 tests passed" in review
-    assert 'Base the "execution" score on this result.' in review and "do not mark it down" in review
+    assert 'Base the "execution" score on this result.' in review and "do not mark it down" not in review
+    assert "the commands the TARGET asked for" in review
 
 
 def test_review_of_a_local_cli_target_does_not_excuse_missing_files(client, evaluation_run, target, judge,

@@ -119,8 +119,14 @@ def rules() -> None:
         print(f"SKIP stage_plan_of: {type(exc).__name__}: {exc}")
     else:
         node = {"node_key": "k", "node_type": "document", "doc_type": "TS"}
-        for stored, first in (({}, "TS"), ({"instruction": "omit"}, None), ({"instruction": "use"}, "TS"),
-                              ({"instruction": "omit", **mark}, "TS"), ({"instruction": "use", **mark}, "TS")):
+        # F172: a test card runs in one stage unless scenario_pre_approval is set.
+        pre = {"scenario_pre_approval": True}
+        for stored, first in (({}, None), ({"instruction": "omit"}, None), ({"instruction": "use"}, None),
+                              ({"instruction": "omit", **mark}, None), ({"instruction": "use", **mark}, None),
+                              (pre, "TS"), ({"instruction": "omit", **pre}, None),
+                              ({"instruction": "use", **pre}, "TS"),
+                              ({"instruction": "omit", **mark, **pre}, "TS"),
+                              ({"instruction": "use", **mark, **pre}, "TS")):
             plan = stage_assignment.stage_plan_of(fields.TEST, node, stored)
             check(f"stage_plan_of(TS, {stored}) == ({first}, TSR)",
                   plan == {"instruction_type": first, "result_type": "TSR"}, plan)

@@ -115,6 +115,21 @@ def _is_design_type(type_code: Optional[str]) -> bool:
         _logger.warning("help visibility: design-type lookup failed for %s", type_code, exc_info=True)
         return False
 
+def _one_stage_scenario_writer(ctx: dict) -> bool:
+    """F172-11: a ``test_run`` token bound to a TS that is the writer of a one-stage test card (its attempt has no
+    instruction stage: ``scenario_save.one_stage_attempt``) writes its scenario with that token, so it reads the TS
+    authoring guide. Only the TS guide (``authoring_guide/TS`` is the one child of a TS token) and only this token: any
+    other scope or document type, and a ``test_run`` token of a two-stage attempt or of no card attempt, stay as they
+    were. When the attempt cannot be looked up the judgement is not made: the guide opens to every ``test_run`` TS token."""
+    if ctx.get("action_scope") != "test_run" or ctx.get("doc_type") != "TS":
+        return False
+    try:
+        from flowgate.flow.card.document_edit.agent import scenario_save
+        return scenario_save.one_stage_attempt(ctx.get("token_rec") or {}) is not None
+    except Exception:
+        _logger.warning("help visibility: one-stage lookup failed for %s", ctx.get("doc_id"), exc_info=True)
+        return True
+
 def _legacy_visibility(name: str, ctx: dict) -> Decision:
     """Visible for this caller? The index and every direct call share this answer."""
     if name not in _CATALOG:
@@ -150,6 +165,8 @@ def _legacy_visibility(name: str, ctx: dict) -> Decision:
 
     if name == "authoring_guide":
         if authoring and doc_type in GUIDE_TYPES:
+            return VISIBLE
+        if _one_stage_scenario_writer(ctx):
             return VISIBLE
         return Decision(False, "no_guide_for_type")
 

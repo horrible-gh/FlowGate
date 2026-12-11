@@ -38,6 +38,8 @@ _WORDS = {
     'failure_origin': ('시험 실패의 원인을 분류한다', 'Classify the origin of the test failure', 'テスト失敗の原因を分類する'),
     'test_run': ('승인된 TS의 테스트 실행을 요청한다', 'Request execution of the approved TS', '承認済みTSのテスト実行を要求する'),
     'test_spec': ('승인된 TS의 실제 검증 결과를 등록한다', 'Register actual verification results for the approved TS', '承認済みTSの実際の検証結果を登録する'),
+    # F172-3: the one-stage test card (no ``scenario_pre_approval``) writes or corrects its scenario and runs it
+    'test_write_run': ('시나리오를 쓰거나 확인·수정하고 곧바로 실행해 결과를 등록한다', 'Write or check and correct the scenario, then run it and record the results', 'シナリオを書くか確認・修正し、すぐ実行して結果を登録する'),
     'next_step': ('위에 지정된 다음 단계의 결과물을 만든다', 'Produce the next-stage result specified above', '上記で指定された次の段階の成果物を作る'),
     'generic': ('위에서 지정한 현재 작업을 수행한다', 'Perform the current task specified above', '上記で指定された現在の作業を行う'),
     'references': ('필요한 참조와 실제 근거 확인', 'Check required references and actual evidence', '必要な参照と実際の根拠を確認'),
@@ -70,6 +72,7 @@ _WORDS = {
     'origin_format': ('product_defect/test_defect/hold 분류 JSON 제출', 'Submit product_defect/test_defect/hold classification JSON', 'product_defect/test_defect/hold分類JSONを提出'),
     'test_format': ('test-run 요청·완료 확인 계약 준수', 'Follow the test-run request/completion contract', 'test-run要求・完了確認契約を守る'),
     'spec_format': ('실제 증거가 있는 case 결과 JSON 제출', 'Submit case-result JSON supported by actual evidence', '実際の証拠があるcase結果JSONを提出'),
+    'write_run_format': ('고친 케이스마다 구분(scenario_fix/expected_change)과 사유를 비고로 남기고 실제 증거가 있는 case 결과 제출', 'Leave a remark with its kind (scenario_fix/expected_change) and reason for each changed case, and submit case results supported by actual evidence', '修正したケースごとに区分(scenario_fix/expected_change)と理由を備考に残し、実際の証拠があるcase結果を提出'),
     'existing_format': ('위에 지정된 제출 형식 준수', 'Follow the submission format specified above', '上記で指定された提出形式を守る'),
 }
 _TASKS = {
@@ -90,6 +93,7 @@ _TASKS = {
     'failure_origin': (('references',), ('origin_format',)),
     'test_run': (('references',), ('test_format',)),
     'test_spec': (('results',), ('spec_format',)),
+    'test_write_run': (('references', 'results'), ('write_run_format',)),
     'next_step': (('references',), ('existing_format',)),
     'generic': ((), ('existing_format',)),
 }

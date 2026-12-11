@@ -47,9 +47,9 @@ function target(brief: Line | null, readOnly = false): InspectorTarget {
 }
 
 /** The card's decision read: both documents at revision 1, both decisions allowed; the scenario and report slots. */
-function serveCard(settingsOmitted = false) {
+function serveCard(settingsOmitted = false, scenarioPreApproval = false) {
   answerReadsNotFound()
-  apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(cardSettingsBody(settingsOmitted ? 'omit' : 'use')))
+  apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(cardSettingsBody(settingsOmitted ? 'omit' : 'use', scenarioPreApproval || undefined)))
   const body = decisionBody(['scenario', 'report'], 'f_ts', 'gn_ts', 1)
   body.context = { run_id: null, graph_revision_no: null, draft_version: 1 }
   body.documents.scenario!.doc_id = 'doc_ts'
@@ -148,9 +148,8 @@ describe('the instruction line in the Inspector', () => {
     expect(w.find('[data-slot="brief"]').exists()).toBe(false)
     w.unmount()
   })
-
   it('used without a document: instruction above the scenario, blank, no open, no approval; the pencil opens the line\'s write window', async () => {
-    serveCard(false)
+    serveCard(false, true)
     const w = await open(target({ slot: 'brief', docId: null, ...used }))
     expect(w.findAll('[data-slot]').map((row: { attributes: (n: string) => string | undefined }) => row.attributes('data-slot'))).toEqual(['brief', 'scenario', 'report'])
     const brief = w.get('[data-slot="brief"]')
@@ -165,7 +164,14 @@ describe('the instruction line in the Inspector', () => {
     expect(documentWindowList()).toHaveLength(0)
     w.unmount()
   })
-
+  it('without scenario_pre_approval the scenario line has no ✓; only the report line keeps one', async () => {
+    serveCard(false)
+    const w = await open(target({ slot: 'brief', docId: null, ...used }))
+    expect(w.get('[data-slot="scenario"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+    expect(w.get('[data-slot="brief"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(1)
+    expect(w.get('[data-slot="report"]').get('[data-test="inspector-document-decision"]').attributes('title')).toBe('시나리오와 결과를 함께 확인한다')
+  })
   it('used with an empty document: blank, the pencil opens its editor on the brief slot', async () => {
     serveCard(false)
     const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: false, ...used }))

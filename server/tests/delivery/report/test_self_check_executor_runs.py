@@ -9,6 +9,7 @@ from flowgate.delivery.report.self_check import proof, queue
 from flowgate.delivery.report.self_check import service as selfcheck
 from flowgate.infra.db.connection import now_iso
 from testkit import wait
+from testkit.fakes.infra_process import transient_unprovable_tree, unprovable_tree  # noqa: F401
 from testkit.seed import delivery_report
 
 
@@ -69,6 +70,29 @@ def test_a_run_whose_program_exits_with_an_error_is_completed_with_that_exit_cod
     done = read(client, worktree_tr, run_id)
     assert done["status"] == "completed" and done["exit_code"] == 3 and done["timed_out"] is False
     assert "failing" in done["stdout_tail"] and done["error_code"] is None
+
+
+def test_exit_code_survives_a_transiently_unprovable_tree(client, worktree_tr, programs, transient_unprovable_tree):
+    run_id = start(client, worktree_tr, "fail.py", timeout_seconds=60)
+
+    assert queue.dispatch_once() is True
+
+    done = read(client, worktree_tr, run_id)
+    assert transient_unprovable_tree.asked >= 2
+    assert (done["status"], done["exit_code"], done["error_code"]) == ("completed", 3, None)
+    assert "failing" in done["stdout_tail"]
+
+
+def test_persistently_unprovable_tree_stays_protected(client, worktree_tr, programs, unprovable_tree):
+    run_id = start(client, worktree_tr, "fail.py", timeout_seconds=60)
+
+    assert queue.dispatch_once() is True
+
+    done = read(client, worktree_tr, run_id)
+    assert unprovable_tree.asked >= 2
+    assert done["status"] == "running"
+    assert done["recovery_state"] == "incomplete"
+    assert done["exit_code"] is None
 
 
 def test_a_run_that_outlives_its_time_is_completed_as_timed_out(client, worktree_tr, programs):

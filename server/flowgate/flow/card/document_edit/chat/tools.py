@@ -84,6 +84,10 @@ _SIZE_NOTE = (
     "edited, tell the user, and point them to the CLI chat, the Designer or an Agent. Never work "
     "around it with PATCH, register_document or a shell."
 )
+_SCENARIO_NOTE = (
+    " A test (TS) card's scenario line (slot=scenario) can hold cases written in advance as a specification (TS "
+    "authoring guide); the test worker checks them when it starts and uses them as they are or fixes them."
+)
 READ_DESCRIPTION = (
     "Read one card document of this project (flow_id, node_key, slot). Use the returned doc_id "
     "and revision_no as expected_doc_id / expected_revision before any edit." + _SIZE_NOTE
@@ -93,7 +97,7 @@ REVISE_DESCRIPTION = (
     "expected_revision from your latest read_card_document result and the full new content. "
     "Refusals, conflicts and errors are not saves: report them as they are. When you only know a "
     "doc_id, use read_document_by_id / revise_document_by_id instead and never ask the user for card "
-    "coordinates." + _SIZE_NOTE
+    "coordinates." + _SCENARIO_NOTE + _SIZE_NOTE
 )
 READ_DOC_DESCRIPTION = (
     "Read one existing document of this project by doc_id (e.g. test2.default.0121.0001-R), card-bound "
@@ -214,8 +218,9 @@ def contract_mention_section(api_base: str, raw_token: str) -> str:
         "Make a new UUID v4 idempotency_key for each save attempt; reuse it only when retransmitting "
         "the same attempt. After a conflict, a new body requires a new key. "
         "Never write the same document through /inbox, a shell, v1 PATCH or register_document. "
-        "Read mode refuses edits. Report refusals, conflicts and 500 errors honestly; do not claim "
-        "a save succeeded, and re-read after an uncertain result. Document editing does not consume "
+        "Read mode refuses edits." + _SCENARIO_NOTE +
+        " Report refusals, conflicts and 500 errors honestly; do not claim a save succeeded,"
+        " and re-read after an uncertain result. Document editing does not consume "
         "this token. API chat 413 result_too_large means its transport size limit: do not claim "
         "a read or edit succeeded; tell the user and suggest CLI chat, Designer or Agent. "
         "CLI chat has no API chat result-size limit."

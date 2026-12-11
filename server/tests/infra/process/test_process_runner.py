@@ -150,7 +150,12 @@ def _alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     stat = Path(f"/proc/{pid}/stat")
-    return not (stat.exists() and stat.read_text().split(") ")[-1].startswith("Z"))
+    if not Path("/proc/self/stat").exists():
+        return True  # A POSIX host without procfs still has a live PID.
+    try:
+        return not stat.read_text().rsplit(") ", 1)[-1].startswith("Z")
+    except (FileNotFoundError, ProcessLookupError):
+        return False  # The process exited after the signal check.
 
 
 def test_killing_a_finished_process_does_nothing(store, tmp_path):

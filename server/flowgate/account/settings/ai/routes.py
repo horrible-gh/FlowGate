@@ -31,6 +31,7 @@ from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.ai.providers import provider_probe as _probe
 from flowgate.account.settings.ai import service as _svc
+from flowgate.account.settings.system import first_run_checklist
 
 router = APIRouter(tags=["AiSettings"])
 
@@ -421,7 +422,11 @@ def test_system_ai_provider(
 ):
     """Launch the form's cli_command on this host with a short timeout and report exit
     code + stderr tail (0281 T0005 R1). Diagnostic only — never persists anything."""
-    return _probe.probe_provider(body.model_dump())
+    result = _probe.probe_provider(body.model_dump())
+    # F143-5: only a confirmed pass (ok) completes the first-run checklist's AI item; launched (timed out) does not;
+    # login_required is remembered so the checklist can say so.
+    first_run_checklist.record_ai_test(result, user.get("user_id"))
+    return result
 
 
 @router.post("/projects/{project_id}/ai-settings/test-provider")

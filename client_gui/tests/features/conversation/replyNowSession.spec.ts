@@ -192,3 +192,16 @@ describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
     expect(rig.session.followUp.value).toMatchObject({ count: 1, editsFiles: true })
   })
 })
+
+describe('F175-2: [지금 멈추고 다시 답하기] keeps the run on screen until it ends', () => {
+  it('the run stays on screen until it ends; one that then ends failed is not answered again', async () => {
+    const { session, data, countOf } = await waitingChat()
+    await session.replyNow()
+    await settle(6)
+    expect(session.state.runId).toBe('run-live')
+    data.runDetails['run-live'] = runState('run-live', 'finished', { endReason: 'worker_error', succeeded: false } as Partial<AiRunState>)
+    await endRun(clock, data)
+    expect(session.state.runId).toBeNull()
+    expect(countOf('startChatRun')).toBe(0)
+  })
+})

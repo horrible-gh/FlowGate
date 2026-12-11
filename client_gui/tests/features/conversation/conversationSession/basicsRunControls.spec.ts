@@ -40,7 +40,9 @@ describe('AI run', () => {
     expect(session.state.runId).toBe('run-live')
     await session.stopRun()
     expect(callsOf('cancelRun')).toContainEqual(['run-live'])
-    expect(session.state.cancelling).toBe(true)
+    // F175-2: the stop the server took lets the screen go at once; the run's end is still read behind it.
+    expect(session.state.cancelling).toBe(false)
+    expect(session.state.runId).toBeNull()
   })
 
   it('stores a message sent while a run is in flight and warns when no AI is offered', async () => {

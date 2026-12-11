@@ -72,6 +72,33 @@ def last_rejection(doc_id: str) -> Optional[str]:
     return reason.strip() if isinstance(reason, str) and reason.strip() else None
 
 
+def one_stage_scenario(flow_id: str, node_key: Optional[str], attempt_id: Optional[str],
+                       doc: Optional[dict]) -> Optional[dict]:
+    """F172-2: the scenario (TS) a one-stage TEST card's report ``doc`` (TSR) was run from — the TS the attempt's
+    result stage recorded as the node run's ``instruction_doc_id`` (``stage_assignment.one_stage_scenario``) — else
+    None. A two-stage attempt (its plan has an instruction), a legacy ``scenario_omitted`` card (no TS recorded), any
+    other document and an unreadable state have none."""
+    if not node_key or (doc or {}).get("type_code") != "TSR":
+        return None
+    from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415 — the stages use this module
+
+    try:
+        if attempt_id is None:
+            run = active_run(flow_id)
+            attempt_id = active_attempt_id(run["run_id"], node_key) if run else None
+        first = sa.first_assignment(attempt_id)
+        if (first is None or first.get("plan_instruction_type") or first.get("plan_result_type") != "TSR"
+                or first.get("node_key") != node_key):
+            return None
+        from flowgate.flow.card.settings.runtime import run_reads  # noqa: PLC0415
+        row = run_reads.node_run(first["run_id"], node_key) or {}
+        scenario = document_row(row["instruction_doc_id"]) if row.get("instruction_doc_id") else None
+    except Exception:  # noqa: BLE001 — not judged: the report goes on alone, as before
+        _log.warning("one-stage scenario not read flow=%s node=%s", flow_id, node_key, exc_info=True)
+        return None
+    return scenario if scenario and scenario.get("type_code") == "TS" else None
+
+
 # a v0.2 card moves on by its own stage results -- its work done, its review starts; its review
 # answered ``issues``, its rework starts. The v0.1 document review loop it borrows still reads the document's review
 # status alone (``review.compute_review_baseline``, the earlier implementation): no status at all is refused (``document_not_submitted``)
@@ -201,6 +228,10 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
     from flowgate.flow.workflow.decision import service as workflow_decision_service  # noqa: PLC0415
     from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url  # noqa: PLC0415
 
+    # F172-2: the review of a one-stage TEST card's report reads the scenario it was run from with it
+    scenario = one_stage_scenario(flow_id, node_key, attempt_id, document_row(doc_id))
+    refs = [scenario["doc_id"]] if scenario else None
+
     def _issue(ai_run_id: Optional[str] = None) -> dict:
         if getattr(_issue, "loop_stage", None) == ai_invoke_service.REWORK_HOP_KIND:
             issued = invoke_mention_service.issue_rework_request(
@@ -214,7 +245,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
                 mention = invoke_mention_service.prepend_messages_section(mention, [ANSWER_REWORK_NOTE], LOCALE)
             return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
-            doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=None, locale=LOCALE,
+            doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=refs, locale=LOCALE,
             ai_run_id=ai_run_id)
         from flowgate.flow.graph.ports import graph_execution_hooks
         live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
@@ -375,11 +406,14 @@ def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[s
                   requested_by=completion.requested_by_of(found["run"]),
                   verdict_id=(verdict or {}).get("id"), revision_no=revision)
     run_id, key = found["run"]["run_id"], found["node_key"]
+    scenario = _scenario_to_approve(flow_id, key, active, doc)
 
     def write():
         written, created = completion.record(flow_id, run_id, key, active, doc_id, **fields)
         if created and written["status"] in completion.LIVE:
             show_approved(doc_id, revision, written)
+            if scenario:
+                show_scenario_approved(scenario, doc_id, written)
         return written
 
     try:
@@ -441,6 +475,48 @@ def show_approved(doc_id: str, revision: int, record: Optional[dict]) -> None:
         "completion_id": rec.get("completion_id"), "cause": rec.get("cause"), "actor": SYSTEM_AUTHORITY,
         "actor_kind": rec.get("actor_kind") or SYSTEM_AUTHORITY, "actor_id": rec.get("actor_id"),
         "requested_by": rec.get("requested_by"), "revision_no": revision}, ensure_ascii=False))
+
+
+SCENARIO_CASCADE_EVENT = "card_scenario_approved_with_report"
+
+
+def _scenario_to_approve(flow_id: str, node_key: str, attempt_id: Optional[str], report: dict) -> Optional[dict]:
+    """F172-2: the one-stage scenario (``one_stage_scenario``) the report's completion records approved with it — not
+    approved yet and passing the gates a person's approval of it asks (``decisions._targets``) — else None."""
+    from flowgate.flow.card.completion import gates  # noqa: PLC0415
+
+    scenario = one_stage_scenario(flow_id, node_key, attempt_id, report)
+    if not scenario or scenario.get("doc_review_status") in ("approved", "wf_done"):
+        return None
+    try:
+        gates.require_body(scenario)
+        gates.require_test_gate(scenario)
+    except Exception:  # noqa: BLE001 — the report is completed alone; the scenario keeps its state
+        _log.warning("one-stage scenario not approved with its report flow=%s doc=%s", flow_id, scenario["doc_id"],
+                     exc_info=True)
+        return None
+    return scenario
+
+
+def show_scenario_approved(scenario: dict, report_id: str, record: dict) -> None:
+    """F172-2: inside the report's completion transaction, its one-stage scenario's status display — ``approved`` for
+    the revision that was run (nothing when it reads approved already or its revision moved) — and a document event
+    naming the report and its completion. No TS effect runs: the scenario was run already."""
+    from flowgate.flow.workflow.repository import events as db_events  # noqa: PLC0415
+    from flowgate.infra.db.connection import now_iso  # noqa: PLC0415
+
+    revision = int(scenario.get("revision_no") or 0)
+    changed = get_store()._execute_affected(
+        "UPDATE documents SET doc_review_status = 'approved', rejection_reason = NULL, updated_at = ? "
+        "WHERE doc_id = ? AND revision_no = ? AND COALESCE(doc_review_status, '') NOT IN ('approved', 'wf_done')",
+        [now_iso(), scenario["doc_id"], revision])
+    if not changed:
+        return
+    db_events.insert_event(scenario["doc_id"], SCENARIO_CASCADE_EVENT, note=json.dumps({
+        "cascade_from": report_id, "completion_id": record.get("completion_id"), "cause": record.get("cause"),
+        "actor": SYSTEM_AUTHORITY, "actor_kind": record.get("actor_kind") or SYSTEM_AUTHORITY,
+        "actor_id": record.get("actor_id"), "requested_by": record.get("requested_by"), "revision_no": revision},
+        ensure_ascii=False))
 
 
 def _effect_alone(flow_id, doc_id, doc, actor_user_id, permissions, revision, node_key, attempt_id, mark):

@@ -90,8 +90,22 @@ describe('SettingsTab AI rows', () => {
     expect(waiting.wrapper.get('[data-test="inspector-run-settings-after_review_exhausted"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('draws a test card as three zones that open one at a time, with the gears only where the server gives settings for them', async () => {
+  it('without scenario_pre_approval draws a test card as 지시서 작성 and one 작성 · 실행 zone that holds the run role rows', async () => {
     const { wrapper } = await mountAiTab({ kind: 'test' })
+    const zone = (name: string) => wrapper.get(`[data-test="ai-acc"][data-zone="${name}"]`)
+    expect(wrapper.findAll('[data-test="ai-acc"]').map((item) => item.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+    expect(zone('write_run').get('.inspector-ai-acc-name').text()).toBe('작성 · 실행')
+    expect(wrapper.find('[data-zone="case_write"]').exists()).toBe(false)
+    await zone('write_run').get('[data-test="ai-acc-head"]').trigger('click')
+    await settle(2)
+    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
+    expect(wrapper.find(REVIEW_COUNT).exists()).toBe(true)
+  })
+
+  it('with scenario_pre_approval draws a test card as three zones that open one at a time, with the gears only where the server gives settings for them', async () => {
+    const raw = aiTabRaw('test')
+    raw.fields.scenario_pre_approval = { value: true, stored: true, default: false, choices: null }
+    const { wrapper } = await mountAiTab({ kind: 'test', raw })
     const zone = (name: string) => wrapper.get(`[data-test="ai-acc"][data-zone="${name}"]`)
     const open = async (name: string) => {
       await zone(name).get('[data-test="ai-acc-head"]').trigger('click')

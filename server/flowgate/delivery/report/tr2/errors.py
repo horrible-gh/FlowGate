@@ -22,7 +22,7 @@ TR2_ERRORS: dict[str, Tr2ErrorSpec] = {
         ("tr2_worktree_dirty", True, 409, "Worktree is dirty"),
         ("tr2_git_unavailable", True, 503, "Git worktree is unavailable"),
         # the two source-root failures a retry cannot fix. A git-off project
-        # whose src/<project_name>/<branch> is absent needs an operator to place the source
+        # whose src/<project_name>/branches/<branch> is absent needs an operator to place the source
         # (or enable git integration); a group worktree whose provisioning failed for any
         # reason other than lock contention needs the git state looked at.
         ("tr2_source_root_missing", False, 409, "Project source directory is missing"),

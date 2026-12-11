@@ -48,11 +48,15 @@ export function cardGraph(node: FlowGraphNode, viewMode = 'draft', ownership = '
 }
 
 /** The card settings read as the server sends it: the instruction line is used (`use`) or left out (`omit`). */
-export function cardSettingsBody(instruction: 'use' | 'omit' = 'use'): Record<string, unknown> {
+export function cardSettingsBody(instruction: 'use' | 'omit' = 'use', scenarioPreApproval?: boolean): Record<string, unknown> {
   return {
     card_kind: 'run',
     locked: false,
-    fields: { instruction: { value: instruction, stored: instruction === 'omit' ? 'omit' : null, default: 'use', choices: ['use', 'omit'] } },
+    fields: {
+      instruction: { value: instruction, stored: instruction === 'omit' ? 'omit' : null, default: 'use', choices: ['use', 'omit'] },
+      // F172-4: the scenario line draws its ✓ only with `scenario_pre_approval`; left out, the field is not sent.
+      ...(scenarioPreApproval === undefined ? {} : { scenario_pre_approval: { value: scenarioPreApproval, stored: scenarioPreApproval, default: false } }),
+    },
   }
 }
 

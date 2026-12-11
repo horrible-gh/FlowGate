@@ -1,7 +1,8 @@
 """CLI command normalization: per-kind flags a run cannot work without, and the connection test that uses them.
 
 The connection test of the AI settings screen launches the normalized command through the shell, so
-``echo`` stands in for the CLI: its output is exactly the command line the test would have run.
+``echo`` stands in for the CLI with an explicit probe prompt: its output is exactly the command line
+the test would have run. The default challenge-response handshake is covered by test_provider_probe.
 """
 import pytest
 
@@ -102,7 +103,7 @@ def test_gemini_command_names_its_requested_model(shell_kind):
 
 def test_connection_test_runs_the_normalized_codex_command(client):
     response = client.post(PROBE, json={"exec_type": "cli", "kind": "codex",
-                                        "cli_command": "echo codex exec --json --model gpt-5.6-sol -"})
+                                        "cli_command": "echo codex exec --json --model gpt-5.6-sol -", "prompt": "probe"})
 
     body = response.json()
     assert response.status_code == 200 and body["status"] == "ok" and body["exit_code"] == 0
@@ -111,14 +112,14 @@ def test_connection_test_runs_the_normalized_codex_command(client):
 
 def test_connection_test_does_not_repeat_a_flag_the_command_has(client):
     response = client.post(PROBE, json={"exec_type": "cli", "kind": "codex",
-                                        "cli_command": f"echo codex exec {SKIP_GIT} --json -"})
+                                        "cli_command": f"echo codex exec {SKIP_GIT} --json -", "prompt": "probe"})
 
-    assert response.json()["stdout_tail"].count(SKIP_GIT) == 1
+    assert response.json()["status"] == "ok" and response.json()["stdout_tail"].count(SKIP_GIT) == 1
 
 
 @pytest.mark.parametrize("kind", ["copilot", "claude", "custom", ""])
 def test_connection_test_leaves_other_kinds_alone(client, kind):
-    response = client.post(PROBE, json={"exec_type": "cli", "kind": kind, "cli_command": "echo some-cli -p -"})
+    response = client.post(PROBE, json={"exec_type": "cli", "kind": kind, "cli_command": "echo some-cli -p -", "prompt": "probe"})
 
     body = response.json()
     assert body["status"] == "ok" and body["stdout_tail"].strip() == "some-cli -p -"

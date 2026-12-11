@@ -117,7 +117,10 @@ def commit_subject(group_id: str, message: str) -> str:
 
 
 def fallback_subject(group_id: str, file_count: int) -> str:
-    """The subject when the AI named none, e.g. ``fix(chat): update 3 files``."""
+    """The subject when the AI named none, e.g. ``fix(chat): update 3 files``; without a
+    known count (the tree could not be listed) ``fix(chat): update files``."""
+    if file_count <= 0:
+        return f"{_commit_type(group_id)}(chat): update files"
     noun = "file" if file_count == 1 else "files"
     return f"{_commit_type(group_id)}(chat): update {file_count} {noun}"
 
@@ -180,11 +183,65 @@ def group_worktree(group_id: str) -> Optional[Path]:
 def pending_paths(root: Path) -> list[str]:
     """Uncommitted paths a commit of ``root`` would take: tracked changes (deletions too)
     and new files outside the tool-debris rule. Ignored files never count."""
+    return _listed_split(root)[0]
+
+
+def _listed_split(root: Path) -> tuple[list[str], list[str]]:
+    """``(pending, excluded)`` of ``root`` from separate queries (``status -uno`` and
+    ``ls-files --others``): the way the tree was listed before :func:`read_status`."""
     from flowgate.ai.source import path_exclusion_rules
     gs = _gs()
     tracked = gs._dirty_files(root, include_untracked=False)
-    kept, _artifacts = path_exclusion_rules.partition_paths(gs._worktree_untracked_paths(root))
-    return sorted(set(tracked) | set(kept))
+    kept, artifacts = path_exclusion_rules.partition_paths(gs._worktree_untracked_paths(root))
+    return sorted(set(tracked) | set(kept)), sorted(artifacts)
+
+
+def read_status(root: Path) -> Optional[tuple[list[str], list[str]]]:
+    """``(tracked, untracked)`` from one ``git status -z --untracked-files=all`` of ``root``:
+    changed tracked paths (deletions, rename targets) and untracked, non-ignored files
+    (what ``git ls-files --others --exclude-standard`` lists). None when git failed."""
+    try:
+        proc = _gs()._run_git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd=root)
+    except Exception:
+        logger.warning("chat commit: git status failed in %s", root, exc_info=True)
+        return None
+    if proc.returncode != 0:
+        return None
+    tracked: set[str] = set()
+    untracked: set[str] = set()
+    records = (proc.stdout or "").split("\0")
+    index = 0
+    while index < len(records):
+        record = records[index]
+        index += 1
+        if len(record) < 4:
+            continue
+        code, path = record[:2], record[3:]
+        if code == "??":
+            untracked.add(path)
+        elif code != "!!":
+            tracked.add(path)
+            if "R" in code or "C" in code:
+                index += 1  # the source path follows
+    return sorted(tracked), sorted(untracked)
+
+
+def _split_status(status: tuple[list[str], list[str]]) -> tuple[list[str], list[str]]:
+    """``(pending, excluded)`` of a :func:`read_status` result, as pending_paths / excluded_paths.
+
+    Only for a status git gave: a failed one (None) is not "no change" (see commit_on_finalize)."""
+    from flowgate.ai.source import path_exclusion_rules
+    tracked, untracked = status
+    kept, artifacts = path_exclusion_rules.partition_paths(untracked)
+    return sorted(set(tracked) | set(kept)), sorted(artifacts)
+
+
+def _same_tree(run: dict, root: Path) -> bool:
+    source_root = run.get("source_root")
+    try:
+        return bool(source_root) and Path(source_root).resolve() == Path(root).resolve()
+    except OSError:
+        return False
 
 
 def excluded_paths(root: Path) -> list[str]:
@@ -242,17 +299,58 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         root = group_worktree(group_id)
         if root is None:
             return None
-        pending = pending_paths(root)
-        if not pending:
+        from flowgate.ai.invoke.engine import finalize_steps
+        same_tree = _same_tree(run, root)
+        if not same_tree:
+            finalize_steps.record_deferred_source(run)  # before anything is committed
+        message = run.get("chat_commit_message")
+        source = "ai" if message else "fallback"
+
+        def subject_for(pending: list[str]) -> str:
+            return commit_subject(group_id, message) if message else fallback_subject(group_id, len(pending))
+
+        taken: dict = {}
+
+        def take_status(tree: Path) -> tuple[list[str], list[str]]:
+            # The one worktree query of this run end (F175-4); the run's commands are closed.
+            status = read_status(tree)
+            if same_tree:
+                # None: the spill is measured there the earlier way.
+                finalize_steps.record_deferred_source(run, status)
+            taken["status"] = status
+            if status is None:
+                # git status failed. That is not "no change": list the tree the earlier way
+                # (status -uno + ls-files) so real edits and new files are still committed.
+                logger.warning("chat commit: git status failed for %s; listing %s separately", group_id, tree)
+                taken["split"] = _listed_split(tree)
+            else:
+                taken["split"] = _split_status(status)
+            return taken["split"]
+
+        def prepare(wt_path: Path) -> tuple:
+            # Under the commit's group lock: nothing changes the tree before staging uses it.
+            pending, _excluded = take_status(wt_path)
+            status = taken["status"]
+            if status is None:
+                # No trusted listing: never skip as no_changes here. Staging lists the tree
+                # itself (untracked=None) and its empty index is what says no_changes.
+                return None, subject_for(pending), None
+            if not pending:
+                return "no_changes", None, None
+            return None, subject_for(pending), status[1]
+
+        outcome = _gs().create_tr_commit(group_id, fallback_subject(group_id, 0), prepare=prepare)
+        # Refused before prepare ran (busy, merge claim): read the tree now; nothing is staged from it.
+        pending, excluded_now = taken["split"] if "split" in taken else take_status(root)
+        if not pending and taken["status"] is not None:
             # a run whose only new files are ones the debris rule
             # keeps out used to end here without a word -- `.github/workflows/ci.yml` sat
             # uncommitted and nobody was told. Name them instead.
-            return _finish(run, group_id, _excluded_only(excluded_paths(root)))
-        message = run.get("chat_commit_message")
-        source = "ai" if message else "fallback"
-        subject = commit_subject(group_id, message) if message else fallback_subject(group_id, len(pending))
-        outcome = _gs().create_tr_commit(group_id, subject)
+            return _finish(run, group_id, _excluded_only(excluded_now))
+        subject = subject_for(pending)
         excluded = sorted(outcome.get("excluded_artifacts") or [])
+        # A failed status reaches here even with nothing listed: the commit's own staging
+        # decided (committed / no_changes / artifacts_only), or its refusal or failure is said.
         if not outcome.get("committed") and outcome.get("skipped_reason") in _NOTHING_TO_COMMIT:
             return _finish(run, group_id, _excluded_only(excluded))
         committed = list(outcome.get("committed_paths") or [])
@@ -270,13 +368,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
             "subject": outcome.get("subject") or subject, "message_source": source,
             "skipped_reason": outcome.get("skipped_reason"),
         }
-        if result["committed"]:
-            files = committed
-        else:
-            try:
-                files = pending_paths(root)
-            except Exception:
-                files = pending
+        files = committed if result["committed"] else pending
         result["file_count"] = len(files)
         result["files"] = files[:PENDING_LIST_MAX]
         _add_excluded(result, excluded)

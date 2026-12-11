@@ -27,6 +27,7 @@ from typing import Optional
 
 from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
+from flowgate.flow.card.settings.review import report_rerun
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps, auto_approval, question_reads
 from flowgate.flow.card.settings.stages import assignment as sa
 
@@ -1005,12 +1006,14 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
         # the engine's no-rework issues end (0083 WP-4: stop_reason review_count_exhausted, detail awaiting_author_revision)
         if _claim(flow_id, a, sa.ISSUES):                  # rejected by the engine; no B-1 (L-2 §2.8.4)
             take_over_submission(flow_id, a, mode, jobs)
+            report_rerun.queue(flow_id, a, loop, mode, jobs)    # F172-9: a one-stage TEST card's report runs again
     else:
         if _claim(flow_id, a, sa.NOT_PASSED + str(stop or "unknown")):
             record_once(flow_id, a["run_id"], a["node_key"], a["attempt_id"], (doc or {}).get("doc_id"),
                         review_stage.not_passed(loop), sa.basis_of(a), _b1_stage(a))
             if a.get("author") != sa.AI:
                 take_over_submission(flow_id, a, mode, jobs)
+            report_rerun.queue(flow_id, a, loop, mode, jobs)    # F172-9: a one-stage TEST card's report runs again
 
 
 def _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
@@ -1229,8 +1232,13 @@ def after_verdict(flow_id: str, a: dict, mode: str, jobs: list) -> None:
                 take_over_submission(flow_id, a, mode, jobs)
                 return
         after_approved(flow_id, a, _doc(doc["doc_id"]), mode, jobs)
-    elif a.get("author") != sa.AI:
+        return
+    if a.get("author") != sa.AI:
         take_over_submission(flow_id, a, mode, jobs)
+    if verdict not in (sa.PASSED, sa.AUTO_APPROVED):
+        # F172-9: a lost automatic rerun of a one-stage TEST card's rejected report (its job never ran, or the old
+        # attempt's work was still ending) is tried again here; ``report_rerun.rerun`` judges everything again.
+        report_rerun.queue(flow_id, a, None, mode, jobs)
 
 
 def take_over_submission(flow_id: str, a: dict, mode: str, jobs: list) -> None:

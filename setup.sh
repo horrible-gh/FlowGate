@@ -1,37 +1,34 @@
 #!/usr/bin/env bash
 #
-# FlowGate staging setup (Linux) — end to end:
-#   - server: python venv + dependencies
-#   - server/.env: working defaults (CONTEXT, DB, SECRET_KEY, token pepper, storage)
-#   - client: build → client_gui/dist (same-origin API base; /app + sign-in page)
-#   - systemd: install, enable, and start the service
-#   - admin: prompt for username/password and create the first account
-#   - AI provider: offer to register the first one (server/seed_ai_provider.py)
+# FlowGate setup (Linux). Asks nothing by default:
+#   venv + dependencies → client build → service → start → print the install URL.
+# Settings (DB, admin, keys) are then made in the browser (server/install_app.py).
 #
-# Declining that last step is fine — ./setup-ai.sh runs it on its own afterwards,
-# and is also how you add a second provider to the fallback chain later.
+#   ./setup.sh             install, then finish setup in the browser
+#   ./setup.sh --no-sudo   skip sudo; register a `systemctl --user` service
+#   ./setup.sh --cli       old terminal flow: prompts for DB, CORS origin, admin, AI
 #
-# Run once on the staging box as a normal user. sudo is used only for the
-# systemd steps and will prompt for a password:
-#   ./setup.sh
+# Service: with sudo → /etc/systemd/system/flowgate.service (runs as this user).
+# The default run only uses sudo when it needs no password (sudo -n).
+# Otherwise → ~/.config/systemd/user/flowgate.service (+ loginctl enable-linger).
+# If that cannot start either → background process via the generated ./run.sh,
+# which is also the restart command. Result: server/.service_mode
+# (kind=system|user|none, linger=yes|no).
 #
-# DB selection (the server supports sqlite3 / mysql / postgres — see
-# server/config.py). The engine is asked for interactively; the default is
-# sqlite3, which needs no external server. To answer everything up front
-# (non-interactive, CI-friendly) preset the values in the environment:
+# Unattended (CI): preset values write server/.env with INSTALL_LOCK=true, create
+# the admin and skip the install screen:
 #
 #   DB_TYPE=postgres DB_HOST=127.0.0.1 DB_PORT=5432 \
 #   DB_USER=flowgate DB_PASSWORD=secret DB_DATABASE=flowgate \
 #   FLOWGATE_ADMIN_USERNAME=admin FLOWGATE_ADMIN_PASSWORD=secret ./setup.sh
 #
-# Other settings this script honours from the environment:
+# Other settings honoured in that mode:
 #   FLOWGATE_PORT          listen port          (default 8089)
 #   FLOWGATE_BIND_HOST     listen address       (default 0.0.0.0)
 #   ALLOWED_ORIGIN         CORS origin          (default '' — blocks all cross-origin)
 #   FLOWGATE_ADMIN_EMAIL   first admin's email  (default <username>@flowgate.local)
 #   FLOWGATE_AI_KIND       first AI provider    (claude|copilot|codex — setting any
-#                          FLOWGATE_AI_* seeds it without the y/n prompt; the full
-#                          list is in ./setup-ai.sh --help)
+#                          FLOWGATE_AI_* seeds it; the full list is in ./setup-ai.sh --help)
 #
 # Migrations auto-apply on first boot from the matching sql/migrations/<db>/
 # set (sqlite | mysql | postgres), so no manual schema step is needed.
@@ -43,41 +40,54 @@ STORAGE_DIR="$ROOT/storage"
 ENV_FILE="$ROOT/server/.env"
 SERVICE_FILE="$ROOT/deploy/flowgate.service"
 RENDERED_SERVICE="$ROOT/deploy/flowgate.rendered.service"
+MODE_FILE="$ROOT/server/.service_mode"
 RUN_USER="$(id -un)"
 RUN_GROUP="$(id -gn)"
 
-# Prompts are skipped when stdin is not a terminal (CI, piped installs) so an
-# unattended run falls back to the environment and the documented defaults
-# instead of blocking forever on a read.
+CLI=0
+NO_SUDO=0
+for arg in "$@"; do
+    case "$arg" in
+        --cli) CLI=1 ;;
+        --no-sudo) NO_SUDO=1 ;;
+        *) echo "[!] Unknown option '$arg' (use --cli, --no-sudo)"; exit 1 ;;
+    esac
+done
+
+# Prompts only with --cli and a terminal on stdin.
 INTERACTIVE=0
-[[ -t 0 ]] && INTERACTIVE=1
+[[ $CLI -eq 1 && -t 0 ]] && INTERACTIVE=1
 
-# DB selection. 0273 NR0003 §5-1: every other DB_* value had a prompt, but the
-# engine itself did not — it was environment-only and silently settled on
-# sqlite3, so an operator running ./setup.sh was never actually offered the
-# "DB selection" R0001 asked for. Ask, defaulting to sqlite3.
-DB_TYPE="${DB_TYPE:-}"
-if [[ -z "$DB_TYPE" && $INTERACTIVE -eq 1 ]]; then
-    echo "Which database should FlowGate use?"
-    echo "  sqlite3   file-backed, no external server (default)"
-    echo "  mysql     MySQL / MariaDB"
-    echo "  postgres  PostgreSQL"
-    read -rp "DB type [sqlite3]: " DB_TYPE
+# CONFIGURE=1 writes server/.env here (--cli or preset values); otherwise the
+# browser install screen does it.
+CONFIGURE=$CLI
+if [[ -n "${DB_TYPE:-}${FLOWGATE_ADMIN_USERNAME:-}${FLOWGATE_ADMIN_PASSWORD:-}" ]]; then
+    CONFIGURE=1
 fi
-DB_TYPE="${DB_TYPE:-sqlite3}"
-case "$DB_TYPE" in
-    sqlite|sqlite3|local|mysql|postgres) ;;
-    *) echo "[!] Unsupported DB_TYPE='$DB_TYPE' (use sqlite3|mysql|postgres)"; exit 1 ;;
-esac
 
-# Listen port (0273 NR0003 P1-2). setup.ps1 has had -Port since it was written;
-# on Linux the port was hardcoded in server/stg.py, which the systemd unit runs,
-# so a box with 8089 already taken could not be installed without editing source.
-FLOWGATE_PORT="${FLOWGATE_PORT:-8089}"
-if ! [[ "$FLOWGATE_PORT" =~ ^[0-9]+$ ]] || (( FLOWGATE_PORT < 1 || FLOWGATE_PORT > 65535 )); then
-    echo "[!] Invalid FLOWGATE_PORT='$FLOWGATE_PORT' (expected 1-65535)"; exit 1
+if [[ $CONFIGURE -eq 1 ]]; then
+    # DB selection. 0273 NR0003 §5-1: asked (with --cli), defaulting to sqlite3.
+    DB_TYPE="${DB_TYPE:-}"
+    if [[ -z "$DB_TYPE" && $INTERACTIVE -eq 1 ]]; then
+        echo "Which database should FlowGate use?"
+        echo "  sqlite3   file-backed, no external server (default)"
+        echo "  mysql     MySQL / MariaDB"
+        echo "  postgres  PostgreSQL"
+        read -rp "DB type [sqlite3]: " DB_TYPE
+    fi
+    DB_TYPE="${DB_TYPE:-sqlite3}"
+    case "$DB_TYPE" in
+        sqlite|sqlite3|local|mysql|postgres) ;;
+        *) echo "[!] Unsupported DB_TYPE='$DB_TYPE' (use sqlite3|mysql|postgres)"; exit 1 ;;
+    esac
+
+    # Listen port (0273 NR0003 P1-2) — read by server/stg.py, which the service runs.
+    FLOWGATE_PORT="${FLOWGATE_PORT:-8089}"
+    if ! [[ "$FLOWGATE_PORT" =~ ^[0-9]+$ ]] || (( FLOWGATE_PORT < 1 || FLOWGATE_PORT > 65535 )); then
+        echo "[!] Invalid FLOWGATE_PORT='$FLOWGATE_PORT' (expected 1-65535)"; exit 1
+    fi
+    FLOWGATE_BIND_HOST="${FLOWGATE_BIND_HOST:-0.0.0.0}"
 fi
-FLOWGATE_BIND_HOST="${FLOWGATE_BIND_HOST:-0.0.0.0}"
 
 # Set or replace KEY=VALUE in server/.env (| used as sed delimiter for paths).
 set_env() {
@@ -92,8 +102,198 @@ set_env() {
 # True when the key is missing or set to an empty value.
 env_unset() { ! grep -q "^${1}=.\+" "$ENV_FILE"; }
 
+# Value of KEY in server/.env ('' when absent).
+env_get() { [[ -f "$ENV_FILE" ]] && grep "^${1}=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- || true; }
+
+installed() { [[ "$(env_get INSTALL_LOCK)" == true ]]; }
+
 # base64-encoded 32-byte key, the form the AES-GCM helpers expect.
 gen_b64_key() { python3 -c 'import os,base64; print(base64.b64encode(os.urandom(32)).decode())'; }
+
+# ── service ──────────────────────────────────────────────────────────────────
+SERVICE_KIND=none
+LINGER=no
+PID_FILE="$ROOT/logs/flowgate.pid"
+OUT_LOG="$ROOT/logs/flowgate.out"
+RUN_SH="$ROOT/run.sh"
+
+# The default run never asks for a password (sudo -n); --cli / preset values on a
+# terminal may, as before.
+SUDO_ASK=0
+[[ $CONFIGURE -eq 1 && -t 0 ]] && SUDO_ASK=1
+SUDO=(sudo -n)
+[[ $SUDO_ASK -eq 1 ]] && SUDO=(sudo)
+
+have_systemd() { command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; }
+
+can_sudo() {
+    [[ $NO_SUDO -eq 0 ]] && command -v sudo >/dev/null 2>&1 || return 1
+    sudo -n true 2>/dev/null && return 0
+    [[ $SUDO_ASK -eq 1 ]] && sudo -v
+}
+
+render_unit() {
+    sed -e "s|__ROOT__|$ROOT|g" \
+        -e "s|__USER__|$RUN_USER|g" \
+        -e "s|__GROUP__|$RUN_GROUP|g" \
+        -e "s|__STORAGE__|$STORAGE_DIR|g" \
+        "$SERVICE_FILE" > "$RENDERED_SERVICE"
+}
+
+# User unit = system unit without User=/Group=, wanted by default.target.
+render_user_unit() {
+    render_unit
+    sed -i -e '/^User=/d' -e '/^Group=/d' \
+        -e 's|^WantedBy=multi-user.target|WantedBy=default.target|' "$RENDERED_SERVICE"
+}
+
+install_system_service() {
+    render_unit
+    "${SUDO[@]}" cp "$RENDERED_SERVICE" /etc/systemd/system/flowgate.service || return 1
+    if "${SUDO[@]}" systemctl daemon-reload && "${SUDO[@]}" systemctl enable flowgate \
+        && "${SUDO[@]}" systemctl restart flowgate; then
+        return 0
+    fi
+    "${SUDO[@]}" systemctl disable --now flowgate >/dev/null 2>&1 || true
+    return 1
+}
+
+install_user_service() {
+    systemctl --user show-environment >/dev/null 2>&1 || return 1
+    echo "==> systemd: user service (systemctl --user)"
+    local linger=no
+    if [[ "$(loginctl show-user "$RUN_USER" -p Linger --value 2>/dev/null)" == yes ]] \
+        || loginctl --no-ask-password enable-linger "$RUN_USER" 2>/dev/null; then
+        linger=yes
+    fi
+    render_user_unit
+    mkdir -p "$HOME/.config/systemd/user" || return 1
+    cp "$RENDERED_SERVICE" "$HOME/.config/systemd/user/flowgate.service" || return 1
+    if ! { systemctl --user daemon-reload && systemctl --user enable flowgate \
+        && systemctl --user restart flowgate; }; then
+        systemctl --user disable --now flowgate >/dev/null 2>&1 || true
+        return 1
+    fi
+    LINGER=$linger
+    if [[ $linger == no ]]; then
+        echo "[!] Linger is off: the service stops at logout and does not start at boot."
+        echo "    Ask an administrator to run:  sudo loginctl enable-linger $RUN_USER"
+    fi
+    if [[ -f /etc/systemd/system/flowgate.service ]]; then
+        echo "[!] /etc/systemd/system/flowgate.service also exists — stop it if the port is taken."
+    fi
+}
+
+# ./run.sh: (re)start without a service manager. It stops the server it started
+# before (the PID file holds the python PID), passes only the storage dir like the
+# unit does (so server/.env decides the port), and masks install tokens in the log.
+write_run_sh() {
+    {
+        echo '#!/usr/bin/env bash'
+        echo '# Generated by setup.sh: (re)starts FlowGate in the background (no systemd service).'
+        printf 'ROOT=%q\nSTORAGE=%q\n' "$ROOT" "$STORAGE_DIR"
+        cat <<'RUN'
+PID_FILE="$ROOT/logs/flowgate.pid"
+OUT_LOG="$ROOT/logs/flowgate.out"
+mkdir -p "$ROOT/logs"
+# Rebuild the client like the unit's ExecStartPre; a failed build keeps the previous dist.
+bash -lc "'$ROOT/client_gui/build.sh'" >> "$OUT_LOG" 2>&1 \
+    || echo "[!] Client build failed (see $OUT_LOG); starting anyway."
+if [[ -f "$PID_FILE" ]]; then
+    pid="$(cat "$PID_FILE")"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && grep -q stg.py "/proc/$pid/cmdline" 2>/dev/null; then
+        kill "$pid"
+        for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+        kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+    fi
+    rm -f "$PID_FILE"
+fi
+cd "$ROOT/server" || exit 1
+env -i HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" PATH="$PATH" \
+    ${LANG:+"LANG=$LANG"} FLOWGATE_STORAGE_DIR="$STORAGE" PYTHONUNBUFFERED=1 \
+    nohup bash -lc "exec '$ROOT/.venv/bin/python' '$ROOT/server/stg.py'" < /dev/null \
+    > >(nohup sed -u 's/token=[A-Za-z0-9_-]\{1,\}/token=<hidden>/g' >> "$OUT_LOG" 2>&1) 2>&1 &
+echo $! > "$PID_FILE"
+RUN
+    } > "$RUN_SH"
+    chmod +x "$RUN_SH"
+}
+
+install_service() {
+    if have_systemd && can_sudo; then
+        echo "==> systemd: system service (sudo)"
+        if install_system_service; then
+            SERVICE_KIND=system
+        else
+            echo "[!] The system service could not be installed — trying a user service."
+        fi
+    fi
+    if [[ $SERVICE_KIND == none ]] && have_systemd; then
+        if install_user_service; then
+            SERVICE_KIND=user
+        else
+            echo "[!] No usable user service (systemctl --user)."
+        fi
+    fi
+    if [[ $SERVICE_KIND == none ]]; then
+        echo "==> Starting in the background (./run.sh)"
+        write_run_sh
+        "$RUN_SH"
+        echo "[!] No auto-restart. After saving settings, restart by hand:"
+        echo "    $(restart_cmd)"
+    fi
+    printf 'kind=%s\nlinger=%s\n' "$SERVICE_KIND" "$LINGER" > "$MODE_FILE"
+}
+
+logs_cmd() {
+    case "$SERVICE_KIND" in
+        system) echo "journalctl -u flowgate -n 50 --no-pager" ;;
+        user)   echo "journalctl --user -u flowgate -n 50 --no-pager" ;;
+        *)      echo "tail -n 50 $OUT_LOG" ;;
+    esac
+}
+
+restart_cmd() {
+    case "$SERVICE_KIND" in
+        system) echo "sudo systemctl restart flowgate" ;;
+        user)   echo "systemctl --user restart flowgate" ;;
+        *)      echo "$RUN_SH" ;;
+    esac
+}
+
+# A key's value in an env file ('' when absent; surrounding quotes dropped).
+file_get() {
+    local v
+    v="$( [[ -f "$1" ]] && grep "^${2}=" "$1" | tail -n 1 | cut -d= -f2- || true)"
+    v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
+    printf '%s' "$v"
+}
+
+# What server/stg.py will use: server/.env.startup (startup_env) wins over server/.env.
+# The service passes neither key, so the caller's environment does not count.
+server_setting() {
+    if [[ -f "$ROOT/server/.env.startup" ]] && grep -q "^${1}=" "$ROOT/server/.env.startup"; then
+        file_get "$ROOT/server/.env.startup" "$1"
+    else
+        file_get "$ENV_FILE" "$1"
+    fi
+}
+
+listen_port() {
+    local p
+    p="$(server_setting FLOWGATE_PORT)"
+    [[ "$p" =~ ^[0-9]+$ ]] || p=8089
+    echo "$p"
+}
+
+# Host part of a printed URL.
+url_host() {
+    local h="${1:-0.0.0.0}"
+    if [[ "$h" == 0.0.0.0 || "$h" == "::" || -z "$h" ]]; then
+        h="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+    fi
+    echo "${h:-localhost}"
+}
 
 echo "==> Server: venv + dependencies"
 # venv lives outside server/ so uvicorn's reload watcher (which watches the
@@ -103,10 +303,51 @@ rm -rf "$ROOT/server/.venv"
 python3 -m venv "$ROOT/.venv"
 "$ROOT/.venv/bin/pip" install --upgrade pip
 "$ROOT/.venv/bin/pip" install -r "$ROOT/server/requirements.txt"
+mkdir -p "$STORAGE_DIR"
+
+echo "==> Client: build → client_gui/dist"
+# flowgate.v02gui.0024: client_gui is the only client, so a preset install stops on a failed
+# build. The install screen is a standalone page (D3), so the default run goes on.
+BUILD_OK=1
+bash "$ROOT/client_gui/build.sh" || BUILD_OK=0
+if [[ $BUILD_OK -eq 0 ]]; then
+    [[ $CONFIGURE -eq 1 ]] && { echo "[!] Client build failed."; exit 1; }
+    echo "[!] Client build failed. The install screen still starts; fix the build before"
+    echo "    finishing setup (the service rebuilds the client at every start)."
+fi
+
+if [[ $CONFIGURE -eq 0 ]]; then
+    # The install app writes a fresh token at every start (F143-2): wait for one
+    # newer than this marker. The unit rebuilds the client first, so allow time.
+    MARK="$(mktemp)"
+    trap 'rm -f "$MARK"' EXIT
+    if [[ -n "${FLOWGATE_PORT:-}${FLOWGATE_BIND_HOST:-}" ]]; then
+        echo "[i] FLOWGATE_PORT / FLOWGATE_BIND_HOST apply to preset installs only; set them in the install screen."
+    fi
+    install_service
+    PORT="$(listen_port)"
+    HOST="$(url_host "$(server_setting FLOWGATE_BIND_HOST)")"
+    if installed; then
+        echo "[i] Already installed: http://$HOST:$PORT/flowgate"
+        exit 0
+    fi
+    TOKEN=""
+    for _ in $(seq 180); do
+        for f in "$STORAGE_DIR/.install_token" "$ROOT/server/.install_token"; do
+            if [[ -s "$f" && "$f" -nt "$MARK" ]]; then TOKEN="$(head -n 1 "$f")"; break 2; fi
+        done
+        sleep 1
+    done
+    if [[ -z "$TOKEN" ]]; then
+        echo "[!] The install screen did not start. Check:  $(logs_cmd)"
+        exit 1
+    fi
+    echo "[i] Install: http://$HOST:$PORT/flowgate/install?token=$TOKEN"
+    exit 0
+fi
 
 echo "==> Server: .env (DB_TYPE=$DB_TYPE)"
 [[ -f "$ENV_FILE" ]] || cp "$ROOT/server/.env.sample" "$ENV_FILE"
-mkdir -p "$STORAGE_DIR"
 set_env CONTEXT /flowgate
 set_env DB_TYPE "$DB_TYPE"
 case "$DB_TYPE" in
@@ -115,23 +356,23 @@ case "$DB_TYPE" in
         set_env DB_PATH "$STORAGE_DIR/flowgate.db"
         ;;
     mysql|postgres)
-        # Networked DB — pull connection settings from the environment, prompting
-        # for anything left unset so a bare `DB_TYPE=postgres ./setup.sh` still works.
+        # Networked DB — pull connection settings from the environment; with --cli,
+        # prompt for anything left unset, otherwise use the default.
         prompt_default() { local var="$1" msg="$2" def="$3" cur
             cur="$(eval "printf '%s' \"\${$var:-}\"")"
-            if [[ -z "$cur" ]]; then read -rp "$msg [$def]: " cur; cur="${cur:-$def}"; fi
-            printf '%s' "$cur"
+            if [[ -z "$cur" && $INTERACTIVE -eq 1 ]]; then read -rp "$msg [$def]: " cur; fi
+            printf '%s' "${cur:-$def}"
         }
         DB_HOST="$(prompt_default DB_HOST 'DB host' 127.0.0.1)"
         DB_PORT="$(prompt_default DB_PORT 'DB port' "$([[ $DB_TYPE == postgres ]] && echo 5432 || echo 3306)")"
         DB_USER="$(prompt_default DB_USER 'DB user' flowgate)"
         DB_DATABASE="$(prompt_default DB_DATABASE 'DB name' flowgate)"
         DB_SCHEMA="${DB_SCHEMA:-$([[ $DB_TYPE == postgres ]] && echo public || echo '')}"
-        if [[ -z "${DB_PASSWORD:-}" ]]; then read -rsp 'DB password: ' DB_PASSWORD; echo; fi
+        if [[ -z "${DB_PASSWORD:-}" && $INTERACTIVE -eq 1 ]]; then read -rsp 'DB password: ' DB_PASSWORD; echo; fi
         set_env DB_HOST "$DB_HOST"
         set_env DB_PORT "$DB_PORT"
         set_env DB_USER "$DB_USER"
-        set_env DB_PASSWORD "$DB_PASSWORD"
+        set_env DB_PASSWORD "${DB_PASSWORD:-}"
         set_env DB_DATABASE "$DB_DATABASE"
         set_env DB_SCHEMA "$DB_SCHEMA"
         ;;
@@ -206,20 +447,10 @@ else
     echo "    to your service URL to allow a separately-hosted client, or to '*' to allow any origin."
 fi
 
-echo "==> Client: build → client_gui/dist"
-# flowgate.v02gui.0024: client_gui is the only client (the sign-in page and every screen), so
-# a failed build stops setup here (`set -e`) instead of starting a server with nothing to serve.
-bash "$ROOT/client_gui/build.sh"
+# Configured here, so server/stg.py starts the main app, not the install screen.
+set_env INSTALL_LOCK true
 
-echo "==> systemd: install & start (sudo)"
-sed -e "s|__ROOT__|$ROOT|g" \
-    -e "s|__USER__|$RUN_USER|g" \
-    -e "s|__GROUP__|$RUN_GROUP|g" \
-    -e "s|__STORAGE__|$STORAGE_DIR|g" \
-    "$SERVICE_FILE" > "$RENDERED_SERVICE"
-sudo cp "$RENDERED_SERVICE" /etc/systemd/system/flowgate.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now flowgate || true
+install_service
 
 echo "==> Admin account"
 # 0273 NR0003 P1-1: this bootstrap now runs for EVERY engine. It used to be
@@ -290,8 +521,7 @@ if "$ROOT/.venv/bin/python" "$ROOT/server/check_db_ready.py" "${READY_ARGS[@]}";
         # probe must not fail the install — the provider is stored either way.
         "$ROOT/.venv/bin/python" "$ROOT/server/seed_ai_provider.py" || true
     else
-        echo "    Skipped. Register one whenever you like — this runs exactly the"
-        echo "    step that was just declined:"
+        echo "    Skipped. Register one whenever you like:"
         echo "    $ROOT/setup-ai.sh"
     fi
 else
@@ -303,14 +533,17 @@ fi
 
 echo
 echo "──────────────────────────────────────────────────────────────"
-sudo systemctl status flowgate --no-pager || true
+case "$SERVICE_KIND" in
+    system) sudo systemctl status flowgate --no-pager || true ;;
+    user)   systemctl --user status flowgate --no-pager || true ;;
+esac
 cat <<EOF
 
-Done. FlowGate staging should be running on port $FLOWGATE_PORT.
+Done. FlowGate should be running on port $FLOWGATE_PORT (service: $SERVICE_KIND).
 
-  Open:     http://<this-host>:$FLOWGATE_PORT
-  Logs:     journalctl -u flowgate -f
-  Restart:  sudo systemctl restart flowgate
+  Open:     http://$(url_host "$FLOWGATE_BIND_HOST"):$FLOWGATE_PORT
+  Logs:     $(logs_cmd)
+  Restart:  $(restart_cmd)
   Rebuild client after FE changes:
             ./client_gui/build.sh    (then hard-refresh the browser; no restart needed)
 
@@ -320,6 +553,5 @@ Notes:
   - CORS origin: $(grep '^ALLOWED_ORIGIN=' "$ENV_FILE" | cut -d= -f2-)
   - For outbound/external token links, rebuild with an absolute URL:
       ./client_gui/build.sh https://<public-host>/flowgate
-  - If 'status' above is not active, check:  journalctl -u flowgate -n 50 --no-pager
 ──────────────────────────────────────────────────────────────
 EOF

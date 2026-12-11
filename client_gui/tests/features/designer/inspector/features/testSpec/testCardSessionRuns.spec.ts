@@ -268,9 +268,29 @@ describe('case commands, results and the card runs', () => {
     expect(card.can('rawSave').reason).toBe('reason.ai_running')
   })
 
-  it('the AI tab saves the case-writing review count independently', async () => {
-    server.stored.set('gn_a', { case_review_count: 1 })
+  it('without scenario_pre_approval the AI tab has 지시서 작성 and one 작성 · 실행 zone that saves the review count and keeps it', async () => {
+    server.stored.set('gn_a', { review_count: 1, scenario_pre_approval: false })
     const w = await ui.render('ai')
+    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
+    expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')
+    expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
+    const count = w.get('[data-zone="write_run"] [data-test="inspector-run-settings-review_count"]')
+    expect((count.element as HTMLSelectElement).value).toBe('1')
+    await count.setValue('2')
+    await settle(3)
+    const writes = server.requests('PATCH', '/settings').map((request) => request.body as { field: string; value: unknown })
+    expect(writes.map(({ field, value }) => [field, value])).toEqual([['review_count', 2]])
+    expect((count.element as HTMLSelectElement).value).toBe('2')
+    expect(ui.contexts.one.settings.node.value?.fields.review_count.value).toBe(2)
+    expect(ui.contexts.one.settings.node.value?.fields.case_review_count).toBeUndefined()
+    // the saved value is read back from the server stand-in, not kept by this mount
+    expect(server.stored.get('gn_a')).toMatchObject({ review_count: 2 })
+  })
+
+  it('with scenario_pre_approval the AI tab keeps its three zones and saves the case-writing review count independently', async () => {
+    server.stored.set('gn_a', { case_review_count: 1, scenario_pre_approval: true })
+    const w = await ui.render('ai')
+    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
     await w.get('[data-test="ai-acc"][data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click')
     await settle(3)
     const count = w.get('[data-test="ai-zone-review-count"][data-zone="case_write"] select')
