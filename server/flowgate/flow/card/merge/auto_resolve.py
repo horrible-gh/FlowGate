@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate.repository import git_integration as sessions
-from flowgate.delivery.gate.merge.resolver_continue import ai_failure
+from flowgate.delivery.gate.merge.resolver_continue import CONTINUE, ai_failure, decide, end_reason
 from flowgate.flow.graph.store import run_store
 from flowgate.infra.git.credentials import GitServiceError
 
@@ -325,6 +325,18 @@ def provider_identity(provider):
     return {"id": pid, "name": name}
 
 
+def run_started(d):
+    """TIMEOUT counts per run; a run again in the same attempt counts from its own start."""
+    return datetime.fromisoformat(d.get("run_started_at") or d["attempts"][-1]["started_at"])
+
+
+def progressed(d, remaining, record):
+    """F179-3: the run left fewer conflicted files than it started with (shared rule, first stall hands over)."""
+    start = d.get("run_remaining")
+    return (start is not None and remaining > 0
+            and decide(int(start), remaining, 0, end_reason(record or {}), limit=1)[0] == CONTINUE)
+
+
 def wait_for_run(row, run_id, *, refused=False):
     """Persist admission backpressure separately from actual attempt history."""
     d = row["data"]
@@ -491,10 +503,10 @@ def step(row):
             d["attempts"].append(pending)
         d["phase"] = d.pop("resume_phase", "next")
         d.pop("waiting", None)
+        d.pop("run_started_at", None)
         save(row)
     if d["attempts"] and d["phase"] not in ("next", "waiting", "launching"):
-        started = datetime.fromisoformat(d["attempts"][-1]["started_at"])
-        if (datetime.now(timezone.utc) - started).total_seconds() >= TIMEOUT:
+        if (datetime.now(timezone.utc) - run_started(d)).total_seconds() >= TIMEOUT:
             finish_attempt(row, "timeout", "Attempt exceeded 600 seconds while replaying or validating")
             return
     if d["phase"] == "next":
@@ -505,6 +517,8 @@ def step(row):
         if no > 3:
             return
         d.update(attempt=no, phase="rebase" if no == 2 else "prepare", ai_run_id=None)
+        for key in ("run_started_at", "run_remaining", "same_ai"):
+            d.pop(key, None)
         d["attempts"].append(dict(no=no, mode={1:"ai", 2:"rebase", 3:"switch_ai"}[no], provider=None,
                                   result="running", reason=None, started_at=now_iso(), ended_at=None))
         save(row)
@@ -517,11 +531,14 @@ def step(row):
         d["phase"] = "prepare"
         save(row)
     if d["phase"] == "prepare":
-        if not sessions.remaining_conflicts(merge_id):
+        remaining = sessions.remaining_conflicts(merge_id)
+        if not remaining:
             d["phase"] = "commit"
             save(row)
         else:
             group, user, provider = providers(row)
+            if d.get("same_ai") and d["attempts"][-1].get("provider"):
+                provider = d["attempts"][-1]["provider"]
             if provider is None:
                 d["attempts"][-1]["reason_code"] = "no_other_ai" if d["attempt"] == 3 else "no_available_ai"
                 finish_attempt(row, "no_other_ai" if d["attempt"] == 3 else "ai_error",
@@ -531,7 +548,7 @@ def step(row):
             d["attempts"][-1]["reason_code"] = None if provider.get("name") else "provider_name_unavailable"
             if d["attempt"] == 2:
                 d["attempts"][-1]["mode"] = "rebase_ai"
-            d["phase"] = "launching"
+            d.update(phase="launching", run_started_at=now_iso(), run_remaining=len(remaining))
             save(row)
             try:
                 launch(row, group, user, provider)
@@ -550,8 +567,7 @@ def step(row):
             return
     if d["phase"] in ("launching", "waiting"):
         run_id = d.get("ai_run_id")
-        started = datetime.fromisoformat(d["attempts"][-1]["started_at"])
-        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        elapsed = (datetime.now(timezone.utc) - run_started(d)).total_seconds()
         if lease and (not run_id or lease.get("run_id") == run_id):
             if elapsed >= TIMEOUT:
                 d["timed_out"] = True
@@ -579,10 +595,16 @@ def step(row):
             finish_attempt(row, "timeout", "Resolver exceeded 600 seconds")
             return
         failure = ai_failure(record)
+        remaining = len(sessions.remaining_conflicts(merge_id))
+        if progressed(d, remaining, record):
+            # Same attempt, same AI, a fresh TIMEOUT; no new attempts entry.
+            d.update(phase="prepare", same_ai=True, ai_run_id=None, run_started_at=now_iso())
+            save(row)
+            return
         if failure:
             finish_attempt(row, "ai_error", failure)
             return
-        if sessions.remaining_conflicts(merge_id):
+        if remaining:
             rejection = sessions.session_context(session).get("resolver_attempt") or {}
             finish_attempt(row, "conflicts_left", rejection.get("code") or "remaining_conflicts is not empty")
             return
