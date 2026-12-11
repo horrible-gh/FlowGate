@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
+import { fixedRandom } from '@testkit/browser/fixedRandom'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 import {
   SEQUENCE_NODES,
@@ -136,6 +138,7 @@ describe('settings tab on a sequence step: reading', () => {
     ['500', httpError(500, { error: 'internal_error' }), '설정을 불러오지 못했습니다.'],
   ])('a failed read (%s): the read failure icon (why: its tooltip, no text on screen) with a retry that reads again', async (label, refusal, text) => {
     const clock = fakeClock()
+    fixedRandom(0)
     const server = serveSequenceSettings()
     const attempts = label === 'network' ? 6 : 1
     server.refuse('sequence', refusal, attempts)
@@ -150,8 +153,10 @@ describe('settings tab on a sequence step: reading', () => {
     expect(failure.get('[data-test="inspector-failure-icon"]').attributes('title')).toBe(text)
     expect(failure.get('[data-test="inspector-read-retry"]').attributes('title')).toBe('다시 시도')
     // A recovered connection broadcasts a resync; ordinary HTTP failures instead use the explicit retry.
-    if (label === 'network') await restoreConnection(clock)
-    else await w.find('[data-test="inspector-read-retry"]').trigger('click')
+    if (label === 'network') {
+      await restoreConnection(clock)
+      await clock.advance(INSPECTOR_REFRESH_COALESCE_MS)
+    } else await w.find('[data-test="inspector-read-retry"]').trigger('click')
     await settle(3)
     expect(server.sequence.requests).toHaveLength(attempts + 1)
     expect(valueOf(w, 'provider')).toBe('aip_haiku')
