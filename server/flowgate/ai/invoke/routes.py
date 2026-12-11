@@ -1338,8 +1338,13 @@ def get_ai_invoke_providers(project: str, request: Request):
 
 
 @router.get("/active")
-def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: bool = False):
+def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: bool = False,
+                         conflict_resolve: bool = False):
     """Restore the group-scoped progress indicator after navigation or reload.
+
+    F179: ``conflict_resolve=1`` (the conflict screens) also answers active between two runs of a conflict
+    resolve the server goes on with - the last run's id, ``running``, ``resolve_conflict`` - so the screen
+    stays on the resolver and its stop reaches the continuation. Opt-in like the one below.
 
     flowgate.v02test.0066 (#36-1): ``conflict_progress=1`` adds ``conflict_progress``
     (``{"done", "total"}`` or null) for a live conflict resolver. Opt-in, because counting reads the
@@ -1360,6 +1365,15 @@ def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: boo
         return JSONResponse(status_code=403, content={"code": "permission_denied",
                                                       "message": "project.document.read required"})
     content = ai_invoke_service.get_active_status(group_id)
+    if conflict_resolve and not content.get("active"):
+        try:
+            from flowgate.delivery.gate.merge import resolver_continue
+            going_on = resolver_continue.going_on(group_id)
+        except Exception:  # noqa: BLE001 - the plain answer stands
+            going_on = None
+        if going_on is not None:
+            content = {**content, "active": True, "run_id": going_on["run_id"], "status": "running",
+                       "action_scope": "resolve_conflict"}
     if conflict_progress:
         from flowgate.ai.invoke.engine import diagnostics as _diagnostics
         content = {**content, "conflict_progress": _diagnostics.conflict_progress(content)}

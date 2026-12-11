@@ -148,6 +148,34 @@ def test_stop_while_the_next_run_is_awaited_hands_back(slot, next_runs):
     assert resolver_continue.pump(merge_id) is False and next_runs == []
 
 
+def test_screen_reads_the_resolver_as_working_between_two_runs(slot, next_runs, monkeypatch):
+    from starlette.requests import Request
+    from flowgate.ai.invoke import routes as ai_routes
+    gid, _job_id, merge_id = waiting_on_eight(slot)
+    monkeypatch.setattr(ai_routes, "_require_user", lambda request: {"issued_to": "u1", "is_admin": True})
+    request = Request({"type": "http", "method": "GET", "path": "/", "query_string": b"", "headers": []})
+
+    def active(**asked):
+        import json
+        return json.loads(ai_routes.get_active_ai_invoke(gid, request, **asked).body)
+
+    assert resolver_continue.going_on(gid) is None and active(conflict_resolve=True)["active"] is False
+    person_starts(merge_id)
+    conflict.resolve_conflicts(gid, merge_id, [{"path": PARTS[0], "content": "base\nwork\n"}],
+                               False, resolver_run_id="run-ai-1")
+    assert conflict.note_resolver_finished(merge_id, {"run_id": "run-ai-1", "stop_code": "turn_limit"}) is False
+    # No run is live now; the conflict screens (and only they) still read the resolver as working.
+    shown = active(conflict_resolve=True)
+    assert (shown["active"], shown["run_id"], shown["status"], shown["action_scope"]) == (
+        True, "run-ai-1", "running", "resolve_conflict")
+    assert active()["active"] is False
+    assert resolver_continue.pump(merge_id) is True
+    assert resolver_continue.going_on(gid)["run_id"] == "run-next-1"
+    # Stopped by a person: handed back, so the screen shows the conflict again.
+    assert resolver_continue.stop("run-next-1", merge_id) is True
+    assert resolver_continue.going_on(gid) is None and active(conflict_resolve=True)["active"] is False
+
+
 def test_stop_after_the_judgment_but_before_the_run_finished_is_not_continued(slot, next_runs):
     gid, _job_id, merge_id = waiting_on_eight(slot)
     person_starts(merge_id)

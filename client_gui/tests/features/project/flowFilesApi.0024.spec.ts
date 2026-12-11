@@ -266,6 +266,17 @@ describe('fetchFlowAiActivity', () => {
     await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toMatchObject({ active: false, conflictProgress: null })
   })
 
+  // F179: the conflict screens ask for the resolver the server goes on with between two runs (opt-in).
+  it('asks for the continued conflict resolve only when asked', async () => {
+    getRequest.mockResolvedValue({ data: { ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict' } })
+    await fetchFlowAiActivity('g', { conflictResolve: true })
+    expect(getRequest).toHaveBeenLastCalledWith('/api/v1/ai-invoke/active', { group_id: 'g', conflict_resolve: 1 })
+    await fetchFlowAiActivity('g', { conflictProgress: true, conflictResolve: true })
+    expect(getRequest).toHaveBeenLastCalledWith('/api/v1/ai-invoke/active', { group_id: 'g', conflict_progress: 1, conflict_resolve: 1 })
+    await fetchFlowAiActivity('g')
+    expect(getRequest).toHaveBeenLastCalledWith('/api/v1/ai-invoke/active', { group_id: 'g' })
+  })
+
   it('normalizes errors', async () => {
     getRequest.mockRejectedValue(new Error('down'))
     await expect(fetchFlowAiActivity('g')).rejects.toThrow('Failed to load the Flow AI activity.')

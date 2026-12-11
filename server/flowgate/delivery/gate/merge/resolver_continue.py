@@ -202,6 +202,13 @@ def continuing(session: Optional[dict]) -> Optional[dict]:
     return state if isinstance(state, dict) else None
 
 
+def going_on(group_id: str) -> Optional[dict]:
+    """The progress of the group's open session while the server goes on with it, also between two runs; else
+    None (also once a person stopped it)."""
+    state = continuing(db_git.get_open_session_by_group(group_id))
+    return state if state and state.get("run_id") and not state.get("cancelled") else None
+
+
 def clear(merge_id: int) -> None:
     with LOCK:
         session = db_git.get_session(int(merge_id))
