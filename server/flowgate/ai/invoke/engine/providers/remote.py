@@ -15,7 +15,7 @@ runs the same request. The result keeps the local classification vocabulary
 (started_ok / fast_fail / spawn_failed) so judging and records are unchanged.
 
 Job creation is closed until the Agent working-directory contract
-is verified on a deployed Agent: ``AGENT_WORKDIR_CONTRACT_VERIFIED`` (D0005 §9 (마)).
+is verified on a deployed Agent: ``AGENT_WORKDIR_CONTRACT_VERIFIED``.
 Until then every remote CLI request ends at the pre-check with a visible final failure.
 
 The run stays "alive" (``remote_job_active``) until its Job is *settled*: terminal and,
@@ -51,7 +51,7 @@ REMOTE_POLL_SEC = 1.0
 REMOTE_PROGRESS_INTERVAL_SEC = STALL_POLL_INTERVAL_SEC
 REMOTE_COMMAND_FALLBACK = "remote_command_missing"
 
-# D0005 §9 (마): Job creation is gated on the deployed Agent honouring the working-directory
+# Job creation is gated on the deployed Agent honouring the working-directory
 # contract (create the directory it is sent when missing, report a concrete cause when it
 # cannot). the earlier change the discussion: the directory is no longer the fixed relative
 # ``flowgate-runs/<job_id>``; it is the Agent's own ``remote_workdir`` setting.
@@ -351,12 +351,12 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     except UnresolvedVariableError as exc:
         return _unknown_variable(run, provider, exc)
     _add_variable_mask(run, command_mask)
-    # Defensive (§3-4 rule 4): the run this one replaces -- an earlier attempt of the same
+    # Defensive check: the run this one replaces -- an earlier attempt of the same
     # run, the same Graph execution / node, or the group's previous run -- must have no
     # remote Job still alive. Normally the held lease already refuses such a run.
     if remote_supervisor.prior_remote_unsettled(run):
         return _final(run, provider, PREVIOUS_UNSETTLED, "previous_remote_job_not_settled")
-    # (마) is not active before the Agent working-directory contract is verified (§9).
+    # Remote execution is not active before the Agent working-directory contract is verified.
     if not AGENT_WORKDIR_CONTRACT_VERIFIED:
         return _final(run, provider, WORKDIR_UNVERIFIED, "agent_workdir_contract_unverified")
     # the Job runs in the Agent's own configured directory.
@@ -406,7 +406,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
             command_line=command, stdin_text=_cli_stdin(kind, _sanitize_prompt(prompt, run)),
             cwd=workdir, timeout_seconds=timeout_seconds,
             job_id=job_id, attempt_id=attempt_id, target_agent_id=target,
-            # The requester follows the connection's owner rule (§3-1); the project is the
+            # The requester follows the connection's owner rule; the project is the
             # run's own, for personal and shared connections alike.
             requested_by_user_id=requester, project_id=run.get("project_id") or None,
             ai_run_id=str(run.get("run_id") or ""), graph_exec_id=run.get("graph_exec_id"),
@@ -443,7 +443,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
         except Exception:
             logger.warning("ai-invoke %s: remote job scrub deferred", run.get("run_id"), exc_info=True)
         run["_remote_watch_live"] = False
-        # §3-4: only a settled Job (terminal + fenced when unconfirmed) lets the run stop.
+        # Only a settled Job (terminal + fenced when unconfirmed) lets the run stop.
         # Anything else keeps the provider "alive", so terminal cleanup parks the leases
         # and the supervisor resumes them once the Job is settled.
         run["remote_job_active"] = not _job_settled(svc, run, job_id, attempt_id, info)
