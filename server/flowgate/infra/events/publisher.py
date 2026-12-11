@@ -28,7 +28,7 @@ _lock = asyncio.Lock()
 # queue object rather than folded into _subscribers, so the {user_id: [queue]} shape
 # every existing caller and test relies on is unchanged. A queue missing from this map
 # (or mapped to None) is a subscriber that did not declare an interest project — an
-# older client — and keeps receiving everything (§3-1 rule 4).
+# older client — and keeps receiving everything.
 _subscriber_projects: dict[asyncio.Queue, Optional[str]] = {}
 
 # Broadcast routing counters. The two fallback rules are meant to be
@@ -55,7 +55,7 @@ _main_loop: Optional["asyncio.AbstractEventLoop"] = None
 def _offer(q: asyncio.Queue, event: FlowEvent) -> bool:
     """Enqueue *event* without ever blocking. True when it was queued.
 
-    This is the whole of the 0279 P3-9 fix. Both publish paths iterate the
+    Both publish paths iterate the
     subscriber queues **while holding ``_lock``**, and the queues are bounded
     (``maxsize=100``). The previous ``await q.put(event)`` therefore parked on the
     first full queue *with the lock still held*, which froze every other publish,
@@ -63,8 +63,8 @@ def _offer(q: asyncio.Queue, event: FlowEvent) -> bool:
     the only thing that could drain that queue was an SSE client that had already
     stopped reading. One abandoned browser tab could wedge event delivery for
     everyone, and because ``_lock`` also guards subscribe/unsubscribe, new tabs hung
-    on connect instead of recovering. That is the "it hangs on loading" shape the requirement asked
-    about, arriving from the event path rather than from the DB or the filesystem.
+    on connect instead of recovering. This can hang loading through the event path
+    rather than through the DB or filesystem.
 
     A queue that is full means the subscriber is not draining, so something must be
     dropped. We drop the **oldest** event to make room for the newest: these events

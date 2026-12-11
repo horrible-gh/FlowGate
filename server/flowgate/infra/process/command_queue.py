@@ -1,7 +1,7 @@
-"""The command run queue and its controller (F127-1 R5, F127-5).
+"""The command run queue and its controller.
 
 A place that runs a command registers it (``enqueue``) and, when it needs the result, waits for
-it (``wait``); no place starts a command process itself (F127-6, ``test_command_spawn_guard``).
+it (``wait``); no place starts a command process itself (enforced by ``test_command_spawn_guard``).
 The controller -- one per server instance, all reading one table (``command_runs``) -- compares
 the lines' oldest requests and starts the oldest one only when its line's concurrency and the
 server's command RAM budget have room. Room is counted from the queue rows themselves (running
@@ -604,7 +604,7 @@ def _execute(row: dict, slot) -> dict | None:
         final = db.finish(rid, owner, status, exit_code=result.exit_code, timed_out=result.timed_out,
                           memory_exceeded=result.memory_exceeded, stdout_tail=result.stdout_tail,
                           stderr_tail=stderr, error_code=code,
-                          # F172-12: measured where the target starts, from its start to its exit (the
+                          # Measured where the target starts, from its start to its exit (the
                           # queue wait, the spawn handshake and the cleanup after the exit are not in it),
                           # and its output lines as written
                           duration_ms=getattr(result, "duration_ms", None),
@@ -613,7 +613,7 @@ def _execute(row: dict, slot) -> dict | None:
         return final
     except Exception as exc:  # noqa: BLE001
         _log.warning("command %s: run failed", rid, exc_info=True)
-        # F127-8: a card command whose process already ran (its owner went away, e.g. a restart) is
+        # A card command whose process already ran (its owner went away, e.g. a restart) is
         # interrupted, not a spawn failure. Other lines keep their code.
         code = INTERRUPTED if control_box and row.get("cmd_line") == command_limits.CARD else SPAWN_FAILED
         final = _unsettled_end(rid, owner, None, code, f"{type(exc).__name__}: {exc}")
@@ -695,7 +695,7 @@ FORCE_ENDED = "command_force_ended"
 
 
 def force_end(line: str, request_id: str, actor_user_id: str | None = None) -> dict | None:
-    """명령 실행 screen [강제종료] on one row of the waiting / running list: the request ends now,
+    """Force-end one waiting or running request from the command execution screen. It ends now,
     whatever state it is in and whoever holds it -- no owner-server or tree proof is asked for, so
     a run left behind by a server that went away is cleared too. A waiting request is cancelled; a
     running one is told to stop, what is still provably its own on this host is killed (best
@@ -739,7 +739,7 @@ def _force_end_command(run_id: str) -> dict | None:
 
 
 def cancel_source(source_ref: str) -> list[dict]:
-    """F127-8: cancel every queued / running request of ``source_ref`` (a card run nobody waits for
+    """Cancel every queued / running request of ``source_ref`` (a card run nobody waits for
     any more). A running one whose owning server is proved dead is recovered at once instead of
     after its lease, so it frees its line now. Returns the rows as they ended up."""
     out = []
@@ -869,7 +869,7 @@ def queued_counts() -> dict[str, int]:
 
 
 def usage(limit: int = db.LIST_LIMIT) -> dict:
-    """What runs and waits on this host, read from the queue rows (the 명령 실행 screen):
+    """What runs and waits on this host, read from the queue rows (the command execution screen):
     per line running / waiting counts, the RAM taken from the budget and the lists. A Self-check
     run claimed by its queue but not yet given its RAM (``command_ram_mb`` NULL) counts as waiting."""
     host = _host()

@@ -113,7 +113,7 @@ class FlowGateStore:
         Callbacks registered with :func:`after_commit` while this frame is open run
         only after the outermost frame has committed, on a connection that is no
         longer the transaction's. That distinction matters for best-effort side
-        writes (the forensic `group_ai_lease_events` appends, 0502 T0004 §10): under
+        writes (the forensic `group_ai_lease_events` appends): under
         PostgreSQL a failed statement aborts the whole transaction, so a side write
         that fails *inside* the transaction takes the real mutation down with it even
         when its own exception is caught. Deferring it past the commit keeps a
@@ -154,10 +154,10 @@ class FlowGateStore:
         with self._db.begin_transaction() as txn:
             # the live sqlite backend opens a fresh connection per call and
             # does NOT default foreign_keys ON, so ON DELETE CASCADE (questions/answers
-            # → documents, DB0006 §3.3) would not fire. The transaction connection is
+            # → documents) would not fire. The transaction connection is
             # the operational write locus, so guarantee the pragma here. SQLite-only:
             # MySQL/PostgreSQL enforce declared FKs natively, and issuing PRAGMA there
-            # would raise a syntax error that aborts the PostgreSQL transaction (0088).
+            # would raise a syntax error that aborts the PostgreSQL transaction.
             if self.dialect == _dialect.SQLITE:
                 try:
                     txn.execute("PRAGMA foreign_keys = ON")
@@ -443,7 +443,7 @@ def is_unique_violation(exc: BaseException) -> bool:
 
 
 def is_transient_failure(exc: BaseException) -> bool:
-    """A lock / deadlock / serialization failure: the whole transaction is gone and may run again (DB-1 §4.3).
+    """A lock / deadlock / serialization failure: the whole transaction is gone and may run again.
 
     SQLite ``database is locked`` / busy, PostgreSQL SQLSTATE 40001 / 40P01, MySQL/MariaDB 1213 / 1205.
     """
