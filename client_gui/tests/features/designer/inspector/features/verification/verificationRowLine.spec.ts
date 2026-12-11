@@ -1,6 +1,6 @@
 // The verification line in the Inspector: drawn only while the server says so, [force stop] / [cancel] confirmed in place,
 // [stopped] / [cancelled] shown briefly, refusals read again, and the reads paced by the server's times.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, effectScope, h, ref } from 'vue'
 import DesignerInspector from '@/features/designer/inspector/DesignerInspector.vue'
 import verificationRegistration from '@/features/designer/inspector/features/verification/register'
@@ -70,8 +70,10 @@ const fixture = createInspectorRegistry({
 })
 
 const wrappers: Array<{ unmount: () => void }> = []
+// Fallback routes must be registered before the scenario's exact verification response.
+beforeEach(() => { answerReadsNotFound() })
+
 async function mountRow(run: Partial<FlowGraphNodeRun> | null = {}, ownership = 'graph', locale: 'ko' | 'en' | 'ja' = 'ko') {
-  answerReadsNotFound()
   const picked = selection(run)
   ;(picked.graph as { ownership: string }).ownership = ownership
   const { wrapper } = await mountApp(DesignerInspector, { props: { selection: picked, registry: fixture }, locale })

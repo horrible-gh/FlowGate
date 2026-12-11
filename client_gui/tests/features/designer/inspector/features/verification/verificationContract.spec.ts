@@ -1,5 +1,5 @@
 // Shared server envelopes exercise the real API adapter, parser, reader and row.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DesignerInspector from '@/features/designer/inspector/DesignerInspector.vue'
@@ -36,8 +36,10 @@ const fixture = createInspectorRegistry({
   './features/verification/register.ts': { default: verificationRegistration },
 })
 
+// Fallback routes must be registered before the scenario's exact verification response.
+beforeEach(() => { answerReadsNotFound() })
+
 async function mountRow() {
-  answerReadsNotFound()
   const { wrapper } = await mountApp(DesignerInspector, { props: { selection: selection(), registry: fixture } })
   await settle(2)
   return wrapper
@@ -47,7 +49,12 @@ const badge = (w: { find: (s: string) => any }) => w.find('[data-test="verificat
 const buttons = (w: { findAll: (s: string) => any[] }) => w.findAll('[data-test="verification-row"] button:not([data-test="inspector-slot-name"])').map((b) => b.attributes('data-test'))
 /** The confirm dialog's own buttons: cancel, then confirm. */
 const confirmDialog = (w: { findComponent: (c: unknown) => { findAll: (s: string) => any[] } }) => w.findComponent(ConfirmDialog)
-const confirmButton = (w: { findComponent: (c: unknown) => { findAll: (s: string) => any[] } }) => confirmDialog(w).findAll('button').at(-1)!
+async function pressConfirm() {
+  const buttons = document.body.querySelectorAll<HTMLButtonElement>('.ui-confirm-actions button')
+  expect(buttons).toHaveLength(2)
+  buttons[1]!.click()
+  await settle()
+}
 
 describe('server response -> HTTP adapter -> verification row', () => {
   afterEach(() => { resetVerificationAnswers() })
@@ -81,7 +88,7 @@ describe('server response -> HTTP adapter -> verification row', () => {
       await q(w, 'verification-' + button).trigger('click')
       if (button === 'mark_ended') {
         expect(stop.requests).toHaveLength(0)
-        await confirmButton(w).trigger('click')
+        await pressConfirm()
       }
       await settle(2)
       expect(stop.requests).toHaveLength(1)
@@ -102,7 +109,7 @@ describe('server response -> HTTP adapter -> verification row', () => {
     apiFake.on(`POST ${PATH}/runs/scr_1/mark-ended`, httpError(409, { ok: false, error: { code, message: code, params: {} } }))
     const w = await mountRow()
     await q(w, 'verification-mark_ended').trigger('click')
-    await confirmButton(w).trigger('click')
+    await pressConfirm()
     await waitUntil(() => read.requests.length === 2)
     await settle(2)
     expect(read.requests).toHaveLength(2)
