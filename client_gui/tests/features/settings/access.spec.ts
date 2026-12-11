@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { decideSettingsAccess, settingsRequirementOf } from '@/features/settings/access'
+import { parseCapabilities } from '@shared/permissions/capabilities'
+import { SYSTEM_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 
 // The server's answer is handed in: `allowed` holds the system actions it said yes to, `project` whether some visible
 // project allows `project.settings.read` (undefined = that answer is still out).
 const person = (allowed: readonly string[], project?: boolean) => ({
   status: 'ready' as const,
-  user: { username: 'x' },
+  user: {
+    username: 'x',
+    capabilities: parseCapabilities(wireBlock(SYSTEM_ACTIONS, null, Object.fromEntries(
+      SYSTEM_ACTIONS.filter((action) => !allowed.includes(action)).map((action) => [action, { reason: 'system_admin_only' }]),
+    ))),
+  },
   requirement: (req: { system: readonly string[]; project?: string }) => {
     if (req.system.some((a) => allowed.includes(a))) return 'allowed' as const
     if (req.project) return project === undefined ? ('pending' as const) : project ? ('allowed' as const) : ('denied' as const)
@@ -20,7 +27,9 @@ describe('decideSettingsAccess', () => {
   it('follows the access rules with the server\'s capabilities', () => {
     expect(decideSettingsAccess(target('/projects/x'), nobody)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings'), nobody)).toEqual({ kind: 'allow' })
-    expect(decideSettingsAccess(target('/settings/workspaces/w1', false), admin)).toEqual({ kind: 'home', notice: null })
+    // The legacy server never exposes workspace screens. The modern answer requires workspace access.
+    expect(decideSettingsAccess(target('/settings/workspaces/w1', false), { ...admin, user: { username: 'x' } })).toEqual({ kind: 'home', notice: null })
+    expect(decideSettingsAccess(target('/settings/workspaces/w1', false), admin)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/system/security', false), nobody)).toEqual({ kind: 'home', notice: null })
     expect(decideSettingsAccess(target('/settings/manage/users', true, true), { ...nobody, status: 'loading', user: null })).toEqual({ kind: 'pending' })
     expect(decideSettingsAccess(target('/settings/manage/users', true, true), nobody)).toEqual({ kind: 'home', notice: 'no_permission' })

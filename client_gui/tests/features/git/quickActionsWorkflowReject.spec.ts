@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DesignerGitPanel } from '@/features/git'
 import { newExecution, type GitExecution, type GitPushReject } from '@/features/git/gitExecution'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
 import { GIT_GROUP_ID, GIT_PROJECT_ID, createGitSourceFake } from '@testkit/seed/features/git/gitSourceFake'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
 import { manualMergeView, mergeResultRow, mergeResults, worktreeStatus } from '@testkit/seed/features/git/worktreeData'
@@ -31,6 +32,7 @@ async function setup(kind: GitPushReject['kind'], locale: 'ko' | 'en' = 'ko') {
     { loadExecution: async () => rejected(kind) },
   )
   const git = createGitSourceFake({}, { worktree: wt.source })
+  serveGitPanelRoutes()
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: GIT_PROJECT_ID, flow: { groupId: GIT_GROUP_ID, name: 'Flow' }, source: git.source, readOnly: false },
     locale,
