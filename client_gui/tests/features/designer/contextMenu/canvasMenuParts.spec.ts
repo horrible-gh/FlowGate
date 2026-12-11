@@ -46,8 +46,11 @@ describe('card run items in the card menu', () => {
       const model = canvasMenu({ target: target as never, available: { ...available, canSelectAll: true, graphReady: true, hasSaveTarget: true }, connected, runItems, definitions })
       expect(actions(model.items).some((item) => item.command.startsWith('node.run.'))).toBe(false)
     }
-    expect(canvasMenu({ target: targets[7] as never, available, connected: firstConnected, runItems }).items.map((item) => item.key))
-      .toEqual(['node.detail', 'node-copy', 'node.copy', 'node-delete', 'node.delete'])
+    const disconnected = canvasMenu({ target: targets[7] as never, available, connected: firstConnected, runItems })
+    // The collapsed separator has no user-visible identity; the action grouping must remain intact.
+    expect(outline(disconnected.items)).toEqual(['node.detail', '|', 'node.copy', '|', 'node.delete'])
+    expect(disconnected.request('node.run.holdSet')).toBeNull()
+    expect(disconnected.request('node.run.timeMachine')).toBeNull()
   })
 })
 

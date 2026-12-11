@@ -156,8 +156,8 @@ describe('DesignerShell with the Inspector', () => {
     await openFlow(wrapper, 'Graph')
     await selectNode(wrapper, 'gn_gate')
     expect(byTest(wrapper, 'designer-inspector-body').attributes('data-tab')).toBe('settings')
-    // the gate settings show archive and Git reflection without a usage row.
-    expect(byTest(wrapper, 'inspector-check-settings').text()).toContain('아카이브')
+    // The gate settings show branch retention and Git reflection without a usage row.
+    expect(byTest(wrapper, 'check-settings-keep-branch').attributes('aria-label')).toBe('브랜치 보관')
     expect(byTest(wrapper, 'inspector-check-settings').text()).not.toContain('용도')
     expect(byTest(wrapper, 'inspector-check-settings').text()).toContain('Git 반영')
   })
