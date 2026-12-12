@@ -20,6 +20,8 @@ export interface CanvasAvailability {
   readonly graphReady?: boolean
   readonly structureEditable?: boolean
   readonly definitionExists?: boolean
+  /** F178-4: the card is an orphan empty document card whose 삭제 is on (the server's document delete). */
+  readonly orphanDeletable?: boolean
   readonly progressed?: boolean
   /**
    * flowgate.v02gui.0003 / v02test.0077: the card has an id to copy — its card number (the full display id), else a
@@ -89,7 +91,7 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     items = [a('node.detail', 'detail', 'ⓘ'), s('node-copy'), a('node.copy', 'copy', '▣'), a('node.copyId', 'copyId', '#', !v.hasCardId), ...(runItems.length ? [s('node-run'), ...runItems.map((item) => ({
         ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label,
       }))] : []), s('node-delete'),
-      a('node.delete', 'delete', '×', !v.editable || !v.structureEditable || !v.definitionExists, true)]
+      a('node.delete', 'delete', '×', !v.orphanDeletable && (!v.editable || !v.structureEditable || !v.definitionExists), true)]
   } else if (target.kind === 'multi') {
     // F154-7: Hold 설정 / Hold 해제 / 폐기… on every card of the selection (each card's own rule decides).
     items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),

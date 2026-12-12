@@ -1,4 +1,4 @@
-// Designer font size (F160-1 R §2.1): the six values the Preferences window sets and the one place every screen part
+// Designer font size: the six values the Preferences window sets and the one place every screen part
 // reads them from. Pure state and arithmetic — no API, no screen. Reading and saving live in
 // features/settings/preferences/fontScaleSettings.ts.
 //
@@ -6,15 +6,15 @@
 // CSS `zoom`, because the Designer's text is fixed px everywhere: a zoom on an area's outermost box scales every
 // 12px / 11px inside it by the same ratio.
 //
-// - 전체 (`all`) zooms the whole Designer (DesignerShell's root: header, menus, toolbar, taskbar, docks) and the windows
+// - The overall scale (`all`) zooms the whole Designer (DesignerShell's root: header, menus, toolbar, taskbar, docks) and the windows
 //   the Designer opens (ModelessShell's title bar and body), only while a Designer is on screen (`uiZoom`).
-// - An area value (`chat` / `document` / `panel` / `code`) zooms that area's outermost box; it multiplies with 전체.
-// - The terminal is not zoomed: xterm.js draws on a canvas, so its `fontSize` becomes 13 × 전체 × 터미널.
-// - The Canvas cards are left to the Canvas zoom: the Canvas area undoes 전체 (`unzoomStyle`).
+// - An area value (`chat` / `document` / `panel` / `code`) zooms that area's outermost box; it multiplies with overall scale.
+// - The terminal is not zoomed: xterm.js draws on a canvas, so its `fontSize` becomes 13 × overall scale × terminal scale.
+// - The Canvas cards are left to the Canvas zoom: the Canvas area undoes overall scale (`unzoomStyle`).
 //
 // A popup placed from viewport coordinates (getBoundingClientRect, clientX) inside a zoomed box must divide those px by
 // the box's zoom (`zoomOf`), or it lands off by that ratio. A popup teleported to <body> (components/ui Dropdown,
-// Tooltip, ContextMenu, FloatingTip, the Inspector ⚙ window, …) carries 전체 itself (`popupZoom`) and divides its
+// Tooltip, ContextMenu, FloatingTip, the Inspector ⚙ window, …) carries overall scale itself (`popupZoom`) and divides its
 // viewport-px place by it (`popupPx`).
 import { computed, reactive } from 'vue'
 
@@ -38,7 +38,7 @@ export const FONT_SCALE_FIELDS: Readonly<Record<FontScaleArea, string>> = Object
   terminal: 'designer_font_scale_terminal',
 })
 
-/** The body text size of each area at 100% (the 「약 Npx」 base); 전체 shows the Designer's 12px. */
+/** The body text size of each area at 100% (the approximate px base); overall scale shows the Designer's 12px. */
 export const FONT_SCALE_BASE_PX: Readonly<Record<FontScaleArea, number>> = Object.freeze({
   all: 12,
   chat: 12,
@@ -75,7 +75,7 @@ export function setFontScaleValues(values: Partial<Record<FontScaleArea, unknown
   for (const area of FONT_SCALE_AREAS) if (area in values) fontScale[area] = normalizeFontScale(values[area])
 }
 
-// How many Designers are on screen. 전체 applies to the Designer and to the windows it opens, so it stays 1 elsewhere.
+// How many Designers are on screen. The overall scale applies to the Designer and to the windows it opens, so it stays 1 elsewhere.
 const designer = reactive({ count: 0 })
 
 /** A Designer came on screen; the returned function takes it away again (once). */
@@ -89,10 +89,10 @@ export function enterDesignerFontScale(): () => void {
   }
 }
 
-/** The 전체 zoom now: the 전체 value while a Designer is on screen, else 1. */
+/** The current overall zoom: the overall scale value while a Designer is on screen, else 1. */
 export const uiZoom = computed(() => (designer.count > 0 ? fontScale.all / 100 : 1))
 
-/** An area's own zoom (multiplies with 전체, which its ancestor already carries). */
+/** An area's own zoom (multiplies with overall scale, which its ancestor already carries). */
 export function areaZoom(area: FontScaleRegion): number {
   return fontScale[area] / 100
 }
@@ -114,7 +114,7 @@ export function unzoomStyle(): Record<string, string> {
 
 /**
  * The zoom of a box teleported to <body> from the Designer — a popup, a tip, a menu, the parts of a floating window — so
- * it reads like the Designer it was opened from: 전체 (1 with no Designer on screen). Its place is still worked out in
+ * it reads like the Designer it was opened from: overall scale (1 with no Designer on screen). Its place is still worked out in
  * viewport px from its anchor's getBoundingClientRect; `popupPx` turns such a px into its own `left` / `top` / `width`.
  */
 export function popupZoom(): number {
@@ -126,12 +126,12 @@ export function popupPx(viewportPx: number, zoom: number = uiZoom.value): string
   return `${viewportPx / zoom}px`
 }
 
-/** The terminal's xterm.js `fontSize`: 13 × 전체 × 터미널, a whole px. */
+/** The terminal's xterm.js `fontSize`: 13 × overall scale × terminal scale, a whole px. */
 export const terminalFontSize = computed(() => Math.round(TERMINAL_BASE_FONT_SIZE * uiZoom.value * (fontScale.terminal / 100)))
 
 /**
- * The 「약 Npx」 of a row with the values on screen: base × 전체 × the row's value (전체's own row: base × 전체), to one
- * decimal. The 전체 value counts as set even with no Designer open, since the row describes the Designer.
+ * The approximate pixel size of a row with the values on screen: base × overall scale × the row's value (the overall scale's own row: base × overall scale), to one
+ * decimal. The overall scale value counts as set even with no Designer open, since the row describes the Designer.
  */
 export function approximatePx(area: FontScaleArea): number {
   const all = fontScale.all / 100

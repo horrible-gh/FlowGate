@@ -123,11 +123,11 @@ def probe_provider(form: dict) -> dict:
         "stderr_tail": "",
     }
 
-    # F130: a saved system API connection gets one real prompt over the run transport.
+    # A saved system API connection gets one real prompt over the run transport.
     if exec_type == "api" and (form.get("provider_id") or "").strip():
         return _probe_saved_api(base, form["provider_id"].strip())
 
-    # F155: a saved remote CLI connection gets one prompt on its Agent.
+    # A saved remote CLI connection gets one prompt on its Agent.
     if exec_type == "cli" and (form.get("provider_id") or "").strip():
         remote = _probe_saved_remote_cli(base, form["provider_id"].strip())
         if remote is not None:
@@ -253,7 +253,7 @@ def probe_provider(form: dict) -> dict:
 API_PROBE_TIMEOUT_SEC = 30
 
 
-# F130: Agent-leg failures of a remote API connection the screen words on its own; any other
+# Agent-leg failures of a remote API connection the screen words on its own; any other
 # remote code is shown as the generic remote_agent_failed (the code stays in the message).
 REMOTE_API_PROBE_REASONS = frozenset({
     "remote_agent_unassigned", "remote_agent_unavailable", "remote_agent_offline",
@@ -272,7 +272,7 @@ def _remote_probe_reason(detail: str) -> str:
 
 
 def _probe_saved_api(base: dict, provider_id: str) -> dict:
-    """F130: one baseline prompt to a saved system API connection, with its stored key.
+    """One baseline prompt to a saved system API connection, with its stored key.
 
     status: ok (answered) | api_failed (reason = connection-test cause: auth_failed,
     endpoint_not_found, model_not_found, rate_limited, transport_failed, timeout,
@@ -312,7 +312,7 @@ REMOTE_CLI_PROBE_TIMEOUT_SEC = 120
 
 
 def _probe_saved_remote_cli(base: dict, provider_id: str) -> "dict | None":
-    """F155: one baseline prompt of a saved system remote CLI on its (system) Agent.
+    """One baseline prompt of a saved system remote CLI on its (system) Agent.
     None when the saved connection is not a remote CLI."""
     from flowgate.ai.invoke.engine import runtime as rt
     from flowgate.ai.providers import connection_test as ct
@@ -340,7 +340,7 @@ def _probe_saved_remote_cli(base: dict, provider_id: str) -> "dict | None":
 
 
 def _probe_my_remote_cli(base: dict, provider: dict, owner_user_id: str) -> dict:
-    """F155: one baseline prompt of the caller's own remote CLI on its Agent, as the owner."""
+    """One baseline prompt of the caller's own remote CLI on its Agent, as the owner."""
     from flowgate.ai.invoke.engine import runtime as rt
     from flowgate.ai.invoke.engine.providers import remote_prompt
     from flowgate.ai.providers import connection_test as ct
@@ -376,7 +376,7 @@ def _remote_cli_probe_result(base: dict, outcome, started: float) -> dict:
     elif outcome.kind == rt.PROBE_OK:
         reason = "empty_response"
     else:
-        # F155: a remote CLI failure the screen has no Agent-leg wording for is remote_cli_failed,
+        # A remote CLI failure the screen has no Agent-leg wording for is remote_cli_failed,
         # not the remote API wording remote_agent_failed ("could not call the API").
         reason = _remote_probe_reason(outcome.detail or "")
         if reason == "remote_agent_failed":
@@ -410,18 +410,18 @@ def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict
 
 
 def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None" = None) -> dict:
-    """F130: 실행 확인 of the caller's own saved API connection (F155: or remote CLI, on its
+    """Execution check of the caller's own saved API connection (or remote CLI, on its
     Agent as the owner) -- one baseline prompt with
     its stored key. A local one is called by this server toward a public address only
     (personal_api); a remote one by its Agent (remote_api). Another user's AI or a system AI
     is never tried here. Same answer shape as the system probe; nothing is stored and
     neither the key nor the response body is returned.
 
-    F155: ``expected`` is the row the screen showed (exec_type / exec_location). When the saved
+    ``expected`` is the row the screen showed (exec_type / exec_location). When the saved
     connection no longer matches it (a remote CLI row saved as local meanwhile, ...), nothing
     is run and the answer is skipped / provider_changed, as on the system probe.
 
-    F155: ``exec_type`` in the answer is the saved row's (cli for a remote CLI, api for an API
+    ``exec_type`` in the answer is the saved row's (cli for a remote CLI, api for an API
     connection); it is empty when no saved row of the caller's could be read."""
     from flowgate.account.settings.ai import service as ai_settings
     from flowgate.ai.invoke.engine import runtime as rt
@@ -442,7 +442,7 @@ def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None"
                 "message": "Could not read this API connection."}
     changed_row = _own_changed_row(owner_user_id, provider_id, expected) if provider is None else None
     if changed_row is not None:
-        # F155: selectable_provider leaves out a row no run may execute (a remote CLI saved as a
+        # selectable_provider leaves out a row no run may execute (a remote CLI saved as a
         # local CLI meanwhile, a remote row whose Agent was cleared, ...), so the check below never
         # sees it. When the caller's own saved row no longer matches what the screen showed, say so.
         return {**base, "exec_type": changed_row.get("exec_type") or "", "status": "skipped",
@@ -476,7 +476,7 @@ def probe_user_api(owner_user_id: str, provider_id: str, expected: "dict | None"
 
 
 def _own_changed_row(owner_user_id: str, provider_id: str, expected: "dict | None") -> "dict | None":
-    """F155: the caller's own saved row (read directly, runnable or not) when it differs from the
+    """The caller's own saved row (read directly, runnable or not) when it differs from the
     row the screen showed, else None. Another user's row, a system row or a missing row is never
     reported as changed -- those stay provider_unavailable."""
     if not expected:
@@ -493,7 +493,7 @@ def _own_changed_row(owner_user_id: str, provider_id: str, expected: "dict | Non
 
 
 def _saved_row_changed(provider: dict, expected: "dict | None") -> bool:
-    """F155: True when the screen named the row it showed and the saved connection differs from
+    """True when the screen named the row it showed and the saved connection differs from
     it in exec_type or exec_location. Without an expectation (older clients) nothing is checked."""
     if not expected:
         return False

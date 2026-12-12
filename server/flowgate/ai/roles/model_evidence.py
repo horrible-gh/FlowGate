@@ -1,4 +1,4 @@
-"""L-3 §2.3–2.7. Pure, conservative model evidence; never retains commands."""
+"""Pure, conservative model evidence; never retains commands."""
 import json
 import re
 

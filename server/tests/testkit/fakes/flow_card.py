@@ -153,3 +153,17 @@ def chat_session(card_flow, admin_user, chat_runs):
         return {"token": token, "raw": token["raw_token"], "run": run, "chat_doc": chat_doc}
 
     return make
+
+
+@pytest.fixture
+def fail_orphan_draft_scan(monkeypatch):
+    """Install a failing orphan-draft scan after the caller has prepared its Flow."""
+    from flowgate.flow.card.documents import lines
+
+    def install():
+        def boom(_flow_id):
+            raise RuntimeError("scan failed")
+
+        monkeypatch.setattr(lines, "orphan_drafts", boom)
+
+    return install

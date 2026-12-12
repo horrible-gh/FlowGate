@@ -1,6 +1,6 @@
 """CRUD for the user_designer_font_scale table (migration 226).
 
-One row per user: the Designer's six font size values (F160-3) — overall and the chat / document / panel / code / terminal areas, in
+One row per user: the Designer's six font size values — overall and the chat / document / panel / code / terminal areas, in
 percent. The row is separate from ``user_ui_settings`` for the reason ``user_designer_layout`` is: that row's existence
 means "this person chose a finished-card retention", and changing a font size must not create it.
 

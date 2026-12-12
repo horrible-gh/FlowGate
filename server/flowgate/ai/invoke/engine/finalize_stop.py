@@ -316,7 +316,7 @@ def _stop_reason_text(stop_code: Optional[str], run: dict) -> Optional[str]:
 
 def stop_reason_text(stop_code: Optional[str], *, target_seq: Optional[int] = None,
                      detail: Optional[str] = None) -> Optional[str]:
-    """The §4.3 sentence for a caller that has no run dict — i.e. the inbox self-chain.
+    """The shared stop reason for a caller that has no run dict — i.e. the inbox self-chain.
 
     The inbox decides a stop on the request thread, and often there is no engine run alive to
     ask (a copy-mention chain has none at all). Routing it back through the same table keeps
@@ -364,7 +364,7 @@ def mark_group_lease_denied(
     status_code: int = 403,
     by_worker: bool = True,
 ) -> bool:
-    """Tell the lease-owning run that the group gate turned its own worker away (§2-6).
+    """Tell the lease-owning run that the group gate turned its own worker away.
 
     Called from `mutation_policy._record_denied_mutation`, off the event loop. Returns False
     when the run is not in this process's registry (a chain resumed after a restart, or a
@@ -426,7 +426,7 @@ def stamp_chain_stop(
 
     Three things happen here:
 
-      1. the envelope gets a machine-readable code, the §4.3 sentence and the resumable flag,
+      1. the envelope gets a machine-readable code, the shared stop reason and the resumable flag,
       2. the live engine run is tagged so its record and its miniplayer card end up saying the
          same thing the worker was just told (a no-op on a copy-mention chain, which has no
          engine run at all), and
@@ -460,7 +460,7 @@ def stamp_chain_stop(
         # or the last one that did land before the advance failed.
         anchor = (db_docs.get_by_id(anchor_doc_id) or {}) if anchor_doc_id else {}
         # Carry the run this stop belongs to, exactly as the engine's own signal does — the review
-        # §4 found 1,346 continuous tokens with no bridge back to their execution, and a
+        # found continuous tokens with no bridge back to their execution, and a
         # notification that cannot name its run repeats the same dead end.
         stopped = _svc()._active_run_for_group(group_id) if group_id else None
         event_logger.log_continuous_work_failed(
@@ -528,7 +528,7 @@ def _apply_stop_row(run: dict, respawn_pending: bool) -> None:
                     stop_last_message_excerpt=row.get("stop_last_message_excerpt"),
                     # This upsert overwrites every column, and it ALWAYS runs right after
                     # a pause. Omitting the selections here would erase what pause_run
-                    # just stored (0365 DB0004 §5-3 invariant I3).
+                    # just stored.
                     requested_ai_group_id=run.get("requested_ai_group_id"),
                     continuation_reworker_provider_id=run.get("continuation_reworker_provider_id"),
                     continuation_base_provider_id=run.get("continuation_base_provider_id"),
@@ -576,7 +576,7 @@ def _apply_stop_row(run: dict, respawn_pending: bool) -> None:
             return
         existing = db_paused.get_by_group(run["group_id"])
         if existing is not None and (existing.get("stop_kind") or "user") != "system":
-            # A row a HUMAN put there outranks one the system would write (§5 stop-row race).
+            # A row a HUMAN put there outranks one the system would write.
             return
         db_paused.upsert(
             group_id=run["group_id"],

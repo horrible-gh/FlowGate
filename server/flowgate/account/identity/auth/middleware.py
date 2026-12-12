@@ -28,7 +28,7 @@ def _access_payload(token):
         raise auth_unavailable(exc) from exc
     if payload.get("sid"):_note_activity(payload["sid"],payload.get("sub"))
     return payload
-# flowgate.v02.0020 (시스템 › 보안 › 자동 로그아웃): an API request is session activity. It is
+# For the automatic logout security policy, an API request is session activity. It is
 # stamped at most once a minute per session, and that same read signs out a session that sat
 # idle longer than the policy allows (the access token alone would otherwise outlive it).
 _ACTIVITY_EVERY=60.0

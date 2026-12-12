@@ -25,10 +25,10 @@ logger = logging.getLogger(__name__)
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 # the processor limit of a Self-check run's Job (the earlier implementation 3.5 ).
 _JOB_OBJECT_LIMIT_AFFINITY = 0x00000010
-# the RAM ceiling of a command's Job (F127-3): JobMemoryLimit over the committed memory of all members.
+# the RAM ceiling of a command's Job: JobMemoryLimit over the committed memory of all members.
 _JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
-# the Job's completion port (F127-3): a member asking for memory over JobMemoryLimit gets a failed
+# the Job's completion port: a member asking for memory over JobMemoryLimit gets a failed
 # allocation and the Job posts JOB_OBJECT_MSG_JOB_MEMORY_LIMIT there -- the breach itself, not a
 # reading of the peak.
 _JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION = 7
@@ -138,7 +138,7 @@ class WindowsProcessOwner:
         # then also carries an affinity of R processors, set before any member exists, so the
         # whole tree runs on those R processors only. None (AI runs) sets no limit, as before.
         self.cpu_limit = cpu_limit
-        # a command's RAM ceiling in bytes (F127-3): JobMemoryLimit, set with the other limits
+        # a command's RAM ceiling in bytes: JobMemoryLimit, set with the other limits
         # before any member exists. None sets no ceiling, as before.
         self.memory_limit = memory_limit
         # whether the ceiling was set, with its completion port (the breach message). False with
@@ -781,8 +781,8 @@ def kill_process_tree(proc: subprocess.Popen) -> None:
 
     # Linux: a descendant can leave the launcher's process group -- the Claude CLI starts
     # every shell command it runs with its own session (setsid), so `bash` / `sleep` /
-    # a build it launched would survive killpg(proc.pid) re-parented to PID 1 (F137
-    # discard on a running card). Freeze and collect the whole descendant tree from
+    # a build it launched could survive killpg(proc.pid), re-parented to PID 1 (for example,
+    # when discarding a running card). Freeze and collect the whole descendant tree from
     # /proc first; the group kill below then only catches what that walk could not see.
     escaped: frozenset = frozenset()
     if sys.platform.startswith("linux") and _is_real_pid(proc.pid):

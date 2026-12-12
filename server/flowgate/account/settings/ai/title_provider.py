@@ -7,7 +7,7 @@ KEY = "ai_title_provider"
 
 
 def default_provider():
-    # F96-10: with no administrator value, titles are written by the AI that replied ("executor").
+    # With no administrator value, titles are written by the AI that replied ("executor").
     return "executor"
 
 

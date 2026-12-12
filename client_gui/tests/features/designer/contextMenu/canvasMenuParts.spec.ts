@@ -107,6 +107,21 @@ describe('alignment menus follow the Edit menu alignment submenu', () => {
   })
 })
 
+// F178-4: an orphan empty document card turns 삭제 on; any other card keeps its rule.
+describe('orphan empty document card delete', () => {
+  const deleteOf = (available: object) =>
+    actions(canvasMenu({ target: targets[7] as never, available: available as never, connected: firstConnected }).items)
+      .find((item) => item.command === 'node.delete')!
+  it('is on for an orphan empty document card although it has no definition and its Flow draft is not editable', () => {
+    expect(deleteOf({ editable: false, structureEditable: false, definitionExists: false, orphanDeletable: true }).disabled).toBe(false)
+  })
+  it('keeps the old rule for every other card', () => {
+    expect(deleteOf({ editable: false, structureEditable: false, definitionExists: false }).disabled).toBe(true)
+    expect(deleteOf({ editable: true, structureEditable: true, definitionExists: false, orphanDeletable: false }).disabled).toBe(true)
+    expect(deleteOf({ editable: true, structureEditable: true, definitionExists: true }).disabled).toBe(false)
+  })
+})
+
 // The Git parent follows the Git state read, not its children being awaiting integration / unimplemented.
 describe('Git parent of the file and folder menu', () => {
   it('linked: the parent opens even though every child is planned or unimplemented', () => {

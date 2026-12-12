@@ -52,9 +52,8 @@ def _operator_facing_api_base(request: Request) -> str:
     """The OPERATOR-FACING API base for this request — never a CLI target.
 
     Named, rather than calling ``token_routes._build_api_base`` inline, because
-    the two bases in this flow are easy to confuse and 0472 B0001 is what happens
-    when they are: the operator base (the origin the browser reached us on, no
-    explicit port in this deployment) was passed through to the CLI worker, which
+    the two bases in this flow are easy to confuse: the operator base (the browser's
+    origin, no explicit port in this deployment) was passed through to the CLI worker, which
     then called ``http://127.0.0.1/flowgate/api/v1`` — outside the reverse proxy's
     ``Host: flowgate.stg`` route, so every worker request got an empty 200 back
     and no chat ever arrived.
@@ -64,7 +63,7 @@ def _operator_facing_api_base(request: Request) -> str:
     derived from it downstream, in one place: ``ai_invoke_service.
     _resolve_agent_api_base`` (``FLOWGATE_AGENT_API_BASE`` when set, otherwise
     loopback keeping the explicit operator port or ``settings.FLOWGATE_PORT``).
-    Since 0505 T0008 this applies both at CLI launch (``_canonicalize_cli_prompt``)
+    This applies both at CLI launch (``_canonicalize_cli_prompt``)
     and to the API provider's server-mediated self-HTTP
     (``_resolve_transport_api_base``) -- not "CLI launch" alone anymore. Do not
     rewrite the base here, and do not hand this value to a subprocess as
@@ -117,12 +116,12 @@ class AiInvokeStartRequest(BaseModel):
     # the fields above — omitted, or out of range, falls back to the engine's own default for
     # that mode (ai_invoke_service._resolve_timeout_sec).
     continuation_step_timeout_sec: Optional[int] = None
-    # flowgate.default.0443 T0002 (R0001): the dialog's "재시작 횟수" pick — how many
+    # The dialog's restart-count selection — how many
     # times a no-output hop retries on the SAME step-assigned provider. Session-scoped
     # like the field above; omitted or unrecognized falls back to the engine's own
     # default (ai_invoke_service.RESTART_MAX_ATTEMPTS_DEFAULT).
     continuation_restart_max_attempts: Optional[int] = None
-    # 0414 P0007 [검수] tab: item_seq (string or int keys) -> review count, and -> reviewer
+    # Review selections: item_seq (string or int keys) -> review count, and -> reviewer
     # provider_id. Session-scoped like the maps above. Deliberately NOT narrowed to
     # dict[str, int] / dict[str, str]: a narrowed type would make pydantic emit FastAPI's own
     # error envelope for a bad value while every other failure here emits validation_failed,
@@ -149,7 +148,7 @@ class AiInvokeStartRequest(BaseModel):
     design_first_label: Optional[str] = None       # design_handoff single-mode type label
     work_plan_scope: Optional[dict] = None
     document_review_loop: Optional[DocumentReviewLoopRequest] = None
-    # 0481 D0006 §3.2 / L0007 §2.2: the [자동] checkbox on the resolver dialog's action
+    # The automatic-resolution checkbox on the resolver dialog's action
     # bar, sent ONLY with action_scope=resolve_conflict. record_auto_authority stamps
     # this value onto the session BEFORE the run starts — the run's own eventual
     # /resolve or /resolve-token submission never carries or can change it.
@@ -243,10 +242,10 @@ def _validation_failed(errors: list[dict]) -> JSONResponse:
 def _continuation_target_error(doc_ref: str, target_seq: int) -> Optional[dict]:
     """Reject a continuation target that is not a remaining step of the real sequence.
 
-    0242 NR0003 finding 4: the only checks here used to be "not null" and "-1 for a pre-decision
-    run", so any other number was accepted and failed SILENTLY at chain-termination time
-    (inbox_routes: ``completed_seq >= target_seq``) — an already-done seq stopped the chain
-    after one document, and a too-large seq ran the sequence to its end. Neither surfaced an
+    Checking only "not null" and "-1 for a pre-decision
+    run" lets invalid targets fail silently at chain-termination time
+    (inbox_routes: ``completed_seq >= target_seq``) — an already-done seq stops the chain
+    after one document, and a too-large seq runs the sequence to its end. Neither surfaces an
     error, which for an UNMANNED run is a safety problem, not just a UX one.
 
     The UI now picks the target from the live sequence, but /ai-invoke/start is reachable
@@ -274,7 +273,7 @@ def _continuation_target_error(doc_ref: str, target_seq: int) -> Optional[dict]:
     if match is None:
         return {"loc": "continuation_target_seq",
                 "msg": f"step {target_seq} does not exist in this workflow sequence"}
-    # Slot status per D030 §2 SSOT (mirrors workflow_head_routes._derive_status): a slot is
+    # Slot status (mirrors workflow_head_routes._derive_status): a slot is
     # done once its result document exists AND is approved.
     if match.get("result_doc_id") is not None and match.get("result_doc_review_status") == "approved":
         return {"loc": "continuation_target_seq",
@@ -317,7 +316,7 @@ def build_rework_mention(*, base: str, doc_ref: Optional[str], group_id: str,
     exercised without minting a token and starting a run — the alternative is a test that
     re-implements the ordering and then agrees with itself.
 
-    Two chunks may precede the standard edit mention, in this order (0446 T0016 §4-2):
+    Two chunks may precede the standard edit mention, in this order:
     the rejection reasons, then the previous-run handoff. Both are omitted when they have
     nothing to say, and when BOTH are omitted the return value is `base` itself — the
     prompt every non-timeout rework has always got, byte for byte.
@@ -327,7 +326,7 @@ def build_rework_mention(*, base: str, doc_ref: Optional[str], group_id: str,
     # being launched writes its own row only at finalize, so the row found here really is
     # the previous hop's. `previous_timeout_handoff` answers None for everything except a
     # timeout on this same document, and an empty block for None is what keeps the
-    # composition below byte-identical to what it produced before (§4-2).
+    # composition below byte-identical to what it produced before.
     handoff = invoke_mention_service.build_previous_run_section(
         ai_invoke_service.previous_timeout_handoff(group_id, doc_ref), locale,
     )
@@ -336,7 +335,7 @@ def build_rework_mention(*, base: str, doc_ref: Optional[str], group_id: str,
 
 
 def _explicit_request(route):
-    """flowgate.v02.0061 T#7 (0017-TR question 439): a person's own AI request. A review / rework hop it asks of a
+    """A person's own AI request. A review / rework hop it asks of a
     Graph attempt is the person's explicit review request, which the Graph takes on an idle run too
     (``graph_execution_hooks.explicit_request``); nothing else about the route changes."""
     @functools.wraps(route)
@@ -347,7 +346,7 @@ def _explicit_request(route):
 
 
 def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
-    """flowgate.v02.0152: wrap ``start_run`` so a reserved press records its outcome.
+    """Wrap ``start_run`` so a reserved press records its outcome.
 
     Admitted -> later resends of the press get that run; refused or failed (any exception,
     including the HTTP refusals the route maps below) -> the press is forgotten, so a
@@ -360,7 +359,7 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
 
         def run(**kwargs):
             try:
-                # F175-3: admission checks this press's stop between its long steps.
+                # Admission checks this press's stop between its long steps.
                 with chat_start_requests.admitting(user_id, doc_ref, request_id, claim.token):
                     result = start(**kwargs)
             except BaseException:
@@ -386,7 +385,7 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
 
 
 def _replayed_chat_start(run_id: str, body: "AiInvokeStartRequest", group_id: str) -> dict:
-    """flowgate.v02.0152: the answer to a resent press -- the run its first request admitted.
+    """The answer to a resent press -- the run its first request admitted.
 
     ``status`` is the live record's when the run is still in memory (None once it has
     been purged); the browser follows the run through GET /ai-invoke/{run_id} either way."""
@@ -648,7 +647,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
 
     # this is the FRESH client request naming the selection — the entry
     # point where the full 422 validation (including "already done") runs. workflow_decide
-    # is excluded: no item_seq exists before the decision (§2 "no partial selection before the decision").
+    # is excluded: no item_seq exists before the decision.
     continuation_auto_approve_item_seqs: list[int] = []
     if body.mode == "continuous" and body.action_scope != "workflow_decide":
         try:
@@ -668,7 +667,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 "loc": "continuation_auto_approve_item_seqs", "msg": str(exc),
             }])
 
-    # 0414 P0007: the sequence-aware half of the [검수] validation. Needs the DB, so it runs
+    # The sequence-aware half of review validation. Needs the DB, so it runs
     # after the cheap checks and after the auto-approve selection is
     # normalized — eligibility reads BOTH, because which steps have worker output depends on
     # the instruction mode this very request is asking for.
@@ -811,7 +810,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             from flowgate.ai.invoke.engine.admission import CONFLICT_MENTION_MAX_CHARS
             messages = list(body.messages or [])
             mention = invoke_mention_service.prepend_messages_section(base, messages, locale)
-            # F161-7: the commit list is guidance only. It gets whatever room the admission
+            # The commit list is guidance only. It gets whatever room the admission
             # limit leaves after the mention without it, so adding it can never turn an
             # acceptable prompt into conflict_prompt_too_large; with no room it is left out.
             probe = invoke_mention_service.prepend_messages_section(base, messages + ["x"], locale)
@@ -1083,7 +1082,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
             })
 
     if body.action_scope == "resolve_conflict" and body.merge_id is not None:
-        # 0481 D0006 §3.2 / L0007 §2.2: this [AI 호출] press is one of the exactly two
+        # This AI invocation is one of the exactly two
         # human-authenticated moments record_auto_authority may be called from — stamp
         # the session's auto_authority BEFORE the run starts, so the run's own eventual
         # resolve submission has nothing left to decide about it.
@@ -1257,7 +1256,7 @@ class ChatStartCancelRequest(BaseModel):
 # ``/start/cancel`` with run_id="start".
 @router.post("/start/cancel")
 def cancel_chat_start(body: ChatStartCancelRequest, request: Request):
-    """flowgate.v02gui.0011 B: stop a chat AI-call press by its ``client_request_id``.
+    """Stop a chat AI-call press by its ``client_request_id``.
 
     The browser has no run id until /start answers, and that answer can take many seconds
     (worktree, scratch and token preparation). This stops the press wherever it is:
@@ -1335,7 +1334,7 @@ def get_ai_invoke_providers(project: str, request: Request):
 def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: bool = False):
     """Restore the group-scoped progress indicator after navigation or reload.
 
-    flowgate.v02test.0066 (#36-1): ``conflict_progress=1`` adds ``conflict_progress``
+    ``conflict_progress=1`` adds ``conflict_progress``
     (``{"done", "total"}`` or null) for a live conflict resolver. Opt-in, because counting reads the
     session's files; every other caller gets the answer unchanged."""
     auth = _require_user(request)
@@ -1362,7 +1361,7 @@ def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: boo
 
 @router.get("/active-all")
 def get_active_all_ai_invoke(request: Request):
-    """Miniplayer bootstrap (group 0252 P0008 S1): every live run the requesting user
+    """Miniplayer bootstrap: every live run the requesting user
     started plus every chain they paused, in one shot — restores the widget list after
     a reload or a server restart (runs are in-memory, paused rows are DB-persisted)."""
     auth = _require_user(request)
@@ -1396,7 +1395,7 @@ def get_flow_ai_activity(project_id: str, request: Request):
 
 @router.get("/project-activity")
 def get_project_activity(project_id: str, request: Request):
-    """F91-20: Graph run state and live chat per Flow of the project (mobile tree). Same checks as /flow-activity."""
+    """Graph run state and live chat per Flow of the project (mobile tree). Same checks as /flow-activity."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -1418,7 +1417,7 @@ def get_project_activity(project_id: str, request: Request):
 @router.post("/resume")
 @_explicit_request
 def resume_ai_invoke(body: dict, request: Request):
-    """Resume a user-paused continuous chain (group 0252 P0008 S5). Group-keyed:
+    """Resume a user-paused continuous chain. Group-keyed:
     a paused chain has no live run to address."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
@@ -1453,7 +1452,7 @@ def resume_ai_invoke(body: dict, request: Request):
 
 @router.delete("/paused/{group_id}")
 def release_paused_ai_invoke(group_id: str, request: Request):
-    """Explicit user cancel/release of a group-keyed PAUSED CHAIN row (0459 T0007).
+    """Explicit user cancel/release of a group-keyed PAUSED CHAIN row.
 
     Paused-row release ONLY: this is neither a live-run cancel (POST
     /{run_id}/cancel) nor a lease force-release (POST /leases/{group_id}/release) --
@@ -1489,7 +1488,7 @@ def release_paused_ai_invoke(group_id: str, request: Request):
 
 @router.delete("/runs/{run_id}/card")
 def dismiss_ai_invoke_run_card(run_id: str, request: Request):
-    """Durable [remove from list] for a FINISHED run's monitor card (0529 B0001).
+    """Durable [remove from list] for a FINISHED run's monitor card.
 
     The finished-card counterpart of DELETE /paused/{group_id}: that one releases a
     paused-chain row, this one marks a document-review-loop card as removed so
@@ -1524,7 +1523,7 @@ def list_ai_invoke_runs(
     cursor: Optional[str] = None,
     doc_ref: Optional[str] = None,
 ):
-    """Browse past runs by number (L0007 §2.10.3) — until now a run was only
+    """Browse past runs by number — until now a run was only
     reachable by its id, so a dead chain with no card left could not be found at
     all. Declared ahead of GET /{run_id} so "runs" is never read as a run id."""
     auth = _require_user(request)
@@ -1593,7 +1592,7 @@ def get_ai_invoke_rework_hint(group_id: str, doc_ref: str, request: Request):
 
 @router.get("/leases")
 def list_ai_invoke_leases(project: str, request: Request):
-    """Locked-group inventory for the manual-unlock screen (0401 T0004 item 2).
+    """Locked-group inventory for the manual-unlock screen.
     Declared ahead of GET /{run_id} so "leases" is never read as a run id."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
@@ -1628,8 +1627,8 @@ def list_ai_invoke_leases(project: str, request: Request):
 
 @router.post("/leases/{group_id}/release")
 def release_ai_invoke_lease(group_id: str, request: Request):
-    """Manual escape hatch for a lease its owning process can never release again
-    (0401 T0004 item 2). Declared ahead of GET /{run_id} for the same path-shadowing
+    """Manual escape hatch for a lease its owning process can never release again.
+    Declared ahead of GET /{run_id} for the same path-shadowing
     reason as GET /leases above."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
@@ -1660,16 +1659,16 @@ def list_ai_invoke_lease_events(
     event_type: Optional[str] = None, since: Optional[str] = None,
     until: Optional[str] = None, limit: int = 200,
 ):
-    """Durable lease/admission forensic history (flowgate.default.0502 T0004 §14).
+    """Durable lease/admission forensic history.
 
-    Admin-only on purpose (§14/§21): this is the append-only audit trail behind a
+    Admin-only on purpose: this is the append-only audit trail behind a
     group's lease acquire/activate/handoff/release/reclaim/admission-reject
     decisions, not a signal ordinary document readers are meant to see -- unlike
     GET /leases above, `project.document.read` is not enough here.
     Declared ahead of GET /{run_id} for the same path-shadowing reason as
     /leases and /leases/{group_id}/release.
 
-    ``since``/``until`` are the T0004 §14 time-range filter: inclusive ISO-8601
+    ``since``/``until`` are the time-range filter: inclusive ISO-8601
     bounds on ``created_at`` so an incident window can be isolated instead of
     always pulling the whole group history."""
     auth = _require_user(request)
@@ -1713,7 +1712,7 @@ def get_ai_invoke_status(run_id: str, request: Request):
 
 @router.post("/{run_id}/pause")
 def pause_ai_invoke(run_id: str, request: Request):
-    """Boundary pause for a continuous run (group 0252 P0008 S4): the in-flight step
+    """Boundary pause for a continuous run: the in-flight step
     completes, the chain stops before the next token — never a mid-step freeze."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):

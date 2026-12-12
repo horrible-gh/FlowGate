@@ -1,13 +1,13 @@
-"""System settings API router (D018 r1 §A, D-1).
+"""System settings API router.
 
 GET   /api/v1/system/settings  — retrieve all K/V settings
 GET   /api/v1/system/settings/storage-root — configured/effective storage root contract
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
 GET   /api/v1/system/storage-root — stored vs effective storage root
-GET   /api/v1/system/first-run-checklist — what is left to set up after the first login (F143-5)
+GET   /api/v1/system/first-run-checklist — what is left to set up after the first login
 PATCH /api/v1/system/first-run-checklist — dismiss / skip / acknowledge / permission-prompt answer
-GET   /api/v1/system/command-limits — command execution limits (F127-3)
+GET   /api/v1/system/command-limits — command execution limits
 PATCH /api/v1/system/command-limits — save command execution limits
 GET   /api/v1/system/command-limits/status — running / waiting / 7-day peak per line
 POST  /api/v1/system/command-limits/queue/{line}/{request_id}/force-end — end one listed request now
@@ -78,9 +78,8 @@ def update_settings(body: SettingsPatch, user=Depends(require_permission("system
     try:
         results = set_values(body.updates, updated_by=user.get("user_id"))
     except ValueError as exc:
-        # task 1: only this one setting_key gets a stable
-        # code the client can key i18n off of. Other ValueError messages stay raw
-        # (out of scope — see the earlier implementation task 1 point 3).
+        # Only this one setting_key gets a stable
+        # code the client can key i18n off of. Other ValueError messages stay raw.
         if "ai_repeat_count_max" in body.updates and str(exc) == (
             "ai_repeat_count_max must be an integer between 1 and 30"
         ):
@@ -101,7 +100,7 @@ class FirstRunChecklistPatch(BaseModel):
 
 @router.get("/first-run-checklist")
 def get_first_run_checklist(user=Depends(require_permission("system.settings.manage"))):
-    """F143-5: what is left to set up (AI connection test required), one state for the system."""
+    """What is left to set up (AI connection test required), one state for the system."""
     return first_run_checklist.describe(user.get("user_id"))
 
 
@@ -141,7 +140,7 @@ def update_runtime_settings(body: RuntimeSettingsPatch, user=Depends(require_per
 
 @router.get("/command-limits")
 def list_command_limits(user=Depends(require_permission("system.settings.manage"))):
-    """System > Command execution (F127-3): per line CPU / RAM / concurrency, the command RAM
+    """System > Command execution: per line CPU / RAM / concurrency, the command RAM
     budget, the wait limits and the Self-check queue values, as applied right now."""
     return runtime_service.describe_command_limits()
 
@@ -162,7 +161,7 @@ def update_command_limits(body: RuntimeSettingsPatch, user=Depends(require_permi
 @router.get("/command-limits/status")
 def command_limits_status(user=Depends(require_permission("system.settings.manage"))):
     """Live state: whether RAM ceilings apply here, the budget in use, and per line the running and
-    waiting commands, the 7-day memory peak and ``queue`` (F127-5): ``{"waiting": [...],
+    waiting commands, the 7-day memory peak and ``queue``: ``{"waiting": [...],
     "running": [...]}`` of ``{request_id, line, summary, status, enqueued_at, started_at}``."""
     from flowgate.infra.process import command_limits
     return command_limits.status()

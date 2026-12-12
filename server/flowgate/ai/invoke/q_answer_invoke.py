@@ -53,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 # admission code for "this item already has a live responder".
 RESPONDER_IN_PROGRESS_CODE = "question_responder_in_progress"
-# Review rej_01M4HRWSVP3M0BSH finding 3: the run could not claim the item durably (it was
+# The run could not claim the item durably (it was
 # answered in the meantime, another run owns it, or the claim write failed) — no token.
 RESPONDER_CLAIM_REFUSED_CODE = "question_responder_claim_refused"
 
@@ -308,7 +308,7 @@ def build_answer_mention(
     if policy.strip():
         lines.append(question_policy.block(policy))
         lines.append("[사용자 판단 이관 — 예외 경로]")
-        # F57 ⓪ rule 3 (0057 0001-R 4.3.1): only the policy's "사용자에게 묻는 것" goes to a person, and the Q says which
+        # Only questions covered by the policy's ask-the-user section go to a person; the question must name the applicable policy item.
         lines.append("방침의 \"사용자에게 묻는 것\"(예: 권한·설치 같은 인프라 문제, 운영 데이터 삭제, 사용자 판단이 정말 필요한 "
                      "UI 선택)에 해당하는 질문일 때만 답변 대신 이관하십시오. 그 외에는 근거를 확인해 AI가 정해 답하십시오. "
                      "구현 세부사항·설계·테스트에 관한 질문은 이관하지 마십시오.")
@@ -482,7 +482,7 @@ def dispatch_answer_run(
     fallback, including when it is empty. None preserves the manual request policy:
     use the explicit provider unchanged, with no startup fallback tail.
 
-    0661 T0004 (F2/F3/F6): one responder per item at a time — an item whose 'dispatched'
+    One responder per item at a time — an item whose 'dispatched'
     run is still live is refused with `question_responder_in_progress` before admission
     (the group lease would refuse it anyway, but with a code that says nothing about the
     item). The run that IS admitted claims the item durably from inside the issue builder
@@ -570,7 +570,7 @@ def dispatch_answer_run(
     # lease-orphan token that made every answer POST 403 GROUP_AI_RUN_OWNER_MISMATCH.
     def _issue(ai_run_id: Optional[str] = None) -> dict:
         if ai_run_id:
-            # Fail closed (review rej_01M4HRWSVP3M0BSH finding 3): without the durable claim
+            # Fail closed: without the durable claim
             # a person may have answered between the dispatch and this point, and an AI
             # token minted anyway would POST a second answer onto an answered item. Raising
             # here mints nothing; admission gives the group lease back and the caller sees

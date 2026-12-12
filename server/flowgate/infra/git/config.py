@@ -25,7 +25,7 @@ DEFAULT_FINALIZE_ACTION_VALUES = ("merge", "push", "wait")
 
 
 def _base_root_of(project_id: str) -> Optional[Path]:
-    """The project's base-checkout path, or None when unresolvable (0205 §2.5)."""
+    """The project's base-checkout path, or None when unresolvable."""
     # lazy — import cycle safety; also keeps `src_root`/`db_git` reachable through the
     # git_service facade, which existing tests monkeypatch (e.g.
     # test_base_file_explorer_branch_0319.py) and which must reach this call.
@@ -125,7 +125,7 @@ def _config_view(row: dict) -> dict:
         try:
             masked = mask_secret(decrypt_secret(row["secret_enc"]))
         except GitServiceError:
-            masked = "********"  # unreadable (E2) — keep has_secret=true
+            masked = "********"  # unreadable — keep has_secret=true
     return {
         "project_id": row["project_id"],
         "repo_url": row["repo_url"],
@@ -137,7 +137,7 @@ def _config_view(row: dict) -> dict:
         "default_finalize_action": row.get("default_finalize_action") or "wait",
         "enabled": bool(row.get("enabled")),
         "translate_url": row.get("translate_url") or None,
-        # null = not overridden → server commits as the FlowGate default (0237).
+        # null = not overridden → server commits as the FlowGate default.
         "author_name": row.get("author_name") or None,
         "author_email": row.get("author_email") or None,
         # TR work-scope check enforcement stage. An existing row with a NULL
@@ -259,7 +259,7 @@ def delete_config(project_id: str) -> dict:
     from flowgate.delivery.gate.merge import review as _gs
     deleted = _gs.db_git.delete_config(project_id)
     # Existing worktrees are intentionally left untouched;
-    # source resolution falls back immediately via the enabled/config check (E13).
+    # source resolution falls back immediately via the enabled/config check.
     return {"ok": True, "deleted": deleted}
 
 

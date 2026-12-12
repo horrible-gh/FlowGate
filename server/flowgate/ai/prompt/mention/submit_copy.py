@@ -51,10 +51,9 @@ _REJECTION_RESPONSE_REQUIRED_NOTICE: dict[str, str] = {
 }
 
 
-# ── Authoring guide / submission pointers (set 3 — D-0003) ───────────
+# ── Authoring guide / submission pointers ───────────
 # The full "how to write it" content (TS/N/T grammar, the POST body format+example, the
-# changed-files section format) now lives behind help items. The mention keeps only what
-# D-0003 §3-1 says must stay: values unique to this token, and facts that break the run
+# changed-files section format) now lives behind help items. The mention keeps only: values unique to this token, and facts that break the run
 # if unread. _ts_authoring_section / _nt_authoring_section below still build the FULL
 # body, unchanged — they remain the sole content the `authoring_guide` help item serves
 # (help_catalog._authoring_guide_body imports them); only the mention stops inlining it.
@@ -66,7 +65,7 @@ _AUTHORING_GUIDE_POINTER_TEXT: dict[str, str] = {
 
 
 def _authoring_guide_pointer_section(header: str, type_code: str, locale: str, base: str) -> str:
-    """One-line pointer replacing the full TS/N/T authoring body (D-0003 §3-2 "dropped")."""
+    """One-line pointer replacing the full TS/N/T authoring body."""
     loc = template_provision.normalize_locale(locale)
     url = f"{base}/help/items/authoring_guide/{type_code}"
     return _section(header, _AUTHORING_GUIDE_POINTER_TEXT[loc].format(url=url))

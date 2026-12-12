@@ -307,7 +307,7 @@ def carry_into_reissued_token(run: dict, *, previous_token_id: Optional[str],
         new_token_id = issue.get("token_id")
         new_scratch = issue.get("scratch_dir")
         if not new_token_id or not new_scratch or new_token_id == previous_token_id:
-            # Same token (or nothing new): its scratch is unchanged, nothing to copy (§3-2).
+            # Same token (or nothing new): its scratch is unchanged, nothing to copy.
             return mention
         record = {"kind": "reissue", "from_token_id": previous_token_id,
                   "to_token_id": new_token_id, "hop_kind": run.get("hop_kind")}

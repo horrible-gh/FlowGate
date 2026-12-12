@@ -88,6 +88,12 @@ def revision_kinds(flow_id: str, node_key: str) -> set[tuple]:
     return {(r["node_type"], r["doc_type"]) for r in found or []}
 
 
+def flow_ids() -> list[str]:
+    """The Flows that have card lines."""
+    found = get_store()._fetch_all("SELECT DISTINCT group_id FROM graph_node_documents ORDER BY group_id", [])
+    return [r["group_id"] for r in found or []]
+
+
 def doc_ids(flow_id: str, *, owned_only: bool = False) -> set[str]:
     return {r["doc_id"] for r in rows(flow_id) if r["owned"] or not owned_only}
 

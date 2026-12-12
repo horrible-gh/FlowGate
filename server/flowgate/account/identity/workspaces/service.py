@@ -1,4 +1,4 @@
-"""Workspace service (flowgate.v02.0020, draft 11 워크스페이스 / 12 워크스페이스 상세).
+"""Workspace service.
 
 A workspace is the membership / project-access / policy boundary above projects:
 
@@ -6,7 +6,7 @@ A workspace is the membership / project-access / policy boundary above projects:
 * Project access: each workspace role has a default access ('admin' Project Admin, 'dev'
   Developer, 'review' Reviewer, 'none') and a member may carry a per-person exception for one
   project. This "workspace value" is computed at judgment time by rbac.permission_service, next
-  to the person's direct and team roles (the highest one wins, design 0004-D §2.2-C). Nothing is
+  to the person's direct and team roles (the highest one wins). Nothing is
   copied into `user_project_roles`, which holds direct grants only. A change here raises the
   permission version of the people it affects in the same transaction (`sync`).
 * Policy: which AI / Agent the workspace's projects may use ('off' = no extra limit,
@@ -515,7 +515,7 @@ def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
 
 
 def add_user_to_workspace(workspace_id: str, user_id: str, role: str, actor: Optional[str]) -> None:
-    """System › 사용자 만들기 with a workspace: the creator is a system administrator."""
+    """System user creation with a workspace: the creator is a system administrator."""
     ws = _require(workspace_id)
     if role not in MEMBER_ROLES:
         raise WorkspaceError(422, "role_invalid")
@@ -612,7 +612,7 @@ def record_direct_assignment(user_id: str, project_id: str, role_id: Optional[st
 
 def assign_direct_project_role(user_id: str, project_id: str, role_id: str,
                                actor: Optional[dict] = None, system_grant: bool = False) -> dict:
-    """The one path for a project role granted through a per-project role API (설정 › 사용자,
+    """The one path for a project role granted through a per-project role API (project user settings,
     /rbac/users/{id}/roles): workspace membership/exception, the role row and its materialisation
     commit together. Pulling an outsider into the workspace needs a system-level grant
     (system_grant / system admin) or the workspace's owner/admin."""
@@ -657,7 +657,7 @@ def on_project_created(user: dict, project_id: str, workspace_id: str) -> None:
 
 def resolve_create_workspace(user: dict, workspace_id: Optional[str]) -> str:
     """The workspace a new project goes to: the requested one, else the default. Raises when the
-    caller may not create a project there (공용 정책 › 새 프로젝트를 만들 수 있는 사람)."""
+    caller may not create a project there (the workspace policy for who can create projects)."""
     target = workspace_id or ensure_default_workspace()["workspace_id"]
     ws = _db.get(target)
     if not ws:

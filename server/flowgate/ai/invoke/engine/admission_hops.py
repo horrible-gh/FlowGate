@@ -121,33 +121,14 @@ def _resolve_timeout_sec(
     continuation_step_timeout_sec: Optional[int] = None,
     hop_kind: str = WORK_HOP_KIND,
 ) -> int:
-    """The run's time budget ([hop budget]).
+    """Resolve the run budget, preferring an explicit in-range timeout.
 
-    A continuous run IS one hop (re-spawns a worker per step), so scaling its
-    budget by how many slots are still ahead — the old min(3600 × slots_left, 14400) — handed
-    the LAST hop the SMALLEST budget, which is backwards. the review cleared this of causing
-    the reported incident (that hop had 2h and used 2m25s) but kept it as a live hazard: TR
-    hops of 74 minutes were measured. Fixed per hop now.
+    Continuous runs and chain-member hops use a fixed per-hop default so the
+    final hop receives the same budget as earlier hops. Single runs targeting
+    the end use the cap; other single runs scale the budget by document count.
 
-    that fixed per-hop budget became a user pick (30-240 minutes,
-    ContinuousWorkDialog duration section) instead of always HOP_TIMEOUT_SEC.
-
-    (R5) / the earlier implementation: the pick is no longer continuous-only. The single-run
-    formula min(RUN_TIMEOUT_BASE_SEC × max(1, docs_target), RUN_TIMEOUT_CAP_SEC) bottoms out
-    at exactly 3600 for a rejection rework — its docs_target is 1 and the max(1, …) floor
-    pins it there — so every rework got precisely one hour and no screen could ask for more
-    (264/264 measured runs had timeout_sec=3600; NR §2 lost two of them at the 3603s boundary
-    and a third quit at 59.6 minutes). So the explicit pick is read FIRST, above the mode
-    branch:
-
-        an in-range explicit pick is this run's budget, whatever the mode;
-        otherwise the previous order stands — continuous ⇒ HOP_TIMEOUT_SEC,
-        target_to_end ⇒ RUN_TIMEOUT_CAP_SEC, else the per-document formula.
-
-    The bounds stay STEP_TIMEOUT_MIN_SEC..STEP_TIMEOUT_MAX_SEC — the same pair
-    ai_invoke_routes validates against (422) and the same list both dialogs offer — so the
-    screen, the route and the engine cannot drift apart. The no-pick default is deliberately
-    untouched: 3600 was never the defect, "cannot choose" was.
+    The explicit timeout applies to every mode, including single-document
+    rework. The allowed range matches the route validation and dialog choices.
     """
     # an explicit in-range pick outranks the mode branch below,
     # whatever the mode — a single rejection rework otherwise bottoms out at exactly
@@ -248,10 +229,10 @@ def _inject_hop_notes(
     hop_note: Optional[str] = None
     hop_source: Optional[str] = None
     item_seq: Optional[int] = None
-    # rej_01M338WJ83A3JTZJ finding 1: this used to be one try/except shared with the note
+    # A single try/except must not be shared with the note
     # fallback below, so a sequence/head lookup exception collapsed item_seq to None — the
     # exact same value a workflow_decide run (genuinely no sequence yet) produces without
-    # ever raising. §5's fail-closed pre-instruction check below could not tell "nothing to
+    # ever raising. The fail-closed pre-instruction check below could not tell "nothing to
     # check" from "we don't know", and a note-only failure contract ("must not stall the
     # hop") got applied to a safety check it was never meant to cover. Split so only THIS
     # lookup's failure is tracked — the note fallback right after stays exactly as
@@ -271,7 +252,7 @@ def _inject_hop_notes(
                 if fold_worker_item_seq
                 else head.get("item_seq")
             )
-    except Exception:  # noqa: BLE001 — captured; §5 fail-closed check below acts on this
+    except Exception:  # noqa: BLE001 — captured; the fail-closed check below acts on this
         logger.warning(
             "continuation hop item_seq resolution failed for %s", doc_ref, exc_info=True
         )
@@ -315,7 +296,7 @@ def _inject_hop_notes(
     # validation is not swallowed here: PreInstructionAttachmentError propagates out of this
     # function so the hop stops before the AI is invoked ('s fail-closed contract).
     if item_seq_lookup_failed:
-        # rej_01M338WJ83A3JTZJ finding 1: we could not determine which sequence row this hop
+        # We could not determine which sequence row this hop
         # fills, so we cannot tell "this row has no pre-instruction" from "it might have one
         # and we failed to read it". A stable, dedicated code reuses the exact same
         # token-revoke + lease-release + 409 cleanup every other PreInstructionAttachmentError
@@ -363,11 +344,11 @@ def _inject_hop_notes(
 def _sequence_item_by_seq(doc_ref: str, item_seq: int) -> Optional[dict]:
     """Return one sequence-row by item_seq — None means "no such row", nothing else.
 
-    rej_01M338WJ83A3JTZJ finding 1: this used to degrade a DB lookup exception to the same
-    None a genuinely absent row returns, so its one caller (the §5 fail-closed pre-instruction
-    check in :func:`_inject_hop_notes`) could not distinguish "this row has no pre-instruction"
+    A DB lookup must not degrade an exception to the same
+    None a genuinely absent row returns, so its caller (the fail-closed pre-instruction
+    check in :func:`_inject_hop_notes`) can distinguish "this row has no pre-instruction"
     from "we could not read the row that might have one" — the former is safe to proceed on,
-    the latter is exactly what §5 requires stopping the hop for. Exceptions now propagate; the
+    the latter requires stopping the hop. Exceptions propagate; the
     caller is responsible for turning them into a stable fail-closed error.
     """
     seq = db_wfseq.get_sequence_for_member_doc(doc_ref)

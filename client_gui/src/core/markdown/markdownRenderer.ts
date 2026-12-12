@@ -10,7 +10,7 @@ export interface MarkdownRendererOptions {
   /** Escape raw HTML and drop unsafe link / image addresses. */
   readonly safe?: boolean
   /**
-   * Draws a link itself (v02test.0074: the chat's `fg-attachment:` file chips). `inner` is the link text already
+   * Draws a link itself (for the chat's `fg-attachment:` file chips). `inner` is the link text already
    * rendered to HTML, `text` the link text as written. Null leaves the link to the renderer (the safe rule included);
    * the returned HTML is used as is, so the caller escapes what it puts in.
    */

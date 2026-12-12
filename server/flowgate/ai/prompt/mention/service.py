@@ -1,37 +1,19 @@
-"""R018 enhancement: prompt service with richer worker context.
+"""Assemble ordered worker prompt sections with token-specific context.
 
-After the R018 §2-1 enhancement, prompts are generated as ordered sections.
+The prompt includes document identity, clarification or continuous-work guidance,
+user policy when applicable, the help index, authoring/submission guidance,
+reference documents, scratch directory and a final reminder. Questions are
+document-bound data registered through POST /q/{doc_id}/questions, not Q documents.
+The clarification guide and final reminder discourage offering choices the remote
+worker cannot receive answers to.
 
-Section layout (D027, P005). the requirement/the earlier implementation hoisted the Q guide from the
-bottom to right below Document information so workers actually read it, and the
-"don't offer choices" guard now lives inside it. the regression (the earlier change) / the review
-further aligned the guide with the real mechanism — questions are document-bound
-query data (POST /q/{doc_id}/questions), NOT a Q document — and embedded a
-ready-to-send POST so there is a zero-friction alternative to offering choices.
-The guard is also repeated once at the very bottom (recency) so a long prompt
-does not bury it:
-  1. Document information
-  2. Clarification guide      (query-registration POST address + no-choices guard; the
-                               ready-to-send body example moved to the `question` help
-                               item — the earlier change D-0003 "kept, abridged")
-  3. Help                     (central help-index block, L-0005 §2-10 — once per worker
-                               mention, right below the identity + guide blocks)
-  4. Instruction to include the next document header
-  5. Reference documents      (one line each for head + selected: {slash-path}: GET {url})
-  6. Recent documents in the group — REMOVED (D-0003 "dropped"); the
-                                       `group_documents` help item covers it
-  7. Artifact registration    (edit: complete POST example, unchanged; new: address +
-                                a pointer to the `submit` help item — D-0003 §3-2/§3-5)
-  8. Scratch directory        (token-owned path for doc_path files)
-  9. doc_type guide           — REMOVED (D-0003 §3-2 "dropped"); it was already a one-line
-                               help URL and is absorbed into the always-visible
-                               `doc_type` entry of the help index
- 10. Reminder                 (the no-choices guard repeated for recency)
+Shared help items provide detailed authoring, submission and document lookup
+formats; inline guidance retains token-specific addresses, credentials and
+run-critical requirements. Recent documents are available in the help index,
+not rendered directly.
 
-Insert a placeholder into next_type based on the head state:
-  - no head            → <Sequence undecided>
-  - head in_progress   → <In progress: {head_type}>
-  - head pending       → {head_type} (normal)
+The next document type reflects the workflow head: undecided without a head,
+in-progress when the head is running, otherwise the pending head type.
 """
 from __future__ import annotations
 from flowgate.ai.prompt import terminal_prompt
@@ -125,7 +107,7 @@ def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko",
     whose token scope cannot open `/conversation/{doc_id}/turns` still sees
     the actual chat content.
 
-    ``card_label`` (``F11-2(작업 A) 지시서``, ``_legacy_card_labels``) names the card holding the document in
+    ``card_label`` (``F11-2(Task A) Instruction``, ``_legacy_card_labels``) names the card holding the document in
     front of its doc_id: `{card_label} · {doc_id}: GET {url}`. Without it the line is unchanged.
     """
     doc_url = f"{base}/document/{doc_dot_dash_path}"
@@ -164,8 +146,8 @@ def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko",
     return lines
 
 
-# flowgate.v02test.0057 F57-4: where the Q guides send the worker for the question policy. A mention whose
-# '## 사용자 방침' section carries the QA policy (build_mention, when the owner wrote one) points at it; every other
+# Where the Q guides send the worker for the question policy. A mention whose
+# 'User policy' section carries the QA policy (build_mention, when the owner wrote one) points at it; every other
 # mention keeps the help item pointer (the notices item still carries the question policy).
 _POLICY_POINTER = {
     "ko": ("(도움말 notices 항목의 [사용자 질의 방침])", "(이 지시문 '사용자 방침' 절의 [사용자 질의 방침])"),
@@ -180,8 +162,8 @@ def _point_at_inline_policy(text: str, locale: str = "ko") -> str:
 
 
 def _user_policy(raw_token, token_rec, group_id, doc_type, locale="ko"):
-    """``(section, included)``: '## 사용자 방침' with the section policies a card work AI receives
-    (flowgate.v02test.0057 F57-4), or "", and the policy sections actually in it (e.g. ``("report",)``)."""
+    """``(section, included)``: 'User policy' with the section policies a card work AI receives
+    or "", and the policy sections actually in it (e.g. ``("report",)``)."""
     from flowgate.workspace.question import policy as question_policy
     try:
         rec = token_rec or {}
@@ -200,7 +182,7 @@ def _user_policy(raw_token, token_rec, group_id, doc_type, locale="ko"):
 
 
 def _user_policy_section(raw_token, token_rec, group_id, doc_type, locale="ko") -> str:
-    """'## 사용자 방침' with the section policies a card work AI receives (flowgate.v02test.0057 F57-4), or ""."""
+    """'User policy' with the section policies a card work AI receives, or ""."""
     return _user_policy(raw_token, token_rec, group_id, doc_type, locale)[0]
 
 
@@ -223,12 +205,12 @@ def build_mention(
     # API
     api_base_url: str,
     parent_canonical_doc_id: str = "",
-    # Recent documents in the group (R018 §2-3, P005 §3-3) — up to 5, seq DESC
+    # Recent documents (legacy argument; no longer rendered)
     # Item format: {"doc_id": <canonical>, "doc_type": str, "seq": int, "title": str, "status": str}
     group_recent_docs: Optional[list] = None,
-    # group_id (canonical) — used for the section 4 navigation URL
+    # Canonical group identifier
     group_id: str = "",
-    # T358: canonical ID list of additional reference documents (multiple supported)
+    # Canonical ID list of additional reference documents (multiple supported)
     ref_doc_ids: Optional[list] = None,
     # action_scope: decides the action value in the section 5 POST body ("new" | "edit")
     action_scope: str = "new",
@@ -247,7 +229,7 @@ def build_mention(
     # review feedback and tells the worker to keep the document's existing header. Only
     # read with action_scope="edit"; every other mention is byte-identical without it.
     first_write: bool = False,
-    # F134: with ``first_write``, the target is a test card's scenario (TS) that already holds a body which is no
+    # With ``first_write``, the target is a test card's scenario (TS) that already holds a body which is no
     # specification with cases (a description, or a legacy scenario an earlier attempt left). Section 2 then says the
     # body is there and must be rewritten as a specification, and that declaring the contract in the header is
     # required -- "no body yet / keep the header as it is" made the writer keep the legacy form.
@@ -268,7 +250,7 @@ def build_mention(
     # The head document's stored id: names the card holding it in Section 1 (the ``card:`` line).
     head_canonical_doc_id: Optional[str] = None,
     # Continuous (unmanned) work. When True (and not an
-    # edit), the Clarification guide §2 and the bottom Reminder §9 are replaced by the
+    # edit), the Clarification guide and the bottom Reminder are replaced by the
     # delegation/unmanned/no-stop/autonomous block instead of the Q-registration guard.
     continuous: bool = False,
     # Continuous AI-review mode (AI review mode). When True (with
@@ -283,7 +265,7 @@ def build_mention(
     card_locale: Optional[str] = None,
     card_node: Optional[str] = None,
 ) -> Optional[str]:
-    """Return an R018-enhanced prompt string.
+    """Return the assembled worker prompt.
 
     Insert a placeholder into next_type based on the head state:
       - no head_type                → <Sequence undecided>
@@ -343,8 +325,8 @@ def build_mention(
         s1_canonical_doc_id = head_canonical_doc_id or ""
     else:
         s1_canonical_doc_id = parent_canonical_doc_id or ""
-    # The card holding this document, next to its doc_number, so the worker calls it by card (F11-2(작업 A)
-    # 지시서), not by the document number. No line when no numbered card holds it.
+    # The card holding this document, next to its doc_number, so the worker calls it by card (F11-2(Task A)
+    # Instruction), not by the document number. No line when no numbered card holds it.
     s1_card_label = _legacy_card_labels(group_id, [s1_canonical_doc_id], locale).get(s1_canonical_doc_id)
     s1_body = (
         f"project: {project}\n"
@@ -475,7 +457,7 @@ def build_mention(
 
     # ── TS authoring guidance ────────────────────────────────────────────────
     # A worker whose head/target is a TS must be told to fetch the 3-section case-block
-    # grammar before writing one. Group 0372 set 3 (D-0003 §3-2): the mention now carries
+    # grammar before writing one. The mention carries
     # only the pointer — the full grammar lives behind the authoring_guide help item.
     ts_authoring_section = ""
     if scope_type in _TS_AUTHORING_TYPES:
@@ -486,7 +468,7 @@ def build_mention(
     # ── N/T instruction authoring guidance ────
     # Only reached when the run chose ai_direct: in auto_approved mode N/T are
     # auto-completed server-side and never arrive here as a worker mention.
-    # Group 0372 set 3 (D-0003 §3-2): pointer only, same reduction as TS above.
+    # Pointer only, same reduction as TS above.
     nt_authoring_section = ""
     if scope_type in _NT_AUTHORING_TYPES:
         nt_authoring_section = _authoring_guide_pointer_section(
@@ -555,10 +537,9 @@ def build_mention(
             ])
         review_section = _section("Automated review feedback", "\n".join(review_lines))
 
-    # ── Section 4: recent documents in the group — REMOVED (D-0003 §3-2, dropped) ──
+    # Recent documents are available via help, not rendered inline.
     # The list is now the `group_documents` help item, always visible in the index — a
-    # worker never needs a pointer line for it (D-0003 §3-2: "folded into one line of the help
-    # index"). group_recent_docs stays accepted for caller compatibility but is no
+    # worker never needs a pointer line for it. group_recent_docs stays accepted for caller compatibility but is no
     # longer rendered.
 
     # ── Section 5: artifact registration ──────────────────────────────────────
@@ -637,11 +618,10 @@ def build_mention(
         if str(parent_type or "").upper() in tool_registry.MUTATING_STEP_TYPES:
             s5_body += "\n" + _CHANGED_FILES_REQUIRED_TEXT[loc].format(url=f"{base}/help/items/submit/changed_files")
     else:
-        # set 3 (D-0003): the request format, the field-by-field
+        # The request format, the field-by-field
         # example and the dry-run guide now live behind the `submit` help item, which
         # already builds this exact body (including the TR content/commit_message
-        # placeholders) for every action_scope. The mention keeps only what D-0003 §3-1
-        # says cannot move: the address, the credential, and — §3-5's named exception —
+        # placeholders) for every action_scope. The mention keeps the token-specific address, credential, and
         # the FACT (not the format) that a TR submission must carry a changed-files
         # section.
         doc_type_value = head_type if head_type else "<Sequence undecided>"
@@ -656,9 +636,7 @@ def build_mention(
             s5_body += "\n" + _CHANGED_FILES_REQUIRED_TEXT[loc].format(
                 url=f"{base}/help/items/submit/changed_files"
             )
-        # (merge): what the response CONTAINS is not a request format, so
-        # D-0003 §3-1 keeps it inline — a worker cannot inspect a field it was never
-        # told it receives.
+        # Keep the response contract inline so the worker knows to inspect it.
         s5_body += (
             "\nA successful new/edit response includes `change_summary`. Inspect it "
             "before continuing to confirm the saved lines and sections match your intent."
@@ -704,7 +682,7 @@ def build_mention(
         s8_body = _clarification_guide_body(base, prev_doc_id_value, raw_token, locale, is_edit=is_edit)
 
     policy_section, policy_sections = _user_policy(raw_token, card_token_rec, group_id, scope_type, locale)
-    # The Q guides point at the inline [사용자 질의 방침] only when that block is really in the section; a section that
+    # The Q guides point at the inline user question policy only when that block is really in the section; a section that
     # carries only the report or test policy leaves the pointer at the help item (which still has the QA policy).
     if "qa" in policy_sections:
         s8_body = _point_at_inline_policy(s8_body, locale)
@@ -748,10 +726,10 @@ def build_mention(
         # inside s8_body so workers stop offering options the remote run can't answer.
         # In continuous mode the header/body swap to the unmanned work block (s8_header).
         _section(s8_header, s8_body),
-        # flowgate.v02test.0057 F57-4: the user's section policies (qa, report, test for this document type) in
+        # The user's section policies (qa, report, test for this document type) in
         # their own words, right under the guide that tells the worker how to ask -- no help link to follow.
         policy_section,
-        # set 3 (L-0005): the central help-index block sits once per
+        # The central help-index block sits once per
         # mention, directly below the identity + guide blocks and above everything the
         # index can answer in depth.
         _help_index_section(base, raw_token, locale, kind="review" if review_continuous else "edit" if is_edit else "new"),
@@ -784,24 +762,18 @@ def build_mention(
         sections.append(nt_authoring_section)
     if ts_authoring_section and not review_continuous:
         sections.append(ts_authoring_section)
-        # set 3: the verified-commands list used to be
-        # inlined here (D-0003 §3-2, "verified test commands: dropped") — it is now the `test_commands`
+        # The verified-commands list lives in the `test_commands`
         # help item, auto-visible in the index whenever a TS is being authored, so no pointer
         # line is needed here either (same "absorbed into the index" rule as recent_documents).
-        # 's engine-recipe block ("prepare the execution environment" — same D-0003 row)
-        # rides along: help_catalog._content_test_commands now carries it as
+        # The engine-recipe block rides along: help_catalog._content_test_commands now carries it as
         # `engine_recipes`, so the registry is still taught on the first help call
-        # (L §2-7) without this mention inlining it.
+        # without this mention inlining it.
     if template_section and not review_continuous:
         sections.append(template_section)
     sections.append(_section("Reference documents", s3_body))
     if qa_lines:
         sections.append("\n".join(qa_lines).strip())
-    # MERGE NOTE (branch base 241f00d predates the earlier change on main): main inserts an
-    # inline "Efficient document lookup" section right here. Group 0372 absorbed that
-    # guidance into the `document_access` help item (D-0003 §3-2, "reference documents: drop the
-    # lookup-method explanation" + the earlier implementation), so the inline section must NOT come back when this branch
-    # merges — resolve any conflict here by keeping NO inline lookup section.
+    # Document lookup guidance lives in the `document_access` help item; do not duplicate it inline.
     if human_rejection_section:
         sections.append(human_rejection_section)
     if review_section:
@@ -811,7 +783,7 @@ def build_mention(
     if not review_continuous:
         sections.append(_section("Artifact registration", s5_body))
     sections.append(_section("Scratch directory", s6_body))
-    # doc_type guide section — REMOVED (see the Section 7 comment above).
+    # The document-type guide is available through the help index.
     # recency: repeat the no-choices guard at the very bottom so a long
     # prompt does not bury it; recency weighting keeps it in the worker's view.
     # Continuous mode repeats the unmanned directive instead (no Q-registration guard);
@@ -864,7 +836,7 @@ def build_mention(
 
 
 def _reference_card_labels(flow_id, references, languages):
-    """``locale -> {doc_id: "F112-26(card title) 레포트"}``: the card holding each document (card name, then the
+    """``locale -> {doc_id: "F112-26(card title) Report"}``: the card holding each document (card name, then the
     line's slot name in that locale). A document no numbered card holds is left out; a failed lookup leaves every
     document out. Cards are looked up per Flow (``document_cards.group_document_cards``): the bound Flow first,
     then a document's own group for one the bound Flow does not hold -- never one lookup per document."""
@@ -904,7 +876,7 @@ def _reference_card_labels(flow_id, references, languages):
 
 
 def _legacy_card_labels(flow_id, references, locale):
-    """``{doc_id: "F11-2(작업 A) 지시서"}`` for the legacy (``build_mention`` / ``build_review_mention``) worker
+    """``{doc_id: "F11-2(Task A) Instruction"}`` for the legacy (``build_mention`` / ``build_review_mention``) worker
     prompt in its display locale; never raises. Card runs still use this prompt while the card.read/card.edit
     templates are off (``mention_rollout``), so its reference lines and document information name cards too."""
     language = template_provision.normalize_locale(locale)
@@ -916,7 +888,7 @@ def _legacy_card_labels(flow_id, references, locale):
 
 
 def _card_reference_lines(flow_id, references, languages):
-    """``locale -> "F112-26(card title) 레포트 · flowgate.v02test.0112.0057-TR, ..."``: each reference document
+    """``locale -> "F112-26(card title) Report · <doc_id>, ..."``: each reference document
     named by the card holding it (``_reference_card_labels``) before its doc_id, which stays for API calls. A
     document no numbered card holds keeps its bare doc_id, as before; a failed lookup keeps every doc_id bare."""
     labels = _reference_card_labels(flow_id, references, languages)

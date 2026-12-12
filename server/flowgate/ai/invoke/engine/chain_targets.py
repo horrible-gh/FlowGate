@@ -195,7 +195,7 @@ def start_chain_at_instruction_review(
     """Start a continuous chain whose head is a reviewed WorkPlan N/T at its review hop
 .
 
-    The first hop of [연속 작업] goes through advance_workflow, which materializes a WorkPlan
+    The first hop of continuous work goes through advance_workflow, which materializes a WorkPlan
     N/T head and -- when the step has a review count -- leaves it `pending_review` for the
     gate, then refuses to issue past it (head_in_progress): the start rolled back and the
     instruction was never reviewed (S0/S1). A hand-off reaches that review through

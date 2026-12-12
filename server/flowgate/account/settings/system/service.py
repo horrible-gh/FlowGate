@@ -1,4 +1,4 @@
-"""System settings service — K/V read/write + allowlist validation (D018 r1 §A)."""
+"""System settings service — K/V read/write + allowlist validation."""
 from __future__ import annotations
 
 import os

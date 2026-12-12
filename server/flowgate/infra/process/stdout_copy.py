@@ -1,4 +1,4 @@
-"""Run a command and copy its whole stdout to a file as well (test card cases, F127-6).
+"""Run a command and copy its whole stdout to a file as well (test card cases).
 
 ``python -I stdout_copy.py <file> <argv...>``: the command's stdout goes on to this process's
 stdout (the queue's output tail) and, whole, to ``<file>`` (what a case's assert grades); stderr
