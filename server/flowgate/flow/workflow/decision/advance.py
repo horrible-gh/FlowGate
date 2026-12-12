@@ -190,7 +190,7 @@ def advance_workflow(
     api_base_url : str
         API base URL used for the mention (e.g. http://host:port/context/flow_gate/api/v1)
     ref_doc_ids : list[str] | None
-        Additional reference document list for the mention (T358). Array of canonical doc_ids. Ignored when None.
+        Additional reference document list for the mention. Array of canonical doc_ids. Ignored when None.
 
     Returns
     -------

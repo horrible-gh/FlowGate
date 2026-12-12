@@ -8,12 +8,12 @@ and every later step reads that record instead of the card settings:
   own savepoint: a failure keeps ``pending_init`` and the stage is resolved on the slots left) → role resolution (L-1)
   → ``assignment_from`` (L-2 §2.3, the run starter's selectable AIs decide "no AI") → insert-if-absent, and the
   ``stage_assigned`` run event for an inserted row (P-1 §7.1). Inside the caller's Flow guard only.
-- ``dispatch_role_card`` (§2.4.1): the node's opening — its stage plan (§2.5.1), its first stage's assignment, the
+- ``dispatch_role_card``: the node's opening — its stage plan, its first stage's assignment, the
   node token (T-1) and the first stage's action (``act_instruction_stage`` / ``act_result_stage``). None = the current
   dispatch takes it (not a role card, the feature off, no attempt).
-- ``result_stage_start`` (§2.5): the instruction stage is over; the result stage's assignment is resolved now (a value
+- ``result_stage_start``: the instruction stage is over; the result stage's assignment is resolved now (a value
   changed meanwhile applies) and acted on.
-- ``needs_dispatch`` (§2.10): what an explicit command does with an open node of an assigned attempt.
+- ``needs_dispatch``: what an explicit command does with an open node of an assigned attempt.
 - ``stage_plan`` / ``is_legacy_attempt`` / ``current_stage_assignment``: what the other consumers read.
 
 
@@ -33,7 +33,7 @@ and every later step reads that record instead of the card settings:
   and tokens. A failed stage is an explicit retry (``REOPEN_NEW_ATTEMPT``).
 
 The feature is on while ``enabled()`` (the assignment store exists, migration 164); an attempt with no assignment is a
-pre-feature attempt and every consumer keeps its current function for it (§2.13). Codes are P-1 §1.3 C-2 strings.
+pre-feature attempt and every consumer keeps its current function for it. Codes are P-1 §1.3 C-2 strings.
 """
 from __future__ import annotations
 
@@ -115,8 +115,8 @@ TOKEN_NODE, TOKEN_INSTRUCTION, TOKEN_RESULT = "node", "instruction_stage", "resu
 # role changed — the old attempt's documents stay the card's, ``execution.reopen_attempt``)
 DISPATCH, RETRY_SAME_ATTEMPT, REOPEN_NEW_ATTEMPT, NONE = "dispatch", "retry_same_attempt", "reopen_new_attempt", "none"
 REINTERPRET = "reinterpret_wait"
-REPORT_RERUN = "report_rerun"          # F134: a TEST card in review on a rejected server report — its test runs again
-# F134: an open card whose instruction review ended without passing over an approved instruction — a new attempt that
+REPORT_RERUN = "report_rerun"          # A TEST card in review on a rejected server report — its test runs again
+# An open card whose instruction review ended without passing over an approved instruction — a new attempt that
 # keeps the card's documents and takes the approved instruction as it is (``approved_instruction_stopped``)
 REOPEN_KEPT = "reopen_kept_instruction"
 _ZERO, _SOME, _UNKNOWN = "zero", "some", "unknown"
@@ -151,7 +151,7 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     """L-2 §2.5.1: the attempt's plan, once, at the node's opening. Unreadable settings plan with the defaults."""
     stored = stored if isinstance(stored, dict) else {}
     if kind == fields.TEST:
-        # F172-2: one result stage writes (or takes) the scenario and runs it, unless ``scenario_pre_approval`` is true
+        # One result stage writes (or takes) the scenario and runs it, unless ``scenario_pre_approval`` is true
         return {"instruction_type": "TS" if card_slots.scenario_stage(stored) else None, "result_type": "TSR"}
     if kind == fields.PLAN:
         return {"instruction_type": None, "result_type": "WP"}
@@ -180,7 +180,7 @@ def stage_plan(attempt_id: Optional[str]) -> Optional[dict]:
 
 
 def one_stage_test_attempt(attempt_id: Optional[str]) -> bool:
-    """F172-3: the attempt is a TEST card's opened in one stage (no ``scenario_pre_approval``): its plan has no instruction
+    """The attempt is a TEST card's opened in one stage (no ``scenario_pre_approval``): its plan has no instruction
     stage and a test report as its result, so its writer writes or corrects the scenario, then runs it. No plan: False."""
     plan = stage_plan(attempt_id)
     return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") == "TSR"
@@ -217,7 +217,7 @@ def basis_rejected(basis: Optional[dict]) -> bool:
 def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
     """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``.
 
-    F166-2: a revision the assignment's own review loop reworked (``reworked_by_own_loop``) is no new submission of
+    A revision the assignment's own review loop reworked (``reworked_by_own_loop``) is no new submission of
     it — as for an AI author, a reworked revision no review answered ends the assignment on its spent review count;
     the rejections that loop made and answered are its own too. A revision saved after it (a person's) is new."""
     if a is None:
@@ -236,7 +236,7 @@ def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
 
 
 def reworked_by_own_loop(a: dict, doc: dict) -> bool:
-    """F166-2: the document's current revision is a rework of ``a``'s own review loop — its write record proves one AI
+    """The document's current revision is a rework of ``a``'s own review loop — its write record proves one AI
     run wrote it (``run_steps.revision_ai_run``, the evidence ``written_by`` reads) and that run ran a ledger request
     made for ``a`` (``run_steps.assignment_ai_runs``: its stage and seq, the loop's rework hop). Anything not proven so
     (a person's later save, an unknown or mixed write, another assignment's or run's write, a failed read) is not."""
@@ -502,7 +502,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
     """L-2 §2.2.1 / §4.1. Inside the caller's Flow guard. Returns the stored row (this call's or the winner's) or
     ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03).
 
-    ``chained`` (F166-3): a review assignment the server opened by itself after the stage's previous one ended, on a
+    ``chained``: a review assignment the server opened by itself after the stage's previous one ended, on a
     submission no person is proven to have saved (``review.assigned.chained_by_server``) — so its ``stage_assigned`` event
     carries ``chain_cause`` ``server_chained`` (``review.assigned.chained_rounds`` counts them)."""
     run_steps.require_guard(flow_id)
@@ -530,7 +530,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
             a = with_result_review_plan(a, attempt_id, author, r, inputs.stored or {})
     # F134 (반려됨 → 「실행」): a rejected document is reworked by the card's AI whoever wrote it (a person's upload, an
     # unknown author included) — its review never stops on "no rework AI" (``review_loop_rework_without_reworker``).
-    # F134 (2): a TEST card's scenario someone other than the card's AI wrote (a person, an unknown author) is reworked by
+    # A TEST card's scenario someone other than the card's AI wrote (a person, an unknown author) is reworked by
     # the card's AI from its first review too -- a rejection then goes on to the rework, never waits for a person to
     # write it again (``manual_write_wait``).
     others_scenario = stage == INSTRUCTION_REVIEW and kind == fields.TEST and author != AI
@@ -547,7 +547,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
             count = _review_count(_preparation_review_count(kind, inputs.stored or {}))
             a["review_rounds"] = _rounds(count) or 1
     if stage == RESULT_REVIEW and kind == fields.TEST and a["actor"] == AI:
-        # F134: a TEST card's report (TSR) is the server's, built from the recorded case results -- no AI can revise it
+        # A TEST card's report (TSR) is the server's, built from the recorded case results -- no AI can revise it
         # (``report_server_generated``). A rework hop on it was refused every round and the card stopped with its budget
         # spent (``retry_exhausted``) after AI calls that could never succeed. Its review is one round with no rework
         # (the engine's author-revision loop): a pass approves it; issues end the review not passed and the card waits
@@ -596,7 +596,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
 # ``seq`` it follows and the cause. ``rerequest_cause`` and not ``cause``: ``append_run_event`` spreads its extra keys over
 # the event's own payload, whose ``cause`` is ``stage_assigned``.
 REREQUEST_OF_SEQ, REREQUEST_CAUSE, USER_COMMAND = "rerequest_of_seq", "rerequest_cause", "user_command"
-# F166-3: what the ``stage_assigned`` event of a review the server chained by itself carries (``start_stage(chained)``).
+# What the ``stage_assigned`` event of a review the server chained by itself carries (``start_stage(chained)``).
 CHAIN_CAUSE, SERVER_CHAINED = "chain_cause", "server_chained"
 
 
@@ -714,17 +714,17 @@ def instruction_line_document(flow_id: str, node: dict, plan: dict) -> dict:
                                     node.get("doc_type")) or {}
     doc = line.get("document")
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
-        # F134 (7): a TEST card's scenario line keeps its document as the new attempt's write target (never written),
+        # A TEST card's scenario line keeps its document as the new attempt's write target (never written),
         # as ``settings.instruction_document`` does; any other card's line counts as having none.
         return {"doc_id": doc["doc_id"] if kind_of(node) == fields.TEST else None, "written": False}
     written = bool(doc and doc.get('doc_review_status') != 'rejected' and card_lines.has_body(doc))
     if written and kind_of(node) == fields.TEST and not scenario_has_cases(doc):
-        written = False          # F134: a TEST card's scenario is written only with a case; a description is the AI's to write
+        written = False          # A TEST card's scenario is written only with a case; a description is the AI's to write
     return {"doc_id": doc["doc_id"] if doc else None, "written": written}
 
 
 def one_stage_scenario(flow_id: str, node: dict, plan: dict, stored: dict) -> Optional[str]:
-    """F172-2: the scenario line's document of a TEST card opened in one stage (no instruction stage, not the legacy
+    """The scenario line's document of a TEST card opened in one stage (no instruction stage, not the legacy
     ``scenario_omitted``), written or not. The result stage records it as the node run's ``instruction_doc_id`` and
     hands it to the writer: the writer writes or corrects it and runs it, ``ts_execution`` assembles the report from
     it, and its review and retry take it as their reference."""
@@ -736,7 +736,7 @@ def one_stage_scenario(flow_id: str, node: dict, plan: dict, stored: dict) -> Op
 
 
 def _record_scenario_start(scenario: str, run_id: str, node_key: str, attempt_id: str) -> None:
-    """F172-3: the scenario's revision and cases as the one-stage write-and-run finds them at the opening, for the
+    """The scenario's revision and cases as the one-stage write-and-run finds them at the opening, for the
     report's scenario change section (``scenario_history.scenario_changes_section``). Not recorded: the report has no such
     section; the opening goes on."""
     from flowgate.flow.card.documents import scenario_history  # noqa: PLC0415 — the report owns the record
@@ -768,7 +768,7 @@ _APPROVED_STATES = ("approved", "wf_done")
 
 
 def approved_scenario(kind: Optional[str], doc_id: Optional[str]) -> bool:
-    """F134: a TEST card's written scenario that is already approved. A new attempt takes it as it is and goes on to
+    """A TEST card's written scenario that is already approved. A new attempt takes it as it is and goes on to
     its test run: its approval stands, so no review of it is opened again (a second review of an approved scenario can
     only repeat the approval or end without passing over a document nobody rewrites — the card then stopped with
     nothing to show and nothing a command could move). Unreadable: not approved (its review judges it)."""
@@ -828,7 +828,7 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         return {"token_issued": False, "mention_id": None, "issued_to": shown, "error_code": TOKEN_ISSUE_FAILED}
     run_steps.map_token(token["token_id"], ctx.run_id, key)
     from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
-    # F172-2: a one-stage TEST card (no instruction stage, not the legacy ``scenario_omitted``) keeps the brief stage
+    # A one-stage TEST card (no instruction stage, not the legacy ``scenario_omitted``) keeps the brief stage
     # too: its write-and-run waits for the brief as the two-stage card's case writing does. A report taken as written
     # asks no writer: no brief first.
     one_stage = (kind == fields.TEST and first == RESULT and not plan["instruction_type"] and taken is None
@@ -1064,7 +1064,7 @@ def needs_dispatch(ctx, row: dict) -> str:
     if a == LEGACY:
         return LEGACY
     if row["status"] == "review":
-        # F134: a rejected server report (TSR) is rewritten by nobody, so its review is never opened again as it is
+        # A rejected server report (TSR) is rewritten by nobody, so its review is never opened again as it is
         # (that start was refused -- "no rework AI" -- and the card's wait became an error): the command runs the
         # test again as a new attempt that keeps the card's scenario and report (``reopen_attempt`` ``rerun``).
         return REPORT_RERUN if report_rerun_due(node, row, attempt_id) else NONE
@@ -1084,13 +1084,13 @@ def needs_dispatch(ctx, row: dict) -> str:
                 return RETRY_SAME_ATTEMPT
             return REOPEN_NEW_ATTEMPT
     if scenario_without_cases(node, row, a):
-        # F134: a TEST card's scenario review over a scenario with no case (a description put in from outside, a
+        # A TEST card's scenario review over a scenario with no case (a description put in from outside, a
         # review that could not start on it) is never reviewed again — the command opens a new attempt, whose opening
         # judges the scenario not written (``instruction_line_document``) and has the card's AI write its cases.
         # ``reopen_attempt`` judges the replacement again (an AI still working, an execution in flight: not now).
         return REOPEN_NEW_ATTEMPT
     if approved_instruction_stopped(row, a):
-        # F134: the instruction review ended without passing over an instruction that is approved. Nothing rewrites an
+        # The instruction review ended without passing over an instruction that is approved. Nothing rewrites an
         # approved document and no review of it is requested again (``rerequest_due``), so the card stopped with nothing
         # a command moved. The command opens a new attempt that keeps the card's documents and takes the approved
         # instruction as it is (``reopen_attempt``: ``APPROVED_INSTRUCTION_REASON``).
@@ -1110,7 +1110,7 @@ WAIT_ACTORS = (PERSON, WAIT_SETUP, WAIT_UNAVAILABLE)                 # the waiti
 
 
 def report_rerun_due(node: dict, row: dict, attempt_id: Optional[str]) -> bool:
-    """F134: the TEST card is in review on its server report (TSR), that report is rejected, and the attempt's result
+    """The TEST card is in review on its server report (TSR), that report is rejected, and the attempt's result
     review is over without passing it (done, any verdict but passed / approved) or could not start again (failed). The server writes
     that report from the recorded case results -- no AI and no person revises it -- so the only way on is a new test
     run. A review still working, a passed / automatically approved one, a report that is not rejected (a new report
@@ -1134,7 +1134,7 @@ def report_rerun_due(node: dict, row: dict, attempt_id: Optional[str]) -> bool:
 
 
 def approved_instruction_stopped(row: dict, a: dict) -> bool:
-    """F134: the open card's current assignment is its instruction review, that review is over without passing (done
+    """The open card's current assignment is its instruction review, that review is over without passing (done
     with ``not_passed:*``) or could not start (failed), and the instruction it judged is approved. A review still
     working, a passed one, a person's rework wait (``issues``) and an instruction that is not approved are not: their
     own paths move them. Unreadable: no (the card keeps its wait)."""
@@ -1157,7 +1157,7 @@ def approved_instruction_stopped(row: dict, a: dict) -> bool:
 
 
 def scenario_without_cases(node: dict, row: dict, a: dict) -> bool:
-    """F134: the open TEST card's current assignment is its scenario review and the scenario under review holds no
+    """The open TEST card's current assignment is its scenario review and the scenario under review holds no
     case a run can take (``scenario_has_cases``) — the scenario was never written as cases."""
     if kind_of(node) != fields.TEST or a.get("stage") != INSTRUCTION_REVIEW:
         return False

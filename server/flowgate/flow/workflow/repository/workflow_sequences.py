@@ -87,7 +87,7 @@ def get_sequence_items(sequence_id: int) -> list[dict]:
 def get_effective_head(sequence_id: int) -> Optional[dict]:
     """Return the current effective head item.
 
-    Priority (D030 §2 SSOT):
+    Priority:
       1. If a slot already has result_doc_id and its result document is not approved,
          return that item (prevents re-entry while review is pending)
       2. Otherwise, return the first slot whose result_doc_id is still NULL
@@ -113,7 +113,7 @@ def get_in_progress_head_by_group(group_id: str, project_id: str) -> Optional[di
 
 
 def get_pending_head_by_group(group_id: str, project_id: str) -> Optional[dict]:
-    """Return the effective workflow head for a group (NR150 / D030 §2).
+    """Return the effective workflow head for a group.
 
     Same semantics as :func:`get_effective_head`, scoped by group + project via the
     parent R document's sequence. Includes slots with ``result_doc_id IS NULL`` (first
@@ -388,7 +388,7 @@ def get_paired_instruction_item(result_doc_id: str, instruction_type: str) -> Op
 def get_item_by_result_doc_id(result_doc_id: str) -> Optional[dict]:
     """Return the workflow slot holding ``result_doc_id`` — the earliest one (reverse lookup).
 
-    DB004 §3.1: served by the uq_wfseq_items_result_doc index (migration 090; before it,
+    Served by the uq_wfseq_items_result_doc index (migration 090; before it,
     the plain idx_wfseq_items_result_doc).
 
     from migration 090 onward a non-NULL ``result_doc_id`` is

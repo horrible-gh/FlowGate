@@ -76,7 +76,7 @@ def resolve_row_provider(
 # deliverable, the requirement).
 
 def normalize_continuation_auto_approve_item_seqs(raw: Optional[list]) -> list[int]:
-    """Positive ints only, de-duplicated, ascending (§2). Empty/None -> [] ("no selection").
+    """Positive ints only, de-duplicated, ascending. Empty/None -> [] ("no selection").
 
     Raises ValueError("invalid_auto_approve_item_seq_type:<repr>") for a non-integer or a
     non-positive value — the 422 case §2 calls out ("not an integer, or zero or less").

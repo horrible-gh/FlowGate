@@ -296,7 +296,7 @@ def reopen_due(flow_id) -> bool:
         if not rows:
             return False
         ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None, [])
-        # F134: a node in review is replaced only to run a rejected server report's test again (``report_rerun``)
+        # A node in review is replaced only to run a rejected server report's test again (``report_rerun``)
         return any(node_dispatch.report_rerun(ctx, r) if r["status"] == "review"
                    else node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
     except Exception:  # noqa: BLE001
@@ -311,7 +311,7 @@ def command_fence(flow_id):
     attempt replacement keeps (gate, then Flow guard; Stop): every side effect of the old attempt
     in flight (under the gate's shared hold) ends before the replacement commits, and none starts across it. A thread
     already inside a shared hold of the Flow takes no fence (its command replaces nothing). Yields whether it fenced."""
-    # F146: also when the run would put a started card back to pending for its next definition (``release_due``).
+    # Also when the run would put a started card back to pending for its next definition (``release_due``).
     if fencing._held().get(flow_id) or not (reopen_due(flow_id) or _revision().release_due(flow_id)):
         yield False
         return
@@ -965,7 +965,7 @@ def recover():
 
     # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
-    # F116-3: a run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    # A run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
     from flowgate.flow.graph.run.execution import lines
     lines.recover()
 
@@ -1288,7 +1288,7 @@ def _command_card_wire(flow_id, node_key):
 
 
 _ACTIONS = {
-    # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
+    # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
@@ -1304,7 +1304,7 @@ _ACTIONS = {
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,
     "reopen_attempt": reopen_attempt, "command_fence": command_fence,
-    # F146: the draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
+    # The draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
     "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
     "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
         flow_id, project_id, keys, actor, jobs),
@@ -1328,7 +1328,7 @@ _ACTIONS = {
     "hold_command": result_merge.hold_command, "propagation_held": result_merge.propagation_held,
     # the Flow's held node keys, never opened (``run_apply.read_run_state`` -> ``RunState.held``).
     "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
-    # F137: the Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
+    # The Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
     "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),

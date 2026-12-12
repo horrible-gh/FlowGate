@@ -12,7 +12,7 @@ open/review cards no longer refuse the adoption as a whole. They stay as they ar
 ``protect_definition`` refuses a change to their definition or input edges, so one branch can be extended while the
 other branches wait for review. Only an active attempt outside an open/review row refuses (``active_attempts``).
 
-F146: when the only thing ``protect_definition`` / ``protect_placement`` refuse the candidate for is a card that is
+When the only thing ``protect_definition`` / ``protect_placement`` refuse the candidate for is a card that is
 open or in review with nothing working on it (``release.releasable``: never a done, rejected, confirm or join card),
 the run does not refuse the command: the card goes back to pending (``release.release``, as a Stop puts it back) and
 the adoption goes on. The check (``protect_run_definition``) stays read only — the precheck never writes — and the
@@ -33,7 +33,7 @@ from flowgate.flow.graph.run.editing import protect_definition, protect_placemen
 
 # Row states whose live work stays across an adoption (guarded by ``protect_definition``).
 LIVE = frozenset({"open", "review"})
-# The refusals a card put back to pending resolves (F146).
+# The refusals a card put back to pending resolves.
 RELEASE_CODES = ("graph_node_protected", "graph_anchor_closed")
 
 
@@ -232,7 +232,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
     releases: set = set()
     rows, targets, snapshot = check_revision_adoption(group, run, record, latest, releases)
     if releases:
-        # F146: every check passed; the started cards in the way of the definition go back to pending first.
+        # Every check passed; the started cards in the way of the definition go back to pending first.
         from flowgate.flow.graph.run import release
         from flowgate.flow.graph.run.execution import fencing
         if not fencing.exclusive_held(flow_id):

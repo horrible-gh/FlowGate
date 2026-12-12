@@ -1,6 +1,6 @@
 """Which work-plan card a sequence row belongs to — the earlier change the earlier implementation.
 
-A WP step carries a ``card_id`` that survives renumbering and revisions (§5.1), and every row
+A WP step carries a ``card_id`` that survives renumbering and revisions, and every row
 a pour writes from now on records it as ``workflow_sequence_items.source_wp_card_id``. Rows
 poured before that column existed have ``NULL`` there, and the obvious shortcut — "the row
 counted as the earlier implementation belongs to the card whose key is the earlier implementation today" — is wrong even without the new
@@ -54,7 +54,7 @@ ORPHAN = "orphan"
 
 
 class LegacyCardUnresolved(Exception):
-    """A started legacy row cannot be proven to belong to any card (NR0003 O0).
+    """A started legacy row cannot be proven to belong to any card.
 
     Raised by a reflecting write that was not acknowledged. Carries the rows so the caller
     can show them: position, type, result document, bound revision and candidate keys.

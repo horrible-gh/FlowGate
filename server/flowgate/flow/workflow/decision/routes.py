@@ -62,7 +62,7 @@ router = APIRouter(prefix="/api/v1", tags=["WorkflowDecision"])
 def _disposed_group_response(doc_id: str, doc: Optional[dict]):
     """Return a 409 group_disposed JSONResponse when the doc's group is disposed.
 
-    TR0079.0003 rework: workflow decide/advance and review-request are forward
+    Workflow decide/advance and review-request are forward
     actions exposed by the action bar; a disposed (DC) group must reject them at
     the server even if a stale client still renders the buttons. Returns None for
     live groups. Shares process_service.is_group_disposed with the other guards.
@@ -79,7 +79,7 @@ def _disposed_group_response(doc_id: str, doc: Optional[dict]):
 def _superseded_root_response(doc_id: str, doc: Optional[dict]):
     """Return a 409 root_superseded JSONResponse when the doc is a root succeeded by an R↔B succession.
 
-    0064 T#4 (L0005 2.10 P10): the original root of a succession stays readable history; its workflow is
+    The original root of a succession stays readable history; its workflow is
     decided on the live root at the chain's end, whose id the answer names. Checked where the disposed group
     is. Returns None for every other document.
     """
@@ -101,7 +101,7 @@ def _superseded_root_response(doc_id: str, doc: Optional[dict]):
 def _unless_superseded(doc_id: str, call):
     """``call`` preceded by the P10 check on the document row read again where ``call`` runs.
 
-    0064 T#4 rework: the route's own check reads the row before the Flow guard, so a succession committing
+    The route's own check reads the row before the Flow guard, so a succession committing
     between that read and the guard would let the decision or the first sequence save land on the old root.
     The contact runs this inside the guard the conversion takes (unassigned Flow); a v0.1 Flow runs it
     unwrapped, but a conversion is refused there (``decision_taken``), so the row read here is final.
@@ -148,9 +148,9 @@ class DecideRequest(BaseModel):
 
 
 class AdvanceRequest(BaseModel):
-    """T358: advance request body (optional). Existing behavior preserved if ref_doc_ids is omitted.
+    """Advance request body (optional). Existing behavior preserved if ref_doc_ids is omitted.
 
-    Continuous work (group 0086 / 0051 R0001 / NR0003 option B): when ``continuous`` is set the
+    Continuous work: when ``continuous`` is set the
     minted token carries the unmanned-chain stop point (``continuation_target_seq`` = target
     item_seq) + the AI-review-mode flag, and the mention swaps its Q-guard for the
     delegation/unmanned/no-stop/autonomous block. Omitted ⇒ an ordinary advance (no chain).
@@ -196,7 +196,7 @@ class ReviewRequestBody(BaseModel):
 class WorkflowDecisionRequestBody(BaseModel):
     """Issue an AI worker token + prompt to decide an R workflow.
 
-    Continuous work (group 0086 R0001): when ``continuous`` is set, the continuous run is
+    Continuous work: when ``continuous`` is set, the continuous run is
     started before the workflow is decided ("starting from the workflow decision"). The minted workflow_decide
     token carries the run-to-end sentinel + review-mode flag so the server self-chains the
     rest of the run once the decision is saved. ``continuation_review_mode`` pauses the
@@ -250,7 +250,7 @@ class EditSequenceBodyRequest(BaseModel):
 
 
 class SequenceEditRequestBody(BaseModel):
-    """Issue an AI worker token + prompt to EDIT a decided workflow sequence (R0001 0208)."""
+    """Issue an AI worker token + prompt to EDIT a decided workflow sequence."""
     doc_id: str
 
 
@@ -505,7 +505,7 @@ def post_workflow_advance(
     - Sequence fully exhausted: 409 sequence_exhausted
     - Head already in progress: 409 head_in_progress
 
-    T358: Optionally pass an array of reference document canonical IDs in body.ref_doc_ids.
+    Optionally pass an array of reference document canonical IDs in body.ref_doc_ids.
     Head advancement (DONE) only occurs at PM AC API call (no auto mode, R016 correction).
     """
     auth = verify_bearer(request)
@@ -852,7 +852,7 @@ def post_workflow_decision_request(body: WorkflowDecisionRequestBody, request: R
 def post_workflow_sequence_edit_request(body: SequenceEditRequestBody, request: Request):
     """Issue an AI worker token + prompt to EDIT a decided workflow's pending sequence.
 
-    R0001 group 0208: the post-decision sequence-edit counterpart of
+    The post-decision sequence-edit counterpart of
     /workflow/decision-request. Requires a user session (a human mints the token/mention and
     hands it to AI, exactly like the initial-decision path); the worker then applies the edit
     autonomously via PATCH /workflow/sequence. The workflow must already be decided.

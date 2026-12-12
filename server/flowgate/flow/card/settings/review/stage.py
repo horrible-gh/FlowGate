@@ -626,7 +626,7 @@ def _start_result_review(flow_id: str, run_id: str, node: dict, doc_id: str, sto
         with hold as owned:
             if not owned:
                 return
-            with run_reads.explicit_request():     # Q439: an idle run (waiting for the approval) takes it back to running
+            with run_reads.explicit_request():     # An idle run (waiting for the approval) takes it back to running
                 started = start()
     if started is None:
         auto_approval.record_approval_wait(flow_id, key, doc_id, auto_approval.REVIEW_NOT_STARTED, attempt_id=attempt_id)
@@ -868,7 +868,7 @@ def _start_person_review(flow_id: str, run: dict, node_key: str, doc: dict, stor
     with run_reads.person_hold(flow_id, run["run_id"], node_key, attempt_id, "review_start") as owned:
         if not owned:
             return
-        with run_reads.explicit_request():         # Q439: an idle run takes it and goes back to running
+        with run_reads.explicit_request():         # An idle run takes it and goes back to running
             auto_approval.start_review_loop(project_id, flow_id, doc_id, issuer, loop,
                                      lambda last: fields.review_basis_note(criteria, last), node_key,
                                      attempt_id=attempt_id)
@@ -931,7 +931,7 @@ def review_instruction(flow_id: str, node: dict, doc_id: str, actor: str, run_id
         with hold as owned:
             if not owned:
                 return True                     # stopped, stopping, a Time Machine operation, another attempt: recorded
-            with run_reads.explicit_request():     # Q439: an idle run (waiting for a person) takes it back to running
+            with run_reads.explicit_request():     # An idle run (waiting for a person) takes it back to running
                 started = start()
     if started is None:
         auto_approval.record_approval_wait(flow_id, node["node_key"], doc_id, auto_approval.REVIEW_NOT_STARTED,

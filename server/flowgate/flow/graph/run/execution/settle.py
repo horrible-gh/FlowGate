@@ -115,7 +115,7 @@ def _node_type(ctx, key: str) -> Optional[str]:
 
 
 def _join_card(ctx, key: str) -> bool:
-    """F116-4: a join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
+    """A join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
     an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
     dispatch, an intervention or a confirm wait."""
     return _node_type(ctx, key) == JOIN_NODE_TYPE
@@ -422,7 +422,7 @@ def _orphaned_review_loop(ctx, row: dict) -> bool:
 def idle_reason(ctx, rows: list[dict], state) -> str:
     """Why a run with no work going on and nothing its command may open is idle (the order: module docstring).
     IDLE_GATE_PUBLISH means a parked reservation with no other human wait; priority stays unchanged.
-    F137: a discarded card's row waits for nothing and blocks nothing: it is left out."""
+    A discarded card's row waits for nothing and blocks nothing: it is left out."""
     gone = getattr(state, "discarded", frozenset())
     if gone:
         rows = [r for r in rows if r.get("node_key") not in gone]
@@ -543,7 +543,7 @@ def _end_cleanup(ctx) -> None:
 
 
 def _line_cleanup(ctx) -> None:
-    """F116-3: after the completion's commit, outside every guard, the run's line branches are settled
+    """After the completion's commit, outside every guard, the run's line branches are settled
     (``lines.end_of_run``): a line the Flow branch holds is closed, an unmerged one keeps its branch for the branch
     merge and loses its worktree. Never raises into the completion."""
     jobs = getattr(ctx, "jobs", None)

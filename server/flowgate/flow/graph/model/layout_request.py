@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 LAYOUT_POSITIONS_MAX = 500
-# P0008 §1.6 / L0009 §1.4: a node key is at most 120 characters (E-15 ``too_long``). The stored
+# A node key is at most 120 characters (E-15 ``too_long``). The stored
 # column is wider (DB0010 DB-D06, 200); the public contract, not the column, is the limit.
 NODE_KEY_MAX_LEN = 120
 
@@ -75,7 +75,7 @@ def parse_layout(body: Any) -> LayoutRequest:
                     req.errors.append({"field": f"viewport.{axis}", "reason": "not_a_number"})
             if values["zoom"] is not None and values["zoom"] <= 0:
                 req.errors.append({"field": "viewport.zoom", "reason": "not_positive"})
-            # F164-4: optional ``width``, the visible Canvas width in world units (the chat card wrap width)
+            # Optional ``width``, the visible Canvas width in world units (the chat card wrap width)
             width = raw_viewport.get("width")
             if width is not None and (_number(width) is None or _number(width) <= 0):
                 req.errors.append({"field": "viewport.width", "reason": "not_positive"})

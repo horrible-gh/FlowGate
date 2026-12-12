@@ -132,7 +132,7 @@ def kill(ai_run_ids) -> None:
 
 
 def _put_back(ctx, run: dict, node_key: str, released: Optional[list]) -> None:
-    """Inside the guard, a cancelled discard (F146): the card and the unfinished cards below it go back to pending
+    """Inside the guard, a cancelled discard: the card and the unfinished cards below it go back to pending
     (``release``). Nothing without the exclusive Stop gate (``write`` takes it), nothing that is not releasable."""
     from flowgate.flow.graph.run import release
     from flowgate.flow.graph.run.execution import fencing
@@ -220,7 +220,7 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
     if on:
         answer = flow_access.with_flow_guard(flow_id, body)
     else:
-        # F146: a cancelled discard puts the card back to pending — the Stop gate first, then the guard.
+        # A cancelled discard puts the card back to pending — the Stop gate first, then the guard.
         from flowgate.flow.graph.run import release
         with release.fence(flow_id):
             answer = flow_access.with_flow_guard(flow_id, body)
