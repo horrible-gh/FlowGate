@@ -250,6 +250,74 @@ def src_root(project_name: str, branch: str = 'main') -> Path:
     return get_storage_root() / 'src' / project_name / _src_branch_dir(branch)
 
 
+# System setting ``flow_work_dir``: the ``work`` folder a Flow branch and its line branches share. The value names the
+# ``work`` folder itself (``test/flow``, ``test/line/<NN>``, ... below it are not part of the setting). A blank or
+# missing value means DEFAULT_FLOW_WORK_DIR. The ``flow/`` and ``line/<NN>`` worktrees stay where src_root() puts them.
+FLOW_WORK_DIR_KEY = "flow_work_dir"
+DEFAULT_FLOW_WORK_DIR = "${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work"
+FLOW_WORK_DIR_VARIABLES = ("FLOWGATE_STORAGE_ROOT", "FLOWGATE_FLOWS_BASE", "FLOWGATE_GROUP", "FLOWGATE_FLOW_NUMBER")
+_FLOW_WORK_VAR_RE = re.compile(r"\$\{(" + "|".join(FLOW_WORK_DIR_VARIABLES) + r")\}")
+
+
+def flow_of_branch(branch: str) -> Optional[tuple[str, str]]:
+    """``(module, number)`` of a Flow or line branch, by the same rule as ``_src_branch_dir``; None for any other branch.
+
+    A line branch answers with its Flow's module and number, so a Flow and its lines resolve to the same Flow.
+    """
+    folder = _src_branch_dir(branch).parts
+    if len(folder) < 3 or folder[0] != "flows":
+        return None
+    return folder[1], folder[2]
+
+
+def _flow_work_dir_value() -> Optional[str]:
+    """Stored system_settings.flow_work_dir, stripped; None when missing, blank, or unreadable."""
+    try:
+        from flowgate.account.settings.repository import system_settings as _sys  # lazy
+    except Exception:
+        return None
+    try:
+        value = _sys.get_value(FLOW_WORK_DIR_KEY)
+    except Exception:
+        return None
+    return (value or "").strip() or None
+
+
+def expand_flow_work_dir(template: str, project_name: str, module: str, number: str) -> Path:
+    """``template`` with each ``${FLOWGATE_...}`` variable of FLOW_WORK_DIR_VARIABLES replaced; other text is kept.
+
+    - ``FLOWGATE_STORAGE_ROOT``: get_storage_root()
+    - ``FLOWGATE_FLOWS_BASE``: ``src/{project_name}/flows``
+    - ``FLOWGATE_GROUP``: the Flow's module (e.g. ``v02test``)
+    - ``FLOWGATE_FLOW_NUMBER``: the Flow's number (e.g. ``0186``)
+    """
+    def value(name: str) -> str:
+        if name == "FLOWGATE_STORAGE_ROOT":
+            return str(get_storage_root())
+        if name == "FLOWGATE_FLOWS_BASE":
+            return f"src/{project_name}/flows"
+        if name == "FLOWGATE_GROUP":
+            return module
+        return number
+
+    return Path(_FLOW_WORK_VAR_RE.sub(lambda match: value(match.group(1)), template))
+
+
+def flow_work_dir(project_name: str, branch: str) -> Optional[Path]:
+    """The ``work`` folder of the Flow that ``branch`` belongs to; None when ``branch`` is not a Flow or line branch.
+
+    The system setting ``flow_work_dir`` with its variables replaced (expand_flow_work_dir), or
+    DEFAULT_FLOW_WORK_DIR when the setting is blank or missing — by default
+    ``{storage_root}/src/{project_name}/flows/<module>/<number>/work``, next to the ``flow`` and ``line`` worktrees.
+    A Flow branch and its line branches get the same folder. Nothing is created on disk.
+    """
+    flow = flow_of_branch(branch)
+    if flow is None:
+        return None
+    module, number = flow
+    return expand_flow_work_dir(_flow_work_dir_value() or DEFAULT_FLOW_WORK_DIR, project_name, module, number)
+
+
 def _group_worktree_on_disk(
     project_id: Optional[str], group_id: Optional[str]
 ) -> Optional[Path]:

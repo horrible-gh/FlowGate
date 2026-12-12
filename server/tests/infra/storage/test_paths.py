@@ -62,6 +62,48 @@ def test_source_root_defaults_to_the_main_branch(storage_root):
     assert paths.src_root("proj") == storage_root / "src" / "proj" / "branches" / "main"
 
 
+@pytest.mark.parametrize("branch", [
+    "fg/flow/v02test/0186", "fg/line/v02test/0186/01", "fg/line/v02test/0186/02",
+])
+def test_a_flow_and_its_lines_share_one_work_folder_next_to_their_worktrees(storage_root, branch):
+    work = paths.flow_work_dir("proj", branch)
+
+    assert work == storage_root / "src" / "proj" / "flows" / "v02test" / "0186" / "work"
+    assert work.parent == paths.src_root("proj", "fg/flow/v02test/0186").parent
+    assert paths.flow_of_branch(branch) == ("v02test", "0186")
+
+
+@pytest.mark.parametrize("branch, expected", [
+    ("flowgate_v02test_0149", "flows/flowgate_v02test/0149/work"),
+    ("flowgate_v02test_0149_02", "flows/flowgate_v02test/0149/work"),
+])
+def test_an_older_flow_name_takes_its_module_and_number_like_the_source_root(storage_root, branch, expected):
+    assert paths.flow_work_dir("proj", branch) == storage_root / "src" / "proj" / expected
+
+
+@pytest.mark.parametrize("branch", ["main", "feature/v0.2.0", "fg/flow/v02test", "fg/line/v02test/0168", "release_12", ""])
+def test_a_branch_that_is_not_a_flow_or_line_has_no_work_folder(storage_root, branch):
+    assert paths.flow_work_dir("proj", branch) is None
+    assert paths.flow_of_branch(branch) is None
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("/data/fg/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work", "/data/fg/v02test/0186/work"),
+    ("${FLOWGATE_STORAGE_ROOT}/x/${FLOWGATE_FLOWS_BASE}/work", "{root}/x/src/proj/flows/work"),
+    ("/fixed/work", "/fixed/work"),
+    ("/keep/${HOME}/${FLOWGATE_UNKNOWN}/work", "/keep/${HOME}/${FLOWGATE_UNKNOWN}/work"),
+])
+def test_a_set_value_has_its_variables_replaced_and_other_text_kept(storage_root, value, expected):
+    work = paths.expand_flow_work_dir(value, "proj", "v02test", "0186")
+
+    assert work == Path(expected.replace("{root}", str(storage_root)))
+
+
+def test_the_default_value_names_the_work_folder_with_the_four_variables():
+    assert paths.DEFAULT_FLOW_WORK_DIR == (
+        "${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work")
+
+
 @pytest.mark.parametrize("group_id, expected", [("a.b.0144", "0144"), ("a-b-12", "12"), ("plain", "plain"), ("", "")])
 def test_group_dir_name_uses_the_last_segment(group_id, expected):
     assert paths.group_dir_name(group_id) == expected
