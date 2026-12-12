@@ -3,13 +3,17 @@ import i18n from '@shared/i18n'
 import { apiFake } from '@testkit/network/apiFake'
 import { serveGeneral, type GeneralServer } from '@testkit/seed/features/settings/views/generalServer'
 import {
-  beginSession, calls, click, endSession, expectNoForeignWrites, mounted, open, patches, type as typeInto, unloadHeld, writes,
+  beginSession, calls, click, endSession, expectNoForeignWrites, mounted, open, patches, type as typeInto, writes,
 } from '@testkit/seed/features/settings/views/systemSession'
 import { settle } from '@testkit/time/settle'
 
+// System › General: the attachment upload limit (attach_upload_max_mb), one auto-saving line (v02test.0186 F186-8).
+
 const GENERAL = '/settings/system/general'
-const UPLOAD = '[data-testid="attach-upload-value"]'
-const UPLOAD_SAVE = '[data-testid="attach-upload-save"]'
+const LINE = '[data-setting="attach_upload_max_mb"]'
+const UPLOAD = `${LINE} [data-testid="setting-input"]`
+const RESET = `${LINE} [data-testid="setting-reset"]`
+const PROBLEM = `${LINE} [data-testid="setting-problem"]`
 
 let server: GeneralServer
 
@@ -24,107 +28,142 @@ afterEach(() => {
 
 const uploadField = () => mounted().get(UPLOAD).element as HTMLInputElement
 
+/** Type into the field and leave it (the line saves on blur). */
+async function enter(value: string) {
+  await typeInto(mounted(), UPLOAD, value)
+  await mounted().get(UPLOAD).trigger('blur')
+  await settle(5)
+}
+
 describe('attachment upload limit', () => {
-  it('shows the stored MB, saves attach_upload_max_mb alone, the re-read agrees and Saved shows', async () => {
+  it('shows the stored MB on one line without a save button; leaving the field saves attach_upload_max_mb alone', async () => {
     const w = await open(GENERAL)
     const card = w.get('[data-card="attach-upload"]')
     expect(card.get('h3').text()).toBe('첨부 올리기 한도')
     expect(card.get('label').text()).toBe('파일당 최대 크기 (MB)')
     // no explanation, range or default
     expect(card.findAll('small').length).toBe(0)
+    expect(card.find('button.pri, [data-testid="attach-upload-save"]').exists()).toBe(false)
     expect(uploadField().value).toBe('20')
-    expect(w.get(UPLOAD_SAVE).attributes('disabled')).toBeDefined()
+    // 20 is the default: no ↺
+    expect(w.find(RESET).exists()).toBe(false)
     await typeInto(w, UPLOAD, '8')
-    await click(w, UPLOAD_SAVE)
+    expect(patches()).toEqual([])
+    await w.get(UPLOAD).trigger('blur')
+    await settle(5)
     expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '8' } }])
     expect(calls().slice(-2)).toEqual(['PATCH /api/v1/system/settings', 'GET /api/v1/system/settings'])
     expect(server.stored('attach_upload_max_mb')).toBe('8')
-    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
-    expect(w.find('[data-testid="attach-upload-error"]').exists()).toBe(false)
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    expect(w.find(PROBLEM).exists()).toBe(false)
+    expect(w.find(RESET).exists()).toBe(true)
+  })
+
+  it('↺ goes back to 20', async () => {
+    server.rows.attach_upload_max_mb = { value: '50', type: 'integer' }
+    const w = await open(GENERAL)
+    expect(uploadField().value).toBe('50')
+    await click(w, RESET)
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '20' } }])
+    expect(uploadField().value).toBe('20')
+    expect(w.find(RESET).exists()).toBe(false)
   })
 
   it.each([
-    ['999', '100'], ['101', '100'], ['100', '100'], ['0', '1'], ['abc', '1'], ['-1', '1'], ['2.5', '1'], ['', '1'], [' 7 ', '7'],
+    ['999', '100'], ['101', '100'], ['0', '1'], ['abc', '1'], ['-1', '1'], ['2.5', '1'], ['', '1'], [' 7 ', '7'],
     // A number over 100 is a number first: it becomes 100, never 1 — the stored value stays a whole number.
     ['100.5', '100'], ['100.0001', '100'], ['1000.25', '100'], ['100.0', '100'], ['-0.5', '1'],
-  ])('%j becomes %j when the field is left — no range message, nothing sent until Save', async (typed, fixed) => {
+  ])('%j becomes %j when the field is left and is saved so — no range message', async (typed, fixed) => {
     const w = await open(GENERAL)
     await typeInto(w, UPLOAD, typed)
+    // no message while typing either
+    expect(w.get('[data-card="attach-upload"]').find('.fgs-error').exists()).toBe(false)
     await w.get(UPLOAD).trigger('blur')
-    await settle(3)
+    await settle(5)
     expect(uploadField().value).toBe(fixed)
     expect(w.get('[data-card="attach-upload"]').find('.fgs-error').exists()).toBe(false)
     expect(w.get('[data-card="attach-upload"]').text()).not.toMatch(/1~100|1~64/)
-    expect(patches()).toEqual([])
-    await click(w, UPLOAD_SAVE)
     expect(patches()).toEqual([{ updates: { attach_upload_max_mb: fixed } }])
     expect(server.stored('attach_upload_max_mb')).toBe(fixed)
-    expect(uploadField().value).toBe(fixed)
   })
 
-  it('Enter corrects the field without sending; Save corrects before sending (999 → 100, 0 → 1)', async () => {
-    const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '999')
-    await w.get(UPLOAD).trigger('keydown', { key: 'Enter' })
-    await settle(3)
+  it('Enter corrects and saves (999 → 100)', async () => {
+    const w = await open(GENERAL, true)
+    const field = w.get(UPLOAD)
+    const element = field.element as HTMLInputElement
+    element.focus()
+    await field.setValue('999')
+    await field.trigger('keydown', { key: 'Enter' })
+    await settle(5)
     expect(uploadField().value).toBe('100')
-    expect(patches()).toEqual([])
-
-    await typeInto(w, UPLOAD, '0')
-    // no blur in between
-    await click(w, UPLOAD_SAVE)
-    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '1' } }])
-    expect(uploadField().value).toBe('1')
-    expect(server.stored('attach_upload_max_mb')).toBe('1')
-  })
-
-  it('Save corrects 100.5 to 100 before sending (no blur, no Enter)', async () => {
-    const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '100.5')
-    await click(w, UPLOAD_SAVE)
     expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '100' } }])
-    expect(uploadField().value).toBe('100')
-    expect(server.stored('attach_upload_max_mb')).toBe('100')
   })
 
   it('a value that corrects to the stored one sends nothing ("020" is 20)', async () => {
-    const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '020')
-    await click(w, UPLOAD_SAVE)
+    await open(GENERAL)
+    await enter('020')
     expect(patches()).toEqual([])
     expect(uploadField().value).toBe('20')
-    expect(unloadHeld()).toBe(false)
   })
 
   it('the server answer fills the field again (its own correction wins)', async () => {
     server.answerOther = { attach_upload_max_mb: '30' }
     server.storeOther = { attach_upload_max_mb: '30' }
     const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '40')
-    await click(w, UPLOAD_SAVE)
+    await enter('40')
     expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '40' } }])
     expect(uploadField().value).toBe('30')
-    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
-    expect(w.find('[data-testid="attach-upload-error"]').exists()).toBe(false)
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    expect(w.find(PROBLEM).exists()).toBe(false)
   })
 
-  it('an answer without `updated` is not a completed save: error, re-read, input kept', async () => {
+  it('the server answer fills the field also when it is the value stored before (20, 40 typed → 20)', async () => {
+    server.answerOther = { attach_upload_max_mb: '20' }
+    server.storeOther = { attach_upload_max_mb: '20' }
+    const w = await open(GENERAL)
+    await enter('40')
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '40' } }])
+    expect(server.stored('attach_upload_max_mb')).toBe('20')
+    expect(uploadField().value).toBe('20')
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    expect(w.find(PROBLEM).exists()).toBe(false)
+    expect(w.find(RESET).exists()).toBe(false)
+  })
+
+  it('an answer without `updated` is not a completed save: error on the line, re-read, input kept', async () => {
     server.dropUpdated = true
     const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '50')
-    await click(w, UPLOAD_SAVE)
-    expect(w.get('[data-testid="attach-upload-error"]').text()).toContain('저장 결과를 확인하지 못했습니다')
-    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(false)
+    await enter('50')
+    expect(w.get(PROBLEM).text()).toContain('저장 결과를 확인하지 못했습니다')
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
+    expect(uploadField().value).toBe('50')
     expect(calls().slice(-2)).toEqual(['PATCH /api/v1/system/settings', 'GET /api/v1/system/settings'])
   })
 
-  it('a server without the row keeps the other editors working and only this card says so', async () => {
+  it('a re-read that disagrees is an error on the line; the input stays and can be sent again', async () => {
+    server.storeOther = { attach_upload_max_mb: '9' }
+    const w = await open(GENERAL)
+    await enter('50')
+    expect(w.get(PROBLEM).text()).toContain('다시 불러온 값이 저장하려던 값과 다릅니다')
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
+    expect(server.stored('attach_upload_max_mb')).toBe('9')
+    expect(uploadField().value).toBe('50')
+    server.storeOther = null
+    await w.get(UPLOAD).trigger('blur')
+    await settle(5)
+    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '50' } }, { updates: { attach_upload_max_mb: '50' } }])
+    expect(w.find(PROBLEM).exists()).toBe(false)
+    expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    expect(uploadField().value).toBe('50')
+  })
+
+  it('a server without the row keeps the other lines working and only this card says so', async () => {
     delete server.rows.attach_upload_max_mb
     const w = await open(GENERAL)
     expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="attach-upload-missing"]').exists()).toBe(true)
     expect(w.find(UPLOAD).exists()).toBe(false)
-    expect(w.find('[data-testid="scratch-value"]').exists()).toBe(true)
+    expect(w.find('[data-setting="scratch_ttl"] [data-testid="setting-input"]').exists()).toBe(true)
   })
 
   it('the old attachment read limit is gone: no card, text or message key (ko / en / ja)', async () => {
@@ -136,37 +175,6 @@ describe('attachment upload limit', () => {
       expect(i18n.global.te('gui.settings.general.attach_read.title', locale)).toBe(false)
       expect(i18n.global.te('gui.settings.general.attach_upload.title', locale)).toBe(true)
     }
-  })
-})
-
-describe('the saved notice belongs to the saved value', () => {
-  it('Scratch: saved 6 hour, then typing 8 (or another unit) takes the notice away; the server keeps 6 hour', async () => {
-    const w = await open(GENERAL)
-    await typeInto(w, '[data-testid="scratch-value"]', '6')
-    await w.get('[data-testid="scratch-unit"]').setValue('hour')
-    await click(w, '[data-testid="scratch-save"]')
-    expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(true)
-    await typeInto(w, '[data-testid="scratch-value"]', '8')
-    expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(false)
-    // 8 hour is unsaved
-    expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeUndefined()
-    await typeInto(w, '[data-testid="scratch-value"]', '6')
-    await w.get('[data-testid="scratch-unit"]').setValue('day')
-    await settle(3)
-    expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(false)
-    expect(patches()).toEqual([{ updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } }])
-    expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
-  })
-
-  it('attachment upload limit: saved 5, then typing 8 takes the notice away; the server keeps 5', async () => {
-    const w = await open(GENERAL)
-    await typeInto(w, UPLOAD, '5')
-    await click(w, UPLOAD_SAVE)
-    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(true)
-    await typeInto(w, UPLOAD, '8')
-    expect(w.find('[data-testid="attach-upload-saved"]').exists()).toBe(false)
-    expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '5' } }])
-    expect(server.stored('attach_upload_max_mb')).toBe('5')
   })
 })
 
@@ -259,15 +267,14 @@ describe('removed cards stay removed', () => {
   it('reads no system AI list and leaves the stored ai_title_provider (executor) untouched; a server without the row loads as before', async () => {
     let w = await open(GENERAL)
     expect(calls().some((r) => r.includes('/system/ai-settings'))).toBe(false)
-    await typeInto(w, UPLOAD, '8')
-    await click(w, UPLOAD_SAVE)
+    await enter('8')
     expect(patches()).toEqual([{ updates: { attach_upload_max_mb: '8' } }])
     expect(server.stored('ai_title_provider')).toBe('executor')
     w.unmount()
     delete server.rows.ai_title_provider
     w = await open(GENERAL)
     expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
-    expect(w.find('[data-testid="scratch-value"]').exists()).toBe(true)
+    expect(w.find('[data-setting="scratch_ttl"] [data-testid="setting-input"]').exists()).toBe(true)
     expect(w.find(UPLOAD).exists()).toBe(true)
   })
 })

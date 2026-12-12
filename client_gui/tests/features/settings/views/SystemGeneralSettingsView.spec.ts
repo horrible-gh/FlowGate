@@ -11,6 +11,12 @@ const GENERAL = '/settings/system/general'
 const SETTINGS_GET = 'GET /api/v1/system/settings'
 const ROOT_GET = 'GET /api/v1/system/storage-root'
 const SETTINGS_PATCH = 'PATCH /api/v1/system/settings'
+// Scratch retention is one auto-saving line (v02test.0186 F186-8): the amount and its unit, no save button.
+const LINE = '[data-setting="scratch_ttl"]'
+const SCRATCH = `${LINE} [data-testid="setting-input"]`
+const SCRATCH_UNIT = `${LINE} [data-testid="setting-unit"]`
+const PROBLEM = `${LINE} [data-testid="setting-problem"]`
+const RESET = `${LINE} [data-testid="setting-reset"]`
 
 let server: GeneralServer
 
@@ -25,6 +31,13 @@ afterEach(() => {
 
 const input = (selector: string) => mounted().get(selector).element as HTMLInputElement
 const select = (selector: string) => mounted().get(selector).element as HTMLSelectElement
+
+/** Type into the amount and leave the field (the line saves on blur). */
+async function enter(value: string) {
+  await typeInto(mounted(), SCRATCH, value)
+  await mounted().get(SCRATCH).trigger('blur')
+  await settle(5)
+}
 
 describe('system general screen', () => {
   describe('menus', () => {
@@ -77,131 +90,264 @@ describe('system general screen', () => {
       expect(w.find('[data-testid="root-error"]').exists()).toBe(true)
       expect(w.find('[data-testid="root-effective"]').exists()).toBe(false)
       expect(calls()).toEqual([ROOT_GET, SETTINGS_GET])
-      expect(input('[data-testid="scratch-value"]').value).toBe('7')
+      expect(input(SCRATCH).value).toBe('7')
       server.failRoot = 0
       await click(w, '[data-testid="root-error"] button')
       expect(w.get('[data-testid="root-effective"]').text()).toBe('/env/flowgate')
       expect(writes()).toEqual([])
     })
 
-    it.each([403, 500])('a %s on the settings GET shows an error, never default 7 day / 3 editors', async (status) => {
+    it.each([403, 500])('a %s on the settings GET shows an error, never default 7 day / 3 lines', async (status) => {
       server.failSettingsGet = status
       const w = await open(GENERAL)
       expect(w.find('[data-testid="settings-error"]').exists()).toBe(true)
-      expect(w.find('[data-testid="scratch-value"]').exists()).toBe(false)
-      expect(w.find('[data-testid="repeat-value"]').exists()).toBe(false)
+      expect(w.find(SCRATCH).exists()).toBe(false)
+      expect(w.find('[data-setting="attach_upload_max_mb"]').exists()).toBe(false)
+      expect(w.find('[data-setting="flow_work_dir"]').exists()).toBe(false)
       expect(writes()).toEqual([])
     })
   })
 
   describe('scratch retention', () => {
-    it('7 day → 6 hour: one PATCH with exactly the two keys as strings, updated and the re-read agree, re-entry shows 6 hour', async () => {
+    it('one line, no save button: 7 day; no ↺ at the default', async () => {
+      const w = await open(GENERAL)
+      const card = w.get('[data-card="scratch"]')
+      expect(card.findAll('[data-setting]').length).toBe(1)
+      expect(card.find('button.pri, [data-testid="scratch-save"]').exists()).toBe(false)
+      expect(input(SCRATCH).value).toBe('7')
+      expect(select(SCRATCH_UNIT).value).toBe('day')
+      expect(w.findAll(`${SCRATCH_UNIT} option`).map((o) => o.attributes('value'))).toEqual(['minute', 'hour', 'day'])
+      expect(w.find(RESET).exists()).toBe(false)
+      expect(writes()).toEqual([])
+    })
+
+    it('7 day → 6 hour: each step is one PATCH with exactly the two keys as strings; updated and the re-read agree; re-entry shows 6 hour', async () => {
       serveUsers()
       const w = await open(GENERAL)
-      expect(input('[data-testid="scratch-value"]').value).toBe('7')
-      expect(select('[data-testid="scratch-unit"]').value).toBe('day')
-      expect(w.findAll('[data-testid="scratch-unit"] option').map((o) => o.attributes('value'))).toEqual(['minute', 'hour', 'day'])
-      // unchanged
-      expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeDefined()
-      await typeInto(w, '[data-testid="scratch-value"]', '6')
-      await w.get('[data-testid="scratch-unit"]').setValue('hour')
-      await click(w, '[data-testid="scratch-save"]')
-      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } }])
-      expect(calls()).toEqual([ROOT_GET, SETTINGS_GET, SETTINGS_PATCH, SETTINGS_GET])
-      expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(true)
-      expect(w.find('[data-testid="scratch-error"]').exists()).toBe(false)
+      // choosing a unit saves the shown amount in it at once
+      await w.get(SCRATCH_UNIT).setValue('hour')
+      await settle(5)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'hour' } }])
+      // typing alone sends nothing; leaving the field does
+      await typeInto(w, SCRATCH, '6')
+      expect(patches()).toHaveLength(1)
+      await w.get(SCRATCH).trigger('blur')
+      await settle(5)
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'hour' } },
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
+      ])
+      expect(calls()).toEqual([ROOT_GET, SETTINGS_GET, SETTINGS_PATCH, SETTINGS_GET, SETTINGS_PATCH, SETTINGS_GET])
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+      expect(w.find(PROBLEM).exists()).toBe(false)
       expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
-      expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeDefined()
+      expect(w.get(RESET).attributes('title')).toBe('기본값(7일)으로 되돌리기')
 
       await go('/settings/manage/users')
       await go(GENERAL)
-      expect(input('[data-testid="scratch-value"]').value).toBe('6')
-      expect(select('[data-testid="scratch-unit"]').value).toBe('hour')
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
     })
 
-    it.each([['0'], ['-1'], ['1.5'], ['abc'], [''], ['999999999999999999']])('value %j (unit day) is refused on screen: no request is sent', async (value) => {
+    it('the value and the unit chosen are sent as they are (120 minute, not 2 hour) and the line keeps showing them', async () => {
       const w = await open(GENERAL)
-      await typeInto(w, '[data-testid="scratch-value"]', value)
-      expect(w.find('[data-testid="scratch-invalid"]').exists()).toBe(true)
-      expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeDefined()
-      await click(w, '[data-testid="scratch-save"]')
+      await w.get(SCRATCH_UNIT).setValue('minute')
+      await settle(5)
+      await enter('120')
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'minute' } },
+        { updates: { scratch_ttl_value: '120', scratch_ttl_unit: 'minute' } },
+      ])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['120', 'minute'])
+      expect(input(SCRATCH).value).toBe('120')
+      expect(select(SCRATCH_UNIT).value).toBe('minute')
+      expect(w.find(PROBLEM).exists()).toBe(false)
+    })
+
+    it('a stored 120 minute is shown in its own unit; the same period in another unit (2 hour) is a change, sent as that pair', async () => {
+      server.rows.scratch_ttl_value = { value: '120', type: 'integer' }
+      server.rows.scratch_ttl_unit = { value: 'minute', type: 'string' }
+      const w = await open(GENERAL)
+      expect(input(SCRATCH).value).toBe('120')
+      expect(select(SCRATCH_UNIT).value).toBe('minute')
+      expect(writes()).toEqual([])
+      await typeInto(w, SCRATCH, '2')
+      await w.get(SCRATCH_UNIT).setValue('hour')
+      await settle(5)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '2', scratch_ttl_unit: 'hour' } }])
+      expect(input(SCRATCH).value).toBe('2')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
+    })
+
+    it('↺ goes back to 7 day in one PATCH', async () => {
+      server.rows.scratch_ttl_value = { value: '6', type: 'integer' }
+      server.rows.scratch_ttl_unit = { value: 'hour', type: 'string' }
+      const w = await open(GENERAL)
+      await click(w, RESET)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'day' } }])
+      expect(input(SCRATCH).value).toBe('7')
+      expect(select(SCRATCH_UNIT).value).toBe('day')
+      expect(w.find(RESET).exists()).toBe(false)
+    })
+
+    it.each([
+      ['0', '1 이상의 정수를 입력하세요.'], ['-1', '1 이상의 정수를 입력하세요.'], ['1.5', '1 이상의 정수를 입력하세요.'],
+      ['abc', '1 이상의 정수를 입력하세요.'], ['', '1 이상의 정수를 입력하세요.'],
+      // a leading 0 is not the server's form of a number: refused, never read as 6
+      ['06', '1 이상의 정수를 입력하세요.'], ['007', '1 이상의 정수를 입력하세요.'],
+      ['999999999999999999', '값이 너무 큽니다.'],
+    ])('value %j (unit day) is refused on the line (%s): no request is sent', async (value, message) => {
+      const w = await open(GENERAL)
+      await enter(value)
+      expect(w.get(PROBLEM).text()).toBe(message)
       expect(patches()).toEqual([])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
+    })
+
+    it('"06" + Enter over 7 day only shows the rule: no PATCH, the input stays', async () => {
+      const w = await open(GENERAL, true)
+      const field = w.get(SCRATCH)
+      const element = field.element as HTMLInputElement
+      element.focus()
+      await field.setValue('06')
+      await field.trigger('keydown', { key: 'Enter' })
+      await settle(5)
+      expect(w.get(PROBLEM).text()).toBe('1 이상의 정수를 입력하세요.')
+      expect(input(SCRATCH).value).toBe('06')
+      expect(writes()).toEqual([])
       expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
     })
 
     it('unit "week" cannot be chosen: the select only offers minute / hour / day', async () => {
       const w = await open(GENERAL)
-      const unit = select('[data-testid="scratch-unit"]')
-      expect([...unit.options].map((o) => o.value)).not.toContain('week')
-      // not an option → nothing selectable
-      unit.value = 'week'
-      await w.get('[data-testid="scratch-unit"]').trigger('change')
-      await click(w, '[data-testid="scratch-save"]')
+      const unit = select(SCRATCH_UNIT)
+      expect([...unit.options].map((o) => o.value)).toEqual(['minute', 'hour', 'day'])
+      expect(w.find('[data-setting="scratch_ttl"] option[value="week"]').exists()).toBe(false)
       expect(patches()).toEqual([])
     })
 
-    it('the largest pair the server accepts is sendable; one minute more is not', async () => {
+    it('the largest period the server accepts is sendable; one minute more is not', async () => {
       const w = await open(GENERAL)
-      await typeInto(w, '[data-testid="scratch-value"]', '1440000000000')
-      await w.get('[data-testid="scratch-unit"]').setValue('minute')
-      expect(w.find('[data-testid="scratch-invalid"]').text()).toBe('값이 너무 큽니다.')
-      await typeInto(w, '[data-testid="scratch-value"]', '1439999999999')
-      expect(w.find('[data-testid="scratch-invalid"]').exists()).toBe(false)
-      await click(w, '[data-testid="scratch-save"]')
-      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '1439999999999', scratch_ttl_unit: 'minute' } }])
+      await w.get(SCRATCH_UNIT).setValue('minute')
+      await settle(5)
+      await enter('1440000000000')
+      expect(w.get(PROBLEM).text()).toBe('값이 너무 큽니다.')
+      await enter('1439999999999')
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'minute' } },
+        { updates: { scratch_ttl_value: '1439999999999', scratch_ttl_unit: 'minute' } },
+      ])
     })
 
-    it('a second click while saving sends no second PATCH', async () => {
+    it('while a save is out the line is locked: no second PATCH', async () => {
       const w = await open(GENERAL)
-      await typeInto(w, '[data-testid="scratch-value"]', '2')
       const out = server.holdNextPatch()
-      await w.get('[data-testid="scratch-save"]').trigger('click')
-      await settle(3)
-      expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeDefined()
-      await w.get('[data-testid="scratch-save"]').trigger('click')
+      await enter('2')
+      expect(input(SCRATCH).disabled).toBe(true)
+      expect(select(SCRATCH_UNIT).disabled).toBe(true)
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saving')
       expect(patches()).toHaveLength(1)
       out.release()
       await settle(5)
+      expect(input(SCRATCH).disabled).toBe(false)
       expect(patches()).toEqual([{ updates: { scratch_ttl_value: '2', scratch_ttl_unit: 'day' } }])
+    })
+
+    it('a stored unit the server would not accept (week) stays on the line with its rule; choosing a unit saves a valid pair', async () => {
+      server.rows.scratch_ttl_unit = { value: 'week', type: 'string' }
+      const w = await open(GENERAL)
+      expect(input(SCRATCH).value).toBe('7')
+      expect(select(SCRATCH_UNIT).value).toBe('')
+      expect(w.get(PROBLEM).text()).toBe('단위는 분 · 시간 · 일 중에서 고르세요.')
+      expect(w.find(RESET).exists()).toBe(true)
+      // a new value alone is still a week: nothing is sent
+      await enter('3')
+      expect(w.get(PROBLEM).text()).toBe('단위는 분 · 시간 · 일 중에서 고르세요.')
+      expect(patches()).toEqual([])
+      await w.get(SCRATCH_UNIT).setValue('day')
+      await settle(5)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '3', scratch_ttl_unit: 'day' } }])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['3', 'day'])
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(input(SCRATCH).value).toBe('3')
+      expect(select(SCRATCH_UNIT).value).toBe('day')
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    })
+
+    it('a stored value the server would not accept stays on the line with its rule; ↺ saves 7 day over it', async () => {
+      server.rows.scratch_ttl_value = { value: '0', type: 'integer' }
+      const w = await open(GENERAL)
+      expect(input(SCRATCH).value).toBe('0')
+      expect(select(SCRATCH_UNIT).value).toBe('day')
+      expect(w.get(PROBLEM).text()).toBe('1 이상의 정수를 입력하세요.')
+      expect(w.find('[data-setting="attach_upload_max_mb"] [data-testid="setting-input"]').exists()).toBe(true)
+      await click(w, RESET)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'day' } }])
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(input(SCRATCH).value).toBe('7')
+      expect(w.find(RESET).exists()).toBe(false)
     })
   })
 
   describe('a save that cannot be confirmed', () => {
     async function saveSixHours() {
+      server.rows.scratch_ttl_unit = { value: 'hour', type: 'string' }
       const w = await open(GENERAL)
-      await typeInto(w, '[data-testid="scratch-value"]', '6')
-      await w.get('[data-testid="scratch-unit"]').setValue('hour')
-      await click(w, '[data-testid="scratch-save"]')
+      await enter('6')
       return w
     }
 
-    it('the store fails on the second key: 500, both keys unchanged, no success, input kept, no second or compensating PATCH', async () => {
+    it('the store fails on the second key: 500, both keys unchanged, an error on the line, input kept, no second or compensating PATCH', async () => {
       server.failSecondWrite = true
       const w = await saveSixHours()
       expect(patches()).toEqual([{ updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } }])
-      expect(w.find('[data-testid="scratch-error"]').exists()).toBe(true)
-      expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(false)
-      expect(input('[data-testid="scratch-value"]').value).toBe('6')
-      expect(select('[data-testid="scratch-unit"]').value).toBe('hour')
-      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
+      expect(w.find(PROBLEM).exists()).toBe(true)
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'hour'])
       expect(writes()).toEqual([SETTINGS_PATCH])
     })
 
     it('an answer without `updated` is not a completed save: error, re-read, input kept', async () => {
       server.dropUpdated = true
       const w = await saveSixHours()
-      expect(w.get('[data-testid="scratch-error"]').text()).toContain('저장 결과를 확인하지 못했습니다')
-      expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(false)
+      expect(w.get(PROBLEM).text()).toContain('저장 결과를 확인하지 못했습니다')
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
       expect(calls().slice(-2)).toEqual([SETTINGS_PATCH, SETTINGS_GET])
       expect(writes()).toEqual([SETTINGS_PATCH])
     })
 
-    it('a re-read that disagrees with the answer is not a completed save', async () => {
+    it('a re-read that disagrees (5 hour) is not a completed save: the input stays 6 hour and the same input can be sent again', async () => {
       server.storeOther = { scratch_ttl_value: '5' }
       const w = await saveSixHours()
-      expect(w.get('[data-testid="scratch-error"]').text()).toContain('다시 불러온 값이 저장하려던 값과 다릅니다')
-      expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(false)
-      expect(input('[data-testid="scratch-value"]').value).toBe('6')
+      expect(w.get(PROBLEM).text()).toContain('다시 불러온 값이 저장하려던 값과 다릅니다')
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['5', 'hour'])
+      // retry: leaving the field again sends the kept input
+      server.storeOther = null
+      await w.get(SCRATCH).trigger('blur')
+      await settle(5)
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
+      ])
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+      expect(input(SCRATCH).value).toBe('6')
+    })
+
+    it('a re-read with another unit keeps the unit chosen too', async () => {
+      server.storeOther = { scratch_ttl_unit: 'day' }
+      const w = await saveSixHours()
+      expect(w.get(PROBLEM).text()).toContain('다시 불러온 값이 저장하려던 값과 다릅니다')
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
     })
   })
 
@@ -221,7 +367,7 @@ describe('system general screen', () => {
       delete server.rows.ai_repeat_count_max
       const w = await open(GENERAL)
       expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
-      expect(input('[data-testid="scratch-value"]').value).toBe('7')
+      expect(input(SCRATCH).value).toBe('7')
     })
   })
 })
