@@ -92,10 +92,10 @@ class TestResultsBody(BaseModel):
 
 @router.post("/documents/test-results")
 def post_test_results(body: TestResultsBody, request: Request):
-    """Record results for an approved specification TS (0549 T0008).
+    """Record results for an approved specification TS.
 
     Manual, external and imported automated (JUnit XML) results share this one model.
-    0684 T#3 (D#1 §3-8): a result for an automated Case the server runs is refused item by
+    A result for an automated Case the server runs is refused item by
     item (``refused_results``) -- its official result comes from a server run only.
 
     Same permission gate as starting a run (admin or project.run). The server maps the
@@ -169,14 +169,14 @@ def post_test_results(body: TestResultsBody, request: Request):
 
 @router.post("/documents/test-run/{run_id}/cancel")
 def post_test_run_cancel(run_id: str, request: Request):
-    """Immediate cancel for a running/cancelling test run (flowgate.default.0358 T0004).
+    """Immediate cancel for a running/cancelling test run.
 
     Plain `def`, like the two routes above: FastAPI runs it in the threadpool, so the
     synchronous DB/process work below never blocks the event loop
     (test_event_loop_blocking_0279.py only flags `async def` handlers).
 
     Same permission gate as starting a run (admin or project.run) rather than
-    start-author-only — NR0003 §permissions: another operator must be able to reclaim a
+    start-author-only — another operator must be able to reclaim a
     runaway execution, and start-author-only would be inconsistent with the admin
     bypass that already exists. Worker tokens (test_run/repair_token scopes) are not
     accepted here; consumed automation tokens are not widened into a cancel grant.

@@ -59,7 +59,8 @@ def test_baseline_file_is_in_the_new_test_tree_and_lists_existing_sources(tools,
     rows = tools[TOOL_NAMES[0]].load_baseline(path.read_text(encoding="utf-8"))
 
     assert path.parent == BASELINE_FOLDER
-    assert rows
+    # A fully cleaned baseline has only its header.
+    assert path.is_file()
     assert sorted({source for source, _digest in rows if not (REPO / source).is_file()}) == []
 
 

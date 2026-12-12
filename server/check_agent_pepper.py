@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Decide whether an installer may generate FLOWGATE_AGENT_PEPPER (0078 T0004).
+"""Decide whether an installer may generate FLOWGATE_AGENT_PEPPER.
 
 The pepper keys the HMAC that agent_registry.digest() stores for every Agent
 enrollment token and Agent credential. No install path generated it, so every
-installation answered 503 "temporarily_unavailable" on the first token issue
-(0078 NR0003). setup.sh, setup.ps1 and deploy/docker-entrypoint.sh now generate
+installation answered 503 "temporarily_unavailable" on the first token issue.
+setup.sh, setup.ps1 and deploy/docker-entrypoint.sh now generate
 it once — but only when that cannot break an Agent that is already registered:
 a credential stored under the ORIGINAL pepper never matches a new one, so
 quietly generating a replacement after the original was lost would turn a
@@ -28,7 +28,7 @@ migrator) and without reading or printing any secret value:
 "The tables are absent" is established from the engine's catalog, never inferred
 from a failed SELECT: a query can fail for many reasons (lock, corruption,
 privilege, a damaged column), and reading any of them as "fresh install" would
-generate a replacement over registrations that may well exist (0078 TR0005 rework).
+generate a replacement over registrations that may well exist.
 
 Usage:
     python check_agent_pepper.py            # DB located like check_db_ready.py

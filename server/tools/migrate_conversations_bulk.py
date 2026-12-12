@@ -4,7 +4,7 @@
 T1 (``conversation_turn_service.migrate_conversation``) already migrates one CH
 document, completely and idempotently, the moment anything reads or writes it. But an
 old conversation nobody opens is never read, so it never migrates, never shows up in
-turn search, and any migration failure on it goes unnoticed (D0002 §7 T4 item 1). This
+turn search, and any migration failure on it goes unnoticed. This
 tool is the operator-facing entry point that walks every not-yet-``migrated`` CH and
 migrates it explicitly, without needing to load each one in the UI first.
 

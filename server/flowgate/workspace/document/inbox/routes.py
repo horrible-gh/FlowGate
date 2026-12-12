@@ -666,7 +666,7 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
                                 card_scenario: bool = False) -> Optional[JSONResponse]:
     """400 for a TS body with no case a run can take, else None.
 
-    A specification TS (test_contract_version: 2) must validate (0549 T0008). A TS without the marker (legacy
+    A specification TS (test_contract_version: 2) must validate. A TS without the marker (legacy
     executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
     pass here as "legacy" and leave a scenario of zero cases (F134). The refusal names each problem (case and field)
     and the TS authoring help, so the writer can fix it and send it again.

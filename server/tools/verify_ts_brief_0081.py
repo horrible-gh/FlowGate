@@ -1,4 +1,4 @@
-"""Checks of the TS brief line (flowgate.v02test.0081 0041-T) that need no pytest.
+"""Checks of the TS brief line that need no pytest.
 
 Run from ``server/`` as::
 

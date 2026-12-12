@@ -495,7 +495,7 @@ def _watch_cancel(run_id: str, control: executor.ProcessControl, cancelled: thre
 
 
 class _LockKeeper:
-    """0080 T#3 (NR0007 §5 item 7): what a run does once its G heartbeat is declared lost.
+    """What a run does once its G heartbeat is declared lost.
 
     ``_Heartbeats._lost`` drops the hold from the heartbeat for good, so without this the run
     goes on with an expired, unprotected G. ``lost`` is the context's ``on_lock_lost``; it
@@ -515,7 +515,7 @@ class _LockKeeper:
     flight and judges a loss not settled yet itself; one the store cannot settle is
     UNCONFIRMED and the run is held, not ended.
 
-    It complements the reclaim gate (T#2) and replaces nothing of it: the gate keeps a
+    It complements the reclaim gate and replaces nothing of it: the gate keeps a
     live owner's G from being deleted, this shortens the time that G stays expired."""
 
     HELD, LOSING, PROTECTED, GONE, UNCONFIRMED = "held", "losing", "protected", "gone", "unconfirmed"

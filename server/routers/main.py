@@ -183,7 +183,7 @@ install_access_log_redaction()
 
 
 def install_server_logs() -> None:
-    """flowgate.v02test.0050 T0005: every WARNING+ record (root logger and uvicorn.error) also goes to the
+    """Every WARNING+ record (root logger and uvicorn.error) also goes to the
     server_logs table. logs/default.log and the console are unchanged. Idempotent. Not under TESTING=1, whose store
     has no DB: the server_logs tests install it themselves."""
     import os as _server_logs_os

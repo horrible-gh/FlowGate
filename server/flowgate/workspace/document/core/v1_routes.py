@@ -41,7 +41,7 @@ router = APIRouter(prefix="/api/v1", tags=["OutboundDocument"])
 def _parse_rejection_history(raw: Any) -> list:
     """DB rejection_history JSON string -> API list, with AI provider evidence attached.
 
-    0582 T0005 SS4: every item gains ``rejection_provider``/``response_provider``
+    Every item gains ``rejection_provider``/``response_provider``
     (both nullable) via pipeline_service.enrich_rejection_history_provenance, the same
     one function the console-facing documents.py router calls, so the two read
     surfaces cannot report different providers for the same rejection.
@@ -259,7 +259,7 @@ def _validate_document_read_scope(auth: dict, document: dict, doc_id: str) -> Op
 
 
 def _attachment_read_kind(auth: dict):
-    """SSOT reuse (T0004 s.6/s.8): the same kind judgment the source tools use.
+    """Single-source reuse: the same kind judgment the source tools use.
 
     A token whose effective source-access kind is ``none`` gets no attachment API either
     (list/read/copy alike) -- attachments are additional access ON TOP OF source access,
@@ -274,9 +274,9 @@ def _attachment_read_kind(auth: dict):
 
 
 def _attachment_briefs(doc_id: str) -> list:
-    """Attachment metadata for document GET discovery (T0004 s.5, s.19) -- never the
+    """Attachment metadata for document GET discovery -- never the
     content. Raises ``AttachmentError`` on a registry/storage failure instead of
-    swallowing it into ``[]``: T0004 s.19/s.38.1 require an empty list to mean a confirmed
+    swallowing it into ``[]``: an empty list means a confirmed
     absence of attachments, so a service failure must surface as an error the caller can
     tell apart from that, not silently collapse into the same envelope."""
     from flowgate.workspace.document import attachments
@@ -324,7 +324,7 @@ def get_flow_attachments(request: Request, flow_id: str):
 
 @router.get("/document/{doc_id}/attachments")
 def get_document_attachments(request: Request, doc_id: str):
-    """Worker-token attachment list (T0004 s.4-1) -- bridges the existing attachment
+    """Worker-token attachment list -- bridges the existing attachment
     service to the worker surface; Console keeps its own /documents/... route untouched."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
@@ -381,8 +381,8 @@ def get_document_attachment_read(
     mode: str = Query("auto"),
     encoding: str = Query("utf-8"),
 ):
-    """Worker-token attachment content read (T0004 s.4-2). ``read`` and ``read_write``
-    kinds may call this; ``none`` may not (T0004 s.6)."""
+    """Worker-token attachment content read. ``read`` and ``read_write``
+    kinds may call this; ``none`` may not."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -417,9 +417,9 @@ def get_document_attachment_read(
 
 
 class _AttachmentCopyBody(BaseModel):
-    """T0004 s.11 -- worker copy carries only ``target_path``. Unlike the console
+    """Worker copy carries only ``target_path``. Unlike the console
     contract there is no ``group_id`` field: the destination is always the caller's own
-    group worktree (T0004 s.12/s.34), never a value the request can steer."""
+    group worktree, never a value the request can steer."""
 
     target_path: Optional[str] = None
 
@@ -428,8 +428,8 @@ class _AttachmentCopyBody(BaseModel):
 def post_document_attachment_copy(
     request: Request, doc_id: str, name: str, body: _AttachmentCopyBody
 ):
-    """Worker-token attachment copy-to-source (T0004 s.4-3). Requires read_write source
-    access (T0004 s.7/s.25) -- copy is a source tree mutation, not a read."""
+    """Worker-token attachment copy-to-source. Requires read_write source
+    access -- copy is a source tree mutation, not a read."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -994,7 +994,7 @@ _WORKFLOW_UNDECIDED = {
 
 def _candidate_slots(items: list) -> list:
     """Reduce sequence items to the item_seq/type/empty triple the client needs
-    to decide whether an orphaned document has anywhere to recover into (0457 T0009 \u00a72).
+    to decide whether an orphaned document has anywhere to recover into.
     """
     return [
         {

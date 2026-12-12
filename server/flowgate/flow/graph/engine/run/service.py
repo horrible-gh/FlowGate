@@ -54,8 +54,8 @@ read's ``idle_reason`` is the run's reason as read: a run idle before T-2 stores
 ``waiting_confirm`` (a gate open for its decision) or ``needs_intervention`` (``graph_execution_hooks``
 ``idle_reason_read``) and never converted.
 
-flowgate.v02.0125 T#1 (Q #544, 0005-NR §3.5 / §4.1): a step / full command given its mode (the menu's 다음 단계 / 전체
-실행) is also the person's explicit re-review request of a card whose result review count was spent on a revision no
+A step / full command given its mode (the menu's Next Step / Run All) is also
+the person's explicit re-review request of a card whose result review count was spent on a revision no
 review answered yet (``needs_intervention``, ``review_not_passed:review_count_exhausted``): after its guard and its
 stage reconciliation it asks ``card_settings_ports.command_review``. A run read never asks it.
 
@@ -502,9 +502,9 @@ def _guarded_run(run_id: str, body_of, command: bool = False, project_id: Option
 
 
 def pause_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> dict:
-    """``POST /runs/{run_id}/pause`` (P0008 S5-5, L0009 §2.6.7) — 0061 T#2: Pause (running -> paused). Nothing new
+    """``POST /runs/{run_id}/pause`` — Pause (running -> paused). Nothing new
     opens and every propagation waits; open nodes keep their tokens and their work goes on; the run keeps its Flow
-    (locked). Resume recomputes the candidates. 0061 T#7 moved it here from ``/stop``. F57-3 (Q-7): an idle run whose
+    (locked). Resume recomputes the candidates. Pause is separate from ``/stop``. An idle run whose
     card's question an AI holds pauses too (idle -> paused); any other idle run is 409 ``run_not_running``."""
     require_writable(group["group_id"])
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Regenerate the MySQL/MariaDB and PostgreSQL migration sets from the SQLite source.
 
-Group 0088 (TR0007). This is the single, reproducible source of truth for
+This is the single, reproducible source of truth for
 ``server/sql/migrations/{mysql,postgres}``. Re-run it whenever a new SQLite
 migration is added so the dialect sets stay in sync.
 
@@ -14,14 +14,14 @@ Two deterministic steps:
 
   2. Post-process: drop every non-comment ``PRAGMA ...`` statement line.
 
-Why step 2 exists (sqloader 0.2.15 convert defect, see TR0007 §2-2): the converter
+Why step 2 exists (sqloader 0.2.15 converter defect): the converter
 does NOT reliably remove ``PRAGMA foreign_keys`` on non-SQLite targets. ``= OFF``
 variants are left verbatim, and a following INSERT's idempotency clause can be
 mis-attached to the PRAGMA, producing broken statements such as
 ``PRAGMA foreign_keys = OFF ON CONFLICT DO NOTHING;``. PRAGMA is SQLite-only, so
 removing these whole lines is the correct fix.
 
-Lossless proof (TR0007 §2-2, finding #4): dropping the PRAGMA *line* never strips a
+Lossless proof: dropping the PRAGMA *line* never strips a
 real INSERT's conflict handling, because each seed INSERT carries its own
 IGNORE / ON CONFLICT clause on its own statement. ``--verify`` re-checks this
 statement-by-statement across all files before writing. The mis-attached clause on
@@ -32,9 +32,9 @@ Usage (run from server/):
     python tools/regen_dialect_migrations.py            # regenerate in place
     python tools/regen_dialect_migrations.py --verify   # regenerate to temp + diff, no write
 
-``--verify`` and historical migrations (T0006 §7, group 0542): an unchanged dialect file from
+``--verify`` and historical migrations: an unchanged dialect file from
 current ``HEAD`` is an already-applied, immutable historical migration -- the top-level invariant
-(T0006 §1) forbids rewriting it just to match a later generator change. Its byte-mismatch is an
+forbids rewriting it just to match a later generator change. Its byte-mismatch is an
 informational DIFF. The exemption requires both that the path exist in ``HEAD`` and that current
 worktree text exactly equal the ``HEAD`` blob: a new/untracked dialect file, or a historical file
 regenerated or edited in place and left uncommitted, is a currently regenerated target, so a
@@ -167,7 +167,7 @@ def _worktree_matches_head(relpath: str, cur: str) -> bool:
 
     A path's history and its current state are deliberately separate checks: an edited or
     regenerated-in-place historical migration still exists in HEAD, but is not eligible for
-    the T0006 §7 historical exemption until its worktree content again equals that baseline.
+    the historical exemption until its worktree content again equals that baseline.
     """
     result = subprocess.run(
         ["git", "show", f"HEAD:{relpath}"],
@@ -177,7 +177,7 @@ def _worktree_matches_head(relpath: str, cur: str) -> bool:
 
 
 def _is_immutable_historical(relpath: str, cur: str | None) -> bool:
-    """Whether ``cur`` is the unchanged committed baseline protected by T0006 §7."""
+    """Whether ``cur`` is the unchanged committed baseline protected by the historical exemption."""
     return cur is not None and _committed_in_head(relpath) and _worktree_matches_head(relpath, cur)
 
 

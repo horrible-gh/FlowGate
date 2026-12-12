@@ -30,7 +30,7 @@ class DraftOwnerClosedError(Exception):
 
 
 class SelfCheckHostCapacityError(Exception):
-    """0114 T#4 (D 0006 3.5 (4)): the host has no processor left to reserve. Raised inside the
+    """The host has no processor left to reserve. Raised inside the
     insert's transaction before the row exists, so nothing is written."""
 
     def __init__(self, limit: int, reserved_total: int, reserved_protected: int, requested: int,

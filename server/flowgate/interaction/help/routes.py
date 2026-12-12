@@ -148,7 +148,7 @@ def get_help_tools(request: Request, locale: Optional[str] = None):
     """File operations available to this authenticated token.
 
     Two catalogs, one answer: ``tools`` are the /remote/* source-tree operations, and
-    ``document_attachments`` is the document-scoped attachment API (0523 T0004 §17). They
+    ``document_attachments`` is the document-scoped attachment API. They
     stay separate keys because they address different things — a source path versus a
     document's attachment — but they are returned together because this endpoint is the
     single "which file operations do I have?" question a worker asks, and answering it

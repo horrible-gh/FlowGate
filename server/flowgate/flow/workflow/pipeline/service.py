@@ -1232,7 +1232,7 @@ AI_RESPONSE_MAX_LEN = 4000
 class _UnidentifiableReviewId:
     """The submission DID name a review row -- with a value that cannot be one.
 
-    T0005 2.2.2/2.2.4. `True`, `""`, `"   "`, an explicit `null`, a float, a list: each is
+    `True`, `""`, `"   "`, an explicit `null`, a float, a list: each is
     a claim about which rejection is being answered, and each is a broken one. Deliberately
     NOT the same thing as sending no `review_id` at all -- only the latter is the old
     mention the legacy latest-item fallback exists for. Folding a broken claim into

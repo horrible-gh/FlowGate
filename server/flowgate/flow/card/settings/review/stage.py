@@ -509,7 +509,7 @@ def _step_hold(flow_id: str, run_id: str, key: str, attempt_id: Optional[str], o
 @contextlib.contextmanager
 def _answered_result_hold(flow_id: str, run_id: str, key: str, attempt_id: Optional[str], operation: str,
                           asker_ai_run_id: str):
-    """flowgate.v02.0111 T#3 (review rejection P2): ``run_reads.person_hold`` with the result writer's answered step judged
+    """``run_reads.person_hold`` with the result writer's answered step judged
     again under it (``question_reads.result_continuation_due``: the writer's execution still its attempt's latest, nothing
     requested since) — so the same answers told twice, or told again after the review it started ended without passing,
     start no second review and approve nothing. A writer no longer the attempt's latest is no refusal and records

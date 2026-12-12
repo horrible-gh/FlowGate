@@ -1584,7 +1584,7 @@ def commit_conflict_resolution(
     and reapply loops this is a person pressing a button and waiting for an answer, not a
     best-effort step hanging off a document transition that must stand regardless.
 
-    0668 T0004: ``review_fingerprint`` is what the common review screen's [승인] showed;
+    ``review_fingerprint`` is what the common review screen's [Approve] showed;
     git_service refuses (``stale_review``) a commit of any other tree. ``None`` is the
     legacy ``tr-commit`` press, unchanged.
     """

@@ -557,7 +557,7 @@ def post_workflow_advance(
 class _AdvanceLog:
     """One advance request's log writer, shared by the guard and the handler body.
 
-    ``group_id`` starts unknown — reading it costs a DB round trip, and 0449 TR0005 rev1 puts
+    ``group_id`` starts unknown — reading it costs a DB round trip, and logging puts
     the ``received`` line *before* that round trip so a failing lookup still leaves a pair.
     The handler sets it as soon as the document is in hand and every later line carries it;
     ``doc_id`` and the correlation id are on all of them either way, so the pair is always
