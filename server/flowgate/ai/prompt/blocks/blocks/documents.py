@@ -3,7 +3,7 @@
 Moved verbatim from ``mention_service``. Every consumer -- the
 mention lookup lines, the Q answer mention, the AI start precheck section and the help leaf
 ``documents/unreadable`` -- reads ``BODY_UNREADABLE_RULES`` from this module at call time, so
-this is the one place the wording lives (0064 T-B1e: change the wording here only).
+this is the one place the wording lives.
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def document_lookup_lines(
             f"?q=<keyword>{project_filter}{CONTENT_SEARCH_OPTIONS}"
         ),
         SECTION_READ_RULE,
-        *(BODY_UNREADABLE_RULES if rules is None else rules),  # 0064 T-B1e: always, right before the credential line (P0006 §2.9 ②)
+        *(BODY_UNREADABLE_RULES if rules is None else rules),  # Always, right before the credential line
         f"Authorization: Bearer {raw_token}",
     ]
 

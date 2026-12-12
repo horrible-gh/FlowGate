@@ -132,7 +132,7 @@ def _resolve_agent_api_base(
 
 
 def _sanitize_diagnostic_base(url: Optional[str]) -> Optional[str]:
-    """Strip a live `api_base_url` down to a safe diagnostic snapshot (DB0005 2, 3.3, 5-5).
+    """Strip a live `api_base_url` down to a safe diagnostic snapshot.
 
     `operator_api_base`/`transport_api_base` store what this returns, never the raw
     value: run["api_base_url"] is browser/operator-supplied and unvalidated end to end

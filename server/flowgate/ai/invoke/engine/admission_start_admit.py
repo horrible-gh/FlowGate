@@ -91,7 +91,7 @@ def _start_select_provider(
             document_review_loop = dict(document_review_loop)
             document_review_loop.update(_svc().compute_review_baseline(doc_ref))
             if document_review_loop.get("answer_rework") and document_review_loop.get("rework_provider_id"):
-                # F57 ⓪ rule 1: the writer reworks with its questions' answers first (``execution._loop_baseline``)
+                # The writer reworks with its questions' answers first (``execution._loop_baseline``)
                 document_review_loop["starts_with_rework"] = True
             initial_stage = (
                 REWORK_HOP_KIND if document_review_loop["starts_with_rework"] else REVIEW_HOP_KIND
@@ -116,7 +116,7 @@ def _start_select_provider(
         logger.warning("ai-invoke: own AI lookup failed for the requester", exc_info=True)
         personal = []
     chain = (effective.get("providers") or []) + personal
-    # F138: a card run names its card's AI, and several people place cards in one Flow run. A personal
+    # A card run names its card's AI, and several people place cards in one Flow run. A personal
     # AI the card names is admitted by ITS OWNER's project access (not by who started the run); it is
     # appended only when named, so nobody else's AI is ever offered and the fallback chain is untouched.
     card_run = ai_settings_service.is_card_run(graph_exec_id, invocation_origin)
@@ -306,7 +306,7 @@ def _start_select_provider(
 
 
 def _stop_if_start_cancelled() -> None:
-    """F175-3: a chat press stopped while it is admitted ends at the next step boundary. The 409 unwinds what
+    """A chat press stopped while it is admitted ends at the next step boundary. The 409 unwinds what
     admission already took (lease, edit-once claim, token, scratch) through service.start_run's rollback. The press
     registry is interaction/chat's (runtime.start_requests.stop_requested), asked through chat_run_hooks."""
     if chat_run_hooks.chat_start_stop_requested():
@@ -314,7 +314,7 @@ def _stop_if_start_cancelled() -> None:
 
 
 def _cancelled_chat_run(doc_ref) -> "dict | None":
-    """F175-2: the live chat run of conversation ``doc_ref`` that a cancel was accepted for and has not finished."""
+    """The live chat run of conversation ``doc_ref`` that a cancel was accepted for and has not finished."""
     svc = _svc()
     with svc._runs_lock:
         for run in svc._runs.values():
@@ -349,7 +349,7 @@ def _start_acquire_lease(
     # lease, a read token and no command access. The wake-up call of card_followup is refused instead and retries.
     card_read = False
     if action_scope == "chat" and not graph_exec_id and not chat_followup:
-        # F175-2: this conversation's run was cancelled and is still being cleaned up. Its lease is held until the
+        # This conversation's run was cancelled and is still being cleaned up. Its lease is held until the
         # cleanup (and the edit-once restore) is over, so the call is not refused: the browser resends it (409
         # start_pending, like a press still being admitted) and it is admitted once the cleanup is done.
         cleaning = _cancelled_chat_run(doc_ref)
@@ -421,7 +421,7 @@ def _start_acquire_lease(
             action_scope=action_scope,
             **({"graph_exec_id": graph_exec_id} if graph_exec_id else {}),
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
-            # F175-10: a stop is also seen once the base checkout is ready / before the provision job is joined.
+            # A stop is also seen once the base checkout is ready / before the provision job is joined.
             **({} if graph_exec_id else {"should_stop": chat_run_hooks.chat_start_stop_requested}),
         )
     # A stop that came while the worktree was prepared ends here, before the first sync (minutes on a new Flow).
@@ -436,7 +436,7 @@ def _start_acquire_lease(
             project_id, module, group_id, action_scope, doc_ref,
             locale=continuation_locale,
             **({"merge_id": merge_id} if project_scoped and merge_id is not None else {}),
-            # F175-10: a stop is also seen between the sync's git commands (409 start_cancelled).
+            # A stop is also seen between the sync's git commands (409 start_cancelled).
             should_stop=chat_run_hooks.chat_start_stop_requested,
         )
 

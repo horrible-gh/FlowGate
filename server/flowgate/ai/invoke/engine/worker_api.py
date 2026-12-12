@@ -551,7 +551,7 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                 # through _api_bound_request -- one self-HTTP call point, one name. The
                 # other two branches above (SOURCE_OPS, read_help) are direct
                 # in-process handlers, never self-HTTP, and stay out of last_tool_name
-                # entirely (DB0005 2 scope note).
+                # entirely.
                 if (
                     call["name"] not in api_server_tools.SOURCE_OPS
                     and call["name"] not in (

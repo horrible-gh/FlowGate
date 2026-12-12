@@ -38,7 +38,7 @@ from flowgate.infra.storage import paths as storage_paths
 # `oracle` is also a local variable name in this file, so
 # that sibling module is imported under an unambiguous alias. `worker` is not imported
 # as a sibling: the one name this module used to reach there (`_absolute_cap_sec`) now
-# lives on `runtime` (§13's parameter block), which keeps this module from opening a
+# lives on `runtime`, which keeps this module from opening a
 # path back into worker.py (worker -> ... -> chain -> finalize would otherwise cycle).
 from flowgate.ai.invoke.engine import admission
 from flowgate.ai.invoke.engine.providers import terminal
@@ -300,7 +300,7 @@ def _auto_resume_answered_question_chain(run: dict) -> None:
 
 def _is_question_responder_shaped(run: dict) -> bool:
     """The in-memory signature of a `dispatch_answer_run` run (any entrance, auto or
-    [AI 답변 요청]): single-mode edit with a caller-supplied completion oracle that is
+    AI answer request): single-mode edit with a caller-supplied completion oracle that is
     not the engine's own scope oracle."""
     return bool(
         run.get("mode") == "single"
@@ -313,14 +313,14 @@ def _is_question_responder_shaped(run: dict) -> bool:
 def _dispatch_responder_for_chain(ctx: dict, *, trigger: str) -> Optional[dict]:
     """Start ONE responder for the earliest open item the chain in ``ctx`` registered.
 
-    Connects the pieces the review  found already built: the responder priority
-    `review.resolve_question_responder_with_source` resolves (F1: runtime override →
+    Uses the responder priority
+    `review.resolve_question_responder_with_source` resolves (runtime override →
     stored sequence reviewer → independent selected/default AI) and the same
-    `q_answer_invoke_service.dispatch_answer_run` a human's [AI 답변 요청] click uses.
+    `q_answer_invoke_service.dispatch_answer_run` a human's AI answer request click uses.
     No new AI execution engine is built here.
 
     Returns the start_run payload, or None when nothing was dispatched. An admission
-    refusal is recorded on the item by dispatch_answer_run itself (F3) and re-raised to
+    refusal is recorded on the item by dispatch_answer_run itself and re-raised to
     the caller, who logs it: a successful stop must never turn into an unhandled error.
     """
     requester = ctx.get("requester_run") or {}
@@ -462,12 +462,12 @@ def dispatch_responder_for_open_questions(
     containers the run's questions actually live on and at the step that asked. The
     following items are reached one by one from each responder's own finalization
     (`_continue_question_responder_chain`), unchanged. Never raises: an admission refusal
-    is already recorded on the item by dispatch_answer_run (F3), and the chain stays
+    is already recorded on the item by dispatch_answer_run, and the chain stays
     parked for a person exactly as a failed Q-only dispatch leaves it.
 
     ``item_seq`` / ``base_provider_id`` / ``reviewer_overrides`` / ``review_count_overrides``
     are given for a gate-owned review/rework hop (single-mode, so none of them is on the
-    run): the slot it worked on, the chain's header pick and the run's [검수] picks from the
+    run): the slot it worked on, the chain's header pick and the run's review selections from the
     queued bundle (chain._gate_hop_responder_scope). A work hop reads them off its own run.
     """
     anchors = list(dict.fromkeys(

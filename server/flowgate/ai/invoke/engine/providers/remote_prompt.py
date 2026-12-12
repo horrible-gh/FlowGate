@@ -1,4 +1,4 @@
-"""Run-less remote CLI prompt (AI evaluation, 실행 확인) on the title-only Agent Job path."""
+"""Run-less remote CLI prompt (AI evaluation, execution check) on the title-only Agent Job path."""
 from __future__ import annotations
 
 import threading

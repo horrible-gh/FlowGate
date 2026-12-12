@@ -169,7 +169,7 @@ def _already_recorded(start_doc_id: str, ai_run_id: str) -> bool:
 
 
 def _record(result: dict, *, kind: str, start_doc_id: Optional[str], ai_run_id: Optional[str], key: tuple) -> None:
-    """``ai_start_unreadable_docs`` on the start document, once per AI run (DB0007 §2.4: the note JSON)."""
+    """``ai_start_unreadable_docs`` on the start document, once per AI run."""
     if not start_doc_id:
         return
     try:

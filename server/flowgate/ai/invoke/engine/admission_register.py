@@ -82,7 +82,7 @@ def _record_lease_admission_rejected(
     so its name is resolved the same way `resolve_pinned_provider_name` names a mention
     (chain lookup by id). The blocking side has no provider_id on the lease row itself --
     only `token_id` -- so it is looked up one hop further via the blocking token's stored
-    provider_id (0164 DB0005 `tokens.provider_id`). Either lookup failing (deleted token,
+    provider_id (`tokens.provider_id`). Either lookup failing (deleted token,
     provider no longer in the effective chain) leaves the *_provider_name NULL rather than
     guessing -- the earlier implementation forbids inventing values that no longer exist.
 
@@ -191,7 +191,7 @@ def _refuse_frozen_group(group_id: str) -> None:
 
 
 def _card_register_refusal(run: dict, provider_id) -> Optional[str]:
-    """F138: why the final fence refused a card run's personal AI (its owner's cause), else None (a system row,
+    """Why the final fence refused a card run's personal AI (its owner's cause), else None (a system row,
     a non-card run). Never raises: an unreadable owner check is told as ``owner_check_unreadable``."""
     if not ai_settings_service.run_is_card(run):
         return None
@@ -217,7 +217,7 @@ def _register_run(run: dict, chain: list[dict]) -> None:
                                        loop.get("rework_provider_id")) if pid)
         for pid in sorted(required):
             # a system row, or the requester's own row -- never another user's AI (approved (B):
-            # refused, not replaced). F138: a card run also takes its card's personal AI when
+            # Refused, not replaced). a card run also takes its card's personal AI when
             # that AI's owner may work in the project (ai_settings_service.run_runnable_row).
             row = ai_providers.get_runnable_row(pid, run.get("issued_to"))
             if row is None and ai_settings_service.run_is_card(run):
@@ -271,7 +271,7 @@ def _bind_review_loop_first_hop(run: dict, *, holds_group_lease: bool) -> None:
     The loop's target document is pinned: a first token naming another document
     of the same project/group is refused like one outside the group, never adopted.
 
-    The group lease moves with the token (rejection rej_01M6Q2T0KPHYGK8M finding 1). start_run
+    The group lease moves with the token. start_run
     activated it with the RUN's scope ("review"), which is right for a review-first loop but
     not for one that starts with rework: its first token is edit, and
     mutation_policy.assert_group_mutation_allowed's owner match (token scope == lease scope)
@@ -322,7 +322,7 @@ def _bind_review_loop_first_hop(run: dict, *, holds_group_lease: bool) -> None:
 
 
 def _card_refusal_detail(card_refusals: dict, provider_id) -> dict:
-    """F138: why a card's personal AI was refused (ai_disabled / personal_not_runnable / owner_inactive /
+    """Why a card's personal AI was refused (ai_disabled / personal_not_runnable / owner_inactive /
     owner_no_project_access ...), for the failure detail. Empty for every other refusal."""
     reason = card_refusals.get(provider_id)
     return {"requested_provider_id": provider_id, "reason": reason} if reason else {}

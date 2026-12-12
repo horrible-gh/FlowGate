@@ -202,12 +202,12 @@ def _recover_orphan_group_lease_row(row: dict) -> None:
         )
 
 
-# F175-7: waits between the tries of one edit-once restore; a storage error that outlasts them keeps the lease row.
+# Waits between the tries of one edit-once restore; a storage error that outlasts them keeps the lease row.
 _RESTORE_RETRY_DELAYS_SEC = (0.2, 0.5)
 
 
 def _restore_cancelled_edit_once(lease_row: dict) -> bool:
-    """F175-7: a cancelled edit-once chat call whose process died before its cleanup gives its one time back here,
+    """A cancelled edit-once chat call whose process died before its cleanup gives its one time back here,
     while its lease row is still on the table. The row carries the commit (user, microsecond stamp) and the cancel;
     a call the restart merely cut off has no cancel and stays read_only. ``restore_once`` keeps its own guard, so a
     mode the user saved after the commit stays, and a restore finalize already made is not repeated.
@@ -469,7 +469,7 @@ def resume_remote_held_recovery(run_id: str) -> list[dict]:
     """
     lease = db_group_ai_leases.get_by_run_id(run_id)
     if lease:
-        # F175-7: a restore that could not be stored raises before the release: the lease row (the commit and the
+        # A restore that could not be stored raises before the release: the lease row (the commit and the
         # cancel) stays, the hold is not marked resumed, and the supervisor's next tick tries again.
         _restore_cancelled_edit_once(lease)
         db_group_ai_leases.release(lease["group_id"], run_id, reason="orphaned_by_restart")
@@ -501,7 +501,7 @@ def startup_recover_leases() -> int:
     global _startup_recovery_before
     before = now_iso()
     _startup_recovery_before = before
-    # F175-7: group leases carry a microsecond acquired_at, so one the dead process took in this same second is
+    # Group leases carry a microsecond acquired_at, so one the dead process took in this same second is
     # still older than the boundary; chat leases keep the whole-second one.
     group_lease_before = db_group_ai_leases.stamp_us()
     kept: list[dict] = []
@@ -570,7 +570,7 @@ def force_release_group_lease(group_id: str) -> dict:
         raise _http_error(409, "run_still_live",
                           "This group's AI run is still active; it cannot be force-released.",
                           group_id=group_id, run_id=run_id)
-    # F175-7: a lease the startup kept after a failed edit_once restore still carries the commit and the cancel;
+    # A lease the startup kept after a failed edit_once restore still carries the commit and the cancel;
     # the manual release gives the one time back first, or refuses and keeps that record.
     try:
         _restore_cancelled_edit_once(lease)

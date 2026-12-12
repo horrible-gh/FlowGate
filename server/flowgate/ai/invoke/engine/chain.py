@@ -349,7 +349,7 @@ def _resume_chain_locked(
                     stop_run_id=row.get("stop_run_id"),
                     stop_last_message_excerpt=row.get("stop_last_message_excerpt"),
                     # Restoring the row means restoring it whole: a retry of this resume
-                    # must still find the user's selections (0365 DB0004 §5-3 case 5).
+                    # Must still find the user's selections.
                     requested_ai_group_id=row.get("requested_ai_group_id"),
                     continuation_reworker_provider_id=row.get("continuation_reworker_provider_id"),
                     continuation_base_provider_id=row.get("continuation_base_provider_id"),
@@ -368,7 +368,7 @@ def _resume_chain_locked(
                     continuation_auto_approve_item_seqs=row.get("continuation_auto_approve_item_seqs"),
                     continuation_step_timeout_sec=row.get("continuation_step_timeout_sec"),
                     continuation_restart_max_attempts=row.get("continuation_restart_max_attempts"),
-                    # 0414: "restore it whole" includes the [검수] selection — a failed resume
+                    # Restoration includes the review selection — a failed resume
                     # must not quietly turn the retry into an unreviewed chain.
                     continuation_review_count_overrides=row.get(
                         "continuation_review_count_overrides"),
@@ -450,7 +450,7 @@ def _resume_chain_locked(
         #
         # This bundle is exactly what `run_review_gate`/`_settle_gate_pass`/`_spawn_auto_resume`
         # read from later — a `pass` verdict on the resumed hop settles through THIS SAME
-        # dict via the auto-resume queue (§2.9), so every field those callees hard-index
+        # Dict via the auto-resume queue, so every field those callees hard-index
         # (`target_seq`) or silently carry forward (`note_overrides`, `default_note`,
         # `restart_max_attempts`) has to be here now, not just the fields the gate itself
         # reads. Omitting them does not fail loudly at dispatch time — the review/rework hop
