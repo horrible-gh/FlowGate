@@ -80,7 +80,7 @@ export function cardSettingsSwitchOn(value: unknown): boolean {
 const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count', 'case_review_count', 'restart', 'review_count']
 
 /**
- * flowgate.v02test.0081 (0029-T common contract): the time settings, kept in whole seconds and drawn as [number][unit ▾]
+ * the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
  * (60..1800, default 300 since flowgate.v02test.0123); a test card's test run: one AI judgement's time (60..1800,
  * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
@@ -168,7 +168,7 @@ export function cardSettingsDurationSeconds(value: unknown): number | null {
 }
 
 /**
- * flowgate.v02test.0081: how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
+ * how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
  * left out, so no count is stored or shown) or `fixed` (`ai_judge_runs` times). Switching keeps the stored count.
  */
 export const AI_JUDGE_MODES = ['case_count', 'fixed'] as const

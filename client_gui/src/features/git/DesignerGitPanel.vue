@@ -151,9 +151,9 @@ const emit = defineEmits<{
   'open-diff': [intent: GitDiffIntent]
   'open-confirm-settings': [intent: GitConfirmSettingsIntent]
   'windows-change': [windows: GitWindowDescriptor[]]
-  /** flowgate.v02test.0068: the shown Flow's Git run for its Flow tab (null = no mark). */
+  /** the shown Flow's Git run for its Flow tab (null = no mark). */
   'git-activity': [flowId: string, activity: GitTabActivity | null]
-  /** flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
+  /** the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
   'git-conflict-change': [flowId: string]
 }>()
 
@@ -229,13 +229,13 @@ useInspectorEvents(
     matches: (frame, scope) => frame.groupId === scope.flowId,
     changed: () => {
       void session.refresh()
-      // flowgate.v02test.0068: an open session worktree status names may have just ended (resolved, aborted, swept):
+      // an open session worktree status names may have just ended (resolved, aborted, swept):
       // read it again too, or its line / card would stay until the next worktree read.
       if (worktree.state.status?.blockers.some((b) => b.code === 'session_open')) worktree.refresh()
     },
   },
 )
-// flowgate.v02test.0068: the open session worktree status names for the shown Flow goes to the Git session, which shows
+// the open session worktree status names for the shown Flow goes to the Git session, which shows
 // a 받아오기 conflict in the conflict card even when git/status has no conflict row for it.
 watch(
   () => {
@@ -251,7 +251,7 @@ watch(
   },
   { immediate: true },
 )
-// flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went as the panel reads it (a resolve, an abort,
+// the shown Flow's conflict appeared, changed or went as the panel reads it (a resolve, an abort,
 // 세션 중단): its Flow tab reads its conflict mark again now instead of waiting for a server event that may not come.
 watch(
   () => {
@@ -485,7 +485,7 @@ watch(
   },
 )
 
-// flowgate.v02.0065 — "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
+// "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
 // either the read-failure card, the "미연동" card (a status the server answered with Git off) or
 // the 0033 exception area — a failed re-read never leaves an earlier exception card (and its
 // actions) up beside it. "미연동" also hides the header, as v12 does; it stays in the DOM.

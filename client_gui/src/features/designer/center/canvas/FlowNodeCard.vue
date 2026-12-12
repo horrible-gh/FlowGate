@@ -30,7 +30,7 @@
        병합 실패) and 미인계 as 18px icons next to the state / Q / Hold marks. The footer is the card's buttons only, all
        icon buttons on one line: its documents on the left; 병합 충돌 and [승인] at the right end. Every icon names
        itself on hover and to assistive technology.
-       flowgate.v02test.0063 (#38, mockup v19 B): the footer is a 26px strip added below the content and always drawn,
+       the footer is a 26px strip added below the content and always drawn,
        also on a card with nothing to press: head 32 + title 47 + footer 26 + border 3 = 108. The title stays where it
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div

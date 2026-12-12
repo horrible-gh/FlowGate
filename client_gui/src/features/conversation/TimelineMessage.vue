@@ -28,7 +28,7 @@
           data-test="tl-waiting"
           :title="t('gui.conversation.message.waiting_title')"
         >{{ t('gui.conversation.message.waiting') }}</span>
-        <!-- flowgate.v02test.0067 #2: a read chat's answer written while a card of the Flow ran (it may have read files
+        <!-- a read chat's answer written while a card of the Flow ran (it may have read files
              the card was changing). -->
         <span
           v-if="!isUser && !isSystem && turn.observedDuringCardRun"
@@ -49,7 +49,7 @@
           @click="copyBody"
         >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
         <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
-        <!-- flowgate.v02test.0025: the ⋯ menu ("체크포인트 사용" only, a stored message only): send from this message /
+        <!-- the ⋯ menu ("체크포인트 사용" only, a stored message only): send from this message /
              from the next message / clear. -->
         <TimelineMessageMenu
           v-if="(canCheckpoint || canMutate) && turn.seq > 0 && !pending"
@@ -73,7 +73,7 @@
         <button type="button" :disabled="mutating || (editing && !editText.trim())" data-test="tl-mutate-save" @click="saveMutation">{{ t('gui.conversation.save') }}</button>
         <button type="button" :disabled="mutating" @click="editing = false; deleting = false">{{ t('gui.conversation.cancel') }}</button>
       </div>
-      <!-- flowgate.v02test.0072 card 4: a message sent with quick messages shows only the typed text, and under it the
+      <!-- a message sent with quick messages shows only the typed text, and under it the
            quick message titles in row order in their kind colour (red 계속 / blue 1회); hovering a title shows its text.
            A body without (well-formed) markers is shown as written. Copy / ⋯ edit keep using the body as written. -->
       <div v-else-if="isUser && quickView" class="tl-quick-msg" data-test="tl-quick-msg">
@@ -155,7 +155,7 @@ const props = defineProps<{
   checkpointBusy?: boolean
   myParticipantKey?: string | null
   /**
-   * flowgate.v02test.0157 F157-4: this message may draw the card kind choice row of its marker — the timeline's latest
+   * this message may draw the card kind choice row of its marker — the timeline's latest
    * AI answer with no person's message after it, nothing running, the row not closed yet (ConversationTimeline decides).
    */
   kindChoice?: boolean
@@ -223,7 +223,7 @@ const renderMarkdown = createMarkdownRenderer({
     return key ? attachmentChipHtml(attachmentChipOf(key, text, props.turn.attachmentLinks), chipLabels()) : null
   },
 })
-// flowgate.v02test.0157 F157-4: the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
+// the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
 // at the end of the answer, the row 📄요구사항 · 🐞버그 · 그대로 — only while the timeline allows it here (`kindChoice`) and
 // the container's host says the card may switch now (the Inspector badge's rule). Its buttons carry `data-fg-action`
 // like the file chips and are handled by the same delegated click (onBodyClick).

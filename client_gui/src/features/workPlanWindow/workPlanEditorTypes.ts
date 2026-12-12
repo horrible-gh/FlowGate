@@ -122,7 +122,7 @@ export interface WorkPlanEditorOptions {
   groupId(): string | null
   /** The opener's verdict: read only (ownership conflict / revision view) or the Flow's run lock; null = none. */
   external(): 'read_only' | 'run_locked' | null
-  /** flowgate.v02test.0090: the server's sentence for refusing the change (the plan locks with it), or null. */
+  /** the server's sentence for refusing the change (the plan locks with it), or null. */
   refusal?(): string | null
   /** Child drafts / in-flight reserved uploads must survive refresh and must precede a parent PUT. */
   stepPending?(): boolean
@@ -132,7 +132,7 @@ export interface WorkPlanEditorOptions {
   stepOpen?(rowId: string): boolean
   /** the plan's WP card as the Designer knows it now (the opener's reader); null / absent: none. */
   card?(): WorkPlanRunCard | null
-  /** flowgate.v02.0083 T#3: told after a [제출] (the opener reads its Flow again). */
+  /** told after a [제출] (the opener reads its Flow again). */
   submitted?(): void
 }
 
@@ -152,9 +152,9 @@ export interface WorkPlanEditor {
   readonly refusalText: ComputedRef<string | null>
   /** the plan is its run card's own (write / revise), or null. */
   readonly cardTarget: ComputedRef<WorkPlanCardTarget | null>
-  /** flowgate.v02.0083 T#3: [제출] shown, usable now, and why not. */
+  /** [제출] shown, usable now, and why not. */
   readonly submitState: ComputedRef<WorkPlanSubmitState>
-  /** flowgate.v02.0083 T#3: a [제출] is on its way. */
+  /** a [제출] is on its way. */
   readonly submitting: Readonly<Ref<boolean>>
   /** No control may change the plan now (lock, save running, read again running, capability confirmation pending, not ready). */
   readonly inputsLocked: ComputedRef<boolean>
@@ -177,7 +177,7 @@ export interface WorkPlanEditor {
   refreshActivity(): void
   save(): Promise<'saved' | 'capability' | 'failed' | 'blocked'>
   confirmCapability(): Promise<'saved' | 'capability' | 'failed' | 'blocked'>
-  /** flowgate.v02.0083 T#3: [제출] — the card line write of the open card, or mark_revised of a rejected plan. */
+  /** [제출] — the card line write of the open card, or mark_revised of a rejected plan. */
   submit(): Promise<'submitted' | 'failed' | 'blocked'>
   cancelCapability(): void
   setQuantity(type: string, next: number): void

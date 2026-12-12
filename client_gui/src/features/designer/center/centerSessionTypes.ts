@@ -227,7 +227,7 @@ export interface DesignerCenterSession {
   selectNodes(flowId: string, nodeIds: readonly string[]): void
   /** flowgate.v02.0059 T#1: 전체 선택 — every Node of the Flow's ready Graph, in 선택 mode. Whether it ran. */
   selectAll(flowId: string): boolean
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (area / click multi-selection). */
+  /** the Toolbar's [선택] mode is on (area / click multi-selection). */
   readonly selectMode: ComputedRef<boolean>
   /** Turns [선택] mode on / off; off drops every Selection of more than one Node (and nothing else). */
   setSelectMode(on: boolean): void
@@ -331,10 +331,10 @@ export interface DesignerCenterSession {
   runStatus(flowId: string): FlowRunStatus
   /** the active Flow's run status (no active Flow: no run). */
   readonly activeRunStatus: ComputedRef<FlowRunStatus>
-  /** flowgate.v02.0056 F2-1: the source can approve a card (the Canvas offers [승인]). */
+  /** the source can approve a card (the Canvas offers [승인]). */
   readonly canApprove: boolean
   /**
-   * flowgate.v02gui.0002 B: the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
+   * the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
    * run read; each card still needs the server's `gate.can_decide` (`waiting_confirm`). Not read or archived: no [승인].
    */
   canApproveFlow(flowId: string): boolean

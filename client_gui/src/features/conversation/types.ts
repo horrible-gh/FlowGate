@@ -54,7 +54,7 @@ export interface ConversationTurn {
   basedOnSeq?: number | null
   staleSinceSeq?: number | null
   /**
-   * flowgate.v02test.0067 #2: the answer of a read chat that started while a card of the Flow ran — the files it read
+   * the answer of a read chat that started while a card of the Flow ran — the files it read
    * may have been in the middle of the card's change («카드 실행 중에 본 내용»). Only an AI turn carries it.
    */
   observedDuringCardRun?: boolean
@@ -360,7 +360,7 @@ export interface AttachmentLinkContext {
 }
 export const ATTACHMENT_LINK_CONTEXT = 'fg.conversation.attachmentLinkContext'
 
-/** flowgate.v02test.0157 F157-4: the two card kinds the kind choice row switches between (requirement / bug). */
+/** the two card kinds the kind choice row switches between (requirement / bug). */
 export type KindChoiceKind = 'R' | 'B'
 
 /** Whether the row may be drawn for a start card now, and the kind that card has (null: not a requirement / bug). */
@@ -373,7 +373,7 @@ export interface KindChoiceGate {
 export type KindChoiceOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string }
 
 /**
- * flowgate.v02test.0157 F157-4: what the kind choice row needs from its container (the Designer hands it in through
+ * what the kind choice row needs from its container (the Designer hands it in through
  * the panel's `kindChoice` prop). `gate` decides — by the rule of the Inspector's 「요구사항 ▾」 badge — whether the row
  * of the card `docId` may be drawn now; `change` switches that card's kind only (its body stays as it is). Without a
  * host (a container that does not offer it) the marker is still hidden and no row is drawn.
@@ -460,7 +460,7 @@ export interface ChatSettings {
 }
 
 /**
- * flowgate.v02test.0096 ④: my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
+ * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
  * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI 관리). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */

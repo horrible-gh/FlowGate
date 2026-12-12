@@ -132,7 +132,7 @@ const props = defineProps<{
   checkpointBusy?: boolean
   myParticipantKey?: string | null
   /**
-   * flowgate.v02test.0157 F157-4: the card kind choice row is not drawn now — the chat's AI call or the Flow runs.
+   * the card kind choice row is not drawn now — the chat's AI call or the Flow runs.
    * (Read only is `readOnly`; whether the card may switch at all is the container's host, asked by the message.)
    */
   kindChoiceBlocked?: boolean
@@ -160,7 +160,7 @@ const localMessages = computed(() =>
 
 const checkpointKindOf = computed<CheckpointKind>(() => (props.checkpointKind === 'exclude' ? 'exclude' : 'include'))
 
-// flowgate.v02test.0157 F157-4: the one message that may draw the card kind choice row — the latest AI answer with a
+// the one message that may draw the card kind choice row — the latest AI answer with a
 // marker when no person's message follows it. A row closed (그대로, a switch) or passed by a person's message is never
 // drawn again while this log lives, even if that message is deleted later; nothing of it is stored on the server.
 const kindChoiceClosed = ref(new Set<string>())

@@ -109,7 +109,7 @@ export type WorkPlanLockReason = 'permission' | 'read_only' | 'run_locked' | 'ai
 export type WorkPlanRefusal = 'not_editable' | 'disposed'
 
 export interface WorkPlanLockInput {
-  /** flowgate.v02test.0090: the server refuses changing the card's documents (`project.document.update`) — locks first. */
+  /** the server refuses changing the card's documents (`project.document.update`) — locks first. */
   readonly permission?: boolean
   readonly external: 'read_only' | 'run_locked' | null
   readonly aiRunning: boolean

@@ -47,7 +47,7 @@ export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_m
  */
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
- * flowgate.v02test.0081 (0029-T): a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
+ * a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
  * none) — holding its time settings: AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the judgement is
  * fixed. They live in the window only, so the AI tab keeps its rows. F81: 자동 케이스 is gone from here — a code case
  * sets its own time limit in the case window.

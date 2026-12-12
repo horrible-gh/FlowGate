@@ -57,7 +57,7 @@ export interface GroupTreeNode {
   title: string | null
   /** v0.1 group number (e.g. "0023"), when the node carries one. */
   number: string | null
-  /** flowgate.v02test.0077: a group (v0.2 Flow) node's display number (`"F77"`), when the server sent it. Not stored. */
+  /** a group (v0.2 Flow) node's display number (`"F77"`), when the server sent it. Not stored. */
   flowLabel?: string | null
   /** F150: a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
   discarded?: boolean
@@ -262,14 +262,14 @@ export interface FlowAiActivity {
   status: string | null
   actionScope: string | null
   /**
-   * flowgate.v02test.0066 (#36-1): a running conflict resolver's progress — session files with no conflict marker left
+   * a running conflict resolver's progress — session files with no conflict marker left
    * over all session files, counted by the server. Only asked with `conflictProgress: true`; null / absent = not known.
    */
   conflictProgress?: { done: number; total: number } | null
 }
 
 /**
- * flowgate.v02test.0068: a Flow's latest durable Git run (GET /groups/{gid}/git/execution), only what the Designer's
+ * a Flow's latest durable Git run (GET /groups/{gid}/git/execution), only what the Designer's
  * Flow tab shows of it. The Git part reads the whole run through its own api.ts.
  */
 export interface FlowGitExecution {

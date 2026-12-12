@@ -9,11 +9,11 @@
        what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
        검증 note (the edit note is gone); a refused save reads the Flow again by itself, and the
        problems a 검증 or a refused 실행 reported only mark their cards / lines on the Canvas.
-       flowgate.v02.0059 T#1: the session's [선택] mode and the Flow's whole Selection go to the
+       the session's [선택] mode and the Flow's whole Selection go to the
        Canvas, and the Selection it reports in that mode comes back to the session. the earlier change the earlier implementation: a
        drop of one card or of the selection goes to the session as one move (one undo entry).
        the density's move step (`move-step`, the Shell's) goes to the Canvas.
-       flowgate.v02.0056 F2-1: a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
+       a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
        the Canvas is editable only while the Flow's run does not lock it (the session's run marks:
        running / paused / stopping); the marks also draw the lock note, the protected lines and the running lines. A
        card's 병합 충돌 asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
@@ -297,7 +297,7 @@ const tabChatEnds = computed(() => {
   for (const [flowId, mark] of Object.entries(tabMarks.marks)) if (mark.chat) ends[flowId] = mark.chat
   return ends
 })
-// flowgate.v02test.0068: the shown tab keeps no Git result (the Git panel's run box says it); another tab keeps its result
+// the shown tab keeps no Git result (the Git panel's run box says it); another tab keeps its result
 // until it is activated or closed.
 watch(() => props.center.state.activeFlowId, (flowId) => { setActiveGitTab(flowId ?? null) }, { immediate: true })
 onUnmounted(() => setActiveGitTab(null))

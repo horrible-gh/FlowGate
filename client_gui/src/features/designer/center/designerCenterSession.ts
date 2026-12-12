@@ -43,7 +43,7 @@
 // every Graph read (a run event reads the Canvas again, flowCanvasEvents), so the buttons, the run dot and
 // the cards' colour dots show the server's run.
 //
-// flowgate.v02.0059 T#1 (0011-CH contract A): the Toolbar's [선택] mode (`selectMode`, one for the
+// the Toolbar's [선택] mode (`selectMode`, one for the
 // Shell) lets a Flow's Selection hold several Nodes — the Canvas reports them (`selectNodes`) and
 // 전체 선택 (`selectAll`) takes every Node of the Flow and turns the mode on. Turning it off only drops
 // such multi-Node Selections; nothing else (Graph, draft, saved layout) changes. A Selection keeps its

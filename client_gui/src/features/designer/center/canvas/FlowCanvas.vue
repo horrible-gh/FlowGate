@@ -12,7 +12,7 @@
        connectable card is a drop area as a whole (FlowNodeCard). the earlier implementation: nothing is laid
        over the Canvas (no edit note); an Edge gets its two Nodes so it attaches to the facing
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
-       flowgate.v02.0059 T#1 (0011-CH contract A / B): in the Toolbar's [선택] mode (`select-mode`) a
+       in the Toolbar's [선택] mode (`select-mode`) a
        drag on the empty Canvas selects the cards in its rectangle, a card click adds / removes it,
        the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
@@ -27,9 +27,9 @@
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
        Canvas goes to the Designer context menu, which also carries the card's menu above; the right button's press and
        its held move / release never reach Vue Flow (the menu's gesture guard on this root).
-       flowgate.v02.0064 T#4: keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
-       flowgate.v02.0070 T#1 (B1): a card only shows its title; it is edited in the Inspector header.
-       flowgate.v02gui.0020: a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
+       keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
+       a card only shows its title; it is edited in the Inspector header.
+       a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
        (its save answering its key, a mark); nothing is shown for it. -->
   <div
     ref="canvasEl"
@@ -261,7 +261,7 @@ const props = withDefaults(
     selectedNodeId: string | null
     /** every selected Node (empty = `selectedNodeId` alone is shown selected). */
     selectedNodeIds?: readonly string[]
-    /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode — area / click multi-selection. */
+    /** the Toolbar's [선택] mode — area / click multi-selection. */
     selectMode?: boolean
     /** the latest fit / zoom asked of this Canvas (Toolbar, View menu). */
     viewRequest?: CanvasViewRequest | null
@@ -273,9 +273,9 @@ const props = withDefaults(
     issues?: readonly FlowDraftIssue[]
     /** the step a card drag moves in (Graph units); null = freeform (none). */
     moveStep?: number | null
-    /** flowgate.v02.0056 F2-1: a card waiting for its approval offers [승인] (a `node-approve` event). */
+    /** a card waiting for its approval offers [승인] (a `node-approve` event). */
     canApprove?: boolean
-    /** flowgate.v02.0056 F2-1: the card whose [승인] is being answered, or null. */
+    /** the card whose [승인] is being answered, or null. */
     approvingNodeId?: string | null
     /**
      * the Flow's run marks (run/flowRunLock.ts) — the edit lock and its note, the protected
@@ -294,7 +294,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'select-node': [nodeId: string | null]
-  /** flowgate.v02.0059 T#1: [선택] mode — the Selection is now these Nodes. */
+  /** [선택] mode — the Selection is now these Nodes. */
   'select-nodes': [nodeIds: string[]]
   'viewport-change': [viewport: CanvasViewport]
   'viewport-commit': [viewport: CanvasViewport]
@@ -314,7 +314,7 @@ const emit = defineEmits<{
   'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
-  /** flowgate.v02.0056 F2-1: a card's [승인]. */
+  /** a card's [승인]. */
   'open-document': [document: import('./cardDocumentButtons').CardDocumentOpen]
   'node-approve': [nodeId: string]
   'node-cancel': [nodeId: string, attemptId: string]
@@ -464,7 +464,7 @@ function onInit(instance: VueFlowStore) {
   fitOnFirstDisplay()
 }
 
-// flowgate.v02.0059 T#1: in [선택] mode a card click adds / removes it. Vue Flow turns its
+// in [선택] mode a card click adds / removes it. Vue Flow turns its
 // multi-selection on only when the key state changes, which never happens for a Canvas shown while
 // the mode is already on (another tab), so the Canvas sets it from the mode itself.
 function syncMultiSelection() {

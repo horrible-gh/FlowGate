@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 /**
- * flowgate.v02test.0126 (ported from 0073 #41): the fold state of the 「작업 변경」 card's file list.
+ * the fold state of the 「작업 변경」 card's file list.
  *
  * A run change with more than CHANGE_FOLD_LIMIT files starts folded (header, totals line and [변경 보기] only).
  * The open / closed state is kept per run id OUTSIDE the component, so a timeline redraw that builds a new

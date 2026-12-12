@@ -3,7 +3,7 @@ import type { InspectorTarget } from '../../inspectorTarget'
 import { mergeCardKey } from './mergeModel'
 
 /**
- * flowgate.v02test.0084 (F84-8): [병합 취소] of a merge the AI resolved — the Designer's Graph Time Machine of the card
+ * [병합 취소] of a merge the AI resolved — the Designer's Graph Time Machine of the card
  * (its merge is reverted on the Flow branch by a new commit, the card and the cards that took its result go back to
  * before their run). The window only asks; the Designer owns the run state and the Time Machine.
  */

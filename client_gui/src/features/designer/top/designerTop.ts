@@ -48,7 +48,7 @@ export type DesignerTopCommand =
   /** flowgate.v02.0068 T#2: horizontal / 세로 자동정렬 (DESIGNER_AUTO_LAYOUT_COMMANDS). */
   | DesignerAutoLayoutCommand
   | 'edit.select-all'
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] toggle (area / click multi-selection on the Canvas). */
+  /** the Toolbar's [선택] toggle (area / click multi-selection on the Canvas). */
   | 'edit.select-mode'
   | 'run.next'
   | 'run.all'
@@ -537,7 +537,7 @@ export interface DesignerMenuTargets {
   runStopRetry?: boolean
   /** the open Flow's run status is not confirmed yet (every run command waits). */
   runUnknown?: boolean
-  /** flowgate.v02test.0090: the server refused this person `project.run` here — every run command but Stop is off. */
+  /** the server refused this person `project.run` here — every run command but Stop is off. */
   runRefused?: boolean
   /** flowgate.v02.0143 T#1 / F57-3: an AI holds a card's question of the open Flow's idle or paused run (`runCommandHold`): 다음 단계 / 전체 실행 / 재개 wait. */
   runHold?: boolean

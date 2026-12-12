@@ -1,7 +1,7 @@
 // A card's own commands in the Center session: [승인] / gate cancel on the Canvas, the card context menu
 // (run/flowCardMenu.ts), the card Holds and the Graph Time Machine dialog.
 //
-// flowgate.v02.0056 F2-1: a card's [승인] on the Canvas approves it through the same run control (with the
+// a card's [승인] on the Canvas approves it through the same run control (with the
 // result the shown Graph has for the card); the Canvas is read again after the answer.
 //
 // flowgate.v02.0061 T#15: a card's context menu (run/flowCardMenu.ts) — Hold 설정 / 해제 through the run control's
@@ -78,7 +78,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
-  // flowgate.v02gui.0002 B: a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
+  // a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
   // `gate.can_decide` (gateHeaderState `waiting_confirm`, per card) on a confirmed run read of a writable Flow. The
   // general card approval this was tied to (`runControl.canApprove` / `viewer.can_approve`) was removed by 0119 T-3,
   // which left the card's [승인] never drawn. The decision itself is approveGateTarget's (the Inspector's own path).

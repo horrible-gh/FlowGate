@@ -84,7 +84,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
   }
 
   /**
-   * flowgate.v02test.0025: under "체크포인트 사용" the checkpoint message is always on screen, so the
+   * under "체크포인트 사용" the checkpoint message is always on screen, so the
    * "▼ 여기부터 전송됩니다" line is drawn right next to it. When the chat opens on its recent messages only (or the
    * mode is switched on later), older pages are read until the checkpoint message is loaded. Nothing is drawn for a
    * message that is not on screen. A failed read stops here; the [이전 대화] button stays to try again.

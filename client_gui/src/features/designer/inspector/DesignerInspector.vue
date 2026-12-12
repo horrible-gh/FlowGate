@@ -194,7 +194,7 @@ provide(INSPECTOR_HOST, host)
 const bodyElement = ref<HTMLElement | null>(null)
 provide(INSPECTOR_BODY, { element: bodyElement })
 
-// flowgate.v02.0056 F2-2: a card line written from here ([작성]) stands for the card's line until the Canvas read
+// a card line written from here ([작성]) stands for the card's line until the Canvas read
 // shows its document; every read shown settles them (and opens a document a refused [작성] waits for).
 const readTarget = computed(() => toInspectorTarget(props.selection))
 const target = computed(() => withWrittenCardLines(readTarget.value, cardLinesWritten(readTarget.value)))
@@ -245,9 +245,9 @@ onBeforeUnmount(
     }
   }),
 )
-// flowgate.v02.0074 T#2: a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
+// a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
 // 작업계획 line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
-// flowgate.v02test.0090 (rejection): and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
+// For a rejection, and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
 // the upload asked with, not the selected card's), so a view-only person's window is locked with the reason from here too.
 onBeforeUnmount(setWorkPlanEditOpener((_docId, flowId, projectId) =>
   workPlanOpener(flowId, host, () => documentRefusalOf(projectId, DOCUMENT_UPDATE, (key, params) => t(key, params ?? {}))),

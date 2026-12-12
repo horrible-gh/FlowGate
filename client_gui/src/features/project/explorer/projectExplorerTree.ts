@@ -25,7 +25,7 @@ export interface ExplorerFlow {
   /** v0.1 group number (e.g. "0023"), when the node carries one. */
   number: string | null
   /**
-   * flowgate.v02test.0077: the Flow's display number (`"F77"`) drawn ahead of its name — the server's `flow_label`,
+   * the Flow's display number (`"F77"`) drawn ahead of its name — the server's `flow_label`,
    * else made from `number` the same way (F + the number without leading zeros). Absent when neither is known.
    */
   label?: string | null
@@ -47,7 +47,7 @@ export interface ExplorerGroup {
    */
   flowTotal?: number
   /**
-   * flowgate.v02test.0077: the widest Flow number of the Group, in characters (`F77` = 3, `F100` = 4). Every Flow row
+   * the widest Flow number of the Group, in characters (`F77` = 3, `F100` = 4). Every Flow row
    * of the Group gives its number that width, so the names start at the same place on every line.
    */
   flowLabelWidth?: number
@@ -110,7 +110,7 @@ export interface FilteredExplorerTree {
   revealIds: Set<string>
   /** Ids of rows whose own name matched (empty without a query). */
   matchIds: Set<string>
-  /** flowgate.v02test.0077: ids of the Flows the query named by number (`F77`, `77`, `F77-12`, …), in tree order. */
+  /** ids of the Flows the query named by number (`F77`, `77`, `F77-12`, …), in tree order. */
   idMatchIds: string[]
 }
 
@@ -203,7 +203,7 @@ function matches(name: string, q: string): boolean {
 }
 
 /**
- * flowgate.v02test.0077 (0005-T §4): a Flow / card display id typed into the search.
+ * a Flow / card display id typed into the search.
  *
  * - `flow`: `F77`, `f0077`, `v02test.F77`, `flowgate.v02test.F77`, or digits only (`77`, `bare`).
  * - `card`: the same with a card number — `F77-12`, `F77-012`, `v02test.F77-12`, `flowgate.v02test.F77-12`.
@@ -285,7 +285,7 @@ export function filterExplorerProject(
   const idMatchIds: string[] = []
   if (!project || !q) return { project, revealIds, matchIds, idMatchIds }
 
-  // flowgate.v02test.0077: a Flow also matches by its number (`F77`, `77`, `f0077`, `F77-12`, the full id).
+  // a Flow also matches by its number (`F77`, `77`, `f0077`, `F77-12`, the full id).
   const id = parseExplorerId(q)
   const projectKey = projectKeyOf(project)
   const contextFlowId = options.contextFlowId ?? null

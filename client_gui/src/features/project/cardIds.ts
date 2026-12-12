@@ -1,4 +1,4 @@
-// flowgate.v02test.0077 — the Flow and card display ids on screen (tab `F77`, card head `#12`, Inspector `F77-12`).
+// the Flow and card display ids on screen (tab `F77`, card head `#12`, Inspector `F77-12`).
 //
 // Display names and lookup aliases only: the group id, document ids and node keys stay the stored keys. A Flow number
 // is the group number without its leading zeros, made here from the group id and never stored (the server's

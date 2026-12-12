@@ -36,7 +36,7 @@
       @blur="commitTitle"
     />
     </slot>
-    <!-- flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
+    <!-- the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
     <span v-if="flowRunning" class="conv-head-st conv-head-st--flow" data-test="conv-flow-running" role="status">
       <span class="conv-head-dot" aria-hidden="true" />{{ t('gui.conversation.header.flow_running') }}
     </span>

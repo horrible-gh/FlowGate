@@ -75,7 +75,7 @@
       </template>
       <template v-else-if="lockText">
         <div class="ad" role="status" data-test="git-lock-reason">{{ lockText }}</div>
-        <!-- flowgate.v02test.0068: an open Git session no card shows still blocks every action — say which one and give
+        <!-- an open Git session no card shows still blocks every action — say which one and give
              the way out here (abort it) instead of a bare code. The Git station is the footer icon and reading again is
              the header's refresh, so neither is repeated on this line. -->
         <template v-if="openSession">
@@ -195,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02test.0068 — the Git tab's run box and individual actions, laid out as the approved
+// the Git tab's run box and individual actions, laid out as the approved
 // v16 mockup (mirageglass 9cn8mjxm/v16): scope + 실행, one step chain, the message field, a folded
 // 개별 실행 list whose rows are icon · name · state · one icon button, the whole row dimmed when it
 // has nothing to do. A blocked tab says why in that place instead of a bare 「작업 중」.
@@ -265,7 +265,7 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
-// flowgate.v02test.0120 / 0128: why a remote git command (fetch of the update step, fetch around a push, ...) still
+// why a remote git command (fetch of the update step, fetch around a push, ...) still
 // failed after the server's own retries — the run's `detail`, a passed-over update's `skippedDetail`, or an individual
 // action's error `cause` beside `git_error`. An unknown cause keeps the generic git_error wording above.
 const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
@@ -275,7 +275,7 @@ const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?:
   ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
   index_lock: { ko: '잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Lock file left · retry shortly', ja: 'ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
 }
-// flowgate.v02test.0128 F128-3: a run that stopped in its COMMIT step on git_error failed locally (the server
+// a run that stopped in its COMMIT step on git_error failed locally (the server
 // already cleared a stale lock file when it could prove no git used it), so it never says 「원격에서 받지 못함」.
 const COMMIT_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
   index_lock: { ko: '커밋 실패 · 잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · lock file left · retry shortly', ja: 'コミット失敗 · ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
@@ -295,7 +295,7 @@ function stopReason(p: { readonly error?: string | null; readonly detail?: strin
   }
   return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
 }
-// flowgate.v02test.0068: the open session's kind (git_merge_session.kind), as the Git tab names it.
+// the open session's kind (git_merge_session.kind), as the Git tab names it.
 const SESSION_KINDS: Record<string, { ko: string; en: string; ja: string }> = {
   merge: { ko: '병합 충돌', en: 'merge conflict', ja: 'マージ競合' },
   group_update: { ko: '받아오기 충돌', en: 'update conflict', ja: '取り込み競合' },
@@ -321,7 +321,7 @@ const filteredFiles = computed(() => files.value.filter(f => f.path.toLowerCase(
 const selectedCount = computed(() => files.value.filter(f => !excluded.value.includes(f.path)).length)
 const plan = computed(() => wt.state.execution)
 const paused = computed(() => plan.value?.status === 'stopped')
-// flowgate.v02test.0068: the server run is parked on a conflict session (its merge id) until it is resolved or aborted.
+// the server run is parked on a conflict session (its merge id) until it is resolved or aborted.
 const waiting = computed(() => plan.value?.status === 'running' && plan.value.mergeId != null)
 // The run box hosts the group's conflict / AI / review card exactly while a run is running or stopped; otherwise the
 // Exception list does (DesignerGitPanel passes the same rule to it as `execution-active`), so it is never shown twice.
@@ -355,7 +355,7 @@ const mergeTip = computed(() => {
   if (ahead.value !== 0 && aheadCommits.value === 0 && aheadMerges.value > 0) return words.value.mergeChanges.replace('{n}', String(aheadMerges.value)).replace('{target}', target)
   return undefined
 })
-// flowgate.v02test.0162: the summary line shows one number like its neighbours — the non-merge commits, or the
+// the summary line shows one number like its neighbours — the non-merge commits, or the
 // merge commits when they are all there is. The split stays in the 병합 row and in this cell's tooltip.
 const summaryAhead = computed<number | null>(() => aheadCommits.value === 0 && aheadMerges.value > 0 ? aheadMerges.value : aheadCommits.value)
 const summaryMergeTip = computed(() => {
@@ -371,7 +371,7 @@ function reasonText(code: string | null | undefined): string | null {
   return r ? r[lang.value] : null
 }
 // What stops the tab now, said in place of the box contents and each row's state (never a bare 「작업 중」).
-// flowgate.v02test.0068: the open session that blocks the tab while no conflict / review card shows it.
+// the open session that blocks the tab while no conflict / review card shows it.
 const openSession = computed(() => {
   if (conflict.value) return null
   const b = wt.state.status?.blockers.find((x) => x.code === 'session_open')
@@ -419,7 +419,7 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled && !(mergeNothing.value && !wt.state.merge?.recovery))
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
-// flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
+// why the update was passed over, in words on the line itself (not on hover only).
 function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
   const code = p.skipped?.update
   return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
@@ -453,7 +453,7 @@ const waitText = computed(() => {
   // No card left: the session closed and the server stops or goes on within seconds (the run is read again). An open
   // session no card shows is the lock line's (its kind and [세션 중단]), not this one.
   const ai = p?.conflictAi
-  // flowgate.v02test.0068: the AI resolver is said first — it works on the server whichever tab is open, and when it
+  // the AI resolver is said first — it works on the server whichever tab is open, and when it
   // ended with the conflict left the run box says that it FAILED and why, instead of a wait that never ends.
   if (ai?.state === 'running') return words.value.waitAi.replace('{step}', name)
   if (ai?.state === 'failed') return words.value.waitAiFailed.replace('{step}', name).replace('{why}', aiWhy(ai))

@@ -262,7 +262,7 @@ export async function saveMyAi(providers: ProviderItem[]): Promise<UserAiSetting
   return call(() => putRequest<UserAiSettings>('/api/v1/me/ai-providers', { providers: wire }), 'gui.ai.request_failed.my_save', wire)
 }
 
-// flowgate.v02test.0025: one order over system AI and my AI ("AI 관리" list, every AI selection list).
+// one order over system AI and my AI ("AI 관리" list, every AI selection list).
 export async function fetchMyAiOrder(): Promise<UserAiOrder> {
   return call(() => getRequest<UserAiOrder>('/api/v1/me/ai-order'), 'gui.ai.request_failed.order_load')
 }

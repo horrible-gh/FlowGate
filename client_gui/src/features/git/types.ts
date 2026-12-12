@@ -95,7 +95,7 @@ export interface GitConflictSession {
   // the last failed abort / cleanup of this session as the server recorded it
   // (`abort_failure`), null when there is none. `reason` is git's own line.
   abortFailure?: GitAbortFailure | null
-  // flowgate.v02test.0068: the last AI resolver attempt that was refused or ended with conflicts left
+  // the last AI resolver attempt that was refused or ended with conflicts left
   // (`resolver_attempt`), null when there is none. Kept by the server, so it is still there after a tab switch.
   resolverAttempt?: GitResolverAttempt | null
   // (card B): files that the resolution carried along with the session's own (`companion_files`),
@@ -386,7 +386,7 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
-  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // why a remote git command still failed after the server's own retries
   // (timeout / network / auth / ref_lock / unknown), beside a git_error.
   cause: string | null
 }

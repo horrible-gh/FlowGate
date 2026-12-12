@@ -44,7 +44,7 @@ export function useFlowTabMarks(props: FlowTabMarkProps) {
     return props.runEnds[flowId] ?? null
   }
 
-  /** flowgate.v02test.0068: the Flow's Git run (running / done / skipped / remaining / failed), or null. */
+  /** the Flow's Git run (running / done / skipped / remaining / failed), or null. */
   function gitOf(flowId: string): GitTabActivity | null {
     return props.gitActivity?.[flowId] ?? null
   }

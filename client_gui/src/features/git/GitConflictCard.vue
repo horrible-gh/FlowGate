@@ -49,7 +49,7 @@
         </button>
       </div>
       <p v-if="outcome && !failedAttempt" class="gx-reason" data-test="git-conflict-ai-outcome">{{ outcomeText }}</p>
-      <!-- flowgate.v02test.0068: the server's record of the last AI attempt that failed (it ended with conflicts left),
+      <!-- the server's record of the last AI attempt that failed (it ended with conflicts left),
            with the reason of the refusal and the lines it had lost. Unlike the line above it is still here after a
            tab switch or a reload, so "did it fail or is it still working" is never a guess. -->
       <div v-if="failedAttempt" class="gx-reason gx-ai-failed" role="alert" data-test="git-conflict-ai-failed">

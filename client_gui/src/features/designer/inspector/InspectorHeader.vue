@@ -66,7 +66,7 @@
       <slot name="kind">
         <span class="inspector-header-kind" data-test="designer-inspector-kind">{{ t(kindLabelKey) }}</span>
       </slot>
-      <!-- flowgate.v02test.0077: the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
+      <!-- the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
            id (`flowgate.v02test.F74-1`) and says 복사됨 for a moment; none while the card has no number. -->
       <button
         v-if="target.cardRef"

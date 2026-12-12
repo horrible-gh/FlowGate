@@ -33,9 +33,9 @@ export interface GitExecution {
   detail?: string | null
   // A step passed over without stopping the run (only 받아오기), with the server's code.
   skipped?: Partial<Record<GitExecutionStep, string>>
-  // flowgate.v02test.0128: why that step was passed over, when the server said (the git_error's cause).
+  // why that step was passed over, when the server said (the git_error's cause).
   skippedDetail?: Partial<Record<GitExecutionStep, string>>
-  // flowgate.v02test.0068: the AI resolver of the conflict session this run waits on (`mergeId`): running, or
+  // the AI resolver of the conflict session this run waits on (`mergeId`): running, or
   // failed (it ended with conflicts left) with the server's refusal code and the lines it lost. null = none.
   conflictAi?: GitConflictAi | null
   pushReject?: GitPushReject | null
@@ -57,7 +57,7 @@ export interface GitConflictAi {
   lineCount?: number
   provider?: string | null
 }
-/** flowgate.v02test.0068: what the Git panel tells the Designer's Flow tab about the shown Flow's run (`git-activity`). */
+/** what the Git panel tells the Designer's Flow tab about the shown Flow's run (`git-activity`). */
 export interface GitTabActivity {
   readonly state: 'running' | 'done' | 'skipped' | 'remaining' | 'failed'
   readonly step: GitExecutionStep | null

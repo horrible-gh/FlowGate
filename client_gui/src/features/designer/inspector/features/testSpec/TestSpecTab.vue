@@ -19,7 +19,7 @@
         </template>
         <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-hidden="line.key === 'report'" /></template>
         <template v-if="line.key === 'scenario'">
-          <!-- flowgate.v02.0094: the scenario's AI writing is the line's [AI 호출], as on the other cards' lines: it opens
+          <!-- the scenario's AI writing is the line's [AI 호출], as on the other cards' lines: it opens
                the document's AI call window (nothing is written until it runs); the 지시서 window only saves. -->
           <InspectorAiButton v-if="form !== 'legacy' && line.id" :label="t(aiKey)" :title="refusals.update.value ?? aiReason ?? t(aiKey)" :state="writing ? 'running' : 'enabled'" :disabled="refusals.update.value !== null || (!writing && !card?.can('rewriteAll').enabled)" data-test="test-card-scenario-ai" @click="writeScenario" />
           <InspectorHistoryButton v-if="stage.hasScenario && line.id" :count="reviewCount" data-test="test-card-review-history" @click="openDocumentHistory(line.id)" />
@@ -82,7 +82,7 @@ import { testCardPresentation, testSpecLiveRun, testSpecRunError, testSpecWorktr
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
-// flowgate.v02test.0090: ✎ (the instruction's editor window) is a document change — the server's refusal of
+// ✎ (the instruction's editor window) is a document change — the server's refusal of
 // `project.document.update` turns it off with its sentence.
 const refusals = useDocumentRefusals()
 const decisions = useCardDocumentDecisions(() => props.target)
@@ -93,7 +93,7 @@ const view = computed(() => card.value?.view.value ?? null)
 const stage = computed(() => card.value?.presentation.value ?? testCardPresentation(null))
 const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
-/** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
+/** why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
 const runError = computed(() => testSpecRunError(runState.value))
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 /** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */

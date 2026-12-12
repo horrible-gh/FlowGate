@@ -222,7 +222,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
   }
 
   /**
-   * flowgate.v02test.0067 card 3 — stop the running answer and answer again, as ONE act.
+   * stop the running answer and answer again, as ONE act.
    *
    * The press marks the waiting messages (`replyNow`, kept like the marks themselves) BEFORE it asks for the stop, so
    * the flag is there whenever the run's end is judged: by this screen, by another tab, or after an F5. The stop is the

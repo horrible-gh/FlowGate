@@ -36,7 +36,7 @@ export function retryNextText(outcome: RetryOutcome | null, t: (key: string) => 
 export const CLOSED_SESSION_CODE = 'merge_conflict_aborted'
 
 /**
- * flowgate.v02test.0052 (0008 task 4): the held decision's merge session is closed (the conflict was aborted). [재시도] and
+ * the held decision's merge session is closed (the conflict was aborted). [재시도] and
  * [다시 반영] only read that closed session again (`publish.py` `_merge_outcome` → `merge_conflict_aborted`), so they can
  * never succeed — the card turns them off and leads to cancelling this approval and approving again.
  */
@@ -61,7 +61,7 @@ export interface AbortFlowSession {
 }
 
 /**
- * flowgate.v02test.0052 (0008 task 1): the conflict card's [병합 중단] ends like [새 커밋으로 다시 승인]: ① close the
+ * the conflict card's [병합 중단] ends like [새 커밋으로 다시 승인]: ① close the
  * conflict review (merge abort), ② cancel the approval parked on it (`cancelAfterAbort`, only when the server now says it
  * is cancelable), ③ leave the guidance "확인 카드에서 [승인]" in `reapproval` (code = why ② failed, null = done). Steps
  * run in this order and stop at the first refusal: a refused abort changes nothing; a refused cancel leaves the closed
@@ -166,7 +166,7 @@ export function useGateOperations(project: () => string | null, flow: () => stri
   const selected = shallowRef<GateOperation | null>(null)
   const busy = ref(false)
   const notice = ref<string | null>(null)
-  /** flowgate.v02gui.0004 §B: how the last "새 커밋으로 다시 승인" ended (code null = ready for the person's approval). */
+  /** how the last "새 커밋으로 다시 승인" ended (code null = ready for the person's approval). */
   const reapproval = ref<{ decisionId: string; code: string | null; nodeKey?: string } | null>(null)
   /** Accepted retries by decision id: the decision version and error code they were sent at (see `retryOutcomeOf`). */
   const retried = ref<Record<string, { version: number; code: string | null }>>({})

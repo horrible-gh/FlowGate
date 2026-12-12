@@ -240,7 +240,7 @@
             >
               <div class="inspector-ai-pop-title">{{ gearWindowTitle(item.role) }}</div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
-                <!-- flowgate.v02test.0123 F123-3 (fix): the card's own value is marked by a yellow dot right after the item name, as
+                <!-- the card's own value is marked by a yellow dot right after the item name, as
                      on 내 설정 › 카드 실행 시간 (`이 카드만` on hover); beside the boxes there is only [↺]. The 360px window leaves the
                      controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● 이 카드만` text there did not and was drawn over
                      the unit box. -->
@@ -586,7 +586,7 @@ function gearFields(role: string): readonly CardSettingsField[] {
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
   if (!item) return false
-  // flowgate.v02test.0123: a time setting's shown seconds against its default (the server's `default` is the reader's
+  // a time setting's shown seconds against its default (the server's `default` is the reader's
   // effective value; a card without its own value shows that default, so it is never marked).
   if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field) !== cardSettingsDurationDefault(card.node.value, field)
   const fallback = field === 'ai_judge_mode'
@@ -717,7 +717,7 @@ function cardField(field: CardSettingsField): FieldView {
     const instructionOff = kind.value !== 'run' || instructionHeld.value || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'instruction_review_count'))
     if (resultOff && instructionOff) reason = 'reason.review_off'
   }
-  // flowgate.v02test.0123: a time setting without the card's own value shows its default (the server may send value null).
+  // a time setting without the card's own value shows its default (the server may send value null).
   const shown = cardSettingsIsDurationField(field) ? cardSettingsDurationShown(node, card.pending.value, field) : value
   return { value: cardSettingsText(shown), options, disabled: reason !== null, reason }
 }
@@ -816,7 +816,7 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
       disabled: view.disabled,
       reason: view.reason ? t(k(view.reason)) : planHint(name),
       failure: failureOf(name),
-      // flowgate.v02test.0081: the time settings are [number][unit] boxes over seconds
+      // the time settings are [number][unit] boxes over seconds
       ...(cardSettingsIsDurationField(name) ? { duration: { min: DURATION_RANGE[name][0], max: DURATION_RANGE[name][1] } } : {}),
     }
   }
