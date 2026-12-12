@@ -190,7 +190,7 @@ export function runWaitText(
   te: (key: string) => boolean,
 ): string {
   const head = t(`gui.designer.top.run_idle_reasons.${result.idleReason ?? ''}`)
-  // flowgate.v02.0124 T#2 (D8): the first blocking card first — its title, the server's reason as it is, `외 N`, and how it
+  // the first blocking card first — its title, the server's reason as it is, `N more`, and how it
   // is released (the server's `release` code, when the words exist).
   const first = result.blocking[0]
   if (first) {

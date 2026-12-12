@@ -350,7 +350,7 @@ export const resetPassword = (id: string) =>
 export const resetTfa = (id: string) =>
   call(() => postRequest<SystemUser>(`${user(id)}/tfa-reset`, {}), 'save_failed')
 
-// ── System › "일반" (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
+// ── System › General ─────────────────────────────
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
@@ -473,7 +473,7 @@ export const getSecurity = () => call(() => getRequest<SecurityResponse>(`${API}
 export const saveSecurity = (patch: Partial<SecurityPolicy>) =>
   call(() => putRequest<SecurityResponse>(`${API}/system/security`, patch), 'save_failed')
 
-// ── System › 환경변수 · PATH (flowgate.v02test.0114) ───────────────────────────────
+// ── System › Environment variables · PATH ───────────────────────────────
 // The common contract of cards 1~5: /env-vars, /system-paths and /commands (administrators only).
 // Bodies are built field by field; a PUT /env-vars without `value` keeps the stored (secret) value.
 

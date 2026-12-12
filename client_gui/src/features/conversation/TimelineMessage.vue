@@ -148,7 +148,7 @@ const props = defineProps<{
   /** sent while the AI answered; the AI answers it once the current answer ends. */
   waiting?: boolean
   readOnly?: boolean
-  /** flowgate.v02test.0025: the ⋯ checkpoint menu is offered (context setting 체크포인트 사용). */
+  /** the ⋯ checkpoint menu is offered (context setting Use checkpoints). */
   canCheckpoint?: boolean
   /** This message's checkpoint kind when it is the chat's checkpoint, else null. */
   checkpointKind?: CheckpointKind | null

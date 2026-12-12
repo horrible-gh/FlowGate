@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02test.0081 (0029-T, 시안 v4): one time setting as two boxes — [number][unit ▾ 시간 / 분 / 초] — kept in
+  <!-- one time setting as two boxes — [number][unit ▾ hours / minutes / seconds] — kept in
        seconds (number × unit). It first shows the largest unit that divides the value (14400 → [4][시간], 150 →
        [150][초]). The number is taken on Enter or when the box loses focus (Esc puts the shown value back); a unit picked
        is taken at once with the number in the box. A value outside [min, max] is moved to the nearest edge and a line

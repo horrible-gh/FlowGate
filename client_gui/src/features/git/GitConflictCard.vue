@@ -372,7 +372,7 @@ const { askAbort, askForceCleanup } = useAbortMergeConfirm()
 .gx-ai-failed { display: flex; flex-direction: column; gap: 3px; }
 .gx-ai-failed code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
 .gx-companions { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-/* flowgate.v02test.0042 (mockup v7 item 3): a card result's conflict is a blue note with [→ 카드로 이동], never a dead end. */
+/* a card result's conflict is a blue note with [→ Go to card], never a dead end. */
 .gx-card-handled { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(75, 163, 255, 0.4); border-radius: 8px; background: rgba(75, 163, 255, 0.1); }
 .gx-card-handled b { color: #7cc0ff; font-size: 12.5px; }
 .gx-card-handled span { color: #c0d0e2; font-size: 12px; line-height: 1.5; }

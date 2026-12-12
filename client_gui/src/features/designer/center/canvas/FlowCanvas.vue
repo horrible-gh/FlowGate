@@ -318,7 +318,7 @@ const emit = defineEmits<{
   'open-document': [document: import('./cardDocumentButtons').CardDocumentOpen]
   'node-approve': [nodeId: string]
   'node-cancel': [nodeId: string, attemptId: string]
-  /** flowgate.v02.0061 T#14: a card's 병합 충돌 (its result's merge conflict) was pressed. */
+  /** a card's merge conflict (its result's merge conflict) was pressed. */
   'node-conflict': [nodeId: string]
   /** an item of a card's context menu was chosen. */
   'node-menu': [nodeId: string, key: FlowCardMenuKey]

@@ -325,14 +325,14 @@ export interface ConversationSession {
    */
   stopRun(): Promise<void>
   /**
-   * flowgate.v02test.0067 card 3 — [지금 멈추고 다시 답하기]: stops the open chat's run the way [중지] does and, once
+   * [Stop now and answer again]: stops the open chat's run the way [Stop] does and, once
    * the stop is confirmed (the run has ended, not before), calls the AI once more; that call reads the waiting messages
    * too. Only while a message waits (`followUp`); pressing it again meanwhile does nothing. A refused stop leaves the
    * run and the waiting messages as they were.
    */
   replyNow(): Promise<void>
   /**
-   * flowgate.v02test.0067 #2: [중지] of the «카드 실행이 끝나면 이어서 답합니다» line — gives up the wait only (the
+   * [Stop] of the «Answer continues after the card run» line — gives up the wait only (the
    * messages stay stored, no call follows). The card's run goes on: nothing is sent to the Flow.
    */
   cancelFlowWait(): void

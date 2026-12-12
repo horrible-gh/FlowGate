@@ -25,7 +25,7 @@
           <button v-if="(plan.error !== 'merge_conflict' || !conflict) && rejectKind !== 'auth' && rb?.phase !== 'done'" type="button" class="tb" data-test="git-retry" :disabled="disabled" @click="execute(true)">{{ retryLabel }}</button>
           <button type="button" class="ib sm gh2" data-test="git-cancel" :title="words.cancelRun" :aria-label="words.cancelRun" @click="wt.clearExecution()"><GitIcon name="x" :size="13" /></button>
         </div>
-        <!-- flowgate.v02test.0068: the server run waits on a conflict session (받아오기 or 병합). Say so instead of
+        <!-- the server run waits on a conflict session (Fetch or merge). Say so instead of
              「멈춤」, and host the conflict card right here: the run goes on by itself once the session is resolved. -->
         <div v-else-if="waiting" class="bar gq-stop" role="status" data-test="git-execution-waiting" :data-ai="plan.conflictAi?.state ?? undefined">
           <span v-if="plan.conflictAi?.state === 'running'" class="spin"><GitIcon name="spin" :size="13" /></span>
@@ -557,7 +557,7 @@ watch([() => wt.ticket()?.groupId, () => plan.value?.jobId], () => { rb.value = 
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]
   if (!n) return []
-  // flowgate.v02test.0068: 「충돌 — 위 카드에서 해결하세요」 points at the conflict card: never said while no card is shown
+  // 「conflict — Resolve on the card above」 points at the conflict card: never said while no card is shown
   // (the open-session line above then says what is open and how to end it).
   if (n.code === 'merge_conflict' && !conflict.value) return []
   const params = n.params ?? {}

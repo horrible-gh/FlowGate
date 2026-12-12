@@ -63,7 +63,7 @@ export const FLOWGATE_EDGE_TYPE = 'flowgate'
 export interface FlowGateNodeData {
   documents?: readonly CardDocumentButton[]
   kind: string
-  /** flowgate.v02.0045 T0019: the document type, so a 설계 card is named like its Palette card. */
+  /** the document type, so a design card is named like its Palette card. */
   docType?: string | null
   title: string
   state: string | null

@@ -181,7 +181,7 @@ export default {
       done: '完了',
       blocked: '保留',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'モデルの容量超過により呼び出しが終了しました。',
@@ -427,7 +427,7 @@ export default {
     archived: 'アーカイブ済み',
     cards: 'カード',
     enter_open: 'Enter で開く',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'プロジェクトを開いてください',
     open_project: 'プロジェクトを開く',
   },

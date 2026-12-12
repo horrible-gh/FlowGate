@@ -154,7 +154,7 @@ export interface GitSource {
    */
   baseRevertAll?(projectId: string, trackedFiles: string[], expectedUntrackedTotal: number): Promise<GitBaseRevertAllResult>
 
-  // flowgate.v02.0065 — `Git 연결`: the existing project Git settings contracts (api.ts).
+  // `Git connection`: the existing project Git settings contracts (api.ts).
   fetchGitConfig(projectId: string): Promise<GitConfigView>
   testGitConnection(projectId: string, input: GitConfigSave): Promise<GitConnectionTest>
   saveGitConfig(projectId: string, input: GitConfigSave): Promise<GitConfigView>

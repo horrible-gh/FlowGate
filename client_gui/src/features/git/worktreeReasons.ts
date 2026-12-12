@@ -253,7 +253,7 @@ export function applySummaryMessage(summary: { kind: string; n?: number } | null
   return key ? { key, params: { n: summary.n ?? 0 } } : null
 }
 
-// flowgate.v02.0067 T#3 — what the `Base 반영` tab lists and when it shows the follow-up Push (R §5).
+// what the `Base Apply` tab lists and when it shows the follow-up Push (R §5).
 
 /**
  * The merge targets the `머지 대상` choice lists: only the ones E8 admits (`eligible`). A FlowGate

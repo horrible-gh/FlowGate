@@ -271,7 +271,7 @@ function onIdChange(value: string): void {
 // *previous* name regardless of whether the id field happens to be touched right now --
 // otherwise a manual "제안" started while id was already touched leaves its ticket alive
 // across the name edit, and its stale response later applies the old name's slug to the
-// new name (and leaves the "제안" Button's loading state stuck, T#2 §9).
+// new name (and leaves the "Suggest" button's loading state stuck).
 watch(name, (value) => {
   cancelPendingSuggest()
   if (idTouched.value) return

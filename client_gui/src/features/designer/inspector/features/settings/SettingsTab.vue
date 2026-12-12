@@ -14,27 +14,27 @@
        the progress-after-review row is gone with its setting;
        a RUN card whose instruction is used has the 지시 AI row under it (O2 0007-TR §4-1: none = the run AI,
        then the assigned AI).
-       flowgate.v02.0061 T#14: a Graph card is also locked (the same 🔒 실행 중 line, every control off) while its Flow's
+       a Graph card is also locked (the same 🔒 Running line, every control off) while its Flow's
        run is running, paused or stopping (`target.editLock`), without waiting for the settings read to say so.
        also while the run's status is not confirmed (`unknown`; the lock line then says so).
-       flowgate.v02.0113 T#1 (0002-D 개정 §3.13) replaces the run lock here: only an actually running card is locked
+       Only an actually running card is locked
        (the server's `locked` or the node run's `node_running`); a waiting, done or error card takes its settings.
-       flowgate.v02.0072 T#3: a Graph work plan (WP) card — the [switch] AI 사전 지시서 작성 line, then the same 실행 설정
+       a Graph work plan (WP) card — the [switch] AI Write preliminary instructions line, then the same Run settings
        block with its AI named 작업 AI (작업 AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾ 실행 제한 시간 · 검수 기준). Each change
        is one card setting saved at once, with the same lock, failure icon and read failure as every card. The switch is
        a card value: nothing writes a pre-instruction from it yet (its tooltip says so) and off deletes no Step's
        pre-instruction; the 작업 / 검수 AI are the card's, not the plan's Steps' AI.
-       flowgate.v02.0113 T#4 (0030-M §1, 0029-TR 시안, D 개정 §6.3): the AI tab of a card with AI roles shows four rows —
+       the AI tab of a card with AI roles shows four rows —
        지시 AI · 실행 AI · 검수 AI (each its own select with 사용하지 않음; none chosen shows 미설정) and 검수 횟수 (안 함 · 1회 ·
        2회 · 3회) — then [고급 ▾], which opens 실행 설정 (재시작 · 실행 제한 시간 · 검수 기준) and 지시서 검수 (지시서 검수 AI ·
-       지시서 검수 횟수). flowgate.v02gui.0029 (0003-CH C안): the fold is gone — each AI row has a ⚙ on its right that opens
+       instruction review count). Each AI row now has a ⚙ on its right that opens
        that AI's own advanced settings in a small window under the row (지시 AI: 지시서 검수 AI · 횟수, 실행 AI: 재시작 ·
        실행 제한 시간, 검수 AI: 검수 기준 · 검수 횟수 소진 시); a click outside or Esc closes it, one at a time, closed when a
        card opens; a value picked in it keeps it open. It opens above its row when the Inspector has no room under it
        (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no 지시 AI; a card that omits its instruction keeps its 지시 AI and 지시서 검수 off with
        their values kept; 검수 횟수 and 검수 기준 are off while the review AI is 사용하지 않음. No notice, warning, status or
        explanation line is drawn, in the ⚙ window either (0003-CH: what 검수 횟수 소진 시 does is its label's tooltip). Values are saved through the same card settings change as before.
-       flowgate.v02test.0081 (0029-T, 시안 v4): the time settings (실행 제한 시간 · 검증 1회 시간) are [number][unit ▾] boxes over
+       the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
        seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's 작업 AI, none in the case
        writing zone — whose window (테스트 실행 시간 설정) holds 자동 케이스 · AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the
        judgement is 고정; its rows stay in the window, so the AI tab keeps its rows. -->
@@ -254,7 +254,7 @@
                     data-test="inspector-duration-own"
                   />
                 </template>
-                <!-- flowgate.v02test.0081: a time setting is [number][unit ▾] (seconds); the AI judgement is [케이스 수 | 고정]. -->
+                <!-- a time setting is [number][unit ▾] (seconds); the AI judgement is [case count | Pin]. -->
                 <InspectorDurationInput
                   v-if="cardSettingsIsDurationField(field)"
                   :class="{ 'is-modified': fieldModified(field) }"
@@ -310,7 +310,7 @@
                   @keydown.enter.prevent="commitVerifyCustom(field)"
                   @change="commitVerifyCustom(field)"
                 />
-                <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 카드 ⚙): nothing is drawn while the card takes the default (my value from
+                <!-- nothing is drawn while the card takes the default (my value from
                      내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
                      above) and [↺] here (clears the card's value, the default applies again). -->
                 <button
@@ -469,7 +469,7 @@ const card = {
 }
 const resultFields = ['result_cause', 'follow_scope'] as const
 const instructionReviewFields = computed(() => AI_ADVANCED_FIELDS.instructionReview.filter(field => aiFieldOf(field)))
-/** flowgate.v02gui.0032: a written instruction shows its 지시 AI as 사용하지 않음 (held). */
+/** a written instruction shows its instruction AI as Do not use (held). */
 const instructionHasBody = computed(() => instructionWritten(props.target.cardDocuments))
 const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSettingsValue(card.node.value, card.pending.value, 'instruction'), card.pending.value, instructionHasBody.value))
 /** F81: a test card has no instruction AI row; its rows are drawn once per zone. */
@@ -486,7 +486,7 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
   if (field === 'instruction_role' && (instructionHeld.value || instructionHasBody.value)) return
   if (!roleDisabled(field)) void card.change(field, value)
 }
-/** flowgate.v02.0113 T#4: an omitted instruction keeps its 지시 AI and instruction review values, off. */
+/** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
 /** F81: the test card's brief — omitted (the 지시서 작성 zone is off, its values kept) and written (지시 AI not called). */
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
@@ -555,12 +555,12 @@ function aiFieldOf(field: CardSettingsField): boolean {
 }
 type GearRole = keyof typeof AI_GEAR_FIELDS
 /**
- * flowgate.v02gui.0029 (0003-CH Coff): the advanced items each AI row's ⚙ opens, for the fields the card has (a 테스트
+ * the advanced items each AI row's ⚙ opens, for the fields the card has (a test
  * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the 실행 AI's ⚙ (else
  * the last row's), so no setting drops off the tab.
  */
 const gearGroups = computed(() => {
-  // flowgate.v02test.0081: a test card's one ⚙ is its test run work AI's — the time settings, 횟수 only while fixed.
+  // a test card's one ⚙ is its test run work AI's — the time settings, count only while fixed.
   if (kind.value === 'test') {
     const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
     const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
@@ -603,13 +603,13 @@ function gearWindowTitle(role: string): string {
 }
 /**
  * A time setting's shown seconds: the one sent and not answered yet, else the card's own value, else the server's
- * `default` (the reader's effective value, flowgate.v02test.0123), else the contract's.
+ * `default` (the reader's effective value), else the contract's.
  */
 function durationOf(field: CardSettingsField): number | null {
   if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field)
   return cardSettingsDurationSeconds(cardSettingsValue(card.node.value, card.pending.value, field))
 }
-/** flowgate.v02test.0123 F123-3: the card keeps its own value for this time setting (`● 이 카드만` · [↺]). */
+/** the card keeps its own value for this time setting (`● This card only` · [↺]). */
 function durationOwn(field: CardSettingsField): boolean {
   return cardSettingsIsDurationField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
 }
@@ -675,7 +675,7 @@ const locked = computed(() => {
   return row !== null && settingsRowPhase(row) === 'in_progress'
 })
 
-/** TR0031 rev1: the lock line while only the unconfirmed run status locks the card (else the 🔒 실행 중 line). */
+/** The lock line while only the unconfirmed run status locks the card (else the 🔒 Running line). */
 const lockText = computed(() =>
   source.value === 'card' && card.node.value === null && props.target.nodeRun?.nodeRunning !== true && props.target.editLock === 'unknown'
     ? t('gui.designer.center.run_lock_pending')
@@ -767,14 +767,14 @@ function segmentOptions(field: 'instruction', values: readonly string[]): Inspec
   return values.map((value) => ({ value, label: t(k(`${field}.${value}`)), title: reason ? t(k(reason)) : null }))
 }
 
-/** flowgate.v02.0056 F2-1: the 지시 AI row — a RUN card (Graph) whose instruction is used (the value shown). */
+/** the instruction AI row — a RUN card (Graph) whose instruction is used (the value shown). */
 const instructionAiShown = computed(() => {
   const shownKind = kind.value
   return source.value === 'card' && shownKind !== 'plan' && cardSettingsInstructionAiShown(shownKind, cardSettingsValue(card.node.value, card.pending.value, 'instruction'))
 })
 
 /**
- * flowgate.v02.0144 T-B (0003-NR §4.2a(6)(7)): the older AI form (지시 AI row, 실행 설정 block, instruction review block) is
+ * the older AI form (instruction AI row, Run settings block, instruction review block) is
  * drawn only for a Graph card whose settings answer has come without AI roles (`ai_roles` null or missing). Before
  * the answer (loading, a card just placed) none of it is drawn. the earlier change: a re-read after the settings
  * context moved keeps the last answer drawn until the new one comes (useCardSettings `identity`).
@@ -806,7 +806,7 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
     if (!shown.includes(name)) continue
     if (name === 'after_review_exhausted' && !card.node.value?.fields.after_review_exhausted) continue
     if (card.node.value?.aiRoles && (name === 'run_ai' || name === 'review_ai')) continue
-    // flowgate.v02test.0053 0003-T: a card the server gives no 검증 option (a plan card, a v0.1 sequence row) draws none.
+    // a card the server gives no verification option (a plan card, a v0.1 sequence row) draws none.
     if ((name === 'verify_max_runs' || name === 'verify_run_sec') && (kind.value !== 'run' || source.value !== 'card' || !card.node.value?.fields[name])) continue
     const view = views.value[name]
     out[name] = {

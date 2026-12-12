@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0051 stage 2 — the 조사 card's documents tab body (0035 v7 research.*): the instruction and report slot
+  <!-- the investigation card's documents tab body (0035 v7 research.*): the instruction and report slot
        lines, built from the common slot list part. A thin container: researchCardModel decides the lines from
        the target; the document icon (or the line's name) opens a document in its window, ✎ straight in its
        editor. No server call of its own.
@@ -59,12 +59,12 @@ function lineOf(slot: ResearchSlot): InspectorSlotView {
     danger: slot.state?.tone === 'danger',
     open: slot.open,
     author: authorOf(slot.key),
-    // flowgate.v02.0056 F2-2: 문서 없음 [작성] · Empty · the history number · [AI 호출] of the card's own line.
+    // No document [Write] · Empty · the history number · [AI call] of the card's own line.
     ...cardLineRow(props.target, slot, slot.key),
   }
 }
 
-/** flowgate.v02.0056 F2-1: the card line's author (the instruction line: 지시 AI or a person), as the server sent it. */
+/** the card line's author (the instruction line: instruction AI or a person), as the server sent it. */
 function authorOf(key: string): string | null {
   return props.target.cardDocuments.find((line) => line.slot === key)?.author ?? null
 }

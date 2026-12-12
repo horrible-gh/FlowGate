@@ -1,4 +1,4 @@
-// State of the chat quick message row (flowgate.v02test.0072 card 2): the project's buttons, which ones are on, and
+// State of the chat quick message row: the project's buttons, which ones are on, and
 // the text a send carries. The composer owns one instance; the row component only renders it.
 //
 // - 'sticky' (계속) buttons stay on until pressed again. Their on-state lives in the browser (localStorage), per user

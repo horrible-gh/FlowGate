@@ -215,7 +215,7 @@ export function closeDocumentHistoryWindow(docId: string): void {
 }
 
 /**
- * Closes every window — document and history, and (flowgate.v02.0056 F2-2) every [작성] and AI call window with
+ * Closes every window — document and history, and every [Write] and AI call window with
  * the written lines and the followed runs (sign-out, tests).
  */
 export function closeAllDocumentWindows(): void {

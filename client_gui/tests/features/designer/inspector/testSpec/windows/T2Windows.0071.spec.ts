@@ -126,7 +126,7 @@ describe('0071 T2 preservation model', () => {
 })
 
 describe('0071 T2 brief window', () => {
-  // flowgate.v02.0094: the window only saves — no writer AI name, no length line, no 「저장 후 시나리오 다시 작성」.
+  // The window only saves — no writer AI name, no length line, no "Rewrite scenario after saving".
   it('saves the instruction through the document API and starts no AI writing', async () => {
     const w = await render('brief')
     expect(w.text()).not.toContain('Writer AI'); expect(w.find('[data-test="brief-count"]').exists()).toBe(false)

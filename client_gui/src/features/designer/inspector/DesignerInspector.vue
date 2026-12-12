@@ -21,7 +21,7 @@
        the body element is provided to the tab parts (INSPECTOR_BODY) so a part can
        take input over the whole tab; a `fill` tab's section takes the body's
        free height.
-       flowgate.v02.0053 T#9: one more header place — the ✎ 메모 part (`headerMemo`, the first that applies);
+       one more header place — the ✎ Memo part (`headerMemo`, the first that applies);
        without one the header keeps its dim, disabled ✎ 메모.
        (B1): the host also carries the card title save (`save-title`, the Center column's) — the
        header edits the card's title in its title area and saves it through the host.
@@ -165,7 +165,7 @@ const props = withDefaults(
     /** F137: choosing one of them. */
     chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
     /**
-     * flowgate.v02test.0042: a request to show one tab of one card (the Canvas card's 병합 충돌, a notification's [열기],
+     * a request to show one tab of one card (the Canvas card's merge conflict, a notification's [Open],
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
@@ -324,7 +324,7 @@ const tabs = computed(() => {
     if (key === 'ai' || (key === 'settings' && requirement)) {
       return contributions.value.some(entry => entry.tab?.key === key)
     }
-    // flowgate.v02test.0042: a conditional tab (병합 · 충돌) only while a contribution to it is visible.
+    // a conditional tab (merge · conflict) only while a contribution to it is visible.
     if (INSPECTOR_CONDITIONAL_TABS.includes(key)) {
       return contributions.value.some(entry => entry.tab?.key === key && tabVisible(entry))
     }
@@ -389,7 +389,7 @@ const emptyTabMessage = computed(() => {
   if (!target.value?.docId && activeTab.value === 'qna') return ''
   // (CH): every card with settings has its form now (a Graph card, just placed
   // or done); a Node with none (a work plan card, a v0.1 document outside the sequence) keeps an empty
-  // settings area — no "why not" sentence (the 0052 T#2 reasons, "v0.1 단계에 속하지 않은 Node" among them).
+  // settings area — no "why not" sentence (including the reason that a Node is not part of a v0.1 stage).
   if (activeTab.value === 'settings') return ''
   return t('gui.designer.inspector.pane.empty')
 })

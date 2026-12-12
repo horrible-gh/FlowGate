@@ -1,4 +1,4 @@
-// flowgate.v02test.0053 1-D — the card's `검증` line state. The tab's visibility supplier (one per Inspector Frame) owns the
+// the card's `verification` line state. The tab's visibility supplier (one per Inspector Frame) owns the
 // reading: on selection, again soon while the line is shown, at the moment a running card's line would appear, otherwise
 // slowly; 403 / 404 hide the line and stop asking. The answers are shared per card, so the line part (mounted only while
 // the line is shown) draws the same answer and its actions write back into it. A button always names the exact run the

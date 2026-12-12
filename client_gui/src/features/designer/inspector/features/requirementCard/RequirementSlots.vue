@@ -1,8 +1,8 @@
 <template>
-  <!-- flowgate.v02.0051 stage 2 — the 요구사항 / 버그 card's documents tab body (0035 v7 req.draft /
+  <!-- the requirement / bug card's documents tab body (0035 v7 req.draft /
        req.ok). A thin container: requirementCardModel decides the lines; the document icon (or the line's
        name) opens a document in its window, ✎ straight in its editor. No server call.
-       flowgate.v02.0053 T#5 (0053 CH) — 요구사항 (버그 on a bug) · AI 위임 while AI 위임 is on. -->
+       requirement (bug on a bug) · AI Delegate while AI Delegate is on. -->
   <section class="inspector-requirement-card" data-test="inspector-requirement-card" :data-doc-type="target.docType ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
       <!-- a document line's [업로드][다운로드]. -->
@@ -53,7 +53,7 @@ function lineOf(slot: RequirementSlot): InspectorSlotView {
     focus: slot.focus,
     danger: slot.state?.tone === 'danger',
     open: slot.open,
-    // flowgate.v02.0056 F2-2: 문서 없음 [작성] · Empty · the history number · [AI 호출] of the card's own line (the
+    // No document [Write] · Empty · the history number · [AI call] of the card's own line (the
     // root document line is the card's `requirement` line).
     ...cardLineRow(props.target, slot, slot.key === 'document' ? 'requirement' : slot.key),
   }

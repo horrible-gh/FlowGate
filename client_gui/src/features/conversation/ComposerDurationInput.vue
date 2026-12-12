@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02test.0108 F108-6: the ⚙ window's [숫자][단위▾] time input, shared by 명령 실행 제한 (대화 tab) and
+  <!-- the ⚙ window's [number][unit▾] time input, shared by command execution limit (Chat tab) and
        채팅 최대 시간 (AI tab). The value is seconds, or null for 제한 없음 (the number box is then disabled and shows —).
        A unit pick saves the shown number × the new unit at once (1 when coming from 제한 없음); a typed number saves on
        Enter / blur and Esc puts the shown value back. Only positive whole numbers are kept, and a value outside

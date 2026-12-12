@@ -4,7 +4,7 @@
        (no guidance text — the earlier change) while no Flow is open.
        User actions become Center session actions; this part knows nothing about Vue Flow.
        S3+S4: the Canvas's structure edits go to the session's draft actions.
-       flowgate.v02.0045 TR0020 rev2: 되돌리기 / 검증 / 실행 are Toolbar tools. TR0020 rev3: no
+       Revert / verification / Run are toolbar tools. No
        편집 / 편집 마치기 — a Flow that already ran is edited right on the Canvas (the session picks
        what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
        검증 note (the edit note is gone); a refused save reads the Flow again by itself, and the
@@ -17,7 +17,7 @@
        the Canvas is editable only while the Flow's run does not lock it (the session's run marks:
        running / paused / stopping); the marks also draw the lock note, the protected lines and the running lines. A
        card's 병합 충돌 asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
-       flowgate.v02.0061 T#15: a card's context menu is the session's (cardMenu / chooseCardMenu: Hold 설정 / 해제,
+       a card's context menu is the session's (cardMenu / chooseCardMenu: Set / release Hold,
        되돌리기), and the Graph Time Machine's confirmation and outcome are the session's dialog (timeMachine).
        (B1): a card title is no longer edited on the Canvas — the Inspector header saves it through the
        session (saveNodeTitle, wired by the Center column).
@@ -182,7 +182,7 @@ function cardMenuOf(nodeId: string) {
 }
 
 /**
- * flowgate.v02test.0042 (mockup v7): a card's 병합 충돌 opens that card's '병합 · 충돌' Inspector tab — the one window event every
+ * a card's merge conflict opens that card's 'merge · conflict' Inspector tab — the one window event every
  * "open this card's merge" goes through (the Center column selects the card and asks the Inspector for the tab).
  */
 function openCardMerge(flowId: string, nodeKey: string) {
@@ -235,7 +235,7 @@ const tabConflicts = computed(() => {
   return conflicts
 })
 /**
- * flowgate.v02test.0066 #36-1: what the tabs show — 병합 충돌 or AI 해결 중 · n/m — from the Git panel's own answers
+ * what the tabs show — merge conflict or AI resolving · n/m — from the Git panel's own answers
  * (the Project's git/status rows, and the AI run of the tabs that have a conflict), for every open tab. The Graph's
  * answer above still decides a tab Git has no conflict row for.
  */

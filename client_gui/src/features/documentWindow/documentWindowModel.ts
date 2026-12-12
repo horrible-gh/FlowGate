@@ -108,7 +108,7 @@ export interface DocumentBodyStatus {
 export type DocumentViewerAction = 'recover' | 'reenter' | 'edit'
 
 /**
- * The view footer's actions (flowgate.v02.0070 T#3, 0003-NR §3 B3): an unreadable body offers [복구] (only when
+ * The view footer's actions: an unreadable body offers [Restore] (only when
  * diagnosed recoverable) and [본문 다시 입력] instead of [편집] — both open the same editor, so never together;
  * a readable or empty body offers [편집]; a failed read or the first read offers nothing (the body has its
  * retry). Nothing is offered to a person who may not edit the document. `status` is null when the view is not

@@ -169,7 +169,7 @@ export interface GitSession {
    */
   abortOpenSession(target: ForceCleanupTarget): Promise<{ code: string; reason: string | null } | null>
   /**
-   * flowgate.v02test.0068: the open session worktree status names for the shown Flow (null = none). A 받아오기 conflict
+   * the open session worktree status names for the shown Flow (null = none). A Fetch conflict
    * session git/status gave no conflict row for is shown by the conflict card all the same, so it can always be
    * resolved or aborted there; git/status is read again when that changes the card.
    */

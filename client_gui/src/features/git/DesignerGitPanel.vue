@@ -350,7 +350,7 @@ function openTargetDiff(path: string, letter: string, target: string): void {
 
 provide(GIT_WORKTREE_CONTEXT, { worktree, diff, openFileDiff, openTargetDiff, confirm: askConfirm })
 
-// flowgate.v02test.0068: the shown Flow's Git run (실행) or individual 받아오기 / 병합 / 푸시, for its Flow tab — a turning
+// the shown Flow's Git run (Run) or individual Fetch / merge / Push, for its Flow tab — a turning
 // mark while it goes on, then done / update skipped / stopped with the step and code (`git-activity`). A Flow switch
 // stops the old Flow's run on this side, so its running mark goes without a result.
 const TAB_BUSY: readonly string[] = ['execution', 'update', 'merge', 'push']

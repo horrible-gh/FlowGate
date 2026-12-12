@@ -85,7 +85,7 @@
       @close="closeChange(view.key)"
     />
     <!-- Sending, editing and deleting a message are the server's project.document.update: when it says no, the input and the
-         message menus are off and one line says why (flowgate.v02test.0090). -->
+         message menus are off and one line says why. -->
     <PermissionNote v-if="editRefused" :project-id="projectId" :actions="['project.document.update']" data-test="conv-permission-note" />
     <ConversationComposer
       ref="composerEl"
@@ -369,7 +369,7 @@ const stopState = computed(() => {
   const own = session.startStop.value
   return own !== 'none' ? own : start.stopState.value
 })
-// flowgate.v02test.0067 card 3: [지금 멈추고 다시 답하기] sits on the follow-up line, only while a message waits.
+// [Stop now and answer again] sits on the follow-up line, only while a message waits.
 const replyNowView = computed(() => {
   const view = session.followUp.value
   return view && view.reason === 'run' && !inputReadOnly.value ? { stopping: view.stopping, editsFiles: view.editsFiles } : undefined

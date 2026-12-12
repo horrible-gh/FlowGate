@@ -184,7 +184,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     )
   }
 
-  // flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).
+  // the Group a context menu's New Flow named, for that dialog only (null = the default above).
   const flowCreateGroup = ref<string | null>(null)
   watch(dialog, (next) => {
     if (next !== 'flow-new') flowCreateGroup.value = null

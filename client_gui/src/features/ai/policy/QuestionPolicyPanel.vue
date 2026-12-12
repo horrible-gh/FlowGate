@@ -106,7 +106,7 @@ import '../aiBaseSelect.css'
 import { loadPolicy, savePolicy, loadSections, saveSection, loadProviders, startAssistant, assistantResult, type Reply,
   type PolicySectionKey, type PolicySectionPatch } from './api'
 /**
- * flowgate.v02test.0057 F57-4: one box per section of the policy layer (질의 = `qa`, 레포트, 테스트). The question policy
+ * one box per section of the policy layer (Question = `qa`, report, test). The question policy
  * still loads and saves its text through its own route (the qa section); the others through the section route. Every
  * section also keeps its policy-AI check settings (on/off, checking AI), saved as soon as they change.
  */

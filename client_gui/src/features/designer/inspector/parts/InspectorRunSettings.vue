@@ -1,16 +1,16 @@
 <template>
-  <!-- flowgate.v02.0051 — the v7 run settings block (0035 insp.js execSettings `실행 설정`), common to
+  <!-- the v7 run settings block (0035 insp.js execSettings `Run settings`), common to
        the 조사 · 작업 cards and the base of the 테스트 settings: a 2 × 2 grid of selects — 실행 AI ·
        재시작 | 검수 AI · 검수 횟수 — and a "고급 ▾" fold with 실행 제한 시간 · 검수 기준. Display only:
        each field comes in as its value, choices and whether it may change (the feature decides from
        the server; a field with no connection yet is disabled with an empty list and shows `—`), and a
        change leaves as `update:field`. `locked` is the running card (v7 `.set-locked`).
-       flowgate.v02.0053 T#7 — `layout="scenario"` is the 테스트 card's 시나리오 작성 block (v7 testSettings
+       `layout="scenario"` is the test card's Write scenario block (v7 testSettings
        "케이스 작성", its TSC mark left out): 작성 AI | 검수 AI · 검수 횟수, no fold. A field whose change the
        server refused carries its reason: a red ! icon beside the control, the reason its tooltip.
-       flowgate.v02.0072 T#3 — `labels`: the caller may name an item its own way (the WP card's 작업 AI); the layout,
+       `labels`: the caller may name an item its own way (the WP card's work AI); the layout,
        the controls and the fold stay the same.
-       flowgate.v02test.0081 (0029-T): a field given with `duration` (실행 제한 시간 · 검증 1회 시간) is two boxes — [number][unit ▾] —
+       a field given with `duration` (execution time limit · time per verification) is two boxes — [number][unit ▾] —
        over seconds instead of a select. -->
   <InspectorBlock
     :title="title ?? t(k(layout === 'scenario' ? 'scenario_title' : 'title'))"
@@ -119,7 +119,7 @@ const RUN_COLUMNS: readonly (readonly InspectorRunSettingsField[])[] = [
 ]
 /** v7 testSettings: 작성 AI | 검수 AI · 검수 횟수. */
 const SCENARIO_COLUMNS: readonly (readonly InspectorRunSettingsField[])[] = [['run_ai'], ['review_ai', 'review_count']]
-// flowgate.v02test.0053 0003-T: the two 검증 options follow the time limit, and only a card that has them draws them.
+// the two verification options follow the time limit, and only a card that has them draws them.
 const ADVANCED: readonly InspectorRunSettingsField[] = ['time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted']
 const OPTIONAL_ADVANCED: readonly InspectorRunSettingsField[] = ['after_review_exhausted', 'verify_max_runs', 'verify_run_sec']
 const advancedFields = computed(() => ADVANCED.filter(name => !OPTIONAL_ADVANCED.includes(name) || props.fields[name]))

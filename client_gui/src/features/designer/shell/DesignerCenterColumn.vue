@@ -92,7 +92,7 @@ const emit = defineEmits<{
 // intents (inspector/inspectorHost.ts) are carried out here, about the active Flow — or, for a
 // refresh-flow naming its Flow, that open Flow even when another tab is active. Provided
 // (the Dock injects the same key) so the Dock's props and events stay as they are.
-// flowgate.v02test.0042 (mockup v7): "open this card's '병합 · 충돌' tab" — the Canvas card's 병합 충돌, a notification's [열기],
+// "open this card's 'merge · conflict' tab" — the Canvas card's merge conflict, a notification's [Open],
 // the Git panel's [카드로 이동] and the tab's own [‘…’ 카드로 이동] send one window event; here the card's Flow is shown
 // (opened when it is not), the card selected and the Inspector asked for the tab. A Git session names its merge id
 // instead of a card: the card is the one whose node run's integration reason is that session (`merge_session:<id>`).
@@ -152,7 +152,7 @@ function cardRunOf(flowId: string, node: FlowGraphNode): CardRunFacts | null {
   return (run ? { ...node.nodeRun, ...run } : node.nodeRun ?? null) as CardRunFacts | null
 }
 
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §2): the merge window's [병합 취소] is the card's Graph Time Machine — the
+// the merge window's [Cancel merge] is the card's Graph Time Machine — the
 // session's own guard (the card menu item: a done card, the run idle, nothing else under way) and its outcome dialog.
 // The cards it takes back are this one and the cards below it that already ran; the done cards elsewhere stay.
 function mergeUndoHost(flowId: string, nodeId: string): MergeUndoHost {
@@ -189,7 +189,7 @@ function mergeUndoHost(flowId: string, nodeId: string): MergeUndoHost {
   }
 }
 
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §1): a conflict card of an open Flow whose automatic resolution runs out of
+// a conflict card of an open Flow whose automatic resolution runs out of
 // tries opens its merge window by itself, once (useMergeAutoOpen). The candidates are the open Flows' cards in a merge
 // conflict; the run's status, idle reason and event sequence make a candidate worth reading again.
 const mergeAutoCandidates = computed<MergeAutoCandidate[]>(() => {
@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('fg:select_gate_node', onSelectGateNode)
 })
 
-// flowgate.v02test.0053 1-D: "show this card" — the `검증` line's [→] to the card ahead when it is in another Flow of the
+// "show this card" — the `verification` line's [→] to the card ahead when it is in another Flow of the
 // open project (the same Flow goes through the Inspector's select-node). The Flow is activated (opened when it is not)
 // and the card selected once its Graph is shown; a card of another project is not shown here.
 const pendingCard = ref<{ flowId: string; nodeKey: string } | null>(null)

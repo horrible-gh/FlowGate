@@ -195,7 +195,7 @@
 // footer's edit button turns the same window to a text editor of the body (the
 // frontmatter is kept aside and put back, as the v0.1 editor does); "저장" writes it with the v0.1
 // content save and goes back to the view, "취소" drops it. Unsaved text is asked about once — on "취소",
-// on close and on Esc. flowgate.v02.0056 F1: the editor bar also has [닫기] (0056 CH §5), the window's
+// on close and on Esc. The editor bar also has [Close], the window's
 // close by button — the same path as × and Esc, so the same question about unsaved text. A document whose file is not written yet opens empty and edits the same way.
 // The window follows the server: its document's events on the v0.2 project event hub
 // (useDocumentWindowEvents) read the body and the title line again, a reconnect reads both, and a second
@@ -213,8 +213,8 @@
 // for its end; the upload's reflect reads the view's body, or a clean editor's frontmatter, base and text, from
 // the new stored body. The read starts in the same turn and the editor shows "불러오는 중" (no input, no save)
 // until it answers — also when the upload stopped waiting for it.
-// flowgate.v02.0070 T#4 (B4): an exact window (`win.exact`, the 「전환 전 문서」 link) reads only its own document — no
-// supersede chain, so the old id stays the shown one — and is read only: the footer has [닫기] alone (the T#3 rule
+// an exact window (`win.exact`, the 「Document before switch」 link) reads only its own document — no
+// supersede chain, so the old id stays the shown one — and is read only: the footer has [Close] alone (the rule
 // for a person who may not edit), the body diagnoses nothing to recover, and the editor never opens. Its opener's
 // part (`win.aside`) sits under the body.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'

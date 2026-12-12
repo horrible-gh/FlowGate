@@ -12,7 +12,7 @@
         <small v-if="dropping.kind === 'pending'" class="fa-drop-note" data-test="flow-attachment-drop-checking">{{ w.dropChecking }}</small>
       </div>
     </div>
-    <!-- 0074 TR0014: a file that cannot go anywhere says so before it is let go. pointer-events: none, so the
+    <!-- A file that cannot go anywhere says so before it is let go. pointer-events: none, so the
          element under the pointer (e.g. the chat input's image drop) still gets the drop. -->
     <div v-else-if="blockedReason" class="fa-drop-overlay blocked" data-test="flow-attachment-drop-blocked" :data-reason="blockedReason" aria-live="polite">
       <div class="fa-drop-card" :style="dropZoom">
@@ -68,7 +68,7 @@ async function open(files: File[] = []) {
   await openFor({ id, projectId, title: props.title || id }, files)
 }
 /** Opens (or brings to the front) the window of `target` and sends `files` to that Flow. A drop held while the archive
- *  state was being read (TR0014) lands here too, possibly after the user moved to another tab. */
+ *  state was being read lands here too, possibly after the user moved to another tab. */
 async function openFor(target: DropTarget, files: File[] = []) {
   const { id, projectId } = target
   if (files.length && !props.isReadOnly(id)) enqueueUpload({ projectId, flowId: id }, files)
@@ -115,7 +115,7 @@ watch(() => !!props.flowId && windows.value.some(x => x.id === props.flowId), op
 
 /* ── full-screen drop: capture phase, so the canvas, tabs, side panels, chat and the windows all send the
    files to the same place — the open Flow.
-   0074 TR0014: a dragged file never reaches the browser. dragover / drop are always prevented while the drag carries
+   A dragged file never reaches the browser. dragover / drop are always prevented while the drag carries
    `Files`, whatever the state; otherwise a file let go in a "not accepting" moment (just after opening a Flow or
    switching tabs, while the archive state is still being read and isReadOnly() locks it) was opened by the browser.
    - ok: the open Flow takes the files (as before).
@@ -166,7 +166,7 @@ function onDrop(event: DragEvent) {
   else held.value = [...held.value, { target, files }]
 }
 
-/* Drops held until the archive state of their Flow is known (TR0014). */
+/* Drops held until the archive state of their Flow is known. */
 const held = ref<{ target: DropTarget; files: File[] }[]>([])
 function settleHeld() {
   if (!held.value.length) return

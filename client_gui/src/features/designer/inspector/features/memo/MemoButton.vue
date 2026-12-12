@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0053 T#9 — the header ✎ 메모 of a card with a document (v7 `.hd-memo`): dim while the
+  <!-- the header ✎ Memo of a card with a document (v7 `.hd-memo`): dim while the
        document has no memo (`.none`), bright once it has one. A click opens the newest memo in the document
        window, or writes a new one and opens it in its editor. A refused write, or memos that could not be read,
        show in the tooltip only. -->

@@ -1,4 +1,4 @@
-// flowgate.v02.0045 S3 — the Graph draft the Center edits (D0004 §2.3 center/edit "편집 명령"):
+// the Graph draft the Center edits:
 // the draft's nodes and execution edges taken from the shown Graph, the whole-draft content a
 // save sends, key remapping once a save answers the keys of new nodes / edges, and the shown
 // Graph rebuilt from an edited draft. Pure: no Vue, no transport.

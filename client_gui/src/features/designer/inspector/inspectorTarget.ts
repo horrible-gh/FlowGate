@@ -153,7 +153,7 @@ export function inspectorReadOnly(ownership: string | null | undefined, viewMode
 
 /**
  * what the settings tab holds for a Node, by the kinds the server keeps card settings
- * by (T#2 `fields.card_kind`): run (조사 · 작업 · 설계 · Custom), test, requirement, check.
+ * by (`fields.card_kind`): run (investigation · work · design · Custom), test, requirement, check.
  * and plan: a Graph work plan (WP) card keeps the plan settings (the AI pre-instruction writing
  * switch and the run block, values only).
  */
@@ -303,7 +303,7 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
 }
 
 /**
- * flowgate.v02.0056 F2-1 — the card state of a Graph card with a run (Working · 승인 대기 · 승인됨 …), decided by the
+ * the card state of a Graph card with a run (Working · Awaiting approval · Approved …), decided by the
  * one rule the Canvas card uses too (center/graph/cardStateView.ts); null on a gate (✓ 확인 · ✕ 반려 is its own),
  * a card not saved yet, a Node without a definition or without a run.
  */
