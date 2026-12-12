@@ -12,9 +12,10 @@ function sameScope(left: ConversationScope | null, right: ConversationScope | nu
 
 /**
  * The send action a message of `scope` pins when sent: the setting shown once it is that Flow's answer, else undefined
- * (settled when the message is accepted: settleSendAction).
+ * (settled when the message is accepted: settleSendAction). Reads only these two fields, so the readonly settings of
+ * the session state pass as they are.
  */
-export function knownSendAction(settings: ChatSettings, scope: ConversationScope | null): SendAction | undefined {
+export function knownSendAction(settings: Pick<ChatSettings, 'sourceAccessScope' | 'sendAction'>, scope: ConversationScope | null): SendAction | undefined {
   return !scope || sameScope(settings.sourceAccessScope, scope) ? settings.sendAction : undefined
 }
 
