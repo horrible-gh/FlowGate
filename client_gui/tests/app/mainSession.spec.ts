@@ -84,7 +84,7 @@ describe('the sign-in redirect contract', () => {
     return address
   }
 
-  it.fails('product bug: a refused token nests the login path instead of preserving the original next page', async () => {
+  it('a refused token nests the login path instead of preserving the original next page', async () => {
     const address = await refuseStoredToken()
     // The api layer and router guard must both preserve the same original requested page.
     const expected = `${window.location.origin}/login?next=${encodeURIComponent('/app/settings/manage/users')}`

@@ -7,7 +7,7 @@
 // ui-settings route answers `{"error": {"code"}}`. A known code is shown as
 // gui.settings.self.errors.<code>; anything else falls back to the caller's message.
 
-import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
+import { businessUnauthorized, deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import i18n from '@shared/i18n'
 import { TASKBAR_STYLE_FIELD, type TaskbarStyle } from '@/core/overlay/modelessRegistry'
@@ -105,6 +105,10 @@ export const revokeOtherSessions = () =>
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call(
-    () => postRequest<{ message?: string }>('/auth/password/change', { current_password: currentPassword, new_password: newPassword }),
+    () => postRequest<{ message?: string }>(
+      '/auth/password/change',
+      { current_password: currentPassword, new_password: newPassword },
+      businessUnauthorized(['current_password_incorrect']),
+    ),
     'password_failed',
   )
