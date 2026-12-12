@@ -213,7 +213,7 @@ def _resolve_writer(
 def _encoding_gate(
     request: Request, fields: dict, probe_fields: tuple = (),
 ) -> Tuple[Optional[JSONResponse], dict]:
-    """flowgate.v02test.0051: the shared worker-text encoding verdict (``ai_text_guard``) for this request.
+    """The shared worker-text encoding verdict (``ai_text_guard``) for this request.
 
     Returns ``(rejection, cleaned_fields)``. Only a worker token is checked — ``_resolve_writer`` left its
     verified record on the request; a login session posts UTF-8 from the browser. A rejection is a 422
@@ -282,7 +282,7 @@ def search_answer_detail(request: Request, doc_id: str, answer_id: int):
 # ── Request schemas ──────────────────────────────────────────────────────────
 
 class QuestionOptionIn(BaseModel):
-    """flowgate.v02gui.0015 T3: an option with what it requires before the asking card goes on when an answer selects
+    """An option with what it requires before the asking card goes on when an answer selects
     it (``q_service.OPTION_REQUIREMENTS``: ``new_attempt``). Never an id: ids stay server-assigned."""
     model_config = {"extra": "forbid"}
 
@@ -363,7 +363,7 @@ class RegisterAnswerRequest(BaseModel):
 
     @model_validator(mode="after")
     def body_or_selection_present(self) -> "RegisterAnswerRequest":
-        """A blank body is only allowed when an option was picked (L0008 §2.1).
+        """A blank body is only allowed when an option was picked.
 
         The field-level non-blank rule this replaces predates options. Picking an option
         without typing anything is now a valid answer — q_service fills body with the
@@ -529,7 +529,7 @@ def _register_answer_response(
 
 
 def _force_session_author_human(body: RegisterAnswerRequest, forced_kind: Optional[str]) -> None:
-    """A worker token forces 'ai'; a login session can only ever be 'human' (0661 T0004 F6).
+    """A worker token forces 'ai'; a login session can only ever be 'human'.
 
     Before this a session could send author_kind='ai' and have it stored verbatim with
     NULL provenance — an answer that LOOKED like an AI's with no run behind it. The
@@ -576,7 +576,7 @@ def _post_add_questions(
     as document queries, §4). The AI worker has no login session, so it calls with an
     inbox/edit token, in which case asker_kind is forced to 'ai'.
 
-    A CH (conversation) document takes no queries at all (B0001 / NR0004) — see
+    A CH (conversation) document takes no queries at all — see
     _reject_conversation_doc.
     """
     auth = _resolve_writer(request, doc_id, "q_question")
@@ -686,8 +686,7 @@ def post_escalate_to_user(
     body: EscalateRequest,
     request: Request,
 ):
-    """The dispatched AI responder reports that a HUMAN must decide this question
-    (flowgate.default.0661 T0004 F5).
+    """The dispatched AI responder reports that a HUMAN must decide this question.
 
     Deliberately NOT an answer: no answer row is written, the item stays open, the
     container stays pending and the parked chain stays parked until a person answers.

@@ -1,10 +1,10 @@
-"""Workflow FastAPI router (D017 r1 §7).
+"""Workflow FastAPI router.
 
 Endpoints:
   POST  /api/v1/groups                              create a new group
-  PUT   /api/v1/groups/{group_id}                   update a group (T191)
+  PUT   /api/v1/groups/{group_id}                   update a group
   GET /api/v1/groups/{group_id}/work-base an existing group's work base
-  PATCH /api/v1/groups/{group_id}/work-base         change it before Git work starts (§5.4)
+  PATCH /api/v1/groups/{group_id}/work-base         change it before Git work starts
   POST  /api/v1/groups/{gid}/transitions/{action}  transition a group state
   GET   /api/v1/groups/{gid}/timeline               group event log
   POST  /api/v1/documents/{id}/transitions/{action} transition a document state
@@ -206,7 +206,7 @@ class GroupCreateRequest(BaseModel):
     # Durable first-worktree source. Immutable after group creation; omitted
     # legacy callers resolve through project_git_config.base_branch.
     work_base_ref: Optional[str] = None
-    # F157-2: true = the server also places the Flow's requirement (R) start card (its R document and the Graph
+    # True = the server also places the Flow's requirement (R) start card (its R document and the Graph
     # draft's start card) before answering; a failure fails the whole create. Only the desktop "New Flow" sends
     # it; mobile / API / chat creates leave it false and get no card.
     with_requirement: bool = False
@@ -296,7 +296,7 @@ def list_groups_endpoint(
 
 
 def _place_requirement_card(group_id: str, user_id: Optional[str], locale: str) -> dict:
-    """F157-2: the new Flow's requirement (R) start card, placed by the server in the create request.
+    """The new Flow's requirement (R) start card, placed by the server in the create request.
 
     The same card the chat's R placement makes (``chat_control.requirement.place``: one guarded draft save of a
     ``document`` / ``R`` / palette ``requirement`` card named by the root default title, with its own R document on
@@ -342,10 +342,10 @@ def create_group_endpoint(
     current_user: dict = Depends(get_current_user),
     request: Request = None,
 ) -> dict[str, Any]:
-    """Create a new group (D017 r1 Step 1 / T191).
+    """Create a new group.
 
     Automatically reserve group_id when omitted.
-    F157-2: ``with_requirement`` true also places the requirement start card (``_place_requirement_card``); the
+    ``with_requirement`` true also places the requirement start card (``_place_requirement_card``); the
     answer then carries it as ``requirement``. A failure there fails the create (no Flow is left).
     Permission: project.group.manage
     """
@@ -394,7 +394,7 @@ def update_group_endpoint(
     body: GroupUpdateRequest,
     current_user: dict = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Update a group (title / priority / module) (T191).
+    """Update a group (title / priority / module).
 
     Changing parent_id is out of scope here.
     Permission: project.group.manage
@@ -471,7 +471,7 @@ def get_group_work_base_endpoint(
 
 
 def _work_base_update_body(raw: bytes) -> dict:
-    """The PATCH body as a JSON object (D0004 §5.4).
+    """The PATCH body as a JSON object.
 
     Read by the route itself, not by a pydantic model: no body, a JSON null, an array
     or scalar and malformed JSON would otherwise answer the app's RequestValidationError
@@ -528,7 +528,7 @@ async def update_group_work_base_endpoint(
 ) -> dict[str, Any]:
     """Change an existing group's work base while no Git work has started.
 
-    flowgate.v02.0104 D0004 §5.4: ``expected_work_base_ref`` must equal the stored
+    ``expected_work_base_ref`` must equal the stored
     value read before (null for a legacy NULL row). The project is the group row's,
     never the body's. 403 stays the plain string of the other group APIs; every body
     error is the structured 422.
@@ -549,7 +549,7 @@ def group_transition_endpoint(
     """Transition the group state.
 
     action: approve | close | start | clarify | resume
-    Permission: varies by action (D017 r1 §4-1, §9-1).
+    Permission: varies by action.
     """
     user_permissions = _member_permissions(current_user, _group_project(gid))
     try:
@@ -576,7 +576,7 @@ def archive_group_endpoint(
     group_id: str,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Soft-delete a group (D019).
+    """Soft-delete a group.
 
     Set the deleted_at field to the current time. The DB row is not physically deleted.
     Permission: project.group.manage
@@ -650,7 +650,7 @@ def approval_job_action_rpc(
     job_id: str, action: str, body: ApprovalJobActionRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    """0134 T#2: discard means safe freeze release; rejudge keeps this job's evidence."""
+    """Discard means safe freeze release; rejudge keeps this job's evidence."""
     from flowgate.delivery.gate.publish import approval as ap
     from flowgate.delivery.gate.jobs import store as jobs
 
@@ -1047,7 +1047,7 @@ def document_transition_endpoint(
     """Transition the document state (CAS pattern).
 
     action: submit | approve | reject | cancel | resubmit | redraft | close
-    Permission: varies by action (D017 r1 §7-3, §9-1).
+    Permission: varies by action.
     """
     user_permissions = _member_permissions(current_user, _doc_project(doc_id))
     _guard_group_not_disposed(db_docs.get_by_id(doc_id), doc_id)
@@ -1331,7 +1331,7 @@ async def document_review_transition_endpoint(
     except MutationPolicyError as exc:
         return JSONResponse(status_code=exc.status_code, content=exc.body())
 
-    # SSE broadcast (M026 §8-1 Phase 5-C)
+    # SSE broadcast
     try:
         from flowgate.infra.events.publisher import broadcast_event, FlowEvent
         from flowgate.infra.events.event_types import EventType
@@ -1478,7 +1478,7 @@ async def register_document_result_endpoint(
     body: DocumentTransitionRequest = DocumentTransitionRequest(),
     current_user: dict = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Register a workflow result + automatically transition a rejected document to 'revised' (M026 §8-1 Phase 5-E).
+    """Register a workflow result + automatically transition a rejected document to 'revised'.
 
     Re-registering a result for a document in rejected state automatically
     transitions doc_review_status to 'revised'.
@@ -1524,7 +1524,7 @@ async def register_document_result_endpoint(
             actor_user_id=current_user["user_id"],
         )
 
-        # DB004 §6.1: route doc_review_status transitions through
+        # Route doc_review_status transitions through
         # transition_document_review() (single writer)
         next_review_status = prev_review_status
         try:

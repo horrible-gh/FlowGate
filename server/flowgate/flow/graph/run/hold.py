@@ -15,7 +15,7 @@ is: only a person's release clears it.
   is pending again (Stop, Time Machine) it is not opened. Released, the next step / full command's run candidates open
   it (a propagation that opened nothing because of the Hold is done, the candidates need none).
 - ``require_settable`` (inside the Flow guard): a stopping run, or a gate's live Git work, refuses setting and
-  releasing alike (409 ``graph_run_locked``); a running / paused / idle run takes both (F154-6). A node done in the
+  releasing alike (409 ``graph_run_locked``); a running / paused / idle run takes both. A node done in the
   Flow's run cannot be held (409 ``graph_hold_done_node``, Q8). A release with a run settles it in the same guard
   (``settings._write_hold``), so a running run opens the card at once (its AI / command start after the commit).
   A root-bound start node is bounded too: held, it does not take its root document's state at the run start (it stays

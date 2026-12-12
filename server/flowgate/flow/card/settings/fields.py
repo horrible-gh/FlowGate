@@ -176,8 +176,8 @@ _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the no
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
-CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # F172-2: the two-stage run only
-# F172-2: true runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
+CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # The two-stage run only
+# True runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
 SCENARIO_PRE_APPROVAL = Field(PRE_APPROVAL_SETTING, FLAG, False)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)

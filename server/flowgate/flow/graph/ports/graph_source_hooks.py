@@ -25,7 +25,7 @@ class GraphSourceError(HTTPException):
 
 
 class GraphAttemptInactive(GraphSourceError, ExecutionLeaseLost):
-    """0061 T#7: an attempt token's write or result arrived when its run is stopping or its attempt / execution no
+    """An attempt token's write or result arrived when its run is stopping or its attempt / execution no
     longer owns it (409 ``graph_attempt_inactive``). Also an ``ExecutionLeaseLost`` for the internal Graph paths."""
 
     def __init__(self, *, locale="ko", **details):
@@ -94,7 +94,7 @@ def mutation(token):
 
 @contextlib.contextmanager
 def write_session():
-    """0061 T#7: the span of an attempt token's side effects (a document registration and its commit, a chat
+    """The span of an attempt token's side effects (a document registration and its commit, a chat
     command's creation or spawn). A ``require_writable`` inside it keeps the Stop gate's shared hold it was judged
     under until the span ends, so no ``stopping`` commits between the judgement and the side effects."""
     previous = getattr(_session, "stack", None)

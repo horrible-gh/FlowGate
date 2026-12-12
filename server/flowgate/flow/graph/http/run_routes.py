@@ -180,13 +180,13 @@ def post_run_stop(run_id: str, request: Request, body: Any = Body(default=None))
 
 @router.post("/runs/{run_id}/resume")
 def post_run_resume(run_id: str, request: Request, body: Any = Body(default=None)):
-    """flowgate.v02.0061 T#2: a paused / idle run goes on; ``mode`` (step / full) makes it a new command."""
+    """A paused / idle run goes on; ``mode`` (step / full) makes it a new command."""
     return envelope.run(request, lambda: _control(request, run_id, body, run_service.resume_run, with_mode=True))
 
 
 @router.post("/runs/{run_id}/nodes/{node_key}/gate-decision")
 def post_gate_decision(run_id: str, node_key: str, request: Request, body: Any = Body(default=None)):
-    """flowgate.v02.0085 T#2 (D0007 §7.2): a new client also sends ``request_id``, ``expected_attempt_id`` and
+    """A new client also sends ``request_id``, ``expected_attempt_id`` and
     ``expected_settings_version``; the answer is 200 (rejected / confirmed at once) or 202 (the confirm's Git apply or
     archive accepted as a job). The actor is the authenticated user, never a body field."""
     def handle() -> dict:

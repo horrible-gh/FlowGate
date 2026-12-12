@@ -1,6 +1,6 @@
 """Resolve the policy owner without substituting a card assignee or AI provider.
 
-flowgate.v02test.0057 F57-4: the user's policies are kept per section (``user_policy_sections``: qa, report, test).
+The user's policies are kept per section (``user_policy_sections``: qa, report, test).
 ``text`` stays the question (qa) policy; ``section_text`` reads any section and ``prompt_block`` renders the
 sections a work AI receives verbatim in its instruction (card work AI and chat AI), instead of a help link.
 """

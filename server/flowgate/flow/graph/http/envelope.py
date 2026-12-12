@@ -143,7 +143,7 @@ _MESSAGES = {
         "ko": "실행 중인 카드의 제목은 바꿀 수 없습니다.", "en": "The title of a running card cannot be changed.",
         "ja": "実行中のカードのタイトルは変更できません。",
     },
-    # F116-2 — lines and placement rules.
+    # Lines and placement rules.
     "graph_anchor_closed": {
         "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",
         "en": "A card cannot be attached here because the next card has already started. Cards you can attach to: {cards}",
@@ -254,7 +254,7 @@ def run(request: Request, handler: Callable[[], dict], status: int = 200) -> JSO
     except GraphApiError as exc:
         params, text = exc.params, exc.message or (message(exc.message_key, request) if exc.message_key else None)
         if exc.code == "graph_anchor_closed":
-            # F116-2: the Canvas shows the cards a new card may follow (their card numbers, e.g. #3, #6).
+            # The Canvas shows the cards a new card may follow (their card numbers, e.g. #3, #6).
             refs = ", ".join(c.get("ref") or "" for c in params.get("attachable_cards") or []) or "-"
             text = message(exc.code, request).format(cards=refs)
         elif exc.code == "graph_line_mainline_started":

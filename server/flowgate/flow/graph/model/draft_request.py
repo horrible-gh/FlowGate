@@ -1,4 +1,4 @@
-"""Draft save request checks (P0008 §5.1 / S3-4, L0009 §1.4) — shape only, no storage.
+"""Draft save request checks — shape only, no storage.
 
 ``parse_draft`` checks everything the request alone can tell. Two checks need the Flow's
 stored state and are added by the service inside the Flow guard with the same error shape:

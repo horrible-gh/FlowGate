@@ -56,7 +56,7 @@ def recoverable(flow_id, key, doc):
 
 
 def _kept_author(flow_id, key, doc_id, reason, operation_id):
-    """F134: the attempt that wrote the document ended in a way that leaves the document the card's -- this rejection
+    """The attempt that wrote the document ended in a way that leaves the document the card's -- this rejection
     itself, an earlier report rejection that preserved the same document, or a replacement that keeps its documents
     (``run_store.KEPT_DOCUMENT_REASONS``: a report's test run again, an approved instruction taken as it is). The
     attempt a report rejection ends often never wrote the scenario: it took the approved one an earlier attempt wrote,

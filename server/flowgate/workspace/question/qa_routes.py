@@ -1,4 +1,4 @@
-"""Q/A endpoint (D022 §4-3).
+"""Q/A endpoint.
 
 POST /api/v1/qa/{q_id}/answer
 Auth: login session cookie (get_current_user dependency)
@@ -70,7 +70,7 @@ def post_answer(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ):
-    """Answer registration endpoint (D022 §4-3-1).
+    """Answer registration endpoint.
 
     Step 1. Verify session auth (get_current_user dependency)
     Step 2. Confirm q_id exists
@@ -84,7 +84,7 @@ def post_answer(
     """
     actor_user_id: str = current_user["user_id"]
 
-    # ── Validate q_id canonical format (T261) ──────────────────────────────────────
+    # ── Validate q_id canonical format ──────────────────────────────────────
     try:
         validate_doc_id(q_id)
     except ValueError as exc:
@@ -211,7 +211,7 @@ def post_answer(
         expires_at = token_result["expires_at"]
 
         if body.dispatch_mode == "command":
-            # Auto-execute command (D022 §4-3-2)
+            # Auto-execute command
             _execute_command(
                 command_id=body.command_id,  # type: ignore[arg-type]
                 raw_token=raw_token,

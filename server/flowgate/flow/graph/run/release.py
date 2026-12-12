@@ -1,4 +1,4 @@
-"""Put a started, unfinished card back to pending without the Time Machine (F146).
+"""Put a started, unfinished card back to pending without the Time Machine.
 
 A card that is open or in review and that nothing works on can go back to pending the way a Stop puts it back
 (``stop.invalidate_attempt`` + ``stop.reset_node``): its active attempt is invalidated with its tokens, the node run is

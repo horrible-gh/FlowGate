@@ -1,4 +1,4 @@
-"""Run policy snapshot (L0009 §2.6.2 / §1.6): taken once at run start, the only policy source after.
+"""Run policy snapshot: taken once at run start, the only policy source after.
 
 ``policy_set_for_run`` resolves the Flow's policy set (today the system default, DB0010 DB-8) and
 records all nine ``(value, impl_version)`` pairs with ``SNAPSHOT_DIGEST``. ``check_active_runs``
@@ -32,7 +32,7 @@ def policy_set_for_run(_flow_id: str) -> dict:
 
 
 def check_active_runs() -> list[dict]:
-    """Q-R7 restore check (L0009 §2.6.2): log every snapshot triple with no implementation."""
+    """Q-R7 restore check: log every snapshot triple with no implementation."""
     missing = []
     for row in run_store.active_policy_triples():
         entry = {"value": row["policy_value"], "impl_version": row["impl_version"]}

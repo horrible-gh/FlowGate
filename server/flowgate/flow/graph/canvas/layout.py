@@ -4,7 +4,7 @@ Positions are Flow-wide and per node identity (last write wins, no version check
 viewport is per user. Allowed for every ownership state. Key classification and the writes
 happen in one Flow guard.
 
-F164-4: after the guard committed, the chat card layout learns from it (``layout_memory.after_canvas_save``): a
+After the guard committed, the chat card layout learns from it (``layout_memory.after_canvas_save``): a
 card a chat placed and this person moved within the hour gives a direction / gap sample, and ``viewport.width`` (the
 Canvas width in world units) is kept as the width the person last looked at. Never fails the save.
 """

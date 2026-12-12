@@ -89,7 +89,7 @@ def _read(scope, group, resource, view):
         payload = run_service.get_run(row["run_id"])["run"] if row else None
         return {**meta, "run": run_view(payload, scope, allowed)}
     if resource == "context":
-        # F164-2: the same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
+        # The same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
         return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view), meta)
     meta["flow"] = {key: group.get(key) for key in
                     ("title", "module", "status", "created_at", "updated_at")}

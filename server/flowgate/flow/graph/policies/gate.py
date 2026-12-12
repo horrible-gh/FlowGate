@@ -51,7 +51,7 @@ class HumanConfirm:
 
     @property
     def intake(self):
-        """The decision intake of this rule (D0007 §7.2): ``decide`` / ``run_wire``. Imported on use only, so the
+        """The decision intake of this rule: ``decide`` / ``run_wire``. Imported on use only, so the
         policy registration at startup loads no Git or settings code."""
         from flowgate.delivery.gate.decisions.intake import service as intake
         return intake
