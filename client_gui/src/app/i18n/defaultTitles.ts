@@ -18,9 +18,9 @@ export function isDefaultMessageTitle(title: string | null | undefined, key: str
   })
 }
 
-/** The i18n key of a new Flow's provisional name (새 플로우 / New Flow / 新規フロー). */
+/** The i18n key of a new Flow's provisional name (localized New Flow). */
 export const DEFAULT_FLOW_NAME_KEY = 'gui.designer.file_menu.flow_new_title'
-/** The i18n key of a new chat's provisional title (새 대화 / New conversation / 新しい会話). */
+/** The i18n key of a new chat's provisional title (localized New conversation). */
 export const DEFAULT_CHAT_TITLE_KEY = 'gui.conversation.header.new_title'
 
 /** A Flow name that is still the provisional one, in any supported language. */

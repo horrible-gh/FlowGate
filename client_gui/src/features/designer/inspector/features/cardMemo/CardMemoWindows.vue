@@ -1,8 +1,8 @@
 <template>
   <!-- (CH) — the card memo windows (useCardMemoWindows): one form per memo — title · body · [AIa
-       참조] — with [삭제] · [저장] · [닫기]. The header names the memo (a new one: 새 메모) with the AI 참조 chip when
+       Reference] — with [Delete] · [Save] · [Close]. The header names the memo (a new one: New note) with the AI Reference chip when
        the AI refers to it; no hint text. A read-only view of the window's card keeps the form but changes nothing.
-       A written memo opened to read (the line's 열기) shows its body with [삭제] · [편집] · [닫기]; [편집] or the
+       A written memo opened to read (the line's Open) shows its body with [Delete] · [Edit] · [Close]; [Edit] or the
        line's ✎ turns it into the form.
        the Frame's windows host — drawn whatever is selected; a window keeps the card it was opened for
        and closes only by its × · [닫기] (or its memo deleted); Esc does not close it. -->

@@ -1,10 +1,10 @@
-// F163-4: the four right tools (대화 · 팔레트 · Git · 파일) as screen state — their tab order, which of them are out in a
+// F163-4: the four right tools (Conversation · Palette · Git · Files) as screen state — their tab order, which of them are out in a
 // floating window, and whether the File tool is open. One state for the page (the Designer shows one right Dock), so the
 // Dock, the floating windows and the [파일] button (F163-5) look at the same values.
 //
 // What is saved and when is F163-5's (the server fields `designer_right_tab_order` / `designer_right_tab_floating`,
 // F163-1 §4); this file gives it the string forms (`orderToField` … `floatingFromField`) and nothing here sends a request
-// itself. Closed: 대화 · 팔레트 · Git use the Preferences 「탭 보이기」 switches (`hiddenTabs` / `setTabHidden`, saved as before);
+// itself. Closed: Conversation · Palette · Git use the Preferences 「Show tab」 switches (`hiddenTabs` / `setTabHidden`, saved as before);
 // the File tool uses `fileOpen`, which is never saved. The old `designer_tab_hidden_file` is not read here.
 // A tool keeps its place (tab / window) while closed, so opening it again puts it back where it was.
 import { reactive } from 'vue'

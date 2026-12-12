@@ -3,8 +3,8 @@ import { isSettingsRequirementMet, type SettingsRequirement } from '../access'
 import { SettingSaveError, getStartupSettings, replaceStartupKey, saveStartupSettings, type StartupItem, type StartupView } from '../systemRuntimeApi'
 
 // F127-2: the values the server reads when it starts (/system/startup-settings) no longer have a
-// screen of their own. Each one sits on the screen it is about (접속, 일반, 보안 키, 로그 · 진단,
-// 음성 입력, 환경변수 · PATH) with a `재시작 필요` tag, and the "재시작 대기 N건 · 서버 재시작" strip
+// screen of their own. Each one sits on the screen it is about (Connection, General, Security keys, Log · Diagnostics,
+// Voice input, Environment variables · PATH) with a `Restart required` tag, and the "N waiting for restart · Restart server" strip
 // sits above every System screen (SystemRestartBanner). They all read and save through this one
 // shared view, so a save on one screen updates the strip and the menu counts at once.
 
@@ -20,7 +20,7 @@ export const STARTUP_SCREEN: Readonly<Record<string, string>> = {
   dependency_pin_policy: 'logs',
   cli_env_passthrough: 'env',
 }
-/** The secret keys all live on 보안 키. */
+/** The secret keys all live on Security keys. */
 export const KEYS_SCREEN = 'keys'
 
 const MANAGE: SettingsRequirement = { system: ['system.settings.manage'] }

@@ -1,5 +1,5 @@
 <template>
-  <!-- v02gui.0029 (0002-CH turn 35-36): on a 확인 card, the cards before it that came through with their review count
+  <!-- v02gui.0029 (0002-CH turn 35-36): on a Confirm card, the cards before it that came through with their review count
        spent — approved without passing a review. A name selects that card. Nothing shows when there is none. -->
   <div v-if="cards.length" class="inspector-gate-exhausted" role="note" data-test="gate-exhausted-notice">
     <p class="inspector-gate-exhausted-title" data-test="gate-exhausted-title"><span aria-hidden="true">⚠</span>{{ t(k('title'), { count: cards.length }) }}</p>

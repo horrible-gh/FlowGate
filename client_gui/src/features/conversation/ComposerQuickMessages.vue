@@ -1,6 +1,6 @@
 <template>
   <!-- one row of quick message buttons right above the chat input. Off = grey text
-       and grey border; on = red (계속) or blue (1회) text and border; never a filled background, never a kind mark.
+       and grey border; on = red (Continuous) or blue (Once) text and border; never a filled background, never a kind mark.
        Hidden while loading, when loading failed and without project.settings.read. Card 3: with project.settings.edit
        the right end of the row has ＋ and ✎ (✓ while editing; glyphs only since 0126); a right click on a button also opens its
        edit window. While editing the buttons are dotted: click = edit window, ✕ = delete (asks once), drag = order. -->
@@ -100,7 +100,7 @@ const props = defineProps<{
   visible: boolean
   isOn: (item: QuickMessage) => boolean
   disabled?: boolean
-  /** project.settings.edit: ＋ 추가 / ✎ 편집 / right-click edit are shown. */
+  /** project.settings.edit: ＋ Add / ✎ Edit / right-click edit are shown. */
   canEdit?: boolean
   editing?: boolean
   /** Stores a new (`id` null) or changed button; true when stored. */
@@ -296,7 +296,7 @@ function onItemKey(event: KeyboardEvent, item: QuickMessage, index: number): voi
   box-shadow: -3px 0 0 0 var(--fg2-focus);
 }
 
-/* ✎ 편집: every button gets a dotted border (the colours of an on button stay). */
+/* ✎ Edit: every button gets a dotted border (the colours of an on button stay). */
 .conv-quick-btn.is-editing {
   border-style: dashed;
   cursor: grab;

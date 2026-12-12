@@ -60,7 +60,7 @@
         <GitApplyAccordion v-else-if="name === 'merge'" />
         <template v-else-if="name === 'diff'">
           <template v-if="workspace">
-            <!-- The list stays mounted under an open file, so `목록으로` finds its search and page. -->
+            <!-- The list stays mounted under an open file, so `Back to list` finds its search and page. -->
             <GitApplyInfo v-show="!diffOpen" />
             <GitCenterDiffView v-if="diffOpen" :session="diff" @back="backFromDiff" />
           </template>
@@ -74,20 +74,20 @@
 
 <script setup lang="ts">
 // the one Git modeless of the Git tab (R, v27 `gw-detail-window`):
-// the four entries open it on their tab and its top tabs switch between `파일 관리` / `Base 반영` /
-// `Diff` / `상태`. One width, height, header and padding for all four; only a long body scrolls.
+// the four entries open it on their tab and its top tabs switch between `File management` / `Base Apply` /
+// `Diff` / `Status`. One width, height, header and padding for all four; only a long body scrolls.
 // It is the Designer ModelessShell (non-blocking, its open / close / minimize and core/overlay
 // z-index), owned by the panel as GitConnectWindow is — it never opens a Center canvas tab.
 //
-// The tab bodies are the 0066 parts: `파일 관리` is the changed-files list and the commit line at
+// The tab bodies are the 0066 parts: `File management` is the changed-files list and the commit line at
 // its bottom, `Base Apply` the merge body, `Diff` the target comparison list and the
 // panel's Center Diff as its detail. Every value and action is the worktree session's or that
 // diff's; the window holds no Git state of its own.
 //
 // A file opens in the `Diff` tab — from its list, or from a `File management` row, which
-// brings the window to `Diff`. `목록으로` closes the file and goes back to where it was opened: a row
-// of the list (compareBase = the list's target) back to the list, a `파일 관리` row (compareBase
-// null — only that tab opens one) back to `파일 관리`. Closing the window closes the file too.
+// brings the window to `Diff`. `Back to list` closes the file and goes back to where it was opened: a row
+// of the list (compareBase = the list's target) back to the list, a `File management` row (compareBase
+// null — only that tab opens one) back to `File management`. Closing the window closes the file too.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '../../components/ui/ModelessShell.vue'
@@ -184,7 +184,7 @@ const workspace = computed(() => wt.state.status?.worktreeAvailable === true)
 const branch = computed(() => wt.state.status?.branch ?? null)
 const diffOpen = computed(() => diff.state.open !== null)
 
-// A file opened from another tab (a `파일 관리` row) shows on `Diff`.
+// A file opened from another tab (a `File management` row) shows on `Diff`.
 watch(
   () => diff.state.open,
   (target, previous) => {

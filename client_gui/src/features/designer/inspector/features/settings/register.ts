@@ -5,10 +5,10 @@
 // require a document. It does require a sequence slot: a Node without a sequence row (a free document
 // on a v0.1 Flow) has no run settings, so it gets no tab (D#2 §2.4 rule 3, D#1 §5.3 rule 6).
 // every card with run or test settings (inspectorSettingsKind): a Graph card in any
-// ownership — 조사 · 작업 · 설계 · Custom · 테스트, just placed or done — and, as before, a v0.1 Flow's
+// ownership — Investigation · Work · Design · Custom · Test, just placed or done — and, as before, a v0.1 Flow's
 // sequence step. No document is required (a card just placed has its own, a step not started none).
 // and every Graph work plan (WP) card: the AI pre-instruction writing switch above the same run settings
-// block (task AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾), kept by the card itself like the others.
+// block (task AI · Restart | Review AI · Review count · Advanced ▾), kept by the card itself like the others.
 import type { InspectorRegistration } from '../../inspectorRegistry'
 import SettingsTab from './SettingsTab.vue'
 import messages from './messages'

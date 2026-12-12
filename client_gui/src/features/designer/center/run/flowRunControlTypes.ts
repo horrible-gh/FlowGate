@@ -135,7 +135,7 @@ export interface FlowRunControl {
    * it unconfirmed (`readState` `failed`).
    */
   read(flowId: string): void
-  /** 다음 단계 / 전체 실행: one step / full command on an idle Flow. Resolves whether the server took it. */
+  /** Next Step / Run All: one step / full command on an idle Flow. Resolves whether the server took it. */
   run(flowId: string, mode: FlowRunMode): Promise<boolean>
   /** Pause: running -> paused. Resolves whether it paused. */
   pause(flowId: string): Promise<boolean>

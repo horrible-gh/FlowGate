@@ -1,4 +1,4 @@
-// pure rules of the 반영결과 screens: the summary words' numbers, the badge keys, how an error reads. Nothing here
+// pure rules of the Commit reflection screens: the summary words' numbers, the badge keys, how an error reads. Nothing here
 // reads the server or the DOM.
 import type { ReflectionChangeType, ReflectionCommit, ReflectionSummary } from './reflectionApi'
 
@@ -7,7 +7,7 @@ export const REFLECTION_KINDS = ['work', 'merge', 'conflict_resolution', 'revert
 
 export const reflectionKindKnown = (kind: string): boolean => (REFLECTION_KINDS as readonly string[]).includes(kind)
 
-/** "작업 1 · 5파일 M4 A1": the work commits (merges and reverts not counted), each file once; the kinds that did not occur are left out.
+/** "Work 1 · 5Files M4 A1": the work commits (merges and reverts not counted), each file once; the kinds that did not occur are left out.
  *  `reverts` is the revert commits, shown only by the `*_reverted` words (see `reflectionSummaryKey`). */
 export function reflectionSummaryParams(summary: ReflectionSummary): { commits: number; reverts: number; files: number; kinds: string } {
   const kinds = (['M', 'A', 'D'] as const).filter((type) => summary.counts[type] > 0).map((type) => `${type}${summary.counts[type]}`)

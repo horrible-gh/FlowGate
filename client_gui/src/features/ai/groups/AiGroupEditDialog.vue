@@ -102,7 +102,7 @@ const props = withDefaults(
     roleGroupExists?: boolean
     // Owners that already have a role group (one per owner). When given, it decides instead of roleGroupExists.
     roleGroupOwners?: AiOwnerScope[] | null
-    // A manager picks 공용 그룹 / 내 그룹 for a new group; the first value is defaultOwnerScope.
+    // A manager picks Shared groups / My groups for a new group; the first value is defaultOwnerScope.
     ownerChoice?: boolean
     defaultOwnerScope?: AiOwnerScope
     defaultGroupType?: AiGroupType
@@ -136,7 +136,7 @@ watch(
   { immediate: true }
 )
 
-// The role type is taken when the chosen owner (공용 / 내 그룹) already has a role group.
+// The role type is taken when the chosen owner (Shared / My groups) already has a role group.
 const roleTaken = computed(() => (props.roleGroupOwners ? props.roleGroupOwners.includes(form.value.owner_scope) : !!props.roleGroupExists))
 
 const isValid = computed(() => !props.saving && form.value.name.trim().length > 0

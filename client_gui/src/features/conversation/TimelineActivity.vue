@@ -137,7 +137,7 @@
         </span>
       </div>
       <!-- 0126: an unfolded long list must show that it scrolls — its own visible scrollbar, a half-cut last row,
-           a fade while rows remain below and a 「N개 더」 line under it (the app-wide thin dark scrollbar hid it). -->
+           a fade while rows remain below and a 「N more」 line under it (the app-wide thin dark scrollbar hid it). -->
       <div
         v-if="!foldable || changeOpen"
         class="tl-change-scroll"
@@ -238,7 +238,7 @@
   </div>
   <!-- F107-14: a remote CLI run that ended without a reply turn left its last message on the run record only.
        Its content lines (marks removed, secrets and local paths masked) run on as one paragraph clamped to
-       3 screen lines; "… 외 n줄" counts the original lines the clamp does not show whole (measured). The
+       3 screen lines; "… n more lines" counts the original lines the clamp does not show whole (measured). The
        whole text opens in the AI notification detail window (modeless, one at a time), never in place. -->
   <div
     v-if="dying"

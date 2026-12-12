@@ -16,9 +16,9 @@
 // its numbers live); freeform forces none. It never lays cards out and never starts or stops auto-layout.
 //
 // (R §run control, the discussion): the run commands follow the open Flow's run phase —
-// idle: 다음 단계 · 전체 실행; running: 일시정지 · 중지; paused: 재개 · 중지; stopping: Retry stop (0156 D8: the server's repeated Stop goes on with the stop).
-// No standing button is added (the Toolbar shows the two of the phase in place). The Run menu's 다음 단계 실행 · 전체
-// 실행 · 실행 중지 · Flow verification follow the same rule and 재실행 is never available (Q7: no reset / forced rerun in a
+// idle: Next Step · Run All; running: Pause · Stop; paused: Resume · Stop; stopping: Retry stop (0156 D8: the server's repeated Stop goes on with the stop).
+// No standing button is added (the Toolbar shows the two of the phase in place). The Run menu's Run next step · All
+// Run · Stop run · Flow verification follow the same rule and Rerun is never available (Q7: no reset / forced rerun in a
 // Graph Flow). While one run command is answered (`runBusy`) every run command waits.
 // so does every run command while the open Flow's run status is not confirmed (`runUnknown`) — a run being
 // read, or whose read failed, is not idle.
@@ -34,7 +34,7 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
-  /** F160-3: File › 환경설정… — opens the Preferences window (always available). */
+  /** F160-3: File › Preferences… — opens the Preferences window (always available). */
   | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
@@ -349,12 +349,12 @@ export interface DesignerRunHoldFacts {
  * (NR the earlier change; F57-3, 0057 0001-R 4.3.2 Q-6) — while an AI holds a card's question (the server's
  * `qa_responding`: its responder answers, or it waits for a responder to start) the card goes on by itself once
  * answered, and the server refuses to go on (`resume_run`, 409 `qa_responding`) for an idle or a paused run: those
- * commands wait (`DesignerMenuTargets.runHold`) — 다음 단계 / 전체 실행 on an idle run, 재개 on a paused one. Only on the
+ * commands wait (`DesignerMenuTargets.runHold`) — Next Step / Run All on an idle run, Resume on a paused one. Only on the
  * server's word (`qaResponding === true`): an idle reason, a card's question mark or an older server (absent) never
  * holds, so a person's wait stays open; a responder that ended, failed or handed its question to a person is told false
- * by the next run read, which releases it at once. A running run is not held: its phase offers 일시정지 / 중지 only, and
+ * by the next run read, which releases it at once. A running run is not held: its phase offers Pause / Stop only, and
  * both stay available while an AI answers (Q-7). An idle run an AI answers for shows the running run's buttons
- * (`runButtonPhase`), so its 다음 단계 / 전체 실행 are not offered at all there.
+ * (`runButtonPhase`), so its Next Step / Run All are not offered at all there.
  */
 export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): boolean {
   return run?.qaResponding === true && (run.status === 'idle' || run.status === 'paused')
@@ -363,9 +363,9 @@ export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): bo
 /**
  * F57-3 (0057 0001-R 4.3.2, Q-5 / Q-7) — the phase the run buttons and the Run menu follow for a server run: the run's
  * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it reads
- * "실행 중 · Q 답변 중" on the band and offers what a running run offers — 일시정지 / 중지, which the server takes for
+ * "Running · Q Answering" on the band and offers what a running run offers — Pause / Stop, which the server takes for
  * such an idle run too (`pause_run` idle -> paused, `stop_run` stops the answering AI and hands the question to a
- * person). 다음 단계 / 전체 실행 are then not offered (Q-6, the server refuses them: 409 `qa_responding`). Only on the
+ * person). Next Step / Run All are then not offered (Q-6, the server refuses them: 409 `qa_responding`). Only on the
  * server's word: an older server (absent) or a person's wait (false) keeps the idle buttons.
  */
 export function runButtonPhase(run: DesignerRunHoldFacts | null | undefined): DesignerRunPhase {
@@ -373,7 +373,7 @@ export function runButtonPhase(run: DesignerRunHoldFacts | null | undefined): De
   return phase === 'idle' && run?.qaResponding === true ? 'running' : phase
 }
 
-/** the run commands an AI's question hold keeps waiting — the ones that go on (Flow verification starts nothing; 일시정지 / 중지 never wait). */
+/** the run commands an AI's question hold keeps waiting — the ones that go on (Flow verification starts nothing; Pause / Stop never wait). */
 const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>(['run.next', 'run.all', 'run.resume'])
 
 /**
@@ -392,7 +392,7 @@ export function createDesignerTopState(density: DesignerDensity = 'normal'): Des
 
 /**
  * Run phase after a command where no server run stands behind the buttons (a sample source): a command runs,
- * 일시정지 pauses, 재개 runs again and 중지 ends it at once. A server Flow's phase is its run's (`runPhaseOf`).
+ * Pause pauses, Resume runs again and Stop ends it at once. A server Flow's phase is its run's (`runPhaseOf`).
  */
 export function nextRunPhase(current: DesignerRunPhase, cmd: DesignerTopCommand): DesignerRunPhase {
   if (!isRunCommandEnabled(cmd, current)) return current
@@ -480,9 +480,9 @@ export function runBandView(run: DesignerRunFacts | null | undefined): DesignerR
 
 /**
  * the band's colour, by the server's run status and idle reason only: a running run (its AI
- * executions are counted beside it) is `info`; an idle run waiting for a person (Human writing·승인 대기, 개입 필요, Hold) or a paused
+ * executions are counted beside it) is `info`; an idle run waiting for a person (Human writing·Waiting for approval, Intervention required, Hold) or a paused
  * run is `warning`; one stopped by an error, a rejection or a merge conflict is `danger`; a completed run is
- * `success`; anything else (다음 단계 완료, 실행할 카드 없음, 중지됨, an unknown reason) is `neutral`.
+ * `success`; anything else (Next step completed, No cards to run, Stopped, an unknown reason) is `neutral`.
  */
 export type DesignerRunBandTone = 'info' | 'warning' | 'danger' | 'success' | 'neutral'
 
@@ -509,7 +509,7 @@ export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'> 
 /**
  * What the Designer holds for the menus to act on. `flow` is the work target of 0042 — an open
  * Flow — behind the Edit / Run / View commands, the layout density and Flow Close. `project` is
- * the Project context (the Project opened with 열기, 0040) behind the Group / Flow commands,
+ * the Project context (the Project opened with Open, 0040) behind the Group / Flow commands,
  * their recent lists and Project Close. `group` is a Group row chosen in the Project Explorer,
  * behind Group Close. The File menu follows each command's own precondition (0043 0001-R §3),
  * not the work target alone: without it a first Flow could never be opened from the menu.
@@ -593,7 +593,7 @@ export function isMenuCommandEnabled(
   if (targets.readOnly && (cmd.startsWith('run.') || (cmd.startsWith('edit.') && !['edit.select-all', 'edit.select-mode', 'edit.copy'].includes(cmd)))) return false
   if (cmd === 'edit.undo') return targets.canUndo !== false
   if (cmd === 'edit.redo') return targets.canRedo !== false
-  // F154-7: 잘라내기 / 복사 / 삭제 need a selected card, 붙여넣기 copied cards of this Flow.
+  // F154-7: Cut / Copy / Delete need a selected card, Paste copied cards of this Flow.
   if (cmd === 'edit.cut' || cmd === 'edit.copy' || cmd === 'edit.delete') return targets.selectedCount === undefined || targets.selectedCount > 0
   if (cmd === 'edit.paste') return targets.canPaste !== false
   const minimum = arrangeSelectionMinimum(cmd)

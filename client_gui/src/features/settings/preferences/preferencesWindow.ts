@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-// The Preferences window (F160-1 R §2): one window per page, opened from File › 환경설정… and (F160-4) the taskbar
+// The Preferences window (F160-1 R §2): one window per page, opened from File › Preferences… and (F160-4) the taskbar
 // menu's 「환경설정」 card. Both call `openPreferencesWindow`, so they open the same window; the Designer Shell mounts it.
 // Plain state, so a caller needs no store and no reference to the Shell.
 

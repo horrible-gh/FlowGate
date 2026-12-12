@@ -74,7 +74,7 @@
         <button type="button" :disabled="mutating" @click="editing = false; deleting = false">{{ t('gui.conversation.cancel') }}</button>
       </div>
       <!-- a message sent with quick messages shows only the typed text, and under it the
-           quick message titles in row order in their kind colour (red 계속 / blue 1회); hovering a title shows its text.
+           quick message titles in row order in their kind colour (red Continuous / blue Once); hovering a title shows its text.
            A body without (well-formed) markers is shown as written. Copy / ⋯ edit keep using the body as written. -->
       <div v-else-if="isUser && quickView" class="tl-quick-msg" data-test="tl-quick-msg">
         <div v-if="quickView.text && quickTextHtml" class="tl-text" data-test="tl-user-text" @click.capture="onBodyClick" v-html="quickTextHtml" />
@@ -91,7 +91,7 @@
           >{{ item.title || item.message.trim().slice(0, 12) }}</span>
         </div>
       </div>
-      <!-- v02test.0074 (시안 v2 · 6): `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
+      <!-- v02test.0074 (Mockup v2 · 6): `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
            person's text as well as in an AI answer. A person's message is still plain text: only the chips are HTML,
            everything else is escaped (attachmentLinks.ts). Without such a link the text is shown exactly as before. -->
       <div v-else-if="isUser && userHtml" class="tl-text" data-test="tl-user-links" @click.capture="onBodyClick" v-html="userHtml" />
@@ -165,7 +165,7 @@ const emit = defineEmits<{
   mutate: [seq: number, body: string | null, done: (ok: boolean, error?: string) => void, version: number]
   retry: []
   checkpoint: [seq: number | null, kind?: CheckpointKind]
-  /** F157-4: the kind choice row is done (그대로, a switch made, or the card already had that kind); it is not drawn again. */
+  /** F157-4: the kind choice row is done (Keep as is, a switch made, or the card already had that kind); it is not drawn again. */
   'kind-choice-close': []
 }>()
 
@@ -224,7 +224,7 @@ const renderMarkdown = createMarkdownRenderer({
   },
 })
 // the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
-// at the end of the answer, the row 📄요구사항 · 🐞버그 · 그대로 — only while the timeline allows it here (`kindChoice`) and
+// at the end of the answer, the row 📄Requirement · 🐞Bug · Keep as is — only while the timeline allows it here (`kindChoice`) and
 // the container's host says the card may switch now (the Inspector badge's rule). Its buttons carry `data-fg-action`
 // like the file chips and are handled by the same delegated click (onBodyClick).
 const kindMarker = computed(() => (isUser.value ? null : parseKindChoice(props.turn.body)))
@@ -288,7 +288,7 @@ const html = computed(() => {
 })
 
 /**
- * A button of the row. 그대로 closes it. 📄요구사항 / 🐞버그 switch the card's kind only (the body is never rewritten,
+ * A button of the row. Keep as is closes it. 📄Requirement / 🐞Bug switch the card's kind only (the body is never rewritten,
  * the AI is not called); a card that already has that kind is not switched, the row just closes. A refusal shows the
  * server's code in the panel's notice and asks the host again whether the row still applies.
  */

@@ -55,7 +55,7 @@ export interface ConversationTurn {
   staleSinceSeq?: number | null
   /**
    * the answer of a read chat that started while a card of the Flow ran — the files it read
-   * may have been in the middle of the card's change («카드 실행 중에 본 내용»). Only an AI turn carries it.
+   * may have been in the middle of the card's change («Content seen during the card run»). Only an AI turn carries it.
    */
   observedDuringCardRun?: boolean
   /**
@@ -453,7 +453,7 @@ export interface ChatSettings {
   contextTurnsMin: number
   contextTurnsMax: number
   sourceAccessModes: SourceAccessMode[]
-  /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
+  /** Command approval — mine, saved through /me/chat-settings like send action. */
   commandPolicy: CommandPolicy
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
@@ -461,7 +461,7 @@ export interface ChatSettings {
 
 /**
  * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
- * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI 관리). title_provider: 'auto' (the system rule), 'off',
+ * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI management). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */
 export interface MyAiPrefs {
@@ -525,7 +525,7 @@ export interface AiRunState {
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
   /**
-   * F107-14: the run's last message (다잉메세지) as its record keeps it — given only for a remote CLI run
+   * F107-14: the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
    * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
    * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
    */

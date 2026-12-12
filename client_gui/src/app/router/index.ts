@@ -29,7 +29,7 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 }))
 
 // /app/settings is the settings area: every screen is a lazily loaded
-// child of SettingsLayout. `meta.settingsAccess: 'admin'` marks the 프로젝트/시스템 screens that only
+// child of SettingsLayout. `meta.settingsAccess: 'admin'` marks the Project/System screens that only
 // a system administrator is shown (the access guard also treats every /settings/project… and
 // /settings/system… path that way). My Settings' me/account and me/security are open to every
 // signed-in person. System › General (system/general) and System Agent (system/agents) are
@@ -44,10 +44,10 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 // opens with system.user.read, the same action it needed under System before.
 //
 // v02test.0090: who opens a screen is decided by the server's capabilities (features/settings/access):
-// 팀 (manage/teams), 워크스페이스 (workspaces, workspaces/:workspaceId — one workspace goes straight to its
-// settings) and 프로젝트 › 멤버 (project/:projectId/members) are new; the Workspace screens are open
+// Team (manage/teams), Workspace (workspaces, workspaces/:workspaceId — one workspace goes straight to its
+// settings) and Project › Members (project/:projectId/members) are new; the Workspace screens are open
 // only on a server that reports capabilities (an older one keeps them retired, so they land on the
-// overview), and 프로젝트 / 시스템 screens open for whoever the server allows, not only administrators.
+// overview), and Project / System screens open for whoever the server allows, not only administrators.
 //
 // Menu move: Users lives at manage/users (same view, same system.user.read requirement). The old
 // system/users address redirects there keeping its query and hash (?create=1, #2fa=none), and the old
@@ -169,8 +169,8 @@ const settingsRoute: RouteRecordRaw = {
     // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
     { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
     { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
-    // F127-2: AI 실행 became AI 작업 (its Self-check lines moved to 명령 실행); 서버 시작 설정 was split up by
-    // subject, starting with 접속 (port, bind address, server ID). 연결 · 로그 keeps its address as 접속.
+    // F127-2: AI execution became AI work (its Self-check lines moved to Command execution); Server startup settings was split up by
+    // subject, starting with Connection (port, bind address, server ID). Connection · Log keeps its address as Connection.
     { path: 'system/run', redirect: (to) => ({ path: '/settings/system/work', query: to.query, hash: to.hash }) },
     { path: 'system/startup', redirect: (to) => ({ path: '/settings/system/connection', query: to.query, hash: to.hash }) },
     {

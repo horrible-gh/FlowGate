@@ -181,7 +181,7 @@ const list = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 // R5: the ring's duration is UNDO_MS itself (one number for the timer and the border).
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex, '--fa-undo-ms': `${UNDO_MS}ms` }))
-// F160-3: every part of the window (title bar, tools, list, bar, name conflict card) carries the Designer's 전체 font
+// F160-3: every part of the window (title bar, tools, list, bar, name conflict card) carries the Designer's All font
 // size zoom; the window box itself is not zoomed, so its place, size and dragging stay in viewport px.
 const chromeZoom = computed(() => zoomStyle(uiZoom.value))
 // First place and size (0074 item 5-2): 720 × 600, or the viewport minus 25 px, kept fully on screen.

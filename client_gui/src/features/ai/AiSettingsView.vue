@@ -1,6 +1,6 @@
 <template>
   <div class="ai-settings-view">
-    <!-- v02test.0096 F96-3: the same AI 관리 tabs as the taskbar window (AiManagePanel), plus AI 평가 and AI 그룹. -->
+    <!-- v02test.0096 F96-3: the same AI management tabs as the taskbar window (AiManagePanel), plus AI evaluation and AI groups. -->
     <AiManagePanel
       :tab="activeTab"
       :extra-tabs="extraTabs"
@@ -84,8 +84,8 @@ const route = useRoute()
 const router = useRouter()
 
 // "AI management": one screen that needs no project. The AI list, the
-// evaluations and the groups all belong to the system, not to a project. v02test.0096 F96-3: AI 목록 · AI 평가 ·
-// AI 그룹 · 기타 설정 · 방침 — the list, 기타 설정 and 방침 are the tabs the taskbar's AI 관리 window shows.
+// evaluations and the groups all belong to the system, not to a project. v02test.0096 F96-3: AI list · AI evaluation ·
+// AI groups · Other settings · Policy — the list, Other settings and Policy are the tabs the taskbar's AI management window shows.
 const activeTab = ref<AiManageTab>('ai')
 
 const loading = ref(false)
@@ -94,7 +94,7 @@ const error = ref<string | null>(null)
 
 // The AI evaluation and groups can use: every enabled system AI.
 const systemProviders = ref<ProviderItem[]>([])
-// F90-50: my own AI (내 AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
+// F90-50: my own AI (My AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
 const ownProviders = ref<ProviderItem[]>([])
 const groups = ref<AiGroup[]>([])
 const sectionErrors = ref<{ groups?: string | null }>({})
@@ -113,11 +113,11 @@ const activeOwnProviders = computed<ProviderItem[]>(() =>
   ownProviders.value.filter((p) => p.enabled !== false && p.owner_scope !== 'system')
 )
 
-// Only evaluation and groups read the screen's data; the list, 기타 설정 and 방침 load their own.
+// Only evaluation and groups read the screen's data; the list, Other settings and Policy load their own.
 const needsData = (tab: AiManageTab) => tab === 'evaluation' || tab === 'groups'
 
 // Links from before "AI 관리" (overview / system-ai / my-ai / policy / providers) open the AI list;
-// `question-policy` (before 방침) opens 방침.
+// `question-policy` (before Policy) opens Policy.
 function onTabChange(newTab: AiManageTab) {
   activeTab.value = newTab
   if (route.query.tab !== newTab) {

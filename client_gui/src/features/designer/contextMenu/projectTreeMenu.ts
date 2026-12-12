@@ -5,15 +5,15 @@
 // of the Group, independent of the Flow archive. Shown only where the host connects it; never offered for the
 // "All" bucket of Flows without a Group (`groupArchivable: false`).
 // then Delete Group (danger), a single line — the item name only, no hint line under it
-// (v02test.0027 0005-T removed the Flow-count / deletable·불가 explanation). It stays enabled whatever the Flow count: a Group
+// (v02test.0027 0005-T removed the Flow-count / deletable·Unavailable explanation). It stays enabled whatever the Flow count: a Group
 // with Flows opens the refusal window (with Archive instead), and the server's answer is always the final word. Never for the
 // "All" bucket.
 
 import { action as a, makeMenu, separator as s } from './model'
 import type { PartInput, ProjectTarget } from './types'
 export interface ProjectAvailability { readonly currentProject: boolean; readonly newGroupElsewhere?: boolean; readonly disposed?: boolean; readonly gitEnabled?: boolean; readonly archived?: boolean; readonly archiveEligible?: boolean; readonly archiveBusy?: boolean; readonly archiveReason?: string; readonly groupArchived?: boolean; readonly groupArchivable?: boolean; readonly groupArchiveBusy?: boolean }
-// F162: Project 정보 / Group 정보 are gone — no screen stood behind them, so they were always off (미구현).
-// F150-2: `currentProject` gates only the Project root's 새 그룹; Group / Flow rows act on their own Project.
+// F162: Project Information / Group Information are gone — no screen stood behind them, so they were always off (Not implemented).
+// F150-2: `currentProject` gates only the Project root's New group; Group / Flow rows act on their own Project.
 export function projectTreeMenu({ target, available: v, connected }: PartInput<ProjectTarget, ProjectAvailability>) {
   const groupArchive = v.groupArchivable === false ? [] : [s('group-archive'), a(v.groupArchived ? 'group.restore' : 'group.archive', v.groupArchived ? 'groupRestore' : 'groupArchive', '▣', !!v.groupArchiveBusy)]
   // F83-5: a Flow Archive that is off says why — the toolbar's text (`archiveReason`); Restore and an enabled item stay as they were.
@@ -22,7 +22,7 @@ export function projectTreeMenu({ target, available: v, connected }: PartInput<P
     ...(archiveOff && !v.archived && v.archiveReason ? { tooltip: v.archiveReason } : {}) }
   const groupDelete = v.groupArchivable === false ? []
     : [s('group-delete'), a('group.delete', 'groupDelete', '×', false, true)]
-  // F148-5: a root of another open Project makes its 새 그룹 there.
+  // F148-5: a root of another open Project makes its New group there.
   const newGroupOff = !v.currentProject && !v.newGroupElsewhere
   const items = target.kind === 'project'
     ? target.more

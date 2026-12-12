@@ -8,8 +8,8 @@ import type { SettingsIconName } from './icons'
 // (D): the one list every settings menu is drawn from — the hub
 // cards, the scope headings of the settings navigation (components/SettingsNav) and the sub-navigations.
 // A page is offered only when its route is registered in the app router (its view exists) and the
-// server's own capabilities allow it (./access → isSettingsRequirementMet): 사용자 and 시스템 follow the
-// system-scope actions of /auth/me, 팀 · 워크스페이스 설정 · 프로젝트 follow the capabilities of the
+// server's own capabilities allow it (./access → isSettingsRequirementMet): Users and System follow the
+// system-scope actions of /auth/me, Team · Workspace settings · Project follow the capabilities of the
 // workspaces and projects the person can see, not just their system-admin role.
 // A page whose view is not built yet therefore never shows up as "Coming soon" or a disabled
 // entry; it appears by registering its route. An older server that sends no capabilities still gets
@@ -35,7 +35,7 @@ export interface SettingsPage {
   path: string
   labelKey: string
   icon: SettingsIconName
-  /** Small heading the page is listed under in its scope's sub-navigation (시스템, mockup ⑩). */
+  /** Small heading the page is listed under in its scope's sub-navigation (System, mockup ⑩). */
   groupKey?: string
   /** Offered only when the server reports capabilities (the screens that need the new server API). */
   modern?: boolean
@@ -44,7 +44,7 @@ export interface SettingsPage {
 const SYSTEM_READ: SettingsRequirement = { system: ['system.settings.read'] }
 const SYSTEM_MANAGE: SettingsRequirement = { system: ['system.settings.manage'] }
 
-// D §1.2 order. 프로젝트's 기본 정보 / 저장 경로 / Git / 멤버 are reached from the project selection, not
+// D §1.2 order. Project's Basic information / Storage path / Git / Members are reached from the project selection, not
 // from these menus.
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'account', scope: 'me', routeName: 'settings-me-account', path: '/settings/me/account', labelKey: 'gui.settings.me_nav.account', icon: 'user' },
@@ -59,14 +59,14 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   // The former System > All projects entry is gone: its table lives in the project selection screen (views/ProjectSettingsLayout).
   { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'user' },
   { key: 'teams', scope: 'manage', modern: true, requires: { system: [], systemAdmin: true, workspace: ['workspace.member.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
-  // 관리 › 워크스페이스 (설정) is a management entry: offered to someone who may manage a workspace, not to
+  // Management › Workspace (Settings) is a management entry: offered to someone who may manage a workspace, not to
   // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a
   // member reaching it by URL (access.ts keeps `workspace.view` there).
   { key: 'workspace', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.member.manage', 'workspace.admin'] }, routeName: 'settings-workspaces', path: '/settings/workspaces', labelKey: 'gui.settings.manage_nav.workspaces', icon: 'grid' },
   { key: 'project', scope: 'project', requires: { system: ['system.settings.read'], project: ['project.settings.read', 'project.member.read'] }, routeName: 'settings-project', path: '/settings/project', labelKey: 'gui.settings.project_nav.select', icon: 'folder' },
   // F127-2: System is split by what a setting is about (never by whether it needs a restart):
-  // 서버 (일반 · 접속 · 보안 키 · 로그 · 진단 · 음성 입력) and AI · 명령 실행 (AI 작업 · 명령 실행 ·
-  // 환경변수 · PATH · 시스템 에이전트). The former AI 실행 / 연결 · 로그 / 서버 시작 설정 addresses redirect (app router).
+  // Server (General · Connection · Security keys · Log · Diagnostics · Voice input) and AI · Command execution (AI work · Command execution ·
+  // Environment variables · PATH · System agents). The former AI execution / Connection · Log / Server startup settings addresses redirect (app router).
   { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.server' },
   { key: 'connection', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-connection', path: '/settings/system/connection', labelKey: 'gui.settings.system_nav.connection', icon: 'globe', groupKey: 'gui.settings.system_groups.server' },
   { key: 'keys', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-keys', path: '/settings/system/keys', labelKey: 'gui.settings.system_nav.keys', icon: 'key', groupKey: 'gui.settings.system_groups.server' },
@@ -75,7 +75,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   // F113: the server's operating values, moved here from environment variables.
   { key: 'work', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-work', path: '/settings/system/work', labelKey: 'gui.settings.system_nav.work', icon: 'timer', groupKey: 'gui.settings.system_groups.ai' },
   { key: 'commands', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-commands', path: '/settings/system/commands', labelKey: 'gui.settings.system_nav.commands', icon: 'server', groupKey: 'gui.settings.system_groups.ai' },
-  // F114-5: 환경변수 · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
+  // F114-5: Environment variables · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
   // (those tabs stay with a system administrator). F127-2 put the AI CLI environment passthrough here, a start-time
   // value that system.settings.manage has always changed, so that action opens the screen too (same rule as access.ts).
   { key: 'env', scope: 'system', requires: { system: ['system.settings.manage'], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.ai' },
@@ -106,7 +106,7 @@ export function useSettingsMenu() {
         && (!page.modern || modern)
         && (!page.requires || (ready && isSettingsRequirementMet(page.requires))),
     )
-    // With one workspace (and no way to create another) the 워크스페이스 entry is the "워크스페이스 설정"
+    // With one workspace (and no way to create another) the Workspace entry is the "Workspace settings"
     // screen itself, no list in between.
     const single =
       snapshot.status === 'ready' && snapshot.workspaces.length === 1 && !allows(person?.capabilities, 'system.workspace.create')

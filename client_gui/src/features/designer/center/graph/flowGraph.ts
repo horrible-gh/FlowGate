@@ -228,7 +228,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly integrationBlockedBy?: string | null
   /** the card is held (Hold). Absent = false. */
   readonly hold?: boolean
-  /** F137: the card is discarded (폐기됨). Absent = false. */
+  /** F137: the card is discarded (Discarded). Absent = false. */
   readonly discarded?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean

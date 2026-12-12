@@ -22,7 +22,7 @@
        take input over the whole tab; a `fill` tab's section takes the body's
        free height.
        one more header place — the ✎ Memo part (`headerMemo`, the first that applies);
-       without one the header keeps its dim, disabled ✎ 메모.
+       without one the header keeps its dim, disabled ✎ Note.
        (B1): the host also carries the card title save (`save-title`, the Center column's) — the
        header edits the card's title in its title area and saves it through the host.
        the features' modeless windows hosts (`windows`) are drawn outside the selection branches, for
@@ -160,7 +160,7 @@ const props = withDefaults(
      * tells it (its own card).
      */
     cardRun?: WorkPlanCardRun | null
-    /** F137: the card's 폐기… / 폐기 취소 items now (the Center session's card menu); null = none. */
+    /** F137: the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
     cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
     /** F137: choosing one of them. */
     chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
@@ -246,7 +246,7 @@ onBeforeUnmount(
   }),
 )
 // a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
-// 작업계획 line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
+// Work plan line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
 // For a rejection, and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
 // the upload asked with, not the selected card's), so a view-only person's window is locked with the reason from here too.
 onBeforeUnmount(setWorkPlanEditOpener((_docId, flowId, projectId) =>
@@ -298,7 +298,7 @@ const headerMetas = computed(() => contributions.value.filter((entry) => entry.h
 const headerActions = computed(() => contributions.value.filter((entry) => entry.headerAction))
 const headerKind = computed(() => contributions.value.find((entry) => entry.headerKind) ?? null)
 const headerMenus = computed(() => contributions.value.filter((entry) => entry.headerMenu))
-// F137: the selected card's 폐기… / 폐기 취소 in the ⋯ menu (only while the card is the target and writable).
+// F137: the selected card's Discard… / Undo discard in the ⋯ menu (only while the card is the target and writable).
 type CardAction = { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }
 const headerCardActions = computed<CardAction[]>(() => {
   const current = props.unselected ? null : target.value
@@ -315,9 +315,9 @@ const headerMemo = computed(() => contributions.value.find((entry) => entry.head
 
 const tabs = computed(() => {
   if (!target.value || props.unselected) return []
-  // A 확인 card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
+  // A Confirm card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
   if (inspectorSettingsKind(target.value) === 'check') return ['settings'] as InspectorTabKey[]
-  // A command card (실행) has no run settings and no AI: the documents tab (its 커맨드 · 실행 기록 lines) and Q&A only.
+  // A command card (Run) has no run settings and no AI: the documents tab (its Command · Run log lines) and Q&A only.
   if (target.value.nodeType === 'exec') return ['documents', 'qna'] as InspectorTabKey[]
   const requirement = ['R', 'B'].includes(target.value.cardDocType ?? '')
   return INSPECTOR_TABS.filter(key => {

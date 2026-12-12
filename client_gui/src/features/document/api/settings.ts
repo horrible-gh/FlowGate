@@ -365,7 +365,7 @@ export interface SettingsNode {
    */
   readonly mergeTargetsKept?: boolean
   readonly lockReason?: string | null
-  /** F81-29: a test card's brief — omitted (its 지시서 작성 zone is off) and written (its 지시 AI is not called). */
+  /** F81-29: a test card's brief — omitted (its Create instruction zone is off) and written (its Instruction AI is not called). */
   readonly brief?: { readonly omitted: boolean; readonly written: boolean } | null
   readonly cardKind: string | null
   /** A running card: its settings cannot change now. */
@@ -592,10 +592,10 @@ export function settingsErrorOf(error: unknown): SettingsError {
   return { kind, status, code }
 }
 
-// F137: a card's discard (카드 폐기) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
-// DELETE takes it back (폐기 취소). Both answer { flow_id, node_key, changed, discarded, discard_reason }. The card stays on
+// F137: a card's discard (Discard card) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
+// DELETE takes it back (Undo discard). Both answer { flow_id, node_key, changed, discarded, discard_reason }. The card stays on
 // the canvas with its documents; the Flow and the cards below it no longer wait for it. Refusals: 409
-// graph_discard_done_node (a done card: use 되돌리기), 409 graph_run_locked (a stopping run), 409 flow_disposed, 404.
+// graph_discard_done_node (a done card: use Rewind), 409 graph_run_locked (a stopping run), 409 flow_disposed, 404.
 
 export interface SettingsNodeDiscardAnswer {
   readonly discarded: boolean
@@ -617,8 +617,8 @@ export async function settingsNodeDiscardWrite(flowId: string, nodeKey: string, 
 }
 
 // a new code case of a test card starts at my own code case time limit —
-//   my        GET   /api/v1/me/card-run-defaults -> { values, system, effective, ranges } (the same API as 설정 › 내 설정 ›
-//             카드 실행 시간; the body is checked by @shared/myCardRunDefaults). `effective.code_case_timeout_sec` is mine, else
+//   my        GET   /api/v1/me/card-run-defaults -> { values, system, effective, ranges } (the same API as Settings › My settings ›
+//             Card run duration; the body is checked by @shared/myCardRunDefaults). `effective.code_case_timeout_sec` is mine, else
 //             the system's. A failed read or an older server without the API gives null (the case keeps the system's value).
 export async function settingsMyCodeCaseTimeout(): Promise<number | null> {
   try {

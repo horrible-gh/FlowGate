@@ -6,7 +6,7 @@
 // read the view and the guard again — success or refusal (D#1 §7.3, §8.1). Whether they are possible also
 // reads the Flow's AI activity and the group's disposal (`group_disposed` of the document read). There is
 // no permission list on the client (D#1 §8.2): a 403 of the server disables both with its reason for this
-// document until another document is selected. ↗ 열기 opens the document in its window (openDocument).
+// document until another document is selected. ↗ Open opens the document in its window (openDocument).
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import {
   reviewActivityRead,

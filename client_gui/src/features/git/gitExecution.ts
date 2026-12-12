@@ -31,7 +31,7 @@ export interface GitExecution {
   error: string | null
   // The server's detail reason of the stop, when it gave one (shown next to the code).
   detail?: string | null
-  // A step passed over without stopping the run (only 받아오기), with the server's code.
+  // A step passed over without stopping the run (only Fetch), with the server's code.
   skipped?: Partial<Record<GitExecutionStep, string>>
   // why that step was passed over, when the server said (the git_error's cause).
   skippedDetail?: Partial<Record<GitExecutionStep, string>>
@@ -70,7 +70,7 @@ export function executionSteps(scope: GitExecutionScope): GitExecutionStep[] {
 export function newExecution(scope: GitExecutionScope, target: string | null): GitExecution {
   return { scope, target, steps: executionSteps(scope), cursor: 0, completed: [], status: 'running', error: null, detail: null, skipped: {} }
 }
-// 받아오기 is a convenience before the merge, not a precondition of it: a refusal caused by the
+// Fetch is a convenience before the merge, not a precondition of it: a refusal caused by the
 // server's base checkout or the Flow's start-point record passes over the step and the merge runs
 // (it checks the target itself). Conflicts and the Flow's own files still stop the run. The same
 // list as the server's UPDATE_SKIP (services/git/execution.py): a busy lock (git_busy, a lease, an
@@ -195,7 +195,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
     let remains = final.counts.changed !== 0 || (final.counts.staged ?? 0) > 0 || (final.counts.hidden ?? 0) > 0 || (final.counts.managedDirty ?? 0) > 0
     if (plan.scope !== 'commit') {
       const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
-      // A passed-over 받아오기 leaves the Flow behind its base by design; that alone is not left work.
+      // A passed-over Fetch leaves the Flow behind its base by design; that alone is not left work.
       remains ||= !nothingToMerge(view) || (!plan.skipped?.update && view.workBaseBehind !== 0)
     }
     if (plan.scope === 'push') {

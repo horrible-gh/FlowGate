@@ -4,7 +4,7 @@
 // Graph rebuilt from an edited draft. Pure: no Vue, no transport.
 // a Graph Flow's latest revision shown with no draft is offered for
 // editing as is (`editableRevision`) — its first edit saves a new draft (version 0, the revision's
-// nodes and edges with their keys), so 편집 needs no button and the revision itself never changes.
+// nodes and edges with their keys), so Edit needs no button and the revision itself never changes.
 // the shown Graph keeps a draft node's documents while its kind stays, and takes
 // the card lines a save answered (withCardDocuments).
 // a card's title state is no part of the draft — the draft content, its saves and its undo /

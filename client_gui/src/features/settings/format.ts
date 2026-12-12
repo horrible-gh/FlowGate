@@ -14,7 +14,7 @@ function parse(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-/** "방금 전" / "12분 전" / "어제" style relative time; older than a week shows the date. */
+/** "Just now" / "12 min ago" / "Yesterday" style relative time; older than a week shows the date. */
 export function relativeTime(value: string | null | undefined, locale: string, now: Date = new Date()): string {
   const date = parse(value)
   if (!date) return '—'

@@ -70,7 +70,7 @@
 // the client refuses lists why, in the person's words (a type by its name, a Step by its place — never a type code);
 // the server's own refusals come with the save, on the plan window. Locked, or a Step window holding edits: no import.
 // Not the Inspector's document upload / download (DocumentIoGroup, 0068). v0.2 parts and theme tokens only.
-// A file still being read when the window closes (취소, ×, Esc, the plan window closing) or turns into the other mode
+// A file still being read when the window closes (Cancel, ×, Esc, the plan window closing) or turns into the other mode
 // (the plan window mounts a new JSON window per mode) is dropped: nothing is imported and nothing is emitted for it.
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

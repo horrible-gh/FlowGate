@@ -20,7 +20,7 @@
 
 <script setup lang="ts">
 // F127-2: the start-time values (/system/startup-settings) drawn as lines of the screen they are about,
-// each tagged `재시작 필요`. A save goes to the system environment at once and shows "재시작 후 적용"
+// each tagged `Restart required`. A save goes to the system environment at once and shows "Applies after restart"
 // until the server restarts (the strip above every System screen offers that, SystemRestartBanner).
 // A line the server does not send is not drawn; nothing is drawn for a person who cannot read them.
 import { computed } from 'vue'
@@ -37,7 +37,7 @@ const props = defineProps<{
 }>()
 
 const WIDE = new Set(['storage_dir', 'voice_dir', 'design_reopen_dir', 'cli_env_passthrough'])
-// The two folders of 시스템 › 일반 carry no hint there (F162-4: that screen shows no explanatory text).
+// The two folders of System › General carry no hint there (F162-4: that screen shows no explanatory text).
 const HINTS = new Set(['node_id', 'voice_dir', 'cli_env_passthrough'])
 
 const { t } = useI18n()

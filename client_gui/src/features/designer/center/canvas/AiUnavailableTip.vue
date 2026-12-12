@@ -6,8 +6,8 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02test.F138 v3 (C4/C5/C9): the AI 사용 불가 badge's bubble — the Canvas card head icon and the Inspector state
-// pill. Line 1 "AI 사용 불가 · <cause>" (the label red and bold), line 2 in grey where the cause is seen. A card whose
+// flowgate.v02test.F138 v3 (C4/C5/C9): the AI Unavailable badge's bubble — the Canvas card head icon and the Inspector state
+// pill. Line 1 "AI Unavailable · <cause>" (the label red and bold), line 2 in grey where the cause is seen. A card whose
 // cause is not told (`reason` null: an older record) shows "AI 사용 불가" alone.
 import { useI18n } from 'vue-i18n'
 import FloatingTip from '@/components/ui/FloatingTip.vue'

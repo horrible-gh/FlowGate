@@ -2,9 +2,9 @@
   <!-- the card's memos in its documents tab (O3 the earlier implementation; v0.2 memos, not the v0.1 M
        document). A stored card only.
        (CH) — no section head: each memo is one line of the same card as the document lines
-       above it (InspectorSlotRow: 메모 · [AI 참조] · title · buttons), in written order, with the buttons of a document
+       above it (InspectorSlotRow: Note · [AI Reference] · title · buttons), in written order, with the buttons of a document
        line — the document icon opens the memo to read (the name too), ✎ opens its form — and the trash icon, which
-       deletes it after one confirm. A new memo is written from the header ✎ 메모 (CardMemoButton). -->
+       deletes it after one confirm. A new memo is written from the header ✎ Note (CardMemoButton). -->
   <section v-if="card && (memos.length || status === 'error')" class="inspector-card-memo" data-test="card-memo" :data-node="card.nodeKey" :data-status="status">
     <p v-if="status === 'error'" class="inspector-card-memo-note" data-test="card-memo-read-error">
       <span>{{ readFailure ? failureText(readFailure) : t(k('failure.other')) }}</span>

@@ -1,7 +1,7 @@
 // the work card's own lines (0035 v7 work.*: instruction + report). Pure functions over
 // the target: which lines the card shows, what each shows and whether it opens. Nothing here reads the
 // server. The run / stop / history operations of the card have no Inspector API yet (D#1 §8.4).
-// The v7 origin line (⇉ WP / 🤖 AI, "WP rev 1 · Step S1에서 전개") needs the WP deployment the Canvas read
+// The v7 origin line (⇉ WP / 🤖 AI, "WP rev 1 · Expanded from Step S1") needs the WP deployment the Canvas read
 // does not carry.
 // (CH) — the lines are the documents the server made when the card was placed
 // (card lines: instruction T / T2, report TR / TR2), so a placed card opens both at once. A Node without card

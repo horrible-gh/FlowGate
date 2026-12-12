@@ -1,7 +1,7 @@
 <template>
   <!-- the document icon that opens a document's (or a question's) modeless window
        in this tab (0053 CH: ↗ reads as an outside link, so the open button is a document icon; its tooltip
-       is 열기). One part for the document tab lines and the Q&A rows. A button that really goes to another
+       is Open). One part for the document tab lines and the Q&A rows. A button that really goes to another
        screen ("Git 패널 열기 ↗") keeps its ↗ and is not this part. Display only: the caller hears `click`.
        (CH) — `hollow`: a document without a body is the bare outline (no text lines). -->
   <IconButton
@@ -29,7 +29,7 @@ import IconButton from '../../../../components/ui/IconButton.vue'
 withDefaults(
   defineProps<{
     disabled?: boolean
-    /** Hover text when it is not 열기 (why a disabled one cannot open). */
+    /** Hover text when it is not Open (why a disabled one cannot open). */
     title?: string | null
     /** The document has no body yet: the bare outline. */
     hollow?: boolean

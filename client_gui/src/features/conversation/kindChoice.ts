@@ -81,7 +81,7 @@ export interface KindChoiceLabels {
 }
 
 /**
- * The row's HTML (every text escaped): 📄요구사항 · 🐞버그 · 그대로. The suggested kind's button is emphasised
+ * The row's HTML (every text escaped): 📄Requirement · 🐞Bug · Keep as is. The suggested kind's button is emphasised
  * (`is-suggested`); `busy` disables all three while a switch waits for its answer.
  */
 export function kindChoiceRowHtml(marker: KindChoiceMarker, labels: KindChoiceLabels, busy = false): string {

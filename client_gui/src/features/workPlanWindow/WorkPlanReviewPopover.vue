@@ -105,7 +105,7 @@ function countLabel(value: number): string {
 const countOptions = computed(() => reviewCountOptions(props.editor.reviewCountChoices(), count.value, countLabel))
 const aiOptions = computed(() => props.editor.reviewerOptions(t('review.project_default'), (name) => t('provider.unavailable', { name })))
 
-/** 작업 1 · 작업 지시서: the row's card and document, as the window names them. */
+/** Work 1 · Work instruction: the row's card and document, as the window names them. */
 const context = computed(() => {
   const current = row.value
   if (!current || !draft.value) return ''
@@ -135,7 +135,7 @@ function place(): void {
     return
   }
   const bounds = trigger.closest('.ui-modeless-panel')?.getBoundingClientRect() ?? null
-  // F160-3: it carries the Designer's 전체 font size zoom; the place is worked out in viewport px (its drawn size) and
+  // F160-3: it carries the Designer's All font size zoom; the place is worked out in viewport px (its drawn size) and
   // divided by that zoom when drawn.
   const zoom = popupZoom()
   const drawn = zoom === 1 || !root.value ? null : root.value.getBoundingClientRect()

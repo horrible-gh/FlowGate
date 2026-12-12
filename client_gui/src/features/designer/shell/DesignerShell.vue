@@ -17,7 +17,7 @@
        the one Designer context menu (contextMenu/) is installed here — its host and view, and the
        connectors the five areas reach through inject; a chosen command runs through the paths below.
        (2-B): the windows of its 11 existing server commands are mounted here too (the connector's). -->
-  <!-- F160-3: 전체 (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
+  <!-- F160-3: All (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
   <div class="designer-shell" data-test="designer-shell" :style="shellZoomStyle" @keydown.esc="selectedPalette = null">
     <FlowAttachmentHost ref="attachmentHost" :key="projectStore.designerSessionOwner ?? ''"
       :flow-id="center.state.activeFlowId" :project-id="projectId"
@@ -131,7 +131,7 @@
     </DesignerBody>
     <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
-    <!-- F150 작업 C: the four dialogs are on dialogProject (their 「프로젝트」 field), not only the active tab's. -->
+    <!-- F150 Work C: the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
     <DesignerOpenDialog
       :open="dialog === 'group-open'"
       kind="group"
@@ -161,7 +161,7 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
-    <!-- F160-3: File › 환경설정… (and the taskbar card, F160-4) open this one window. -->
+    <!-- F160-3: File › Preferences… (and the taskbar card, F160-4) open this one window. -->
     <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
@@ -202,7 +202,7 @@
 // density) is owned here next to the layout. Of the top commands the Shell handles those whose
 // target already exists: the Window menu shows / hides the left and right Docks and moves to
 // their tabs through the same layout fields the Docks use, and the run buttons switch to
-// ■ 중지 and back. Edit, run execution, Canvas zoom, search, Inspector / Minimap display,
+// ■ Stop and back. Edit, run execution, Canvas zoom, search, Inspector / Minimap display,
 // help, notifications, AI, settings, user are left to later Feature groups (0001-R §8).
 //
 // work target. The Project context (the current Project id) is not a
@@ -237,13 +237,13 @@
 // (D 2 step-A) — the Designer context menu: one host for the whole Designer and the
 // connectors of the project tree, File Explorer, Flow tabs, Canvas and Palette cards (contextMenu/attach). A right
 // click only reads state; a chosen command is checked again and runs through the path that already exists here —
-// New Group = File › New Group, 새 플로우 = the New Flow dialog with the right-clicked Group given explicitly (the Explorer
-// selection and the menu's default Group stay as they are), 전체 선택 = Edit › 전체 선택, 카드 추가 (Palette card) = the
+// New Group = File › New Group, New Flow = the New Flow dialog with the right-clicked Group given explicitly (the Explorer
+// selection and the menu's default Group stay as they are), Select all = Edit › Select all, Add card (Palette card) = the
 // Palette selection the next Canvas click places. The Center session's commands are the connectors' own.
 //
 // the context menu's 11 existing server commands run through the
 // features/project store (the v0.1 contracts; no new API): Group / Flow Rename, Flow Delete = the existing dispose (DC),
-// and the open Flow worktree's New folder / 새 파일 / 다운로드 / 업로드 / 삭제 / Review changes (with the project Base read from the
+// and the open Flow worktree's New folder / New file / Download / Upload / Delete / Review changes (with the project Base read from the
 // project's Git status). After a success the existing refresh paths show it: the Project Explorer re-reads its tree
 // (refreshToken), the recent lists keep the new name (a disposed Flow leaves them), an open tab takes the new name
 // through the Center's open path (the active tab stays), a disposed Flow's tab closes through the Center's close, and
@@ -317,7 +317,7 @@ import { loadRightDockSettings, reloadRightDockSettings } from '@/features/setti
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
-  /** File › Designer 닫기: the App Shell leaves the Designer (this Shell owns no router). */
+  /** File › Designer Close: the App Shell leaves the Designer (this Shell owns no router). */
   'close-designer': []
 }>()
 
@@ -326,13 +326,13 @@ const { t } = useI18n()
 
 const layout = reactive(createDesignerLayout())
 
-// F160-3: the Designer font size. 전체 counts only while a Designer is on screen; the saved values are read on entry.
+// F160-3: the Designer font size. All counts only while a Designer is on screen; the saved values are read on entry.
 const leaveFontScale = enterDesignerFontScale()
 const shellZoomStyle = computed(() => zoomStyle(uiZoom.value))
 onMounted(() => { void loadFontScale() })
 onBeforeUnmount(leaveFontScale)
 
-// F160-4: the tabs turned off in Preferences › 탭 보이기. A Dock draws only its tabs still on; with every tab of a Dock off the
+// F160-4: the tabs turned off in Preferences › Show tab. A Dock draws only its tabs still on; with every tab of a Dock off the
 // Dock is folded (layout.leftTabsOff / rightTabsOff) — `layout.leftCollapsed` / `activeLeftMode` etc. keep the person's own
 // choice, so turning a tab on again puts it back in its place.
 // F163-4: the right Dock's tabs are the open tools not out in a window, in the person's tab order (rightDockTools.ts); the
@@ -347,7 +347,7 @@ watchEffect(() => {
 })
 const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBottom, resetWindowLayout } = useDockSizes(layout)
 
-// F160-4: the Designer starts in the density saved in Preferences › 배치 밀도 (normal until chosen). The saved value is read
+// F160-4: the Designer starts in the density saved in Preferences › Layout density (normal until chosen). The saved value is read
 // on entry. The first successful read after the Shell opened — the opening read, or a later retry when that one failed —
 // puts the density it found on the screen, once, and only when the person has not picked a density (View menu, Toolbar)
 // meanwhile: a pick is told by the pick itself (`onDensity`), not by comparing values, so picking the opening density
@@ -392,7 +392,7 @@ const activeFlowRef = center.activeFlowRef
 const attachmentHost = ref<InstanceType<typeof FlowAttachmentHost> | null>(null)
 // 0078: the Flow terminal windows.
 const terminalHost = ref<InstanceType<typeof FlowTerminalHost> | null>(null)
-// 0078 · 0015-T A: 모달리스 ↔ 디자이너. A terminal can fill the whole Designer area under the Flow tab strip (the Canvas
+// 0078 · 0015-T A: Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (the Canvas
 // and the bottom Inspector · Minimap places). The Center column gives that place and shows it through this bridge
 // (it injects the same key and imports nothing of the terminal).
 const terminalFillTarget = shallowRef<HTMLElement | null>(null)
@@ -496,7 +496,7 @@ const {
 // window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
 // mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
 // shows the File tab when it is one (DesignerRightDock `shownTool`).
-// F163-5: the menu's 파일 row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
+// F163-5: the menu's Files row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
 // last place like the [파일] button, or brings it forward. Its row is never unavailable — the File tool is not in
 // 「탭 보이기」 (`designer_tab_hidden_file` is not used on screen) — and its mark is on while the File tool is the tab shown.
 function onShowWindowTab(tab: DesignerWindowTab) {
@@ -530,7 +530,7 @@ const {
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
   explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
 } = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
-// F150 작업 C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
+// F150 Work C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
 watch(explorerRequest, (request) => {
   if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
 }, { flush: 'sync' })
@@ -578,7 +578,7 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.clearDesignerSession()
       return
     }
-    // F150 작업 C: the dialogs open on the target Project (Explorer selection → active tab).
+    // F150 Work C: the dialogs open on the target Project (Explorer selection → active tab).
     case 'group.new':
       openFileDialog('group-new', targetProjectId())
       return
@@ -615,7 +615,7 @@ function onTopCommand(command: DesignerTopCommand) {
       emit('close-designer')
       return
     // Revert / verification act on the open Flow's edited structure, and
-    // 실행 takes that structure — it is confirmed first and the run starts only if that succeeds.
+    // Run takes that structure — it is confirmed first and the run starts only if that succeeds.
     case 'edit.undo': {
       const flowId = center.state.activeFlowId
       if (flowId !== null) center.undoEdit(flowId)
@@ -627,7 +627,7 @@ function onTopCommand(command: DesignerTopCommand) {
       if (flowId !== null) center.redoEdit(flowId)
       return
     }
-    // F154-7: 잘라내기 / 복사 / 삭제 on the open Flow's selected cards, 붙여넣기 of the copied ones (the Canvas menu's paths).
+    // F154-7: Cut / Copy / Delete on the open Flow's selected cards, Paste of the copied ones (the Canvas menu's paths).
     case 'edit.cut':
     case 'edit.copy':
     case 'edit.delete': {
@@ -645,7 +645,7 @@ function onTopCommand(command: DesignerTopCommand) {
       return
     }
     // [선택] toggles the Center session's selection mode;
-    // the Edit menu's 전체 선택 selects every card of the open Flow in that mode (same Selection).
+    // the Edit menu's Select all selects every card of the open Flow in that mode (same Selection).
     case 'edit.select-mode':
       center.setSelectMode(!center.selectMode.value)
       return
@@ -902,7 +902,7 @@ const contextMenu = useDesignerContextMenu({
   openFlowBaseBranch: (pid, flowId) => {
     flowBaseTarget.value = { projectId: pid, flowId }
   },
-  // F150 작업 C: a row's menu opens the dialog on that row's Project.
+  // F150 Work C: a row's menu opens the dialog on that row's Project.
   openGroupCreate: (pid) => {
     if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)
   },

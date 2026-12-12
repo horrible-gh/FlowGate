@@ -6,7 +6,7 @@
        under the boxes says so. Display only: the value comes in and leaves (`update:modelValue`) as seconds.
        (0030-TR rework) The number is taken when focus leaves the whole pair, not the number box alone: moving from the
        number box to the unit box keeps the typed number, so picking a unit takes typed number × picked unit once
-       ([4][시간] → type 90 → pick 분 → 5400 sent once). Esc that puts a typed number back stops there (the ⚙ window it
+       ([4][hours] → type 90 → pick min → 5400 sent once). Esc that puts a typed number back stops there (the ⚙ window it
        sits in stays open); Esc with nothing typed goes on (and closes the window).
        (0030-TR 3rd) Esc is caught on the pair, not the number box alone: after Tab to the unit box the typed number is still
        being edited, and an Esc there puts it back and keeps the window open just the same. -->

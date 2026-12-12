@@ -46,7 +46,7 @@ export function useSettingsFieldText(
 
   /**
    * a select's options on the AI tab. the earlier change B: the two review counts offer the
-   * server's choices up to its effective maximum (안 함 · 1 time … n times), without "until it passes" (-1); a stored value
+   * server's choices up to its effective maximum (Off · 1 time … n times), without "until it passes" (-1); a stored value
    * outside them stays shown so nothing is changed by opening the card.
    */
   function optionsOf(field: CardSettingsField) {

@@ -215,7 +215,7 @@ function openImport(): void {
 }
 
 // a request with initialMode 'import' (the document [업로드] of this plan) opens [JSON
-// 가져오기] once the plan is read (over the raw view too) — once per request, the raise it came with. Blocked then, the
+// Import] once the plan is read (over the raw view too) — once per request, the raise it came with. Blocked then, the
 // window stays as it is and its [JSON 가져오기] tooltip says why; a read that failed opens nothing.
 let importAsked: number | null = null
 watch(

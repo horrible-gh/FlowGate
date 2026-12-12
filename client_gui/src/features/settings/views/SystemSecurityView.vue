@@ -169,10 +169,10 @@
 </template>
 
 <script setup lang="ts">
-// mockup 14 시스템 › 보안: every choice saves at once (자동 저장). The 2FA row shows who the
+// mockup 14 System › Security: every choice saves at once (Autosave). The 2FA row shows who the
 // current scope covers and who has not enrolled; the policy itself is enforced by the server at
 // sign-in (enrolment after the grace period), on failed sign-ins (lockout), on new passwords
-// (length) and on session activity (자동 로그아웃).
+// (length) and on session activity (Automatic logout).
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'

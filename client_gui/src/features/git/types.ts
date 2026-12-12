@@ -152,7 +152,7 @@ export interface GitForceCleanupResult {
   branchPreserved: boolean
 }
 
-/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "정리 실패". */
+/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "Cleanup failed". */
 export interface GitAbortFailureSession {
   mergeId: number
   groupId: string | null
@@ -253,7 +253,7 @@ export interface GitBaseRevertAllResult {
 
 // ── Remote-apply failure record (0033-D §3.6, G1) ──────────────────────────────────────
 
-/** A remote-apply request exactly as the part sent it, kept so `다시 반영` resends it. */
+/** A remote-apply request exactly as the part sent it, kept so `Apply again` resends it. */
 export type GitApplyRequest =
   | { kind: 'finalize'; groupId: string; action: GitFinalizeAction; targetBranch: string | null }
   | { kind: 'push'; projectId: string; branch: string | null }
@@ -297,10 +297,10 @@ export interface GitConnectForm {
 /** Values the connect window opens with — never the token. */
 export type GitConnectInitial = Omit<GitConnectForm, 'secret'>
 
-/** `provisioning` = only `저장소 준비 다시 시도` runs (the settings are already saved). */
+/** `provisioning` = only `Retry repository preparation` runs (the settings are already saved). */
 export type GitConnectBusy = 'idle' | 'testing' | 'connecting' | 'provisioning'
 
-/** The line beside `연결 테스트`. `messageKey` is a full i18n key. */
+/** The line beside `Connection test`. `messageKey` is a full i18n key. */
 export interface GitConnectTestState {
   ok: boolean
   messageKey: string
@@ -330,7 +330,7 @@ export interface GitConfigView {
   hasSecret: boolean
 }
 
-/** What `연결` saves: the window's values with Git turned on; nothing else is sent. */
+/** What `Connection` saves: the window's values with Git turned on; nothing else is sent. */
 export interface GitConfigSave {
   repoUrl: string
   provider: GitConnectProvider

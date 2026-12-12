@@ -8,7 +8,7 @@
        availability follows the `targets` the Shell reports (Project context, chosen Group, open
        Flow — designerTop.ts isMenuCommandEnabled / isSubmenuEnabled); the Window menu, Help and
        the menu titles themselves always open. Edit › Sort / Placement is a submenu of the
-       six 정렬 and two 균등 분배 commands (the Toolbar's 정렬 / 배치 ▾ lists the same); each needs enough
+       six Sort and two Distribute evenly commands (the Toolbar's Sort / Layout ▾ lists the same); each needs enough
        selected cards (`targets.selectedCount`) and is shown unavailable otherwise.
        the Run menu follows the open Flow's run phase (`runPhase`) as the Toolbar does. -->
   <nav

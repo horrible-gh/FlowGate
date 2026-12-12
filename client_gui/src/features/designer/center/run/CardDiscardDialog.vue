@@ -1,7 +1,7 @@
 <template>
-  <!-- F137: a card's discard confirmation (카드 폐기) — asked once, the reason optional. It says what stays (the card,
+  <!-- F137: a card's discard confirmation (Discard card) — asked once, the reason optional. It says what stays (the card,
        greyed, with its instruction and report) and what moves on (its AI work stops, the cards below it and the Flow no
-       longer wait for it), and that 폐기 취소 takes it back. A refusal shows the server's reason; a 폐기 취소 that was
+       longer wait for it), and that Undo discard takes it back. A refusal shows the server's reason; a Undo discard that was
        refused opens it with that reason only. -->
   <ModalShell
     :open="dialog !== null"

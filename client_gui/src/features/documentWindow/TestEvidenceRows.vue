@@ -1,5 +1,5 @@
 <template>
-  <!-- F81 v8: one fixed-height row per kind — name · count · the two newest files · [전체 N ▭] · ＋ 추가.
+  <!-- F81 v8: one fixed-height row per kind — name · count · the two newest files · [All N ▭] · ＋ Add.
        20 files or 200, the rows keep their height; the whole list lives in the kind's evidence window. -->
   <div class="evidence" data-test="case-evidence">
     <div v-for="kind in testEvidenceKinds" :key="kind" class="row" :data-test="`case-evidence-${kind}`" @dragover.prevent @drop.prevent="drop($event, kind)">

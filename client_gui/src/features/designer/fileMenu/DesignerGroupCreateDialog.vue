@@ -83,13 +83,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   created: [group: CreatedGroup]
-  /** F150 작업 C: the 「프로젝트」 field changed; the Group is created in the `projectId` the Shell gives back. */
+  /** F150 Work C: the 「Project」 field changed; the Group is created in the `projectId` the Shell gives back. */
   'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
-// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+// F150 Work C: the 「Project」 field — the open Projects (the dialog's own first if it is not among them).
 const projectOptions = computed<SelectOption[]>(() => {
   const ids = projectStore.openProjectIds
   const pid = props.projectId

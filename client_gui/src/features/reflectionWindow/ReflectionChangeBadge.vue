@@ -1,5 +1,5 @@
 <template>
-  <!-- the change type's badge of the 반영결과 screens (M 수정 / A 추가 / D 삭제), filled in its colour as the 시안 v2's;
+  <!-- the change type's badge of the Commit reflection screens (M Modify / A Add / D Delete), filled in its colour as the Mockup v2's;
        with `count` it is a summary badge ("M4"). Display only. -->
   <span class="reflection-change-badge" :class="`is-${type}`" :data-change="type">{{ type }}{{ count ?? '' }}</span>
 </template>

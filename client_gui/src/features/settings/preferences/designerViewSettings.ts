@@ -18,7 +18,7 @@ import { patchRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import { readUiSettings } from './uiSettingsRead'
 
-/** The five tabs the Designer can hide, in the order the 탭 보이기 list draws them. */
+/** The five tabs the Designer can hide, in the order the Show tab list draws them. */
 export const DESIGNER_TAB_KEYS = ['project', 'file', 'palette', 'conversation', 'git'] as const
 export type DesignerTabKey = (typeof DESIGNER_TAB_KEYS)[number]
 

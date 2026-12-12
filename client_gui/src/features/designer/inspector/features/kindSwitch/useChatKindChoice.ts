@@ -1,5 +1,5 @@
 // the kind switch offered from the chat — the host of the chat's kind choice row
-// (📄요구사항 · 🐞버그 · 그대로 under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
+// (📄Requirement · 🐞Bug · Keep as is under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
 //
 // The row is drawn by the very rule of the Inspector's 「요구사항 ▾」 badge (kindSwitchModel.kindSwitchAvailability):
 // the card is a requirement / bug root with a document, its Flow's ownership is `unassigned` (a confirmed Flow — a Graph

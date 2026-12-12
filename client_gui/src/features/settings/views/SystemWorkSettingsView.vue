@@ -53,11 +53,11 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › AI · 명령 실행 › AI 작업 (F113; F127-2 renamed it from AI 실행). The numbers an operator used to
+// System › AI · Command execution › AI work (F113; F127-2 renamed it from AI execution). The numbers an operator used to
 // set through FLOWGATE_* environment variables: job workers and retries, the size of a document an AI may
 // submit, the source check limits. GET/PATCH /system/runtime-settings; a saved value applies at once (no
-// restart) and there is no save button -- see AutoSettingRow. The Self-check lines and the 실행 금지 목록
-// moved to 명령 실행 (SystemCommandSettingsView).
+// restart) and there is no save button -- see AutoSettingRow. The Self-check lines and the Blocked commands
+// moved to Command execution (SystemCommandSettingsView).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'

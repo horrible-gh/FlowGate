@@ -4,7 +4,7 @@
       {{ t('gui.git.conflict.title_target', { target }) }}
     </div>
     <!-- (mockup v7 item 3): a card result's merge conflict is no dead end here — it is handled in the
-         card; [카드로 이동] opens that card's '병합 · 충돌' tab. No resolve action is offered in this panel. -->
+         card; [Go to card] opens that card's 'Merge · Conflict' tab. No resolve action is offered in this panel. -->
     <div v-if="unsupported && graphMerge" class="gx-card-handled" data-test="git-conflict-card-handled">
       <b>{{ t('gui.git.conflict.card_handled') }}</b>
       <!-- F91: a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
@@ -127,8 +127,8 @@ const dismissedPickers = new Set<string>()
 // merge conflict card. `unsupported` is the TR-revert (or
 // unknown) conflict this screen does not process: title and one line, no buttons (§3.7).
 // the one place a conflict is worked on: file states, a file
-// opens the direct resolver, [AI 해결 ▾] picks the AI right under the button before it starts,
-// an AI run that ended with conflicts left offers [다른 AI로 ▾] / [직접 해결], and
+// opens the direct resolver, [AI Resolve ▾] picks the AI right under the button before it starts,
+// an AI run that ended with conflicts left offers [Use another AI ▾] / [Resolve manually], and
 // the §B re-approval path sits below when a held approval is parked on this conflict.
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
@@ -194,7 +194,7 @@ const target = computed(() => {
   return conflict?.targetBranch ?? conflict?.baseBranch ?? session.state.status?.baseBranch ?? t('gui.git.header.base_unset')
 })
 // No action before the conflicts answer says this is an ordinary merge, not a TR conflict;
-// readOnly / 403 / busy turn all three off, `직접 해결` included (0033-D §5.1).
+// readOnly / 403 / busy turn all three off, `Resolve manually` included (0033-D §5.1).
 const actionable = computed(() => session.canMerge.value && session.conflictActionable.value && !worktree?.state.busy)
 // Conflict handling is under project.git.merge: the server's sentence when it sent one, else the generic wording.
 const mergeBlockedText = computed(() => session.state.mergeReason ?? t(session.state.readOnly ? 'gui.git.conflict.blocked.read_only' : 'gui.git.conflict.blocked.merge_read_only'))

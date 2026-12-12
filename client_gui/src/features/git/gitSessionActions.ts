@@ -80,7 +80,7 @@ export function createGitSessionActions(core: GitSessionCore) {
     // The review card's "취소" needs no conflicts answer; the conflict card's does (§3.7).
     if (groupCard.value !== 'review' && !conflictActionable.value) return Promise.resolve()
     const card: GitCardKey = groupCard.value === 'review' ? 'review' : 'conflict'
-    // The conflicts answer is read again either way: a refused abort leaves "정리 실패" (`abort_failure`) on the session.
+    // The conflicts answer is read again either way: a refused abort leaves "Cleanup failed" (`abort_failure`) on the session.
     return act(card, 'abort', () => src().abortMerge(target.groupId, target.mergeId), { forceConflicts: true }, 'merge')
   }
 
@@ -257,7 +257,7 @@ export function createGitSessionActions(core: GitSessionCore) {
   }
 
   // Runs a remote-apply request; a push_rejected answer becomes (or refreshes) the failure
-  // record holding the very request, so `다시 반영` resends it unchanged (§3.6, §4.4).
+  // record holding the very request, so `Apply again` resends it unchanged (§3.6, §4.4).
   async function runApply(request: GitApplyRequest): Promise<void> {
     try {
       if (request.kind === 'finalize') await src().finalize(request.groupId, request.action, request.targetBranch)

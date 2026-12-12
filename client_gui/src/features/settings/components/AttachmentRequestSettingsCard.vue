@@ -6,7 +6,7 @@
   <div class="fgs-sec" data-card="attachment-requests">
     <div class="fgs-sec-head">
       <h3>{{ t('gui.attachment_request.settings.title') }}</h3>
-      <!-- F162-4: the system card (on 시스템 › 일반) carries no description; a project's card inside it keeps its hint. -->
+      <!-- F162-4: the system card (on System › General) carries no description; a project's card inside it keeps its hint. -->
       <div v-if="scope === 'project'" class="meta">{{ t('gui.attachment_request.settings.project_hint') }}</div>
       <span v-if="opened || embedded" class="fgs-autosave" :class="auto.state.value" data-testid="ar-settings-autosave"><span class="fgs-dot" />{{ auto.label.value }}</span>
       <button
@@ -37,7 +37,7 @@
         />
         <AutoSettingRow v-bind="extensionsRow()" data-field="blocked_extensions" @commit="commitExtensions" />
         <div v-if="scope === 'project'" class="fgs-row sub ar-actions" data-field="project-actions">
-          <!-- "차단 없음" and "전체 상속" save at once. -->
+          <!-- "No blockers" and "Inherit all" save at once. -->
           <label class="fgs-muted">
             <input
               type="checkbox"
@@ -146,7 +146,7 @@ const FIELDS: readonly Field[] = [
 ]
 
 const EXT = 'blocked_extensions'
-/** The line a refused "차단 없음" / "전체 상속" is shown on. */
+/** The line a refused "No blockers" / "Inherit all" is shown on. */
 const ACTIONS = 'project_actions'
 
 type Values = AttachmentRequestLimits['values']
@@ -420,7 +420,7 @@ if (props.embedded) {
 </script>
 
 <style scoped>
-/* F186-11: the card sets no control column of its own; its lines take the one of the screen it sits on (시스템 › 일반:
+/* F186-11: the card sets no control column of its own; its lines take the one of the screen it sits on (System › General:
    .general-body, 360px), so they line up with the screen's other lines. The project-overrides line keeps that column
    too: right-aligned like an AutoSettingRow control, its select starting at the column's left edge. */
 .ar-pick { flex-wrap: nowrap; max-width: none; }

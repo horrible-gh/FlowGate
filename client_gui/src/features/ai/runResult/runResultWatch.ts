@@ -16,7 +16,7 @@ import type { FlowCommandResult } from '@/features/project'
 // `waiting_approval` / `needs_intervention` / `waiting_confirm`) is told (`tell`) for the Shell's existing toast: once per
 // command and end (`runId`, `commandSeq`, `endSeq`, idle reason — the same result read again is not told again, a new
 // command or a new end of the same command is), and only while it may still go on (`continues`). The words name the
-// first card of the result's `blocking` (title, the server's own reason, `외 N`, how it is released); with none, the
+// first card of the result's `blocking` (title, the server's own reason, additional count, how it is released); with none, the
 // card of `nodes` that waits as before. A step boundary (`step_done`), the window's completed / failed and the reasons
 // not observed (hold, no_targets, …) are never told.
 //

@@ -22,7 +22,7 @@ export function stripFrontmatter(md: string): string {
 // of every document -- rejected with "Even in this document, the headers appear
 // verbatim in the body".
 //
-// This is display-only: `content` itself, "Markdown 복사" and "헤더 포함 복사"
+// This is display-only: `content` itself, "Markdown Copy" and "Copy with header"
 // still hand back the stored bytes. Only a *complete*, in-order 7-field block at
 // the very start of the document is removed; anything else (ordinary prose, a
 // partial or reordered block, the same fields quoted further down a document) is

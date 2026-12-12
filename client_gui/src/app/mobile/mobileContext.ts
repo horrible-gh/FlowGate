@@ -57,7 +57,7 @@ export function useMobileContext(): MobileContext {
   return context
 }
 
-/** What the tablet layout gives the chat head: its ☰ (list sidebar / drawer) and ⑂ (Git · 파일) buttons. */
+/** What the tablet layout gives the chat head: its ☰ (list sidebar / drawer) and ⑂ (Git · Files) buttons. */
 export interface MobileTabletChrome {
   readonly visible: boolean
   readonly listShown: boolean

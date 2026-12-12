@@ -58,9 +58,9 @@
 // `/changes?base=<target>` list of the target it was read for; a row opens the Center Diff with
 // that target as compareBase (⑦). It never decides a merge.
 // the list of the Git modeless `Diff` tab (the earlier implementation, v27 `compareBase()`):
-// the comparison files come first, with a path search and pages (`이전` / `다음`) instead of `더 보기`.
+// the comparison files come first, with a path search and pages (`Previous` / `Next`) instead of `More`.
 // A row opens its diff as the tab's detail; the window keeps this list mounted meanwhile, so
-// `목록으로` comes back to the same search and page. Search and page are screen state only.
+// `Back to list` comes back to the same search and page. Search and page are screen state only.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGitWorktree } from './gitWorktreeSession'

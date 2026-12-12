@@ -181,7 +181,7 @@ export async function kindSwitchPreviewRead(docId: string): Promise<KindSwitchPr
 
 /**
  * Reads where a document came from by a succession (`converted_from`), or null: the plain document read, no
- * judgement (the Inspector's 「전환 전 문서」 link, on every ownership). Transport errors are thrown as they are.
+ * judgement (the Inspector's 「Previous document」 link, on every ownership). Transport errors are thrown as they are.
  */
 export async function kindSwitchOriginRead(docId: string): Promise<KindSwitchConvertedFrom | null> {
   const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(docId)}`)

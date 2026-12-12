@@ -104,7 +104,7 @@ export function useDockSizes(layout: DesignerLayoutState) {
   // Window › Reset window layout: the three sizes, both Docks expanded, the first tab of each — at once, with no
   // confirmation. F163-5 (F163-1 §3.6): also the right tools back to their first state (the default tab order, the tools
   // out in a window back in the Dock, the File tool in its window place and closed — rightDockTools `resetRightDockTools`)
-  // and every tab closed with × or in Preferences › 탭 보이기 turned on again (left 「프로젝트」 included). Everything changed
+  // and every tab closed with × or in Preferences › Show tab turned on again (left 「Project」 included). Everything changed
   // is saved too (the sizes here, the tab switches by designerViewSettings, the order / floating tools by
   // rightDockSettings). Nothing else (Canvas view, Flow tabs, other windows) is touched; what the server is known to hold
   // at its default already sends nothing. While the saved values are still being read (or the read failed) an item

@@ -166,10 +166,10 @@
 </template>
 
 <script setup lang="ts">
-// 설정 › 관리 › 팀 (v02test.0090, design 0004-D §6.1 · Q2-A): a team is a group of people that belongs to no
+// Settings › Management › Team (v02test.0090, design 0004-D §6.1 · Q2-A): a team is a group of people that belongs to no
 // workspace (/api/v1/teams). Make a team, rename it, turn it off, put people in (any active user) and take
 // them out. The workspaces the team was added to and the project roles it holds are shown read only;
-// a workspace adds or takes out its teams, and project roles are given in 설정 › 프로젝트 › 멤버.
+// a workspace adds or takes out its teams, and project roles are given in Settings › Project › Members.
 //
 // - The screen is offered to a system administrator or someone who manages the members of a workspace
 //   (../access.ts); only a system administrator may change a team. The buttons follow the server's
@@ -524,7 +524,7 @@ async function removeMemberOf(userId: string) {
 }
 
 /* At most 8 team rows (border 2 + head 40 + 8 rows of 58, border-box), then the table scrolls inside
- * itself with the head row (이름 · 사람 · 워크스페이스 · 프로젝트 역할) kept on top. --teams-bar is the
+ * itself with the head row (Name · Human · Workspace · Project role) kept on top. --teams-bar is the
  * height of the table's own sideways scrollbar on a narrow window (0 otherwise; set by measure()). */
 .teams-table {
   max-height: calc(2px + 40px + 8 * 58px + var(--teams-bar, 0px));

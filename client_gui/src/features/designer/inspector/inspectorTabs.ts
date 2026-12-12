@@ -10,7 +10,7 @@ export type InspectorTabKey = (typeof INSPECTOR_TABS)[number]
 /** Tabs shown only while a contribution to them is visible (InspectorTabContribution.visible). */
 export const INSPECTOR_CONDITIONAL_TABS: readonly InspectorTabKey[] = []
 
-/** The tab selected first (v7: 문서). */
+/** The tab selected first (v7: Document). */
 export const DEFAULT_INSPECTOR_TAB: InspectorTabKey = 'documents'
 
 /** Tabs shown for one Node: those with a contribution, in INSPECTOR_TABS order. */
@@ -21,7 +21,7 @@ export function inspectorTabsWith(contributed: Iterable<string>): readonly Inspe
 
 /**
  * The selected tab is kept while the user moves between Nodes (v7); when the new Node does
- * not have it, the selection goes to the first shown tab (usually 문서). With no tab shown the
+ * not have it, the selection goes to the first shown tab (usually Document). With no tab shown the
  * selection is left as it is.
  */
 export function resolveInspectorTab(current: InspectorTabKey, available: readonly InspectorTabKey[]): InspectorTabKey {

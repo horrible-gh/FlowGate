@@ -1,11 +1,11 @@
 <template>
-  <!-- the 작업 card's third documents tab line, 반영결과 (below 지시서 · 레포트): `name · summary · buttons`. Only 보기 and
-       다운로드 exist. The other places of the lines above stay as blanks of the same size and in the same order, so the
-       button column is the one of 시안 v2: [업로드 ·] 다운로드 | [AI] [✎] [이력] 보기 | [승인/반려]. `decisionLayout` follows
+  <!-- the Work card's third documents tab line, Commit reflection (below Instruction · Report): `name · summary · buttons`. Only View and
+       Download exist. The other places of the lines above stay as blanks of the same size and in the same order, so the
+       button column is the one of Mockup v2: [Upload ·] Download | [AI] [✎] [History] View | [Approve/Reject]. `decisionLayout` follows
        the lines above (they carry the approve / reject button on a task card): the group sits in the buttons then, ✎
-       before the history, and the second divider and the approve place close the line; otherwise ✎ follows 보기.
+       before the history, and the second divider and the approve place close the line; otherwise ✎ follows View.
        The summary is "작업 1 · 5파일" with the M / A / D badges in their colours. A card with no commit says so and both
-       buttons are off. "기록 안 됨 n" goes to the line's second row so the summary keeps its whole width (its full text
+       buttons are off. "Not recorded n" goes to the line's second row so the summary keeps its whole width (its full text
        is also its title). View only: nothing here edits. -->
   <div class="reflection-line" data-test="inspector-reflection-line" :data-empty="noCommit ? 'true' : 'false'">
     <InspectorSlotRow
@@ -122,7 +122,7 @@ const stateView = computed(() => {
   return null
 })
 
-/** "기록 안 됨 n" while some commit of the card could not be recorded: drawn on the second row, under the summary. */
+/** "Not recorded n" while some commit of the card could not be recorded: drawn on the second row, under the summary. */
 const unrecordedLabel = computed(() => {
   const value = summary.value
   return value && value.unrecordedCount > 0 ? t(k('unrecorded'), { n: value.unrecordedCount }) : null
@@ -181,7 +181,7 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
   vertical-align: baseline;
 }
 
-/* "기록 안 됨 n" on the second row: the warning tone of the slot state badge */
+/* "Not recorded n" on the second row: the warning tone of the slot state badge */
 .reflection-line-unrecorded {
   display: inline-flex;
   align-items: center;

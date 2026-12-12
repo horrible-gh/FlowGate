@@ -21,7 +21,7 @@ import type {
 
 // Same short polling cadence as the Conversation part's AI-run polling (0033-D §4.3).
 export const GIT_POLL_MS = 2500
-// Files a card lists before "외 N개" (v7 mock-up: three).
+// Files a card lists before "N more items" (v7 mock-up: three).
 export const FILE_PREVIEW = 3
 export const REJECT_REASON_MAX = 4000
 
@@ -115,7 +115,7 @@ export interface GitOpenSession {
   kind: string
 }
 
-/** Session kinds whose conflict the conflict card resolves with no git/status row of its own: 받아오기 only. A merge
+/** Session kinds whose conflict the conflict card resolves with no git/status row of its own: Fetch only. A merge
  *  session always has its row (the group status), and a TR / branch / card merge is handled elsewhere. */
 export const ADOPTED_SESSION_KINDS: readonly string[] = ['group_update']
 
@@ -181,7 +181,7 @@ export interface GitSession {
    */
   forceCleanupPreview(target?: ForceCleanupTarget): Promise<GitForceCleanupPreview | null>
   forceCleanup(target?: ForceCleanupTarget): Promise<GitForceCleanupResult | null>
-  /** The open sessions marked "정리 실패" (administrators only; [] for anyone else or when the read fails). */
+  /** The open sessions marked "Cleanup failed" (administrators only; [] for anyone else or when the read fails). */
   loadAbortFailures(): Promise<GitAbortFailureSession[]>
   cancelAi(): Promise<void>
   approve(): Promise<void>

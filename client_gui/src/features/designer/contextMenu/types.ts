@@ -4,7 +4,7 @@
 // or shell. `flow.delete` means the existing dispose (DC) request and `*.git.revert` the
 // "restore the Flow worktree's uncommitted changes to the group HEAD" request — both stay unwired until a
 // later T connects them; no permanent-delete or Base-restore command exists.
-// F162: the mockup's Project 정보 / Group 정보 (`project.info` / `group.info`) were removed — 38 of the mockup's 40 remain here.
+// F162: the mockup's Project Information / Group Information (`project.info` / `group.info`) were removed — 38 of the mockup's 40 remain here.
 // all 40 items are shown where the mockup puts them; one the area has
 // not connected is shown disabled and says why — '연결 예정' (PLANNED_COMMANDS, the 2-B existing server contracts) or
 // '미구현' (everything else) — and never requests.
@@ -27,7 +27,7 @@ export const COMMANDS = [
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
 /** F116-5: `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
 /** F148-5: `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
-/** F154-7: a multi-selection's Hold 설정 / Hold 해제 / 폐기… as well. */
+/** F154-7: a multi-selection's Hold Settings / Hold Release / Discard… as well. */
 export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard'
 /** 0006-D §5.3 follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
@@ -36,7 +36,7 @@ export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** the card's existing run menu (Set / release Hold, Revert) shown inside the card
  * menu, so one menu stays open on a card. Not part of the mockup's 40; they keep their own rules and path. */
-// F137: 폐기… / 폐기 취소 (node.run.discard / node.run.discardCancel) go the same way.
+// F137: Discard… / Undo discard (node.run.discard / node.run.discardCancel) go the same way.
 export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
 export type CardRunCommand = typeof CARD_RUN_COMMANDS[number]
 export type MenuItemCommand = MenuCommand | CardRunCommand

@@ -23,7 +23,7 @@ vi.mock('@/features/document', async (original) => {
     // F123-3: a new code case's first time limit (my effective value); none (null) unless a test answers it.
     settingsMyCodeCaseTimeout: async () => (await mocks.myTimeout()) ?? null,
 
-    // F81: the case window's ▶ 실행 and the remark window's ✓ 해결 use these existing calls.
+    // F81: the case window's ▶ Run and the remark window's ✓ Resolve use these existing calls.
     testSpecResultEnter: mocks.enter, testSpecCaseRun: (...args: unknown[]) => mocks.retry(...args), testSpecRemarksRead: (...args: unknown[]) => mocks.remarks(...args), testSpecRemarkUpdate: (...args: unknown[]) => mocks.remarkUpdate(...args),
     // the windows read and save through the card document v2 calls. The bridge below answers them from
     // the spec's own mocks (stored text / revision / case list), so the assertions keep stating what was saved.

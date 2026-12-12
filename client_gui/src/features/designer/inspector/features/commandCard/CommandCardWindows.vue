@@ -1,8 +1,8 @@
 <template>
   <!-- The command card's detail windows (useCommandCardWindows), drawn by the Frame's windows host whatever is selected.
        `commands`: the card's list is added to and edited here — the list at the left ([＋ 커맨드 추가], one line per
-       command with what a failure does), the picked command's form at the right (커맨드 · 작업 폴더 · 시간 제한 ·
-       실패하면, ↑ ↓ 삭제), [되돌리기] · [저장] · [닫기] below. Nothing is saved until [저장]. No guidance text: field
+       command with what a failure does), the picked command's form at the right (Command · Work folder · Time limit ·
+       On failure, ↑ ↓ Delete), [Rewind] · [Save] · [Close] below. Nothing is saved until [Save]. No guidance text: field
        names and buttons only, an error in one line, the work folder's placeholder; why a control is locked is its hover.
        `runs`: the run records — the run is picked at the top (the newest first), [다시 실행] starts a new run that is
        added as a new record; each command shows its result, exit code and time, and a click unfolds the end of its

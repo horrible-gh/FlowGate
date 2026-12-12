@@ -61,7 +61,7 @@
 <script setup lang="ts">
 // Project › Storage path: GET /projects/{project_id}/storage-root only.
 // configured_value · project_override · effective_value · effective_source · env_override are shown
-// as the answer has them; a null value is 미설정. No path is worked out on the client. Neither
+// as the answer has them; a null value is Not configured. No path is worked out on the client. Neither
 // GET /system/settings/storage-root nor the project settings / paths GETs are called, not even as a
 // fallback when this GET fails. Read only: no input, no save, no move (paths PATCH and storage
 // migrate are never sent). The layout mounts this view for a listed project only and remounts it for
@@ -101,7 +101,7 @@ function isRoot(body: unknown, projectId: string): body is ProjectStorageRoot {
     && typeof b.env_override === 'boolean'
 }
 
-/** The GET (first load, 다시 불러오기, 다시 시도). It never calls another path. */
+/** The GET (first load, Reload, Retry). It never calls another path. */
 async function load() {
   // No token or no administrator access any more: nothing is sent, and every project view is ended.
   const at = requests.begin()
