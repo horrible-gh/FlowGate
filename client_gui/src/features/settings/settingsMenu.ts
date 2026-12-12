@@ -10,8 +10,8 @@ import type { SettingsIconName } from './icons'
 // A page is offered only when its route is registered in the app router (its view exists) and the
 // server's own capabilities allow it (./access → isSettingsRequirementMet): 사용자 and 시스템 follow the
 // system-scope actions of /auth/me, 팀 · 워크스페이스 설정 · 프로젝트 follow the capabilities of the
-// workspaces and projects the person can see (flowgate.v02test.0090: no more "프로젝트·시스템은 시스템
-// 관리자만"). A page whose view is not built yet therefore never shows up as a "준비 중" or disabled
+// workspaces and projects the person can see, not just their system-admin role.
+// A page whose view is not built yet therefore never shows up as "Coming soon" or a disabled
 // entry; it appears by registering its route. An older server that sends no capabilities still gets
 // the administrator-only menu it had.
 // This only narrows what the GUI offers — the server's own permission checks are unchanged.
@@ -50,7 +50,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'account', scope: 'me', routeName: 'settings-me-account', path: '/settings/me/account', labelKey: 'gui.settings.me_nav.account', icon: 'user' },
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
-  // flowgate.v02test.0123 F123-3: my defaults of the card run times (GET/PATCH /me/card-run-defaults).
+  // my defaults of the card run times (GET/PATCH /me/card-run-defaults).
   { key: 'card_run', scope: 'me', routeName: 'settings-me-card-run', path: '/settings/me/card-run', labelKey: 'gui.settings.me_nav.card_run', icon: 'timer' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
   // Manage scope order: users, then teams (people grouped), then workspaces (where teams are added).

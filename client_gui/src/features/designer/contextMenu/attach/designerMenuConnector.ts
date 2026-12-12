@@ -194,7 +194,7 @@ export interface DesignerContextMenuDeps {
   /** File › New Group (the top menu's dialog and create path). */
   readonly openFlowBaseBranch?: (projectId: string, flowId: string) => void
   /**
-   * flowgate.v02gui.0003: the card menu's ID 복사 (absent: the item is not shown). flowgate.v02test.0077: it is handed the
+   * the card menu's Copy ID (absent: the item is not shown). It is handed the
    * card's full display id (`flowgate.v02test.F77-12`), or its document id while the card has no number.
    */
   readonly copyDocumentId?: (docId: string) => void
@@ -322,7 +322,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         openAction({ kind: 'group.delete', projectId: scope.projectId, groupId: scope.groupId }, recheck)
       }
       else if (!SERVER_SET.has(request.command)) return
-      // T#2: 이름 변경 (Group / Flow) and Flow Delete (the existing dispose, DC) open their windows on this row.
+      // Rename (Group / Flow) and Flow Delete (the existing dispose, DC) open their windows on this row.
       else if (request.command === 'group.rename' && scope.kind === 'group') {
         openAction({ kind: 'group.rename', projectId: scope.projectId, groupId: scope.groupId }, recheck)
       } else if ((request.command === 'flow.rename' || request.command === 'flow.delete') && scope.kind === 'flow') {
@@ -541,7 +541,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       } else if (request.command === 'edge.continueLine' && scope.kind === 'edge') {
         void center.continueLine(scope.flowId, scope.edgeId)
       } else if (request.command === 'node.copyId' && scope.kind === 'node') {
-        // flowgate.v02gui.0003: the id the Inspector's ID 복사 copies, read from the graph of now — flowgate.v02test.0077:
+        // the id the Inspector's Copy ID copies, read from the current graph —
         // the card's full display id, its document id only while it has no number.
         const copied = canvasState(scope.flowId)?.graph.nodes.find((candidate) => candidate.id === scope.nodeId)
         const id = copied ? cardCopyId(copied.cardRef, copied.document?.docId) : null

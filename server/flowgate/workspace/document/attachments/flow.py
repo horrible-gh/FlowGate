@@ -247,7 +247,7 @@ def remove(flow_id, attachment_key, user, expected_sha):
         raise
     emit(owner)
     if removed.get("test_evidence"):
-        # F81: a test evidence file is gone, so its TS report md is rebuilt as after an evidence upload (R §3-1).
+        # A test evidence file is gone, so its TS report md is rebuilt as after an evidence upload.
         from flowgate.delivery.verify.runs.evidence import evidence_removed
         evidence_removed(removed["test_evidence"])
     return result

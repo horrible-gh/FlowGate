@@ -494,7 +494,7 @@ export default {
     body: 'There is no v0.2 screen for {path}.',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

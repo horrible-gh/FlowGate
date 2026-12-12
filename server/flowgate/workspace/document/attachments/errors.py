@@ -1,7 +1,7 @@
-"""The the plan error envelope as one exception type.
+"""Attachment error envelope as one exception type.
 
 Every attachment path fails through ``AttachmentError``. The route layer turns it into the
-exact JSON the plan promised::
+shared JSON envelope::
 
     {"error": {"code": "...", "message": "...", "details": {...}}}
 
@@ -41,7 +41,7 @@ def _sink() -> logging.Logger:
 
 
 class AttachmentError(Exception):
-    """One failed attachment operation, already shaped as the P0011 envelope."""
+    """One failed attachment operation, shaped as the attachment error envelope."""
 
     def __init__(self, status_code: int, code: str, message: str, **details: Any) -> None:
         super().__init__(message)
@@ -77,8 +77,7 @@ def error_response(exc: AttachmentError) -> JSONResponse:
 # the server log held no trace of the request at all. Every 5xx now goes through here.
 #
 # `reason` is a closed vocabulary — 'storage' (filesystem), 'registry' (metadata store),
-# 'unexpected' (anything else). It is a category, not an exception string, so the plan
-# still holds while the user-visible error stops being indistinguishable from a crash.
+# 'unexpected' (anything else). It is a category, not an exception string, so the public error stays stable without leaking exception internals.
 
 UNEXPECTED_REASONS = ("storage", "registry", "unexpected")
 

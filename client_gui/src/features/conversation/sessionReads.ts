@@ -84,7 +84,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
   }
 
   /**
-   * flowgate.v02test.0025: under "체크포인트 사용" the checkpoint message is always on screen, so the
+   * under "체크포인트 사용" the checkpoint message is always on screen, so the
    * "▼ 여기부터 전송됩니다" line is drawn right next to it. When the chat opens on its recent messages only (or the
    * mode is switched on later), older pages are read until the checkpoint message is loaded. Nothing is drawn for a
    * message that is not on screen. A failed read stops here; the [이전 대화] button stays to try again.
@@ -207,7 +207,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       ctx.deferredRefresh = { gen, parts: mergeChatRefresh(ctx.deferredRefresh?.gen === gen ? ctx.deferredRefresh.parts : null, parts) }
       return Promise.resolve()
     }
-    // T0005 ③: a chat whose first read failed is opened again through its own [다시 시도] path. That read sets
+    // A chat whose first read failed is opened again through its own [Retry] path. That read sets
     // 'loading' at once, so a signal meanwhile is held (mustDefer) and served after it succeeds.
     if (state.turnsStatus === 'error') return selectChat(chatId)
     if (state.turnsStatus !== 'ready') return Promise.resolve()
@@ -342,7 +342,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     }
     // Keep diagnostics separate from warning UI; never pass raw runs or exceptions.
     if (current() && failures.length) console.warn('[conversation] run history restore failures', { chatId, failures })
-    // The unconfirmed history is not shown in the timeline (CH 0002 101·106); it only goes to the console.
+    // The unconfirmed history is not shown in the timeline; it only goes to the console.
     if (current() && uncertain) logHistoryUnconfirmed(chatId, failedRuns)
   }
 

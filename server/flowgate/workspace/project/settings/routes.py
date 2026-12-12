@@ -1,4 +1,4 @@
-"""Project settings API router (D018 r1 §C, D-3).
+"""Project settings API router.
 
 GET/POST/PATCH/DELETE /api/v1/projects/{project_id}/document-types
 POST                  /api/v1/projects/{project_id}/templates
@@ -67,7 +67,7 @@ def _status_to_is_active(status: str) -> int | None:
 
 
 def _attach_project_modules(projects: list[dict]) -> list[dict]:
-    """Attach each project's module list with one batch read (0559 B0001).
+    """Attach each project's module list with one batch read.
 
     The per-project list_modules() loop here was what made GET /projects cost
     1 + 2N queries. list_modules_bulk() answers the whole page in one chunked
@@ -198,7 +198,7 @@ def _is_archived(row: dict) -> bool:
 
 
 def _project_conflict(row: dict, field: str, message: str) -> HTTPException:
-    """422 for a create that collides with an existing project (flowgate.v02.0152).
+    """422 for a create that collides with an existing project.
 
     The Designer only lists active projects, so a collision with an archived one
     used to look like "already exists" for a project nobody could see. The code
@@ -232,7 +232,7 @@ def create_project_endpoint(
 ):
     from flowgate.account.identity.workspaces import service as workspace_service
 
-    # 워크스페이스 › 공용 정책 › 새 프로젝트를 만들 수 있는 사람 (flowgate.v02.0020).
+    # Apply the workspace policy for who may create a new project.
     try:
         workspace_id = workspace_service.resolve_create_workspace(user, body.workspace_id)
     except workspace_service.WorkspaceError as exc:
@@ -305,7 +305,7 @@ def _doc_type_to_view(row: dict) -> dict:
 
 
 def _work_plan_countable_view(entry: dict) -> dict:
-    """0429 T0004 task 2: the work-plan-only sort/dedup registry, additive to `data`.
+    """The work-plan-only sort/dedup registry, additive to `data`.
 
     Field names mirror _doc_type_to_view (code/label/category/unit/pair_code) so the
     client can read both shapes the same way, without hardcoding the type order itself.
@@ -438,14 +438,14 @@ def delete_doc_type(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Project messages (the earlier change; the plan, the earlier implementation, ).
+# Project messages.
 # Settings > Project management > Message management CRUD + mention-add dialog query.
 # Reuses the project.settings.* RBAC keys; dedicated message keys
-# were DEFERRED by DB0008. [All] travels as doc_type="*" with no transform (§3.4).
+# are not stored here. [All] travels as doc_type="*" with no transform.
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _message_to_view(row: dict) -> dict:
-    """Map a project_messages row to the P0006 §3.3 wire shape (project -> project_id)."""
+    """Map a project_messages row to the API response shape (project -> project_id)."""
     return {
         "id": row.get("id"),
         "project_id": row.get("project"),
@@ -468,8 +468,8 @@ def list_messages(
 ):
     """Management list (no doc_type) or mention-add dialog union (doc_type given).
 
-    With doc_type: returns the requested type + [All]('*') union (P0006 §4.5).
-    Display order/priority/dedup is L0007's concern; this returns the wire set as-is.
+    With doc_type: returns the requested type + [All]('*') union.
+    Display ordering, priority and deduplication are handled by the consumer; this returns the wire set as-is.
     """
     if usage == "chat":
         rows = messages_db.list_by_project(project_id, "chat")

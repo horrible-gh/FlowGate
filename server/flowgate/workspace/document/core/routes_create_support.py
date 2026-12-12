@@ -92,9 +92,9 @@ _AUTO_APPROVED_BODY = {
 
 
 def _auto_approved_title(label: str, locale: str) -> str:
-    """Title for an auto-approved instruction document (R0001 #2 / 0048 D0004 §4-4).
+    """Title for an auto-approved instruction document.
 
-    Locale-branched (ko/ja/en, group 0099 B0001); ``get_type_name`` already localizes the
+    Locale-branched (ko/ja/en); ``get_type_name`` already localizes the
     label, this localizes the surrounding copy. Unsupported locales fold to ko.
     """
     from flowgate.workspace.project.templates.provision import normalize_locale
@@ -105,7 +105,7 @@ def _auto_approved_title(label: str, locale: str) -> str:
 def _auto_approved_body(label: str, locale: str) -> str:
     """Body line for an auto-approved instruction document.
 
-    Locale-branched (ko/ja/en, group 0099 B0001). The Korean subject particle (i/ga) is
+    Locale-branched (ko/ja/en). The Korean subject particle (i/ga) is
     only emitted in the ko branch; non-ko branches use natural copy. Unsupported → ko.
     """
     from flowgate.workspace.project.templates.provision import normalize_locale
@@ -140,7 +140,6 @@ def _create_next_empty_document_for_auto_draft(
 ) -> dict | None:
     """AUTO_RESULT_DRAFT automatic draft creation — thin wrapper callable without HTTP context.
 
-    T605 design choice A: compliant with NR143 §0 / DB004 §6.2.
     Called from pipeline_service._on_approval_advance_sequence() to auto-create
     N→NR and T→TR drafts after transition_document_review approval.
 

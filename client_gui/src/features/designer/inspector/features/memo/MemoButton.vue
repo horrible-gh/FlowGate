@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0053 T#9 — the header ✎ 메모 of a card with a document (v7 `.hd-memo`): dim while the
+  <!-- the header ✎ Memo of a card with a document (v7 `.hd-memo`): dim while the
        document has no memo (`.none`), bright once it has one. A click opens the newest memo in the document
        window, or writes a new one and opens it in its editor. A refused write, or memos that could not be read,
        show in the tooltip only. -->
@@ -32,7 +32,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.memo.${key}`
 
 const { latest, unread, busy, failure, open } = useMemo(() => props.target)
-// flowgate.v02test.0090: writing a first memo creates a document — the server's refusal of `project.document.create` turns the
+// writing a first memo creates a document — the server's refusal of `project.document.create` turns the
 // button off with its sentence (opening an existing memo only reads, so it stays on).
 const refusals = useDocumentRefusals()
 const refused = computed(() => (latest.value ? null : refusals.create.value))

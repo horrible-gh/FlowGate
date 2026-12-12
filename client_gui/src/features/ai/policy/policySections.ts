@@ -1,4 +1,4 @@
-// v02test.0096 F96-3: the sub-items of the 방침 tab, listed on its left in this order. flowgate.v02test.0057 F57-4 adds
+// The policy tab's sub-items are listed on its left in this order; report and test add
 // the report and test sections of the policy layer next to 질의: one box (QuestionPolicyPanel) edits each, told which
 // section by `props`. The 질의 entry keeps its key `question` (deep links and the tab's saved sub-item).
 import { markRaw, type Component } from 'vue'

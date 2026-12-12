@@ -2,7 +2,7 @@
 // when a stored card is the target (a `tmp_` card and a Node without a definition have none). No server event
 // announces a memo change, so every write follows its own answer at once and reads the list again.
 // A write keeps the card it was made for: a window may outlive the selection of its card.
-// flowgate.v02.0056 (0017-CH) — the memo windows belong to the header [메모] (useCardMemoWindows), the list to the
+// the memo windows belong to the header [메모] (useCardMemoWindows), the list to the
 // documents tab: a write from either is announced (`lastWrite`) and every list of that card follows it.
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import {

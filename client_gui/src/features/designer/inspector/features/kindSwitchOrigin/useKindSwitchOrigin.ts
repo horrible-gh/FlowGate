@@ -1,4 +1,4 @@
-// flowgate.v02.0064 T#4 rework (P0006 §3.3) — where a succeeded root came from, for the 「전환 전 문서」 header link:
+// where a succeeded root came from, for the 「Document before switch」 header link:
 // the plain document read (kindSwitchOriginRead, no switch judgement) on every ownership. A document's origin never
 // changes after the succession that made it, so no server event reads it again.
 import { computed, type ComputedRef } from 'vue'

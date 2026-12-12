@@ -2,7 +2,7 @@
   <!-- Inspector header row (v7, fixed 40px): kind icon box, kind
        badge and the Node title on the left; the meta part, the state chip and the actions on the
        right.
-       flowgate.v02.0045 TR0020 rev2: a 설계 Node shows the same glyph and name as its Canvas card
+       a design Node shows the same glyph and name as its Canvas card
        (기본 설계 / 프로토콜 / 로직 / DB설계).
        (rule 7): the target's real states next to the Canvas state
        chip — the bound document's review status and, on a Graph Node, its run status — each as
@@ -18,9 +18,9 @@
        status · ● Canvas state) sit in one pill group, the v7 single status pill; and the line never
        spills: it clips at its own edge, the actions scroll sideways when the Inspector is at its
        264px minimum, and the ✎ 메모 label folds to its glyph below 420px.
-       flowgate.v02.0053 T#9 — the ✎ 메모 is the `memo` slot: a feature part (features/memo) writes and opens
+       the ✎ Memo is the `memo` slot: a feature part (features/memo) writes and opens
        the card's memo; with none (a Node without a document) the dim, disabled ✎ 메모 stays.
-       flowgate.v02.0052 묶음 A — the v7 single status pill (0035 insp.js render `● {st} · {sub}`,
+       the v7 single status pill (0035 insp.js render `● {st} · {sub}`,
        stTip): one user-facing label — the Canvas state, else the document review status, else the
        run status — and a `· sub` only for a server state that says something else than the label
        (the server's own Canvas mapping decides "the same"). Internal values (wf_*, run status) never
@@ -66,7 +66,7 @@
       <slot name="kind">
         <span class="inspector-header-kind" data-test="designer-inspector-kind">{{ t(kindLabelKey) }}</span>
       </slot>
-      <!-- flowgate.v02test.0077: the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
+      <!-- the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
            id (`flowgate.v02test.F74-1`) and says 복사됨 for a moment; none while the card has no number. -->
       <button
         v-if="target.cardRef"
@@ -219,7 +219,7 @@
             :data-copy-id="copyTarget ?? ''"
             @click="copyId"
           >{{ t(copiedWhat === 'menu' ? 'gui.designer.inspector.header.copied' : 'gui.designer.inspector.header.copy_id') }}</button>
-          <!-- flowgate.v02test.0077: with a card number ID 복사 copies the card id; the bound document's own id stays
+          <!-- with a card number Copy ID copies the card id; the bound document's own id stays
                copyable here. -->
           <button
             v-if="target.cardRef && target.docId"
@@ -280,7 +280,7 @@ function actionLabel(action: { readonly key: string; readonly reason: string | n
   return reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label
 }
 
-/** flowgate.v02.0070 T#4 (B4): the Canvas card's kind display (a 버그 (B) root: the bug glyph, red accent and name). */
+/** the Canvas card's kind display (a bug (B) root: the bug glyph, red accent and name). */
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
@@ -292,7 +292,7 @@ const aiTipLine = computed(() => (aiTipReason.value ? `${aiTipLabel.value} · ${
 const pillEl = ref<HTMLElement | null>(null)
 const aiTipOpen = ref(false)
 
-// ⋯ → ID 복사: flowgate.v02test.0077 — the card's full display id (`flowgate.v02test.F74-1`) to the clipboard; while the
+// ⋯ → Copy ID: the card's full display id (`flowgate.v02test.F74-1`) to the clipboard; while the
 // card has no number, the bound document's id as before. Nothing to copy (neither), or no clipboard API (an insecure
 // context): the item stays, disabled. The header's `F74-1` chip copies the same full id.
 const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined

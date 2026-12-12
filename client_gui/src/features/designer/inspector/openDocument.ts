@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#4 — ↗ 열기 (D#1 §9.2). Every Inspector feature opens a document through this
+// ↗ Open (D#1 §9.2). Every Inspector feature opens a document through this
 // one function, so where a document is shown is decided here only.
 // the document opens in this tab, in its own modeless document window (MD
 // Viewer, ✎ editing in the same window; features/documentWindow). The v0.1 new-tab path is gone: no
@@ -13,11 +13,11 @@
 // document's AI call window (§4-3). The lines written there stand for the card's lines until the Canvas read
 // shows them (cardLinesWritten / settleCardLinesWritten, used by the Frame), and a line tells an AI run on its
 // document (cardLineRow).
-// flowgate.v02.0068 T#1 — a document's [업로드][다운로드] go through the one coordinator of the document window
+// a document's [업로드][다운로드] go through the one coordinator of the document window
 // feature too: the lines draw its group (DocumentIoGroup, handed to the slot list's `io` slot), an edit request
 // for a document an upload guards opens its window in the view (0068 L §2.13), and the Frame tells when the
 // Designer is left or the project changes (leaveDocumentIo / forgetDocumentIo).
-// flowgate.v02.0072 T#3 — a work plan card's 「작업계획」 line opens the plan in the v0.2 work plan edit window
+// a work plan card's 「작업계획」 line opens the plan in the v0.2 work plan edit window
 // (features/workPlanWindow, the earlier implementation, reached through the document window surface; its Step ✎ opens the the earlier implementation Step window),
 // not in the document window: open and ✎ alike, one window per plan, opening it again brings it back. The window
 // reads its Flow's verdict: read only as the Inspector last showed the Flow (the ownership conflict / revision view —
@@ -25,7 +25,7 @@
 // now (the Frame's reader, provideWorkPlanFlowRunLock), whatever is selected — no card, another card or
 // another Flow. A run status not confirmed, or no Designer to tell it, locks the window too. A save of the plan asks
 // the Designer to read that Flow's Canvas again.
-// flowgate.v02.0083 T#3 (D-1) — a WP card's 「작업계획」 line also hands the window its card (`card`): the latest node run of
+// a WP card's 「작업계획」 line also hands the window its card (`card`): the latest node run of
 // that card as the Center session knows it now (the Frame's reader, provideWorkPlanCardRun — status, bound result, running
 // AI executions, the document its plan line shows) and whether its Flow is read only for an ownership conflict. The run
 // card's own plan is then locked only by that conflict or the card's own AI; the revision view and the run lock stay the
@@ -221,7 +221,7 @@ export function workPlanOpener(flowId: string, host: InspectorHost | null, refus
   return {
     external: () => workPlanFlowLock(flowId),
     saved: () => host?.request({ kind: 'refresh-flow', flowId }),
-    // flowgate.v02test.0090: the server's refusal of `project.document.update` (a view-only person) locks the window with its sentence.
+    // the server's refusal of `project.document.update` (a view-only person) locks the window with its sentence.
     ...(refusal ? { refusal } : {}),
   }
 }
@@ -229,7 +229,7 @@ export function workPlanOpener(flowId: string, host: InspectorHost | null, refus
 /** the Frame registers its opener while it lives (the undo is returned). */
 export { setWorkPlanEditOpener }
 
-/** flowgate.v02.0068 T#1 — the [업로드][다운로드] group of one document (a document line's `io` slot). */
+/** the [업로드][다운로드] group of one document (a document line's `io` slot). */
 export { DocumentIoGroup }
 
 /** the Designer is left: running uploads / downloads end quietly (L). */
@@ -270,7 +270,7 @@ export function cardLineRow(target: InspectorTarget, row: { readonly id?: string
 }
 
 /**
- * flowgate.v02.0056 F2-2 — a row action of a card line. `write`: the line's [작성] window (nothing is made until
+ * a row action of a card line. `write`: the line's [작성] window (nothing is made until
  * it is saved); `ai_invoke`: the document's AI call window (nothing is called until [실행]). The Flow's Canvas is
  * read again (the host's refresh-flow) after a write, after a refusal that means the line has a document now, and
  * when the AI run started there ends.
@@ -338,5 +338,5 @@ export function openDocumentAi(docId: string, target: InspectorTarget, finished:
 
 export { reviseTs, tsOwnerOf, tsStartNewIntent, type TsBase, type TsReviseResult, type TsSubmitted } from '@/features/documentWindow'
 export { useCardDocumentDecisions } from './useInspectorResource'
-/** flowgate.v02test.0090 — the server's refusals of changing the card's documents (✎, [작성], memos). */
+/** the server's refusals of changing the card's documents (✎, [작성], memos). */
 export { DOCUMENT_UPDATE, documentRefusalOf, provideDocumentRefusals, useDocumentRefusals, type DocumentRefusals } from './documentRefusals'

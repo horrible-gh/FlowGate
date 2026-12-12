@@ -56,7 +56,7 @@ def admission(function):
 
 @contextlib.contextmanager
 def explicit_request():
-    """flowgate.v02.0061 T#7: the span of a person's explicit AI request (see ``_explicit``)."""
+    """The span of a person's explicit AI request (see ``_explicit``)."""
     marker = _explicit.set(threading.get_ident())
     try:
         yield

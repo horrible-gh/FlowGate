@@ -20,7 +20,7 @@ import {
 //   capabilities of the workspaces / projects — is still out; anyone the server's capabilities do not
 //   allow goes to the overview with a "no permission" notice; a permitted person gets the page if its
 //   view is registered, else the overview. Nothing here works a permission out from `is_admin` or a
-//   role name: the screen only reads what the server said (flowgate.v02test.0090). Only a server that
+//   role name: the screen only reads what the server said. Only a server that
 //   sends no capabilities at all (an older one) keeps the rule it had: administrators only, with the
 //   "administrators only" notice, and the screens that need the new server API stay closed.
 // - any other /settings/* path without a registered view → the overview.

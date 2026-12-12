@@ -7,7 +7,7 @@ export default {
     security: 'Security · sessions',
     card_run: 'Card run time',
   },
-  // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
+  // My Settings › Card run time (rows, the system value, the reset button).
   card_run: {
     run: 'Work card',
     test: 'Test card',
@@ -137,7 +137,7 @@ export default {
     git: 'Git',
     members: 'Members',
   },
-  // flowgate.v02.0076 T#5: Project lookup · 시스템 › 전체 프로젝트 (read only).
+  // Project lookup · System › All Projects (read only).
   projects: {
     refresh: 'Reload',
     picker: 'Project',

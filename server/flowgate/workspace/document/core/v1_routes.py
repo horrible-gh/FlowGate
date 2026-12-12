@@ -1,4 +1,4 @@
-"""Single-document retrieval endpoints (D021 §4-2, §4-3).
+"""Single-document retrieval endpoints.
 
 GET /api/v1/document/{id}
 GET /api/v1/document/{id}/path
@@ -222,8 +222,7 @@ def _compose_group_doc_ids(project: str, module: str, group: str, doc: str) -> t
     return group_id, doc_id
 
 
-# _fallback_file_path was removed in the earlier implementation.0002 — the branch-segment-drift
-# fallback is now absorbed into storage.paths.resolve_storage_path().
+# Branch-segment drift is handled by storage.paths.resolve_storage_path().
 
 
 @router.get("/document")
@@ -479,7 +478,7 @@ def post_document_attachment_copy(
 
 @router.post("/attachment-requests", status_code=201)
 async def post_attachment_upload_request(request: Request):
-    """AI attachment upload request (flowgate.chat.0017 CH0002) -- the HTTP transport for CLI
+    """AI attachment upload request -- the HTTP transport for CLI
     providers and remote Agents. multipart/form-data: ``file`` (the bytes the AI produced in
     its own environment) and optional ``meta`` (JSON: ``filename``, ``note``, and for a chat
     ``target: {"node_key"}``). Answers at once with the stored request; the person's decision
@@ -606,7 +605,7 @@ def get_document_by_path_legacy(
 
 @router.get("/document/{doc_id}/path")
 def get_document_path(request: Request, doc_id: str):
-    """Document file path lookup (D021 §4-3)."""
+    """Document file path lookup."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -658,7 +657,7 @@ def get_document_reviews(request: Request, doc_id: str):
     })
 
 
-# ── the requirement / the plan / the earlier implementation: the four partial-read endpoints ─────────────────
+# ── Four partial-read endpoints ─────────────────
 #
 # Until now, opening a document dragged the entire body along. The four endpoints below are
 # ways to fetch only the part you need, and they are **all additive**: no field is removed
@@ -670,7 +669,7 @@ def get_document_reviews(request: Request, doc_id: str):
 
 
 def _fail_with(status: int, message: str, extra: Optional[dict] = None) -> JSONResponse:
-    """Attach the extra fields P0002 requires on a failure response (candidates, revision, ...)."""
+    """Attach the extra required fields on a failure response (candidates, revision, ...)."""
     content: dict = {
         "ok": False,
         "http_status": status,
@@ -691,10 +690,10 @@ def _document_text(doc: dict):
 
 
 def _load_for_query(request: Request, doc_id: str, revision_no: Optional[int]):
-    """The shared prologue of all four reads — it follows L0003 §4-1's check order exactly.
+    """Shared validation for all four reads; check order matters.
 
     1 token → 2 doc_id format → 3 document exists → 6 revision_no match. Reading the body (7)
-    comes after, but a 409 must carry ``content_sha256`` (P0002 scenario 8), so the file is
+    comes after, but a 409 must carry ``content_sha256``, so the file is
     read up front. If unreadable only the fingerprint is null and the order is preserved.
 
     **Check 6 (409) coming before check 8 (404)** is the heart of this order. Answering "no
@@ -748,10 +747,10 @@ def get_document_outline(
     max_level: int = Query(outline_svc.MAX_HEADING_LEVEL),
     revision_no: Optional[int] = Query(None),
 ):
-    """Outline lookup (P0002 scenarios 1 and 2). Not one character of the body is included.
+    """Outline lookup. Not one character of the body is included.
 
     A document with no headings gets 200 and an empty ``items``. A 404 would make the worker
-    think the document itself is missing — common, since requirement (R) documents are usually short prose (P0002 scenario 2).
+    think the document itself is missing — common, since requirement (R) documents are usually short prose.
     """
     err, doc, text = _load_for_query(request, doc_id, revision_no)
     if err is not None:
@@ -796,7 +795,7 @@ def get_document_section(
     max_chars: Optional[int] = Query(None),
     revision_no: Optional[int] = Query(None),
 ):
-    """Section read (P0002 scenarios 3-8).
+    """Section read.
 
     Send **exactly one** of ``section``/``section_id``/``lines``/``chars``. Whether found by
     name or by line number the same locator comes back, so outline → section read → search
@@ -869,7 +868,7 @@ def get_document_meta(
     doc_id: str,
     revision_no: Optional[int] = Query(None),
 ):
-    """Everything except the body (P0002 scenario 12).
+    """Everything except the body.
 
     The existing ``GET /document/{doc_id}`` response minus ``content``, plus ``answers_count``
     and ``body``. **The ``content`` key is absent entirely** — leaving it ``null`` would be
@@ -1078,7 +1077,7 @@ def get_document_relations(
     doc_id: str,
     revision_no: Optional[int] = Query(None),
 ):
-    """Relations lookup (P0002 scenario 13). **The body is never read.**
+    """Relations lookup. **The body is never read.**
 
     Gathers what this document came from (``triggered_by``), what it points at (``target``),
     what points back at it (``referenced_by``), its neighbours in the same bundle, and which
@@ -1209,7 +1208,7 @@ def download_document(request: Request, doc_id: str):
 
 @router.get("/document/{doc_id}")
 def get_document(request: Request, doc_id: str):
-    """Retrieve document content and metadata (D021 s.4-2).
+    """Retrieve document content and metadata.
 
     A card display id (``flowgate.v02test.F77-12``, ``F77-12``) opens the card's representative document (its work
     instruction, else its requirement / bug document); a Flow id (``F77``) its root. The answer then carries

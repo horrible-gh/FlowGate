@@ -1,4 +1,4 @@
-"""R↔B root conversion: judgement, coordinator and file stage (0064 L0005 2.5 / 2.6 / 2.7, P0006 §3.2 / §3.5).
+"""R↔B root conversion: judgement, coordinator and file stage.
 
 ``judge_root_conversion`` is a pure read: no number reservation, no file, no DB write. Its order is its
 result — type, document, root, same type (no-op), disposed, AI run, Flow ownership, workflow decision,
@@ -15,12 +15,12 @@ the file it owns (the identity taken when it was read / made) and runs under the
 next conversion of the root takes (``flow_guard.run_cleanup``), so a conversion of another server process that
 starts right after the commit or the rollback never loses the body or the attachments it staged.
 
-0064 T#4 (T-B3, L0005 2.5 / 2.9): a root with child documents, or a member of a succession chain, converts by
+A root with child documents, or a member of a succession chain, converts by
 succession — a new document of the other type (the same seq when that number is free, else one reservation
 inside the guard) takes over the body copy (identity values only), the review state, the attachment copies,
 the card lines and the draft cards; the original keeps everything and only gets ``superseded_by``,
 ``meta.converted_to`` and ``updated_at``. A succeeded root is refused (``root_superseded``) with its live root.
-``preview_root_conversion`` puts the judgement on the console document read (P0006 §3.1).
+``preview_root_conversion`` puts the judgement on the console document read.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ ROOT_TYPES = ("R", "B")
 NUMBER_SWAP, SUCCESSION = "number_swap", "succession"
 REFUSED, NOOP = "refused", "noop"
 
-# F157-3: the mutation principal a conversion's AI-run check judges. None (the route) is the person, as before; the
+# The mutation principal a conversion's AI-run check judges. None (the route) is the person, as before; the
 # chat root kind tool (``interaction.chat.control.kind_tools``) names its own chat run when that run holds the
 # group's active AI lease, so an edit chat may convert while it runs. Set with ``conversion_principal``.
 _principal: ContextVar[Optional[Any]] = ContextVar("root_conversion_principal", default=None)
@@ -177,7 +177,7 @@ def _body_identity(doc: dict) -> tuple[str, Optional[identity.IdentityCheck]]:
 
 
 def judge_root_conversion(doc: Optional[dict], new_type: Any, context: ConversionContext) -> Judgement:
-    """L0005 2.5 — pure read, the order is the result."""
+    """Pure read, the order is the result."""
     doc_id = (doc or {}).get("doc_id") or context.doc_id
     t = str(new_type or "").strip().upper()
     if t not in ROOT_TYPES:
@@ -210,7 +210,7 @@ def judge_root_conversion(doc: Optional[dict], new_type: Any, context: Conversio
         return _refused(ConversionRefused("root_superseded", doc_id=doc_id, live_root_doc_id=live), "root_superseded",
                         children=child_count(doc), chained=live_root.in_succession_chain(doc), live_root_doc_id=live)
     children = child_count(doc)
-    chained = live_root.in_succession_chain(doc)          # DB0007 Q8: the meta marks, parsed here
+    chained = live_root.in_succession_chain(doc)          # The meta marks, parsed here
     mode = NUMBER_SWAP if children == 0 and not chained else SUCCESSION
     seen = {"children": children, "chained": chained}
     new_id = None
@@ -387,7 +387,7 @@ def _execute_in_guard(doc_id: str, new_type: Any, actor: Optional[str]) -> dict:
     doc = db_docs.get_by_id(doc_id)
     judged = judge_root_conversion(doc, new_type, read_context(doc_id, doc))
     if judged.kind == REFUSED:
-        # F157-3: the judgement's code (``decision_taken``, ``target_id_exists`` ...) rides along for callers that
+        # The judgement's code (``decision_taken``, ``target_id_exists`` ...) rides along for callers that
         # answer with a code (the chat root kind tool); the route's answer does not change.
         if getattr(judged.refusal, "conversion_code", None) is None:
             try:
@@ -408,7 +408,7 @@ def _execute_in_guard(doc_id: str, new_type: Any, actor: Optional[str]) -> dict:
 
 
 def _convert_by_number_swap(doc: dict, judged: Judgement, actor: Optional[str]) -> dict:
-    """L0005 2.7: number known (no reservation) -> target rows empty -> body staged -> attachments staged ->
+    """Number known (no reservation) -> target rows empty -> body staged -> attachments staged ->
     new row, references, attachment rows, old row -> card lines -> draft cards -> cleanup queued."""
     from flowgate.flow.graph.engine import v01_contact
     from flowgate.flow.graph.canvas.flow_guard import document_guard_key
@@ -444,7 +444,7 @@ def _convert_by_number_swap(doc: dict, judged: Judgement, actor: Optional[str]) 
 
 
 def _convert_by_succession(doc: dict, judged: Judgement, actor: Optional[str]) -> dict:
-    """L0005 2.9: number (the same seq, or one reservation) -> target rows empty -> body copy staged ->
+    """Number (the same seq, or one reservation) -> target rows empty -> body copy staged ->
     attachments checked and copied -> new row, the original's three columns, attachment rows, events -> card
     lines -> draft cards. The original body, attachments and room stay; nothing of theirs is queued for cleanup."""
     from flowgate.flow.graph.engine import v01_contact

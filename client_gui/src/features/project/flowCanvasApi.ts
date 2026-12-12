@@ -310,7 +310,7 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...(Array.isArray(raw.card_documents) ? { cardDocuments: toCardDocuments(raw.card_documents) } : {}),
     // kept only when sent (an older server sends none: no title edit, no version compare).
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
-    // flowgate.v02test.0077: the card's display ids, kept only when sent (null = no number yet).
+    // the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
     // F116-5: the card's line, kept only when sent.
     ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
@@ -342,7 +342,7 @@ export function toCommandsSummary(raw: unknown): FlowCardCommandsSummary | null 
   }
 }
 
-/** flowgate.v02test.0077: `card_ref` -> FlowCardRef, or null (no number yet, or malformed). */
+/** `card_ref` -> FlowCardRef, or null (no number yet, or malformed). */
 export function toCardRef(raw: unknown): FlowCardRef | null {
   const value = raw as Raw | null
   if (!value || typeof value !== 'object') return null

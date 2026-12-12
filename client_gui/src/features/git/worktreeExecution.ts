@@ -47,7 +47,7 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
       if (execution?.status === 'running' && !execution.mergeId) state.busy = 'execution'
       else if (state.busy === 'execution') state.busy = null
       if (wasRunning && execution?.status !== 'running') afterRemote({ e1: true, e8: true, e10: true })
-      // flowgate.v02test.0068: the run parked on a conflict session. The conflict card comes from git/status, which
+      // the run parked on a conflict session. The conflict card comes from git/status, which
       // this poll does not read — it used to appear only after a tab switch. Read it when the wait starts, when
       // the session's AI starts / fails, and on every poll for as long as the card of that session is not shown.
       const waitsOn = execution?.status === 'running' ? execution.mergeId ?? null : null
@@ -81,7 +81,7 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
       try {
         const execution = await api.startExecution(held.groupId, {
           scope, target: state.mergeTarget, message: state.message, provider_id: state.providerId,
-          // flowgate.v02test.0128: crypto.randomUUID() is secure-context-only — undefined on a plain-http origin
+          // crypto.randomUUID() is secure-context-only — undefined on a plain-http origin
           // (http://flowgate.test2), where the run never reached the server ("요청이 실패했습니다. ()").
           ...selection, request_id: randomUuid(),
           ...(resume && state.execution?.jobId ? { resume_from: state.execution.jobId } : {}),

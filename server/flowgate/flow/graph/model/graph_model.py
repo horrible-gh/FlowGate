@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-# F116-2 / F116-4: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
+# The join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
 # no document and hands no work out; its run merges the incoming line branches into its own line (``run.result.join``),
 # and without git it waits for every line and hands their result documents to the next card.
 JOIN_NODE_TYPE = "join"

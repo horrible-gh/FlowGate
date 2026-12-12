@@ -37,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0067 T#1 — the `상태` tab of the Git modeless (0067-R §7, v27 `Git 상태`): three
+// the `status` tab of the Git modeless (0067-R §7, v27 `Git status`): three
 // numbers (changed files, Stage, commits not in the target) and four rows (Worktree, its base,
 // the merge target, the state). Nothing more is added here. Every value is one the session already
 // read for the Base apply `상태` pane (E1 counts / branch, the E8 judgment of the chosen target, the

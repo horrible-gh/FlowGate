@@ -73,7 +73,7 @@ export interface FlowGraphNode {
    */
   readonly titleState?: FlowGraphTitleState | null
   /**
-   * flowgate.v02test.0077: the card's display ids (`#12`, `F77-12`, the full `flowgate.v02test.F77-12`) as the server
+   * the card's display ids (`#12`, `F77-12`, the full `flowgate.v02test.F77-12`) as the server
    * sent them; null / absent while it has no number (a card not saved yet, an older server). Display and copy only.
    */
   readonly cardRef?: FlowCardRef | null

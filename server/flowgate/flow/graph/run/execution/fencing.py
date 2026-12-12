@@ -58,7 +58,7 @@ CAUSE = "attempt_inactive"
 WRITABLE = ("running", "paused")
 REPORTING = ("running", "paused")
 OPENING = ("running", "paused", "idle")
-IDLE_EXCEPTED = ("running", "paused", "idle")          # Q439: a person's own-token registration, an explicit review hop
+IDLE_EXCEPTED = ("running", "paused", "idle")          # A person's own-token registration, an explicit review hop
 HUMAN_REGISTRATIONS = ("inbox_new", "inbox_edit", "result_inbox_registered",
                        "q_question", "q_answer")       # #18: the Q&A registration API, as the inbox
 _STORED = {"stopped": "paused", "completed": "idle"}      # rows written before migration 151

@@ -30,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: 'Running', paused: 'Paused', stopping: 'Stopping' },
     tab_chat: 'Chat AI responding',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AI resolving', resolving_progress: 'AI resolving · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'Archived',
@@ -181,7 +181,7 @@ export default {
       done: 'Done',
       blocked: 'On hold',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'The call ended because the model is at capacity.',
@@ -261,7 +261,7 @@ export default {
       pending: 'Ready',
       closed: 'Closed',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
     approval: {
       approve: 'Approve',
       hint: 'Approves this card\'s instruction and result',
@@ -422,12 +422,12 @@ export default {
     project_menu: 'Project menu',
     no_results: 'No matching project, group or flow.',
     reconnecting: 'Reconnecting…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · Name used in IDs: {key}',
     archived: 'Archived',
     cards: 'Cards',
     enter_open: 'Enter to open',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'Open a project',
     open_project: 'Open project',
   },

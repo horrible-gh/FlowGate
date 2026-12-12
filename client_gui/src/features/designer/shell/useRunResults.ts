@@ -22,12 +22,12 @@ export function useRunResults(deps: RunResultDeps): {
 } {
   const { center, toasts, tellRunWait } = deps
   const projectStore = useProjectStore()
-  // flowgate.v02.0113 T#5 (0030-M §5, 7-1): the run result windows. A 다음 단계 / 전체 실행 command the server took is watched
+  // the run result windows. A Next Step / Run All command the server took is watched
   // each time its Flow's run is idle again; only a completed or failed command opens the 1st window, once (a step boundary,
   // a manual write wait or a branch waiting shows on the Canvas only, and a waiting command that may still go on with a
   // person's save stays watched until its real end). Another session drops the watches and the windows (F148-3: a tab of
   // another Project keeps them; a closed tab drops its own).
-  // flowgate.v02.0117 T#4: a command that ended waiting for a person (T#1 TR §5: Human writing·승인 대기, also the manual write
+  // a command that ended waiting for a person (Human writing·Awaiting approval, also the manual write
   // wait of a role set to 사용하지 않음) is told once per run and reason in the existing toast below (`tellRunWait`).
   // F148-3: every open tab's Flow stays watched, but its result windows and its wait toast show only while its Project is
   // the active tab's (`present` / `tell` below); another Project's are kept per Project until it is active again.

@@ -41,7 +41,7 @@ export function useFlowTabOverflow(options: FlowTabOverflowOptions) {
    *  narrows), so the button never keeps itself shown once the tabs would fit without it. */
   const overflowing = ref(false)
   /** a tab scrolled out of the strip's view holds something to look at: an ended run / chat mark, a merge conflict
-   *  (병합 충돌) or a conflict an AI is resolving (AI 해결 중) — flowgate.v02test.0066 #36-1. */
+   *  (merge conflict) or a conflict an AI is resolving (AI resolving). */
   const hiddenMark = ref(false)
   let resizeObserver: ResizeObserver | null = null
 

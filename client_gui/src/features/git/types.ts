@@ -88,14 +88,14 @@ export interface GitConflictSession {
   // A TR revert / reapply session (server `kind` tr_revert / tr_reapply, `tr_conflict` set):
   // git/status sends no review_state for it, so this is what keeps it off the merge actions.
   trConflict: boolean
-  // flowgate.v02test.0042: a Graph card result's merge (server kind graph_attempt_merge): the card's '병합 · 충돌' tab
+  // a Graph card result's merge (server kind graph_attempt_merge): the card's 'merge · conflict' tab
   // handles it; this panel only points there. Absent = not one.
   graphMerge?: boolean
   files: GitConflictFile[]
   // the last failed abort / cleanup of this session as the server recorded it
   // (`abort_failure`), null when there is none. `reason` is git's own line.
   abortFailure?: GitAbortFailure | null
-  // flowgate.v02test.0068: the last AI resolver attempt that was refused or ended with conflicts left
+  // the last AI resolver attempt that was refused or ended with conflicts left
   // (`resolver_attempt`), null when there is none. Kept by the server, so it is still there after a tab switch.
   resolverAttempt?: GitResolverAttempt | null
   // (card B): files that the resolution carried along with the session's own (`companion_files`),
@@ -386,7 +386,7 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
-  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // why a remote git command still failed after the server's own retries
   // (timeout / network / auth / ref_lock / unknown), beside a git_error.
   cause: string | null
 }
@@ -474,7 +474,7 @@ export interface WorktreeOwnership {
 export interface WorktreeBlocker {
   code: string
   operations: string[]
-  /** `session_open` only (flowgate.v02test.0068): the open session's kind (merge / group_update / tr_revert / …) and id. */
+  /** `session_open` only: the open session's kind (merge / group_update / tr_revert / …) and id. */
   sessionKind?: string | null
   mergeId?: number | null
 }

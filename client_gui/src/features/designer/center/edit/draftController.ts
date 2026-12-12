@@ -396,7 +396,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     removeNodes,
     paste,
     removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
-    /** TR0020 rev2: the Flow's editor has something saved or being saved (실행 confirms it first). */
+    /** The Flow's editor has something saved or being saved (Run confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),
     /** cards were moved by one action (one undo entry) / were put somewhere (no entry). */

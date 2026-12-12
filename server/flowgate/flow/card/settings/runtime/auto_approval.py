@@ -74,7 +74,7 @@ def last_rejection(doc_id: str) -> Optional[str]:
 
 def one_stage_scenario(flow_id: str, node_key: Optional[str], attempt_id: Optional[str],
                        doc: Optional[dict]) -> Optional[dict]:
-    """F172-2: the scenario (TS) a one-stage TEST card's report ``doc`` (TSR) was run from — the TS the attempt's
+    """The scenario (TS) a one-stage TEST card's report ``doc`` (TSR) was run from — the TS the attempt's
     result stage recorded as the node run's ``instruction_doc_id`` (``stage_assignment.one_stage_scenario``) — else
     None. A two-stage attempt (its plan has an instruction), a legacy ``scenario_omitted`` card (no TS recorded), any
     other document and an unreadable state have none."""
@@ -228,7 +228,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
     from flowgate.flow.workflow.decision import service as workflow_decision_service  # noqa: PLC0415
     from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url  # noqa: PLC0415
 
-    # F172-2: the review of a one-stage TEST card's report reads the scenario it was run from with it
+    # The review of a one-stage TEST card's report reads the scenario it was run from with it
     scenario = one_stage_scenario(flow_id, node_key, attempt_id, document_row(doc_id))
     refs = [scenario["doc_id"]] if scenario else None
 
@@ -481,7 +481,7 @@ SCENARIO_CASCADE_EVENT = "card_scenario_approved_with_report"
 
 
 def _scenario_to_approve(flow_id: str, node_key: str, attempt_id: Optional[str], report: dict) -> Optional[dict]:
-    """F172-2: the one-stage scenario (``one_stage_scenario``) the report's completion records approved with it — not
+    """The one-stage scenario (``one_stage_scenario``) the report's completion records approved with it — not
     approved yet and passing the gates a person's approval of it asks (``decisions._targets``) — else None."""
     from flowgate.flow.card.completion import gates  # noqa: PLC0415
 
@@ -499,7 +499,7 @@ def _scenario_to_approve(flow_id: str, node_key: str, attempt_id: Optional[str],
 
 
 def show_scenario_approved(scenario: dict, report_id: str, record: dict) -> None:
-    """F172-2: inside the report's completion transaction, its one-stage scenario's status display — ``approved`` for
+    """Inside the report's completion transaction, its one-stage scenario's status display — ``approved`` for
     the revision that was run (nothing when it reads approved already or its revision moved) — and a document event
     naming the report and its completion. No TS effect runs: the scenario was run already."""
     from flowgate.flow.workflow.repository import events as db_events  # noqa: PLC0415

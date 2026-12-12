@@ -52,7 +52,7 @@ def _content_max() -> int:
 
 
 def _dryrun_max() -> int:
-    """Per-token dry-run attempt limit (L0007 §6.1), default 5. The one place it is read:
+    """Per-token dry-run attempt limit, default 5. The one place it is read:
     conversation turns ask this function too (System > AI run; the environment until saved).
     """
     saved = _runtime_values.stored_int("inbox_dryrun_max")
@@ -65,7 +65,7 @@ def _dryrun_max() -> int:
 
 
 def _truthy(v) -> bool:
-    """Normalize a dry_run flag defensively (L0007 §2.1).
+    """Normalize a dry_run flag defensively.
 
     `bool(body.get("dry_run"))` would treat the string "false" as truthy. JSON booleans
     are the normal path, but a client may send a string/int, so accept those explicitly.
@@ -99,7 +99,7 @@ _DRY_RUN_COPY = {
 def _maybe_dry_run(
     body: dict, token_rec: dict, would_register: dict, locale: str
 ) -> Optional[JSONResponse]:
-    """Shared dry-run short-circuit for all three inbox handlers (L0007 §3, P0006).
+    """Shared dry-run short-circuit for all three inbox handlers.
 
     Returns:
       - None when this is not a dry-run → caller proceeds to the real side-effect path,
@@ -108,12 +108,11 @@ def _maybe_dry_run(
         per-token counter +1) when under the limit.
       - HTTP 429 when the per-token dry-run limit is already reached (no counter bump).
 
-    MUST be invoked only after Step 1~5 validation has fully passed and immediately before
+    MUST be invoked only after all validation has fully passed and immediately before
     the first side effect, so a dry-run can never reach numbering/storage/DB/consume/SSE.
-    This ordering is the structural guarantee behind the side-effect-zero invariant (L0007 §7).
+    This ordering is the structural guarantee behind the side-effect-zero invariant.
     Validation *failures* never reach here (handlers already returned _fail), so a failed
-    dry-run carries the exact same status/message as a real submission and is not counted
-    (L0007 §5.1).
+    dry-run carries the exact same status/message as a real submission and is not counted.
     """
     if not _truthy(body.get("dry_run")):
         return None
@@ -144,7 +143,7 @@ def _maybe_dry_run(
     })
 
 
-# ── Permission mapping (D020 §6) ───────────────────────────────────────────────────────
+# ── Permission mapping ───────────────────────────────────────────────────────
 
 # new action: doc_type → required permission
 _NEW_PERM_MAP: dict[str, str] = {
@@ -158,7 +157,7 @@ def _permission_for_new(doc_type: str) -> str:
     return _NEW_PERM_MAP.get(doc_type.upper(), _NEW_PERM_DEFAULT)
 
 
-# ── Path validation (D020 §7-5) ─────────────────────────────────────────────────────
+# ── Path validation ─────────────────────────────────────────────────────
 
 def validate_doc_path(doc_path: str, scratch_dir: str) -> bool:
     """Verify that doc_path is within the scratch_dir prefix."""
@@ -232,8 +231,7 @@ def _fail(
     error: dict | None = None,
 ) -> JSONResponse:
     """The one failure envelope. `error_message` is unchanged and still the field every
-    existing caller reads; `error` is the P0007 normalized object (code + details.reason)
-    that 0492 T0018 adds, present only where a caller supplies one."""
+    existing caller reads; `error` is the normalized object (code + details.reason), present only when supplied."""
     help_url = help_url or _help_url()
     content: dict = {
         "ok": False,
@@ -292,9 +290,9 @@ def _build_doc_id(group_id: str, doc_code: str) -> str:
 
 
 def _resolve_group(project_id: str, group_name: str) -> Optional[dict]:
-    """Return groups record for group_name. group_name is a canonical group_id (T261).
+    """Return groups record for group_name. group_name is a canonical group_id.
 
-    Title-matching fallback removed (T261 §4 — direct lookup only after validate_group_id passes).
+    Use direct lookup only after validate_group_id passes; never match by title.
     """
     grp = db_groups.get_by_id(group_name)
     if grp and grp.get("project_id") == project_id:
@@ -324,14 +322,14 @@ def _resolve_storage_path(
     branch: str = "main",
     doc_type: Optional[str] = None,
 ) -> pathlib.Path:
-    """Return canonical storage path using the D013 §5 pattern.
+    """Return canonical storage path from document identity.
 
     The filename is composed of a short doc_code (`{seq}-{type}`) prefix plus `document.md`
     (consistent with other callers, e.g. `0002-M_document.md`).
     If a canonical full ID is given, the group prefix is stripped to use only the short code.
 
     A work plan (WP) is the one type whose canonical body is not prose: it is stored as
-    `..._document.json` (P0009 §2.6 decision 2). Giving a JSON body a `.md` name would make
+    `..._document.json`. Giving a JSON body a `.md` name would make
     the viewer, search and backup all treat it as text.
     """
     group_code = group["group_id"]

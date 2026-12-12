@@ -1,4 +1,4 @@
-"""F172-9: a one-stage TEST card whose report the review AI rejected runs its test again by itself.
+"""A one-stage TEST card whose report the review AI rejected runs its test again by itself.
 
 The server writes a TEST card's report (TSR) from the recorded case results, so its review is one round with no rework
 AI (``assignment.start_stage``) and a rejection used to wait for a person's command, which runs the test again as a new

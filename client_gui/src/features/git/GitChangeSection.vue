@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0066 — one section of the changed-files list: "변경 사항" (working changes and new
+// one section of the changed-files list: "변경 사항" (working changes and new
 // files) or Stagedone (index changes, plus the pathless line for a Stage the list does not show).
 // the full Stage / full unstage live once, in the selection bar above the
 // list (0067-R §4-4), so the section head carries only its title and count.

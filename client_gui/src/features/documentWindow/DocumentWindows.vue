@@ -1,7 +1,7 @@
 <template>
   <!-- every open document window of this tab (mounted once by the App Shell).
-       flowgate.v02.0056 F1 — and every open 검수·반려 이력 window (DocumentHistoryWindow).
-       flowgate.v02.0056 F2-2 — and every [작성] window of a card line (SlotWriteWindow) and AI call window of a
+       and every open review·rejection history window (DocumentHistoryWindow).
+       and every [작성] window of a card line (SlotWriteWindow) and AI call window of a
        document (DocumentAiWindow).
        and the notices of the document upload / download (one toast host for the
        Inspector's lines and the windows' headers). -->

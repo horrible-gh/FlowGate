@@ -1,4 +1,4 @@
-"""L#1 §2.4: affected-row CAS -> snapshot -> event -> restorable body replacement."""
+"""affected-row CAS -> snapshot -> event -> restorable body replacement."""
 import hashlib
 import logging
 from pathlib import Path

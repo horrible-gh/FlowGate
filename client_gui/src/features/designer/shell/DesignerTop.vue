@@ -89,12 +89,12 @@ const props = withDefaults(
     targets: DesignerMenuTargets
     /** Recent Project / Group / Flow entries for the File menu (0043). */
     recent?: DesignerRecentLists
-    /** flowgate.v02.0045 TR0020 rev2: the Toolbar's 검증 is available. */
+    /** the Toolbar's verification is available. */
     canValidate?: boolean
     canArchive?: boolean
     archiveBusy?: boolean
     archiveReason?: string
-    /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (the Center session's). */
+    /** the Toolbar's [선택] mode is on (the Center session's). */
     selectMode?: boolean
     /** the open Flow's run band (runBandView), or null. */
     runBand?: DesignerRunBand | null

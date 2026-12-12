@@ -1,8 +1,8 @@
-"""Prompt copy service — §8-1 expansion (D017 r1 §5).
+"""Prompt copy service — §8-1 expansion.
 
 "Copy next-action prompt" feature:
 - Automatically includes workflow context + related document links + role + expected output
-- References i18n keys (D014)
+- References i18n keys
 - Records prompt_copied event (PM decision No.5)
 
 Returns a server-assembled string.
@@ -113,7 +113,7 @@ def _label(key: str, locale: str = "ko") -> str:
 
 
 def _doc_type_label(type_code: str, locale: str = "en") -> str:
-    """Return locale-aware display name for doc type code (T471)."""
+    """Return locale-aware display name for doc type code."""
     return get_type_name(type_code, locale)
 
 
@@ -195,7 +195,7 @@ def build_prompt(
 
     # (7 / the review risk 4): inject the document's query/answer data so
     # the user's decisions always ride along in the next AI context. Appended just before
-    # finalize. Data provider = q_service.qa_bundle_by_doc (DB0006 §5.1).
+    # finalize. Data provider = q_service.qa_bundle_by_doc.
     _append_qa_block(lines, doc_id)
 
     prompt_text = "\n".join(lines)

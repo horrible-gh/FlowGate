@@ -1,4 +1,4 @@
-"""L#2 §2.15.1/§2.15.2: structured TS commands (cases/brief) parsed, validated and built.
+"""Structured TS commands (cases/brief) parsed, validated and built.
 
 Request shape checks are DB-free; build runs inside the revise boundary on the fresh body.
 Rules are reused from test_spec_service; no second grammar and no client-rendered body.
@@ -94,7 +94,7 @@ def build_text(command, current, body):
 
 
 def projection(kind, snapshot_body):
-    """Server-side projection of the same snapshot (§2.15.3); null when unreadable."""
+    """Server-side projection of the same snapshot; null when unreadable."""
     from flowgate.delivery.verify.runs import spec
     if snapshot_body.get("content") is None:
         return None

@@ -180,7 +180,7 @@ export function useWorkPlanEditor(options: WorkPlanEditorOptions): WorkPlanEdito
       card: cardTarget.value && own ? { conflict: own.conflict, aiRunning: workPlanCardAiRunning(own, documentAiRunning(options.docId())) } : null,
     })
   })
-  /** flowgate.v02.0083 T#3: the structure actions (「지시 생략」, its deploy) keep the opener's verdict as before. */
+  /** the structure actions (「지시 생략」, its deploy) keep the opener's verdict as before. */
   const structureLockReason = computed<WorkPlanLockReason | null>(() => lockReason.value ?? workPlanLockReason(lockInput()))
   const inputsLocked = computed(
     () =>
@@ -403,7 +403,7 @@ export function useWorkPlanEditor(options: WorkPlanEditorOptions): WorkPlanEdito
     }),
   )
 
-  /** flowgate.v02.0083 T#3 — [제출]: the existing server path of the state the card is in (never a new one). */
+  /** [제출]: the existing server path of the state the card is in (never a new one). */
   async function submit(): Promise<'submitted' | 'failed' | 'blocked'> {
     const state = submitState.value
     const own = card.value

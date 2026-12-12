@@ -68,7 +68,7 @@ export interface ConversationSource {
   cancelChatStart?(chatId: string, clientRequestId: string): Promise<api.ChatStartCancel>
   fetchActiveChatRun(chatId: string): Promise<string | null>
   /**
-   * flowgate.v02test.0067 #2: the status of the Flow's (group's) current Graph run — `running` / `paused` / `stopping` /
+   * the status of the Flow's (group's) current Graph run — `running` / `paused` / `stopping` /
    * `idle` …, or null without a run. Read while an edit / edit-once / execute call waits for the Flow. Optional: a
    * source without it lets the waiting call try again on every wait tick.
    */

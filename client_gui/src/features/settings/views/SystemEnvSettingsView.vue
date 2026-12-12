@@ -219,7 +219,7 @@
 </template>
 
 <script setup lang="ts">
-// 설정 › 시스템 › AI · 명령 실행 › 환경변수 · PATH (flowgate.v02test.0114 F114-5, approved mockup v2).
+// Settings › System › AI · Command execution › Environment variables · PATH.
 // Three tabs on the common contract of cards 1~4: 변수 (/env-vars), PATH (/system-paths) and
 // 등록 명령어 (/commands). Administrators only (the server answers 403 to anyone else). No
 // substitution preview and no "which executable runs" lookup — both were dropped from the mockup.

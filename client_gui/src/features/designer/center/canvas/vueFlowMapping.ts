@@ -63,7 +63,7 @@ export const FLOWGATE_EDGE_TYPE = 'flowgate'
 export interface FlowGateNodeData {
   documents?: readonly CardDocumentButton[]
   kind: string
-  /** flowgate.v02.0045 T0019: the document type, so a 설계 card is named like its Palette card. */
+  /** the document type, so a design card is named like its Palette card. */
   docType?: string | null
   title: string
   state: string | null
@@ -77,11 +77,11 @@ export interface FlowGateNodeData {
   /** the card state of a Graph node with a run (the chip shows it instead of `state`). */
   cardState?: CardStateView
   gateState?: GateHeaderState
-  /** flowgate.v02.0056 F2-1: the chip offers [승인]. */
+  /** the chip offers [승인]. */
   approvable?: boolean
   cancelable?: boolean
   gateAttemptId?: string | null
-  /** flowgate.v02.0056 F2-1: this card's [승인] is being answered. */
+  /** this card's [승인] is being answered. */
   approving?: boolean
   approvalBlocked?: boolean
   approvalReason?: string | null
@@ -110,7 +110,7 @@ export interface FlowGateNodeData {
   questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
-   * flowgate.v02test.0077: the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
+   * the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
    * text); absent while the card has no number.
    */
   cardLocal?: string
@@ -176,9 +176,9 @@ export interface FlowGateEdgeData {
   lineDimmed?: boolean
 }
 
-/** flowgate.v02.0056 F2-1: the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
+/** the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
 export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on. */
+  /** the Toolbar's [선택] mode is on. */
   selectMode?: boolean
   /** the Flow's run marks; absent = none (no lock). */
   marks?: FlowRunMarks

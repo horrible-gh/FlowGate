@@ -86,7 +86,7 @@ import type { DesignerCenterSession } from '../center/designerCenterSession'
 import type { FlowGraphSelection } from '../center/graph/flowGraph'
 interface BottomDockInspector {
   readonly selection: () => FlowGraphSelection | null
-  /** flowgate.v02test.0042: the last request to show one card's Inspector tab (its '병합 · 충돌'), or null. */
+  /** the last request to show one card's Inspector tab (its 'merge · conflict'), or null. */
   readonly host: (intent: { readonly kind: string; readonly nodeId?: string; readonly tool?: string }) => void
   /** the card title save (the session's, for the Flow and card given); null = none. */
   readonly saveTitle?: DesignerCenterSession['saveNodeTitle'] | null

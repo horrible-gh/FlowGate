@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-// 프로젝트 › 저장 경로 (flowgate.v02.0076 T#5, D §2.3): GET /projects/{project_id}/storage-root only.
+// Project › Storage path: GET /projects/{project_id}/storage-root only.
 // configured_value · project_override · effective_value · effective_source · env_override are shown
 // as the answer has them; a null value is 미설정. No path is worked out on the client. Neither
 // GET /system/settings/storage-root nor the project settings / paths GETs are called, not even as a

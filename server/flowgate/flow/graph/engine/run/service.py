@@ -376,7 +376,7 @@ def go_on_command(ctx: RunContext, command: Optional[str], policies) -> None:
     _take_root_binding(ctx, policies)
     for row in run_store.node_runs(run_id):                                      # 5-3 re-dispatch
         if row["status"] == "review" and node_dispatch.report_rerun(ctx, row):
-            # F134: a TEST card whose server report was rejected — nobody can rewrite that report, so the command
+            # A TEST card whose server report was rejected — nobody can rewrite that report, so the command
             # runs the test again: the attempt is replaced (its scenario and report stay the card's) and the new
             # attempt starts at the test run. Judged again inside ``reopen_attempt`` (fence, Hold, work in flight).
             from flowgate.flow.graph.ports import graph_execution_hooks
@@ -861,7 +861,7 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
     from flowgate.flow.graph.ports import graph_execution_hooks
     if held is None:
         held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
-    if discarded is None:                      # F137: the card is discarded (never shown held as well)
+    if discarded is None:                      # The card is discarded (never shown held as well)
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     if asked is None:
         asked = question_nodes(row["run_id"], flow_id)

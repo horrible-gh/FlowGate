@@ -8,13 +8,15 @@ from flowgate.flow.card.settings.stages import assignment as stages
 
 
 def report_ready(report):
-    from flowgate.delivery.verify.runs import service as runner
+    """The report is a finished result: every case of the newest run has its result and the v0.2 test gate opens
+    (F172-15: a recorded FAIL is finished, ``gates.tsr_refusal``)."""
+    from flowgate.flow.card.completion import gates
     ts_id = report.get("target_id") or report.get("triggered_by")
     latest = test_runs.latest_by_doc(ts_id) if ts_id else None
     rows = test_runs.list_cases(latest["run_id"]) if latest else []
     cases = [r for r in rows if (r.get("kind") or "case") == "case"]
     return bool(cases and all(r.get("case_status") not in (None, "NOT_RUN", "PENDING") for r in cases)
-                and runner.tsr_gate_state(report).get("passed"))
+                and gates.tsr_refusal(report) is None)
 
 
 def _instant(value):
@@ -94,10 +96,12 @@ def finish(work):
                         report_id = runner.assemble_tsr(ts, latest, test_runs.list_cases(latest["run_id"]), run_chain=False)
                         test_runs.set_run_tsr_doc(latest["run_id"], report_id)
                         report = documents.get_by_id(report_id)
-                        gate = runner.tsr_gate_state(report)
-                        reason = None if gate.get("passed") else "test_gate_" + str(gate.get("overall") or "incomplete").lower()
-                        if not gate.get("passed") and gate.get("basis_reasons"):
-                            reason = "test_gate_" + str(gate.get("basis_state") or "unverifiable") + ":" + ",".join(gate["basis_reasons"])
+                        # F172-15: a recorded FAIL is a written report that goes to its review, never a failed stage.
+                        # The gate stands only on the run linked just above: a result of the live source that is not
+                        # this run (an A-B-A return) is ``test_report_run_mismatch``, a case left unrecorded on it is
+                        # ``test_case_results_missing``.
+                        from flowgate.flow.card.completion import gates
+                        reason = gates.tsr_refusal(report)
                         rows = test_runs.list_cases(latest["run_id"])
                         if reason is None and (not rows or any(
                                 r.get("case_status") in (None, "NOT_RUN", "PENDING")

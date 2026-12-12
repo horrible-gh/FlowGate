@@ -64,7 +64,7 @@ def update_status(q_id: str, status: str) -> None:
     store._execute(store._sql("questions.update_question_status"), [status, q_id])
 
 
-# ── Document-bound container (Q/A/V redesign, DB0006 §3.1/§5.2) ───────────────────────
+# ── Document-bound container (Q/A/V) ───────────────────────
 
 def get_container_by_doc(doc_id: str) -> Optional[dict]:
     """Return the questions container row bound to a document (doc_id), or None."""
@@ -101,7 +101,7 @@ def insert_container_for_doc(
 ) -> None:
     """Create the per-document questions container (q_id := doc_id, status=pending).
 
-    AI registration path passes created_by='u-system' (reserved system user, §3.3).
+    AI registration path passes created_by='u-system' (reserved system user).
     """
     store = get_store()
     store._execute(

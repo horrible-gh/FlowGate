@@ -1,4 +1,4 @@
-// flowgate.v02test.0157 F157-4: the card kind choice row under an AI answer (📄요구사항 · 🐞버그 · 그대로).
+// the card kind choice row under an AI answer (📄requirement · 🐞bug · Keep unchanged).
 //
 // The server has the AI end its answer with one marker line (F157-1 §2):
 //   <!--fg-kind-choice doc="<the start card's doc_id>" suggest="R|B|none"-->

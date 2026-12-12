@@ -24,7 +24,7 @@
 
 <script setup lang="ts">
 // v02test.0096 F96-3 "방침": the policies the AI follows, one sub-item per policy listed on the left (POLICY_SECTIONS).
-// 질의 is the question policy box with its "AI와 정하기"; flowgate.v02test.0057 F57-4 adds 레포트 and 테스트, the same box
+// Question is the question policy box with its "Decide with AI"; report and test use the same box
 // told its section (POLICY_SECTIONS[].props).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

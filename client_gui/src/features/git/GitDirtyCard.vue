@@ -2,7 +2,7 @@
   <section v-if="dirty" class="gx-card warn" data-test="git-dirty-card">
     <div class="gx-title" data-test="git-dirty-title">{{ t('gui.git.dirty.title') }} · {{ countText }}</div>
     <div class="gx-files">
-      <!-- flowgate.v02test.0106: expanded, the rows scroll inside a capped area; [접기] stays outside it, always visible. -->
+      <!-- expanded, the rows scroll inside a capped area; [접기] stays outside it, always visible. -->
       <div class="gx-files-list" :class="{ 'is-scroll': expanded }" data-test="git-dirty-list">
         <GitFileRow
           v-for="row in visibleRows"

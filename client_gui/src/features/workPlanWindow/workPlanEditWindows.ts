@@ -1,6 +1,6 @@
 // the work plan edit windows of this tab, kept the way the document windows are
 // (documentWindows.ts / slotWriteWindows.ts): module state, one window per work plan document, opening it again brings
-// it back (and, when it was minimized, restores it). flowgate.v02.0072 T#3: the WP card's 「작업계획」 line opens it (the
+// it back (and, when it was minimized, restores it). The WP card's 「Work Plan」 line opens it (the
 // Inspector's openDocument.ts openWorkPlan); the App Shell mounts WorkPlanEditWindows once (through DocumentWindows).
 //
 // The Step window boundary. A Step row's ✎ does not open anything inside this window (no inline drawer): the
@@ -10,7 +10,7 @@
 // that row only, and ask whether the parent is locked or still open. The final server save stays the parent's [저장].
 // While no handler is registered, ✎ is shown disabled with its reason.
 //
-// flowgate.v02.0074 T#2 (D#1 §6.3 / §7.5) — the document [업로드] of a work plan is this window's [JSON 가져오기]: the
+// the document [업로드] of a work plan is this window's [JSON 가져오기]: the
 // document I/O coordinator opens the plan's window (an open one is reused) asking for the import window
 // (openWorkPlanEditImport, initialMode 'import'); nothing is saved until the window's [저장] (one PUT with
 // base_revision_no). A window opened from there gets its opener's verdict and save callback through the opener the
@@ -36,17 +36,17 @@ export interface WorkPlanEditRequest {
   /** The opener's read-only verdict, read reactively (ownership conflict / revision view, the Flow's run lock). */
   readonly external?: () => 'read_only' | 'run_locked' | null
   /**
-   * flowgate.v02test.0090: the server's sentence for refusing to change the card's documents (`project.document.update`),
+   * the server's sentence for refusing to change the card's documents (`project.document.update`),
    * read reactively; null / absent: not refused. A sentence locks the window with it as the reason.
    */
   readonly refusal?: () => string | null
   /** Told after every successful save (the opener reads its line again). */
   readonly saved?: (revisionNo: number) => void
-  /** flowgate.v02.0074 T#2: 'import' opens [JSON 가져오기] once the plan is read (once per request); absent or null: as before. */
+  /** 'import' opens [JSON 가져오기] once the plan is read (once per request); absent or null: as before. */
   readonly initialMode?: 'import' | null
   /** the plan's WP card as the Designer knows it now, read reactively; absent / null: none. */
   readonly card?: () => WorkPlanRunCard | null
-  /** flowgate.v02.0083 T#3: told after a [제출] the server took (the opener reads its Flow again). */
+  /** told after a [제출] the server took (the opener reads its Flow again). */
   readonly submitted?: () => void
 }
 
@@ -80,7 +80,7 @@ export interface WorkPlanStepEditHandler {
   pending?(docId: string): boolean
   /** The parent window of the document closed: its Step windows close too. */
   parentClosed?(docId: string): void
-  /** A Step window of that row is open (flowgate.v02.0074 T#5: the row's 「지시 생략」 waits for it). */
+  /** A Step window of that row is open (the row's 「Omit instructions」 waits for it). */
   openRow?(docId: string, rowId: string): boolean
 }
 
@@ -156,9 +156,9 @@ export function workPlanEditOpenerOf(docId: string, flowId: string, projectId: s
 }
 
 /**
- * flowgate.v02.0074 T#2 (D#1 §6.3) — opens the plan's window asking for [JSON 가져오기]. An open window is reused (its
+ * opens the plan's window asking for [JSON 가져오기]. An open window is reused (its
  * external · saved · title kept, brought back and to the front); else one is opened with the registered opener's part,
- * which carries the server's refusal of `project.document.update` (flowgate.v02test.0090: a view-only person gets the
+ * which carries the server's refusal of `project.document.update` (a view-only person gets the
  * window locked with the reason, as from the card line); an open window keeps the refusal it was opened with (reactive).
  */
 export function openWorkPlanEditImport(docId: string, context: { projectId: string | null; groupId: string | null }): void {

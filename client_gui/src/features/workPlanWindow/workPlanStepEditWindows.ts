@@ -41,7 +41,7 @@ export function workPlanStepDirty(win: WorkPlanStepWindow): boolean { return !eq
 export function workPlanStepPending(docId: string): boolean {
   return (uploads.get(docId) ?? 0) > 0 || windows.some((win) => win.docId === docId && workPlanStepDirty(win))
 }
-/** A Step window of that row is open (0074 T#5: the row's 「지시 생략」 waits for it). */
+/** A Step window of that row is open (the row's 「Omit instructions」 waits for it). */
 export function workPlanStepOpen(docId: string, rowId: string): boolean {
   return windows.some((win) => win.docId === docId && !win.closed && win.session.target()?.rowId === rowId)
 }

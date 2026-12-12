@@ -57,7 +57,7 @@ SERVER_ASSEMBLED_REPORT_TYPES = SERVER_ASSEMBLED_DOC_TYPES
 
 
 class SequenceChanged(Exception):
-    """The sequence moved between reading it and saving it (0399 P0013 ② / L0011 §2.11).
+    """The sequence moved between reading it and saving it.
 
     Carries both fingerprints because the caller has to tell the person *that* it moved,
     and the two values are what makes the report checkable rather than a bare apology.
@@ -71,7 +71,7 @@ class SequenceChanged(Exception):
 
 
 class PlanRevisionChanged(Exception):
-    """The poured work plan changed in the meantime (0403 NR0004 F2).
+    """The poured work plan changed in the meantime.
 
     The counterpart of the workflow fingerprint (SequenceChanged), which only catches "the
     sequence moved". When only the plan changed — someone else or an AI saved the same WP and
@@ -86,7 +86,7 @@ class PlanRevisionChanged(Exception):
         self.current = current
 
 class ProtectedRowModified(Exception):
-    """An echo of a protected row tried to change what makes it that row (NR0003 O1).
+    """An echo of a protected row tried to change what makes it that row.
 
     ``type``/``source_doc_id``/``source_revision_no``/``source_wp_card_id`` of a started row
     or of a protected report row are fixed; a payload that sends a different value is
@@ -117,7 +117,7 @@ class ProtectedRowEchoAmbiguous(Exception):
 
 
 class SequenceItemStale(Exception):
-    """An item names an ``item_id`` the sequence no longer has (NR0003 O1)."""
+    """An item names an ``item_id`` the sequence no longer has."""
 
     def __init__(self, doc_id: str, item_index: int, item_id):
         super().__init__(f"sequence_item_stale:{doc_id}:{item_id}")

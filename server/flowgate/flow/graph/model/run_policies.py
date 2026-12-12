@@ -40,7 +40,7 @@ INSTRUCTION_DOC_TYPES = frozenset({"N", "T", "T2", "TS"})
 
 
 class PolicyUndecided(Exception):
-    """An undecided slot was asked to decide (L0009 §2.6.1). Callers refuse or roll back."""
+    """An undecided slot was asked to decide. Callers refuse or roll back."""
 
     def __init__(self, key: str):
         super().__init__(key)

@@ -30,7 +30,7 @@ export type InspectorMessages = Readonly<Record<(typeof INSPECTOR_LOCALES)[numbe
  * Tab number supplier (e.g. waiting questions): given the target — null whenever the registration
  * does not apply to the selected Node — it answers a number, or null for none.
  */
-/** The tab number (or, flowgate.chat.0017 CH0002, a short text such as `3 · 대기 2`); null: none. */
+/** The tab number (or a short text such as `3 · waiting 2`); null: none. */
 export type InspectorTabCount = (target: Readonly<Ref<InspectorTarget | null>>) => Readonly<Ref<number | string | null>>
 
 /**
@@ -86,7 +86,7 @@ export interface InspectorRegistration {
   /** Header meta part (left of the state chip); its one input is `target`. */
   readonly headerMeta?: Component
   /**
-   * flowgate.v02.0051 — header kind badge part: replaces the static 종류 badge (the R/B kind badge ▾ of
+   * header kind badge part: replaces the static type badge (the R/B kind badge ▾ of
    * kindSwitch). The Frame lays out the first that applies; its one input is `target`.
    */
   readonly headerKind?: Component
@@ -95,12 +95,12 @@ export interface InspectorRegistration {
   /** A header state may apply more narrowly than this feature's document tab. */
   readonly headerStateApplies?: (target: InspectorTarget) => boolean
   /**
-   * flowgate.v02.0051 — ⋯ menu part: the card's own items after the common ID 복사 (실행 이력 · ■ 중단 ·
+   * ⋯ menu part: the card's own items after the common Copy ID (run history · ■ Interrupted ·
    * ↻ 재실행 …). Its inputs are `target` and `close` (closes the menu).
    */
   readonly headerMenu?: Component
   /**
-   * flowgate.v02.0053 T#9 — the header ✎ 메모 part: replaces the Frame's dim, disabled ✎ 메모 (R0052 §2.6). The
+   * the header ✎ Memo part: replaces the Frame's dim, disabled ✎ Memo. The
    * Frame lays out the first that applies; its one input is `target`.
    */
   readonly headerMemo?: Component

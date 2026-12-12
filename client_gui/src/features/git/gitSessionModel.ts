@@ -100,11 +100,11 @@ export interface GitState {
   rejectReason: string
   pushFailure: GitPushFailure | null
   windows: GitWindowDescriptor[]
-  // flowgate.v02gui.0004 — the AI the last [AI 해결] of this session pinned (null = server default).
+  // the AI the last [AI 해결] of this session pinned (null = server default).
   aiProviderId: string | null
   // How the last AI run on the open conflict ended while markers remained (null = none / gone).
   aiOutcome: GitAiOutcome | null
-  // flowgate.v02test.0068: the Flow's open Git session as its worktree status names it (adoptOpenSession); null = none.
+  // the Flow's open Git session as its worktree status names it (adoptOpenSession); null = none.
   openSession: GitOpenSession | null
 }
 
@@ -163,13 +163,13 @@ export interface GitSession {
   abortForReapproval(): Promise<boolean>
   abortMerge(): Promise<void>
   /**
-   * flowgate.v02test.0068: aborts the Flow's open Git session that no card shows (git/status has no conflict row for it —
+   * aborts the Flow's open Git session that no card shows (git/status has no conflict row for it —
    * a branch merge, a graph attempt merge …), the one worktree status names with `session_open`. null = the server closed
    * it; otherwise why not (the code, and git's own reason line when it gave one). Both status reads follow.
    */
   abortOpenSession(target: ForceCleanupTarget): Promise<{ code: string; reason: string | null } | null>
   /**
-   * flowgate.v02test.0068: the open session worktree status names for the shown Flow (null = none). A 받아오기 conflict
+   * the open session worktree status names for the shown Flow (null = none). A Fetch conflict
    * session git/status gave no conflict row for is shown by the conflict card all the same, so it can always be
    * resolved or aborted there; git/status is read again when that changes the card.
    */

@@ -1,11 +1,11 @@
-// flowgate.v02test.0096 ④: place, size and last tab of the ⚙ settings window that floats near the composer.
+// place, size and last tab of the ⚙ settings window that floats near the composer.
 //
 // The window is modeless: it stays open while the person keeps reading and typing in the chat, moves by its title bar,
 // resizes by its corner and is always pulled back fully inside the viewport (on open, while dragging / resizing and
 // when the browser window shrinks). The last place, size and tab are kept in this browser's localStorage, so the
 // window opens again where it was left. Nothing here talks to the server.
 //
-// flowgate.v02test.0096 F96-8: the height follows the content by default (the window is as tall as the open tab, capped
+// the height follows the content by default (the window is as tall as the open tab, capped
 // at the viewport, where the body scrolls). Only a size the person set with the corner grip is kept as a fixed height
 // (`sized`); a height stored before this (the old fixed 400) is ignored, so a short tab never leaves an empty bottom.
 // Double-clicking the grip goes back to the content height.

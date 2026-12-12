@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › 일반 (flowgate.v02.0076 T#3, D §2.5). Only the existing contracts:
+// System › General. Only the existing contracts:
 //
 // - Storage Root: GET /system/storage-root — the stored value, the effective Root and whether
 //   FLOWGATE_STORAGE_DIR overrides it (where it comes from is not shown since F162-4). Read only: no input, no save, no move, and

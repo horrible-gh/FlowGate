@@ -1,6 +1,6 @@
 // The run status the Center session acts on: the run read, else (that read pending or failed) the Flow's Canvas read.
 //
-// flowgate.v02.0061 T#14: while the Flow's run is running, paused or stopping its structure is locked
+// while the Flow's run is running, paused or stopping its structure is locked
 // (run/flowRunLock.ts): no Palette drop, connection, removal, undo / redo or 검증 — only viewing, panning, zooming and
 // moving cards. Whatever the run's status, a done / open / review node and the execution lines into it are never
 // removed and get no new line (the server's the earlier implementation judgement). The Canvas gets the same marks to draw (`runMarks`).

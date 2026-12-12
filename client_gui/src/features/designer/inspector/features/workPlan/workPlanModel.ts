@@ -135,9 +135,9 @@ export function workPlanAvailability(input: WorkPlanInput): WorkPlanAvailability
   return { read: item, open: item }
 }
 
-// --- flowgate.v02.0051 stage 2 — the v7 작업계획 card shape (0035 plan.m.*) --------------------------------
-// flowgate.v02.0074 T#5 (D#1 §6.1 · §3.6.1) — the header's [전개] and [재전개 ▾] (its two items 「추가분 전개」 add ·
-// 「정리 포함 재전개」 cleanup) deploy the plan onto the Flow's Graph draft through the T#4 API (`GET …/work-plan/deploy`
+// --- the v7 Work Plan card shape (0035 plan.m.*) --------------------------------
+// the header's [Deploy] and [Redeploy ▾] (its two items 「Deploy additions」 add ·
+// "Redeploy with cleanup" cleanup) deploy the plan onto the Flow's Graph draft through the API (`GET …/work-plan/deploy`
 // for the counts, preview, then the execution with the preview's baseline). Which one is usable follows the counts of
 // the status read: no deployed card and at least one target → [전개]; a deployed card → [재전개 ▾], whose 「additions
 // deployment」 needs a target and whose 「정리 포함 재전개」 needs nothing more (a plan saved with every quantity at 0 cleans up).

@@ -1,4 +1,4 @@
-// flowgate.v02test.0053 1-D — what the card's `검증` line draws (mockup v15). Pure: no Vue, no i18n, no API.
+// what the card's `verification` line draws (mockup v15). Pure: no Vue, no i18n, no API.
 // The line has a name, a state badge and buttons only; times and the card ahead live in the badge's tooltip.
 import type { CardVerification, CardVerificationAction, CardVerificationState } from '@/features/document'
 import type { SlotStateTone } from '../../parts/slotStateView'
@@ -15,7 +15,7 @@ export const VERIFICATION_IDLE_POLL_MS = 30000
 
 export type VerificationButton = 'force_stop' | 'retry_stop' | 'mark_ended' | 'go' | 'cancel_waiting'
 
-/** flowgate.v02test.0084 #13 — the stop reasons the line names; any other code the server sends reads as `unknown`. */
+/** the stop reasons the line names; any other code the server sends reads as `unknown`. */
 export const VERIFICATION_STOP_REASONS = ['host_changed', 'processes_remain', 'owner_alive', 'release_unconfirmed'] as const
 export type VerificationStopReason = (typeof VERIFICATION_STOP_REASONS)[number] | 'unknown'
 

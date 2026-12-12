@@ -225,7 +225,7 @@ def _park_chain_on_test_gate(
     token_rec: dict, doc_id: str, run_id: Optional[str], chain_context: Optional[dict],
     *, stop_code: Optional[str] = None,
 ) -> None:
-    """Tag the live chain hop so its finalization parks the durable row (0549 T0008).
+    """Tag the live chain hop so its finalization parks the durable row.
 
     The hop's worker ends at this POST; the test outcome arrives later (legacy async run)
     or right now (specification results). ``test_run_pending`` makes finalize park the
@@ -266,7 +266,7 @@ def _handle_spec_test_results(
     locale: str,
     chain_context: Optional[dict],
 ) -> JSONResponse:
-    """Record specification-TS results through the test_run token (0549 T0008)."""
+    """Record specification-TS results through the test_run token."""
     from flowgate.delivery.verify.runs import service as test_run_service
     from flowgate.ai.invoke.engine.runtime import (
         TEST_GATE_BLOCKED_STOP_CODE,

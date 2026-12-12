@@ -86,7 +86,7 @@ def _kept_frontmatter(doc, content):
 
 
 def _with_uploaded_contract(doc, content, kept):
-    """F134: a TS uploaded whole as a specification (its header declaring ``test_contract_version: 2``) keeps that
+    """A TS uploaded whole as a specification (its header declaring ``test_contract_version: 2``) keeps that
     declaration in the header it is saved with. The kept header is the document's (identity), which a scenario written
     before the contract has no marker in -- so the upload was judged a legacy TS by its body and refused
     (``legacy_not_revisable``) although it held cases. Only the contract declaration is carried, only upward: every

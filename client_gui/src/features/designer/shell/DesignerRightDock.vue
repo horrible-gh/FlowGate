@@ -283,7 +283,7 @@ const props = withDefaults(
     flowRunning?: boolean
     /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
     gitStationRequest?: number
-    /** flowgate.v02test.0157 F157-4: the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
+    /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
     /** F163-4: bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
     fileRefreshToken?: number

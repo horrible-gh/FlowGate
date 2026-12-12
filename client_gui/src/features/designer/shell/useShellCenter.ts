@@ -14,7 +14,7 @@ export function useShellCenter() {
   const { t } = useI18n()
   // S1: real Flow Graphs through the project store's Canvas loaders (the sample
   // source stays the session default for tests and previews only).
-  // flowgate.v02.0045 S3 (D0004 §2.3 "Palette 연결"): a Palette card dropped on the Canvas becomes a
+  // a Palette card dropped on the Canvas becomes a
   // node of the Flow's Graph draft. The Shell is the only part that knows both: it tells the Center
   // session which node a drop means, so the Palette and the Canvas never know each other.
   const aiSetup: ReturnType<typeof createFirstRunAiSetup> = createFirstRunAiSetup({
@@ -26,7 +26,7 @@ export function useShellCenter() {
     // the first AI setup is applied to the Flow whose command waits for it.
     beforeRunPrepare: (flowId) => aiSetup.request(flowId),
     runSetupCurrent: () => aiSetup.current(),
-    // flowgate.v02test.0001 B0001 §2: a v0.1 Flow's 다음 단계 / 전체 실행 are its work documents' existing v0.1 single run.
+    // a v0.1 Flow's Next Step / Run All are its work documents' existing v0.1 single run.
     v01Run: {
       start: async (flowId, docId, scope) => (await reviewRunStart({ groupId: flowId, docId, scope })).runId,
       // The started run's own final record: /ai-invoke/active drops a run once it ended (no status), so failure is read here.

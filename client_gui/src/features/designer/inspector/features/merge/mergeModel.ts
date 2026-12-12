@@ -1,4 +1,4 @@
-// flowgate.v02test.0042 — the '병합 · 충돌' tab's pure rules (mockup v7, 0005-CH turns 38-40): when the tab shows, its
+// the 'merge · conflict' tab's pure rules (mockup v7, 0005-CH turns 38-40): when the tab shows, its
 // colour, which screen it draws and how a reason reads. No API, no Vue.
 import type { InspectorTarget } from '../../inspectorTarget'
 
@@ -175,7 +175,7 @@ export function mergeCardKey(flowId: string, nodeId: string): string {
   return `${flowId}\u0000${nodeId}`
 }
 
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §1): the merge window opens by itself when the automatic resolution is used up.
+// the merge window opens by itself when the automatic resolution is used up.
 
 /** The conflict a merge state is about: the open session's merge id, else the attempt; null when it names neither. */
 export function mergeConflictKey(

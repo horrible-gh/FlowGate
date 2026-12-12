@@ -21,7 +21,7 @@ def reject(result):
 
 
 def read_submission(source, token, routing):
-    """P#2 §8: legacy input values and failure wording, after ordered boundary checks."""
+    """Legacy input values and failure wording, after ordered boundary checks."""
     from flowgate.workspace.document.inbox import routes as inbox
     import os
     pairs = {"project": routing.get("project"), "module": routing.get("module"),

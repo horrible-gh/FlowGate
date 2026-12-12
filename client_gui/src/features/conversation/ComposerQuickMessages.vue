@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02test.0072 (시안 v7): one row of quick message buttons right above the chat input. Off = grey text
+  <!-- one row of quick message buttons right above the chat input. Off = grey text
        and grey border; on = red (계속) or blue (1회) text and border; never a filled background, never a kind mark.
        Hidden while loading, when loading failed and without project.settings.read. Card 3: with project.settings.edit
        the right end of the row has ＋ and ✎ (✓ while editing; glyphs only since 0126); a right click on a button also opens its

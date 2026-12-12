@@ -539,7 +539,7 @@ export async function provisionGit(projectId: string): Promise<GitProvisionResul
   }
 }
 
-// ── Group worktree (flowgate.v02.0066) ─────────────────────────────────────────────────
+// ── Group worktree ─────────────────────────────────────────────────
 // The manual Git contracts of the current Flow's Group worktree (0066 D#1 §5, D#2 §5-1):
 //
 //   E1  status      GET   /api/v1/groups/{gid}/git/worktree/status

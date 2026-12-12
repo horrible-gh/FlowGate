@@ -1,4 +1,4 @@
-// flowgate.v02.0045 S3 — edit commands on the Graph draft (D0004 §2.3 "편집 명령"): add / remove a
+// edit commands on the Graph draft: add / remove a
 // node, connect / disconnect two nodes. Each applied command answers the commands that undo it,
 // so the Canvas never edits the Graph directly and every structure edit can be taken back.
 // Pure: no Vue, no transport.

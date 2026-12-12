@@ -2,7 +2,7 @@
 // is written. The 0061 refusals whose wording is the server's (graph_run_locked, graph_git_required, …) show the
 // server's message in the same toast.
 //
-// flowgate.v02.0056 F2-1: a refused Canvas [승인] is a toast as well (its code's sentence and the server's message;
+// a refused Canvas [승인] is a toast as well (its code's sentence and the server's message;
 // a refused document is named with why and the documents approved before it, and that toast stays until closed).
 //
 // a card's Hold is written through the card settings (features/document) the Center source is
@@ -62,7 +62,7 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
   }
 
   /**
-   * flowgate.v02.0056 F2-1: a refused Canvas [승인] — the code's sentence (cardStateView grouping), then the
+   * a refused Canvas [승인] — the code's sentence (cardStateView grouping), then the
    * server's own message as it sent it (x-locale) when it says more, then what the refusal names: the refused
    * document, why, and the documents approved before it (document_approval_refused, O1 4-1).
    */
@@ -77,7 +77,7 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
     return parts.join(' · ')
   }
 
-  /** flowgate.v02.0061 T#15: a refused Hold 설정 / 해제 — the common sentence and the server's own message when it says more. */
+  /** a refused Set / release Hold — the common sentence and the server's own message when it says more. */
   function holdErrorText(error: FlowRunFailure): string {
     const head = t('gui.designer.center.card_menu.hold_failed')
     const message = error.message.trim()

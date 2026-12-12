@@ -3,14 +3,14 @@
        Flow's requirement / bug root, the root turns into the other kind (the doc_id
        changes; no confirmation since 0070, below). A thin container: useKindSwitch reads and calls, kindSwitchModel decides what is shown
        and usable. A refused switch shows why and the state is read again.
-       flowgate.v02.0051 stage 2 — drawn as the v7 header 종류 배지 ▾ (0035 insp.js kindBadge): the badge
+       drawn as the v7 header type badge ▾ (0035 insp.js kindBadge): the badge
        itself is the trigger, its menu lists 📄 요구사항 / 🐞 버그 with ✓ on the current kind, and picking
        the other switches. A switch that is not usable now shows the locked badge with the
        reason as its hover text (v7 `.kind-badge.locked`).
        the server judges the switch (a number swap or a succession); a refused
        judgement locks the badge with its reason. The link of a succeeded document to the document it came from
        ("전환 전 문서") is not the switch's: features/kindSwitchOrigin, on every ownership.
-       flowgate.v02.0070 (0015-T T2): picking 요구사항 ↔ 버그 in the menu asks the server at once — no confirmation,
+       picking requirement ↔ bug in the menu asks the server at once — no confirmation,
        for a number swap and a succession alike (the same PATCH root-type; the server decides how it runs). The
        pick waits for nothing before the call, so a pick never runs after the Node or this part is gone. -->
   <div

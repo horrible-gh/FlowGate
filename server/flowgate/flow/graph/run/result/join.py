@@ -1,4 +1,4 @@
-"""F116-4: the join card's run (requirement 3.3 / 3.7).
+"""The join card's run (requirement 3.3 / 3.7).
 
 A join card (``graph_model.JOIN_NODE_TYPE``) is the one card that takes arrows from two or more lines. It hands no work
 out (no token, no AI, ``dispatch`` null, as a confirm card does) and opens only once every incoming arrow is done (the

@@ -32,7 +32,7 @@ export const CATCHUP_MAX_ROUNDS = 20
 export const SEND_RETRY_MAX = 2
 export const RUN_POLL_MS = 2500
 /**
- * flowgate.v02test.0067 #2: how often a call that waits for the Flow (a card's run) looks at the Flow's run again. The
+ * how often a call that waits for the Flow (a card's run) looks at the Flow's run again. The
  * Designer's own run lock (ConversationPanel `sourceLocked` going off) wakes it at once.
  */
 export const FLOW_WAIT_POLL_MS = 5000
@@ -226,12 +226,12 @@ export interface ConversationSession {
   readonly timeline: ComputedRef<TimelineItem[]>
   readonly running: ComputedRef<boolean>
   /**
-   * flowgate.v02test.0067 #46: the open chat's messages waiting for the answer after the current one (null: none, or
+   * the open chat's messages waiting for the answer after the current one (null: none, or
    * no run to wait for). Card 3 puts its [지금 멈추고 다시 답하기] next to this line; card 4 waits on it for a Flow run.
    */
   readonly followUp: ComputedRef<FollowUpView | null>
   /**
-   * flowgate.v02test.0067 #2: the open chat last saw its Flow's Graph run running / paused / stopping (from a refused
+   * the open chat last saw its Flow's Graph run running / paused / stopping (from a refused
    * call or the Flow wait's reads). The panel shows «플로우 실행 중» from this and the Designer's run lock.
    */
   readonly flowRunning: ComputedRef<boolean>
@@ -325,18 +325,18 @@ export interface ConversationSession {
    */
   stopRun(): Promise<void>
   /**
-   * flowgate.v02test.0067 card 3 — [지금 멈추고 다시 답하기]: stops the open chat's run the way [중지] does and, once
+   * [Stop now and answer again]: stops the open chat's run the way [Stop] does and, once
    * the stop is confirmed (the run has ended, not before), calls the AI once more; that call reads the waiting messages
    * too. Only while a message waits (`followUp`); pressing it again meanwhile does nothing. A refused stop leaves the
    * run and the waiting messages as they were.
    */
   replyNow(): Promise<void>
   /**
-   * flowgate.v02test.0067 #2: [중지] of the «카드 실행이 끝나면 이어서 답합니다» line — gives up the wait only (the
+   * [Stop] of the «Answer continues after the card run» line — gives up the wait only (the
    * messages stay stored, no call follows). The card's run goes on: nothing is sent to the Flow.
    */
   cancelFlowWait(): void
-  /** flowgate.v02test.0067 #2: the Flow's run lock went off (the Designer saw it): a waiting call looks again now. */
+  /** the Flow's run lock went off (the Designer saw it): a waiting call looks again now. */
   wakeFlowWait(): void
   /** Resolves the chat mention; the screen writes it to the clipboard (it owns the click). */
   issueMention(): Promise<string | null>

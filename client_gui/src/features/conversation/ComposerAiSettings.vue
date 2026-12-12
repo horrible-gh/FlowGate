@@ -1,5 +1,5 @@
 <template>
-  <!-- AI tab of the ⚙ settings window (flowgate.v02test.0096 ④): the 📌 pins of 자주 쓰는 AI (the same pins the AI
+  <!-- AI tab of the ⚙ settings window: the 📌 pins of Frequently Used AI (the same pins the AI
        picker and AI 관리 use, card ①'s composable), the 채팅 최대 시간 row the window puts in the default slot
        (F108-6: a per-chat setting saved with the 대화 tab's values) and my own 제목 짓기 AI (the existing
        /me/ai-preferences API). Every change here is saved at once.

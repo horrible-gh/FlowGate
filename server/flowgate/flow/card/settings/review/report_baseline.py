@@ -12,7 +12,7 @@ baseline report stays as the card's history and is never deleted, and it never c
 - ``advance_at_instruction``: the moment the attempt's own instruction is written (a person's save judged, an AI's
   instruction end), inside that step's Flow guard. The baseline moves to the report as it is now — a report saved
   while the instruction was still waiting was saved before the instruction and is no report of after it (the earlier implementation
-  §3.1 ⑥: the instruction first, then a report written anew). A report saved after this moment is the new report.
+  The instruction first, then a report written anew). A report saved after this moment is the new report.
 - ``is_baseline``: the document is the attempt's baseline report, unchanged since.
 
 a baseline the attempt needs is never assumed. A required record that cannot be made (no store —

@@ -63,7 +63,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
   const { t, te } = useI18n()
 
   const state = computed(() => flowNodeStateDisplay(getTarget().canvasState))
-  // flowgate.v02.0083 T#4: a Graph card with a run says what its Canvas card says (Working · 작성 대기 · 결과 없음 …).
+  // a Graph card with a run says what its Canvas card says (Working · Awaiting authoring · No result …).
   const cardState = computed(() => inspectorCardState(getTarget()))
 
   /** Display name of a server value, or null when it has none (an internal code never shows as text). */

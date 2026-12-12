@@ -13,7 +13,7 @@ of one line in attempt order, one at a time. An earlier merge of the
 line that is not done -- whether it still waits after its turn in the pass or the pass does not ask it at all (a
 conflict with or without a session, an integrating one, a failed one a pending-only drain leaves, one this drain
 aborted) -- holds the later merges of that line, never another line's (``_unfinished``, ``_queue_of``). G
-stays the group's lock and one open session per group stays (DB0007 I3); a ``graph_attempt_merge`` session of one
+stays the group's lock and one open session per group stays; a ``graph_attempt_merge`` session of one
 line's worktree does not hold a clean merge into another line (``_session_blocks``), and a conflict there waits for
 the session as before. A conflict session of a line names its branch (``line_branch``), and the conflict screen works
 in that line's worktree (``conflict._session_context``).
@@ -57,7 +57,7 @@ re-dispatches, drains what waits and opens its candidates from the state of that
 
 A conflict keeps the merge in flight as the group's conflict session (``conflict.open_tr_conflict_session``, kind
 ``graph_attempt_merge``, the group ``conflict``): the attempt is ``conflict``, its node stays in review and nothing
-below it opens; other branches go on. One open session per group (DB0007 I3): another session open, or G busy, leaves
+below it opens; other branches go on. One open session per group: another session open, or G busy, leaves
 the integration ``pending`` (``session_busy`` / ``git_busy``) — no error.
 
 Every session close of a group (a commit or abort on the screen, the TTL sweep, an orphan close, a finalize / branch
@@ -204,7 +204,7 @@ def blocked_by(row: Optional[dict]) -> Optional[str]:
         session = db_git.get_open_session_by_group(run["group_id"]) if run else None
         if session is not None and db_git.session_kind(session) == SESSION_KIND:
             key = db_git.session_context(session).get("node_key")
-            # F116-3: a session of another line's worktree does not hold this merge (``_session_blocks``)
+            # A session of another line's worktree does not hold this merge (``_session_blocks``)
             if key and key != row["node_key"] and _session_blocks_row(session, row):
                 return str(key)
         other = run_store._one(
@@ -426,7 +426,7 @@ def _begin(attempt_id: str, flow_id: str) -> bool:
 
 
 def _join_card(row: Optional[dict]) -> bool:
-    """F116-4: the attempt is a join card's (``join.is_join``); its merge, target and end are ``join``'s."""
+    """The attempt is a join card's (``join.is_join``); its merge, target and end are ``join``'s."""
     from flowgate.flow.graph.run.result import join as join_card
     return join_card.is_join(row)
 
@@ -435,7 +435,7 @@ def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]
     """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. F116-3: the attempt's line
     branch and worktree when its workspace record names one (``lines.merge_branch``), else the group worktree and
     branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere.
-    F116-4: a join card's attempt merges its incoming lines into its own line's branch and worktree
+    A join card's attempt merges its incoming lines into its own line's branch and worktree
     (``join.target_root``)."""
     if _join_card(row):
         from flowgate.flow.graph.run.result import join as join_card
@@ -459,7 +459,7 @@ def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]
 
 
 def _line_target(row: dict, target_branch: Optional[str]) -> bool:
-    """F116-3: ``target_branch`` is the line branch (N >= 2) the attempt's workspace record names, not the group
+    """``target_branch`` is the line branch (N >= 2) the attempt's workspace record names, not the group
     branch. An unreadable record is the group branch, as before."""
     try:
         number, branch = lines.recorded(workspace._mode(row))
@@ -475,7 +475,7 @@ def _session_target(session: dict) -> Optional[str]:
 
 
 def _session_blocks(session: Optional[dict], target_branch: Optional[str]) -> bool:
-    """One open session per group (DB0007 I3) stays; F116-3: a ``graph_attempt_merge`` session of another line's
+    """One open session per group stays; F116-3: a ``graph_attempt_merge`` session of another line's
     worktree does not hold a merge into this branch (each line merges in its own worktree). Any other session, or one
     whose target cannot be told, holds it as before."""
     if session is None:
@@ -542,7 +542,7 @@ def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) ->
             return PENDING, GATE_SNAPSHOT_RESERVED
         line = _line_target(row, group_branch)
         if line and not root.is_dir():
-            # F116-3: a line worktree the run's end let go comes back on its branch (G is held)
+            # A line worktree the run's end let go comes back on its branch (G is held)
             try:
                 lines.reattach(project_id, flow_id, group_branch)
             except port.GraphSourceError as exc:
@@ -591,7 +591,7 @@ def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) ->
             target_sha=result, original_sha=None, subject=subject, body=_trailer(row),
             extra_context={"attempt_id": row["attempt_id"], "node_key": row["node_key"], "run_id": row["run_id"],
                            "result_commit": result, "auto_resolve_requested": automatic,
-                           # F116-3: the session's files live in the line worktree (``conflict._session_context``)
+                           # The session's files live in the line worktree (``conflict._session_context``)
                            **({"line_branch": group_branch} if line else {})})
         if session is None:
             proc = git._abort_merge(root)
@@ -745,7 +745,7 @@ def integrate(attempt_id: str) -> str:
         return SKIPPED
     row = workspace.attempt(attempt_id)
     if _join_card(row):
-        # F116-4: a join card's merge is its incoming lines into its own line (``join.integrate``), never a result
+        # A join card's merge is its incoming lines into its own line (``join.integrate``), never a result
         from flowgate.flow.graph.run.result import join as join_card
         status = join_card.integrate(attempt_id)
         _after(attempt_id)
@@ -949,7 +949,7 @@ def _closed_conflicts(flow_id: str) -> set[str]:
 
 
 def _queue_of(attempt_id: str):
-    """F116-3: the merge queue of an attempt -- its line (``lines.queue_key``). The drain takes each queue in attempt
+    """The merge queue of an attempt -- its line (``lines.queue_key``). The drain takes each queue in attempt
     order and one merge at a time; an earlier merge of the line that is not done holds the later merges of its line,
     never another line's (``_unfinished``)."""
     row = workspace.attempt(attempt_id)
@@ -957,7 +957,7 @@ def _queue_of(attempt_id: str):
 
 
 def _unfinished(flow_id: str) -> list[str]:
-    """F116-3: every approved attempt of the run whose merge is not done (``WAITING``: pending, integrating, conflict,
+    """Every approved attempt of the run whose merge is not done (``WAITING``: pending, integrating, conflict,
     failed), in attempt order -- the order a line's merges keep. One the pass does not ask (a conflict with or without
     a session, an integrating one, a failed one of a pending-only drain, one this drain aborted) still holds the later
     merges of its line."""
@@ -997,7 +997,7 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
             for attempt_id in _unfinished(flow_id):
                 queue = _queue_of(attempt_id)
                 if queue in held_queues:
-                    continue                     # F116-3: an earlier merge of its line is not done
+                    continue                     # An earlier merge of its line is not done
                 if attempt_id not in asked:
                     held_queues.add(queue)       # not asked in this pass, not done: its line waits behind it
                     continue
@@ -1211,7 +1211,7 @@ def _dispatch() -> None:
                     _retry_released(project_id, group_id, seen)
                 except Exception:  # noqa: BLE001
                     log.exception("Graph retry could not read released scope %s/%s", project_id, group_id)
-                # F116-3: a run's end that found G / M busy settles its lines now (each Flow once per dispatch)
+                # A run's end that found G / M busy settles its lines now (each Flow once per dispatch)
                 lines.after_release(project_id, group_id, line_seen)
     finally:
         _local.dispatching = False

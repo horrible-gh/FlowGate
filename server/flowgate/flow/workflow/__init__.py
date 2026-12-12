@@ -1,1 +1,1 @@
-"""FlowGate workflow pipeline module (D017 r1)."""
+"""FlowGate workflow pipeline module."""

@@ -1,4 +1,4 @@
-"""Inbound endpoint (D020 §3).
+"""Inbound endpoint.
 
 POST /api/v1/inbox
 Auth: Authorization: Bearer {raw_token}
@@ -129,7 +129,7 @@ from flowgate.workspace.document.inbox.routes_chain import (  # noqa: F401 - re-
 
 @router.post("/inbox")
 async def inbox(request: Request):
-    """Inbound endpoint (D020 §3).
+    """Inbound endpoint.
 
     Step 1: Form validation
     Step 2: Authentication (token verification)
@@ -142,7 +142,7 @@ async def inbox(request: Request):
     Step 9: Screen push [Phase 2 deferred — leave hook empty]
     Step 10: Return response
 
-    flowgate.v02.0137 TR0005 rev1: every non-dry-run outcome for a token bound to a live
+    Every non-dry-run outcome for a token bound to a live
     AI run is appended, in order, to that run's submission ledger (_note_run_submission),
     so finalize can tell "the last submission failed" from "a later one landed".
     """
@@ -155,7 +155,7 @@ async def inbox(request: Request):
 
 
 def _record_report_policy_unmet(seen: dict, response: Any) -> None:
-    """F57-5 (done criterion 5): the "방침 미충족" mark of a report let through at the policy cap is written only when
+    """The policy-unmet mark of a report let through at the policy cap is written only when
     its handler stored it (2xx, ``ok`` not false). A refused store (revision conflict, validation, Step 3) leaves no
     mark, so the run read never shows an attempt as passed on a submission that was not stored. Never raises."""
     try:
@@ -264,7 +264,7 @@ async def _inbox_dispatch(request: Request, seen: dict):
 
 
 def _report_policy_gate(token_rec: Optional[dict], body: Any, seen: Optional[dict] = None) -> Optional[JSONResponse]:
-    """F57-5 (0057 0001-R 3.3, done criteria 5 and 6): the report section's check of a card work AI's report, before
+    """The report section's check of a card work AI's report, before
     the write session (its AI call never holds the Stop gate, the Flow guard or a transaction). None: the submission
     goes on to its handler, which judges everything as before; a 422 ``report_policy_rejected``: the work AI rewrites.
     A submission let through at the cap leaves its pending "방침 미충족" mark in ``seen``; ``inbox`` writes it only
@@ -299,7 +299,7 @@ def _report_policy_gate(token_rec: Optional[dict], body: Any, seen: Optional[dic
 
 
 def _in_write_session(handler, request: Request, raw: str, body: dict) -> JSONResponse:
-    """flowgate.v02.0061 T#7: one handler is one attempt-token write session. A Graph attempt token's Step 3
+    """One handler is one attempt-token write session. A Graph attempt token's Step 3
     judgement (``_check_context_binding``) keeps the Stop gate's shared hold it was made under until the handler
     returns, so numbering, storage, registration, receipt / token consumption and their commits all happen before a
     Stop's ``stopping`` commits, or are refused at Step 3 after it. Other tokens take no hold."""
@@ -327,23 +327,22 @@ def _continuation_self_chain(
     canonical_doc_id: str,
     doc_type: str,
 ) -> Optional[dict]:
-    """Server-driven self-chaining for continuous (unmanned) work (group 0051 / NR0003 option B).
+    """Server-driven self-chaining for continuous (unmanned) work.
 
     After an inbox `new` submission consumes a *continuation* token, decide what the
     worker does next without a human re-issuing a token:
 
       • Ordinary token (no continuation_target_seq) → return None: nothing changes.
-      • Review mode (group 0086 TR0004 rework rev4) → PAUSE. Review mode is the pre-flight
+      • Review mode → PAUSE. Review mode is the pre-flight
         Q-registration phase, not "go": it never auto-approves or advances. The worker
         registers clarifying Qs (or a "no blockers, confirm to proceed" Q) and the run waits
         for the human go (review mode off → non-review auto-run).
-      • Non-review (go) → auto-approve the just-submitted document (NR0003 §6-①: the
-        deliberate gate relaxation the FE warning dialog made the user accept) so the head
-        advances, then, if the target is reached, stop with the last step already approved
-        (point 2: up until final approval, the last step must also end up approved);
+      • Non-review (go) → auto-approve the just-submitted document (the user accepts
+        this gate relaxation in the UI warning dialog) so the head advances, then, if the target is reached, stop with the last step already approved
+        (the last step must also be approved before final approval);
         otherwise advance_workflow
         mints the next token + continuous mention. Auto-approve uses the issuer's REAL
-        document.approve permission (P0005 §4 — approve is never bypassed); if they genuinely
+        document.approve permission (approval is never bypassed); if they genuinely
         lack it, pause honestly instead of forcing it.
 
     Returns an envelope merged into the inbox 201 response, or None for ordinary tokens.
@@ -373,7 +372,7 @@ def _continuation_self_chain(
 
     def _stop(stop_code: str, *, detail: Optional[str] = None,
               item_seq: Optional[int] = None) -> dict:
-        """Every branch below that does not hand out a token ends through here (§2.12)."""
+        """Every branch below that does not hand out a token ends through here."""
         from flowgate.ai.invoke import service as _ai_invoke
         return _ai_invoke.stamp_chain_stop(
             envelope,
@@ -387,8 +386,7 @@ def _continuation_self_chain(
             detail=detail,
         )
 
-    # Review mode is the PRE-FLIGHT Q-registration phase, not "go" (the earlier implementation rework
-    # rev4: review mode = not go yet, it is pre-flight question-registration time). It must
+    # Review mode is the PRE-FLIGHT Q-registration phase, not "go". It must
     # NOT auto-approve or advance:
     # the worker registers clarifying Qs (or a "no blockers, confirm to proceed" Q) and the run
     # waits for the human to give the explicit go (turn review mode off → non-review auto-run).
@@ -560,7 +558,7 @@ def _continuation_self_chain(
             )
         return _stop("hop_handoff", item_seq=completed_seq)
 
-    # 0414 L0008 §2.8: the [검수] gate goes HERE — after review mode and the head-slot check,
+    # The review gate goes here — after review mode and the head-slot check,
     # immediately before the auto-approve. All four conditions must hold:
     #   1. review mode is off. It already returned review_hold above, and it WINS: review
     #      mode means "not go yet", and there is nothing to gate while the chain is not
@@ -722,7 +720,7 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
 
 
 def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
-    """Processing flow for action: new (D020 §3-3-2)."""
+    """Processing flow for action: new."""
 
     # ── Step 1: Field validation ────────────────────────────────────────────────────
     project = body.get("project")
@@ -819,7 +817,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     if disposed is not None:
         return disposed
 
-    # v02gui.0012: from here on the module is the group row's module, not the
+    # From here on the module is the group row's module, not the
     # request's value — numbering, the storage path and documents.module must never split one
     # Flow across two module keys (a stale module from before a Group rename included).
     from flowgate.workspace.project.repository import module_identifiers
@@ -1032,10 +1030,8 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     # than the original incident it guards against.
     tr_scope_result: Optional[dict] = None
     worktree_untracked: Optional[dict] = None
-    # task 1-5 / the review,4,5: the normalized locale shared from this
-    # point through Step 5.9. Priority: the token's continuation_locale (unmanned
-    # worker) > the request's x-locale header > ko (same order as the earlier implementation,
-    # same reason as the regression).
+    # Share the normalized locale through encoding validation. Priority: the token's
+    # continuation_locale (unmanned worker) > the request's x-locale header > ko.
     _locale = template_provision.normalize_locale(
         token_rec.get("continuation_locale") or request.headers.get("x-locale")
     )
@@ -1169,8 +1165,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
                 ),
             )
 
-    # ── Step 5.9: block real registration of corrupted text + body-fingerprint match
-    # (proposal 3+4, the earlier implementation) ──
+    # ── Step 5.9: block real registration of corrupted text + body-fingerprint match ──
     # Before the side effect (document-number reservation), and before the dry-run
     # branch, so a rejection leaves no trace.
     _encoding_fields: dict[str, Optional[str]] = {"body": _probed_submission_text}
@@ -1200,7 +1195,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     if _encoding_fail is not None:
         return _encoding_fail
 
-    # ── Dry-run short-circuit (dry-run, the earlier implementation) ──
+    # ── Dry-run short-circuit ──
     # All validation has passed; bail out before the first side effect (reserve_document).
     # new is not numbered yet, so doc_id is null and only group_name is echoed.
     # content_size is NOT a check here: _handle_new has no body-size validation.
@@ -1316,7 +1311,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
 
     # ── Step 7: DB registration ──────────────────────────────────────────────────────
     now = now_iso()
-    # D022: related_doc_ids → meta JSON. the regression: also persist the body fingerprint
+    # Persist related_doc_ids in meta JSON, along with the body fingerprint
     # ("content_sha256") so a later cross-group duplicate submission can be detected by
     # find_by_content_fingerprint. Insertion order keeps the value a stable substring
     # ('"content_sha256": "<hash>"') regardless of related_doc_ids, which the LIKE match
@@ -1460,17 +1455,16 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
             if head_item is not None and head_item.get("type") == doc_type.upper():
                 if doc_type.upper() in AUTO_COMPLETE_TYPES:
                     # M (memo) / CH (conversation): review step not needed — fill the
-                    # result slot. Approval is set unconditionally below (L-AUTO §3.3).
+                    # result slot. Approval is set unconditionally below.
                     _db_wfseq.set_item_result_doc_id(head_item["id"], canonical_doc_id)
                     # NOTE: do NOT silently finalize here even when this memo fills the
-                    # last pending slot. AC (final approval) is an explicit review step
-                    # (M042 §3.1 — PM rejected silent wf_done). With no pending slots
-                    # left, head resolution surfaces AC/pending so the final-approval
+                    # last pending slot. AC (final approval) is an explicit review step.
+                    # With no pending slots left, head resolution surfaces AC/pending so the final-approval
                     # screen appears; wf_done is set only when AC is approved.
                     # the inbox path previously called mark_sequence_done +
                     # set the parent R to wf_done here, bypassing the AC gate and the
                     # "all steps approved" guard (a memo as the final slot finalized the
-                    # whole workflow without review). Aligned with documents.py:819-827.
+                    # whole workflow without review). Keep this aligned with the document approval path.
                 else:
                     # Non-auto-complete with a matching head: register result slot.
                     # Status transition is handled unconditionally below (T823).
@@ -1607,7 +1601,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
                              "title": extracted_title, "candidates": candidates},
                     **base,
                 ))
-            # D022 §3-3: Q-registration-only event (when doc_type='Q')
+            # Q-registration-only event (when doc_type='Q')
             if doc_type.upper() == "Q":
                 publish_event_threadsafe(FlowEvent(
                     event_type=EventType.QNA_Q_REGISTERED,

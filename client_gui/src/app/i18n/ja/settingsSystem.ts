@@ -293,7 +293,7 @@ export default {
     work: 'AI 作業',
     commands: 'コマンド実行',
   },
-  // flowgate.v02test.0114 F114-5: システム › 実行リソース › 環境変数 · PATH.
+  // システム › 実行リソース › 環境変数 · PATH.
   env: {
     title: '環境変数 · PATH',
     sub: `${PRODUCT_NAME} が実行するすべてのコマンドに適用されます。`,

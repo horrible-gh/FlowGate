@@ -4,7 +4,7 @@ import { applyFirstAiRoleSetup, getMyAiRoles } from '../api'
 import { AI_ROLES, type MyAiRoles, type AiRoleValues } from './types'
 import { aiRolePayload } from './roleValues'
 
-// flowgate.v02.0113 T#2 rework (0030-M §2): [저장] saves the account's three values and applies them to every AI card of
+// [저장] saves the account's three values and applies them to every AI card of
 // the Flow the command was clicked in, in one server request (POST /flows/{flowId}/ai-roles/first-setup). Only its
 // success closes the modeless and lets the waiting [다음 단계] / [전체 실행] go on once; a refusal (a card running) or a
 // failure keeps it open with the error and runs nothing. One request id per prompt and values: a retry of the same

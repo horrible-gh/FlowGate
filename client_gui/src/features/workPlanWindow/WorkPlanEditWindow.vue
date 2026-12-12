@@ -122,13 +122,13 @@
 //   record events read the Flow's live AI run again too (the lock follows a run started elsewhere).
 // - ✎ of a row hands the row to the Step window with a session on this window's editor; the Step window is a
 //   separate ModelessShell, never a drawer here.
-// - flowgate.v02.0073 T#4: the title bar's JSON buttons (client only, no server API): [JSON 가져오기] opens the JSON
+// - the title bar's JSON buttons (client only, no server API): [JSON 가져오기] opens the JSON
 //   window in import mode (off while locked or while a Step window holds edits), [JSON 내보내기] saves the draft as a
 //   .json file (the body the save would send), [JSON 원문 보기] opens the JSON window read only. One JSON window per
 //   plan window; it closes with it. Not the Inspector's document upload / download (DocumentIoGroup, 0068).
 // - the earlier change the earlier implementation (R): the title bar shows no totals and no r{n}; the totals are the task order line's
 //   (wp-edit-step-totals) only. The revision still drives the save (base_revision_no, 409) and the newer-version banner.
-// - flowgate.v02.0074 T#2: the document [업로드] of the plan (any DocumentIoGroup) is this window's [JSON 가져오기]: a request
+// - the document [업로드] of the plan (any DocumentIoGroup) is this window's [JSON 가져오기]: a request
 //   with initialMode 'import' opens the import window once the plan is read; the window tells its dirty state for the
 //   plan's .json download.
 // - the earlier change the earlier implementation: the plan of a WP card in its Flow's run (the request's `card`) is edited by its writer while the
@@ -214,7 +214,7 @@ function openImport(): void {
   if (importBlocked.value === null) jsonMode.value = 'import'
 }
 
-// flowgate.v02.0074 T#2 (D#1 §6.3): a request with initialMode 'import' (the document [업로드] of this plan) opens [JSON
+// a request with initialMode 'import' (the document [업로드] of this plan) opens [JSON
 // 가져오기] once the plan is read (over the raw view too) — once per request, the raise it came with. Blocked then, the
 // window stays as it is and its [JSON 가져오기] tooltip says why; a read that failed opens nothing.
 let importAsked: number | null = null

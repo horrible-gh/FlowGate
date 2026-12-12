@@ -120,7 +120,7 @@ const props = defineProps<{
   /** Changes when another chat opens: the log jumps to its newest entry. */
   chatId: string | null
   readOnly?: boolean
-  /** flowgate.v02test.0067 card 3: the state of the follow-up line's [지금 멈추고 다시 답하기] (none: no waiting message). */
+  /** the state of the follow-up line's [Stop now and answer again] (none: no waiting message). */
   replyNow?: { stopping: boolean; editsFiles: boolean }
   /**
    * the chat's context checkpoint (message seq, kind) and whether it can be changed here. The
@@ -132,7 +132,7 @@ const props = defineProps<{
   checkpointBusy?: boolean
   myParticipantKey?: string | null
   /**
-   * flowgate.v02test.0157 F157-4: the card kind choice row is not drawn now — the chat's AI call or the Flow runs.
+   * the card kind choice row is not drawn now — the chat's AI call or the Flow runs.
    * (Read only is `readOnly`; whether the card may switch at all is the container's host, asked by the message.)
    */
   kindChoiceBlocked?: boolean
@@ -144,7 +144,7 @@ const emit = defineEmits<{
   retry: [localId: string]
   decide: [commandId: string, decision: CommandDecision]
   'reply-now': []
-  /** flowgate.v02test.0067 #2: [중지] of the «카드 실행이 끝나면 이어서 답합니다» line (gives up the wait only). */
+  /** [Stop] of the «Answer continues after the card run» line (gives up the wait only). */
   'cancel-wait': []
   'open-change': [activity: WorkChangeActivity]
   'open-file': [runId: string, path: string]
@@ -160,7 +160,7 @@ const localMessages = computed(() =>
 
 const checkpointKindOf = computed<CheckpointKind>(() => (props.checkpointKind === 'exclude' ? 'exclude' : 'include'))
 
-// flowgate.v02test.0157 F157-4: the one message that may draw the card kind choice row — the latest AI answer with a
+// the one message that may draw the card kind choice row — the latest AI answer with a
 // marker when no person's message follows it. A row closed (그대로, a switch) or passed by a person's message is never
 // drawn again while this log lives, even if that message is deleted later; nothing of it is stored on the server.
 const kindChoiceClosed = ref(new Set<string>())

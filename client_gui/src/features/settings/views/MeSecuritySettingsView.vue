@@ -181,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-// 내 설정 › 보안 · 세션 (flowgate.v02.0076 T#2, D §2.2), carried over from v0.1's
+// My Settings › Security · Sessions, carried over from v0.1's
 // SecuritySessionsView on the same /auth contract:
 //
 // - GET /auth/sessions lists the active sessions. Another session is ended with
