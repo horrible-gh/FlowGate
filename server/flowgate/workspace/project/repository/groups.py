@@ -260,7 +260,7 @@ def update_group_updated_at(group_id: str) -> None:
 
 
 def issue_group_id(project: str, module: str) -> str:
-    """Reserve a group_id through numbering_service.reserve_group using the D013 canonical format."""
+    """Reserve a group_id through numbering_service.reserve_group using the canonical format."""
     from flowgate.workspace.project.numbering import service as _ns
     group_code = _ns.reserve_group(project, module or "none")
     return f"{project}.{module or 'none'}.{group_code}"
