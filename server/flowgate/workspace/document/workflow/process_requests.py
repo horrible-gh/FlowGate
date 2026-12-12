@@ -434,7 +434,7 @@ def create_revision_request(
     *,
     reason: str,
 ) -> dict:
-    """Issue a revision request for D/P/L/DB/NR/TR (D004 §3.1).
+    """Issue a revision request for D/P/L/DB/NR/TR.
 
     Switch the target document to pending and record a revision_requested event.
     """

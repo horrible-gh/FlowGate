@@ -1,4 +1,4 @@
-// flowgate.v02.0074 T#5 — the 작업계획 card's deploy (D#1 §6.1 · §3.6.1 · §3.6.4; T#4 API, 0014-TR §2). The status read
+// the Work Plan card's deploy. The status read
 // (`GET …/work-plan/deploy`) is read through useInspectorResource with the plan's events (a save of the plan changes its
 // targets) and again after every deploy call. A click — [전개] or a [재전개 ▾] item — always starts with a new preview of
 // its mode at the status read's wp_revision_no:

@@ -4,7 +4,7 @@
        existence, the documents it superseded — with the v0.1 sequence slot or the Graph node run
        of the Node. ↗ 열기 opens a document in its document window, where ✎ edits it.
        A thin container: useDocuments reads, documentsModel decides what is shown.
-       flowgate.v02.0052 묶음 A — no prose line in the body: where writing and editing happen is the
+       no prose line in the body: where writing and editing happen is the
        ↗ 열기 button's hover text (v7 keeps explanations in tooltips).
        (CH) — every open button is the document icon (tooltip: open_hint).
        a line of a document (the current one, a superseded one that reads) has the

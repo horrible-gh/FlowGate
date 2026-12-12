@@ -43,21 +43,21 @@ class NextApprovedError(Exception):
 # a WorkPlan N/T step carries its instruction document as the step's
 # pre-instruction -- the attached Markdown file and/or the directly written text.  Both the
 # automatic AI-invoke path (advance_workflow -> _auto_complete_instruction_heads) and the
-# manual [승인 문서 생성] path expand exactly that document into the canonical N/T body.
+# manual [Create approved document] path expand exactly that document into the canonical N/T body.
 #
-# (historical final contract, rej_01M3AVQVHD6PSTBE): steps.note was
-# NEVER a body source, because copying it produced a self-referential document (0611
+# Under the previous contract, steps.note was
+# NEVER a body source, because copying it produced a self-referential document (
 # "a work order that says: write a work order"). A WorkPlan N/T step with no
 # instruction document had nothing to expand and stayed the authoring hop --
-# manual [승인지시서 생성] answered 409 instead of inventing a body.
+# manual [Create approved instruction] answered 409 instead of inventing a body.
 #
-# (explicit human override, NOT a regression fix): the user re-confirmed the
+# (explicit human override): the user re-confirmed the
 # risk and asked for a new source priority --
 #   instruction file/pre_instruction_text > steps[].note > legacy generated instruction
 # -- so a WorkPlan step with no instruction document now falls back to its note, and only
 # falls back further to the legacy generated instruction when both are absent. When an
 # instruction document IS present, the note is never merged into its body (file/text wins
-# alone). This changes manual and auto_approved; ai_direct is unaffected (§6).
+# alone). This changes manual and auto_approved; ai_direct is unaffected.
 WORK_PLAN_INSTRUCTION_CONTENT_SOURCE = "work_plan_instruction_document"
 WORK_PLAN_STEP_NOTE_CONTENT_SOURCE = "work_plan_step_note"
 WORK_PLAN_LEGACY_CONTENT_SOURCE = "work_plan_legacy_generated"
@@ -74,7 +74,7 @@ def _work_plan_instruction_document(head: dict) -> Optional[dict]:
     """Resolve the instruction document a WorkPlan N/T row carries, or ``None``.
 
     The attachment reference is validated through the same fail-closed resolver the worker
-    hop uses (0554 T0014 §5) and then read from the attachment jail; a broken reference is a
+    hop uses and then read from the attachment jail; a broken reference is a
     409 rather than a silently shorter instruction.
     """
     from flowgate.flow.workplan.plan import attachment as _wpa
@@ -98,10 +98,10 @@ def _work_plan_instruction_body(title: str, document: dict, locale: str) -> str:
 def _work_plan_step_note(head: dict) -> Optional[str]:
     """Return a WorkPlan step's one-line note, normalized, or ``None`` when blank.
 
-    0614 T0004 human override: when a WorkPlan step carries no instruction document
+    Human override: when a WorkPlan step carries no instruction document
     (neither pre_instruction_text nor an attached file), this note becomes the canonical
-    N/T body source instead of leaving the step as an authoring hop -- the 0611 B0001
-    self-referential-document risk (rej_01M3AVQVHD6PSTBE) is accepted here as a deliberate,
+    N/T body source instead of leaving the step as an authoring hop -- the
+    self-referential-document risk is accepted here as a deliberate,
     superseding human decision, not reintroduced by accident. When an instruction document
     IS present, this function's result is never consulted (file/text wins alone).
     """
@@ -115,10 +115,10 @@ def _work_plan_step_note(head: dict) -> Optional[str]:
 def _work_plan_step_note_body(title: str, note: str) -> str:
     """Compose the canonical Markdown body from a WorkPlan step's one-line note.
 
-    0611 B0001 rejected copying this exact note into a T/N body because it produced a
-    self-referential document ("a work order that says: write a work order"). 0614 T0004
+    The previous contract rejected copying this exact note into a T/N body because it produced a
+    self-referential document ("a work order that says: write a work order"). The current contract
     explicitly re-allows it as the fallback source when the step has no instruction
-    document -- see rej_01M3AVQVHD6PSTBE for why this was once forbidden.
+    document.
     """
     body = note.strip()
     if not body.lstrip().startswith("#"):
@@ -130,7 +130,7 @@ def _work_plan_instruction_descriptor(sequence_id: int, head: dict) -> Optional[
     """Return the durable WP instruction snapshot for ``head``, or ``None`` for legacy N/T.
 
     Raises ``NextApprovedError(409)`` when ``head`` records a card whose key cannot be
-    resolved (NR0003 O6): no descriptor is better than one naming another card.
+    resolved: no descriptor is better than one naming another card.
 
     The sequence already stores the WorkPlan document/revision identity independently from
     execution metadata.  The step key is reconstructed from that revision's same-type slot
@@ -234,7 +234,7 @@ def _build_work_plan_instruction_content(
 ) -> str:
     """Build the canonical N/T: WP provenance header + an already-resolved body.
 
-    ``content_source`` and ``body`` are resolved by the caller from the 0614 T0004 source
+    ``content_source`` and ``body`` are resolved by the caller from the source
     priority (instruction file/pre_instruction_text > steps[].note > legacy generated
     instruction) -- this function only stitches the provenance header on top so every
     WorkPlan-materialized document (whichever source won) carries the same idempotency
@@ -312,7 +312,7 @@ def materialize_work_plan_instruction(
     A WP result reports ``content_source``: ``WORK_PLAN_INSTRUCTION_CONTENT_SOURCE`` when
     the body is the step's instruction file/pre_instruction_text,
     ``WORK_PLAN_STEP_NOTE_CONTENT_SOURCE`` when it fell back to the step's one-line note
-    (0614 T0004 override of the 0611 rej_01M3AVQVHD6PSTBE contract), or
+    (the fallback is allowed when no explicit instruction exists), or
     ``WORK_PLAN_LEGACY_CONTENT_SOURCE`` when neither was present.
     """
     materialization = _work_plan_instruction_descriptor(sequence_id, head)
@@ -383,14 +383,13 @@ def create_next_approved_core(
 ) -> dict:
     """Create + approve an instruction document (N | T) for the current head.
 
-    Extracted from the ``POST /next-approved`` handler (0048) so the same create-and-approve
-    mechanics are reusable off the HTTP path — specifically by the unmanned continuous chain
-    (group 0092 / NR0003 option B), which auto-completes instruction-series steps server-side
-    instead of spending an AI worker cycle on them. Title/body are server-generated from the
-    type label (P0005 §2-2 / D-B); the approve transition is enforced with ``approver_perms``
-    (resolved by the caller from the SAME resolver the live approve button uses — P0005 §4,
+    Extracted from the ``POST /next-approved`` handler so the same create-and-approve
+    mechanics are reusable off the HTTP path — specifically by the unmanned continuous chain,
+    which auto-completes instruction-series steps server-side instead of spending an AI worker cycle on them. Title/body are server-generated from the
+    type label; the approve transition is enforced with ``approver_perms``
+    (resolved by the caller from the SAME resolver the live approve button uses;
     approve is never bypassed). Emits doc-created SSE so the auto-generated "<type> approval" appears
-    in the UI without a worker-action push (NR0003 §notifications).
+    in the UI without a worker-action push.
 
     Raises :class:`NextApprovedError` (status_code + detail) on every rejection so callers can
     map it to their own surface. Returns ``{"data", "doc_id", "stored_path"}`` on success.
@@ -415,7 +414,7 @@ def create_next_approved_core(
         raise NextApprovedError(422, f"Auto-approved document not allowed for type: {type_code}")
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_type(type_code):
-        # F99-5: a new T2 instruction would open a TR2 apply proposal; TR2 is retired.
+        # A new T2 instruction would open a TR2 apply proposal; TR2 is retired.
         raise NextApprovedError(retirement.http_status(),
                                 f"{retirement.RETIRED_CODE}: T2 instructions are retired (TR2 is read-only)")
 
@@ -474,7 +473,7 @@ def create_next_approved_core(
         step_key = str(materialization.get("source_wp_step_key") or "")
         if not step_key.startswith(type_code + "#"):
             raise NextApprovedError(422, "WorkPlan materialization type/step mismatch.")
-        # (human override of the 0611 rej_01M3AVQVHD6PSTBE final contract):
+        # Human override of the previous contract:
         # instruction file/pre_instruction_text > steps[].note > legacy generated
         # instruction. the regression rejected copying the note into the body because it
         # produced a self-referential document; the note is still never merged behind an
@@ -667,7 +666,7 @@ def create_next_approved_core(
                     # auto-advance target document N0004 asked the explorer to pinpoint
                     # AND select — not merely refresh. Carry an explicit select intent so
                     # the FE can distinguish "select this" from a plain "refresh". The
-                    # exact doc_id is already present (§4-3), so no extra lookup is needed;
+                    # exact doc_id is already present, so no extra lookup is needed;
                     # what was missing was the intent, which these two fields supply.
                     # Additive / back-compatible: a client that ignores them behaves
                     # exactly as before (a normal created refresh), and only the

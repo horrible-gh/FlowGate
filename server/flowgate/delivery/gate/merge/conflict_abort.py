@@ -159,7 +159,7 @@ def force_cleanup_merge(group_id: str, merge_id: int, *, actor: Optional[str] = 
 
 
 def list_abort_failures(project_id: str) -> dict:
-    """Open sessions of ``project_id`` marked "정리 실패" (``context.abort_failure``) — the
+    """Open sessions of ``project_id`` marked "Cleanup failed" (``context.abort_failure``) — the
     administrator's view of what the sweep or a person could not abort."""
     from flowgate.delivery.gate.merge import review as _gs
     items = []
@@ -275,7 +275,7 @@ def _abort_merge_locked(group_id: Optional[str], merge_id: int, *, project_id: O
     # abort ends the Git attempt this final approval
     # was riding on, so its parked intent is discarded — never carried over to a
     # later session. The AC stays pending_review and the root stays in progress, so
-    # pressing 최종승인 again simply starts over with a fresh intent id. Note this is
+    # pressing Final approval again simply starts over with a fresh intent id. Note this is
     # the ONLY discard path besides the §3.3 validity mismatch: a review rejection or
     # a re-review does NOT get here and must leave the intent alone.
     if kind == _gs.db_git.SESSION_KIND_MERGE:

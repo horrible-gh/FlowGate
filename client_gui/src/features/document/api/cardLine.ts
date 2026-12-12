@@ -1,4 +1,4 @@
-// flowgate.v02.0056 F2-2 — [작성] of a card line without a document (O3 flowgate.v02.0056.0009-TR §4-2):
+// [Write] of a card line without a document:
 //
 //   write  POST /api/v1/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document  { content: <markdown> | null }
 //          -> 201 { flow_id, node_key, slot, doc_type, doc_id, bound_as_result, line }

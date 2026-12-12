@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02test.0072 card 3: the small window of ＋ 추가 and of 수정 (same window). Title (12 characters at most),
+// the small window of ＋ Add and of Modify (same window). Title (12 characters at most),
 // the text to send and the kind (파랑 · 1회 / 빨강 · 계속, 1회 by default). A blank title or text is not saved: the
 // reason shows inside the window. `save` resolves true when stored (the window closes); false keeps it open with a notice.
 import { computed, ref, watch } from 'vue'

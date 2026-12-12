@@ -58,7 +58,7 @@ CAUSE = "attempt_inactive"
 WRITABLE = ("running", "paused")
 REPORTING = ("running", "paused")
 OPENING = ("running", "paused", "idle")
-IDLE_EXCEPTED = ("running", "paused", "idle")          # Q439: a person's own-token registration, an explicit review hop
+IDLE_EXCEPTED = ("running", "paused", "idle")          # A person's own-token registration, an explicit review hop
 HUMAN_REGISTRATIONS = ("inbox_new", "inbox_edit", "result_inbox_registered",
                        "q_question", "q_answer")       # #18: the Q&A registration API, as the inbox
 _STORED = {"stopped": "paused", "completed": "idle"}      # rows written before migration 151
@@ -431,7 +431,7 @@ def node_hold(run_id: str, node_key: str, attempt_id: Optional[str], operation: 
     commits between the judgement and the approval. Yields True to go on, False when refused (the refusal is
     recorded after the hold is released). Outside every Flow guard.
 
-    flowgate.v02.0083 WP-4: a person's result stage (its review's start, its automatic approval) is taken on an idle
+    A person's result stage (its review's start, its automatic approval) is taken on an idle
     run too (``idle_ok``: ``IDLE_EXCEPTED``, as Q439 takes a person's own step), and ``also`` — the stage's own
     conditions, a reason or None (the run still the Flow's, not stopped, no Time Machine operation unfinished) — is
     judged under the same hold, so a Stop or a Time Machine rewind (both take the gate exclusively) commits either

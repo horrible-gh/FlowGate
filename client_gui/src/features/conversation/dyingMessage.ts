@@ -1,4 +1,4 @@
-// flowgate.v02test.0107 F107-14: the last message (다잉메세지) of a run that ended without a reply turn.
+// the last message (dying message) of a run that ended without a reply turn.
 // A remote CLI run keeps it on the run record only; the conversation shows a short preview under the
 // `run_no_reply` line and opens the whole text in the existing AI notification detail window.
 // The preview is display-only: the original message is never changed here.

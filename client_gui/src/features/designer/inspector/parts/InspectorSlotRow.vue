@@ -88,7 +88,7 @@
       <span v-if="$slots.io && decisionLayout" class="inspector-slot-io" data-test="inspector-slot-io"><slot name="io" /></span>
       <slot />
     </span>
-    <!-- flowgate.v02test.0084 #13 (rework): an optional words line under the badge (the `detail` slot), in its own grid row
+    <!-- an optional words line under the badge (the `detail` slot), in its own grid row
          from the value column to the end, so it keeps its room on a narrow list instead of sharing the first row. -->
     <div v-if="$slots.detail && !empty" class="inspector-slot-detail" data-test="inspector-slot-detail">
       <slot name="detail" />
@@ -135,7 +135,7 @@ const props = withDefaults(
     testIds?: InspectorSlotTestIds | null
     /** the line's author as the server sends it (`instruction_ai_or_human` is named). */
     author?: string | null
-    /** flowgate.v02.0056 F2-2: the line's document has no body yet ("비어 있음"). */
+    /** the line's document has no body yet ("비어 있음"). */
     blank?: boolean
   }>(),
   {
@@ -210,7 +210,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
     grid-template-columns: var(--slot-name-width) minmax(min-content, 1fr) minmax(0, max-content);
   }
 
-  /* flowgate.v02.0070 T#2 (B2): a warning line keeps its badge ⚠ and [AI 호출] · 이력 · 열기 · ✎ whole; the name
+  /* a warning line keeps its badge ⚠ and [AI call] · history · Open · ✎ whole; the name
      ellipsises below 72px. Whatever follows the badge and ⚠ (the summary, its slot, the progress bar) gives way
      first: it takes no room of its own (no gap, zero width), only what is left after the name. */
   .inspector-slot.is-state-first {
@@ -248,7 +248,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   }
 }
 
-/* flowgate.v02.0068 T#1 — a line with the [업로드][다운로드] group: its own column before the buttons. */
+/* a line with the [업로드][다운로드] group: its own column before the buttons. */
 .inspector-slot.has-io {
   grid-template-columns: var(--slot-name-width) minmax(min-content, 1fr) max-content minmax(0, max-content);
 }
@@ -514,7 +514,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
     padding: 0 5px;
   }
 }
-/* flowgate.v02test.0084 #13 (rework): the `detail` line — the second row, under the badge, to the end of the line. */
+/* the `detail` line — the second row, under the badge, to the end of the line. */
 .inspector-slot-detail {
   grid-row: 2;
   grid-column: 2 / -1;

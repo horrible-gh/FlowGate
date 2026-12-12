@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0072 T#3 — opened from the WP card's 「작업계획」 line (the Inspector's openDocument.ts). Signing out
+// opened from the WP card's 「작업계획」 line (the Inspector's openDocument.ts). Signing out
 // (the signed-in user gone) closes every edit window and its Step windows without asking: their edits belong to the
 // user who left (the v0.2 sign-out is a full page move to /login, which ends this module state as well).
 import { onBeforeUnmount, watch } from 'vue'

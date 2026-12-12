@@ -1,4 +1,4 @@
-"""flowgate.v02test.0042: a card's result merge, seen and handled on the card itself (the inspector's '병합 · 충돌' tab).
+"""A card's result merge, seen and handled on the card itself (the Inspector's merge conflict tab).
 
 A card result's merge conflict is resolved on the card, never sent to the Git tab: ``service`` reads the card's merge
 state (why it waits and behind which card, the overlapping files, what a person may do) and runs a person's choice

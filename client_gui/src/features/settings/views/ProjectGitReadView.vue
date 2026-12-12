@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-// 프로젝트 › Git (flowgate.v02.0076 T#5, D §2.4): GET /projects/{project_id}/git/config only.
+// Project › Git: GET /projects/{project_id}/git/config only.
 // configured=false with config=null is 미설정 — shown apart from a failed read (401 / 403 / 500 …),
 // which is never shown as 미설정. For a configured project: repository, provider, enabled, base
 // branch, default finalize action, author name / email and whether a secret is registered. The

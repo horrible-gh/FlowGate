@@ -104,7 +104,7 @@ function phaseIcon(phase: string): LineIconName {
 </script>
 
 <style scoped>
-/* flowgate.v02test.0042 (mockup v7): merge rows — red frame when a person must choose; a text [열기] button. */
+/* merge rows — red frame when a person must choose; a text [열기] button. */
 .notification-list .notification-card.notification-merge.is-choice { border-color: rgba(255, 100, 120, 0.55); }
 .notification-status.is-spinning svg { animation: notification-merge-spin 1s linear infinite; }
 @keyframes notification-merge-spin { to { transform: rotate(360deg); } }

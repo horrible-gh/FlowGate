@@ -1,4 +1,4 @@
-// flowgate.v02test.0066 (#36-1): what each open Flow tab shows about a merge conflict — 병합 충돌, or AI 해결 중 with its
+// what each open Flow tab shows about a merge conflict — merge conflict, or AI resolving with its
 // progress — judged from the same answers as the Git panel, for every open tab (not only the shown Flow).
 //
 //   git/status `pending` row   one read for the whole Project (never one per tab). A group's row with status
@@ -36,7 +36,7 @@ export const TAB_CONFLICT_EVENTS: readonly string[] = [
   'gate_publish_job_changed', 'git_status_changed', 'ai_invoke_started', 'ai_invoke_finished',
 ]
 
-/** flowgate.v02test.0068: raised by the Git panel when the shown Flow's conflict appeared, changed or went. */
+/** raised by the Git panel when the shown Flow's conflict appeared, changed or went. */
 const panelChanges = ref(0)
 /** The Git panel saw a Flow's conflict change (a resolve, an abort, 세션 중단): the tabs read git/status again now, so a
  *  mark never outlives its conflict for want of a server event. */

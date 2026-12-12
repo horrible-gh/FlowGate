@@ -1,4 +1,4 @@
-// The quick message markers inside a sent chat message body (flowgate.v02test.0072 card 4, R rev 3 "보낸 메시지 표시").
+// The quick message markers inside a sent chat message body (shown with the sent message).
 //
 // The composer wraps every quick message that goes with a send in an HTML comment pair; the timeline reads the same
 // pair back to show only the typed text plus the small titles. The send path (conversationSession.ts /

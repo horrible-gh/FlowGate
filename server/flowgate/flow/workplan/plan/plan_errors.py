@@ -21,7 +21,7 @@ class WorkPlanValidationError(Exception):
 
 
 class WorkPlanUnreadable(Exception):
-    """The stored body cannot be opened as a table (P0009 §4.5)."""
+    """The stored body cannot be opened as a table."""
 
     def __init__(self, reason: str, detail: str = "", raw: Optional[str] = None):
         self.reason = reason

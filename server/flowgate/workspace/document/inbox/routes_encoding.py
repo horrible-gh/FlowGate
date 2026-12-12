@@ -134,7 +134,7 @@ def _encoding_guard(
 ) -> Optional[JSONResponse]:
     """Encoding verdict for one submission (None = accept).
 
-    flowgate.v02gui.0009 (language-neutral, see ``encoding_probe``):
+    Language-neutral checks (see ``encoding_probe``):
     - ``trusted_transport``: a browser session or FlowGate itself posts UTF-8 end to
       end, whatever the language, so nothing is checked at all.
     - ``probe_status`` (from ``encoding_probe.split_document_probe``): a broken probe is
@@ -258,12 +258,12 @@ def _encoding_validation_result(
 ) -> dict:
     """Structured provenance for a dry-run that _encoding_guard already passed.
 
-    0545 T0014: worker/receipt/response all need the SAME corruption/fingerprint/force
+    The worker, receipt and response all need the SAME corruption/fingerprint/force
     facts _encoding_guard already decided, not a second recomputation of them. This
     mirrors the guard's field selection and fingerprint math exactly, but (unlike the
     guard) never short-circuits on a valid force reason -- it always evaluates the
     fingerprint and corruption facts so force_used can report whether force was
-    actually needed to bypass a real corruption signal, per T0014 §7.
+    actually needed to bypass a real corruption signal.
     """
     from flowgate.flow.workflow.decision import service as _wf_decision
 

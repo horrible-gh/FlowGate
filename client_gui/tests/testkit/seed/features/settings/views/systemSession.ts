@@ -117,6 +117,6 @@ export function expectNoForeignWrites(): void {
   for (const body of patches()) {
     const keys = Object.keys((body as { updates: Record<string, string> }).updates).sort()
     expect(keys).not.toContain('storage_root')
-    expect([['scratch_ttl_unit', 'scratch_ttl_value'], ['attach_upload_max_mb']]).toContainEqual(keys)
+    expect([['scratch_ttl_unit', 'scratch_ttl_value'], ['attach_upload_max_mb'], ['flow_work_dir']]).toContainEqual(keys)
   }
 }

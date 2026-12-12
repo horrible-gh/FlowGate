@@ -65,7 +65,7 @@ def _build_bug_template_body(locale: str = "en") -> str:
             lines.append("")
     return "\n".join(lines)
 
-# InBox action mapping by type (P002 §8-7, plus revision-request support from D004 §3.1)
+# InBox action mapping by type (including revision requests)
 TYPE_ACTIONS: dict[str, list[str]] = {
     "Q": ["answer"],
     "AR": ["approve", "reject"],
@@ -94,7 +94,7 @@ REVIEW_REQUEST_TYPES = {"D", "DB", "P", "L", "DC", "NR", "TR", "WP"}
 # Types that can be approved/rejected
 APPROVABLE_TYPES = {"AR", "DS", "N", "T", "DC", "VR", "TR", "NR", "WP"}
 
-# Types eligible for revision requests (D004 §3.1)
+# Types eligible for revision requests
 REVISION_REQUEST_TYPES = {"D", "DB", "P", "L", "NR", "TR"}
 
 # Type mapping for auto-generating result drafts in inbox after approval

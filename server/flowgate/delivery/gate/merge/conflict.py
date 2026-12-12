@@ -60,7 +60,7 @@ from flowgate.delivery.gate.merge.conflict_state import (  # noqa: F401 (re-expo
 )
 
 
-# flowgate.v02test.0068: one side rewrote the function the other side added lines to. The kept
+# One side rewrote the function the other side added lines to. The kept
 # side then carries those lines somewhere else in the file, or in a reworded form, and the
 # in-place evidence above can never see them. A dropped line is "carried" only by a line of the
 # SUBMITTED file at least this similar (an exact copy included) - stricter than the in-place
@@ -203,7 +203,7 @@ def commit_tr_conflict(
     """Commit a resolved TR conflict — the second press, and the reason there is one.
 
     A merge conflict may finish itself: both sides were written by people, "keep both" is
-    close to the whole question, and a person still presses [병합] at the end. A revert is
+    close to the whole question, and a person still presses [Merge] at the end. A revert is
     not symmetric. One side says "remove what this TR did" and the other is every change
     that landed on top of it, so a resolver in a hurry — or an AI that is confidently
     wrong — can hand back a file with no conflict markers in it that undid half the TR.
@@ -215,7 +215,7 @@ def commit_tr_conflict(
     this is what they press. Returns the new commit and the session context; the ledger
     writes are the caller's (tr_commit_service owns the ledger, this module owns git).
 
-    0668 T0004: the common review screen's [승인] arrives here with the
+    The common review screen's [Approve] arrives here with the
     ``review_fingerprint`` it showed. Under the lock the fingerprint must still be the
     session's and the live tree must still be the frozen one; otherwise nothing is
     committed, the candidate is re-frozen and ``stale_review`` asks for a fresh look —
@@ -367,7 +367,7 @@ def commit_tr_conflict(
 
 
 def _carried_evidence(kept: list[str], dropped: list[str], base: list[str], submitted_lines: list[str]) -> dict:
-    """flowgate.v02test.0068 - does the SUBMITTED FILE still carry ``dropped``'s changes?
+    """Does the SUBMITTED FILE still carry ``dropped``'s changes?
 
     The second way a declaration can hold, tried only after the in-place evidence failed: one
     side rewrote the code the other side added lines to (a function split in two, say), so
@@ -492,7 +492,7 @@ def _supersede_findings(path: str, supersede, violations: list[dict], companions
     return problems, records
 
 def _auto_merged_lines_lost(root: Path, path: str, original: str, submitted: str, side: str) -> list[str]:
-    """flowgate.v02test.0068 - lines of the DROPPED side that git merged cleanly outside the
+    """Lines of the DROPPED side that git merged cleanly outside the
     conflict chunks and that the submitted file no longer has.
 
     A ``supersede`` declaration is checked chunk by chunk, so a submission that is simply the
@@ -580,12 +580,12 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
         # (additive): the last failed abort/cleanup of this
         # session — {trigger, reason (git's last stderr line), returncode, at} — or None.
         "abort_failure": context.get("abort_failure"),
-        # flowgate.v02test.0068 (additive): the last AI resolver attempt that was refused or
+        # The last AI resolver attempt that was refused or
         # ended with conflicts left - {run_id, state, code, path, lines, provider, at} - or None.
         "resolver_attempt": context.get(RESOLVER_ATTEMPT_KEY),
         # The two commits a finalize merge joined, for reading either side's whole file
         # (`/remote/read` with `ref`). None for a TR session, which has no MERGE_HEAD.
-        # flowgate.v02test.0068: an update conflict (base merged INTO the group worktree) has
+        # An update conflict (base merged INTO the group worktree) has
         # them too - ours is the group's HEAD, theirs the pinned base commit.
         "refs": (
             {"ours": baseline.get("base_head"), "theirs": baseline.get("merge_head")}
@@ -988,7 +988,7 @@ def _record_group_update_resolution(
             restore(root, context)
         else:
             _gs._run_git(["reset", "--hard", "HEAD^1"], cwd=root)
-        # flowgate.v02test.0068: the resolution was accepted and committed, and is undone here.
+        # The resolution was accepted and committed, and is undone here.
         # That used to leave an aborted session and nothing else - the Git run waiting on it
         # could only say "conflict session aborted". Keep why on the session before closing it.
         code = getattr(exc, "code", None) or "group_work_base_record_failed"
@@ -1018,7 +1018,7 @@ def _record_group_update_resolution(
         raise
 
 
-# ── flowgate.v02test.0068: what became of the last AI resolver run, kept on the session ──────────
+# ── What became of the last AI resolver run, kept on the session ──────────
 #
 # A refused submission used to be known only to the run that made it: the run retried until its
 # turns were spent and ended, the session stayed open, and neither the conflict card nor the Git
@@ -1075,7 +1075,7 @@ def resolve_conflicts(
     group_id: Optional[str], merge_id: int, files: list[dict], complete: bool,
     *, resolver_run_id: Optional[str] = None, project_id: Optional[str] = None,
 ) -> dict:
-    """Validate and apply a conflict resolution. flowgate.v02test.0068: an AI run's refused
+    """Validate and apply a conflict resolution. An AI run's refused
     submission is recorded on the session (:func:`note_resolver_rejection`), an accepted one
     removes that record."""
     try:
@@ -1253,7 +1253,7 @@ def _resolve_conflicts_checked(
                         for v in violations
                     ],
                 }
-                # flowgate.v02test.0068: a correct one-side resolution was refused here with
+                # A correct one-side resolution was refused here with
                 # nothing but the general hint, and the resolver had to work out by itself that
                 # the same content plus a declaration would pass. Say so when it would.
                 ready_side = violations[0]["side"]
@@ -1267,7 +1267,7 @@ def _resolve_conflicts_checked(
                 ):
                     row["supersede_ready"] = {"side": ready_side}
                 side_dropped.append(row)
-            # flowgate.v02test.0068: an AI run that submits one side's OLD whole file may match
+            # An AI run that submits one side's OLD whole file may match
             # no chunk at all (the text around the chunk differs too), so it was taken for a
             # hand-merged file and accepted - undoing everything git had merged cleanly from the
             # other side. Whatever the chunks resolved to, an AI submission must still carry the

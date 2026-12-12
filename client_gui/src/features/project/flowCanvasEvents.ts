@@ -35,7 +35,7 @@ export const CANVAS_CARD_STEP_EVENTS = ['document_explorer_refresh', 'doc_review
  */
 export const CANVAS_GATE_JOB_EVENTS = ['gate_publish_job_changed'] as const
 /**
- * flowgate.v02test.0080: the AI named a Flow's default names (Flow name, root R/B card title, chat title) — the server's
+ * the AI named a Flow's default names (Flow name, root R/B card title, chat title) — the server's
  * `group_view_refresh` with `reason: "first_names"`. The Canvas read carries each card's title (the card body and the
  * Inspector header show it), so the Flow's Canvas is read again, coalesced like the card step frames. Other
  * `group_view_refresh` reasons are not Canvas changes and stay ignored here. The frame's names are never used: the

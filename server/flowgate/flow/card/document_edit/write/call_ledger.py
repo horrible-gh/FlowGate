@@ -1,5 +1,5 @@
 """API chat call identity: first-acceptance ``server_call_id``, immutable call records,
-re-dispatch (L#3 §2.4, §3.2, §4.3; P#2 §5.2).
+re-dispatch.
 
 The ledger lives in the run context (a server-only entry of the ``run`` dict), guarded by
 one lock per run. A record is never changed or removed after acceptance; it goes away only
@@ -209,7 +209,7 @@ def api_key(record: CallRecord) -> str:
 
 
 def state_of(run, server_call_id) -> Optional[tuple]:
-    """(state, dispatch count) of one call record (§3.2), or None when unknown."""
+    """(state, dispatch count) of one call record, or None when unknown."""
     ledger = _ledger(run, create=False) if isinstance(run, dict) else None
     if ledger is None:
         return None

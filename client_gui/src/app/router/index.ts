@@ -12,7 +12,7 @@ import NotFoundView from '../views/NotFoundView.vue'
 // app is the Dashboard; /app/projects and /git are honest
 // "준비 중" placeholders. Each placeholder also owns everything below it (`/projects/...`),
 // so a deep link keeps its section highlighted in the Sidebar.
-// /app/ai is implemented by AiSettingsView (T0003), including 시스템 AI / 내 AI
+// /app/ai is implemented by AiSettingsView, including System AI / My AI
 //. /app/designer (and everything below it) is the Designer
 // Shell; sub-paths are not interpreted yet, they keep the same Shell.
 // `meta.fullscreen` makes App.vue drop its Topbar / Sidebar for the Designer.
@@ -28,10 +28,10 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
   meta: { navKey: key },
 }))
 
-// /app/settings is 환경 설정 (flowgate.v02.0076 T#1, D §1.2): every screen is a lazily loaded
+// /app/settings is the settings area: every screen is a lazily loaded
 // child of SettingsLayout. `meta.settingsAccess: 'admin'` marks the 프로젝트/시스템 screens that only
 // a system administrator is shown (the access guard also treats every /settings/project… and
-// /settings/system… path that way). 내 설정's me/account and me/security (T#2) are open to every
+// /settings/system… path that way). My Settings' me/account and me/security are open to every
 // signed-in person. System › General (system/general) and System Agent (system/agents) are
 // administrator screens, and so is the project area: the
 // selection area `project` (ProjectSettingsLayout, which reads the project list once) with its
@@ -77,7 +77,7 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/PersonalAgentSettingsView.vue'),
     },
     {
-      // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (my defaults of the card run times), open to every signed-in person.
+      // My Settings › Card run time (my defaults of the card run times), open to every signed-in person.
       path: 'me/card-run',
       name: 'settings-me-card-run',
       component: () => import('@/features/settings/views/MeCardRunSettingsView.vue'),

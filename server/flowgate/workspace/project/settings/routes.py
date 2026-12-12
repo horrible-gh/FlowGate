@@ -67,7 +67,7 @@ def _status_to_is_active(status: str) -> int | None:
 
 
 def _attach_project_modules(projects: list[dict]) -> list[dict]:
-    """Attach each project's module list with one batch read (0559 B0001).
+    """Attach each project's module list with one batch read.
 
     The per-project list_modules() loop here was what made GET /projects cost
     1 + 2N queries. list_modules_bulk() answers the whole page in one chunked
@@ -305,7 +305,7 @@ def _doc_type_to_view(row: dict) -> dict:
 
 
 def _work_plan_countable_view(entry: dict) -> dict:
-    """0429 T0004 task 2: the work-plan-only sort/dedup registry, additive to `data`.
+    """The work-plan-only sort/dedup registry, additive to `data`.
 
     Field names mirror _doc_type_to_view (code/label/category/unit/pair_code) so the
     client can read both shapes the same way, without hardcoding the type order itself.

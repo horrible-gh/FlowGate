@@ -1,4 +1,4 @@
-// "내 설정" API adapter (flowgate.v02.0076 T#2, D §2.1/§2.2). Only the existing self-service
+// "My Settings" API adapter. Only the existing self-service
 // contracts are called — GET/PATCH /api/v1/me/ui-settings and the /auth session and password
 // routes. The administrator routes (/users/{uid}, /system/users/{id}/tfa-reset) and
 // /auth/totp/setup are never called from here.
@@ -76,7 +76,7 @@ export const getUiSettings = () => call(() => getRequest<UiSettingsResponse>(UI_
 export const saveTaskbarStyle = (style: TaskbarStyle) =>
   call(() => patchRequest<UiSettingsResponse>(UI_SETTINGS_PATH, { [TASKBAR_STYLE_FIELD]: style }), 'save_failed')
 
-// ── 카드 실행 시간 (GET/PATCH /me/card-run-defaults, flowgate.v02test.0123 F123-3) ───────────────────────────
+// ── Card run time (GET/PATCH /me/card-run-defaults) ───────────────────────────
 // The body is checked by @shared/myCardRunDefaults (toMyCardRunDefaults); PATCH carries only the changed field, null
 // clears my value, and answers the same shape as GET.
 

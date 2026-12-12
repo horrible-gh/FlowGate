@@ -195,7 +195,7 @@ def edit_workflow_pending(
     ``plan_order_violation``. ``record_application=False`` leaves the application journal
     to a caller that keeps its own (``/work-plan/apply``).
 
-    Implementation decision (T485):
+    Implementation decision:
     - L002 §out-of-scope: "Post-sequence edit algorithm — to be defined in a separate R later."
       This implementation applies the minimal safe interpretation: replace only pending items,
       preserve locked items (done/in_progress).

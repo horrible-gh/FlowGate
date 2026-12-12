@@ -35,7 +35,7 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
 }
 
 /**
- * flowgate.v02.0152: `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
+ * `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
  */
@@ -166,7 +166,7 @@ export interface ChatStartCancel {
   runId: string | null
 }
 
-/** flowgate.v02gui.0011 B: stops an [AI 호출] press by its `client_request_id`, before /start has named its run. */
+/** stops an [AI 호출] press by its `client_request_id`, before /start has named its run. */
 export async function cancelChatStart(chatId: string, clientRequestId: string): Promise<ChatStartCancel> {
   const data = await call(
     () => postRequest<{ state?: string; run_id?: string | null }>(`${API}/ai-invoke/start/cancel`, {
@@ -192,7 +192,7 @@ export async function fetchActiveChatRun(chatId: string): Promise<string | null>
 }
 
 /**
- * flowgate.v02test.0067 #2: GET /api/v1/flows/{flow_id}/runs/current — only the status of the Flow's Graph run
+ * GET /api/v1/flows/{flow_id}/runs/current — only the status of the Flow's Graph run
  * (`running` / `paused` / `stopping` / `idle` …), or null when the Flow has no run. The Flow id is the chat's group id
  * (the server's 409 `graph_run_locked` names it as `flow_id`). A refused or failed read rejects (the caller waits on).
  */

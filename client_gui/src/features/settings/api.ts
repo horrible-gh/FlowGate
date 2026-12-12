@@ -350,11 +350,12 @@ export const resetPassword = (id: string) =>
 export const resetTfa = (id: string) =>
   call(() => postRequest<SystemUser>(`${user(id)}/tfa-reset`, {}), 'save_failed')
 
-// ── System › "일반" (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
+// ── System › General ─────────────────────────────
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
+// attach_upload_max_mb alone, and flow_work_dir alone (v02test.0186 F186-5). Nothing else rides along;
+// storage_root is never in `updates`.
 // (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
@@ -377,6 +378,14 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
 export const saveAttachUploadMaxMb = async (value: string) =>
   (await call(
     () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_upload_max_mb: value } }),
+    'save_failed',
+  )).updated
+
+/** The Flow `work` folder (flow_work_dir), alone. A blank value clears the stored one: the server then answers its
+ *  default `${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work`. */
+export const saveFlowWorkDir = async (value: string) =>
+  (await call(
+    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { flow_work_dir: value } }),
     'save_failed',
   )).updated
 
@@ -473,7 +482,7 @@ export const getSecurity = () => call(() => getRequest<SecurityResponse>(`${API}
 export const saveSecurity = (patch: Partial<SecurityPolicy>) =>
   call(() => putRequest<SecurityResponse>(`${API}/system/security`, patch), 'save_failed')
 
-// ── System › 환경변수 · PATH (flowgate.v02test.0114) ───────────────────────────────
+// ── System › Environment variables · PATH ───────────────────────────────
 // The common contract of cards 1~5: /env-vars, /system-paths and /commands (administrators only).
 // Bodies are built field by field; a PUT /env-vars without `value` keeps the stored (secret) value.
 

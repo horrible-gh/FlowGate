@@ -32,18 +32,18 @@
 // selected Node together with its Flow's Graph and the project; `refreshFlow` reads a Flow again
 // quietly (as a change elsewhere does) after a change that sends no event.
 //
-// flowgate.v02.0045 TR0020 rev3: no 편집 / Finish editing — which definition a Graph Flow shows is
+// no Edit / Finish editing — which definition a Graph Flow shows is
 // picked here. A stored draft (edits not run yet) is shown; with none, the latest revision (the
 // run view) is shown editable as is (draftModel `editableRevision`) and its first edit saves a new
 // draft from it. 실행 confirms the draft as the next revision and the Flow shows its run again.
 // Revisions and runs are never changed by editing (the server keeps them apart from the draft).
 //
-// flowgate.v02.0053 T#9: the top band's 다음 단계 / 전체 실행 / 중지 run the Flow on the server
+// the top band's Next Step / Run All / Stop run the Flow on the server
 // (run/flowRunControl.ts). Each open Flow keeps its run state next to its Graph; the run is read with
 // every Graph read (a run event reads the Canvas again, flowCanvasEvents), so the buttons, the run dot and
 // the cards' colour dots show the server's run.
 //
-// flowgate.v02.0059 T#1 (0011-CH contract A): the Toolbar's [선택] mode (`selectMode`, one for the
+// the Toolbar's [선택] mode (`selectMode`, one for the
 // Shell) lets a Flow's Selection hold several Nodes — the Canvas reports them (`selectNodes`) and
 // 전체 선택 (`selectAll`) takes every Node of the Flow and turns the mode on. Turning it off only drops
 // such multi-Node Selections; nothing else (Graph, draft, saved layout) changes. A Selection keeps its
@@ -735,7 +735,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     staleFlows.clear()
   }
 
-  // flowgate.v02.0045 TR0020 rev2: no confirmation step on screen. 실행 takes what was drawn: an editable,
+  // no confirmation step on screen. Run takes what was drawn: an editable,
   // confirmable draft with something saved (or being saved) is confirmed as the next revision (the
   // server's run unit) first, and the run starts only if that succeeds (refused: its issues show).
   // Nothing to confirm is a go at once (not through a promise), so the run state changes in the
@@ -882,7 +882,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       const id = exposed.activeFlowId
       return id === null ? null : exposed.runs[id] ?? null
     }),
-    // TR0031 rev1: 다음 단계 / 전체 실행 only on a confirmed idle (or no) run; 일시정지 / 재개 / 중지 on a confirmed run.
+    // Next Step / Run All only on a confirmed idle (or no) run; Pause / Resume / Stop on a confirmed run.
     runFlow: (flowId, mode) =>
       whenKnown(flowId, (run) => !isRunLocked(run)) ? runControl.run(flowId, mode) : Promise.resolve(false),
     isV01Flow: (flowId) => !!options.v01Run && readyGraph(flowId)?.ownership === 'v01',

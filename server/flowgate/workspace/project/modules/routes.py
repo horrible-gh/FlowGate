@@ -1,11 +1,11 @@
-"""T358 — Module/Group/Document list API (for selecting reference documents in NextActionModal).
-T505 — New module creation API.
+"""Module/Group/Document list API (for selecting reference documents in NextActionModal).
+New module creation API.
 
 Endpoints:
   GET  /flowgate/api/v1/modules                                      Module list
   GET  /flowgate/api/v1/modules/{module}/groups                      Group list
   GET  /flowgate/api/v1/modules/{module}/groups/{group_id}/documents Document list
-  POST /flowgate/api/v1/projects/{project_id}/modules                Module creation (T505)
+  POST /flowgate/api/v1/projects/{project_id}/modules                Module creation
   POST /flowgate/api/v1/projects/{project_id}/modules/{name}/archive Group archive (v02gui.0027)
   POST /flowgate/api/v1/projects/{project_id}/modules/{name}/restore Group restore (v02gui.0027)
   DELETE /flowgate/api/v1/projects/{project_id}/modules/{name}       Empty Group delete (v02gui.0027)
@@ -40,7 +40,7 @@ _MODULE_NAME_RE = re.compile(r'^[a-z0-9_\-]+$')
 
 
 def validate_module_name(value: str) -> str:
-    """M031 policy: module name only allows [a-z0-9_-]."""
+    """Module name only allows [a-z0-9_-]."""
     if value is None:
         raise ValueError("module name cannot be None")
     value = str(value)
@@ -82,7 +82,7 @@ def _group_code(group_id: str) -> str:
 
 
 def _doc_identifier(module: str, group_id: str, seq: int, type_code: str) -> str:
-    """T358 required identifier format: {module}/{group_code}/{seq}/{doc_code}."""
+    """Required identifier format: {module}/{group_code}/{seq}/{doc_code}."""
     code = _group_code(group_id)
     doc_code = f"{seq:04d}-{type_code}" if type_code and seq else ""
     return f"{module}/{code}/{seq}/{doc_code}"
@@ -417,7 +417,7 @@ def list_predecessor_docs(request: Request, doc_id: str, limit: int = 2):
     })
 
 
-# ── POST /projects/{project_id}/modules (T505) ────────────────────────────────
+# ── POST /projects/{project_id}/modules ────────────────────────────────
 
 class _CreateModuleBody(BaseModel):
     name: str
@@ -426,7 +426,7 @@ class _CreateModuleBody(BaseModel):
 
 @router.post("/projects/{project_id}/modules", status_code=201)
 def create_module(request: Request, project_id: str, body: _CreateModuleBody):
-    """Create module (T505).
+    """Create module.
 
     Creates a module record directly under the project and registers it as a module node in the tree.
     Returns 409 if the same project_id + name combination already exists.
@@ -479,7 +479,7 @@ def create_module(request: Request, project_id: str, body: _CreateModuleBody):
     })
 
 
-# ── PATCH /projects/{project_id}/modules/{module_name} (T559) ────────────────
+# ── PATCH /projects/{project_id}/modules/{module_name} ────────────────
 
 class _PatchModuleBody(BaseModel):
     # Display name. Omitted (or unchanged) keeps the current title.
@@ -498,7 +498,7 @@ def _fail_code(status: int, code: str, message: str) -> JSONResponse:
 
 @router.patch("/projects/{project_id}/modules/{module_name}")
 def patch_module(request: Request, project_id: str, module_name: str, body: _PatchModuleBody):
-    """Update a module's display name (title) and/or its identifier (T559, v02gui.0012).
+    """Update a module's display name (title) and/or its identifier.
 
     The identifier is the module's key itself. Changing it renames the key everywhere
     (``services.module_rename.rename_module``): ``groups.module``, ``documents.module``, every
@@ -723,7 +723,7 @@ def restore_module(request: Request, project_id: str, module_name: str):
     return _change_module_archive(request, project_id, module_name, False)
 
 
-# ── DELETE /projects/{project_id}/modules/{module_name} (v02gui.0027 the earlier implementation) ──────────────────
+# ── DELETE /projects/{project_id}/modules/{module_name} ──────────────────
 
 _COUNT_MODULE_FLOWS = (
     "SELECT COUNT(*) AS n FROM groups g WHERE g.project_id = ? AND g.module = ? AND g.deleted_at IS NULL"

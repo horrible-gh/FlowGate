@@ -1,4 +1,4 @@
-// flowgate.v02gui.0033 0002-CH — the AI notification 「상세보기」 window is screen state of this tab, kept outside the
+// the AI notification 「상세보기」 window is screen state of this tab, kept outside the
 // notification popover. The popover closes on an outside press, and the window (teleported to body) is outside it:
 // when the window was the AI tab's child, the first press on its title bar or resize handle closed the popover and
 // took the window with it. The AI tab only opens it here; NotificationAiDetailHost (in the Designer header) draws it,

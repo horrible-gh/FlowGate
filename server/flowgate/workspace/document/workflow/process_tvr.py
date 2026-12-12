@@ -36,7 +36,7 @@ def create_tvr(tv_doc_id: str, summary_status_override: str | None = None) -> di
             code="invalid_transition",
         )
 
-    # Check existing TVR (L001 §3: do not create a new one unless accepted; use the existing draft)
+    # Check existing TVR (do not create a new one unless accepted; use the existing draft)
     existing = db.get_documents_by_target_id(tv_doc_id, types=("TVR",))
     for ex in existing:
         if ex.get("status") != "accepted":
@@ -464,7 +464,7 @@ def _create_design_reopen_ds_draft(
     return filename
 
 
-# ── Archive (DB001 §6) ────────────────────────────────────────────────────────
+# ── Archive ────────────────────────────────────────────────────────
 
 def _maybe_archive_previous_set(current_tv_doc_id: str) -> None:
     """When the current TV reaches Closed, move the previous set to the archive if one exists."""

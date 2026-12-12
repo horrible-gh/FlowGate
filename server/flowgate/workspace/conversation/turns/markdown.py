@@ -1,12 +1,11 @@
-"""Deterministic markdown rendering for conversation (CH) documents (T4, L0004 §2-12).
+"""Deterministic markdown rendering for conversation (CH) documents.
 
 The write side (``conversation_turn_service``) and the read side
 (``conversation_query_service``) already own the turn store and the intro source; this
 module only turns a stored turn set back into the exact markdown shape
 ``legacy_conversation.parse_conversation``/``serialize_conversation`` define, so a
 migrated conversation's rendered artifact and its pre-migration file are the same bytes
-for the same turns. It is deliberately NOT part of ``conversation.py`` — that module is
-T5's (size cap / carry-over removal), and this render path must survive T5 untouched.
+for the same turns. Rendering is separate from conversation size and carry-over policy.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -31,7 +30,7 @@ _log = logging.getLogger(__name__)
 def _row_to_legacy_turn(row: dict) -> legacy_conversation.Turn:
     """One stored turn row -> the Turn shape ``serialize_conversation`` accepts.
 
-    Only the turn's own snapshot fields feed the render (L0004 §2-12): the human
+    Only the turn's own snapshot fields feed the render: the human
     turn's stored ``locale`` and the AI turn's stored ``display_name`` (used as the
     header's provider slot), never a live provider/session lookup. ``ts`` is the
     stored ``created_at`` string verbatim — it is not re-parsed or re-formatted.
@@ -55,7 +54,7 @@ def _fingerprint(content: str) -> str:
 
 
 def render_markdown(doc_id: str) -> dict:
-    """Render a CH document's current turns to markdown (P0003 scenario 14).
+    """Render a CH document's current turns to markdown.
 
     Returns ``{content, fingerprint, head_seq, rendered_at}``. Rendering the same turn
     set twice yields byte-identical ``content``/``fingerprint`` — ``rendered_at`` is the
@@ -83,7 +82,7 @@ def render_markdown(doc_id: str) -> dict:
 
 
 def snapshot_group_conversations(project_id: str, group_id: str) -> dict:
-    """Freeze every migrated CH document of a group into its markdown file (§6).
+    """Freeze every migrated CH document of a group into its markdown file.
 
     Called at group finalize, before the group's worktree is committed — after this
     point the file entering the git snapshot matches the DB record of truth. A single

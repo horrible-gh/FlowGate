@@ -57,7 +57,7 @@ SERVER_ASSEMBLED_REPORT_TYPES = SERVER_ASSEMBLED_DOC_TYPES
 
 
 class SequenceChanged(Exception):
-    """The sequence moved between reading it and saving it (0399 P0013 ② / L0011 §2.11).
+    """The sequence moved between reading it and saving it.
 
     Carries both fingerprints because the caller has to tell the person *that* it moved,
     and the two values are what makes the report checkable rather than a bare apology.
@@ -71,7 +71,7 @@ class SequenceChanged(Exception):
 
 
 class PlanRevisionChanged(Exception):
-    """The poured work plan changed in the meantime (0403 NR0004 F2).
+    """The poured work plan changed in the meantime.
 
     The counterpart of the workflow fingerprint (SequenceChanged), which only catches "the
     sequence moved". When only the plan changed — someone else or an AI saved the same WP and
@@ -86,7 +86,7 @@ class PlanRevisionChanged(Exception):
         self.current = current
 
 class ProtectedRowModified(Exception):
-    """An echo of a protected row tried to change what makes it that row (NR0003 O1).
+    """An echo of a protected row tried to change what makes it that row.
 
     ``type``/``source_doc_id``/``source_revision_no``/``source_wp_card_id`` of a started row
     or of a protected report row are fixed; a payload that sends a different value is
@@ -102,7 +102,7 @@ class ProtectedRowModified(Exception):
 
 class ProtectedRowEchoAmbiguous(Exception):
     """A report item without ``item_id`` and without its instruction, while a protected
-    report row of the same type exists (NR0003 O1 fail-closed rule).
+    report row of the same type exists (fail closed).
 
     It may be the protected row sent back by an old caller, or a genuinely new row; either
     guess loses something (a duplicate report or a dropped one), so nothing is guessed.
@@ -117,7 +117,7 @@ class ProtectedRowEchoAmbiguous(Exception):
 
 
 class SequenceItemStale(Exception):
-    """An item names an ``item_id`` the sequence no longer has (NR0003 O1)."""
+    """An item names an ``item_id`` the sequence no longer has."""
 
     def __init__(self, doc_id: str, item_index: int, item_id):
         super().__init__(f"sequence_item_stale:{doc_id}:{item_id}")
@@ -211,7 +211,7 @@ def is_auto_handled_step(
     if not eligible:
         return False
     # a WorkPlan-backed N/T whose step carries its instruction document is
-    # server-materialized from that document exactly like the manual [승인 문서 생성]
+    # server-materialized from that document exactly like the manual [Create approved document]
     # path, so the next worker receives the real T/N.  Legacy/non-WorkPlan rows keep their
     # contract below.
     # (historical final contract, rej_01M3AVQVHD6PSTBE): a WorkPlan N/T
@@ -229,7 +229,7 @@ def is_auto_handled_step(
     # untouched: it keeps the T/N as a real authoring hop even when the step carries a
     # document or a note -- those go to that authoring worker as input only (admission's
     # _inject_hop_notes) and its output follows the ordinary review/approval flow.  The
-    # manual [승인지시서 생성] path does not consult this predicate at all.
+    # manual [Create approved instruction] path does not consult this predicate at all.
     mode = normalize_continuation_instruction_mode(instruction_mode)
     if str(source_doc_id or "").upper().endswith("-WP"):
         return mode == CONTINUATION_INSTRUCTION_AUTO_APPROVED
@@ -239,8 +239,8 @@ def is_auto_handled_step(
         return item_seq is not None and item_seq in set(auto_approve_item_seqs or [])
     return False
 
-# ── Per-item_seq [검수] selection (group 0414 P0007 / L0008 §1.1) ──────────────────
-# Two session-scoped maps chosen in ContinuousWorkDialog's [검수] tab: how many times each
+# ── Per-item_seq review selection ──────────────────
+# Two session-scoped maps chosen in ContinuousWorkDialog's [Review] tab: how many times each
 # step's output is reviewed, and who reviews it. Same key space as
 # continuation_provider_overrides / continuation_note_overrides — the MODE-AWARE worker
 # item_seq (_hop_worker_item_seq's slot), so an auto_approved N/T folds to its paired NR/TR.
@@ -294,7 +294,7 @@ _CORRUPT_RATIO = 0.5
 # real cases: (a) a line that still carries live non-ASCII text (Hangul/Japanese/
 # emoji) alongside a corrupted run -- isascii() is False so the whole line was exempt;
 # (b) a pure-ASCII line where the corrupted run is diluted by enough surrounding text
-# that the run/visible-char ratio never reaches 0.5. "왜 실패했지???" (3 marks) stays
+# that the run/visible-char ratio never reaches 0.5. "Why did it fail???" (3 marks) stays
 # clean; the the earlier implementation corpus's corrupted examples all carry 4+ consecutive marks.
 _CORRUPT_RUN_LENGTH = 4
 _CORRUPT_RUN_RE = re.compile(r"\?{" + str(_CORRUPT_RUN_LENGTH) + r",}")

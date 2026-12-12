@@ -1,4 +1,4 @@
-// flowgate.v02test.0077 — the Flow and card display ids on screen (tab `F77`, card head `#12`, Inspector `F77-12`).
+// the Flow and card display ids on screen (tab `F77`, card head `#12`, Inspector `F77-12`).
 //
 // Display names and lookup aliases only: the group id, document ids and node keys stay the stored keys. A Flow number
 // is the group number without its leading zeros, made here from the group id and never stored (the server's
@@ -19,7 +19,7 @@ export function flowLabelOfNumber(number: string | null | undefined): string | n
   return value >= 1 ? `F${value}` : null
 }
 
-/** `flowgate.v02test.0077` -> `F77`; null for an id without a group number (a client-only Flow, malformed). */
+/** `project.module.0077` -> `F77`; null for an id without a group number (a client-only Flow, malformed). */
 export function flowLabel(groupId: string | null | undefined): string | null {
   const parts = (groupId ?? '').split('.')
   if (parts.length < 3 || parts.slice(0, -1).some((part) => !part)) return null

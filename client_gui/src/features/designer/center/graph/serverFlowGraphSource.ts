@@ -75,7 +75,7 @@ export interface FlowCanvasLoaders {
   resumeFlowRun?(runId: string): Promise<FlowRun>
   /** Pause; absent = the Designer cannot pause. */
   pauseFlowRun?(runId: string): Promise<FlowRun>
-  /** flowgate.v02.0056 F2-1: a card's [승인] (O1 0005-TR §4-1); absent = the Canvas approves nothing. */
+  /** a card's [승인] (O1 0005-TR §4-1); absent = the Canvas approves nothing. */
   /** a done card's Graph Time Machine; absent = none. */
   timeMachineFlowRunNode?(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }>
   /** a card's title save; absent = no inline title edit. */
@@ -119,7 +119,7 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   runId: run.runId,
   status: run.status,
   openNodeKeys: run.openNodeKeys,
-  // flowgate.v02.0056 F2-1: the run band's "멈춤 · 다음 카드 N개 대기".
+  // the run band's "Stopped · Next card: N waiting".
   pendingPropagationCount: run.pendingPropagationCount ?? 0,
   pendingNodeKeys: run.pendingNodeKeys ?? [],
   // the band's status line and the Canvas lock / running lines.
@@ -132,7 +132,7 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   // the run's history as the Time Machine confirmation compares it.
   revisionNo: run.revisionNo ?? null,
   lastEventSeq: run.lastEventSeq ?? 0,
-  // flowgate.v02.0105 T#2 (B-6): only what the server said; absent = not told (no [승인]).
+  // only what the server said; absent = not told (no [승인]).
   ...(typeof run.viewerCanApprove === 'boolean' ? { viewerCanApprove: run.viewerCanApprove } : {}),
   // (W1): only what the server said; absent = not told (never held).
   ...(typeof run.qaResponding === 'boolean' ? { qaResponding: run.qaResponding } : {}),
@@ -194,7 +194,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.cardDocuments ? { cardDocuments: node.cardDocuments } : {}),
       // the card title state, as sent (absent from an older server).
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
-      // flowgate.v02test.0077: the card's display ids, as sent (absent from an older server).
+      // the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
       // F116-5: the card's line, as the server computed it.
       ...(node.line !== undefined ? { line: node.line } : {}),

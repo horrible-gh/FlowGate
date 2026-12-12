@@ -80,9 +80,9 @@
 // the `머지` / `머지 + Push` button with its one reason, and the follow-up Push part. No commit and
 // no approval button: committing is the commit line's, approving is the approval flow's. Without a
 // workspace (W2) only Fetch and the follow-up Push stay. Every value is a server answer.
-// flowgate.v02.0067 T#1 — it is the `Base 반영` tab body of the Git modeless; its `Diff` / `상태`
+// it is the `Base Apply` tab body of the Git modeless; its `Diff` / `status`
 // panes left for the window's own `Diff` / `상태` tabs (GitApplyInfo, GitWorktreeStatus).
-// flowgate.v02.0067 T#3 — the v27 `Base 반영` body (R §5, `modalMergeHTML`), no longer folded: the
+// the v27 `Base Apply` body (R §5, `modalMergeHTML`), no longer folded: the
 // `미반영 커밋` count alone on top (the same E8 number as the Git tab), the merge target and the
 // `머지 후 Push` switch (ON/OFF, OFF at first) on one label column and one input start column, then
 // one full-width `머지` / `머지 + Push`. Only the targets E8 admits are listed (mergeTargetChoices —

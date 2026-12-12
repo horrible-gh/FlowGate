@@ -1,4 +1,4 @@
-// flowgate.v02.0060 — right-click entry rule (0006-D rev2 §3.1 (나)): input / textarea / select /
+// right-click entry rule (0006-D rev2 §3.1 (Me)): input / textarea / select /
 // editable areas keep the native menu; a right click inside the open menu is ignored; the innermost
 // handler claims the event so an outer area does not handle it again; the menu opens — and the
 // signal is consumed once — only when at least one item is visible (disabled items count).

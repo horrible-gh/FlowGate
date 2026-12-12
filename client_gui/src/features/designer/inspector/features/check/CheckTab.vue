@@ -5,12 +5,12 @@
        "Git 패널 열기" (Host intent `show-tool: git`) for Git in detail and ↗ 열기 for the AC in its document window (✎ in its editor).
        The final approval itself is the header action (CheckAction). A thin container: useCheck reads,
        checkModel decides the wording.
-       flowgate.v02.0051 stage 2 — the v7 확인 card (0035 cmid.* / cend.*): the one 확인 결과 result line
+       the v7 check card (0035 cmid.* / cend.*): the single check-result line
        (check state pill · Git state and branch as its summary · "Git 패널 열기 ↗" · ↗), built from the
        common slot list part; the Git notes and the running-job line stay below. -->
   <section class="inspector-check" data-test="inspector-check" :data-review="reviewStatus ?? ''" :data-git="git?.status ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :slots="lines" :editable="!target.readOnly" @open="open" @nav="openGit" @edit="edit" @history="history">
-      <!-- flowgate.v02.0068 T#1: a document line's [업로드][다운로드]. -->
+      <!-- a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, docId)" /></template>
       <template #summary>
         <span v-if="gitLine" class="inspector-check-git" data-test="check-git" :data-status="gitLine.status" :data-tone="gitLine.tone">{{ t(k(gitLine.key), { status: gitLine.status }) }}</span>

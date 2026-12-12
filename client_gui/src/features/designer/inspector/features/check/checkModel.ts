@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#12 — the check card's rules (D#1 §8, §10.1 확인·Git column, §10.2 T#12 row). Pure
+// the check card's rules. Pure
 // functions: card kind × review status × read only × AI running × group disposed × the group's final
 // approval job × an action in flight -> per operation visible / enabled / reason; the review and Git
 // reflection state -> display keys; the Git choice the final approval may ride on; a final approval's

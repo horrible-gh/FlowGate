@@ -329,7 +329,7 @@ def written_by(doc_id: str, token_id: Optional[str] = None) -> dict:
 
 
 def revision_ai_run(doc_id: Optional[str]) -> Optional[str]:
-    """F166-2: the AI run that wrote the document's current revision, from the existing records only — the write
+    """The AI run that wrote the document's current revision, from the existing records only — the write
     record ``written_by`` proves an AI author with (one ``new`` / ``edit`` token carrying an AI run), else the rework
     ledger: the rejection a rework run answered with this very revision (``rejection_history``
     ``response_revision_no`` / ``response_ai_run_id``, one run only). None for a proven person's write (a later console
@@ -378,7 +378,7 @@ def _answered_by(doc: Optional[dict]) -> Optional[str]:
 
 
 def assignment_ai_runs(attempt_id: Optional[str], stage: str, seq: int) -> frozenset:
-    """F166-2: the AI runs that ran the ledger requests made for the assignment (``graph_attempt_runs`` with its
+    """The AI runs that ran the ledger requests made for the assignment (``graph_attempt_runs`` with its
     ``assignment_stage`` / ``assignment_seq``): its review loop's review and rework hops."""
     store = get_store()
     if not attempt_id or not store.column_exists("graph_attempt_runs", "assignment_stage"):

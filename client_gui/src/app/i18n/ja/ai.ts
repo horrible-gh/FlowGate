@@ -138,7 +138,7 @@ export default {
       count_split: 'システム {system} 件・マイ AI {mine} 件',
       fallback_order_changed: 'システムのフォールバック順序も変更されました。',
       my_default: 'マイ既定 AI に設定',
-      // flowgate.v02test.0096 — 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
+      // 📌 pins an AI to the top of the AI picker (Frequently used AI).
       pin: 'よく使う AI に固定',
       unpin: '固定を解除',
       pin_aria: '{name} を固定',

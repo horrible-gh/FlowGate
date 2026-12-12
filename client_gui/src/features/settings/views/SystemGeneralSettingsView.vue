@@ -10,9 +10,12 @@
         <div class="fgs-ptitle">
           <h2>{{ t('gui.settings.system_nav.general') }}</h2>
         </div>
+        <div class="fgs-push">
+          <span class="fgs-autosave" :class="auto.state.value" data-testid="autosave"><span class="fgs-dot" />{{ auto.label.value }}</span>
+        </div>
       </div>
 
-      <div class="fgs-panel-body">
+      <div class="fgs-panel-body general-body">
         <!-- Storage Root: GET /system/storage-root, read-only -->
         <div class="fgs-sec" data-card="storage-root">
           <div class="fgs-sec-head">
@@ -58,85 +61,76 @@
           </div>
         </div>
         <template v-else>
-          <!-- Scratch retention period: scratch_ttl_value + scratch_ttl_unit, both in one PATCH -->
+          <!-- Flow work folder: flow_work_dir only (v02test.0186 F186-5). The value names the `work` folder itself;
+               blank means the server default, which the line then shows. As wide as the storage folder line. -->
+          <div class="fgs-sec" data-card="flow-work">
+            <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.flow_work.title') }}</h3></div>
+            <div class="fgs-rows">
+              <div v-if="workStored === null" class="fgs-row sub">
+                <span class="fgs-error" data-testid="flow-work-missing">{{ t('gui.settings.general.errors.bad_response') }}</span>
+              </div>
+              <AutoSettingRow
+                v-else
+                :name="FLOW_WORK_DIR_KEY"
+                kind="text"
+                wide
+                :label="t('gui.settings.general.flow_work.label')"
+                :model-value="workStored"
+                :default-value="FLOW_WORK_DIR_DEFAULT"
+                :fix="fixWork"
+                :disabled="!!saving[FLOW_WORK_DIR_KEY]"
+                :hold-input="!!holding[FLOW_WORK_DIR_KEY]"
+                :server-problem="lineError[FLOW_WORK_DIR_KEY] ?? ''"
+                @commit="(value) => saveWork(String(value))"
+              />
+            </div>
+          </div>
+
+          <!-- Scratch retention period: scratch_ttl_value + scratch_ttl_unit, both in one PATCH, in the unit chosen.
+               A stored pair the server would not accept stays editable: its rule is shown on the line until a valid
+               pair (or ↺, 7 day) is saved. -->
           <div class="fgs-sec" data-card="scratch">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.scratch.title') }}</h3></div>
             <div class="fgs-rows">
-              <div class="fgs-row">
-                <div class="fgs-row-label">
-                  <label for="sys-scratch-value">{{ t('gui.settings.general.scratch.label') }}</label>
-                </div>
-                <div class="fgs-row-ctrl">
-                  <span v-if="scratchSaved && !scratchDirty && !scratchError" class="fgs-muted" data-testid="scratch-saved">{{ t('gui.settings.saved') }}</span>
-                  <input
-                    id="sys-scratch-value"
-                    v-model="scratchValue"
-                    class="fgs-input num"
-                    :class="{ dirty: scratchDirty }"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :disabled="scratchSaving"
-                    data-testid="scratch-value"
-                  />
-                  <select v-model="scratchUnit" class="fgs-input unit" :aria-label="t('gui.settings.general.scratch.unit')" :disabled="scratchSaving" data-testid="scratch-unit">
-                    <option v-for="unit in SCRATCH_UNITS" :key="unit" :value="unit">{{ t(`gui.settings.general.scratch.units.${unit}`) }}</option>
-                  </select>
-                  <button
-                    type="button"
-                    class="fgs-btn pri"
-                    :disabled="!scratchCanSave"
-                    data-testid="scratch-save"
-                    @click="saveScratch"
-                  >{{ scratchSaving ? t('gui.settings.saving') : t('gui.settings.general.save') }}</button>
-                </div>
-              </div>
-              <div v-if="scratchDirty && scratchProblem" class="fgs-row sub">
-                <span class="fgs-error" data-testid="scratch-invalid">{{ scratchProblem }}</span>
-              </div>
-              <div v-if="scratchError" class="fgs-row sub">
-                <span class="fgs-error" role="alert" data-testid="scratch-error">{{ scratchError }}</span>
-              </div>
+              <AutoSettingRow
+                v-if="scratchStored"
+                :name="SCRATCH_LINE"
+                kind="number"
+                :label="t('gui.settings.general.scratch.label')"
+                :model-value="scratchModel"
+                :unit="scratchStored.unit"
+                :default-value="SCRATCH_DEFAULT_MINUTES"
+                :units="scratchUnits"
+                :check="scratchCheck"
+                :disabled="!!saving[SCRATCH_LINE]"
+                :hold-input="!!holding[SCRATCH_LINE]"
+                :server-problem="lineError[SCRATCH_LINE] || scratchStoredProblem"
+                @commit="(value, unit) => saveScratch(Number(value), unit ?? '')"
+              />
             </div>
           </div>
 
           <!-- Attachment upload limit: attach_upload_max_mb only (MB per file, applies without a restart).
-               Leaving the field, Enter or Save turns the input into a whole number in range (no range message). -->
+               Leaving the field or Enter turns the input into a whole number in range (no range message) and saves it. -->
           <div class="fgs-sec" data-card="attach-upload">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.attach_upload.title') }}</h3></div>
             <div class="fgs-rows">
-              <div v-if="attachConfirmed === null" class="fgs-row sub">
+              <div v-if="attachStored === null" class="fgs-row sub">
                 <span class="fgs-error" data-testid="attach-upload-missing">{{ t('gui.settings.general.errors.bad_response') }}</span>
               </div>
-              <div v-else class="fgs-row">
-                <div class="fgs-row-label">
-                  <label for="sys-attach-upload-mb">{{ t('gui.settings.general.attach_upload.label') }}</label>
-                </div>
-                <div class="fgs-row-ctrl">
-                  <span v-if="attachSaved && !attachDirty && !attachError" class="fgs-muted" data-testid="attach-upload-saved">{{ t('gui.settings.saved') }}</span>
-                  <input
-                    id="sys-attach-upload-mb"
-                    v-model="attachValue"
-                    class="fgs-input num"
-                    :class="{ dirty: attachDirty }"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :disabled="attachSaving"
-                    data-testid="attach-upload-value"
-                    @blur="fixAttachInput"
-                    @keydown.enter.prevent="fixAttachInput"
-                  />
-                  <button
-                    type="button"
-                    class="fgs-btn pri"
-                    :disabled="!attachCanSave"
-                    data-testid="attach-upload-save"
-                    @click="saveAttach"
-                  >{{ attachSaving ? t('gui.settings.saving') : t('gui.settings.general.save') }}</button>
-                </div>
-              </div>
-              <div v-if="attachError" class="fgs-row sub">
-                <span class="fgs-error" role="alert" data-testid="attach-upload-error">{{ attachError }}</span>
-              </div>
+              <AutoSettingRow
+                v-else
+                :name="ATTACH_UPLOAD_KEY"
+                kind="number"
+                :label="t('gui.settings.general.attach_upload.label')"
+                :model-value="attachStored"
+                :default-value="ATTACH_UPLOAD_DEFAULT_MB"
+                :fix="fixAttach"
+                :disabled="!!saving[ATTACH_UPLOAD_KEY]"
+                :hold-input="!!holding[ATTACH_UPLOAD_KEY]"
+                :server-problem="lineError[ATTACH_UPLOAD_KEY] ?? ''"
+                @commit="(value) => saveAttach(Number(value))"
+              />
             </div>
           </div>
         </template>
@@ -145,86 +139,85 @@
         <AttachmentRequestSettingsCard scope="system" />
       </div>
     </section>
-
-    <!-- Unsaved changes guard: continuing to edit cancels navigation and sends no requests -->
-    <ModalShell :open="leaveOpen" size="sm" :aria-label="t('gui.settings.general.leave.title')" @close="answerLeave(false)">
-      <div class="confirm" data-testid="leave-confirm">
-        <div class="conf-ico warn"><SettingsIcon name="alert" size="xl" /></div>
-        <div class="conf-who">{{ t('gui.settings.general.leave.title') }}</div>
-        <p class="conf-text">{{ t('gui.settings.general.leave.unsaved') }}</p>
-        <p v-if="scratchSaving || attachSaving" class="conf-text fgs-muted" data-testid="leave-saving">{{ t('gui.settings.general.leave.saving') }}</p>
-      </div>
-      <template #footer>
-        <div class="fgs-modal-actions">
-          <button type="button" class="fgs-btn" data-testid="leave-stay" @click="answerLeave(false)">{{ t('gui.settings.general.leave.stay') }}</button>
-          <button type="button" class="fgs-btn danger" data-testid="leave-discard" @click="answerLeave(true)">{{ t('gui.settings.general.leave.discard') }}</button>
-        </div>
-      </template>
-    </ModalShell>
   </SettingsShell>
 </template>
 
 <script setup lang="ts">
-// 시스템 › 일반 (flowgate.v02.0076 T#3, D §2.5). Only the existing contracts:
+// System › General. Only the existing contracts:
 //
 // - Storage Root: GET /system/storage-root — the stored value, the effective Root and whether
 //   FLOWGATE_STORAGE_DIR overrides it (where it comes from is not shown since F162-4). Read only: no input, no save, no move, and
 //   storage_root never goes into a PATCH. /system/settings/storage-root (a different contract with
 //   other field names) is not used, not even as a fallback.
-// - Scratch retention period and the attachment upload limit come from the rows of GET /system/settings and
-//   are separate saves on PATCH /system/settings:
+// - Flow work folder, Scratch retention period and the attachment upload limit come from the rows of GET /system/settings,
+//   each drawn as one auto-saving line (AutoSettingRow, v02test.0186 F186-8): no save button, a value is saved when
+//   the field is left or Enter is pressed (the Scratch unit at once when it is chosen), and ↺ is there while the
+//   value differs from its default. They are separate saves on PATCH /system/settings:
 //   · Scratch: scratch_ttl_value and scratch_ttl_unit together, as strings, in ONE request — the
 //     server validates the pair and writes it in one store transaction (V13 checked the deployment
-//     store rolls both keys back). Never split into two PATCHes, never converted to minutes.
+//     store rolls both keys back). Never split into two PATCHes. The line shows the stored pair in its own unit
+//     (120 minute stays 120 minute) and a save sends the typed value in the chosen unit as it is. A value that breaks
+//     the server's rule (scratch_retention.parse: digits not starting with 0, minute/hour/day, no overflow) is shown
+//     on the line with the old messages and never sent ("06" is refused, not read as 6). A stored pair that breaks
+//     the rule (unit week) stays on the line with that message, so a valid pair or ↺ (7 day) can be saved over it.
 //   · Attachment upload limit (v02test.0162 F162-4): attach_upload_max_mb alone, MB per file, 1~100. It replaced
 //     the AI attachment read limit (attach_read_max_mb, gone: an AI reads up to this limit). The input is turned
-//     into a whole number in range when the field is left, on Enter and on Save (over 100 → 100, not a number
-//     or 0 and below → 1); no range message is shown. The server applies the same rule and its answer fills
-//     the field again.
+//     into a whole number in range before it is saved (over 100 → 100, not a number or 0 and below → 1); no range
+//     message is shown. The server applies the same rule and its answer fills the field again.
 //   · The AI iteration limit is no longer edited here (v02test.0096 F96-11): the max repeat count is a personal
 //     setting only (⚙ AI tab, /me/ai-preferences, 1~30).
 //   · The title AI is no longer edited here (v02test.0096 F96-13): it is a personal setting only (⚙ settings › AI tab,
 //     /me/ai-preferences). The server's ai_title_provider stays as stored ('executor') and is not touched.
+//   · Flow work folder (v02test.0186 F186-5): flow_work_dir alone, the path of the `work` folder itself (test/flow,
+//     test/line/NN, test/run/<run> below it are made without a setting). A blank stored value means the default
+//     FLOW_WORK_DIR_DEFAULT, which GET answers and the line shows. A cleared field (or ↺) sends a blank value
+//     (the stored one is cleared) and the line shows the default again; a blank field over an already default value
+//     is not a change. No restart needed. The field is as wide as the storage folder line and shows a long value whole
+//     on hover.
 // The screen carries no explanatory text, range or default (F162-4); the 재시작 필요 tags and the one-line
 // environment variable notice stay.
 // A save is complete only when the PATCH answer carries the value(s) (Scratch: exactly the sent pair; the
-// upload limit: the server's corrected value, which then fills the field) AND a re-read GET agrees; otherwise
-// an error is shown. Invalid Scratch input is never sent.
-// The Saved notice belongs to the value that was saved: editing again takes it away.
-// Unsaved changes guard (D §3.2): while an editor holds an unsaved input or a save is still out, leaving
-// by the app (another route) asks first and a refresh / tab close gets the browser's own question.
-// It never holds the screen once the session or the administrator role is gone (sign-out, a lost
-// token, the role taken away): those moves go through at once (../components/useUnsavedLeaveGuard,
-// shared with System Agent since the earlier implementation).
+// upload limit: the server's corrected value, which then fills the field even when it is the value stored before)
+// AND a re-read GET agrees; otherwise the line shows an error, keeps the input (the re-read value is only the
+// stored value the line compares with, so the same input can be sent again) and the 자동 저장 indicator reads
+// 저장 안 됨.
+// There is no unsaved-changes question on this screen any more (F186-8): nothing is left unsaved once a field is left.
 // F127-2: the 저장 위치 card also carries the start-time storage folder (one place now, it used to be on
 // 서버 시작 설정 too) and the 설계 재열기 폴더, both saved to the system environment and tagged 재시작 필요
 // (StartupSettingRows; drawn only for someone who may change System settings).
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
-import ModalShell from '@/components/ui/ModalShell.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import AttachmentRequestSettingsCard from '../components/AttachmentRequestSettingsCard.vue'
+import AutoSettingRow, { type SettingUnit } from '../components/AutoSettingRow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import StartupLoadState from '../components/StartupLoadState.vue'
 import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
 import { useAutoSettings } from '../components/useAutoSettings'
-import { useUnsavedLeaveGuard } from '../components/useUnsavedLeaveGuard'
-import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveScratchRetention } from '../api'
+import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveFlowWorkDir, saveScratchRetention } from '../api'
 import type { ScratchUnit, SystemSettingRow, SystemStorageRoot } from '../types'
 
 const SCRATCH_UNITS: readonly ScratchUnit[] = ['minute', 'hour', 'day']
-const MINUTES_PER_UNIT: Record<ScratchUnit, bigint> = { minute: 1n, hour: 60n, day: 1440n }
+const MINUTES_PER_UNIT: Record<ScratchUnit, number> = { minute: 1, hour: 60, day: 1440 }
 // The server turns the pair into a Python timedelta(minutes=…); beyond 999999999 days it overflows
 // and answers 422 "too large". The same bound here keeps such a pair from being sent at all.
 const MAX_SCRATCH_MINUTES = 999999999n * 1440n + 1439n
+/** The server's default pair (scratch_retention.DEFAULT_VALUE / DEFAULT_UNIT): 7 day. */
+const SCRATCH_DEFAULT_MINUTES = 7 * 1440
+const SCRATCH_LINE = 'scratch_ttl'
 const ATTACH_UPLOAD_MIN_MB = 1
 const ATTACH_UPLOAD_MAX_MB = 100
+/** The server's DEFAULT_MB (attachments/upload_limit.py). */
+const ATTACH_UPLOAD_DEFAULT_MB = 20
 const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
+const FLOW_WORK_DIR_KEY = 'flow_work_dir'
+/** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
+const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
 /** Start-time folders shown in the 저장 위치 card (F127-2), tagged 재시작 필요. */
 const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
 
@@ -276,7 +269,7 @@ function scratchIn(rows: SystemSettingRow[] | undefined): Pair | null {
   return value === null || unit === null ? null : { value, unit }
 }
 
-/** Load the editors from one GET; a missing scratch row is a failed load, not a default. */
+/** Load the lines from one GET; a missing scratch row is a failed load, not a default. */
 async function loadSettings() {
   settingsLoading.value = true
   settingsError.value = ''
@@ -284,13 +277,11 @@ async function loadSettings() {
     const rows = await getSystemSettings()
     const scratch = scratchIn(rows)
     if (!scratch) throw new Error(t('gui.settings.general.errors.bad_response'))
-    scratchConfirmed.value = scratch
-    scratchValue.value = scratch.value
-    scratchUnit.value = scratch.unit
-    // Its own editor: a server without this row only disables this card, not the others.
-    const attach = rowValue(rows, ATTACH_UPLOAD_KEY)
-    attachConfirmed.value = attach
-    attachValue.value = attach ?? ''
+    scratchStored.value = scratch
+    // Its own line: a server without this row only disables this card, not the others.
+    attachStored.value = attachIn(rows)
+    // Its own line too: a server without the row only disables this card.
+    workStored.value = workIn(rows)
   } catch (err) {
     settingsError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -298,63 +289,86 @@ async function loadSettings() {
   }
 }
 
-// ── Scratch retention period ──
-const scratchConfirmed = ref<Pair | null>(null)
-const scratchValue = ref('')
-const scratchUnit = ref('')
-const scratchSaving = ref(false)
-const scratchError = ref('')
-const scratchSaved = ref(false)
+// ── one save per line, reported on that line and by the 자동 저장 indicator ──
+const saving = ref<Record<string, boolean>>({})
+const lineError = ref<Record<string, string>>({})
+/** Per line: the field keeps what was typed while the save is out and after it could not be confirmed. The stored
+ *  value a re-read brings is still taken as the line's value (what ↺ and "no change" compare with), so typing the
+ *  same input again sends it again. A confirmed save shows the stored value in the field. */
+const holding = ref<Record<string, boolean>>({})
 
-const scratchDirty = computed(() =>
-  !!scratchConfirmed.value
-  && (scratchValue.value.trim() !== scratchConfirmed.value.value || scratchUnit.value !== scratchConfirmed.value.unit))
+const failed = (key: string) => new Error(t(`gui.settings.general.errors.${key}`))
 
-/** The server's own rule (scratch_retention.parse): a positive integer, minute/hour/day, no overflow. */
-const scratchProblem = computed(() => {
-  const value = scratchValue.value.trim()
-  if (!/^[1-9][0-9]*$/.test(value)) return t('gui.settings.general.scratch.invalid_value')
-  if (!(SCRATCH_UNITS as readonly string[]).includes(scratchUnit.value)) return t('gui.settings.general.scratch.invalid_unit')
-  if (BigInt(value) * MINUTES_PER_UNIT[scratchUnit.value as ScratchUnit] > MAX_SCRATCH_MINUTES) {
-    return t('gui.settings.general.scratch.too_large')
-  }
-  return ''
-})
-
-const scratchCanSave = computed(() => scratchDirty.value && !scratchProblem.value && !scratchSaving.value)
-
-async function saveScratch() {
-  if (!scratchCanSave.value) return
-  const value = scratchValue.value.trim()
-  const unit = scratchUnit.value as ScratchUnit
-  scratchSaving.value = true
-  scratchError.value = ''
-  scratchSaved.value = false
+async function saveLine(line: string, task: () => Promise<void>) {
+  saving.value = { ...saving.value, [line]: true }
+  lineError.value = { ...lineError.value, [line]: '' }
+  holding.value = { ...holding.value, [line]: true }
   try {
-    const answered = scratchIn(await saveScratchRetention(value, unit))
-    if (!answered || answered.value !== value || answered.unit !== unit) {
-      scratchError.value = t('gui.settings.general.errors.unconfirmed')
-      await rereadScratch()
-      return
-    }
-    const reread = await rereadScratch()
-    if (!reread || reread.value !== value || reread.unit !== unit) {
-      scratchError.value = t('gui.settings.general.errors.reread_mismatch')
-      return
-    }
-    scratchSaved.value = true
-  } catch (err) {
-    scratchError.value = err instanceof Error ? err.message : String(err)
+    await auto.save(line, async () => {
+      try {
+        await task()
+      } catch (err) {
+        lineError.value = { ...lineError.value, [line]: err instanceof Error ? err.message : String(err) }
+        throw err
+      }
+      holding.value = { ...holding.value, [line]: false }
+    })
   } finally {
-    scratchSaving.value = false
+    saving.value = { ...saving.value, [line]: false }
   }
 }
 
-/** Re-read after a save; the stored pair becomes the confirmed one, the input is left as typed. */
+// ── Scratch retention period ──
+const scratchStored = ref<Pair | null>(null)
+
+const scratchUnits = computed<SettingUnit[]>(() => SCRATCH_UNITS.map((unit) => (
+  { id: unit, factor: MINUTES_PER_UNIT[unit], label: t(`gui.settings.general.scratch.units.${unit}`) })))
+
+/** The server's own rule (scratch_retention.parse): a positive integer, minute/hour/day, no overflow. '' = fine. */
+function scratchCheck(value: string, unit: string): string {
+  if (!/^[1-9][0-9]*$/.test(value)) return t('gui.settings.general.scratch.invalid_value')
+  if (!(SCRATCH_UNITS as readonly string[]).includes(unit)) return t('gui.settings.general.scratch.invalid_unit')
+  if (BigInt(value) * BigInt(MINUTES_PER_UNIT[unit as ScratchUnit]) > MAX_SCRATCH_MINUTES) {
+    return t('gui.settings.general.scratch.too_large')
+  }
+  return ''
+}
+
+/** Why the stored pair is not one the server accepts ('' when it is). */
+const scratchStoredProblem = computed(() => {
+  const pair = scratchStored.value
+  return pair ? scratchCheck(pair.value.trim(), pair.unit) : ''
+})
+
+/** The line's value: the stored pair in minutes, or the stored text as it is when the pair is not a valid one. */
+const scratchModel = computed<number | string>(() => {
+  const pair = scratchStored.value
+  if (!pair) return ''
+  if (scratchStoredProblem.value) return pair.value
+  return Number(pair.value) * MINUTES_PER_UNIT[pair.unit as ScratchUnit]
+})
+
+/** The line commits minutes and the unit chosen; the pair sent is the typed value in that unit, unchanged. */
+async function saveScratch(minutes: number, chosen: string) {
+  if (!(SCRATCH_UNITS as readonly string[]).includes(chosen)) return // the line refuses such a unit before committing
+  const unit = chosen as ScratchUnit
+  const value = String(minutes / MINUTES_PER_UNIT[unit])
+  await saveLine(SCRATCH_LINE, async () => {
+    const answered = scratchIn(await saveScratchRetention(value, unit))
+    if (!answered || answered.value !== value || answered.unit !== unit) {
+      await rereadScratch()
+      throw failed('unconfirmed')
+    }
+    const reread = await rereadScratch()
+    if (!reread || reread.value !== value || reread.unit !== unit) throw failed('reread_mismatch')
+  })
+}
+
+/** Re-read after a save; the stored pair becomes the line's value (shown only once the save is confirmed). */
 async function rereadScratch(): Promise<Pair | null> {
   try {
     const pair = scratchIn(await getSystemSettings())
-    if (pair) scratchConfirmed.value = pair
+    if (pair) scratchStored.value = pair
     return pair
   } catch {
     return null
@@ -362,13 +376,12 @@ async function rereadScratch(): Promise<Pair | null> {
 }
 
 // ── Attachment upload limit (MB per file) ──
-const attachConfirmed = ref<string | null>(null)
-const attachValue = ref('')
-const attachSaving = ref(false)
-const attachError = ref('')
-const attachSaved = ref(false)
+const attachStored = ref<number | null>(null)
 
-const attachDirty = computed(() => attachConfirmed.value !== null && attachValue.value.trim() !== attachConfirmed.value)
+function attachIn(rows: SystemSettingRow[] | undefined): number | null {
+  const value = rowValue(rows, ATTACH_UPLOAD_KEY)
+  return value === null || !/^[0-9]+$/.test(value.trim()) ? null : Number(value)
+}
 
 /**
  * The server's own rule, stored as a whole number: any number over the maximum → the maximum (100.5 → 100);
@@ -383,67 +396,67 @@ function fixAttach(text: string): string {
   return String(number)
 }
 
-/** Leaving the field, Enter and Save put the corrected number into the field (nothing is sent by this). */
-function fixAttachInput() {
-  if (attachConfirmed.value === null || attachSaving.value) return
-  const fixed = fixAttach(attachValue.value)
-  if (fixed !== attachValue.value) attachValue.value = fixed
-}
-
-const attachCanSave = computed(() => attachDirty.value && !attachSaving.value)
-
-async function saveAttach() {
-  if (!attachCanSave.value) return
-  fixAttachInput()
-  if (!attachDirty.value) return // e.g. "020" is the stored 20: nothing to send
-  const value = attachValue.value
-  attachSaving.value = true
-  attachError.value = ''
-  attachSaved.value = false
-  try {
-    const answered = rowValue(await saveAttachUploadMaxMb(value), ATTACH_UPLOAD_KEY)
+async function saveAttach(mb: number) {
+  await saveLine(ATTACH_UPLOAD_KEY, async () => {
+    // The server corrects by the same rule and answers the stored value: the line shows that value.
+    const answered = attachIn(await saveAttachUploadMaxMb(String(mb)))
     if (answered === null) {
-      attachError.value = t('gui.settings.general.errors.unconfirmed')
       await rereadAttach()
-      return
+      throw failed('unconfirmed')
     }
-    // The server corrects by the same rule and answers the stored value: the field shows that value.
-    attachValue.value = answered
+    attachStored.value = answered
     const reread = await rereadAttach()
-    if (reread !== answered) {
-      attachError.value = t('gui.settings.general.errors.reread_mismatch')
-      return
-    }
-    attachSaved.value = true
-  } catch (err) {
-    attachError.value = err instanceof Error ? err.message : String(err)
-  } finally {
-    attachSaving.value = false
-  }
+    if (reread !== answered) throw failed('reread_mismatch')
+  })
 }
 
-async function rereadAttach(): Promise<string | null> {
+async function rereadAttach(): Promise<number | null> {
   try {
-    const value = rowValue(await getSystemSettings(), ATTACH_UPLOAD_KEY)
-    if (value !== null) attachConfirmed.value = value
+    const value = attachIn(await getSystemSettings())
+    if (value !== null) attachStored.value = value
     return value
   } catch {
     return null
   }
 }
 
-// A success notice is for the value that was saved, not for what is typed afterwards.
-watch([scratchValue, scratchUnit], () => {
-  scratchSaved.value = false
-})
-watch(attachValue, () => {
-  attachSaved.value = false
-})
+// ── Flow work folder ──
+const workStored = ref<string | null>(null)
 
-// ── Unsaved changes guard ──
-const unsaved = computed(() =>
-  scratchDirty.value || attachDirty.value || scratchSaving.value || attachSaving.value)
-const { open: leaveOpen, answer: answerLeave } = useUnsavedLeaveGuard(() => unsaved.value)
+/** A blank value means the default: the effective folder. */
+const effectiveWork = (value: string) => value.trim() || FLOW_WORK_DIR_DEFAULT
+/** A cleared field stands for the default and shows it. */
+const fixWork = (text: string) => effectiveWork(text)
+
+/** The flow_work_dir row as the effective folder; null when the server has no such row. */
+function workIn(rows: SystemSettingRow[] | undefined): string | null {
+  const value = rowValue(rows, FLOW_WORK_DIR_KEY)
+  return value === null ? null : effectiveWork(value)
+}
+
+async function saveWork(folder: string) {
+  // The default is saved as a blank value: the stored one is cleared.
+  const value = folder === FLOW_WORK_DIR_DEFAULT ? '' : folder
+  const expected = effectiveWork(value)
+  await saveLine(FLOW_WORK_DIR_KEY, async () => {
+    if (rowValue(await saveFlowWorkDir(value), FLOW_WORK_DIR_KEY) === null) {
+      await rereadWork()
+      throw failed('unconfirmed')
+    }
+    const reread = await rereadWork()
+    if (reread !== expected) throw failed('reread_mismatch')
+  })
+}
+
+async function rereadWork(): Promise<string | null> {
+  try {
+    const value = workIn(await getSystemSettings())
+    if (value !== null) workStored.value = value
+    return value
+  } catch {
+    return null
+  }
+}
 
 onMounted(() => {
   void loadRoot()
@@ -452,40 +465,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.fgs-input.num {
-  width: 110px;
-}
-
-.fgs-input.unit {
-  width: 100px;
-}
-
-.confirm {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 10px 0 4px;
-  text-align: center;
-}
-
-.conf-ico {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-}
-
-.conf-ico.warn { background: #2a210e; color: #e2c76f; }
-
-.conf-who {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.conf-text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
+/* Every line keeps the same control column, as wide as the folder lines (wide), so the inputs line up. */
+.general-body { --asr-ctl: 360px; }
 </style>

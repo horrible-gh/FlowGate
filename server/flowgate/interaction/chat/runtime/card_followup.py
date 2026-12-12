@@ -4,13 +4,13 @@
   route or the API tool alike): :func:`arm` keeps one row per Flow (``chat_card_followups``) naming that chat, its user,
   the mode it started in and the wake-ups this chain has used. A start from a call this module woke keeps the count; any
   other start (the user's own call) begins a new chain at 0.
-* **1회 편집.** The claim of an edit-once call turns the mode to read_only at once. When that call starts a card run the
+* **Edit once.** The claim of an edit-once call turns the mode to read_only at once. When that call starts a card run the
   mode is put back to edit_once (``user_chat_source_access.hold_once``) so the wake-up claims it again: the start, every
   wake-up and the work each does are one edit-once. It goes back to read only when the work is over -- a woken call that
-  starts nothing more (its own claim), or a stop that wakes nobody (count spent, 안 함: :func:`_end`).
+  starts nothing more (its own claim), or a stop that wakes nobody (count spent, None: :func:`_end`).
 * **Wake.** The run's stop (``run_stop_hooks``, after the settlement commits; not a Stop, not ``gate_publish``) wakes the
-  armed chat when its user's mode is still edit or edit-once and the chat's 카드 후속 처리 (``card_followup_limit``,
-  default 3, 0 = 안 함) is not spent. Read and execute modes never wake. The call is an ordinary chat AI call of that user
+  armed chat when its user's mode is still edit or edit-once and the chat's Card follow-up (``card_followup_limit``,
+  default 3, 0 = None) is not spent. Read and execute modes never wake. The call is an ordinary chat AI call of that user
   on that chat (same AI pick, same mention) with one section in front saying why it was called; it writes its answer as
   an ordinary turn. Nothing else is shown in the chat.
 * **Once per stop.** ``armed`` -> ``waking`` is a CAS: one stop wakes once. A run that works again before the call

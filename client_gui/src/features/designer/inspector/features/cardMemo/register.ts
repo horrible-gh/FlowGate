@@ -3,7 +3,7 @@
 // the confirmed card share their memos); a Node without a definition or a card not saved yet draws nothing. After
 // the card's document lines, before the card approval bar. Only Flows with Graph cards (`unassigned` drafts,
 // `graph`, and `conflict` — listed read only): a v0.1 Flow's Node keeps its documents tab as it was.
-// flowgate.v02.0056 (0017-CH) — the header ✎ 메모 of these cards opens a new card memo (CardMemoButton) and draws the
+// the header ✎ Memo of these cards opens a new card memo (CardMemoButton) and draws the
 // memo windows; the v0.1 M document memo (features/memo) stays with v0.1 Flows.
 // the memo windows are the Frame's windows host (CardMemoWindows): drawn whatever is selected, so a
 // selection change never closes them; the header ✎ 메모 only opens one.

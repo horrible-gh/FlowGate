@@ -60,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0056 F2-2 — [작성] of a card line without a document (O3 0009-TR §4-2): an editor window on
+// [작성] of a card line without a document (O3 0009-TR §4-2): an editor window on
 // ModelessShell (the document windows' look). Nothing is made until [저장]: then the line's document is written
 // (cardLineWrite — the body after the server's front matter; a blank text makes an empty draft, a work plan line
 // is made as an empty plan with no text). After the 201 the window closes, the answer's line stands for the

@@ -21,7 +21,7 @@
        the body element is provided to the tab parts (INSPECTOR_BODY) so a part can
        take input over the whole tab; a `fill` tab's section takes the body's
        free height.
-       flowgate.v02.0053 T#9: one more header place — the ✎ 메모 part (`headerMemo`, the first that applies);
+       one more header place — the ✎ Memo part (`headerMemo`, the first that applies);
        without one the header keeps its dim, disabled ✎ 메모.
        (B1): the host also carries the card title save (`save-title`, the Center column's) — the
        header edits the card's title in its title area and saves it through the host.
@@ -165,7 +165,7 @@ const props = withDefaults(
     /** F137: choosing one of them. */
     chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
     /**
-     * flowgate.v02test.0042: a request to show one tab of one card (the Canvas card's 병합 충돌, a notification's [열기],
+     * a request to show one tab of one card (the Canvas card's merge conflict, a notification's [Open],
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
@@ -194,7 +194,7 @@ provide(INSPECTOR_HOST, host)
 const bodyElement = ref<HTMLElement | null>(null)
 provide(INSPECTOR_BODY, { element: bodyElement })
 
-// flowgate.v02.0056 F2-2: a card line written from here ([작성]) stands for the card's line until the Canvas read
+// a card line written from here ([작성]) stands for the card's line until the Canvas read
 // shows its document; every read shown settles them (and opens a document a refused [작성] waits for).
 const readTarget = computed(() => toInspectorTarget(props.selection))
 const target = computed(() => withWrittenCardLines(readTarget.value, cardLinesWritten(readTarget.value)))
@@ -245,9 +245,9 @@ onBeforeUnmount(
     }
   }),
 )
-// flowgate.v02.0074 T#2: a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
+// a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
 // 작업계획 line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
-// flowgate.v02test.0090 (rejection): and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
+// For a rejection, and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
 // the upload asked with, not the selected card's), so a view-only person's window is locked with the reason from here too.
 onBeforeUnmount(setWorkPlanEditOpener((_docId, flowId, projectId) =>
   workPlanOpener(flowId, host, () => documentRefusalOf(projectId, DOCUMENT_UPDATE, (key, params) => t(key, params ?? {}))),
@@ -324,7 +324,7 @@ const tabs = computed(() => {
     if (key === 'ai' || (key === 'settings' && requirement)) {
       return contributions.value.some(entry => entry.tab?.key === key)
     }
-    // flowgate.v02test.0042: a conditional tab (병합 · 충돌) only while a contribution to it is visible.
+    // a conditional tab (merge · conflict) only while a contribution to it is visible.
     if (INSPECTOR_CONDITIONAL_TABS.includes(key)) {
       return contributions.value.some(entry => entry.tab?.key === key && tabVisible(entry))
     }
@@ -389,7 +389,7 @@ const emptyTabMessage = computed(() => {
   if (!target.value?.docId && activeTab.value === 'qna') return ''
   // (CH): every card with settings has its form now (a Graph card, just placed
   // or done); a Node with none (a work plan card, a v0.1 document outside the sequence) keeps an empty
-  // settings area — no "why not" sentence (the 0052 T#2 reasons, "v0.1 단계에 속하지 않은 Node" among them).
+  // settings area — no "why not" sentence (including the reason that a Node is not part of a v0.1 stage).
   if (activeTab.value === 'settings') return ''
   return t('gui.designer.inspector.pane.empty')
 })

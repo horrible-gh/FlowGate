@@ -98,8 +98,7 @@ def is_excluded_from_orphan_scan(
     guess made from the directory shape.
 
     W3 exists as a safety net for the window before a row is written and for a migration in
-    progress. It matches a DIRECTORY component shaped like a document code (`the earlier implementation`) — the
-    room name the design chose — with the digit width the project actually configured.
+    progress. It matches a DIRECTORY component shaped like a document code (for example, `0001-R`) with the digit width the project actually configured.
     """
     parts = tuple(relative_parts)
     if parts and parts[0] in _ATTACHMENT_SCAN_EXCLUDED_TOP:      # W1

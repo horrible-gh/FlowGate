@@ -77,7 +77,7 @@ def get_group_branch_changes(
 ):
     """Tracked paths changed from the base branch through the group worktree.
 
-    ``base`` (flowgate.v02.0024 TR0004 rev2) compares against that local branch instead
+    ``base`` compares against that local branch instead
     of the group's own work base — the Designer passes the project Base here.
     """
     try:
@@ -92,10 +92,10 @@ def get_base_file_diff(
     path: str,
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
-    """Old/new content of one base-checkout file (0326 R0001 / NR0005 §4).
+    """Old/new content of one base-checkout file.
 
     HEAD blob vs the working tree — the same pair the base file explorer's dirty
-    markers are computed from. The client renders the line diff (NR0005 option b).
+    markers are computed from. The client renders the line diff.
     """
     try:
         return git_service.read_base_file_diff(project_id, path)
@@ -112,7 +112,7 @@ def get_group_file_diff(
     base: str | None = None,
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
-    """Old/new content of one group-branch file (0326 R0001 / NR0005 §4).
+    """Old/new content of one group-branch file.
 
     merge-base blob vs the group worktree (checkout-free fallback: the branch
     commit's blob). ``ref`` pins the commit like the blob endpoint does; ``base``
@@ -267,7 +267,7 @@ def post_group_finalize(
 def get_group_finalize_target(
     group_id: str, target: str | None = None, user=Depends(get_current_user)
 ):
-    """flowgate.default.0665 T0004: what merging into ``target`` (default: the group's
+    """What merging into ``target`` (default: the group's
     work base) means -- unmerge support and the work-base commits that would flow
     into a different target.  Read-only; the approval UI asks before a risky target."""
     denied = _check_group_permission(user, group_id, "project.git.read")
@@ -311,7 +311,7 @@ class WorkBaseConfirmBody(BaseModel):
 def post_group_work_base_confirm(
     group_id: str, body: WorkBaseConfirmBody, user=Depends(get_current_user)
 ):
-    """Administrator confirmation of an unverified work-base floor (0665 T0004)."""
+    """Administrator confirmation of an unverified work-base floor."""
     if not user.get("is_admin"):
         return _error_response(403, "forbidden", "administrator only")
     try:

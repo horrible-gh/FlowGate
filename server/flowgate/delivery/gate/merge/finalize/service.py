@@ -244,7 +244,7 @@ def _finalize_state(group_id: str, *, preview_ac: bool = False) -> dict:
         and _gs.db_git.session_kind(open_session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE
         else None
     )
-    # 0481 D0006 §6.4 / L0007 §2.11: the finalize panel's own "승인 대기" entry
+    # The finalize panel's own "Awaiting approval" entry
     # badge needs to tell a still-resolving conflict (review_state is None/absent)
     # apart from one already sitting in resolved_pending_review/re_review/
     # applying/reconciling — this endpoint is the only state poll GitFinalizePanel
@@ -390,7 +390,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
             username=username, secret=secret,
         )
         if proc.returncode != 0:
-            # flowgate.v02test.0128: _run_git already retried a passing failure; say why the last
+            # _run_git already retried a passing failure; say why the last
             # try failed (timeout / network / auth / ...) so the screen can name it.
             raise _command_error(proc, "fetch")
         if work_base_ref == base_branch and _gs._ref_exists(base_root, f"refs/remotes/origin/{base_branch}"):
@@ -419,7 +419,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
     except GitServiceError as exc:
         # Nothing to absorb is never an error: a Flow whose floor is not usable yet
         # answers no_change when its HEAD already contains the source (no merge, no
-        # floor write), so a run's 받아오기 does not stop on a record it does not need.
+        # floor write), so a run's Fetch does not stop on a record it does not need.
         if reconstruct or exc.code not in (scope_base.ERR_UNVERIFIED, scope_base.ERR_DIVERGED):
             raise
         source_sha = scope_base.rev_commit(wt_path, source_ref)
@@ -449,7 +449,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
     if before_update is not None:
         before_update({"head": (before.stdout or "").strip(), "source_sha": source_sha,
                        "source_ref": source_ref, "floor_before": floor_before})
-    # flowgate.v02test.0068: zdiff3, like the finalize merge. Without the base block the update
+    # zdiff3, like the finalize merge. Without the base block the update
     # conflict had no "both sides changed" evidence at all: the one-side-dropped check never ran on
     # it and the resolver could not see what each side had changed.
     proc = _gs._run_git(
@@ -497,7 +497,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
                     "result_head": committed.get("result_head"),
                     "merge_id": merge_id, "eol_only_paths": eol.get("eol_only") or [],
                 }}
-            # flowgate.v02test.0068: an update conflict is announced like a merge conflict, so the
+            # An update conflict is announced like a merge conflict, so the
             # open Git tab reads the conflict card at once instead of on the next tab switch.
             _gs._emit("git_merge_conflict", project_id, group_id, {
                 "project": project_id, "group_id": group_id,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register FlowGate's first AI provider (flowgate.default.0292 T0003).
+"""Register FlowGate's first AI provider.
 
 Until now a finished install started with an EMPTY `ai_providers` table, so nothing
 AI-driven worked until an operator found the AI settings screen and registered a
@@ -8,7 +8,7 @@ provider by hand. Worse, the omission only surfaced much later, at run time, as
 not "nothing was ever registered".
 
 setup.sh / setup.ps1 now ask one y/n question right after the admin account and hand
-the whole job here (0292 CH0002: "UX is merged, the logic stays separate" — the same
+the whole job here ("UX is merged, the logic stays separate" — the same
 split create_dev_user.py already uses). Everything about *which* provider and *what*
 command lives in this one script, so the two shells never carry a second copy of the
 prompts or of the command catalog.
@@ -39,7 +39,7 @@ Environment fallbacks (for unattended installs; CLI flags win):
     FLOWGATE_AI_SKIP_PERMISSIONS  1 to register the command with permission confirmation
                              switched off (same as --skip-permissions; default: off)
 
-Permission confirmation is ON by default (0371 NR0007 §5). The catalog commands used to
+Permission confirmation is ON by default. The catalog commands used to
 carry each CLI's permission-skip flag, so every seeded provider silently ran without one —
 a choice no operator ever made. It is still available, it just has to be asked for, here or
 in the AI settings screen. Be aware of the trade in both directions: with it off, an
@@ -148,7 +148,7 @@ def skip_permissions_requested(args) -> bool:
 
     Explicit means explicit: a flag or an env var set for this install. There is no
     "smart" fallback that turns it on because a host looks unattended — that is exactly
-    how it ended up on for everyone (0371 NR0007 §5).
+    how it ended up on for everyone.
     """
     if getattr(args, "skip_permissions", False):
         return True
@@ -250,7 +250,7 @@ def _prompt_permission_skip(svc, kind: str, command: str) -> str:
     """Offer the permission-skip opt-in for a kind that has one. Default is no.
 
     Asked here rather than assumed, because both answers cost something and only the
-    operator knows which cost this host can pay (0371 NR0007 §5).
+    operator knows which cost this host can pay.
     """
     if svc.permission_skip_rule(kind) is None or svc.has_permission_skip(kind, command):
         return command

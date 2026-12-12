@@ -127,7 +127,7 @@ DEFAULT_TIME_LIMIT_MINUTES = 240
 DEFAULT_TIME_LIMIT_SEC = DEFAULT_TIME_LIMIT_MINUTES * 60
 DEFAULT_RESTART_COUNT = 3
 LIMIT_MIN, LIMIT_MAX = 1, 999
-# flowgate.v02test.0053 0003-T (1-A): 검증 최대 횟수 (a whole number of 1 or more). 검증 1회 최대 시간 is the seconds
+# Maximum verification count (a whole number of 1 or more). The per-verification maximum time is the seconds
 # field ``verify_run_sec`` (60..1800, ``SECOND_RANGES``: the self-check run's own ceiling, ``tr_self_check_service``).
 VERIFY_RUN_CHOICES = (1, 2, 3, 5, 10)
 VERIFY_RUNS_MIN = 1                     # no upper bound: the earlier implementation 'a whole number of 1 or more'
@@ -176,8 +176,8 @@ _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the no
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
-CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # F172-2: the two-stage run only
-# F172-2: true runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
+CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # The two-stage run only
+# True runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
 SCENARIO_PRE_APPROVAL = Field(PRE_APPROVAL_SETTING, FLAG, False)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)

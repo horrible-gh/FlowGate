@@ -6,10 +6,10 @@
        (0001-R §4.1.1). 정렬 / 배치 ▾ is the same entry as the Edit menu's 정렬 / 배치… and emits
        the same command. the earlier change the earlier implementation: `disabled` (no work target yet) keeps every tool
        on screen but dimmed and unavailable, as the confirmed initial-state design draws it.
-       flowgate.v02.0059 T#1 (0011-CH contract A): [선택] is back for multi-selection only (no add
+       [선택] is back for multi-selection only (no add
        node / connect mode): a toggle whose ON / OFF (`selectMode`, the Center session's) shows on the
        button; it emits `edit.select-mode` and the Shell switches the mode.
-       flowgate.v02.0059 T#2 (0011-CH contract D): 정렬 / 배치 ▾ opens a drop-down of the same commands as
+       sort / placement ▾ opens a drop-down of the same commands as
        the Edit menu's 정렬 / 배치 submenu — six 정렬 and two 균등 분배 of the selected cards, then 자동 배치 —
        each unavailable while too few cards are selected (`targets`, the Menu Bar's). A choice, Escape or a
        press outside closes it.
@@ -266,7 +266,7 @@ const props = withDefaults(
     /** the open Flow's structure edits can be undone / redone (Edit menu follows the same). */
     canUndo?: boolean
     canRedo?: boolean
-    /** flowgate.v02.0059 T#1: the [선택] mode is on. */
+    /** the [선택] mode is on. */
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
@@ -366,7 +366,7 @@ const runButtons = computed(() =>
 
 // alignment / layout ▾ — the Edit menu's alignment / layout commands, then auto-layout. The drop-down
 // is placed under its button in the viewport (fixed), so the Toolbar's own scrolling never clips it.
-// flowgate.v02.0068 T#2: auto-layout is 가로 자동정렬 / 세로 자동정렬 (0004-D §6.3), one group after a separator.
+// auto-layout is Horizontal auto-layout / Vertical auto-layout (0004-D §6.3), one group after a separator.
 const ARRANGE_MENU = DESIGNER_LAYOUT_GROUPS
 const arrangeOpen = ref(false)
 const arrangeRoot = ref<HTMLElement | null>(null)
@@ -682,7 +682,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 2px #102239;
 }
 
-/* flowgate.v02.0059 T#1: [선택] ON stays lit until it is turned off. */
+/* [선택] ON stays lit until it is turned off. */
 .designer-tool.is-on,
 .designer-tool.is-on:hover:not(:disabled) {
   border-color: #58a6ff;

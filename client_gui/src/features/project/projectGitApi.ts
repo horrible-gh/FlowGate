@@ -188,7 +188,7 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
       status: active ? data.status || null : null,
       actionScope: active ? data.action_scope || null : null,
     }
-    // flowgate.v02test.0066 (#36-1): only when asked, so every other reader keeps the same answer shape.
+    // only when asked, so every other reader keeps the same answer shape.
     if (options.conflictProgress) {
       const p = data.conflict_progress
       activity.conflictProgress = active && p && typeof p.done === 'number' && typeof p.total === 'number'

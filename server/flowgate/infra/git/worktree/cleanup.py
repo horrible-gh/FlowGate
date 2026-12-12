@@ -13,6 +13,10 @@ frozen_sha) and the origin work-branch SHA. Each step is idempotent: an already-
 step is detected and skipped; a value that is neither the recorded one nor absent stops
 the job in recovery_required and nothing is deleted.
 
+The Flow's ``work`` folder (self-check copies; ``service.flow_work_target``, recorded as
+``work_path``) is deleted with the worktree files in files_emptied, after checking again where it lands on
+disk (``_work_left``); a work folder that is back counts as files back, in the steps and in recovery alike.
+
 The deletion rules are the old ``_cleanup_group_slot`` ones, unchanged: the local branch
 goes only when its content is already in base / the merge target (merged) or on origin
 (pushed); the origin work branch is retro-deleted only for merged slots (legacy leftovers) and that delete stays best-effort.
@@ -110,6 +114,7 @@ class _Slot:
     pins: list            # [[ref name, recorded sha, approval job id], ...]
     remote_sha: Optional[str]
     reason: str = REASON_APPROVED
+    work_path: Optional[Path] = None   # the Flow's work folder (self-check copies); None = nothing to delete
 
 
 def _payload(job: dict) -> dict:
@@ -124,7 +129,8 @@ def _slot_of(job: dict) -> _Slot:
     return _Slot(job["project_id"], job["group_id"], p["branch"], p.get("branch_sha"),
                  bool(p.get("branch_delete")), Path(p["wt_path"]), base_root,
                  list(p.get("pins") or []), p.get("remote_sha"),
-                 p.get("reason") or REASON_APPROVED)
+                 p.get("reason") or REASON_APPROVED,
+                 Path(p["work_path"]) if p.get("work_path") else None)
 
 
 def _git(repo: Path, args: list, **kw):
@@ -154,6 +160,22 @@ def _leftovers(wt_path: Path) -> Optional[list]:
         return None
     except NotADirectoryError:
         return [wt_path]
+
+
+def _work_left(s: _Slot) -> Optional[Path]:
+    """The recorded work folder while it is still on disk and still safe to delete; else None.
+
+    Checked again where it lands on disk now (``service.flow_work_collision``): a symlink put on its way after the
+    record was written must not turn the delete onto the base checkout, the storage root or the worktree. Such a
+    folder is left alone (logged), and the cleanup goes on without it."""
+    from flowgate.infra.git.worktree.service import flow_work_collision
+    if s.work_path is None or not os.path.lexists(s.work_path):
+        return None
+    kept = flow_work_collision(s.work_path, s.wt_path, s.base_root)
+    if kept is not None:
+        _log.warning("cleanup leaves the work folder %s: deleting it would take %s", s.work_path, kept)
+        return None
+    return s.work_path
 
 
 def _registered(s: _Slot) -> Optional[bool]:
@@ -223,10 +245,13 @@ def _slot_record(base_root: Path, state: dict, project_name: str, approvals: lis
         branch_delete = bool(branch_sha)
     else:
         branch_delete = bool(branch_sha) and _branch_delete_rule(base_root, state, branch, status)
+    # the Flow's work folder where the flow_work_dir setting puts it now, recorded like the worktree path
+    from flowgate.infra.git.worktree.service import flow_work_target
+    work = flow_work_target(project_name, branch, base_root)
     return {
         "reason": reason, "status": status, "branch": branch, "branch_sha": branch_sha,
         "branch_delete": branch_delete, "wt_path": str(_gs.src_root(project_name, branch)),
-        "pins": pins, "remote_sha": remote_sha,
+        "pins": pins, "remote_sha": remote_sha, "work_path": str(work) if work else None,
     }
 
 
@@ -397,7 +422,8 @@ def _remove_entry(path: Path) -> None:
 
 def _empty_files(ctx: store.JobContext, s: _Slot) -> None:
     """start -> files_emptied, under G. The slow part of the teardown (deleting the
-    tree) happens here, so the M hold that follows stays short."""
+    tree, then the Flow's recorded work folder) happens here, so the M hold that
+    follows stays short."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.worktree.service import _force_rmtree
     g = _acquire(ctx, "G", s)
@@ -420,6 +446,12 @@ def _empty_files(ctx: store.JobContext, s: _Slot) -> None:
                     _remove_entry(entry)
                 if _leftovers(s.wt_path):
                     raise _transient("files_not_emptied")
+        work = _work_left(s)
+        if work is not None:
+            store.ensure_lease(ctx)
+            _remove_entry(work)
+            if os.path.lexists(work):
+                raise _transient("work_not_emptied")
         _phase(ctx, "files_emptied")
     finally:
         _release(ctx, g)
@@ -434,8 +466,8 @@ def _run_m(ctx: store.JobContext, s: _Slot, args: list):
 def _unregister(ctx: store.JobContext, s: _Slot) -> None:
     """files_emptied -> unregistered, under M."""
     from flowgate.infra.git.worktree.service import _force_rmtree
-    if _leftovers(s.wt_path):
-        _phase(ctx, "start")                 # 4.4: files are back -> empty them first
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
+        _phase(ctx, "start")                 # 4.4: files (or the work folder) are back -> empty them first
         raise _transient("files_reappeared")
     m = _acquire(ctx, "M", s)
     try:
@@ -579,14 +611,17 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
 # ── Recovery deciders (lock-free F reads) ───────────────────────────────────────
 
 def _decide_start(job: dict) -> "runner.Decision":
-    if _leftovers(_slot_of(job).wt_path):
+    s = _slot_of(job)
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
         return runner.Decision(runner.NOT_APPLIED)
     return runner.Decision(runner.APPLIED_NEXT, next_phase="files_emptied")
 
 
 def _decide_files_emptied(job: dict) -> "runner.Decision":
     s = _slot_of(job)
-    if _leftovers(s.wt_path):
+    # files (or the work folder) back after the step: empty them again first, as _unregister would. The
+    # registration may already be gone (stopped before the phase was written), so this is checked before it.
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
         return runner.Decision(runner.NOT_APPLIED, resume_phase="start")
     reg = _registered(s)
     if reg is None:

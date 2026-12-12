@@ -136,7 +136,7 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
 
 
 def _scenario_of_report(flow_id, node, docs, report):
-    """F172-2: the scenario a one-stage test card's report approval records approved with it — the scenario line's
+    """The scenario a one-stage test card's report approval records approved with it — the scenario line's
     TS the report was run from (its ``target_id`` / ``triggered_by``), not approved yet — else None.
     A legacy ``scenario_omitted`` card and any other card have none."""
     from flowgate.flow.card.documents import slots
@@ -257,7 +257,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
                 reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
             return result
 
-        # F172-2: a scenario recorded with its one-stage report (no instruction used) was run already: no admission
+        # A scenario recorded with its one-stage report (no instruction used) was run already: no admission
         ts = next((d for _s, d, c in targets if d.get("type_code") == "TS"
                    and (c is None or outputs.instruction_type(flow_id, node))), None)
         if body["action"] == "approve" and ts:
@@ -332,13 +332,13 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         from flowgate.flow.card.completion import human
         human.refresh(flow_id)
         if not (isinstance(result, dict) and result.get("replayed")):
-            # F132: a report written by an attempt the user stopped has no result merge left;
+            # A report written by an attempt the user stopped has no result merge left;
             # commit its kept changes now, outside the Flow guard (git takes the group lock).
             from flowgate.delivery.report.commit import commit as tr_commit
             tr_commit_result = tr_commit.on_graph_report_approved(flow_id, body["doc_id"])
             if tr_commit_result is not None:
                 # The decision's own canvas event went out before this commit existed; the card's
-                # reflection line (반영결과) reads again on this one.
+                # reflection line reads again on this one.
                 canvas_events.publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id,
                     reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
                 if isinstance(result, dict):

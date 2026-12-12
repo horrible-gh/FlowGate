@@ -1,4 +1,4 @@
-// flowgate.v02.0051 stage 2 — the 작업 card's own parts (0035 v7 work.*): the instruction (T) + report (TR)
+// the work card's own parts (0035 v7 work.*): the instruction (T) + report (TR)
 // slot lines in the documents tab and the run-card items of the ⋯ menu. Task cards in every
 // ownership, with or without a bound document (0051-R §2.3: a Graph Node without a document still
 // shows the card's structure — empty lines, disabled items). The common header actions (승인 · 반려 ·

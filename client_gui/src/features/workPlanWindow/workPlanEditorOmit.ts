@@ -1,4 +1,4 @@
-// flowgate.v02.0074 T#5 (D#1 §3.7 · §6.2): 「지시 생략」 of a row (`omitStep`, its rules workPlanOmitState). The deploy
+// 「지시 생략」 of a row (`omitStep`, its rules workPlanOmitState). The deploy
 // status (`GET …/work-plan/deploy`) is read when the plan is read and after every save; a plan that cannot deploy (or
 // whose status read failed) offers no 「지시 생략」. One click, one at a time, in order: the fixed text on the row's
 // pre-instruction through the Step window's own path (applyStepDraft, origin human), the one PUT of this window (a

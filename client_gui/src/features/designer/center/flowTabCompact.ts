@@ -1,4 +1,4 @@
-// flowgate.v02test.0088 — the Flow tab strip's 번호만 보기, per tab: a double click on a tab folds that tab alone to its
+// the Flow tab strip's Numbers only, per tab: a double click on a tab folds that tab alone to its
 // number (again = back); the other tabs do not change.
 //
 // The folded tabs' flowIds are kept in this browser's localStorage (the person's view, like the attachments list's sort)

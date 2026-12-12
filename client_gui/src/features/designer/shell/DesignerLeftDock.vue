@@ -11,7 +11,7 @@
        initial-state design draws them, but the Project tree stays shown and clickable — a
        click there is how the user makes the first selection (0001-R §2). The Explorer search
        is available whenever a Project is open.
-       flowgate.v02.0043: the Shell's Explorer state request (File menu: Group / Flow 열기,
+       the Shell's Explorer state request (File menu: Group / Flow Open,
        Group 닫기) and refresh token (a new Group / Flow) pass through to the Project Explorer.
        F148-5: the Project Explorer gets the open Projects (one root each).
        열기 of an open Project brings the Project Explorer to the front (the Dock expanded). 새 그룹 from another

@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#11 — the test section's rules (D#1 §8, §10.1 테스트 column, §10.2 T#11 row). Pure
+// the test section's rules. Pure
 // functions over the target and the test view of its document (`GET /documents/{doc_id}/test-document`,
 // normalized by `@/features/document`): which form the TS has, the Case tally, the run state, the run
 // history rows and whether starting and cancelling a run are possible now.
@@ -443,9 +443,9 @@ export function testSpecErrorKey(kind: TestSpecFailureKind): string {
   return kind === 'forbidden' || kind === 'not_found' || kind === 'network' ? `error.${kind}` : 'error.other'
 }
 
-// --- flowgate.v02.0051 stage 2 — the v7 테스트 card lines ---
-// flowgate.v02.0053 T#5 (0053 CH) — instruction · 시나리오 · report (cases → 시나리오, 결과 → report, no type code in a
-// name). The lines are the card's documents the server made when it was placed (T#1: instruction TS, 시나리오 the
+// --- the v7 test card lines ---
+// instruction · scenario · report (cases → scenario, result → report, no type code in a
+// name). The lines are the card's documents the server made when it was placed (instruction TS, scenario the
 // same TS — the cases live in it, contract 2 — and report TSR), so a test card without a bound document still
 // shows and opens them. Without card lines (a TS / TSR document Node) the test view and the bound document
 // fill them as before. The instruction line is hidden when the card's settings omit the instruction (v7).

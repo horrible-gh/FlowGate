@@ -1,8 +1,8 @@
 """Flow engine router — the one place that says which engine owns a Flow.
 
-Two facts decide it: a Graph assignment record (DB0010 T13) and a v0.1 sequence
+Two facts decide it: a Graph assignment record and a v0.1 sequence
 (``find_sequence_by_group_root``, the v0.1 lookup itself — not re-implemented). Before migration
-143 every Flow has "no assignment record" (DB0010 §1). The v0.1 contact delegation lives in
+143 every Flow has "no assignment record". The v0.1 contact delegation lives in
 ``v01_contact``; Graph requests check ownership here inside their Flow guard.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ def block(flow_id: str, own: Ownership) -> dict:
 
 
 def require_graph_editable(flow_id: str, own: Ownership) -> None:
-    """L0009 §2.2.2: draft save / validation / confirmation need ``unassigned`` or ``graph``."""
+    """Draft save / validation / confirmation need ``unassigned`` or ``graph``."""
     if own.state == "v01":
         raise GraphApiError(409, "flow_owned_by_v01", {
             "flow_id": flow_id, "ownership": "v01", "sequence_root_doc_id": own.sequence_root_doc_id,

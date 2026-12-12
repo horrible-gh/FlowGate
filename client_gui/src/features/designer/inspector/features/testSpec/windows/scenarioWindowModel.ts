@@ -83,7 +83,7 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
  */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
 /**
- * flowgate.v02test.0123 F123-3: the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
+ * the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
  * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
  */
 export const NEW_CASE_TIMEOUT = 300

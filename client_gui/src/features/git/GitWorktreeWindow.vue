@@ -80,11 +80,11 @@
 // z-index), owned by the panel as GitConnectWindow is — it never opens a Center canvas tab.
 //
 // The tab bodies are the 0066 parts: `파일 관리` is the changed-files list and the commit line at
-// its bottom (T#2), `Base 반영` the v27 merge body (T#3), `Diff` the target comparison list and the
+// its bottom, `Base Apply` the merge body, `Diff` the target comparison list and the
 // panel's Center Diff as its detail. Every value and action is the worktree session's or that
 // diff's; the window holds no Git state of its own.
 //
-// T#4 (0067-R §6): a file opens in the `Diff` tab — from its list, or from a `파일 관리` row, which
+// A file opens in the `Diff` tab — from its list, or from a `File management` row, which
 // brings the window to `Diff`. `목록으로` closes the file and goes back to where it was opened: a row
 // of the list (compareBase = the list's target) back to the list, a `파일 관리` row (compareBase
 // null — only that tab opens one) back to `파일 관리`. Closing the window closes the file too.

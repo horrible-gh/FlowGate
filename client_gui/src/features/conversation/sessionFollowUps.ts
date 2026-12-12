@@ -17,7 +17,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   // run's own result lines take over.
   const timeline = computed(() => {
     const display = state.runId !== null ? state.runDisplay : null
-    // flowgate.v02test.0029 / 0067 #46: a person's message sent with [AI 호출] while the AI was answering waits ("대기")
+    // a person's message sent with [AI 호출] while the AI was answering waits ("대기")
     // for the answer that follows the current one, and one untimed line after every entry says so (with how many wait).
     const view = followUp.value
     const activities = display || view
@@ -31,7 +31,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   })
   const running = computed(() => state.runId !== null)
   /**
-   * flowgate.v02test.0067 #46 — the follow-up ("이어서 답하기"), judged from the chat, not from the screen.
+   * the follow-up ("Continue answering"), judged from the chat, not from the screen.
    *
    * A message sent with [AI 호출] while the chat's AI answers is stored at once; its AI call is not started next to
    * the running one (one run per chat). It is marked instead (followUps.ts: kept in this browser per user and chat, so
@@ -168,7 +168,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     if (ended) void Promise.resolve().then(() => settleFollowUp(ended.chatId, ended.gen, ended.end))
   })
   /**
-   * flowgate.v02test.0067 #2 — an edit / edit-once / execute call while a card of the Flow runs.
+   * an edit / edit-once / execute call while a card of the Flow runs.
    *
    * The server refuses it (409 `graph_run_locked` while the Flow's Graph run is running, paused or stopping; 409
    * `run_in_progress` while another run — a card's, or another chat's edit — holds the group's AI slot). That is no

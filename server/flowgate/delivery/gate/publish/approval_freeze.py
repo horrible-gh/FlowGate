@@ -37,7 +37,7 @@ Deviations from L, recorded as design changes (0669 chat):
   spawn / exec_* recording of L 2.20.3 is not built yet, so RESULT_UNKNOWN_PROTECTED
   never occurs; a timeout is judged by the following pin observation (4.6 (3)), which
   L already makes authoritative.
-* ``handle_lockfile`` (changed by flowgate.v02test.0128 F128-3; it never cleared before, for want
+* ``handle_lockfile`` (it never cleared before, for want
   of a spawn registry to prove FlowGate's own children gone): the verdict is
   ``infra.git.lockfile.judge``. A lockfile younger than LOCKFILE_STALE_AGE_SEC is WAIT; an older
   one of the Group checkout (index.lock / HEAD.lock / branch ref lock) with no FlowGate git

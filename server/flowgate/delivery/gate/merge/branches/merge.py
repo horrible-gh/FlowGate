@@ -17,7 +17,7 @@ nothing new on the resolve or review side:
   are the existing ``conflict``/``git_service`` functions, reached with ``project_id``
   instead of ``group_id``;
 * the AI resolver is the existing ``resolve_conflict`` run. The user opens the
-  ``GitConflictResolverDialog``, selects a Provider, and clicks ``[기 호출]`` to start it;
+  ``GitConflictResolverDialog``, selects a Provider, and clicks ``[Invoke AI]`` to start it;
   the server never auto-starts the resolver. ``auto_authority`` is always False:
   the resolved candidate always stops at ``resolved_pending_review`` for a person.
 
@@ -677,7 +677,7 @@ def settle_new_conflict(
       committed on the spot). This is the only automatic step.
     * Otherwise the attempt stays open in ``conflict`` state. The AI resolver is NOT
       started automatically. The user opens ``GitConflictResolverDialog``, selects a
-      Provider, and clicks ``[AI 호출]`` (``/ai-resolve``) to start it.
+      Provider, and clicks ``[Invoke AI]`` (``/ai-resolve``) to start it.
 
     ``start_run`` and ``provider_id`` are accepted for call-site compatibility but are
     intentionally ignored for the non-EOL-only path.

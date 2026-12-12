@@ -41,12 +41,12 @@
 // workspace: Topbar and Sidebar are not rendered and the routed screen gets the whole
 // viewport. Every other route keeps the App chrome exactly as before.
 //
-// flowgate.v02.0040: a Project opened with the Dialog's "열기" goes straight to the Designer.
+// a Project opened with the Dialog's "열기" goes straight to the Designer.
 // features/project is router-free, so the move happens here, at the one Dialog mount both
 // the Sidebar and the Dashboard open. If the move does not happen, the Dialog's one-shot
 // explicit-open signal is dropped so it cannot reach a later, unrelated Designer entry.
 //
-// flowgate.v02.0043: the Designer's File › Designer "닫기" leaves the Designer for the Dashboard.
+// the Designer's File › Designer "닫기" leaves the Designer for the Dashboard.
 // The Designer Shell is router-free as well, so it emits `close-designer` and the move happens
 // here, on the routed screen.
 //

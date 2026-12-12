@@ -169,7 +169,7 @@ def command_limits_status(user=Depends(require_permission("system.settings.manag
 
 @router.post("/command-limits/queue/{line}/{request_id}/force-end")
 def force_end_command(line: str, request_id: str, user=Depends(require_permission("system.settings.manage"))):
-    """[강제종료] on one row of the waiting / running list: the request ends now, whatever holds
+    """[Force stop] on one row of the waiting / running list: the request ends now, whatever holds
     it (``command_queue.force_end``). Answers ``{"ended": true}``; an unknown request is 404."""
     from flowgate.infra.process import command_limits, command_queue
     if line not in command_limits.LINES:

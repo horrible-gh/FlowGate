@@ -35,7 +35,7 @@
       >
         <template v-if="dialog.phase === 'confirm' || dialog.phase === 'running'">
           <p class="graph-tm-label" data-test="graph-time-machine-start" :data-node-id="dialog.nodeId">{{ titleOf(dialog.nodeId) }}</p>
-          <!-- flowgate.v02test.0001 T#1: the card and one line only; how the restore works is not the person's to read. -->
+          <!-- the card and one line only; how the restore works is not the person's to read. -->
           <p class="graph-tm-text">{{ t('gui.designer.center.time_machine.confirm_line') }}</p>
           <p v-if="dialog.notice" class="graph-tm-text is-notice" role="alert" data-test="graph-time-machine-notice" :data-notice="dialog.notice">
             {{ t(`gui.designer.center.time_machine.notice_${dialog.notice}`) }}

@@ -45,14 +45,14 @@ export type DesignerTopCommand =
   | 'edit.delete'
   /** alignment / equal distribution of the selected cards (DESIGNER_ARRANGE_GROUPS). */
   | DesignerArrangeCommand
-  /** flowgate.v02.0068 T#2: horizontal / 세로 자동정렬 (DESIGNER_AUTO_LAYOUT_COMMANDS). */
+  /** horizontal / Vertical auto-layout (DESIGNER_AUTO_LAYOUT_COMMANDS). */
   | DesignerAutoLayoutCommand
   | 'edit.select-all'
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] toggle (area / click multi-selection on the Canvas). */
+  /** the Toolbar's [선택] toggle (area / click multi-selection on the Canvas). */
   | 'edit.select-mode'
   | 'run.next'
   | 'run.all'
-  /** flowgate.v02.0061 T#14: 일시정지 (running -> paused) and 재개 (paused -> running), Toolbar only. */
+  /** Pause (running -> paused) and Resume (paused -> running), Toolbar only. */
   | 'run.pause'
   | 'run.resume'
   | 'run.stop'
@@ -412,7 +412,7 @@ function isRunCommandEnabled(cmd: DesignerTopCommand, phase: DesignerRunPhase): 
 }
 
 /**
- * flowgate.v02.0061 T#14 — the run band beside the run buttons (the place of 0056's "멈춤 · 다음 카드 N개 대기"): the
+ * the run band beside the run buttons (the place of 0056's "Stopped · Next card: N waiting"): the
  * run's status, its command, why an idle run is idle, its running / requested AI executions against the Flow's limit,
  * and the approved cards whose successors wait for the next command.
  */
@@ -537,9 +537,9 @@ export interface DesignerMenuTargets {
   runStopRetry?: boolean
   /** the open Flow's run status is not confirmed yet (every run command waits). */
   runUnknown?: boolean
-  /** flowgate.v02test.0090: the server refused this person `project.run` here — every run command but Stop is off. */
+  /** the server refused this person `project.run` here — every run command but Stop is off. */
   runRefused?: boolean
-  /** flowgate.v02.0143 T#1 / F57-3: an AI holds a card's question of the open Flow's idle or paused run (`runCommandHold`): 다음 단계 / 전체 실행 / 재개 wait. */
+  /** an AI holds a card's question of the open Flow's idle or paused run (`runCommandHold`): Next Step / Run All / Resume wait. */
   runHold?: boolean
 }
 

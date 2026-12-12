@@ -15,12 +15,12 @@
        the document icon): the document's 검수·반려 이력 window (a `history` event). A line may leave it out
        (`history: false`) or hand the number of entries it knows (`historyCount`).
        a line may carry its `author` (the row names the instruction line's).
-       flowgate.v02.0056 F2-2 (O3 0009-TR §4) — the three states of a card line: no document ("문서 없음" with
+       the three states of a card line: no document ("문서 없음" with
        [작성]), a document without a body (`blank`: "비어 있음" — its name and document icon open it straight in
        the editor) and a usual line. A line carries its row actions (`actions`, the docRowActions list: [작성] ·
        [AI 호출], an `action` event with the key) and its history number with the AI review / rejection split
        for the history button's hover text (`historyDetail`).
-       flowgate.v02.0056 (0017-CH) — [AI 호출] is a robot icon button (its words the tooltip, a spinner while it runs).
+       [AI 호출] is a robot icon button (its words the tooltip, a spinner while it runs).
        A blank line's document icon is the hollow outline (no "비어 있음" words).
        the `io` scoped slot (`{ line, docId }`): drawn before the buttons of a line that has
        a document — a document line with an id, not empty, not a nav line. The card feature puts the document's
@@ -203,11 +203,11 @@ export interface InspectorSlotView {
   readonly author?: string | null
   /** the card line (its slot) behind the line, when the line shows one. */
   readonly cardSlot?: string | null
-  /** flowgate.v02.0056 F2-2: the line's document has no body yet ("비어 있음"; opening it opens its editor). */
+  /** the line's document has no body yet ("비어 있음"; opening it opens its editor). */
   readonly blank?: boolean
   /** the AI reviews and rejections behind `historyCount` (the history button's hover text). */
   readonly historyDetail?: { readonly reviews: number; readonly rejections: number } | null
-  /** flowgate.v02.0056 F2-2: the line's row actions ([작성] · [AI 호출]), drawn before the history button. */
+  /** the line's row actions ([작성] · [AI 호출]), drawn before the history button. */
   readonly actions?: readonly SlotAction[]
   /** The feature's own test ids for the line's state, summary, nav and open (its specs read them). */
   readonly testIds?: (InspectorSlotTestIds & { readonly nav?: string; readonly open?: string }) | null
@@ -220,7 +220,7 @@ const props = withDefaults(
     /** ✎ (open straight in the editor) on every line that opens. */
     editable?: boolean
     /**
-     * flowgate.v02test.0090 — the server's sentence for refusing to edit the card's documents (`project.document.update`), or
+     * the server's sentence for refusing to edit the card's documents (`project.document.update`), or
      * null: ✎ is shown disabled with it as its tooltip, and a document without a body opens in the viewer instead of the editor.
      */
     editRefusal?: string | null
@@ -332,7 +332,7 @@ function historyTitle(line: InspectorSlotView): string | null {
   }
 }
 
-/* flowgate.v02.0056 F2-2 — a row action ([작성] · [AI 호출]); a running one wears the info status tokens. */
+/* a row action ([작성] · [AI 호출]); a running one wears the info status tokens. */
 .inspector-slot-action {
   flex: 0 1 auto;
   min-width: 0;

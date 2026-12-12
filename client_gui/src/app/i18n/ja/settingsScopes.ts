@@ -7,7 +7,7 @@ export default {
     security: 'セキュリティ · セッション',
     card_run: 'カード実行時間',
   },
-  // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
+  // My Settings › Card run time (rows, the system value, the reset button).
   card_run: {
     run: '作業カード',
     test: 'テストカード',
@@ -111,6 +111,10 @@ export default {
       title: '添付アップロード上限',
       label: 'ファイルあたりの最大サイズ (MB)',
     },
+    flow_work: {
+      title: 'work パス',
+      label: 'work フォルダー',
+    },
     leave: {
       title: '保存していない変更があります',
       unsaved: 'この画面を離れると、保存していない入力は失われます。',
@@ -133,7 +137,7 @@ export default {
     git: 'Git',
     members: 'メンバー',
   },
-  // flowgate.v02.0076 T#5: Project lookup · 시스템 › 전체 프로젝트 (read only).
+  // Project lookup · System › All Projects (read only).
   projects: {
     refresh: '再読み込み',
     picker: 'プロジェクト',

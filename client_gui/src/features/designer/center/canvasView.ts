@@ -29,7 +29,7 @@ export interface CanvasSize {
 export interface CanvasViewState {
   /** null = not shown yet: the Canvas fits all Nodes on first display. */
   viewport: CanvasViewport | null
-  /** flowgate.v02.0059 T#1: every selected Node, without repeats (several only in 선택 mode). */
+  /** every selected Node, without repeats (several only in Select mode). */
   selectedNodeIds: string[]
   /** The selected Node when exactly one is selected, else null (derived from selectedNodeIds). */
   selectedNodeId: string | null

@@ -1,21 +1,21 @@
 """The review stages of an assigned attempt.
 
-- ``open_review_stage_locked`` / ``ensure_intent_locked`` (§2.2.2): inside one Flow guard a submission's review
+- ``open_review_stage_locked`` / ``ensure_intent_locked``: inside one Flow guard a submission's review
   assignment and its execution intent — the review loop's ledger request (``execution.request_loop_locked``, refused
   under a savepoint: the assignment stays ``failed(review_not_started)``), or the automatic approval — commit together.
   An AI assignment left without its intent gets the one request it misses (the ledger's request of the same
   assignment first).
-- ``drive_review_assignment`` / ``consume_loop_verdict`` (§2.8.4): what is left of an assignment, done once — a loop's
+- ``drive_review_assignment`` / ``consume_loop_verdict``: what is left of an assignment, done once — a loop's
   verdict recorded on the assignment before its approval / rejection / B-1, the next step after an approval (the
   result stage after an instruction), a newer submission taken over. The run end, the next save and the
   reconciliation share them.
-- ``after_result_work`` / ``after_loop_end`` / ``reconcile_row`` (§2.9, §2.11): the run-end and run-read branches of an
+- ``after_result_work`` / ``after_loop_end`` / ``reconcile_row``: the run-end and run-read branches of an
   assigned attempt; a pre-feature attempt never reaches them (``review_stage`` keeps its own functions).
 - ``command_review``: the person's explicit step / full command asks again for the
   result review of an AI card whose review count was spent on a revision its loop reworked and no review answered —
   only that command (``card_settings_ports.command_review``), never a run read nor the reconciliation.
 
-``mode`` is the hold the step is judged in (§2.8.5): ``AUTO`` — at an AI run's end (``attempt_hold``, an idle run
+``mode`` is the hold the step is judged in: ``AUTO`` — at an AI run's end (``attempt_hold``, an idle run
 refused); ``HELD`` — a person's step, an answered question, an opening's follow-up or a reconciliation
 (``person_hold``: an idle run taken, its request made as an explicit one).
 """
@@ -277,7 +277,7 @@ def open_review_stage_locked(flow_id: str, run_row: dict, node: dict, attempt_id
     """Inside the Flow guard. The submission's review assignment (an existing one for the same submission) with its
     intent, ``TAKE_OVER_LATER`` (an earlier submission's loop works), ``CHAIN_LIMITED`` or ``LEGACY``.
 
-    F166-3: an assignment the server chains by itself (``chained_by_server``, judged here on ``doc``) is counted, and
+    An assignment the server chains by itself (``chained_by_server``, judged here on ``doc``) is counted, and
     refused at ``CHAIN_LIMIT`` with ``REVIEW_CHAIN_LIMIT`` recorded once in this guard."""
     cur = sa.current_review_assignment(attempt_id, stage)
     if cur is not None and not sa.needs_new_submission(cur, doc):
@@ -524,7 +524,7 @@ REREQUEST_SAVEPOINT = "fg_command_rerequest"
 
 
 def _chain_limited_after_pass(cur: dict, doc: dict, stage: str) -> bool:
-    """F166-3: ``cur`` passed (or was approved automatically) an earlier submission, a newer one followed and the chain
+    """``cur`` passed (or was approved automatically) an earlier submission, a newer one followed and the chain
     limit refused that newer one its review (``REVIEW_CHAIN_LIMIT`` recorded for the document's current submission). The
     pass answers nothing of the current submission, so an explicit command requests its review as any other wait —
     never a repair of the earlier pass's completion (``_passed_completion_due`` keeps refusing that reason)."""
@@ -566,7 +566,7 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
     if not doc or not sa.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
         return None                              # completion reconciliation and body gates precede any AI
     if stage == sa.RESULT_REVIEW and sa.report_rerun_due(node, row, attempt_id):
-        return None      # F134: a rejected server report is never reviewed again as it is; its test is run again
+        return None      # A rejected server report is never reviewed again as it is; its test is run again
     if review_stage.ai_working(flow_id, key, doc_id) or _attempt_executing(attempt_id) or run_reads.node_running(flow_id, key):
         return None
     from flowgate.flow.card.intervention.judge import question_pending  # noqa: PLC0415
@@ -594,7 +594,7 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
         return None                              # a passed review repairs approval/completion, never reruns AI
     if cur.get("basis_doc_id") != doc_id:
         return None
-    # Q544: an unchanged command never asks/judges the same revised revision twice.
+    # An unchanged command never asks/judges the same revised revision twice.
     # A known settings change is new explicit intent. Pre-the earlier implementation events have no version;
     # unknown is not version zero and must retain the original per-revision guard.
     version = sa.assigned_settings_version(cur) if cur.get("seq") else None
@@ -1006,14 +1006,14 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
         # the engine's no-rework issues end (0083 WP-4: stop_reason review_count_exhausted, detail awaiting_author_revision)
         if _claim(flow_id, a, sa.ISSUES):                  # rejected by the engine; no B-1 (L-2 §2.8.4)
             take_over_submission(flow_id, a, mode, jobs)
-            report_rerun.queue(flow_id, a, loop, mode, jobs)    # F172-9: a one-stage TEST card's report runs again
+            report_rerun.queue(flow_id, a, loop, mode, jobs)    # A one-stage TEST card's report runs again
     else:
         if _claim(flow_id, a, sa.NOT_PASSED + str(stop or "unknown")):
             record_once(flow_id, a["run_id"], a["node_key"], a["attempt_id"], (doc or {}).get("doc_id"),
                         review_stage.not_passed(loop), sa.basis_of(a), _b1_stage(a))
             if a.get("author") != sa.AI:
                 take_over_submission(flow_id, a, mode, jobs)
-            report_rerun.queue(flow_id, a, loop, mode, jobs)    # F172-9: a one-stage TEST card's report runs again
+            report_rerun.queue(flow_id, a, loop, mode, jobs)    # A one-stage TEST card's report runs again
 
 
 def _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
@@ -1236,7 +1236,7 @@ def after_verdict(flow_id: str, a: dict, mode: str, jobs: list) -> None:
     if a.get("author") != sa.AI:
         take_over_submission(flow_id, a, mode, jobs)
     if verdict not in (sa.PASSED, sa.AUTO_APPROVED):
-        # F172-9: a lost automatic rerun of a one-stage TEST card's rejected report (its job never ran, or the old
+        # A lost automatic rerun of a one-stage TEST card's rejected report (its job never ran, or the old
         # attempt's work was still ending) is tried again here; ``report_rerun.rerun`` judges everything again.
         report_rerun.queue(flow_id, a, None, mode, jobs)
 
@@ -1259,7 +1259,7 @@ def take_over_submission(flow_id: str, a: dict, mode: str, jobs: list) -> None:
         return
     if not sa.needs_new_submission(a, doc):
         return
-    # F166-3: the next assignment's count and limit are judged where it is opened (``open_review_stage_locked``), on
+    # The next assignment's count and limit are judged where it is opened (``open_review_stage_locked``), on
     # the submission read inside that guard — not on what is read here
     if a["stage"] == sa.RESULT_REVIEW:
         manual_stage.follow_person_result(flow_id, a["run_id"], a["node_key"], doc["doc_id"], a["attempt_id"])

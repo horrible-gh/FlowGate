@@ -1,7 +1,5 @@
 #!/usr/bin/env python
-"""Move pre-0060 attachments into their document's room — operational procedure, not boot code.
-
-flowgate.default.0060 DB0013 §3-4, L0012 §2-11.
+"""Move legacy attachments into their document's room — operational procedure, not boot code.
 
 Migration 080 creates the table EMPTY on purpose. The old files live under
 ``{storage_root}/projects/{project_dir}/attachments/{doc_id}/`` and can only be found by

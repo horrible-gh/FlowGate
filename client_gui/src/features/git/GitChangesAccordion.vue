@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0066 — the changed-files list; flowgate.v02.0067 T#2 — the `파일 관리` tab body of the
+// the changed-files list; the `File management` tab body of the
 // Git modeless (0067-R §4, v27 `modalFilesHTML`). No fold of its own any more: the `변경 / Stage`
 // numbers, search and change-type filter, the selection bar, then the sections in a viewport that
 // takes the rest of the window and scrolls inside it — 100+ files never push the commit line below

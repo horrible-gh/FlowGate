@@ -288,7 +288,7 @@ def _prior(run_id, node_key):
 
 
 def _line_input(prior):
-    """F116-3: the commit a join takes from a predecessor that worked on a line of its own (N >= 2): the merge commit
+    """The commit a join takes from a predecessor that worked on a line of its own (N >= 2): the merge commit
     that put its result on that line branch (``integrated_commit``), so the join holds the line branch as it was then
     and merging the join closes the line; its ``result_commit`` otherwise (line 1, a record before F116-3, no merge)."""
     if prior.get("integration_status") != "integrated" or not prior.get("integrated_commit"):
@@ -322,7 +322,7 @@ def _inputs(row):
                 follow(pred)
     follow(row["node_key"])
     if len(found) >= 2:
-        # F116-3: a join (two or more inputs) takes a line's predecessor as that line branch held it (``_line_input``)
+        # A join (two or more inputs) takes a line's predecessor as that line branch held it (``_line_input``)
         return sorted(((key, attempt_id, _line_input(prior)) for key, attempt_id, _sha, prior in found),
                       key=lambda i: i[0])
     return sorted(((key, attempt_id, sha) for key, attempt_id, sha, _prior_row in found), key=lambda i: i[0])
@@ -504,7 +504,7 @@ def _join(row, directory, root, branch, marker, group_root):
                    f"FlowGate-Attempt: {row['attempt_id']}\nFlowGate-Join-Input: {sha}")
         files = branches.merge_no_ff(root, sha, message, sha, into)
         if files:
-            # F116-3: the join card's own line branch when it has one, else the group branch HEAD (as before)
+            # The join card's own line branch when it has one, else the group branch HEAD (as before)
             head = lines.join_fallback(marker.get("line"), group_root)
             if not head:
                 raise port.GraphSourceError("graph_worktree_unavailable", reason="input_missing")
@@ -656,7 +656,7 @@ def _materialize(row, project_id):
                 raise port.GraphSourceError("graph_worktree_unavailable", reason="git_busy", provision_error=failure)
             raise port.GraphSourceError("graph_worktree_unavailable", reason="group_input_missing",
                                         **({"provision_error": failure} if failure else {}))
-    # F116-3: a card on a line N >= 2 pins its line's number with the line's first card in a Flow guard of its own,
+    # A card on a line N >= 2 pins its line's number with the line's first card in a Flow guard of its own,
     # before the Git locks and before any branch of the line can exist (``lines.reserve``); ``lines.ensure`` makes or
     # takes no line branch whose number is not pinned so. Line 1 and a revision with no arrow take no guard here.
     if lines.planned(row)[0] > lines.FIRST_LINE:
@@ -687,7 +687,7 @@ def _materialize(row, project_id):
                       "repository": str(group_root), "common_dir": str(_common_dir(group_root))}
             if not marker.get("join_inputs"):
                 marker.pop("join_inputs", None)
-            # F116-3: the line it works on is pinned with the input (line 1 is not kept: the Flow branch, as before)
+            # The line it works on is pinned with the input (line 1 is not kept: the Flow branch, as before)
             line = lines.plan(current)
             if line["line_no"] > lines.FIRST_LINE:
                 marker["line"] = line
@@ -734,7 +734,7 @@ def _materialize(row, project_id):
         _validate_tree(root, branch, marker, moving=bool(marker.get("join_inputs")))
         if marker.get("join_inputs"):
             marker = _join(current, directory, root, branch, marker, group_root)
-        # F116-3: on a line N >= 2 the line branch and worktree exist at the final input before anything works on it
+        # On a line N >= 2 the line branch and worktree exist at the final input before anything works on it
         lines.ensure(current, project_id, group_root, marker.get("line"), marker["input_commit"])
     return marker["input_commit"]
 
@@ -829,7 +829,7 @@ def prepare(exec_id, project_id, group_id):
                 # v02gui.0015: the base window the marker pinned (not the window read now: a recovery after a new
                 # command would tag an old base with the new window); absent when the marker has none.
                 window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
-                # F116-3: the attempt's line (its merge target) is recorded once, and a line branch pins its number
+                # The attempt's line (its merge target) is recorded once, and a line branch pins its number
                 line = lines.event_fields(record.get("line"))
                 _event(current, mode, input_commit=sha, input_source=record["input_source"],
                        input_attempt_ids=record["input_attempt_ids"], **window, **line)
@@ -900,7 +900,7 @@ PRESERVED_REF_PREFIX = "refs/flowgate/preserved/"
 
 
 class _Preserved(Exception):
-    """0111 T#1 (D-1a-0): the attempt's tree and branch stay, told by ``reason`` -- ``dirty`` (an uncommitted or
+    """The attempt's tree and branch stay, told by ``reason`` -- ``dirty`` (an uncommitted or
     untracked change), ``unpreserved_commits`` (a commit no other lasting ref reaches), ``executing`` (a requested /
     running execution) or ``unverifiable`` (the check could not be made: a Git error, a broken worktree link, an
     owner mismatch)."""

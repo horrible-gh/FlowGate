@@ -1,10 +1,10 @@
-"""Pipeline service — group/document lifecycle management (D017 r1).
+"""Pipeline service — group/document lifecycle management.
 
 Responsibilities:
 - Group creation and state transitions (draft→in_progress→clarifying→approved→closed)
 - CAS (Compare-And-Swap) handling for document state transitions
-- Automatic Q state management (§8-5)
-- Group completion candidate checks (§6)
+- Automatic Q state management
+- Group completion candidate checks
 
 Because T_documents is incomplete, this module directly uses the documents DB layer
 (db.documents). The TR059 stub status is explicitly documented.
@@ -51,7 +51,7 @@ class TransitionError(Exception):
 
 
 class WorkflowSlotConflictError(Exception):
-    """A workflow slot already holds a different document (0457 B0001 / NR0003 §7-3).
+    """A workflow slot already holds a different document.
 
     Carries the three identifiers an operator needs to trace a refused eviction — which
     slot, what was in it, and what tried to take it — and exposes them in the same
@@ -90,7 +90,7 @@ class WorkflowSlotConflictError(Exception):
 
 
 class WorkflowDocumentAlreadyLinkedError(WorkflowSlotConflictError):
-    """The document being registered already occupies a *different* slot (0457 T0007).
+    """The document being registered already occupies a *different* slot.
 
     The sibling refusal to :class:`WorkflowSlotConflictError`, and the mirror image of it.
     That one defends the target slot: it holds someone else's document, so do not evict it.
@@ -155,7 +155,7 @@ def create_group(
     priority: str | None = None,
     work_base_ref: str | None = None,
 ) -> dict:
-    """Create a new group and register it in draft state (D017 r1 Step 1).
+    """Create a new group and register it in draft state.
 
     Parameters
     ----------
@@ -299,7 +299,7 @@ def transition_document(
 ) -> dict:
     """Transition document state using the CAS (Compare-And-Swap) pattern.
 
-    D017 r1 §8-3: UPDATE documents SET status=? WHERE doc_id=? AND status=?
+    UPDATE documents SET status=? WHERE doc_id=? AND status=?
     If rowcount=0, treat it as a concurrent update and raise TransitionError.
     """
     doc = db_docs.get_by_id(doc_id)
@@ -427,7 +427,7 @@ def _handle_side_effects(
             except (TransitionError, PermissionError):
                 pass
 
-    # A document submit → linked Q.status = 'answered' (D017 r1 §8-5)
+    # A document submit → linked Q.status = 'answered'
     if doc_type == "A" and action == "submit" and group_id:
         _auto_answer_linked_q(doc=doc, actor_user_id=actor_user_id, user_permissions=user_permissions)
 
@@ -565,7 +565,7 @@ _WORKFLOW_ROOT_TYPES = {"R", "B"}
 
 
 class WorkflowHeadMismatchError(TransitionError):
-    """Approval of a workflow step that is not the sequence's effective head (0660 T0004 §5).
+    """Approval of a workflow step that is not the sequence's effective head.
 
     A ``TransitionError`` so every approve surface already answers it with 409.
     """
@@ -576,7 +576,7 @@ class WorkflowHeadMismatchError(TransitionError):
 class WorkflowHeadUnavailableError(TransitionError):
     """The authoritative head of a slot document's sequence could not be read.
 
-    0660 T0004 §5 (S3): the head guard fails closed. Without a readable head there is no
+    The head guard fails closed. Without a readable head there is no
     way to tell an in-order approval from an out-of-order one, so nothing is approved.
     """
 
@@ -854,11 +854,11 @@ def transition_document_review(
 ) -> dict:
     """Transition the document review state (doc_review_status column).
 
-    M026 §8-1: based on the DOC_REVIEW_TRANSITIONS rules.
+    Based on the DOC_REVIEW_TRANSITIONS rules.
     action: approve | reject | mark_revised
 
     2.1.5: `review_id` is the `document_reviews.id` an AUTOMATIC review rejection
-    came from. Optional, defaults to None, so every existing caller -- the human [반려]
+    came from. Optional, defaults to None, so every existing caller -- the human [Reject]
     button above all -- keeps writing exactly the item shape it wrote before. When given
     and identifiable, the new rejection_history item carries the key, which is what lets
     the review gate tell "this review row was already rejected" from "the document is
@@ -1232,7 +1232,7 @@ AI_RESPONSE_MAX_LEN = 4000
 class _UnidentifiableReviewId:
     """The submission DID name a review row -- with a value that cannot be one.
 
-    T0005 2.2.2/2.2.4. `True`, `""`, `"   "`, an explicit `null`, a float, a list: each is
+    `True`, `""`, `"   "`, an explicit `null`, a float, a list: each is
     a claim about which rejection is being answered, and each is a broken one. Deliberately
     NOT the same thing as sending no `review_id` at all -- only the latter is the old
     mention the legacy latest-item fallback exists for. Folding a broken claim into
@@ -1426,7 +1426,7 @@ def record_rejection_response(
       quietly answer a different rejection.
     * ``review_id`` absent — the default, i.e. the pre-0458 mention that has no such field
       and every internal caller that has no review row to name → the legacy latest-item
-      policy, unchanged (§2.2-6). Compatibility only; it never covers for an explicit id.
+      policy, unchanged. Compatibility only; it never covers for an explicit id.
 
     Re-submitting with the same target overwrites that one item idempotently — no new
     history entry is ever appended. Returns the updated item, or None if there is
@@ -1521,7 +1521,7 @@ def register_workflow_result(
 ) -> dict | None:
     """Register a workflow result — claim the slot, then INSERT into workflow_item_results.
 
-    DB004 §6.3: set workflow_sequence_items.result_doc_id when registering a result doc.
+    Set workflow_sequence_items.result_doc_id when registering a result doc.
 
     the occupancy invariant. A slot is claimable only when it
     is empty or already holds ``registered_doc_id``; a slot holding a *different*

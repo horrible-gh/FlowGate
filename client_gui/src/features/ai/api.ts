@@ -221,7 +221,7 @@ export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> 
   )
 }
 
-// CLI model catalog and composition (flowgate.v02test.0097): the connection editor draws its
+// CLI model catalog and composition: the connection editor draws its
 // kind/version/model/effort lists from the server and lets the server build the command and name.
 export async function fetchCliModelCatalog(): Promise<CliModelCatalog> {
   const data = await call(
@@ -262,7 +262,7 @@ export async function saveMyAi(providers: ProviderItem[]): Promise<UserAiSetting
   return call(() => putRequest<UserAiSettings>('/api/v1/me/ai-providers', { providers: wire }), 'gui.ai.request_failed.my_save', wire)
 }
 
-// flowgate.v02test.0025: one order over system AI and my AI ("AI 관리" list, every AI selection list).
+// one order over system AI and my AI ("AI 관리" list, every AI selection list).
 export async function fetchMyAiOrder(): Promise<UserAiOrder> {
   return call(() => getRequest<UserAiOrder>('/api/v1/me/ai-order'), 'gui.ai.request_failed.order_load')
 }

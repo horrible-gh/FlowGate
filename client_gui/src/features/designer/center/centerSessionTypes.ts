@@ -223,11 +223,11 @@ export interface DesignerCenterSession {
   refreshFlow(flowId: string, answered?: { readonly originClientId: string }): void
   /** Single selection of one Node, or none. */
   selectNode(flowId: string, nodeId: string | null): void
-  /** flowgate.v02.0059 T#1: the Selection becomes these Nodes of the Flow (the Canvas in 선택 mode). */
+  /** the Selection becomes these Nodes of the Flow (the Canvas in Select mode). */
   selectNodes(flowId: string, nodeIds: readonly string[]): void
-  /** flowgate.v02.0059 T#1: 전체 선택 — every Node of the Flow's ready Graph, in 선택 mode. Whether it ran. */
+  /** Select all — every Node of the Flow's ready Graph, in Select mode. Whether it ran. */
   selectAll(flowId: string): boolean
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (area / click multi-selection). */
+  /** the Toolbar's [선택] mode is on (area / click multi-selection). */
   readonly selectMode: ComputedRef<boolean>
   /** Turns [선택] mode on / off; off drops every Selection of more than one Node (and nothing else). */
   setSelectMode(on: boolean): void
@@ -251,7 +251,7 @@ export interface DesignerCenterSession {
   /** alignment / distribution of the Flow's selected Nodes (one undo entry). Whether any Node moved. */
   arrangeNodes(flowId: string, kind: ArrangeKind): boolean
   /**
-   * flowgate.v02.0068 T#2: horizontal / 세로 자동정렬 of every movable shown Node (one undo entry), at spacing scale 1.
+   * horizontal / Vertical auto-layout of every movable shown Node (one undo entry), at spacing scale 1.
    * Whether any Node moved — at once, or once the Flow read whole answers when the shown Graph leaves part of the
    * input out. A refused candidate moves nothing and gives a `layoutNotice`.
    */
@@ -283,12 +283,12 @@ export interface DesignerCenterSession {
   validateDraft(flowId: string): Promise<void>
   confirmDraft(flowId: string): Promise<void>
   /**
-   * flowgate.v02.0045 TR0020 rev2: 실행 is about to start on the Flow — its edited draft is
+   * Run is about to start on the Flow — its edited draft is
    * confirmed first (no separate confirmation on screen). Whether the run may start — at once when there
    * is nothing to confirm, else once the confirmation answered.
    */
   prepareRun(flowId: string): boolean | Promise<boolean>
-  /** flowgate.v02.0045 TR0020 rev2: 검증 can run on the active Flow now (the Toolbar's button). */
+  /** verification can run on the active Flow now (the Toolbar's button). */
   readonly activeCanValidate: ComputedRef<boolean>
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
@@ -307,18 +307,18 @@ export interface DesignerCenterSession {
   /** 다음 단계 (`next`) / 전체 실행 (`all`): confirms the draft (idle only), then one step / full command. */
   runFlow(flowId: string, mode: FlowRunMode): Promise<boolean>
   /**
-   * flowgate.v02test.0001 B0001 §2: a v0.1 (sequence) Flow has no Graph run — its 다음 단계 / 전체 실행 go to the
+   * a v0.1 (sequence) Flow has no Graph run — its Next Step / Run All go to the
    * existing v0.1 single run of its work documents (run/v01RunControl.ts). Whether the Flow is one, and its command.
    */
   isV01Flow(flowId: string): boolean
   runV01(flowId: string, mode: V01RunMode): Promise<V01RunOutcome>
-  /** 중지 (T#7 Stop) of the Flow's running or paused run. Whether the server took it. */
+  /** Stop the Flow's running or paused run. Whether the server took it. */
   stopRun(flowId: string): Promise<boolean>
-  /** flowgate.v02.0061 T#14: the source can pause a run (일시정지). */
+  /** the source can pause a run (Pause). */
   readonly canPause: boolean
-  /** flowgate.v02.0061 T#14 일시정지 of the Flow's running run. */
+  /** Pause the Flow's active run. */
   pauseRun(flowId: string): Promise<boolean>
-  /** flowgate.v02.0061 T#14 재개 of the Flow's paused run (its own command). */
+  /** Resume the Flow's paused run (its own command). */
   resumeRun(flowId: string): Promise<boolean>
   /**
    * what the Flow's run means for its Canvas — the edit lock (running / paused / stopping),
@@ -331,10 +331,10 @@ export interface DesignerCenterSession {
   runStatus(flowId: string): FlowRunStatus
   /** the active Flow's run status (no active Flow: no run). */
   readonly activeRunStatus: ComputedRef<FlowRunStatus>
-  /** flowgate.v02.0056 F2-1: the source can approve a card (the Canvas offers [승인]). */
+  /** the source can approve a card (the Canvas offers [승인]). */
   readonly canApprove: boolean
   /**
-   * flowgate.v02gui.0002 B: the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
+   * the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
    * run read; each card still needs the server's `gate.can_decide` (`waiting_confirm`). Not read or archived: no [승인].
    */
   canApproveFlow(flowId: string): boolean

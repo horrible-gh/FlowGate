@@ -1,9 +1,9 @@
 <template>
-  <!-- flowgate.v02test.0053 1-D (mockup v15): the work card's `검증` line under its instruction · report lines, drawn only when a
+  <!-- the work card's `verification` line under its instruction · report lines, drawn only when a
        verification run is past its time (last launch + run time limit + 1 minute) or this card's request waits behind
        one. Name · state badge · buttons only; times and the card ahead are the badge's tooltip, what a button does is
        its own tooltip. [강제 종료] and [취소] turn into [확인] [취소] in place (no dialog).
-       flowgate.v02test.0084 #13: a `종료 실패` line says why in one short phrase beside the badge (when the server says) and
+       a `Termination failed` line says why in one short phrase beside the badge (when the server says) and
        may offer [끝난 것으로 처리] after [다시 종료]; that one asks in a dialog (it cannot be undone, processes may remain).
        Rework: the reason is its own line under the badge (the row's `detail` slot), wrapping instead of shrinking to
        nothing; on a slot list of 360px or less (the 264px Inspector) the `종료 실패` buttons go to a row of their own at

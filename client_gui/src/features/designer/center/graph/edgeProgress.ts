@@ -6,7 +6,7 @@
 // never progressed whatever its two Nodes show. A progressed Edge is drawn apart from one not yet
 // taken and can never be removed. Pure: no Vue, no transport.
 //
-// flowgate.v02.0045 TR0020 rev5: an execution Edge leaving a 요구사항 Node is progressed as soon
+// an execution Edge leaving a requirement Node is progressed as soon
 // as its target has been reached. The 요구사항 is the workflow root: its document stays
 // `wf_in_progress` (Canvas `in_progress`) until the whole workflow ends, so "source done" never
 // held for it while the work had already gone past it.

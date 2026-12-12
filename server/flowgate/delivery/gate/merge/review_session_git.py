@@ -162,7 +162,7 @@ def _abort_merge(
 
 
 def _record_abort_failure(merge_id: int, trigger: str, result) -> Optional[dict]:
-    """Mark an open session "정리 실패" with git's reason (``context["abort_failure"]``) so
+    """Mark an open session "Cleanup failed" with git's reason (``context["abort_failure"]``) so
     the conflict list, the administrator list and the force-cleanup preview can show it.
     Re-reads the context first (the audit write above changed it). Best-effort."""
     record = {

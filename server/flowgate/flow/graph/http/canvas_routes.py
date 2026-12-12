@@ -1,4 +1,4 @@
-"""Canvas read + layout save routes (P0008 §3 S1, §4 S2). Thin: no judgement lives here."""
+"""Canvas read + layout save routes. Thin: no judgement lives here."""
 from __future__ import annotations
 
 from typing import Any, Optional
