@@ -31,6 +31,10 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Storage Root: GET `/api/v1/system/storage-root` (configured_value / effective_value /
     effective_source / env_override), read only — no input, save or move, and `storage_root` is
     never sent. `/system/settings/storage-root` is a different contract and is not used.
+  - Flow work folder (v02test.0186 F186-5): the `flow_work_dir` row of GET `/api/v1/system/settings`, saved alone on
+    PATCH `/api/v1/system/settings`. The value is the `work` folder itself; a blank stored value means the default
+    `${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work`, which the field
+    shows. Clearing the field and saving sends a blank value. `storage_root` handling is unchanged.
   - Scratch retention and the attachment upload limit from the rows of GET `/api/v1/system/settings`,
     saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
     together in one request (strings, never minutes; the server writes the pair in one

@@ -111,6 +111,10 @@ export default {
       title: '添付アップロード上限',
       label: 'ファイルあたりの最大サイズ (MB)',
     },
+    flow_work: {
+      title: 'work パス',
+      label: 'work フォルダー',
+    },
     leave: {
       title: '保存していない変更があります',
       unsaved: 'この画面を離れると、保存していない入力は失われます。',

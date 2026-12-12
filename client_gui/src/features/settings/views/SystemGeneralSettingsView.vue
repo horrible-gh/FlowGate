@@ -58,6 +58,46 @@
           </div>
         </div>
         <template v-else>
+          <!-- Flow work folder: flow_work_dir only (v02test.0186 F186-5). The value names the `work` folder itself;
+               blank means the server default, which the field then shows. -->
+          <div class="fgs-sec" data-card="flow-work">
+            <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.flow_work.title') }}</h3></div>
+            <div class="fgs-rows">
+              <div v-if="workConfirmed === null" class="fgs-row sub">
+                <span class="fgs-error" data-testid="flow-work-missing">{{ t('gui.settings.general.errors.bad_response') }}</span>
+              </div>
+              <div v-else class="fgs-row">
+                <div class="fgs-row-label">
+                  <label for="sys-flow-work-dir">{{ t('gui.settings.general.flow_work.label') }}</label>
+                </div>
+                <div class="fgs-row-ctrl">
+                  <span v-if="workSaved && !workDirty && !workError" class="fgs-muted" data-testid="flow-work-saved">{{ t('gui.settings.saved') }}</span>
+                  <input
+                    id="sys-flow-work-dir"
+                    v-model="workValue"
+                    class="fgs-input path fgs-mono"
+                    :class="{ dirty: workDirty }"
+                    :placeholder="FLOW_WORK_DIR_DEFAULT"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :disabled="workSaving"
+                    data-testid="flow-work-value"
+                  />
+                  <button
+                    type="button"
+                    class="fgs-btn pri"
+                    :disabled="!workCanSave"
+                    data-testid="flow-work-save"
+                    @click="saveWork"
+                  >{{ workSaving ? t('gui.settings.saving') : t('gui.settings.general.save') }}</button>
+                </div>
+              </div>
+              <div v-if="workError" class="fgs-row sub">
+                <span class="fgs-error" role="alert" data-testid="flow-work-error">{{ workError }}</span>
+              </div>
+            </div>
+          </div>
+
           <!-- Scratch retention period: scratch_ttl_value + scratch_ttl_unit, both in one PATCH -->
           <div class="fgs-sec" data-card="scratch">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.scratch.title') }}</h3></div>
@@ -152,7 +192,7 @@
         <div class="conf-ico warn"><SettingsIcon name="alert" size="xl" /></div>
         <div class="conf-who">{{ t('gui.settings.general.leave.title') }}</div>
         <p class="conf-text">{{ t('gui.settings.general.leave.unsaved') }}</p>
-        <p v-if="scratchSaving || attachSaving" class="conf-text fgs-muted" data-testid="leave-saving">{{ t('gui.settings.general.leave.saving') }}</p>
+        <p v-if="scratchSaving || attachSaving || workSaving" class="conf-text fgs-muted" data-testid="leave-saving">{{ t('gui.settings.general.leave.saving') }}</p>
       </div>
       <template #footer>
         <div class="fgs-modal-actions">
@@ -185,6 +225,10 @@
 //     setting only (⚙ AI tab, /me/ai-preferences, 1~30).
 //   · The title AI is no longer edited here (v02test.0096 F96-13): it is a personal setting only (⚙ settings › AI tab,
 //     /me/ai-preferences). The server's ai_title_provider stays as stored ('executor') and is not touched.
+//   · Flow work folder (v02test.0186 F186-5): flow_work_dir alone, the path of the `work` folder itself (test/flow,
+//     test/line/NN, test/run/<run> below it are made without a setting). A blank stored value means the default
+//     FLOW_WORK_DIR_DEFAULT, which GET answers and the field shows. Clearing the field and saving sends a blank value
+//     (the stored one is cleared); a blank field over an already default value is not a change. No restart needed.
 // The screen carries no explanatory text, range or default (F162-4); the 재시작 필요 tags and the one-line
 // environment variable notice stay.
 // A save is complete only when the PATCH answer carries the value(s) (Scratch: exactly the sent pair; the
@@ -214,7 +258,7 @@ import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
 import { useAutoSettings } from '../components/useAutoSettings'
 import { useUnsavedLeaveGuard } from '../components/useUnsavedLeaveGuard'
-import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveScratchRetention } from '../api'
+import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveFlowWorkDir, saveScratchRetention } from '../api'
 import type { ScratchUnit, SystemSettingRow, SystemStorageRoot } from '../types'
 
 const SCRATCH_UNITS: readonly ScratchUnit[] = ['minute', 'hour', 'day']
@@ -225,6 +269,9 @@ const MAX_SCRATCH_MINUTES = 999999999n * 1440n + 1439n
 const ATTACH_UPLOAD_MIN_MB = 1
 const ATTACH_UPLOAD_MAX_MB = 100
 const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
+const FLOW_WORK_DIR_KEY = 'flow_work_dir'
+/** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
+const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
 /** Start-time folders shown in the 저장 위치 card (F127-2), tagged 재시작 필요. */
 const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
 
@@ -291,6 +338,10 @@ async function loadSettings() {
     const attach = rowValue(rows, ATTACH_UPLOAD_KEY)
     attachConfirmed.value = attach
     attachValue.value = attach ?? ''
+    // Its own editor too: a server without the row only disables this card.
+    const work = workIn(rows)
+    workConfirmed.value = work
+    workValue.value = work ?? ''
   } catch (err) {
     settingsError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -432,6 +483,63 @@ async function rereadAttach(): Promise<string | null> {
   }
 }
 
+// ── Flow work folder ──
+const workConfirmed = ref<string | null>(null)
+const workValue = ref('')
+const workSaving = ref(false)
+const workError = ref('')
+const workSaved = ref(false)
+
+/** A blank value means the default: the effective folder. */
+const effectiveWork = (value: string) => value.trim() || FLOW_WORK_DIR_DEFAULT
+
+/** The flow_work_dir row as the effective folder; null when the server has no such row. */
+function workIn(rows: SystemSettingRow[] | undefined): string | null {
+  const value = rowValue(rows, FLOW_WORK_DIR_KEY)
+  return value === null ? null : effectiveWork(value)
+}
+
+const workDirty = computed(() => workConfirmed.value !== null && effectiveWork(workValue.value) !== workConfirmed.value)
+const workCanSave = computed(() => workDirty.value && !workSaving.value)
+
+async function saveWork() {
+  if (!workCanSave.value) return
+  const value = workValue.value.trim()
+  const expected = effectiveWork(value)
+  workSaving.value = true
+  workError.value = ''
+  workSaved.value = false
+  try {
+    if (rowValue(await saveFlowWorkDir(value), FLOW_WORK_DIR_KEY) === null) {
+      workError.value = t('gui.settings.general.errors.unconfirmed')
+      await rereadWork()
+      return
+    }
+    // A cleared field shows the default it now means.
+    workValue.value = expected
+    const reread = await rereadWork()
+    if (reread !== expected) {
+      workError.value = t('gui.settings.general.errors.reread_mismatch')
+      return
+    }
+    workSaved.value = true
+  } catch (err) {
+    workError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    workSaving.value = false
+  }
+}
+
+async function rereadWork(): Promise<string | null> {
+  try {
+    const value = workIn(await getSystemSettings())
+    if (value !== null) workConfirmed.value = value
+    return value
+  } catch {
+    return null
+  }
+}
+
 // A success notice is for the value that was saved, not for what is typed afterwards.
 watch([scratchValue, scratchUnit], () => {
   scratchSaved.value = false
@@ -439,10 +547,14 @@ watch([scratchValue, scratchUnit], () => {
 watch(attachValue, () => {
   attachSaved.value = false
 })
+watch(workValue, () => {
+  workSaved.value = false
+})
 
 // ── Unsaved changes guard ──
 const unsaved = computed(() =>
-  scratchDirty.value || attachDirty.value || scratchSaving.value || attachSaving.value)
+  scratchDirty.value || attachDirty.value || workDirty.value
+  || scratchSaving.value || attachSaving.value || workSaving.value)
 const { open: leaveOpen, answer: answerLeave } = useUnsavedLeaveGuard(() => unsaved.value)
 
 onMounted(() => {
@@ -458,6 +570,10 @@ onMounted(() => {
 
 .fgs-input.unit {
   width: 100px;
+}
+
+.fgs-input.path {
+  width: min(560px, 100%);
 }
 
 .confirm {
