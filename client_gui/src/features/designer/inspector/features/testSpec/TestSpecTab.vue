@@ -49,7 +49,7 @@
           :reason="decisionOf(line).reason" :approve-text="line.key === 'report' && !preApproval ? t(k('report_decision_hint')) : undefined" @click="decide(line)" />
       </InspectorSlotRow>
     </div>
-    <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results_lead'))" data-test="test-spec-missing-results">
+    <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !prepareFailed && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results_lead'))" data-test="test-spec-missing-results">
       <button type="button" class="test-card-record" :disabled="!canOpen('scenario')" :title="openReason('scenario')" data-test="test-spec-record-results" @click="recordResults">{{ t(k('record_results')) }}</button>
     </InspectorReason>
     <InspectorReason v-if="decisions.failure.value" tone="danger" :text="decisions.failure.value" role="alert" data-test="document-decision-failure" />
@@ -95,12 +95,16 @@ const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
 /** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
 const runError = computed(() => testSpecRunError(runState.value))
+/** The newest run failed to prepare: the line says so and asks for no result entry (▶ stays, to run again). */
+const prepareFailed = computed(() => runState.value.key === 'prepare_failed')
+/** The report line's chip says 준비 실패 (red) whatever the report document's review state is: the newest run made no result. */
+const reportPrepareFailed = computed(() => prepareFailed.value && stage.value.stage > 2)
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 /** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
 const runDrawn = computed(() => card.value?.test.view.value?.runAvailable !== false)
 const liveRun = computed(() => testSpecLiveRun(card.value?.test.view.value ?? null))
-// F81-34: a run seen preparing its working folder that the server then gave up shows one passing notice; the line goes
-// back to 실행 대기 with ▶ on.
+// F81-34: a run seen preparing its working folder that the server then gave up shows one passing notice; the line says
+// 준비 실패 (the run ended `failed` with no result) and ▶ stays on to start it again.
 const toasts = ref<ToastHostItem[]>([])
 const preparingSeen = new Set<string>()
 watch(liveRun, (run) => { if (run?.phase === 'preparing_worktree') preparingSeen.add(run.runId) }, { immediate: true })
@@ -167,10 +171,12 @@ function decisionOf(line: Line) {
 }
 function decide(line: Line) { const row = decisionOf(line); if (row.visible && !row.disabled) void decisions.decide(decisionSlot(line), line.id) }
 function decisionLabel(line: Line) {
+  if (line.key === 'report' && reportPrepareFailed.value) return line.label
   const row = decisions.row(decisionSlot(line), line.id)
   return row.authoritative && row.state ? t(`gui.designer.inspector.review_status.${row.state === 'wf_done' ? 'approved' : row.state}`) : line.label
 }
 function decisionTone(line: Line): TestSpecSlotTone {
+  if (line.key === 'report' && reportPrepareFailed.value) return line.tone
   const row = decisions.row(decisionSlot(line), line.id)
   if (!row.authoritative) return line.tone
   return row.state === 'approved' || row.state === 'wf_done' ? 'success'
@@ -184,7 +190,7 @@ const lines = computed<Line[]>(() => {
   const reportId = v?.tsrDocId ?? own('report')?.docId ?? null
   return [
     { key: 'scenario', kind: 'scenario', id: tsId, blank: !state.hasScenario, label: t(k(writing ? 'card.writing' : state.hasScenario ? 'card.written' : 'stage.waiting')), tone: writing ? 'running' : state.hasScenario ? 'success' : 'neutral' },
-    { key: 'report', kind: 'report', id: reportId, blank: !state.hasScenario, label: t(k(state.stage <= 2 ? 'empty.after_run' : state.stage === 6 ? 'card.confirmed' : state.stateKey), { count: state.pending, done: runState.value.done, total: runState.value.total }), tone: state.stage === 4 ? 'running' : state.tone },
+    { key: 'report', kind: 'report', id: reportId, blank: !state.hasScenario, label: t(k(state.stage <= 2 ? 'empty.after_run' : prepareFailed.value ? 'state.prepare_failed' : state.stage === 6 ? 'card.confirmed' : state.stateKey), { count: state.pending, done: runState.value.done, total: runState.value.total }), tone: state.stage === 4 ? 'running' : reportPrepareFailed.value ? 'danger' : state.tone },
   ]
 })
 </script>
