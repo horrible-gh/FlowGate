@@ -709,3 +709,39 @@ it.each(['exit_zero_required', 'output_evidence_required'])('allows a human pass
   expect(mocks.enter).toHaveBeenCalledWith(TS_DOC, { case_id: 'TC-1', result: 'pass' })
   expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
 })
+
+describe('F172-17 case window: fewer words', () => {
+  const segmentOn = (w: VueWrapper, name: string) => w.get(`[data-test="${name}"]`).findAll('button').find(b => b.attributes('aria-checked') === 'true')!.text()
+  const labels = (w: VueWrapper, name: string) => w.get(`[data-test="${name}"]`).findAll('button').map(b => b.text())
+
+  it('a read-only revision view says so once: a 🔒 badge on the heading (reason as its tooltip), no sentence under the result, the run button or the save bar', async () => {
+    selected = shallowRef({ ...makeTarget(), readOnly: 'revision' } as InspectorTarget)
+    const w = await render('case')
+    expect(w.findAll('[data-test="case-readonly"]')).toHaveLength(1)
+    const badge = w.get('[data-test="case-readonly"]')
+    expect(badge.text()).toContain('읽기 전용')
+    expect(badge.attributes('title')).toBe('확정 리비전을 보고 있어 바꿀 수 없습니다')
+    expect(w.text()).not.toContain('읽기 전용입니다')
+    expect(w.text()).not.toContain('draft 보기에서')
+    expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-run-reason"]').exists()).toBe(false)
+  })
+
+  it('an editable view has no badge', async () => {
+    const w = await render('case')
+    expect(w.find('[data-test="case-readonly"]').exists()).toBe(false)
+  })
+
+  it.each([['automated', '코드 실행'], ['ai', 'AI 확인'], ['manual', '사람 확인']] as const)('shows the stored check as it is: %s → %s', async (mode, label) => {
+    server = tsDocument({ title: 'Keep H1', intro: 'Keep intro', cases: [{ ...fullCases()[0], execution_mode: mode }, fullCases()[1]] })
+    const w = await render('case')
+    expect(labels(w, 'case-mode')).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
+    expect(segmentOn(w, 'case-mode')).toBe(label)
+  })
+
+  it('the time limit explanation is a tooltip, not a line that is always there', async () => {
+    const w = await render('case')
+    expect(w.find('[data-test="case-timeout-hint"]').exists()).toBe(false)
+    expect(w.get('[data-test="case-timeout-field"]').attributes('title')).toContain('1분~30분')
+  })
+})
