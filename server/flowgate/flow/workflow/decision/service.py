@@ -102,7 +102,7 @@ class ProtectedRowModified(Exception):
 
 class ProtectedRowEchoAmbiguous(Exception):
     """A report item without ``item_id`` and without its instruction, while a protected
-    report row of the same type exists (NR0003 O1 fail-closed rule).
+    report row of the same type exists (fail closed).
 
     It may be the protected row sent back by an old caller, or a genuinely new row; either
     guess loses something (a duplicate report or a dropped one), so nothing is guessed.
@@ -239,7 +239,7 @@ def is_auto_handled_step(
         return item_seq is not None and item_seq in set(auto_approve_item_seqs or [])
     return False
 
-# ── Per-item_seq [검수] selection (group 0414 P0007 / L0008 §1.1) ──────────────────
+# ── Per-item_seq review selection ──────────────────
 # Two session-scoped maps chosen in ContinuousWorkDialog's [검수] tab: how many times each
 # step's output is reviewed, and who reviews it. Same key space as
 # continuation_provider_overrides / continuation_note_overrides — the MODE-AWARE worker

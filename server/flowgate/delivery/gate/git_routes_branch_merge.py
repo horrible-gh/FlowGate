@@ -96,7 +96,7 @@ def _branch_merge_starter(project_id: str, merge_id: int, request: Request, user
 def _worker_token_for_branch_merge(request: Request, project_id: str, merge_id: int):
     """``auth`` of a resolve_conflict worker token bound to this project's branch merge,
     or the 403 response. A human JWT, a group-bound token or another merge's token is
-    refused (D0004 §9)."""
+    refused."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -194,7 +194,7 @@ def post_branch_merge_ai_resolve(
     project_id: str, merge_id: int, request: Request, body: BranchMergeAiBody | None = None,
     user=Depends(require_permission("project.git.merge", "project_id")),
 ):
-    """Invoke (first run) or re-invoke the AI resolver (T#3: the server never auto-starts).
+    """Invoke (first run) or re-invoke the AI resolver; the server never auto-starts.
     The GitConflictResolverDialog calls this when the user selects a Provider and clicks
     [AI invoke]. Duplicate clicks and concurrent requests are guarded by an atomic per-attempt lock
     and live-run check in start_resolver."""

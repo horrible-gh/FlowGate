@@ -58,7 +58,7 @@ def _fail(status: int, message: str, error: Optional[dict] = None) -> JSONRespon
 
 
 def _in_write_session(handler):
-    """flowgate.v02.0061 #18: one register-query/answer request is one attempt-token write session, as for the
+    """One register-query/answer request is one attempt-token write session, as for the
     inbox (``inbox_routes._in_write_session``). The Graph attempt fencing judged in ``_resolve_writer`` keeps the Stop
     gate's shared hold until the handler returns, so the registration commits before a Stop's ``stopping`` or is
     refused after it. Other credentials take no hold."""
@@ -92,7 +92,7 @@ def _doc_project_or_403(
     """Resolve the parent document's project and enforce `perm`. Returns project_id or a 403/404.
 
     When ``reject_disposed`` is set (write paths: register query/answer), a document whose group
-    has been disposed (DC) is rejected with 409 — TR0079.0003 rework (3rd pass). Read paths
+    has been disposed (DC) is rejected with 409. Read paths
     leave it False so the disposed group's Q&A stays viewable. Shares process_service.
     is_group_disposed with the document-router / inbox / workflow guards (single signal,
     fail-open for live groups).
@@ -114,7 +114,7 @@ def _doc_project_or_403(
 
 
 def _reject_conversation_doc(doc_id: str) -> Optional[JSONResponse]:
-    """Reject query registration against a CH (conversation) document — B0001 / NR0004 (group 0261).
+    """Reject query registration against a CH (conversation) document.
 
     Gate on the TARGET DOCUMENT, not on the credential, because a "chat token" does not exist
     on this side: the invoke path folds "chat" into the edit grant before issuing
@@ -123,7 +123,7 @@ def _reject_conversation_doc(doc_id: str) -> Optional[JSONResponse]:
     conversation. What both chat paths do share is the document they are bound to.
 
     CH has no Q surface at all — DocInfoPanel is switched off for CH (MainPanel.
-    canShowDocInfoPanel, TR0044.0010 rev8), so a query registered here is stored and then
+    canShowDocInfoPanel), so a query registered here is stored and then
     rendered nowhere. That is true regardless of who registered it, which is why this rejects
     a human [+query] as well; that path is unreachable in the UI for exactly the same reason.
 
@@ -157,7 +157,7 @@ def _resolve_writer(
 
     An AI worker holds an inbox/edit token (issued by [Request AI answer] or the inbox flow),
     *not* a login session — so verifying only the OAuth2 session JWT returned 401 and forced
-    the worker to guess instead of registering a Q (0022/TR0009 rev0 rejection). We therefore accept
+    the worker to guess instead of registering a Q. We therefore accept
     either credential:
       1) inbox/edit worker token → token_service.verify, doc_ref must bind to {doc_id};
          the writer is the token's issued_to and the kind is forced to 'ai'.
@@ -167,12 +167,12 @@ def _resolve_writer(
 
     Returns (writer_user_id, forced_kind, ai_run_id) where forced_kind='ai' for worker
     tokens and None for sessions, or a JSONResponse on auth failure (caller must return
-    it immediately). 0582 T0005 §D: the token's bound ``ai_run_id`` used to be dropped
+    it immediately). The token's bound ``ai_run_id`` used to be dropped
     right here — the one place that verified it — leaving every AI question/answer with
     no way to say which model raised or answered it. It rides along now so the caller can
     resolve the run's actual provider without re-verifying the token.
 
-    flowgate.v02.0061 #18: with ``operation`` (register query/answer), a Graph attempt token is fenced like an inbox
+    With ``operation`` (register query/answer), a Graph attempt token is fenced like an inbox
     registration (``graph_source_hooks.require_writable``) — a stopping run or an invalidated attempt answers 409
     ``graph_attempt_inactive`` and leaves a run event, before anything is stored. An unmapped token or a session
     is not affected; the caller runs inside ``_in_write_session``.
@@ -341,7 +341,7 @@ class AiAnswerRequest(BaseModel):
 
 
 class EscalateRequest(BaseModel):
-    """[사용자 판단 이관] body (0661 T0004 F5) — the responder's reason a human must decide. F57 ⓪ rule 3: the
+    """[Escalate to user judgment] body — the responder's reason a human must decide. The
     question policy's item that makes it a person's (``policy_item``, kept on the item's hand-off message) is required:
     the route refuses a hand-off without it (422 ``policy_item_required``) and the item stays the AI's. Optional here only
     so that refusal is the route's own, after the encoding check."""
@@ -384,7 +384,7 @@ class RegisterAnswerRequest(BaseModel):
 # ── shared handlers ───────────────────────────────────────────────────────────
 
 def _resolve_ai_provenance(ai_run_id: Optional[str]) -> dict:
-    """The token's run/provider snapshot, unrestricted by action_scope (0582 T0005 §D).
+    """The token's run/provider snapshot, unrestricted by action_scope.
 
     An AI worker registers a question or answer incidentally while doing whatever its
     token was actually admitted for (new/edit/review/... — there is no dedicated
@@ -392,7 +392,7 @@ def _resolve_ai_provenance(ai_run_id: Optional[str]) -> dict:
     does. {} (every field null) when the token carries no run — a legacy token or the
     [Copy Mention] hand-off, which starts no run by design.
 
-    flowgate.v02.0064 T-B5 (L0005 2.18, P0006 §5.3): the in-memory run record is looked up
+    The in-memory run record is looked up
     first and, when it yields nothing, the finished run's persisted ``ai_invoke_runs`` row —
     the same memory-then-DB order as ``inbox_routes._resolve_origin_provider_name``. The
     persisted row carries no requested provider, so requested_provider_id / fallback_used

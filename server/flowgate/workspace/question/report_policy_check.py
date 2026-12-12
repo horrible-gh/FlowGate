@@ -1,6 +1,6 @@
 """The report section's policy check right before a card work AI's report is stored (F57-5 ②).
 
-flowgate.v02test.0057 0001-R 3.1-3.3, 5.2 last line, done criteria 5, 6 and 10. The report section sits between the
+The report section sits between the
 work and the review: the work AI submits its report (inbox ``new`` / ``edit``), this check reads it against the user's
 report policy, and only a report it lets through is stored and goes on to the card's review as before.
 

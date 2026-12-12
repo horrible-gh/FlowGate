@@ -900,7 +900,7 @@ PRESERVED_REF_PREFIX = "refs/flowgate/preserved/"
 
 
 class _Preserved(Exception):
-    """0111 T#1 (D-1a-0): the attempt's tree and branch stay, told by ``reason`` -- ``dirty`` (an uncommitted or
+    """The attempt's tree and branch stay, told by ``reason`` -- ``dirty`` (an uncommitted or
     untracked change), ``unpreserved_commits`` (a commit no other lasting ref reaches), ``executing`` (a requested /
     running execution) or ``unverifiable`` (the check could not be made: a Git error, a broken worktree link, an
     owner mismatch)."""

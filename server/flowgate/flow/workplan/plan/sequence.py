@@ -117,7 +117,7 @@ class InvalidMode(ValueError):
 
 
 class NoteTooLong(ValueError):
-    """The one-line note being saved exceeds the cap (0406 T0022 item 6 / M0019).
+    """The one-line note being saved exceeds the cap.
 
     The old behaviour was a silent truncation: a user could save 1,000 characters and only 200
     survived, while the screen reported success. It now rejects instead of truncating, carrying

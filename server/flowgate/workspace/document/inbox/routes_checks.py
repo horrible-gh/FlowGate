@@ -149,7 +149,7 @@ def _tr_scope_meta(result: dict) -> dict:
     is never persisted — it only exists for a rejection, and a rejection has no document
     to persist onto.
 
-    ``file_manifest`` (0493 T0005) is kept separate from the other path lists above: it
+    ``file_manifest`` is kept separate from the other path lists above: it
     carries every actual worktree path with its status and reporting_state (reported /
     prior-reported / unreported), and reviewer mention generation reads it directly off
     this same stored value rather than re-deriving it — so the reviewer prompt, the

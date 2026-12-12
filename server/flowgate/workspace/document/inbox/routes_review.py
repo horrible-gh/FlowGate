@@ -45,7 +45,7 @@ _REVIEW_ROUND_DUPLICATE_MESSAGES = {
 
 
 def _review_round_duplicate(existing: Optional[dict], doc_id: str, locale: str) -> JSONResponse:
-    """The answer to a second submission for one review round (0583 T0004 section 7).
+    """The answer to a second submission for one review round.
 
     The first durable verdict IS that round's result: nothing is inserted, nothing is
     overwritten, and the response names the row that already won so the caller reads a
@@ -136,7 +136,7 @@ def _review_provenance_impl(token_rec: dict, doc_id: str) -> dict[str, Any]:
     from evidence too incomplete to decide, and attempt_no is snapshotted only alongside
     the evidence it belongs to.
 
-    ``review_run_id`` is deliberately NOT part of that table (0583 T0004 section 3.1). It
+    ``review_run_id`` is deliberately NOT part of that table. It
     is the run's IDENTITY, not evidence about a provider, and it is what makes a review
     row belong to a round: the document-review loop reads its own verdicts back by it
     (``review._document_loop_review_view``) and the duplicate barrier keys on it. While

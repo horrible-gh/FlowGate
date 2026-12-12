@@ -62,7 +62,7 @@ class KeyRewriter:
     Forms (all anchored so a longer module name or another project never matches):
 
     1. ids — ``{project}.{old}.<digit>`` -> ``{project}.{new}.<digit>`` (groups, sub-groups, documents,
-       conversation documents, ``flowgate.v02gui.0012.0004-CH``);
+       conversation documents, ``project.module.0012.0004-CH``);
     2. module id — ``{project}:{old}`` (``project_modules.module_id``, tree node ids ``module:{p}:{old}``);
     3. storage paths — ``documents/{project_dir}/[{branch}/]{old}/<digit>`` with ``/`` or ``\\``
        separators (storage-relative, legacy absolute and JSON-escaped forms);

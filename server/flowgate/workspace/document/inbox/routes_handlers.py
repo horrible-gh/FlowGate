@@ -347,6 +347,6 @@ def _handle_spec_test_results(
 
 
 def _handle_edit(request: Request, raw_token: str, body: dict) -> JSONResponse:
-    """T#2: ordered validation, decisions and storage belong to the registered edit service."""
+    """Ordered validation, decisions and storage belong to the registered edit service."""
     from flowgate.flow.graph.ports import card_document_ports
     return card_document_ports.card_edit("edit", request, raw_token, body)

@@ -45,8 +45,8 @@ class NextApprovedError(Exception):
 # automatic AI-invoke path (advance_workflow -> _auto_complete_instruction_heads) and the
 # manual [승인 문서 생성] path expand exactly that document into the canonical N/T body.
 #
-# (historical final contract, rej_01M3AVQVHD6PSTBE): steps.note was
-# NEVER a body source, because copying it produced a self-referential document (0611
+# Under the previous contract, steps.note was
+# NEVER a body source, because copying it produced a self-referential document (
 # "a work order that says: write a work order"). A WorkPlan N/T step with no
 # instruction document had nothing to expand and stayed the authoring hop --
 # manual [승인지시서 생성] answered 409 instead of inventing a body.
@@ -98,10 +98,10 @@ def _work_plan_instruction_body(title: str, document: dict, locale: str) -> str:
 def _work_plan_step_note(head: dict) -> Optional[str]:
     """Return a WorkPlan step's one-line note, normalized, or ``None`` when blank.
 
-    0614 T0004 human override: when a WorkPlan step carries no instruction document
+    Human override: when a WorkPlan step carries no instruction document
     (neither pre_instruction_text nor an attached file), this note becomes the canonical
-    N/T body source instead of leaving the step as an authoring hop -- the 0611 B0001
-    self-referential-document risk (rej_01M3AVQVHD6PSTBE) is accepted here as a deliberate,
+    N/T body source instead of leaving the step as an authoring hop -- the
+    self-referential-document risk is accepted here as a deliberate,
     superseding human decision, not reintroduced by accident. When an instruction document
     IS present, this function's result is never consulted (file/text wins alone).
     """
@@ -115,10 +115,10 @@ def _work_plan_step_note(head: dict) -> Optional[str]:
 def _work_plan_step_note_body(title: str, note: str) -> str:
     """Compose the canonical Markdown body from a WorkPlan step's one-line note.
 
-    0611 B0001 rejected copying this exact note into a T/N body because it produced a
-    self-referential document ("a work order that says: write a work order"). 0614 T0004
+    The previous contract rejected copying this exact note into a T/N body because it produced a
+    self-referential document ("a work order that says: write a work order"). The current contract
     explicitly re-allows it as the fallback source when the step has no instruction
-    document -- see rej_01M3AVQVHD6PSTBE for why this was once forbidden.
+    document.
     """
     body = note.strip()
     if not body.lstrip().startswith("#"):
@@ -234,7 +234,7 @@ def _build_work_plan_instruction_content(
 ) -> str:
     """Build the canonical N/T: WP provenance header + an already-resolved body.
 
-    ``content_source`` and ``body`` are resolved by the caller from the 0614 T0004 source
+    ``content_source`` and ``body`` are resolved by the caller from the source
     priority (instruction file/pre_instruction_text > steps[].note > legacy generated
     instruction) -- this function only stitches the provenance header on top so every
     WorkPlan-materialized document (whichever source won) carries the same idempotency
@@ -312,7 +312,7 @@ def materialize_work_plan_instruction(
     A WP result reports ``content_source``: ``WORK_PLAN_INSTRUCTION_CONTENT_SOURCE`` when
     the body is the step's instruction file/pre_instruction_text,
     ``WORK_PLAN_STEP_NOTE_CONTENT_SOURCE`` when it fell back to the step's one-line note
-    (0614 T0004 override of the 0611 rej_01M3AVQVHD6PSTBE contract), or
+    (the fallback is allowed when no explicit instruction exists), or
     ``WORK_PLAN_LEGACY_CONTENT_SOURCE`` when neither was present.
     """
     materialization = _work_plan_instruction_descriptor(sequence_id, head)
@@ -473,7 +473,7 @@ def create_next_approved_core(
         step_key = str(materialization.get("source_wp_step_key") or "")
         if not step_key.startswith(type_code + "#"):
             raise NextApprovedError(422, "WorkPlan materialization type/step mismatch.")
-        # (human override of the 0611 rej_01M3AVQVHD6PSTBE final contract):
+        # Human override of the previous contract:
         # instruction file/pre_instruction_text > steps[].note > legacy generated
         # instruction. the regression rejected copying the note into the body because it
         # produced a self-referential document; the note is still never merged behind an

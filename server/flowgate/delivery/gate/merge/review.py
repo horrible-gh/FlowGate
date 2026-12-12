@@ -184,7 +184,7 @@ def _emit(event_type: str, project: str, group_id: Optional[str], payload: dict)
 
 
 def _announce_update_session_closed(merge_id, status) -> None:
-    """flowgate.v02test.0068: a closed 받아오기 (group_update) session is announced, whatever closed it.
+    """A closed Fetch (group_update) session is announced, whatever closed it.
 
     An update conflict never writes the group status, so no ``git_pending_changed`` follows its end:
     an abort, a resolve, a failed record or the sweep closed the session silently and a screen that

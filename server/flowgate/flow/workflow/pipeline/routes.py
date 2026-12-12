@@ -456,7 +456,7 @@ def get_group_work_base_endpoint(
 ) -> dict[str, Any]:
     """An existing group's stored / effective work base and whether it may change.
 
-    flowgate.v02.0104 D0004 §5.3. Display only; the PATCH judges again.
+    Display only; the PATCH judges again.
     Permission: document.read (``can_edit`` = project.group.manage)
     """
     user_permissions = _project_permissions(current_user, _group_project(group_id))
@@ -1378,7 +1378,7 @@ async def update_rejection_reason_endpoint(
 ) -> dict[str, Any]:
     """Correct the reason text of the document's most recent rejection.
 
-    0419 T0006 (NR0003 follow-up-T recommendation 4): this is a CORRECTION of the latest
+    This is a CORRECTION of the latest
     rejection_history entry's wording, not a new rejection — it overwrites that
     entry's `reason` in place and appends to its `corrections` audit trail
     (previous_reason/corrected_at/corrected_by) instead of appending a new

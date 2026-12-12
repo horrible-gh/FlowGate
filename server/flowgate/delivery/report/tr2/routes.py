@@ -179,7 +179,7 @@ def get_tr2_attempts(doc_id: str, current_user: dict = Depends(get_current_user)
     return {"items": items, "total": len(items), "next_cursor": None}
 
 
-# ── Proposal recovery (반영안 복구, T0030 §6) — never the approval rollback ─────────
+# ── Proposal recovery — never the approval rollback ─────────
 
 @router.get("/{doc_id}/tr2/recovery")
 @require_permission("project.document.read")

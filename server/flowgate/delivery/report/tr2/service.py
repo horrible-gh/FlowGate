@@ -1072,7 +1072,7 @@ def start_new(doc_id: str, *, actor: str, expected_revision: int) -> dict:
 
 
 def notify_group_history_changed(group_id: str | None) -> None:
-    """Tell open 반영안 screens of a group that approval/source history moved (T0030 §11).
+    """Tell open proposal screens of a group that approval/source history moved.
 
     A Time Machine rewind or forward restore re-opens or re-approves documents and cancels
     or reapplies their commits outside the TR2 routes, so nothing else would reach a
