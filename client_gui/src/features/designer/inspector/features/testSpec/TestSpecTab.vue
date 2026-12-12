@@ -49,21 +49,13 @@
           :reason="decisionOf(line).reason" :approve-text="line.key === 'report' && !preApproval ? t(k('report_decision_hint')) : undefined" @click="decide(line)" />
       </InspectorSlotRow>
     </div>
-    <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !prepareFailed && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results_lead'))" data-test="test-spec-missing-results">
-      <button type="button" class="test-card-record" :disabled="!canOpen('scenario')" :title="openReason('scenario')" data-test="test-spec-record-results" @click="recordResults">{{ t(k('record_results')) }}</button>
-    </InspectorReason>
-    <InspectorReason v-if="decisions.failure.value" tone="danger" :text="decisions.failure.value" role="alert" data-test="document-decision-failure" />
-    <InspectorReason v-if="card?.test.failure.value" tone="danger" :text="t(k(card.test.failure.value.key))" data-test="test-spec-failure" />
-    <ToastHost :toasts="toasts" @dismiss="toasts = []" />
-    <InspectorReason v-if="runError" tone="danger" :text="t(k(runError.key), { code: runError.code })" data-test="test-spec-run-error" :data-code="runError.code" />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../../../components/ui/Dropdown.vue'
 import IconButton from '../../../../../components/ui/IconButton.vue'
-import ToastHost, { type ToastHostItem } from '../../../../../components/ui/ToastHost.vue'
 import { INSPECTOR_HOST } from '../../inspectorHost'
 import { useCardDocumentDecisions } from '../../openDocument'
 import InspectorDocumentDecision from '../../parts/InspectorDocumentDecision.vue'
@@ -73,12 +65,11 @@ import InspectorSlotRow from '../../parts/InspectorSlotRow.vue'
 import InspectorStatusChip from '../../../../../components/inspector/InspectorStatusChip.vue'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
-import InspectorReason from '../../../../../components/inspector/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, DocumentIoGroup, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
 import { editTestBrief, openTestBrief, testBriefLine } from './testBrief'
-import { SCENARIO_RESULT_FOCUS, testBriefSettingOmitted, type TestCardWindowKind } from './testCardSession'
-import { testCardPresentation, testSpecLiveRun, testSpecRunError, testSpecWorktreeGaveUp, type TestSpecSlotTone } from './testSpecModel'
+import { testBriefSettingOmitted, type TestCardWindowKind } from './testCardSession'
+import { testCardPresentation, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
@@ -93,26 +84,15 @@ const view = computed(() => card.value?.view.value ?? null)
 const stage = computed(() => card.value?.presentation.value ?? testCardPresentation(null))
 const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
-/** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
-const runError = computed(() => testSpecRunError(runState.value))
-/** The newest run failed to prepare: the line says so and asks for no result entry (▶ stays, to run again). */
+// The inspector draws its section cards only, no sentence outside them: a run that failed to prepare / execute is
+// the report line's red 준비 실패 chip, with ▶ still on to run it again.
+/** The newest run failed to prepare. */
 const prepareFailed = computed(() => runState.value.key === 'prepare_failed')
 /** The report line's chip says 준비 실패 (red) whatever the report document's review state is: the newest run made no result. */
 const reportPrepareFailed = computed(() => prepareFailed.value && stage.value.stage > 2)
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 /** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
 const runDrawn = computed(() => card.value?.test.view.value?.runAvailable !== false)
-const liveRun = computed(() => testSpecLiveRun(card.value?.test.view.value ?? null))
-// F81-34: a run seen preparing its working folder that the server then gave up shows one passing notice; the line says
-// 준비 실패 (the run ended `failed` with no result) and ▶ stays on to start it again.
-const toasts = ref<ToastHostItem[]>([])
-const preparingSeen = new Set<string>()
-watch(liveRun, (run) => { if (run?.phase === 'preparing_worktree') preparingSeen.add(run.runId) }, { immediate: true })
-watch(() => card.value?.test.view.value?.lastExecution ?? null, (last) => {
-  if (!last || !preparingSeen.has(last.runId) || !testSpecWorktreeGaveUp(last)) return
-  preparingSeen.delete(last.runId)
-  toasts.value = [{ id: last.runId, message: t(k('run_prepare_failed')), tone: 'warning', duration: 6000 }]
-})
 const shownReason = computed(() => card.value?.test.availability.value.cancel.visible ? card.value.test.availability.value.cancel.reason : runAvailability.value.reason)
 const writing = computed(() => card.value?.writing.value === 'initial' || card.value?.writing.value === 'rewrite-all')
 const aiKey = computed(() => `gui.designer.inspector.slot.actions.${writing.value ? 'ai_invoke_running' : 'ai_invoke'}`)
@@ -135,10 +115,6 @@ function writeScenario() {
 function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
-}
-/** [결과 기록 ↗]: the scenario window, its focus on the first case without a result. */
-function recordResults() {
-  if (canOpen('scenario')) card.value?.openWindow('scenario', SCENARIO_RESULT_FOCUS)
 }
 // F81-30: the short 지시서 (slot `brief`) above the scenario: no line when omitted in settings; used, 비어 있음 until it
 // has text. ✎ writes it (no approval, no review).
@@ -198,8 +174,6 @@ const lines = computed<Line[]>(() => {
 .inspector-test-spec, .test-card-lines { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .test-card-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg2-muted); font-size: 11.5px; min-width: 0; }
 .test-card-danger { color: var(--fg2-status-danger-fg); }
-.test-card-record { margin-left: 6px; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 6px; background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
-.test-card-record:disabled { opacity: .5; cursor: default; }
 .test-card-history { padding: 8px; margin: 0; max-width: 560px; max-height: 320px; overflow: auto; list-style: none; color: var(--fg2-text); font-size: 12px; }
 .test-card-history li { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
 @container (max-width: 420px) { .test-card-summary { display: none; } }

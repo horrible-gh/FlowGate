@@ -112,13 +112,14 @@ describe('the decisions of the test card lines', () => {
     expect(button.attributes('disabled')).toBeUndefined()
   })
 
-  it("shows the server's refusal of an approval without cases as an error", async () => {
+  it("draws no sentence outside the lines for the server's refusal of an approval without cases", async () => {
     server = docTestCardServer(SLOTS, ['TC-1'])
     server.decisions.answerWrites(httpError(409, { error: { code: 'scenario_has_no_cases', message: '케이스가 없어 승인할 수 없습니다' } }))
     const wrapper = await mountCard()
     await decisionOf(wrapper, 'scenario').trigger('click')
     await settle()
-    expect(wrapper.get('[data-test="document-decision-failure"]').text()).toContain('케이스가 없어 승인할 수 없습니다')
+    expect(server.decisions.writes()).toHaveLength(1)
+    expect(wrapper.find('[data-test="document-decision-failure"]').exists()).toBe(false)
   })
 
   it("decides the scenario in the `scenario` slot once the server's decision read names it", async () => {

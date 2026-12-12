@@ -13,10 +13,14 @@ import {
 import {
   OTHER_TS_DOC, testCardSessionServer, type TestCardSessionServer,
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
-import { liveRun, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { liveRun, runRow, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import { settle } from '@testkit/time/settle'
+import type { VueWrapper } from '@vue/test-utils'
 
 installInspectorFeatureMessages()
+
+/** The test section draws its section cards only: no sentence, notice or button outside them. */
+const outsideLines = (w: VueWrapper) => w.get('[data-test="inspector-test-spec"]').findAll(':scope > :not([data-test="inspector-slot-list"])')
 
 let server: TestCardSessionServer
 let ui: CardUi
@@ -27,13 +31,24 @@ beforeEach(() => {
 })
 
 describe('the shared test card session', () => {
-  it('opens an existing report without run records and keeps completion blocked', async () => {
+  it('opens an existing report without run records and keeps completion blocked, with no sentence outside the lines', async () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: TSR_DOC }))
     const w = await ui.render()
     expect(ui.contexts.one.canOpen('report')).toBe(true)
     expect(w.get('[data-test="test-spec-open"]').attributes('disabled')).toBeUndefined()
-    expect(w.get('[data-test="test-spec-missing-results"]').text()).toContain('케이스별 실행 결과')
+    expect(outsideLines(w)).toHaveLength(0)
     expect(ui.contexts.one.presentation.value.canFollow).toBe(false)
+  })
+
+  it("a run that failed to prepare is only the report line's red prepare-failed chip: no sentence outside the lines, ▶ stays on", async () => {
+    const failed = runRow('tr_2', { status: 'failed', overall: null, prepare_refused: { error: 'worktree_prepare_failed' }, created_at: '2026-10-09T11:00:00Z' })
+    server.views.set(TS_DOC, tsDocument({ last_execution: failed, run_history: [failed, runRow('tr_1')] }))
+    const w = await ui.render()
+    const chip = w.get('[data-test="test-spec-state"]')
+    expect(chip.attributes('data-state')).toBe('prepare_failed')
+    expect(chip.text()).toBe('준비 실패')
+    expect(outsideLines(w)).toHaveLength(0)
+    expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
   })
 
   it('uses the bound report even when the test read has not found a report', async () => {
@@ -120,7 +135,7 @@ describe('the shared test card session', () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
     const w = await ui.render()
     const card = ui.contexts.one
-    expect(w.find('[data-test="test-spec-missing-results"]').exists()).toBe(false)
+    expect(outsideLines(w)).toHaveLength(0)
     expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
     // the start is held until the server answers; the run is not live before that
     const gate = apiFake.hold()

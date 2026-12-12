@@ -163,10 +163,6 @@ export interface TestSpecRunState {
 }
 
 const ACTIVE_PHASES = new Set(['queued', 'preparing_worktree', 'preparing', 'executing', 'finalizing'])
-/** F81-32: a run the server gave up after failing to prepare the working folder: no result, cases stay waiting. */
-export function testSpecWorktreeGaveUp(run: { readonly prepareRefused: string | null } | null | undefined): boolean {
-  return !!run?.prepareRefused?.startsWith('worktree_prepare_failed')
-}
 
 const stamp = (run: TestSpecRunFacts | null): string => run?.createdAt ?? run?.startedAt ?? ''
 
