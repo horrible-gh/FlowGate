@@ -42,6 +42,7 @@ function runDefaults(mine: number | null) {
 /** The card's answers plus the window routes; the card's own routes stay as `testCardSessionServer` answers them. */
 export function testCardWindowServer(): WindowServer {
   const base = testCardSessionServer()
+  apiFake.on('GET /rbac/projects/:project/members', () => apiFake.ok([]))
   // Keep the underlying queue method before extending the same server object.
   const nextOnBase = base.next
   base.views.set(TS_DOC, keptView())
