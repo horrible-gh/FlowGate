@@ -2,7 +2,7 @@
 placing, keeping, retyping and removing cards, and the documents each line owns."""
 import json
 
-from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
+from testkit.fakes.flow_card import card_flow, card_project, fail_orphan_draft_scan  # noqa: F401  (fixtures)
 from testkit.seed import flow_card, flow_graph
 
 
@@ -115,3 +115,85 @@ def test_approval_moves_a_draft_to_reviewed(client, card_flow, admin_user):
 
     assert doc["status"] != "draft" and doc["doc_review_status"] == "approved"
     assert doc["rejection_reason"] is None
+
+
+def test_startup_supersedes_a_report_draft_a_retry_left_on_no_line(card_flow, admin_user):
+    """F178-2: a retry before ``retire_replaced_draft`` moved the report line to a new draft and left the old one alive
+    on no line. The startup cleanup supersedes it with the line's report; a line's document, a card draft with a body
+    and a person's document stay."""
+    from flowgate.flow.card.documents import document_access, lines, repository, slots
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.infra.storage.paths import resolve_storage_path
+
+    keys = flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("a")])["keys"]
+    flow_id, node = card_flow["group_id"], {"node_key": keys["a"], "label": "Card a"}
+    slot = next(s for s in slots.card_slots("custom", None) if s.slot == slots.REPORT)
+    before = _lines(card_flow, keys["a"])
+    orphan, instruction = before[("report", "TR")]["doc_id"], before[("instruction", "T")]["doc_id"]
+
+    def old_retry():                                # the retry as it was: new report, old draft not retired
+        new = document_access.create_document(card_flow, node, slot, admin_user["user_id"])
+        repository.retarget(flow_id, keys["a"], "report", "TR", "TR", new)
+        return new, document_access.create_document(card_flow, node, slot, admin_user["user_id"])
+
+    new, written = with_flow_guard(flow_id, old_retry)
+    path = resolve_storage_path(flow_card.document(written)["file_path"], card_flow["project_id"])
+    path.write_text(path.read_text(encoding="utf-8") + "Written.\n", encoding="utf-8")
+    person = flow_card.standalone_document(card_flow, admin_user, type_code="TR", body="")["doc_id"]
+
+    assert lines.retire_orphan_drafts_all() == [(orphan, new)]
+    assert flow_card.document(orphan)["superseded_by"] == new
+    assert [flow_card.document(d)["superseded_by"] for d in (new, instruction, written, person)] == [None] * 4
+    assert lines.retire_orphan_drafts_all() == []
+
+
+def test_startup_keeps_a_report_draft_another_line_shows_through_its_supersede_chain(card_flow, admin_user):
+    """F178-2 rework: a blank card draft no line stores but another card's line shows (the live end of that line's
+    supersede chain) is not an orphan, even when its own card's line shows a newer report."""
+    from flowgate.flow.card.documents import document_access, lines, repository, slots
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+
+    keys = flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("a"), flow_graph.card("b")])["keys"]
+    flow_id, node = card_flow["group_id"], {"node_key": keys["a"], "label": "Card a"}
+    slot = next(s for s in slots.card_slots("custom", None) if s.slot == slots.REPORT)
+    draft = _lines(card_flow, keys["a"])[("report", "TR")]["doc_id"]
+    other = _lines(card_flow, keys["b"])[("report", "TR")]["doc_id"]
+
+    def old_retry():                                # card a's line moves on; card b's line follows a chain to a's draft
+        new = document_access.create_document(card_flow, node, slot, admin_user["user_id"])
+        repository.retarget(flow_id, keys["a"], "report", "TR", "TR", new)
+        document_access.supersede(other, draft)
+        return new
+
+    with_flow_guard(flow_id, old_retry)
+
+    assert lines.orphan_drafts(flow_id) == []
+    assert lines.retire_orphan_drafts_all() == []
+    assert flow_card.document(draft)["superseded_by"] is None
+
+
+def test_startup_cleanup_failure_names_the_flow_and_reaches_the_server_log_file(card_flow, admin_user, fail_orphan_draft_scan,
+                                                                                 tmp_path):
+    """F178-2 rework: ``lines``' records reach LogAssist's file handler (``logs/default.log``), and a Flow whose cleanup
+    fails is handed back to the startup summary."""
+    import logging
+
+    from flowgate.flow.card.documents import lines
+
+    flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("a")])
+    flow_id = card_flow["group_id"]
+
+    fail_orphan_draft_scan()
+    log_file = tmp_path / "default.log"
+    handler = logging.FileHandler(log_file, encoding="utf-8")
+    assist = logging.getLogger("LogAssist.log")
+    assist.addHandler(handler)
+    try:
+        failed: list[str] = []
+        assert lines.retire_orphan_drafts_all(failed) == []
+    finally:
+        assist.removeHandler(handler)
+        handler.close()
+
+    assert flow_id in failed
+    assert f"[orphan_draft] {flow_id}: startup cleanup failed: RuntimeError: scan failed" in log_file.read_text("utf-8")

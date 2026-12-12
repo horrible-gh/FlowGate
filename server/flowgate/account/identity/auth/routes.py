@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from flowgate.account.identity.repository import users as db_users
 from flowgate.account.identity.auth.backup_codes import generate_codes,hash_codes,store_codes,store_hashes,verify_backup_code
 from flowgate.account.identity.auth.jwt_service import create_access_token,create_refresh_token,create_temp_token,decode_token,decode_token_no_verify_exp
-from flowgate.account.identity.auth.middleware import get_current_user,verify_token
+from flowgate.account.identity.auth.middleware import get_current_user,get_current_user_allowing_password_change,verify_token,verify_token_allowing_password_change
 from flowgate.account.identity.auth import os_auth
 from flowgate.account.identity.auth.password import hash_password,validate_password,verify_password
 from flowgate.account.identity.auth.token_store import blacklist_token,get_refresh_token,revoke_refresh_token,rotate_refresh_token,store_refresh_token
@@ -261,7 +261,7 @@ def _session_idle(session):
     if at.tzinfo is None:at=at.replace(tzinfo=timezone.utc)
     return (_now_utc()-at).total_seconds()>_security.idle_seconds()
 @router.post("/logout")
-def logout(request:Request,body:LogoutRequest,payload:dict=Depends(verify_token)):
+def logout(request:Request,body:LogoutRequest,payload:dict=Depends(verify_token_allowing_password_change)):
     uid=payload.get("sub"); sid=payload.get("sid")
     if payload.get("jti") and uid:blacklist_token(payload["jti"],uid,payload.get("exp",0))
     if body.refresh_token:
@@ -272,13 +272,13 @@ def logout(request:Request,body:LogoutRequest,payload:dict=Depends(verify_token)
     if sid and uid:revoke_session(sid,uid,"logout")
     return {"message":"Logged out successfully"}
 @router.post("/password/change")
-def password_change(request:Request,body:PasswordChangeRequest,current_user:dict=Depends(get_current_user),payload:dict=Depends(verify_token)):
+def password_change(request:Request,body:PasswordChangeRequest,current_user:dict=Depends(get_current_user_allowing_password_change),payload:dict=Depends(verify_token_allowing_password_change)):
     uid=current_user["user_id"]
     if current_user.get("auth_source") == "os":raise HTTPException(409,"os_user_no_password")
     if not current_user.get("first_login_required"):
         if not body.current_password:raise HTTPException(400,"current_password_required")
         if not verify_password(body.current_password,current_user.get("password","")):raise HTTPException(401,"current_password_incorrect")
-    if body.current_password and verify_password(body.new_password,current_user.get("password","")):raise HTTPException(422,"same_as_current")
+    if verify_password(body.new_password,current_user.get("password","")):raise HTTPException(422,"same_as_current")
     violations=validate_password(body.new_password)
     if violations:raise HTTPException(400,{"code":"invalid_password_policy","violations":violations})
     db_users.update(uid,{"password":hash_password(body.new_password),"first_login_required":0})
@@ -312,7 +312,7 @@ def connection_check(current_user:dict=Depends(get_current_user)):
     return JSONResponse({"ok":True},headers={"Cache-Control":"no-store"})
 
 @router.get("/me")
-def me(current_user:dict=Depends(get_current_user)):
+def me(current_user:dict=Depends(get_current_user_allowing_password_change)):
     from flowgate.account.identity.rbac import capabilities
 
     access = capabilities.memberships(current_user["user_id"])

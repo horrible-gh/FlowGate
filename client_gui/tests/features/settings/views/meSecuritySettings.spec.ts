@@ -9,8 +9,9 @@ import router from '@/app/router/index'
 import { setCurrentUser, useCurrentUser } from '@/core/auth/currentUser'
 import type { AuthSession } from '@/features/settings/meApi'
 import { locationFake } from '@testkit/browser/locationFake'
-import { apiFake } from '@testkit/network/apiFake'
+import { apiFake, type RecordedRequest, type Reply } from '@testkit/network/apiFake'
 import { conflict, httpError, notFound, unauthorized, unprocessable } from '@testkit/network/httpErrors'
+import { signedIn } from '@testkit/network/signedIn'
 import { callLog, lastBody, signIn } from '@testkit/seed/features/settings/settingsReplies'
 
 // The Security / Session screen on the real /app router: the session list (s1 is the current one, s2 and s3 are others),
@@ -37,6 +38,26 @@ const session = (id: string, current: boolean): AuthSession => ({
 const since = (): string[] => callLog().slice(mark)
 const writesSince = (): string[] => since().filter((call) => !call.startsWith('GET '))
 const row = (w: VueWrapper, sid: string) => w.find(`[data-session="${sid}"]`)
+
+/** The server's password change; a wrong current password is its own 401 `current_password_incorrect`. */
+function answerPasswordChange(request: RecordedRequest): Reply {
+  const { current_password: current, new_password: next } = request.body as { current_password: string; new_password: string }
+  if (current !== password) return unauthorized('current_password_incorrect')
+  if (next === current) return unprocessable('same_as_current')
+  if (next.length < 12) {
+    return httpError(400, { detail: { code: 'invalid_password_policy', violations: ['Password must be at least 12 characters long.'] } })
+  }
+  password = next
+  sessions = sessions.filter((s) => s.is_current)
+  return apiFake.ok({ message: 'Password changed successfully', first_login_required: false })
+}
+
+/** The browser also keeps a refresh token, so a 401 nobody declared is refreshed once and sent again. */
+function keepRefreshToken(): void {
+  signedIn({ accessToken: 'token-me-security', refreshToken: 'refresh-me', username: USER.username, admin: false })
+  serveSeededUserRefresh() // signedIn answers /auth/me for its own person; the seeded user answers again
+  apiFake.on('POST /auth/refresh', apiFake.ok({ access_token: 'token-rotated', refresh_token: 'refresh-rotated' }))
+}
 
 async function open(url: string): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)
@@ -74,17 +95,7 @@ beforeEach(async () => {
     sessions = sessions.filter((s) => s.is_current)
     return apiFake.ok({ message: 'Other sessions revoked', revoked_count: before - sessions.length })
   })
-  apiFake.on('POST /auth/password/change', (request) => {
-    const { current_password: current, new_password: next } = request.body as { current_password: string; new_password: string }
-    if (current !== password) return unauthorized('current_password_incorrect')
-    if (next === current) return unprocessable('same_as_current')
-    if (next.length < 12) {
-      return httpError(400, { detail: { code: 'invalid_password_policy', violations: ['Password must be at least 12 characters long.'] } })
-    }
-    password = next
-    sessions = sessions.filter((s) => s.is_current)
-    return apiFake.ok({ message: 'Password changed successfully', first_login_required: false })
-  })
+  apiFake.on('POST /auth/password/change', answerPasswordChange)
   apiFake.on('POST /auth/logout', apiFake.ok({}))
   setCurrentUser(USER)
   window.history.replaceState({}, '', '/app/')
@@ -151,10 +162,56 @@ describe('the Security · Sessions screen', () => {
     return { w, fill }
   }
 
-  it.fails('product bug: a wrong current password is reported with a generic message instead of its localized reason', async () => {
+  it('a wrong current password is reported with its localized reason and keeps the session', async () => {
     const { w, fill } = await openPasswordForm()
+    const where = locationFake()
     await fill('WrongP@ssw0rd1', NEW_PASSWORD)
     expect(w.get('[data-testid="password-error"]').text()).toContain('현재 비밀번호가 올바르지 않습니다.')
+    expect(writesSince()).toEqual(['POST /auth/password/change'])
+    expect(where.navigations).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('token-me-security')
+  })
+
+  it('a wrong current password with a refresh token stored is reported without a refresh or a second attempt', async () => {
+    keepRefreshToken()
+    const { w, fill } = await openPasswordForm()
+    const where = locationFake()
+    await fill('WrongP@ssw0rd1', NEW_PASSWORD)
+    expect(w.get('[data-testid="password-error"]').text()).toContain('현재 비밀번호가 올바르지 않습니다.')
+    expect(w.find('[data-testid="password-done"]').exists()).toBe(false)
+    expect(writesSince()).toEqual(['POST /auth/password/change'])
+    expect(where.navigations).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('token-me-security')
+    expect(sessionStorage.getItem('fg_refresh_token')).toBe('refresh-me')
+  })
+
+  it('an access token that expired during the change is refreshed once and the change is reported as done', async () => {
+    keepRefreshToken()
+    apiFake.on('POST /auth/password/change', unauthorized('Token has expired'), answerPasswordChange)
+    const { w, fill } = await openPasswordForm()
+    const where = locationFake()
+    await fill(OLD_PASSWORD, NEW_PASSWORD)
+    expect(writesSince()).toEqual(['POST /auth/password/change', 'POST /auth/refresh', 'POST /auth/password/change'])
+    expect(w.find('[data-testid="password-error"]').exists()).toBe(false)
+    expect(w.get('[data-testid="password-done"]').text()).toBe('비밀번호를 변경했습니다. 다른 세션은 로그아웃되었습니다.')
+    expect(password).toBe(NEW_PASSWORD)
+    expect(where.navigations).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('token-rotated')
+  })
+
+  it('a wrong current password answered after a refresh is reported once and the rotated session stays', async () => {
+    keepRefreshToken()
+    apiFake.on('POST /auth/password/change', unauthorized('Token has expired'), answerPasswordChange)
+    const { w, fill } = await openPasswordForm()
+    const where = locationFake()
+    await fill('WrongP@ssw0rd1', NEW_PASSWORD)
+    expect(w.get('[data-testid="password-error"]').text()).toContain('현재 비밀번호가 올바르지 않습니다.')
+    expect(w.find('[data-testid="password-done"]').exists()).toBe(false)
+    expect(writesSince()).toEqual(['POST /auth/password/change', 'POST /auth/refresh', 'POST /auth/password/change'])
+    expect(password).toBe(OLD_PASSWORD)
+    expect(where.navigations).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('token-rotated')
+    expect(sessionStorage.getItem('fg_refresh_token')).toBe('refresh-rotated')
   })
 
   it('a wrong current password is refused; a short or mismatched one never succeeds; the right one signs the other sessions out', async () => {

@@ -138,7 +138,7 @@ describe('upload: unsaved text is held', () => {
 })
 
 describe('upload: the guard', () => {
-  it.fails('product bug: the upload guard hides an open clean editor instead of keeping it read only', async () => {
+  it('the upload guard keeps an open clean editor read only', async () => {
     await open(DOC, 'edit')
     const read = deferred<string>()
     const run = documentIoUpload(DOC, { card: cardContext(DOC), pick: async () => md(NEW), read: () => read.promise })

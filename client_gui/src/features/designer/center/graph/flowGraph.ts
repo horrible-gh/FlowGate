@@ -182,6 +182,8 @@ export interface FlowGraphNodeDocument {
   readonly status: string | null
   /** Ids of the earlier documents this one replaces. */
   readonly supersedes: readonly string[]
+  /** F178-4: the body is written; only a free document card carries it (absent: not told, read as written). */
+  readonly hasBody?: boolean
 }
 
 export interface FlowGraphNodeSlot {

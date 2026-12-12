@@ -1,4 +1,4 @@
-"""Project settings service (D018 r1 §C).
+"""Project settings service.
 
 - Document type CRUD
 - Template upload/management
@@ -159,7 +159,7 @@ def delete_template(project_id: str, template_id: int) -> bool:
 
 
 class KoFallbackProtected(Exception):
-    """Last 'ko' body cannot be deleted while other locales exist (P0011 §4-6 → 409)."""
+    """Last 'ko' body cannot be deleted while other locales exist (409)."""
 
 
 def get_template_registry(project_id: str, type_code: str) -> dict | None:

@@ -60,6 +60,24 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _getRetryCount?: number
   /** This call shows its own refusal: the common "no permission" box is not raised for its 403. */
   fgSuppressForbidden?: boolean
+  /** 401 answers that are this call's own refusal, not a session end: every 401 (`true`) or those whose `detail` is listed. */
+  fgBusinessUnauthorized?: BusinessUnauthorized
+}
+
+export type BusinessUnauthorized = true | readonly string[]
+
+/** Request config declaring which 401 answers the caller handles itself; they are handed back without a refresh. */
+export const businessUnauthorized = (codes: BusinessUnauthorized): AxiosRequestConfig => {
+  const config: AxiosRequestConfig & Pick<RetryableRequestConfig, 'fgBusinessUnauthorized'> = { fgBusinessUnauthorized: codes }
+  return config
+}
+
+const isBusinessUnauthorized = (config: RetryableRequestConfig, data: unknown): boolean => {
+  const declared = config.fgBusinessUnauthorized
+  if (declared === true) return true
+  if (!declared) return false
+  const detail = data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined
+  return typeof detail === 'string' && declared.includes(detail)
 }
 
 export const getBaseUrl = (): string =>
@@ -481,6 +499,8 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
   const record = data && typeof data === 'object' ? data as Record<string, any> : null
   const code = record?.error?.code ?? record?.code ?? record?.detail?.error?.code
   if (error.response?.status !== 423 && code !== 'GROUP_AI_RUN_LOCKED') return error
+  // An account lock is not a run lock: the sign-in page reads its unlock time from detail.
+  if (record?.detail?.code === 'account_locked') return error
 
   // The in-progress message is only true when the lease's OWN run
   // is still live. A lease left behind by a dead process gets a sentence that tells the
@@ -655,6 +675,10 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status !== 401 || !originalRequest || originalRequest._retry) {
+      return Promise.reject(error)
+    }
+
+    if (isBusinessUnauthorized(originalRequest, error.response?.data)) {
       return Promise.reject(error)
     }
 

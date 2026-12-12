@@ -238,7 +238,7 @@ describe('Designer context menu: Canvas right-button guard', () => {
   it('a Canvas mounted outside the Designer (no menu provided) has no guard and no menu', async () => {
     prepareCanvasEnvironment()
     const { wrapper } = await mountApp(FlowCanvas, {
-      props: { flowId: 'f1', flowName: 'F1', graph: draftGraph('f1'), viewport: null, selectedNodeId: null, sample: false },
+      props: { flowId: 'f1', flowName: 'F1', graph: draftGraph('f1'), viewport: null, selectedNodeId: null },
     })
     await settle(2)
     const cardElement = wrapper.get('.vue-flow__node[data-id="gn_a"]').element

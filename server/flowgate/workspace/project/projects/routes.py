@@ -1,4 +1,4 @@
-"""Single project retrieval endpoint (D021 §4-4).
+"""Single project retrieval endpoint.
 
 GET /api/v1/project/{p}/source-path
 """
@@ -26,7 +26,7 @@ def _fail(status: int, message: str) -> JSONResponse:
 
 @router.get("/project/{p}/source-path")
 def get_project_source_path(request: Request, p: str):
-    """Retrieve project source code path (D021 §4-4)."""
+    """Retrieve project source code path."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth

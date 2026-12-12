@@ -71,10 +71,8 @@ describe('the sign-in state machine', () => {
     expect(store.state).toBe('LOCKED')
   })
 
-  // The server sends the unlock time inside `detail` ({ detail: { code, locked_until }}). The api layer replaces `detail` of
-  // every 423 with its run-lock hint and the store reads `locked_until` from the top of the answer, so the locked step never
-  // knows when the account opens again.
-  it.fails('product bug: the locked step has no unlock time because the one the server sends in detail never reaches the store', async () => {
+  // The server sends the unlock time inside `detail` ({ detail: { code, locked_until }}).
+  it('the locked step keeps the unlock time the server sends in detail', async () => {
     apiFake.on('POST /auth/login', lockedAnswer('2030-01-01T00:00:00Z'))
     const store = useAuthStore()
 
@@ -107,9 +105,8 @@ describe('the sign-in state machine', () => {
     expect(store.state).toBe('SUCCESS')
   })
 
-  // The server tells a first sign-in with `first_login_required` beside the tokens; the store looks for it on the person, so
-  // the person goes straight into the app without the password change the account requires.
-  it.fails('product bug: a first sign-in is not asked for a new password because the store reads first_login_required on the user', async () => {
+  // The server tells a first sign-in with `first_login_required` beside the tokens, not on the person.
+  it('asks a first sign-in for a new password from the first_login_required the server sends beside the tokens', async () => {
     apiFake.on('POST /auth/login', apiFake.ok(tokenAnswer(4, { firstLogin: true })))
     const store = useAuthStore()
 
@@ -154,9 +151,8 @@ describe('the sign-in state machine', () => {
     expect(store.totpSetup).toBeNull()
   })
 
-  // The server answers an expired sign-in token with 401 token_expired, and the api layer turns every 401 without a stored
-  // refresh token into a session-ended redirect before the store sees the answer.
-  it.fails('product bug: an expired enrolment token is shown as a network error and reloads /login instead of returning to sign-in', async () => {
+  // The server answers an expired sign-in token with 401 token_expired.
+  it('an expired enrolment token returns to sign-in with the expired-session message', async () => {
     apiFake.on('POST /auth/totp', unauthorized('token_expired'))
     const store = useAuthStore()
     store.tempToken = 'tmp-enrol'

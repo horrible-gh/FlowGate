@@ -26,6 +26,16 @@ const OWN = /^\.\/[A-Za-z]+(\.vue)?$/
 const API_STORE = /^@shared\/|^@\/features\/|^pinia$|^axios$|^vue-router$/
 const BODY_IO = /fetch\(|\baxios\b|defineStore|useProjectStore|localStorage|sessionStorage/
 
+// B16: a pure shared module reaches no input, output or ambient environment. It is a wider list than BODY_IO, matched on the whole
+// text (a comment too, so a hit there is a false alarm that fails loudly): every network, storage, messaging and timing global, the
+// browser and process environment, store hooks, and any dynamic `import(` or `require(`, so a call with no import still fails.
+const SHARED_PURE_IO = new RegExp([
+  String.raw`\b(?:fetch|XMLHttpRequest|WebSocket|WebTransport|EventSource|BroadcastChannel|MessageChannel|MessagePort|Worker|SharedWorker|ServiceWorker)\b`,
+  String.raw`\b(?:sendBeacon|postMessage|navigator|window|document|globalThis|location|history|localStorage|sessionStorage|indexedDB|caches|cookieStore|crypto)\b`,
+  String.raw`\b(?:console|process|axios|defineStore|useProjectStore|setTimeout|setInterval|requestAnimationFrame|queueMicrotask|eval|Function)\b`,
+  String.raw`\bimport\s*(?:\(|\.meta)|\brequire\s*\(`,
+].join('|'))
+
 interface ImportRule {
   /** Allowed import specifiers. `typeOnly` ones must be `import type`. */
   allowed: readonly (RegExp | { re: RegExp; typeOnly: true })[]
@@ -116,6 +126,13 @@ const ROLE_COMPOSITION_IMPORTS: Record<string, readonly { spec: string; typeOnly
   'features/ai/useAiInvocations.ts': [{ spec: '@/features/project/aiInvocationsApi' }, { spec: '@/features/project', typeOnly: true }],
 }
 
+// The exact edges to a pure shared module that the settings feature may import; sharedPureViolations holds each module pure.
+export const SHARED_PURE_IMPORTS: Record<string, readonly string[]> = {
+  'features/settings/cardRolesModel.ts': ['@shared/utils/reviewCountChoices'],
+  'features/settings/settingsModel.ts': ['@shared/utils/reviewCountChoices'],
+  'features/settings/useSettingsFieldText.ts': ['@shared/utils/reviewCountChoices'],
+}
+
 // Q&A state, windows and strings, and the gate settings summary live outside the Designer so notifications and Git use
 // them without it; the tab keeps these edges.
 const MOVED_OUT_IMPORTS: Record<string, readonly { spec: string; typeOnly?: boolean }[]> = {
@@ -156,6 +173,7 @@ function ruleLines(code: string, label: string, src: string, rule: ImportRule): 
   for (const { spec, typeOnly } of importRefs(src)) {
     const ok = rule.allowed.some((allowed) => (allowed instanceof RegExp ? allowed.test(spec) : allowed.re.test(spec) && typeOnly))
     const composition = [...(ROLE_COMPOSITION_IMPORTS[label] ?? []), ...(MOVED_OUT_IMPORTS[label] ?? [])].some((edge) => edge.spec === spec && (!edge.typeOnly || typeOnly))
+      || (SHARED_PURE_IMPORTS[label] ?? []).includes(spec)
     if ((!ok || rule.forbidden?.test(spec)) && !composition) out.push(`${code} ${label}: import '${spec}'`)
   }
   const body = rule.body ? src.match(rule.body) : null
@@ -277,6 +295,23 @@ export function windowOpenViolations(root: string): string[] {
   const opener = join(root, OPEN_DOCUMENT_FILE)
   if (existsSync(opener) && !OPENS_DOCUMENT_WINDOW.test(read(opener))) out.add(`B15 ${OPEN_DOCUMENT_FILE}: does not open the document window`)
   return [...out]
+}
+
+/** B16: each shared module a SHARED_PURE_IMPORTS edge reaches exists, imports nothing and does no input or output. `srcRoot` is a src root. */
+export function sharedPureViolations(srcRoot: string): string[] {
+  const out: string[] = []
+  for (const spec of new Set(Object.values(SHARED_PURE_IMPORTS).flat())) {
+    const file = join(srcRoot, 'shared', `${spec.replace(/^@shared\//, '')}.ts`)
+    if (!existsSync(file)) {
+      out.push(`B16 ${spec}: missing`)
+      continue
+    }
+    const src = read(file)
+    for (const own of moduleSpecifiers(src)) out.push(`B16 ${spec}: import '${own}'`)
+    const body = src.match(SHARED_PURE_IO) ?? src.match(BODY_IO)
+    if (body) out.push(`B16 ${spec}: uses '${body[0]}'`)
+  }
+  return out
 }
 
 /** Every file-level violation of an Inspector root. */

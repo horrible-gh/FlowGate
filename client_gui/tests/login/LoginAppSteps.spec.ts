@@ -83,10 +83,8 @@ describe('the sign-in page steps', () => {
     expect(wrapper.find('[data-testid="locked-countdown"]').exists()).toBe(true)
   })
 
-  // The server sends the unlock time inside `detail`. The api layer replaces `detail` of every 423 with its run-lock hint and
-  // the store reads `locked_until` from the top of the answer, so the countdown starts from nothing and shows 00:00 for an
-  // account that stays locked for another 90 seconds.
-  it.fails('product bug: the locked step counts down from 00:00 because the unlock time the server sends never reaches the store', async () => {
+  // The server sends the unlock time inside `detail`; the account stays locked for another 90 seconds.
+  it('the locked step counts down from the unlock time the server sends', async () => {
     const clock = fakeClock()
     apiFake.on('POST /auth/login', lockedAnswer(new Date(clock.now() + 90_000).toISOString()))
     const wrapper = await openPage()
@@ -116,9 +114,8 @@ describe('the sign-in page steps', () => {
     expect(address.navigations).toEqual(landing)
   })
 
-  // The server answers a wrong one-time code with 401 invalid_code, and the api layer turns every 401 without a stored
-  // refresh token into a session-ended redirect before the page sees the answer.
-  it.fails('product bug: a wrong one-time code sends the page back to /login instead of showing the invalid-code message', async () => {
+  // The server answers a wrong one-time code with 401 invalid_code; the page stays on the code step.
+  it('a wrong one-time code keeps the code step and shows the invalid-code message', async () => {
     apiFake.on('POST /auth/login', apiFake.ok({ totp_required: true, temp_token: 't-2' }))
     apiFake.on('POST /auth/totp', unauthorized('invalid_code'))
     const wrapper = await openPage()
@@ -129,6 +126,26 @@ describe('the sign-in page steps', () => {
 
     expect(sentBodies('POST', '/auth/totp')).toEqual([{ temp_token: 't-2', code: '123456' }])
     expect(wrapper.get('[data-testid="login-status"]').text()).toBe('인증 코드가 올바르지 않습니다.')
+    expect(address.navigations).toEqual([])
+  })
+
+  // The server answers a wrong backup code with 401 invalid_backup_code; the page stays on the backup-code step.
+  it('a wrong backup code keeps the backup-code step and shows the invalid-backup-code message', async () => {
+    apiFake.on('POST /auth/login', apiFake.ok({ totp_required: true, temp_token: 't-3' }))
+    apiFake.on('POST /auth/totp/backup', unauthorized('invalid_backup_code'))
+    const wrapper = await openPage()
+    await signIn(wrapper)
+    await wrapper.get('[data-testid="totp-use-backup"]').trigger('click')
+
+    await wrapper.get('#fg-login-backup-code').setValue('WXYZ-0000')
+    await wrapper.get('form').trigger('submit')
+    await settle(2)
+
+    expect(sentBodies('POST', '/auth/totp/backup')).toEqual([{ temp_token: 't-3', backup_code: 'WXYZ-0000' }])
+    expect(apiFake.sequence()).not.toContain('POST /auth/refresh')
+    expect(wrapper.get('h1').text()).toBe('백업 코드 입력')
+    expect(wrapper.find('#fg-login-backup-code').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('백업 코드가 올바르지 않습니다.')
     expect(address.navigations).toEqual([])
   })
 
@@ -149,15 +166,88 @@ describe('the sign-in page steps', () => {
     expect(wrapper.get('[data-testid="totp-setup-backup"]').text()).toContain('A-1')
   })
 
-  // The server tells a first sign-in with `first_login_required` beside the tokens (it sends no `pw_change_required`); the
-  // store looks for it on the person, so the page leaves for /app instead of asking for the new password.
-  it.fails('product bug: a first sign-in leaves for /app instead of showing the password change step', async () => {
+  // The server answers an expired sign-in token at the enrolment start with 401 token_expired.
+  it('an expired sign-in token at the enrolment start returns to the sign-in form with the expired-session message', async () => {
+    apiFake.on('POST /auth/login', apiFake.ok({ totp_setup_required: true, temp_token: 'tmp-2' }))
+    apiFake.on('POST /auth/totp/enroll', unauthorized('token_expired'))
+    const wrapper = await openPage()
+    await signIn(wrapper)
+    await wrapper.get('[data-testid="totp-setup-start"]').trigger('click')
+    await settle(2)
+
+    expect(sentBodies('POST', '/auth/totp/enroll')).toEqual([{ temp_token: 'tmp-2' }])
+    expect(apiFake.sequence()).not.toContain('POST /auth/refresh')
+    expect(wrapper.get('h1').text()).toBe('FlowGate 로그인')
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('세션이 만료되었습니다. 다시 로그인해 주세요.')
+    expect(address.navigations).toEqual([])
+  })
+
+  // The server tells a first sign-in with `first_login_required` beside the tokens (it sends no `pw_change_required`).
+  it('a first sign-in shows the password change step instead of leaving for /app', async () => {
     apiFake.on('POST /auth/login', apiFake.ok(tokenAnswer(1, { firstLogin: true })))
     const wrapper = await openPage()
     await signIn(wrapper)
 
     expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
     expect(wrapper.find('#fg-login-current-password').exists()).toBe(false)
+    expect(address.navigations).toEqual([])
+  })
+
+  // /app sends a session still on an issued password here, with the address it was opened at (hash included) as `next`.
+  const resumeUrl = () =>
+    `${window.location.origin}/login?password_change=required&next=${encodeURIComponent('/app/settings/manage/users#2fa=none')}`
+
+  it('resumes the password change step /app sends back to, on the stored session', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', apiFake.ok({ is_admin: false, roles: [], first_login_required: true }))
+    apiFake.on('POST /auth/password/change', apiFake.ok({ message: 'Password changed successfully', first_login_required: false }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    // The server is asked first whether the stored session still needs the change.
+    const [me] = sentRequests('GET', '/auth/me')
+    expect(me?.authorization).toBe('Bearer access-1')
+    expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
+    expect(wrapper.find('#fg-login-current-password').exists()).toBe(false)
+
+    await wrapper.get('#fg-login-new-password').setValue('Str0ng-Passw0rd!')
+    await wrapper.get('#fg-login-confirm-password').setValue('Str0ng-Passw0rd!')
+    await wrapper.get('form').trigger('submit')
+    await settle(2)
+
+    const [change] = sentRequests('POST', '/auth/password/change')
+    expect(change?.body).toEqual({ new_password: 'Str0ng-Passw0rd!' })
+    expect(change?.authorization).toBe('Bearer access-1')
+    // Back at Manage > Users with its "no two-step sign-in" filter (#2fa=none) still on.
+    expect(address.navigations).toEqual([{ kind: 'replace', url: landingUrl('/app/settings/manage/users#2fa=none') }])
+  })
+
+  // The same session already changed its password (in this tab or another one); the change address is opened again.
+  it('a resumed change address whose session already changed its password returns to the requested address', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', apiFake.ok({ is_admin: false, roles: [], first_login_required: false }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    expect(address.navigations).toEqual([{ kind: 'replace', url: landingUrl('/app/settings/manage/users#2fa=none') }])
+    expect(wrapper.find('#fg-login-new-password').exists()).toBe(false)
+    expect(sentRequests('POST', '/auth/password/change')).toEqual([])
+    expect(sessionStorage.getItem('fg_access_token')).toBe('access-1')
+  })
+
+  // Without an answer the page cannot tell an issued password from a changed one: it asks for the current password,
+  // which the server takes in both cases, instead of hiding it.
+  it('a resumed change address without an answer from the server asks for the current password', async () => {
+    sessionStorage.setItem('fg_access_token', 'access-1')
+    address = locationFake(resumeUrl())
+    apiFake.on('GET /auth/me', httpError(500, { detail: 'Internal error' }))
+    const wrapper = await openPage()
+    await settle(2)
+
+    expect(wrapper.get('h1').text()).toBe('비밀번호 변경 필수')
+    expect(wrapper.find('#fg-login-current-password').exists()).toBe(true)
     expect(address.navigations).toEqual([])
   })
 
