@@ -58,23 +58,26 @@
           <span v-if="actionProblem" class="fgs-error" role="alert" data-testid="ar-settings-error">{{ actionProblem }}</span>
         </div>
         <!-- System only: a project's optional overrides (an empty item inherits the values above). -->
+        <!-- F186-11: its select (or read error) starts in the same control column as the AutoSettingRow lines above. -->
         <div v-if="scope === 'system'" class="fgs-row" data-field="project-overrides">
           <div class="fgs-row-label">
             <label :for="`ar-${scope}-project`">{{ t('gui.attachment_request.settings.project_overrides') }}</label>
             <small>{{ t('gui.attachment_request.settings.project_hint') }}</small>
           </div>
-          <div class="fgs-row-ctrl">
-            <span v-if="projectsError" class="fgs-error" data-testid="ar-settings-projects-error">{{ projectsError }}</span>
-            <select
-              v-else
-              :id="`ar-${scope}-project`"
-              v-model="projectChoice"
-              class="fgs-input"
-              data-testid="ar-settings-project"
-            >
-              <option value="">{{ t('gui.attachment_request.settings.choose_project') }}</option>
-              <option v-for="p in projects" :key="p.project_id" :value="p.project_id">{{ p.project_name }}</option>
-            </select>
+          <div class="fgs-row-ctrl ar-pick">
+            <span class="ar-pick-col">
+              <span v-if="projectsError" class="fgs-error" data-testid="ar-settings-projects-error">{{ projectsError }}</span>
+              <select
+                v-else
+                :id="`ar-${scope}-project`"
+                v-model="projectChoice"
+                class="fgs-input"
+                data-testid="ar-settings-project"
+              >
+                <option value="">{{ t('gui.attachment_request.settings.choose_project') }}</option>
+                <option v-for="p in projects" :key="p.project_id" :value="p.project_id">{{ p.project_name }}</option>
+              </select>
+            </span>
           </div>
         </div>
       </template>
@@ -417,7 +420,10 @@ if (props.embedded) {
 </script>
 
 <style scoped>
-/* Every line keeps the same control column (see AutoSettingRow), so the inputs line up. */
-.ar-rows { --asr-ctl: 188px; }
+/* F186-11: the card sets no control column of its own; its lines take the one of the screen it sits on (시스템 › 일반:
+   .general-body, 360px), so they line up with the screen's other lines. The project-overrides line keeps that column
+   too: right-aligned like an AutoSettingRow control, its select starting at the column's left edge. */
+.ar-pick { flex-wrap: nowrap; max-width: none; }
+.ar-pick-col { display: inline-flex; align-items: center; width: var(--asr-ctl, auto); }
 .ar-actions { gap: 12px; }
 </style>
