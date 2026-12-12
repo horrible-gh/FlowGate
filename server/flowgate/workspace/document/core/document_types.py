@@ -25,7 +25,7 @@ def list_types(
 
     When project_id is specified, returns global (NULL) types plus the project's own types.
 
-    Each row also carries ``countable`` / ``unit`` / ``pair_code`` (P0009 §4.1). Without
+    Each row also carries ``countable`` / ``unit`` / ``pair_code``. Without
     them the work plan's create dialog would have to list the type codes by hand, and
     every new type would mean editing the screen as well as the table. Purely additive:
     the existing keys are untouched.

@@ -171,7 +171,7 @@ def stage_attachment_room(doc: dict, new_id: str, new_file_path: Optional[str], 
 
 
 def reassign_attachment_rows(doc: dict, new_id: str, stage: AttachStage, mode: str) -> None:
-    """Q10, before the old document row is deleted, in the same transaction."""
+    """Reassign registered attachments before the old document row is deleted, in the same transaction."""
     doc_id = doc["doc_id"]
     require_target_empty(doc_id, new_id, mode, "row_write")
     if attachment_snapshot(registry_list(doc_id), doc_id) != stage.snapshot:

@@ -33,7 +33,7 @@ READ_ERROR_DETAIL = (
 
 
 class ConversionRefused(HTTPException):
-    """One refusal: ``code`` is the P0006 ``error`` value; ``extra`` the items that follow ``doc_id``."""
+    """One refusal: ``code`` is the response ``error`` value; ``extra`` the items that follow ``doc_id``."""
 
     def __init__(self, code: str, *, doc_id: Optional[str] = None, status_code: int = 409,
                  body: Optional[dict] = None, **extra: Any) -> None:
