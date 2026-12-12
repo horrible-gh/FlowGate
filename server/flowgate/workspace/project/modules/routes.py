@@ -350,7 +350,7 @@ def list_documents_for_group(
 def list_predecessor_docs(request: Request, doc_id: str, limit: int = 2):
     """Return the workflow-sequence predecessor result documents for ``doc_id``.
 
-    R0001 / TR0005 (group 0061) — NextActionModal needs to *visibly* auto-check the
+    NextActionModal needs to *visibly* auto-check the
     "previous + the one before it" documents (e.g. T and NR when advancing to TR), not
     just rely on the server merging them at token time. This endpoint is the single
     source of truth the modal queries so the dialog's checked set matches exactly what
@@ -665,7 +665,7 @@ def _write_module_archive(store, project_id: str, module_name: str, archived: bo
 
 
 def _change_module_archive(request: Request, project_id: str, module_name: str, archived: bool):
-    """Display-only Group archive (flowgate.v02gui.0027 0006-T §4).
+    """Display-only Group archive.
 
     Only ``project_modules.archived_at / archived_by`` change: the Group's Flows, documents, runs,
     worktrees and branches stay exactly as they are, and running work is not a reason to refuse
@@ -732,7 +732,7 @@ _COUNT_MODULE_FLOWS = (
 
 @router.delete("/projects/{project_id}/modules/{module_name}")
 def delete_module(request: Request, project_id: str, module_name: str):
-    """Delete an empty Group (flowgate.v02gui.0027 0008-T §4).
+    """Delete an empty Group.
 
     "Empty" = no Flow of the Group (``groups`` row with ``deleted_at IS NULL``) at all, whatever its
     Flow archive or discard (DC) state: a discarded Flow is history too. Only the Group's
