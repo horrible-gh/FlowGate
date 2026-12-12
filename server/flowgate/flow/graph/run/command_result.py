@@ -1,6 +1,6 @@
 """The result of one step / full command.
 
-``GET /api/v1/runs/{run_id}/command-result[?command_seq=N]`` (``payload``): what one [다음 단계] / [전체 실행] command did,
+``GET /api/v1/runs/{run_id}/command-result[?command_seq=N]`` (``payload``): what one [Next Step] / [Run All] command did,
 read from what the run already records — every existing trace stays.
 
 - The command (``command_window``): from the run status event a person's command wrote (``user_start`` /
@@ -126,7 +126,7 @@ def _stage_failed_detail(data: dict, event: dict) -> Optional[str]:
     shown = cause
     if cause and isinstance(code, str) and code and code not in str(cause):
         shown = f"{cause}: {code}"
-    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [상세] full text tells it
+    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [Details] full text tells it
     reason = extra.get("reason")
     if shown and isinstance(reason, str) and reason and reason not in str(shown):
         shown = f"{shown}: {reason}"
@@ -149,7 +149,7 @@ def _start_refusal_cause(data: dict) -> Optional[dict]:
 
 
 def _assignment_refusal_cause(data: dict) -> Optional[dict]:
-    """F138 v3 (C10, 시안 §2): a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
+    """F138 v3 (C10, Draft §2): a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
     start refusal tells -- its assignment cause (``inactive``, ``deleted`` ...) as the reason code (``ai_disabled``,
     ``ai_deleted`` ...) with the AI and its owner. None for a cause with no reason code."""
     from flowgate.ai.roles import availability
@@ -395,7 +395,7 @@ def _refusal_key(record: dict) -> Optional[tuple]:
 
 
 def _one_refusal_each(records: list[dict]) -> list[dict]:
-    """F138 v3 (C8): a command's refused start of the same card, role and AI for the same code is one "실행" message --
+    """F138 v3 (C8): a command's refused start of the same card, role and AI for the same code is one "Execute" message --
     a second record of the same refusal is left out of the result (message and count); the records stay stored."""
     seen: set[tuple] = set()
     kept = []

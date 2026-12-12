@@ -631,7 +631,7 @@ def instruction_mode_allowed(step: dict) -> bool:
 
 def instruction_omitted(step: dict) -> bool:
     """A stored N/T instruction remains intact but contributes no execution stage. An omitted design card's step
-    is not this: it is the card's 설계서 and still runs; only the card's 설계 지시 stage goes."""
+    is not this: it is the card's Design document and still runs; only the card's Design instruction stage goes."""
     return (instruction_mode_allowed(step) and step.get("pair_role") == "instruction"
             and step.get("instruction_mode") == "omit")
 

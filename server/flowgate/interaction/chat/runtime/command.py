@@ -18,7 +18,7 @@ browser. The user's policy decides the first transition:
 Deliberately NOT done here:
 
 * no ``user_chat_source_access`` claim/commit/rollback -- a command is a sub-action of
-  an already admitted CH run and never consumes ``1회 편집`` again;
+  an already admitted CH run and never consumes ``Edit once`` again;
 * no Self-check service/DB/policy and no project-wide Git lock -- neither a pending
   approval nor a running test holds any repository lock. Only the process ownership
   layer (``tr_self_check_executor.spawn/wait``: Job Object / supervised process group,
@@ -485,7 +485,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
 
 
 def decide(request_id: str, user: dict, decision: str) -> dict:
-    """The user's [실행] / [거부] (and cancel of a pending or running request)."""
+    """The user's [Execute] / [Deny] (and cancel of a pending or running request)."""
     row = db.get(request_id)
     if row is None:
         raise ChatCommandError(404, "chat_command_not_found")

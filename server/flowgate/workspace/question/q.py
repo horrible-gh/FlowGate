@@ -755,7 +755,7 @@ def register_answer(
         )
         if item.get("responder_state"):
             # whoever answered (the dispatched AI responder, a manual
-            # [AI 답변 요청] run or a person), the item is no longer waiting on a responder.
+            # [Request AI answer] run or a person), the item is no longer waiting on a responder.
             db_question_items.set_responder_state(
                 item_id, db_question_items.RESPONDER_ANSWERED, None, None,
             )
@@ -1010,7 +1010,7 @@ def is_question_responder_run(run_id: Optional[str]) -> bool:
     """Was ``run_id`` dispatched as an answer-only responder for some question item?
 
     Durable (question_items.responder_run_id), so it holds across a restart and for a
-    manual [AI 답변 요청] run alike. False on lookup failure — the caller uses it to
+    manual [Request AI answer] run alike. False on lookup failure — the caller uses it to
     deny a responder a second kind of write, and an unknown run keeps the ordinary rules.
     """
     if not run_id:

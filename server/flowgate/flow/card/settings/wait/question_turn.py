@@ -18,7 +18,7 @@ after the failed responder's own end. Once that bound is spent (``spent``) the q
 ``RETRY_BACKOFF_SEC`` (``retry_waiting``) and is tried again (``retry_due``), one try per interval, for as long as it
 is unanswered — a timer (``schedule_retry``) runs the Flow's reconcile when the interval is over, and keeps
 running (``_retry_fire``: every ``RETRY_RECHECK_SEC``) while that reconcile put nothing out — the Flow busy, a paused run,
-a failed read — so a missed try never ends the retries. It never becomes a person's by failing (0001-R 4.3.1 rule 2: "후보를 한 번씩 다 써도 사람 차례로 넘기지 않고 다시 시도"), so it keeps
+a failed read — so a missed try never ends the retries. It never becomes a person's by failing (0001-R 4.3.1 rule 2: "retry after exhausting candidates rather than handing off to a person"), so it keeps
 blocking its card's successors and the run's completion (rule 4).
 
 Rule 4 (``blocking_nodes``): the nodes of a run whose question is still the AI's turn — the run neither opens their
@@ -38,15 +38,15 @@ _log = logging.getLogger(__name__)
 
 AI, HUMAN = "ai", "human"
 # the card [Q] state the screen shows (``run_service.node_run_wire`` ``question_state``)
-STATE_AI_ANSWERING = "ai_answering"             # "AI 답변 중"
-STATE_AWAITING_HUMAN = "awaiting_human"         # "사람 답 대기"
+STATE_AI_ANSWERING = "ai_answering"             # "AI answering"
+STATE_AWAITING_HUMAN = "awaiting_human"         # "Waiting for human answer"
 
 RUN_IN_PROGRESS = "run_in_progress"
 NO_INDEPENDENT_RESPONDER = "no_independent_responder"
 USER_DECISION_REQUIRED = "user_decision_required"
 STOPPED_BY_USER = "stopped_by_user"
 # failure codes that are a person's turn: no AI other than the asker / the card's set-up cannot tell one (rule 2's
-# exception, "설정·인프라 문제"), and the hand-offs above. Every other failure code is an AI-side failure (rule 2) —
+# exception, "Configuration or infrastructure issue"), and the hand-offs above. Every other failure code is an AI-side failure (rule 2) —
 # ``responder_retry_exhausted`` too, which an earlier build of this card wrote on spent retries: it is tried again.
 PERSON_CODES = frozenset({
     NO_INDEPENDENT_RESPONDER, "asker_unknown", "card_settings_unreadable", "designated_is_asker",

@@ -6,7 +6,7 @@ import threading
 from contextvars import ContextVar
 
 # (TR question 439): the span of a person's explicit AI request (the AI invoke start and
-# [이어서 진행] routes). A review / rework hop requested inside it is the person's explicit review request, which the
+# [Continue] routes). A review / rework hop requested inside it is the person's explicit review request, which the
 # Graph also takes on an idle run; one requested anywhere else (an AI run's own chain, the card's review stage, a
 # replay) is not. Bound to the request's own thread: never taken by an AI run's worker thread, even one that would
 # inherit the context.

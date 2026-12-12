@@ -211,7 +211,7 @@ def is_auto_handled_step(
     if not eligible:
         return False
     # a WorkPlan-backed N/T whose step carries its instruction document is
-    # server-materialized from that document exactly like the manual [승인 문서 생성]
+    # server-materialized from that document exactly like the manual [Create approved document]
     # path, so the next worker receives the real T/N.  Legacy/non-WorkPlan rows keep their
     # contract below.
     # (historical final contract, rej_01M3AVQVHD6PSTBE): a WorkPlan N/T
@@ -229,7 +229,7 @@ def is_auto_handled_step(
     # untouched: it keeps the T/N as a real authoring hop even when the step carries a
     # document or a note -- those go to that authoring worker as input only (admission's
     # _inject_hop_notes) and its output follows the ordinary review/approval flow.  The
-    # manual [승인지시서 생성] path does not consult this predicate at all.
+    # manual [Create approved instruction] path does not consult this predicate at all.
     mode = normalize_continuation_instruction_mode(instruction_mode)
     if str(source_doc_id or "").upper().endswith("-WP"):
         return mode == CONTINUATION_INSTRUCTION_AUTO_APPROVED
@@ -240,7 +240,7 @@ def is_auto_handled_step(
     return False
 
 # ── Per-item_seq review selection ──────────────────
-# Two session-scoped maps chosen in ContinuousWorkDialog's [검수] tab: how many times each
+# Two session-scoped maps chosen in ContinuousWorkDialog's [Review] tab: how many times each
 # step's output is reviewed, and who reviews it. Same key space as
 # continuation_provider_overrides / continuation_note_overrides — the MODE-AWARE worker
 # item_seq (_hop_worker_item_seq's slot), so an auto_approved N/T folds to its paired NR/TR.
@@ -294,7 +294,7 @@ _CORRUPT_RATIO = 0.5
 # real cases: (a) a line that still carries live non-ASCII text (Hangul/Japanese/
 # emoji) alongside a corrupted run -- isascii() is False so the whole line was exempt;
 # (b) a pure-ASCII line where the corrupted run is diluted by enough surrounding text
-# that the run/visible-char ratio never reaches 0.5. "왜 실패했지???" (3 marks) stays
+# that the run/visible-char ratio never reaches 0.5. "Why did it fail???" (3 marks) stays
 # clean; the the earlier implementation corpus's corrupted examples all carry 4+ consecutive marks.
 _CORRUPT_RUN_LENGTH = 4
 _CORRUPT_RUN_RE = re.compile(r"\?{" + str(_CORRUPT_RUN_LENGTH) + r",}")

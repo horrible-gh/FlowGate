@@ -6,7 +6,7 @@ Until the design is answered every policy is ``undecided``, so a start is refuse
 ``run_policy_undecided`` naming the policies this revision needs.
 
 a run read also tells the run band how many approved cards' propagations wait
-for the run to go on (``pending_propagation_count`` / ``pending_node_keys``: "멈춤 · 다음 카드 N개 대기")
+for the run to go on (``pending_propagation_count`` / ``pending_node_keys``: "Stopped · N next cards waiting")
 and each node run whether its card waits for a person's approval (``awaiting_approval``,
 ``node_approval``). the earlier implementation revision: a bound root is existing input accepted by Run, including a rejected
 root. Its card becomes done and propagates approved without changing the document's review status.
@@ -333,7 +333,7 @@ def _go_on(group: dict, run: dict, user_id: str, mode: Optional[str], cause: str
         jobs.append(lambda: card_settings_ports.reconcile_stage(flow_id))        # B-3, after the guard
         if mode is not None:
             # (Q #544): the person's explicit step / full command (a mode given: the menu's
-            # 다음 단계 / 전체 실행) asks again for the review of a card whose review count was spent on a revision no
+            # Next Step / Run All) asks again for the review of a card whose review count was spent on a revision no
             # review answered — after the reconciliation (its RC-1 consumes a stopped loop's verdict first), outside
             # the guard as a card stage step is. Only here: a run read, F5 and every automatic path never ask it. The
             # command's own scope (``record_command`` / ``record_step_targets``) is not widened by it.
@@ -511,8 +511,8 @@ def pause_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> 
     def body_of(run: dict, jobs: list) -> dict:
         entry = run["status"]
         # F57-3 (0057 0001-R 4.3.2, Q-7): an idle run whose card's question an AI holds now (the run read's
-        # ``qa_responding``, "실행 중 · Q 답변 중") pauses too — the answer is still taken, but the card's rework and the
-        # next step wait for 재개 (a paused run is never woken, ``question_loop``), as a running run's Pause does.
+        # ``qa_responding``, "Running · Answering Q") pauses too — the answer is still taken, but the card's rework and the
+        # next step wait for Resume (a paused run is never woken, ``question_loop``), as a running run's Pause does.
         if entry == run_store.IDLE and qa_responding_nodes(run_id, run["group_id"]):
             _hold_flow(run)                                                   # one run per Flow, as a resume holds it
         elif entry != run_store.RUNNING:
@@ -542,7 +542,7 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> d
         from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
         question_turn.stop_ai_turns(run["group_id"], user_id)
     elif run["status"] == run_store.IDLE and qa_responding_nodes(run_id, run["group_id"]):
-        # F57-3 (Q-7): an idle run whose card's question an AI holds ("실행 중 · Q 답변 중") stops its Q answer too. Its
+        # F57-3 (Q-7): an idle run whose card's question an AI holds ("Running · Answering Q") stops its Q answer too. Its
         # own work already ended (idle: no execution, nothing to kill or invalidate), so only the answering AI stops
         # and the question becomes a person's; the run stays idle and the run read tells it (no ``qa_responding``).
         from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
@@ -565,7 +565,7 @@ def resume_run(group: dict, run_id: str, reason: Optional[str], user_id: str, mo
             raise GraphApiError(409, "run_not_stopped", {"run_id": run_id, "status": run["status"]})
         responding = qa_responding_nodes(run_id, run["group_id"])
         if responding:
-            # F57 ⓪ (0057 0001-R 4.3.2, Q-6): 다음 단계 / 전체 실행 wait while an AI answers a card's question — the
+            # F57 ⓪ (0057 0001-R 4.3.2, Q-6): Next Step / Run All wait while an AI answers a card's question — the
             # server refuses them too, not only the screen (a paused run gets its answers and goes on once resumed after)
             raise GraphApiError(409, QA_RESPONDING_CODE, {"run_id": run_id, "status": run["status"],
                                                           "node_keys": sorted(responding)})
@@ -616,12 +616,12 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
         "mode": run.get("run_mode") or MODE_FULL, "idle_reason": idle_reason_read(run),        # T-2
     }
     # (W1): a run whose card's question an AI holds now. F57 ⓪: idle as before, and running / paused too (the band's
-    # "실행 중 · Q 답변 중"; ``settle.working`` keeps such a running run from going idle).
+    # "Running · Answering Q"; ``settle.working`` keeps such a running run from going idle).
     responding = (qa_responding_nodes(run_id, run["group_id"], rows)
                   if run["status"] in (run_store.IDLE, run_store.RUNNING, run_store.PAUSED) else frozenset())
     out["qa_responding"] = bool(responding)
     out["qa_responding_node_keys"] = sorted(responding)
-    # F57 ⓪ (4.3.2, Q-9): the run tab's Q-answer AIs ("<card name> · Q 답변"), for whoever reads the run
+    # F57 ⓪ (4.3.2, Q-9): the run tab's Q-answer AIs ("<card name> · Answer Q"), for whoever reads the run
     out["qa_responders"] = qa_responders(run_id, run["group_id"], responding) if responding else []
     from flowgate.flow.graph.ports import graph_execution_hooks
     out.update(graph_execution_hooks.call("execution_wire", run_id, run["group_id"]))
@@ -740,7 +740,7 @@ QA_RESPONDING_CODE = "qa_responding"        # F57 ⓪: ``resume_run`` refused wh
 
 def qa_responders(run_id: str, flow_id: str, node_keys: Iterable[str]) -> list[dict]:
     """F57 ⓪ (0057 0001-R 4.3.2, Q-9): the run tab's Q-answer AIs — one entry per question of ``node_keys`` (the run's
-    ``qa_responding_node_keys``) that is the AI's turn: ``label`` "<card name> · Q 답변", the card (``node_key``,
+    ``qa_responding_node_keys``) that is the AI's turn: ``label`` "<card name> · Answer Q", the card (``node_key``,
     ``card_name``), the question (``item_id``, ``seq``, ``doc_id``) and its responder (``responder_run_id``,
     ``provider_id``, ``state``: ``answering`` while a responder run works, ``starting`` before one claimed it /
     between retries, ``retry_wait`` while its fast retries are spent and the next try waits for its interval — still
@@ -884,7 +884,7 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
     state = intervention(flow_id, row)                                                     # T-2
     reason = approval_wait_reason(flow_id, row) if state else None
     waits = question_wait_details(flow_id, row) if row["node_key"] in asked else []
-    # F57 ⓪ (0057 0001-R 4.3.2, Q-10): the card [Q] — "AI 답변 중" (an AI holds one of its questions) or "사람 답 대기"
+    # F57 ⓪ (0057 0001-R 4.3.2, Q-10): the card [Q] — "AI answering" (an AI holds one of its questions) or "Waiting for human answer"
     question_state = None
     if row["node_key"] in asked:
         question_state = ("ai_answering" if any(w.get("turn") == "ai" for w in waits) else "awaiting_human")

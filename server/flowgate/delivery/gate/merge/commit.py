@@ -782,7 +782,7 @@ def _cancel_prelock_gate(group_id: str) -> dict:
 # it: both are true only at the instant a revert is being laid down, and a dialog that
 # opened ten seconds ago would be stating them as facts (introduction). A merge in
 # flight therefore previews as "active" and the confirm press answers `git_busy` — with
-# a [다시 시도] button, which is the honest sequence.
+# a [Retry] button, which is the honest sequence.
 _PREVIEW_STATUS_OF_BLOCK = {
     "git_inactive": "git_inactive",
     "already_merged": "already_merged",
@@ -812,8 +812,8 @@ def open_cancel_session(group_id: str, target_shas: Sequence[str], *, owned_dirt
 
     * ``already_merged`` is checked BEFORE ``worktree_registered`` — cleanup unregisters
       a merged slot's worktree, so the other order would report every merged group as
-      ``no_worktree`` and the screen would lose its one useful sentence ("use [병합
-      되돌리기]").
+      ``no_worktree`` and the screen would lose its one useful sentence ("use [Rewind
+      merge]").
     * the lock is taken BEFORE the disk is read — "clean" decided outside the lock is
       already stale by the time the first revert lands.
 

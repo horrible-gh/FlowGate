@@ -1,9 +1,9 @@
-"""Card discard (F137: 카드 폐기) — a person closes a card nobody needs any more.
+"""Card discard (F137: Discard card) — a person closes a card nobody needs any more.
 
 A discarded card is a card setting (``graph_node_settings`` field ``discarded`` = true, an optional
 ``discard_reason`` text), kept by node key like the Hold, so it survives revisions and an idle run. Nothing of the card
 is removed: its node, its node run, its documents (instruction, report) and their history stay as they are. Only a
-person's "폐기 취소" clears it again.
+person's "Undo discard" clears it again.
 
 - Never opened: the Flow's discarded node keys join the Hold's in ``graph_execution_hooks`` ``held_nodes``
   (``not_openable``), so every opening, dispatch, restart and review start that skips a held card skips a discarded
@@ -19,7 +19,7 @@ person's "폐기 취소" clears it again.
   attempt to end (``requested`` -> ``cancelled``, ``running`` -> ``cancel_requested_at``, then the existing process kill
   outside the guard) and settles the run again in the same guard (``settle.settle_run``): a running run opens what the
   card was blocking, an idle run judges its reason again (``completed`` when it was the last one).
-- F146, 폐기 취소 puts the card back: a discard ended the card's AI work but left its node run open / in review, so
+- F146, Undo discard puts the card back: a discard ended the card's AI work but left its node run open / in review, so
   a cancelled discard used to leave a card that looked started with nobody working on it — closing its anchors and its
   own definition (``editing``) and refusing the run. Now the cancel puts that card back to pending (``release``: its
   attempt invalidated as a Stop does, its documents kept as history), together with the unfinished cards below it that
@@ -28,7 +28,7 @@ person's "폐기 취소" clears it again.
   exclusively (``release.fence``), then the Flow guard.
 - Refused: a disposed Flow (``require_writable``), an unfinished Time Machine operation, a stopping run (409
   ``graph_run_locked``, the Stop is ending the run's work), a card done in the Flow's run (409
-  ``graph_discard_done_node``: a done card is taken back with 되돌리기, not discarded), an unknown card (404).
+  ``graph_discard_done_node``: a done card is taken back with Rewind, not discarded), an unknown card (404).
 - Every change is a ``graph_canvas_changed`` (reason ``discard``) and, when the Flow's run has the node, a
   ``graph_node_state_changed`` with its status unchanged (cause ``discarded`` / ``discard_cancelled``).
 """

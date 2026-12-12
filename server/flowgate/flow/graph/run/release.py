@@ -8,7 +8,7 @@ Time Machine itself takes back done cards only, ``impact.calculate`` ``node_not_
 
 Two callers:
 
-- ``discard.change`` (폐기 취소): the card whose discard is cancelled, and the unfinished cards below it that started
+- ``discard.change`` (Undo discard): the card whose discard is cancelled, and the unfinished cards below it that started
   while it was discarded, go back to pending. A discard ends the card's AI work but leaves its node run open / in
   review; without this a cancelled discard left a card that looked started, with nobody working on it, closing its
   anchors (``editing.protect_placement``) and its own definition (``editing.protect_definition``).

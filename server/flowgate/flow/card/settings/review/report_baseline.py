@@ -3,8 +3,8 @@
 An attempt of a card that uses an instruction and opens with none written records the card's report as it is then —
 its report line document and that document's content (revision, body digest, last body save) — as the attempt's
 baseline. The result stage then takes only a report saved after the baseline (a person's save, an AI's write): the
-baseline report stays as the card's history and is never deleted, and it never completes the card ("지시서 없음 · 레포트
-있음" → the instruction first, then a new report).
+baseline report stays as the card's history and is never deleted, and it never completes the card ("No instruction · Report
+Present" → the instruction first, then a new report).
 
 - ``record_at_opening``: at the node's opening, inside the run step's Flow guard. Instruction not written: the report of
   this moment. Instruction written: the baseline the node's earlier attempt of the same run kept, while its report is

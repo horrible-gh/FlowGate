@@ -16,7 +16,7 @@ AI lease (``ai_run_end_hooks``, registered by ``integration``):
 Both only follow a node's AI run that ended on its own (``ended_cleanly``: end reason ``exited``, no stop
 code). A run that was cancelled, timed out, paused, ran out of providers or failed after its result was
 bound starts no review and approves nothing: the card needs intervention (T-2). This is
-the AI run's own end, not the Graph run's [다음 단계] stop — a node AI run that ends cleanly while the Graph
+the AI run's own end, not the Graph run's [Next Step] stop — a node AI run that ends cleanly while the Graph
 run is stopped is approved as ever (the node is done, only its propagation waits).
 
 (CH ~10): the after review setting (follow / human) is gone and what

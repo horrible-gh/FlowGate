@@ -583,8 +583,8 @@ def _build_mention_for_token(
     api_base_url: Optional[str] = None,
     # only meaningful with
     # action_scope="resolve_conflict" — whether this run is the merge review's
-    # explicit [수정 적용] write turn, which gets an EXTRA mention section (the
-    # bound write-plan submission endpoint) that an ordinary resolve/[반려]/
+    # explicit [Apply changes] write turn, which gets an EXTRA mention section (the
+    # bound write-plan submission endpoint) that an ordinary resolve/[Reject]/
     # propose-only run does not.
     write_requested_by_human: bool = False,
     allow_test_edits: bool = False,

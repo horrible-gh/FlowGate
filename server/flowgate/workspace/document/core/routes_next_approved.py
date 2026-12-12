@@ -43,13 +43,13 @@ class NextApprovedError(Exception):
 # a WorkPlan N/T step carries its instruction document as the step's
 # pre-instruction -- the attached Markdown file and/or the directly written text.  Both the
 # automatic AI-invoke path (advance_workflow -> _auto_complete_instruction_heads) and the
-# manual [승인 문서 생성] path expand exactly that document into the canonical N/T body.
+# manual [Create approved document] path expand exactly that document into the canonical N/T body.
 #
 # Under the previous contract, steps.note was
 # NEVER a body source, because copying it produced a self-referential document (
 # "a work order that says: write a work order"). A WorkPlan N/T step with no
 # instruction document had nothing to expand and stayed the authoring hop --
-# manual [승인지시서 생성] answered 409 instead of inventing a body.
+# manual [Create approved instruction] answered 409 instead of inventing a body.
 #
 # (explicit human override): the user re-confirmed the
 # risk and asked for a new source priority --

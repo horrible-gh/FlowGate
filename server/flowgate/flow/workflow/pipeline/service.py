@@ -858,7 +858,7 @@ def transition_document_review(
     action: approve | reject | mark_revised
 
     2.1.5: `review_id` is the `document_reviews.id` an AUTOMATIC review rejection
-    came from. Optional, defaults to None, so every existing caller -- the human [반려]
+    came from. Optional, defaults to None, so every existing caller -- the human [Reject]
     button above all -- keeps writing exactly the item shape it wrote before. When given
     and identifiable, the new rejection_history item carries the key, which is what lets
     the review gate tell "this review row was already rejected" from "the document is

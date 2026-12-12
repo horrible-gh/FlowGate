@@ -878,7 +878,7 @@ def mutate(doc_id: str, operation: str, *, actor: str, expected_revision: int,
 
 
 # ── Proposal revision recovery ─────────────────────────────────────
-# "반영안 복구" is about the TR2 document itself: its current canonical file went missing,
+# "Recover apply proposal" is about the TR2 document itself: its current canonical file went missing,
 # got damaged or no longer validates. It never touches an approval attempt, a rollback or
 # recovery_required — those describe applying a proposal to the source and live in
 # tr2_approval_service. A restore is a new revision produced by the canonical writer.

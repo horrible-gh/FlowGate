@@ -578,9 +578,9 @@ def read_base_file_diff(project_id: str, path: str) -> dict:
 
 # cancel_lock_wait_sec = 5, deliberately NOT the approval side's 0. An
 # approval happens many times an hour and its commit is a by-product, so waiting is
-# pure latency; a rewind is a person pressing [되돌리기] once and the cancel IS the
+# pure latency; a rewind is a person pressing [Rewind] once and the cancel IS the
 # point of that press. Giving up because a finalize held the lock for two seconds
-# would hand them a [다시 시도] button that does nothing new.
+# would hand them a [Retry] button that does nothing new.
 CANCEL_LOCK_WAIT_SEC = LOCK_WAIT_SEC
 
 
@@ -631,7 +631,7 @@ def _last_line(text: Optional[str]) -> str:
 #   review_state          resolved_pending_review | re_review | applying |
 #                         reconciling | completed
 #   auto_authority        recorded ONLY by record_auto_authority, from a human's
-#                         [AI 호출] or direct [해결 제출] press — never from a
+#                         [Invoke AI] or direct [Submit resolution] press — never from a
 #                         resolve/approve/reject request's own fields
 #   snapshot_tree/_manifest, base_head, merge_head, expected_remote_head,
 #   review_fingerprint    the ONE frozen commit-candidate the human reviews,
@@ -749,13 +749,13 @@ def _git_hash_object_write(base_root: Path, content: bytes) -> str:
 def record_auto_authority(group_id: str, merge_id: int, requested_auto: bool) -> None:
     """``record_auto_authority`` — the ONLY place
     ``auto_authority`` is ever written. Called from a human-authenticated request
-    at the exact moment a resolution run starts ([AI 호출]) or a human submits a
-    direct [해결 제출], with THAT request's checkbox value; a worker token's own
+    at the exact moment a resolution run starts ([Invoke AI]) or a human submits a
+    direct [Submit resolution], with THAT request's checkbox value; a worker token's own
     resolve submission never reaches this function.
 
     A TR revert/reapply conflict silently ignores this call — "does not apply to
     TR sessions" is modeled as a no-op here, not an error, because the
-    generic [AI 호출] start path calls this unconditionally for every
+    generic [Invoke AI] start path calls this unconditionally for every
     resolve_conflict invocation and must not regress the pre-existing,
     already-working TR conflict AI-call flow (the earlier implementation completion criteria: no
     regression in the TR/group-update flows)."""

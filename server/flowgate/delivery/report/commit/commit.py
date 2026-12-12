@@ -11,7 +11,7 @@ Three rules run through every function here.
    ``skipped_reason`` string in the returned payload and a ``no_commit`` ledger row, and
    the caller's approval stands. Uncommitted work is never lost
    either — it stays in the worktree for the next TR commit or the finalize absorb.
-2. **The commit scope is the worktree, not the document's reported list.** ``## 변경 파일``
+2. **The commit scope is the worktree, not the document's reported list.** ``## Changed files``
    is prose a worker wrote; trusting it would silently hand one TR's file to the next TR's
    commit, and a later rewind would then revert somebody else's work. The list
    is still used — as a *comparison*, reported back as ``reported_diff`` so the screen can
@@ -46,7 +46,7 @@ TR_TYPE_CODE = "TR"
 ARTIFACT_LIST_MAX = git_service.FINALIZE_ARTIFACT_LIST_MAX
 
 # panel_commit_list_max — how many rows the Git status panel shows before it
-# folds the rest into "N개 더". The response never truncates silently: the total travels
+# folds the rest into "N more". The response never truncates silently: the total travels
 # with the list ("no silent truncation").
 PANEL_COMMIT_LIST_MAX = 20
 
@@ -111,7 +111,7 @@ def commit_subject(doc: dict) -> str:
 
 
 def _parse_reported(doc: dict) -> Optional[Any]:
-    """The TR body's ``## 변경 파일`` section, parsed once. None when it cannot be read.
+    """The TR body's ``## Changed files`` section, parsed once. None when it cannot be read.
 
     Shared by:func:`_reported_paths` (the commit-scope comparison, the design K2) and
     :func:`_declared_no_source_changes` ('s quiet/warning call) so both read
@@ -134,7 +134,7 @@ def _parse_reported(doc: dict) -> Optional[Any]:
 
 
 def _reported_paths(doc: dict) -> Optional[list[str]]:
-    """The TR's ``## 변경 파일`` list, or None when the body cannot be read.
+    """The TR's ``## Changed files`` list, or None when the body cannot be read.
 
     None and [] are different: an unreadable body must not be reported as "the TR
     declared nothing", which would mark every committed file as unreported.
@@ -157,7 +157,7 @@ _ALWAYS_QUIET_SKIP_REASONS = frozenset({"no_changes", "artifacts_only"})
 
 
 def _declared_no_source_changes(doc: dict) -> bool:
-    """True when the TR's own ``## 변경 파일`` section explicitly says nothing changed.
+    """True when the TR's own ``## Changed files`` section explicitly says nothing changed.
 
     Doc-level, so it still answers when git cannot be asked at all (the earlier implementation's "git
     before the gate" case). Used only to demote a git_inactive/no_worktree skip from an
@@ -668,7 +668,7 @@ def group_commit_summary(group_id: str) -> dict[str, Any]:
 
     ``live``/``canceled``/``no_commit`` counts are always exact; ``commits`` carries at
     most PANEL_COMMIT_LIST_MAX rows and ``more`` says how many were folded away, so the
-    panel can render "N개 더" instead of quietly showing a short list.
+    panel can render "N more" instead of quietly showing a short list.
     """
     try:
         rows = db_ledger.list_by_group(group_id)
@@ -714,7 +714,7 @@ def group_commit_summaries(group_ids: Iterable[str]) -> dict[str, dict[str, Any]
 # Two of the five are worth a person's second press and three are not:
 # a dirty worktree and a busy lock go away when the person tidies up or waits, while
 # a merged group, a missing worktree and a git-inactive project will answer exactly
-# the same thing forever — offering [다시 시도] there is a button that lies.
+# the same thing forever — offering [Retry] there is a button that lies.
 CANCEL_BLOCK_RETRYABLE = {
     "already_merged": False,
     "no_worktree": False,
@@ -829,7 +829,7 @@ def cancel_tr_commits(
 ) -> dict[str, Any]:
     """Revert the rewound region's TR commits, newest first.
 
-    Shared by the rewind (P0006 §3) and the [다시 시도] retry (P0006 §4) — one gate
+    Shared by the rewind (P0006 §3) and the [Retry] retry (P0006 §4) — one gate
     ladder, one loop, one fallback set, so the two can never answer differently.
 
     ``exclude_row_ids`` takes single ledger ROWS out of the target list. It exists because
@@ -847,7 +847,7 @@ def cancel_tr_commits(
     result = empty_cancel_result()
 
     # G1 before the gates, on purpose: a group that never made a commit — documents
-    # only, or git off — must end on the quiet "취소할 커밋이 없었습니다", not on a
+    # only, or git off — must end on the quiet "No commit to undo", not on a
     # `git_inactive` result screen implying something went wrong (note 1).
     excluded = {int(row_id) for row_id in (exclude_row_ids or []) if row_id is not None}
     targets = [
@@ -1109,7 +1109,7 @@ def cancel_for_reopen(
 
 
 def cancel_retry(group_id: str) -> dict[str, Any]:
-    """The [다시 시도] path (P0006 §4 / L0007 §2.7).
+    """The [Retry] path (P0006 §4 / L0007 §2.7).
 
     The rewind is long over, so there is no ``reopened`` list to work from; the targets
     come from the stored return point. A step re-approved in the meantime made a NEW
@@ -1695,7 +1695,7 @@ def commit_preview(group_id: str) -> dict[str, Any]:
     """What the rewind confirm dialog shows BEFORE the button is pressed.
 
     Rows are per commit, keyed by the step's ``seq`` so the dialog can put each one on
-    its own step line; a step with no row renders as "소스 변경 없음" from the absence,
+    its own step line; a step with no row renders as "No source changes" from the absence,
     which is why ``no_commit`` rows are not carried here.
 
     ``group_status`` is read through the same gate ladder the cancel uses, so the
