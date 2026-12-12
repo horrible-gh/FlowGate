@@ -163,7 +163,7 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
   const { username = 'kim', baseline = 'run' } = options
   const states = reactive<Record<string, FlowRunState>>({ f: { ...createFlowRunState(), readState: baseline === 'unread' ? 'unread' : 'read', run: baseline === 'run' ? { runId: 'run_1', status: 'idle', lastEventSeq: 0, openNodeKeys: [] } : null } })
   const store = options.store ?? m.store()
-  const prepare = vi.fn(() => true), diagnose = vi.fn(), beforePrepare = vi.fn(async () => true)
+  const prepare = vi.fn((): boolean | Promise<boolean> => true), diagnose = vi.fn(), beforePrepare = vi.fn(async () => true)
   const source = createServerFlowGraphSource({ loadFlowCanvas: vi.fn(), saveFlowCanvasLayout: vi.fn(),
     loadFlowRun: fetchCurrentFlowRun, startFlowRun, pauseFlowRun, stopFlowRun, resumeFlowRun,
     lookupFlowRunCommand, voidFlowRunCommand })
@@ -194,6 +194,16 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
     return outcome
   }
 
+  /** A double click: the connection comes back once, then both clicks reach the controller in the same tick. */
+  async function clickTwice(mode: 'next' | 'all' = 'next'): Promise<boolean[]> {
+    await restoreConnection(m.clock)
+    const taken = Promise.all([ctl.run('f', mode), ctl.run('f', mode)])
+    await settle()
+    const outcomes = await taken
+    await settle(2)
+    return outcomes
+  }
+
   /** A fresh read of the Flow (the opening of a tab): it only looks a pending identity up. */
   async function read(elapse = 0): Promise<void> {
     await restoreConnection(m.clock)
@@ -205,7 +215,7 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
 
   const close = () => { stopWatch(); ctl.clear(); results.dispose() }
   m.tabs.push(close)
-  return { states, store, ctl, click, read, prepare, beforePrepare, diagnose, results, load, armed, arms, close }
+  return { states, store, ctl, click, clickTwice, read, prepare, beforePrepare, diagnose, results, load, armed, arms, close }
 }
 
 /** The pending record of this tab's owner, as a tab left it before the server answered. */

@@ -3,9 +3,9 @@
 // in move and select mode) and never changes the selection. The add-card submenu lists the supplied
 // built-in palette definitions (custom items excluded); the blank-canvas snapshot carries the
 // canvas coordinate the card is added at.
-// flowgate.v02.0060 T#2: a single card also lists the card's existing run menu items (0061 T#15 Hold 설정 / 해제,
-// 되돌리기) the caller judged and worded, after a separator. A card of a multi-selection never takes them (§3.6).
-// flowgate.v02gui.0003: a single card also has ID 복사 (node.copyId, outside the mockup's 40: hidden where not connected).
+// a single card also lists the card's existing run menu items (Set / release Hold,
+// Rewind) the caller judged and worded, after a separator. A card of a multi-selection never takes them (§3.6).
+// a single card also has Copy ID (node.copyId, outside the mockup's 40: hidden where not connected).
 // alignment · layout (blank Canvas) and alignment (multi-selected card) open the Edit menu's
 // alignment / layout commands as a submenu — the groups, order, words and enabled state the caller gives (the top menu's
 // DESIGNER_ARRANGE_GROUPS and isMenuCommandEnabled); a separator between groups. Without them the item keeps the
@@ -20,10 +20,12 @@ export interface CanvasAvailability {
   readonly graphReady?: boolean
   readonly structureEditable?: boolean
   readonly definitionExists?: boolean
+  /** F178-4: the card is an orphan empty document card whose Delete is on (the server's document delete). */
+  readonly orphanDeletable?: boolean
   readonly progressed?: boolean
   /**
-   * flowgate.v02gui.0003 / v02test.0077: the card has an id to copy — its card number (the full display id), else a
-   * bound document (its id); without either the ID 복사 item is disabled.
+   * the card has an id to copy — its card number (the full display id), else a
+   * bound document (its id); without either the ID Copy item is disabled.
    */
   readonly hasCardId?: boolean
   /**
@@ -35,7 +37,7 @@ export interface CanvasAvailability {
   readonly lineEditable?: boolean
   /** F154-7: copied cards can be pasted on this Flow now (the Flow copied from). */
   readonly canPaste?: boolean
-  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and 폐기 go card by card). */
+  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and Discard go card by card). */
   readonly writable?: boolean
 }
 /** One item of the card's existing run menu, already judged (disabled) and worded (label) by the caller. */
@@ -89,9 +91,9 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     items = [a('node.detail', 'detail', 'ⓘ'), s('node-copy'), a('node.copy', 'copy', '▣'), a('node.copyId', 'copyId', '#', !v.hasCardId), ...(runItems.length ? [s('node-run'), ...runItems.map((item) => ({
         ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label,
       }))] : []), s('node-delete'),
-      a('node.delete', 'delete', '×', !v.editable || !v.structureEditable || !v.definitionExists, true)]
+      a('node.delete', 'delete', '×', !v.orphanDeletable && (!v.editable || !v.structureEditable || !v.definitionExists), true)]
   } else if (target.kind === 'multi') {
-    // F154-7: Hold 설정 / Hold 해제 / 폐기… on every card of the selection (each card's own rule decides).
+    // F154-7: Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
     items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),
       arrangeItem('multi.arrange', 'arrange', arrange), s('multi-run'),
       a('multi.holdSet', 'holdSet', RUN_ICONS['node.run.holdSet'], !v.writable), a('multi.holdRelease', 'holdRelease', RUN_ICONS['node.run.holdRelease'], !v.writable),

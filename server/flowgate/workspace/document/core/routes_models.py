@@ -55,12 +55,12 @@ class DocumentUrlImportRequest(BaseModel):
 
 
 class RootTypeConvert(BaseModel):
-    """Convert a workflow root document between R and B (NR0066.0003 §5)."""
+    """Convert a workflow root document between R and B."""
     new_type: Literal["R", "B"]
 
 
 class RegenerateRequest(BaseModel):
-    """0064 T-B1d (P0006 §2.7): the method the body diagnosis showed. Without it the call is the old one."""
+    """The method the body diagnosis showed. Without it the call is the old one."""
     expected_method: Optional[str] = None
 
 
@@ -70,7 +70,7 @@ class BodyRecoverySelection(BaseModel):
 
 
 class BodyRecoveryRequest(BaseModel):
-    """0064 T-B1d (P0006 §2.8): the documents to recover, each with the method its diagnosis showed."""
+    """The documents to recover, each with the method its diagnosis showed."""
     selections: list[BodyRecoverySelection]
 
 
@@ -100,7 +100,7 @@ class RelatedDocCreate(BaseModel):
 
 
 class NextEmptyQuestionIn(BaseModel):
-    """An AI-attached query for the next-empty document (group 0022 §5)."""
+    """An AI-attached query for the next-empty document."""
     reuse_rejection_reason: Optional[str] = None
     rejected_answer_id: Optional[int] = None
     options: list = []
@@ -124,7 +124,7 @@ class NextEmptyDocumentCreate(BaseModel):
 class NextApprovedDocumentCreate(BaseModel):
     """Request to create an auto-approved instruction document for the next step.
 
-    R0001 #2 / group 0048 P0005 §2-2: title/content are NOT accepted — the server
+    Title/content are NOT accepted — the server
     generates them from the type label. type_code must be one of N | T | T2.
     """
     project_id: str

@@ -61,7 +61,7 @@ describe('LOADING_BASE (§3.1 rows 1~3)', () => {
   it('no card context blocks editing: there is no v1 fallback', () => {
     const { session } = beginLoad(newSession(), null, DOC)
     expect(session).toMatchObject({ state: 'BLOCKED', blockReason: 'binding_required' })
-    expect(beginSave(session, () => 'k').blocked).toBe('blocked')
+    expect(beginSave(session, () => 'k')).toEqual({ session, request: null, blocked: 'not_editable' })
   })
 
   it('an unreadable body blocks and never becomes an empty string', () => {

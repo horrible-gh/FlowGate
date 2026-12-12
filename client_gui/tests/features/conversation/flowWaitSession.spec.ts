@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ConversationRequestError, DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
+import { RUN_POLL_MS } from '@/features/conversation/conversationSession'
 import { readFollowUps } from '@/features/conversation/followUps'
 import type { AiRunState } from '@/features/conversation/types'
 import { conversationTurn as turn } from '@testkit/seed/features/conversation/conversationSourceFake'
@@ -191,7 +192,8 @@ describe('an edit chat while a card runs waits and answers by itself', () => {
     failNext('startChatRun', Object.assign(new ConversationRequestError('busy', 409, 'run_in_progress'), { runId: 'run-x' }))
     expect(await session.send('question')).toBe(true)
     await settle(6)
-    await flowTick(clock)
+    await clock.advance(RUN_POLL_MS)
+    await settle(6)
     expect(session.state.runId).toBe('run-x')
     expect(session.followUp.value?.reason).toBe('run')
     await flowTick(clock)

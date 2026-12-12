@@ -1,4 +1,4 @@
-"""L#2 §2.8: fail-closed body/path gates and transaction-bound storage grants."""
+"""fail-closed body/path gates and transaction-bound storage grants."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass

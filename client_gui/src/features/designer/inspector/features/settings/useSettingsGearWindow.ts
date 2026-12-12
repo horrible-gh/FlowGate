@@ -55,7 +55,7 @@ export function useSettingsGearWindow() {
   /** The open window's place in the browser window (px), or null while it is first measured (drawn hidden). */
   const gearBox = ref<{ left: number; width: number; top: number | null; bottom: number | null; maxHeight: number | null } | null>(null)
   const gearWidth = ref<number>(GEAR_WIDTH)
-  // F160-3: the window carries the Designer's 전체 font size zoom (`popupZoom`); every place and size above is in viewport
+  // F160-3: the window carries the Designer's All font size zoom (`popupZoom`); every place and size above is in viewport
   // px (GEAR_WIDTH grows with the zoom) and is divided by that zoom when drawn (`popupPx`).
   const gearStyle = computed(() => {
     const zoom = popupZoom()

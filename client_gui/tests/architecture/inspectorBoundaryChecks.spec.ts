@@ -7,7 +7,7 @@ import {
 } from '@testkit/rules/inspectorFixtures'
 import {
   boundaryViolations, documentFeatureViolations, documentImportViolations, featureFolders, registryFolderViolations, registryViolations,
-  undecidedViolations, violationCodes, windowOpenViolations,
+  sharedPureViolations, undecidedViolations, violationCodes, windowOpenViolations,
 } from '@testkit/rules/inspectorRules'
 
 const treeOf = (files: Record<string, string>) => fakeTree({ src: files }).roots.srcRoot
@@ -38,6 +38,64 @@ describe('inspector structure rules catch boundary violations', () => {
     expect(violationCodes(violations)).toEqual(['B1', 'B2', 'B3', 'B6', 'B7', 'B8'])
     // The type-only registry import of the same registration file is allowed.
     expect(violations.filter((line) => line.startsWith('B8 features/epsilon/register.ts'))).toHaveLength(1)
+  })
+
+  const settingsTree = (files: Record<string, string>) => treeOf({ 'features/settings/register.ts': '', 'features/settings/messages.ts': '', ...files })
+  const SHARED_IMPORT = "import { REVIEW_COUNT_HIDDEN } from '@shared/utils/reviewCountChoices'\n"
+
+  it('passes the exact shared pure edges of the settings feature', () => {
+    expect(boundaryViolations(settingsTree({
+      'features/settings/cardRolesModel.ts': SHARED_IMPORT,
+      'features/settings/settingsModel.ts': SHARED_IMPORT,
+      'features/settings/useSettingsFieldText.ts': SHARED_IMPORT,
+    }))).toEqual([])
+  })
+
+  it('names the shared pure module imported by a file outside the table', () => {
+    expect(boundaryViolations(settingsTree({ 'features/settings/otherModel.ts': SHARED_IMPORT }))).toEqual([
+      "B7 features/settings/otherModel.ts: import '@shared/utils/reviewCountChoices'",
+    ])
+  })
+
+  it('names another shared module imported by a file of the table', () => {
+    expect(boundaryViolations(settingsTree({ 'features/settings/cardRolesModel.ts': "import { api } from '@shared/api'\n" }))).toEqual([
+      "B7 features/settings/cardRolesModel.ts: import '@shared/api'",
+    ])
+  })
+
+  const PURE_PATH = 'shared/utils/reviewCountChoices.ts'
+  const pureViolations = (source: string) => sharedPureViolations(treeOf({ [PURE_PATH]: source }))
+
+  it('passes a shared pure module with no import and no input or output', () => {
+    expect(pureViolations('export const REVIEW_COUNT_HIDDEN: readonly number[] = [-1]\n')).toEqual([])
+  })
+
+  it('names a shared pure module that is missing', () => {
+    expect(sharedPureViolations(treeOf({}))).toEqual(['B16 @shared/utils/reviewCountChoices: missing'])
+  })
+
+  it('names an import of the shared pure module, a dynamic one included', () => {
+    expect(pureViolations("import { ref } from 'vue'\nexport const a = 1\n")).toEqual(["B16 @shared/utils/reviewCountChoices: import 'vue'"])
+    expect(pureViolations("export const load = () => import('./other')\n")).toContain("B16 @shared/utils/reviewCountChoices: import './other'")
+  })
+
+  it.each([
+    ['navigator', "export const send = () => navigator.sendBeacon('/log', 'x')\n"],
+    ['XMLHttpRequest', 'export const open = () => new XMLHttpRequest()\n'],
+    ['WebSocket', "export const open = () => new WebSocket('wss://x')\n"],
+    ['EventSource', "export const open = () => new EventSource('/x')\n"],
+    ['fetch', "export const get = () => fetch('/x')\n"],
+    ['fetch', 'export const get = fetch\n'],
+    ['sendBeacon', "export const send = (beacon: Navigator['sendBeacon']) => beacon\n"],
+    ['localStorage', "export const read = () => localStorage.getItem('k')\n"],
+    ['indexedDB', "export const open = () => indexedDB.open('db')\n"],
+    ['window', 'export const w = () => window.location.href\n'],
+    ['import(', 'export const load = (name: string) => import(name)\n'],
+  ])('names input or output with no import (%s)', (hit, source) => {
+    const violations = pureViolations(source)
+    expect(violations).toHaveLength(1)
+    expect(violations[0]).toMatch(/^B16 @shared\/utils\/reviewCountChoices: uses '/)
+    expect(violations[0]).toContain(hit.replace(/\($/, ''))
   })
 
   it('passes a clean designer with the document feature, and names each document violation', () => {

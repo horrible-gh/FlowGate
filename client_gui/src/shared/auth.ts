@@ -1,5 +1,5 @@
 // (The old JWT `is_admin` reading helper is gone: what a person may do comes from the server's capabilities,
-// shared/permissions — flowgate.v02test.0090.)
+// shared/permissions.)
 
 // the only allow-listed internal prefix a post-login `next` query param may point
 // at. Anything outside it (external origin, protocol-relative, or another path) is rejected
@@ -42,9 +42,9 @@ export function resolveSafeReturnPath(rawNext: string | null | undefined): strin
 
 /**
  * If a login session exists, the user is considered to have document.read permission.
- * Actual permission validation is performed on the server side (D020 §2-7 Step 4).
+ * Actual permission validation is performed on the server side.
  */
-// v02test.0090 (OS sign-in): which route this browser's session signed in through. An OS user can only sign in
+// Track which route this browser's session signed in through. An OS user can only sign in
 // with /auth/os-login and a FlowGate account only with /auth/login, so the route tells the account kind exactly.
 // The app reads it when /auth/me does not carry `auth_source` (a server without that field). It sits next to the
 // refresh token (localStorage for "remember me", else sessionStorage) and goes away with it.

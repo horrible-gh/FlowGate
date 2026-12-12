@@ -42,11 +42,14 @@ describe('the panel layout', () => {
   })
 
   it('stacks the header, the participant chips, the timeline and the composer in that order', async () => {
-    const { find } = await mountPanel(smallChat())
+    const { find, findAll } = await mountPanel(smallChat())
     const ids = ['conv-head', 'conv-participants', 'conv-log', 'conv-composer']
     expect(order(find('conversation-panel').element, ids)).toEqual(ids)
-    // The chips show the name only (no read position), not a folded count.
-    expect(find('conv-participants').text().replace(/\s+/g, '')).toBe('참여●test◆Opus')
+    // Read the real participant buttons, not their hidden width-measurement copies.
+    // The overflow control has its own geometry-based tests.
+    expect(findAll('conv-participant').map(chip => chip.text().replace(/\s+/g, ''))).toEqual(['●test', '◆Opus'])
+    expect(find('conv-participants').get('.conv-people-measure').attributes('aria-hidden')).toBe('true')
+    expect(find('conv-participants').get('.conv-people-measure').attributes('inert')).toBeDefined()
   })
 
   it('puts the input and send on the first composer line and the options on the second', async () => {

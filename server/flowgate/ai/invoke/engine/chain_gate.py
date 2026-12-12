@@ -130,7 +130,7 @@ def _system_pause_row_is_stale(row: dict, *, _read_context: Optional[dict] = Non
 
 
 def _resumable_base_provider(project_id: str, provider_id: Optional[str]) -> Optional[str]:
-    """The stored header pin, but only while it is still usable (0365 DB0004 §5-2).
+    """The stored header pin, but only while it is still usable.
 
     Called ONLY for an UNPINNED resume (resume_chain passes the pinned id straight
     through to start_run instead, so start_run's 422 provider_unavailable stays the
@@ -345,7 +345,7 @@ def _park_question_resume_on_server_test(
     rework just got approved -- the live gate binds the chain to that run and waits on
     ``test_run_pending`` (`park_for_server_test_run`), starting no hop and issuing no
     hand-off token. The resume does the same through the same function: the row the CAS
-    consumed goes back whole -- chain, provider picks, notes, budget, [검수] maps, the
+    consumed goes back whole -- chain, provider picks, notes, budget, review maps, the
     asking hop as ``stop_run_id`` -- on ``test_run_pending``, so the run's outcome resumes
     it exactly as it resumes a warm park (PASS, FAIL, manual/external entry). A run that
     has already ended is answered once the resume lock is released (``defer``). None when

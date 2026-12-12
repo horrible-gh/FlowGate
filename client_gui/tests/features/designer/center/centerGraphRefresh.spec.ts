@@ -88,10 +88,14 @@ describe('Center session — Graph changed in another tab / device', () => {
     expect(center.state.graphs.f1?.status).toBe('ready')
   })
 
-  it('watches only the current project and stops watching on dispose, sending what is pending', async () => {
+  it('watches the projects of open tabs and stops watching on close or dispose, sending what is pending', async () => {
     const center = await ready()
     center.moveNode('f1', 'doc:a', 1, 2)
     center.setProject('q')
+    expect([watched, stops, saves.length]).toEqual([['p'], 0, 0])
+    center.openFlow({ projectId: 'q', flowId: 'q1', flowName: 'Q1' })
+    expect([watched, stops, saves.length]).toEqual([['p', 'q'], 0, 0])
+    center.closeProjectTabs('p')
     expect([watched, stops, saves.length]).toEqual([['p', 'q'], 1, 1])
     center.dispose()
     expect(stops).toBe(2)

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { registerAppMessages } from '@/app/i18n'
 import i18n from '@shared/i18n'
 import { DesignerGitPanel } from '@/features/git'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
 import {
   GIT_GROUP_ID,
   GIT_PROJECT_ID,
@@ -26,6 +28,8 @@ const GUARDED_KEYS = [
   'gui.git.apply.merge_push',
   'gui.git.confirm.ok',
 ]
+
+beforeAll(() => registerAppMessages(i18n))
 
 describe('confirm dialog button names — ko / en / ja', () => {
   it.each(LOCALES)('no confirm label equals the left button in %s', (locale) => {
@@ -62,6 +66,7 @@ describe('the merge-abort dialog on both cards', () => {
 
   it.each(LOCALES)('conflict card (%s): button, dialog title and its two buttons', async (locale) => {
     const fake = createGitSourceFake({ status: gitStatus({ pending: [pendingRow()] }) })
+    serveGitPanelRoutes()
     await mountApp(DesignerGitPanel, {
       props: { projectId: GIT_PROJECT_ID, flow: { groupId: GIT_GROUP_ID, name: 'x' }, source: fake.source },
       locale,
@@ -78,6 +83,7 @@ describe('the merge-abort dialog on both cards', () => {
 
   it.each(LOCALES)('merge-approval card (%s): the same button and dialog', async (locale) => {
     const fake = createGitSourceFake({ status: gitStatus({ pending: [pendingRow({ reviewState: 'resolved_pending_review' })] }) })
+    serveGitPanelRoutes()
     await mountApp(DesignerGitPanel, {
       props: { projectId: GIT_PROJECT_ID, flow: { groupId: GIT_GROUP_ID, name: 'x' }, source: fake.source },
       locale,

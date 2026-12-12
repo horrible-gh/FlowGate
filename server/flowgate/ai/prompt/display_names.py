@@ -1,7 +1,7 @@
 """How AI-facing text names a Flow or a card to the user: number and name together.
 
-The user does not know where ``0068`` is, and two Flows of one module can share a name (``깃`` is F52 and
-F68), so a Flow is written ``F68(깃)`` and a card ``F77-12(card title)`` -- never a number or a stored id
+A bare stored number is ambiguous, and Flows can share names.
+Write a Flow as ``F68(Flow title)`` and a card as ``F77-12(card title)`` -- never a number or a stored id
 alone. This is wording for sentences shown to the user only: API calls keep taking the stored ids
 (group / flow id, node key, document id), and those stay listed next to the display ids.
 Pure: no database, no framework.

@@ -57,6 +57,7 @@ const saved = (w: VueWrapper) => {
 beforeEach(() => {
   clock = fakeClock()
   answers = cliPresetAnswers()
+  apiFake.on('GET /api/v1/me/agents', apiFake.ok({ agents: [] }))
 })
 
 describe('connection editor layout', () => {
@@ -195,7 +196,7 @@ describe('opening a saved connection', () => {
     apiFake.on('GET /api/v1/ai-settings/cli-model-catalog', serverError())
     const w = await open(saved0({}))
     expect(select('provider-kind').value).toBe('custom')
-    expect(document.body.textContent).toContain('모델 목록을 불러오지 못했습니다.')
+    expect(document.body.textContent).toContain('목록 불러오기 실패')
     save().click()
     expect(saved(w)).toMatchObject({ kind: 'codex', cli_command: CODEX_61 })
   })

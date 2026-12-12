@@ -79,8 +79,8 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › 서버 › 보안 키 (F127-2). The six secret keys that sat at the bottom of the former 서버 시작
-// 설정 screen. A key is never displayed: it is generated or typed once, written to the system
+// System › Server › Security keys (F127-2). The six secret keys that sat at the bottom of the former Start server
+// Settings screen. A key is never displayed: it is generated or typed once, written to the system
 // environment and applied by a restart (/system/startup-settings/keys/{key}); the strip above every
 // System screen offers the restart (SystemRestartBanner).
 import { computed, ref } from 'vue'

@@ -405,7 +405,7 @@ def commit_rows_by_group(group_id: str) -> list[dict[str, Any]]:
 
     ``no_commit`` rows are filtered in the query: the preview draws a step line per
     *commit*, and a round that changed no source is drawn from the absence of a row
-    ("소스 변경 없음"), not from a row saying so (P0006 §2 introduction).
+    ("No source changes"), not from a row saying so (P0006 §2 introduction).
 
     Ordered by the document's ``seq`` because the dialog lists steps in workflow order,
     not in commit order — the cancel loop is the one that needs ``id DESC``

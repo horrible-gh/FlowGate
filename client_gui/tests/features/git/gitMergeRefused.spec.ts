@@ -8,7 +8,7 @@ import { GIT_PROJECT_ID, createGitSourceFake, gitStatus, pendingRow } from '@tes
 import { confirmDialog, mountPanel, q } from '@testkit/seed/features/git/gitPanelScreen'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
 import { manualMergeView, mergeResults, worktreeFile, worktreeStatus } from '@testkit/seed/features/git/worktreeData'
-import { grantProject, resetCapabilities } from '@testkit/seed/shared/permissions/capabilities'
+import { grantProject, PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The Git panel follows TWO server answers: `project.git.write` (work-branch commit, work-base changes, update, fetch)
@@ -18,11 +18,13 @@ import { settle } from '@testkit/time/settle'
 
 registerAppMessages(i18n)
 
+let capabilityAnswer: ReturnType<typeof wireBlock> | null
 beforeEach(() => {
   // Requests the panel makes on its own never answer, as in the old setup.
   apiFake.on('GET /api/v1/*', apiFake.hold().reply)
   i18n.global.locale.value = 'ko'
   resetCapabilities()
+  capabilityAnswer = null
 })
 
 const WRITE_NO = { 'project.git.write': { reason: 'role_limit', minimum_role: 'role_developer' } }
@@ -34,7 +36,11 @@ const ROLES: Record<string, { role: string; refused: Refusal }> = {
   reviewer: { role: 'role_reviewer', refused: WRITE_NO },
   admin: { role: 'role_admin', refused: {} },
 }
-const grant = (name: keyof typeof ROLES) => grantProject(GIT_PROJECT_ID, ROLES[name]!.role, ROLES[name]!.refused)
+const grant = (name: keyof typeof ROLES) => {
+  const { role, refused } = ROLES[name]!
+  grantProject(GIT_PROJECT_ID, role, refused)
+  capabilityAnswer = wireBlock(PROJECT_ACTIONS, role, refused)
+}
 
 const off = (id: string): boolean => {
   const button = q<HTMLButtonElement>(id)
@@ -46,7 +52,7 @@ async function mountCards(pending: ReturnType<typeof pendingRow>[], props: Recor
   const git = createGitSourceFake({
     status: gitStatus({ pending, baseDirty: { files: ['a.ts'], mergeInProgress: false, aiRun: false } }),
   })
-  const wrapper = await mountPanel(git, props)
+  const wrapper = await mountPanel(git, props, capabilityAnswer)
   return { wrapper, git }
 }
 
@@ -135,7 +141,7 @@ describe('worktree quick actions: commit and update under write, merge and Push 
       results: mergeResults(),
     })
     const git = createGitSourceFake({}, { worktree: wt.source })
-    return mountPanel(git, { readOnly })
+    return mountPanel(git, { readOnly }, capabilityAnswer)
   }
 
   it('viewer: commit and merge are off', async () => {

@@ -23,7 +23,7 @@ export default {
       list_loading: 'Loading chats...',
       list_failed: 'Could not load the chat list.',
       list_empty: 'This flow has no chats.',
-      // flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart.
+      // the Flow's card run and the chat's own AI call, told apart.
       flow_running: 'Flow running',
       chat_running: 'Chat AI running',
     },
@@ -71,7 +71,7 @@ export default {
       // a message sent while the AI answered.
       waiting: 'Queued',
       waiting_title: 'When the current answer ends, the AI reads this message and answers it.',
-      // flowgate.v02test.0067 #2: a read chat's answer written while a card of the flow ran.
+      // a read chat's answer written while a card of the flow ran.
       seen_during_card_run: 'Read while a card ran',
       seen_during_card_run_title: 'Read while a card of the flow was running. Files the card was changing may have changed since.',
       copy: 'Copy original text',
@@ -93,7 +93,7 @@ export default {
         preview_failed: 'Could not load the preview.',
         preview_none: 'This file cannot be previewed. Download it to check.',
       },
-      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      // the card kind choice row at the end of the latest AI answer.
       kind_choice: {
         group: 'Card kind',
         requirement: 'Requirement',
@@ -185,14 +185,14 @@ export default {
     },
     status: {
       run_running: 'AI is replying…',
-      // flowgate.v02test.0067 #46: messages sent while the AI answered wait for the answer after it.
+      // messages sent while the AI answered wait for the answer after it.
       follow_up_waiting: 'Will answer next, once the current reply ends',
       follow_up_waiting_count: '{n} waiting message(s)',
-      // flowgate.v02test.0067 card 3: stop the running answer now and answer again.
+      // stop the running answer now and answer again.
       follow_up_reply_now: 'Stop now and answer again',
       follow_up_reply_now_stopping: 'Stopping…',
       follow_up_reply_now_edit_warning: 'An edit in progress may be left half done',
-      // flowgate.v02test.0067 #2: an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
+      // an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
       follow_up_flow_waiting: 'Will answer once the card run ends',
       follow_up_flow_cancel: 'Stop',
       follow_up_flow_cancel_title: 'Cancels the wait only. The card keeps running.',
@@ -238,7 +238,7 @@ export default {
       provider: 'Choose AI',
       provider_loading: 'Loading',
       provider_failed: 'AI list error',
-      // flowgate.v02test.0096 — the AI picker's 자주 쓰는 AI / 내 AI / 시스템 AI sections and its search.
+      // the AI picker's Frequently used AI / My AI / System AI sections and its search.
       provider_frequent: 'Frequent AI',
       provider_mine: 'My AI',
       provider_system: 'System AI',
@@ -319,7 +319,7 @@ export default {
       context_all: 'All',
       context_custom: 'Custom',
       context_checkpoint_recent: 'Checkpoint + at most X turns',
-      // flowgate.v02test.0108 F108-6 — command run limit (Chat tab) / chat max time (AI tab) and their [number][unit▾] units.
+      // command run limit (Chat tab) / chat max time (AI tab) and their [number][unit▾] units.
       command_limit: 'Command limit',
       // F139 — command approval (Chat tab, mine for every chat): user approval / always / refuse all.
       command_policy: 'Command approval',
@@ -337,7 +337,7 @@ export default {
       duration_unit_second: 'seconds',
       context_checkpoint: 'Use checkpoint',
       context_invalid: 'Enter a whole number from {min} to {max}',
-      // flowgate.v02test.0096 ④ — the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
+      // the ⚙ settings window (modeless, tabs Chat / Voice / AI) and its AI tab.
       window_title: 'Settings',
       tab_chat: 'Chat',
       tab_voice: 'Voice',
@@ -377,7 +377,7 @@ export default {
       create_group_disposed: 'A disposed Flow cannot get a new chat',
       command_already_handled: 'This command request was already handled',
       command_decision_forbidden: 'You may not decide this command request',
-      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      // a refused card kind switch of the kind choice row (the server code follows).
       kind_choice_failed: 'Could not change the card kind',
     },
   },

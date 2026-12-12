@@ -294,6 +294,8 @@ def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[di
         "run_id": (run or {}).get("run_id"),
         "counts": test_spec_service.case_result_counts(rows),
         "overall_comment": meta.get("overall_comment") or None,
+        # F172-16: who wrote the comment and when ({kind, name, at}); none for a comment saved before it was kept.
+        "overall_comment_by": (meta.get("overall_comment_by") or None) if meta.get("overall_comment") else None,
         "cases": cases,
     }
 

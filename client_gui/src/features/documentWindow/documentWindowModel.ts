@@ -52,10 +52,10 @@ export function documentBodyView(typeCode: string | null): DocumentBodyView {
 const INSTRUCTION_ROLE_SEGMENTS = new Set(['지시서', '지시', 'instruction', '指示書', '指示'])
 
 /**
- * F81-9 (0017-T): the title a document is shown with. A TS document is the test card's 시나리오, never a 지시서: an old
- * TS stored as `… · 테스트 · 지시서` (written while the TS sat in the instruction slot) shows `… · 테스트 · 시나리오`
+ * F81-9 (0017-T): the title a document is shown with. A TS document is the test card's Scenario, never a Instruction: an old
+ * TS stored as `… · Test · Instruction` (written while the TS sat in the instruction slot) shows `… · Test · Scenario`
  * wherever it opens — the document window from any opener (the Canvas, the document explorer, a notice) and the
- * Canvas 시나리오 button. Only a ` · `-separated role segment is replaced; the card's own name is kept as written.
+ * Canvas Scenario button. Only a ` · `-separated role segment is replaced; the card's own name is kept as written.
  * Every other document keeps its stored title.
  */
 export function documentTitleShown(title: string | null | undefined, typeCode: string | null | undefined, scenarioLabel: string): string | null {
@@ -108,7 +108,7 @@ export interface DocumentBodyStatus {
 export type DocumentViewerAction = 'recover' | 'reenter' | 'edit'
 
 /**
- * The view footer's actions (flowgate.v02.0070 T#3, 0003-NR §3 B3): an unreadable body offers [복구] (only when
+ * The view footer's actions: an unreadable body offers [Restore] (only when
  * diagnosed recoverable) and [본문 다시 입력] instead of [편집] — both open the same editor, so never together;
  * a readable or empty body offers [편집]; a failed read or the first read offers nothing (the body has its
  * retry). Nothing is offered to a person who may not edit the document. `status` is null when the view is not

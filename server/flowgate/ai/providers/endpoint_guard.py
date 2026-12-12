@@ -1,4 +1,4 @@
-"""Endpoint guard of a personal local API connection (F130).
+"""Endpoint guard of a personal local API connection.
 
 A user's own API connection whose ``exec_location`` is ``local`` is called by this server,
 at the address its owner typed. So that such an address cannot reach this server's own

@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — the Graph run as the Inspector's 확인 card acts on it (P0008 §7 S5-4 / S6-1). No
+// the Graph run as the Inspector's check card acts on it (P0008 §7 S5-4 / S6-1). No
 // new server API: the Graph run routes (server graph_workflow/api/run_routes.py).
 //
 //   current   GET  /api/v1/flows/{flow_id}/runs/current -> { run: { run_id, status, node_runs[] } | null }

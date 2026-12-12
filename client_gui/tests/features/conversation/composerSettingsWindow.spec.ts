@@ -81,7 +81,8 @@ describe('settings window', () => {
   })
 
   it('the chat tab has no cancel or save and saves a change at once; a failure puts the old value back', async () => {
-    const w = await mountSettings()
+    // Start with a preset so switching to custom retains the same confirmed number.
+    const w = await mountSettings({ settings: { ...DEFAULT_CHAT_SETTINGS, contextMode: 'recent', contextTurns: 5 } })
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
     expect(w.find('[data-test="conv-settings-save"]').exists()).toBe(false)
     expect(w.text()).not.toContain('취소')
@@ -96,6 +97,7 @@ describe('settings window', () => {
     await w.get('[data-test="conv-setting-context"]').setValue('custom')
     await w.get('[data-test="conv-setting-turns"]').setValue('0')
     await w.get('[data-test="conv-setting-turns"]').trigger('change')
+    expect(w.get('[data-test="conv-setting-turns"]').attributes('aria-invalid')).toBe('true')
     expect(w.emitted('save')).toHaveLength(1)
   })
 

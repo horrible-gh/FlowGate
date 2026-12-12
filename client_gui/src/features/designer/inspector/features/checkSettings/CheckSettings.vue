@@ -119,7 +119,7 @@ const { t } = useI18n()
 
 const k = (key: string) => `gui.inspector.checkSettings.${key}`
 
-/** The fields of the 병합 대상 · 원격 row (their refusal icons sit at its end). */
+/** The fields of the Merge target · Remote row (their refusal icons sit at its end). */
 const GIT_FIELDS = ['push', 'keep_branch'] as const
 
 const card = useCheckSettings(() => (props.view ? null : props.target))

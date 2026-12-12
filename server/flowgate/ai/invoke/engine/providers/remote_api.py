@@ -1,8 +1,8 @@
-"""Remote API execution boundary (F130).
+"""Remote API execution boundary.
 
 An API connection whose ``exec_location`` is ``remote`` never calls the model endpoint
 from this server. Every HTTP POST the API transport makes -- one model turn of a run
-(``worker._api_execute``), one 실행 확인 / connection test, one title request -- becomes
+(``worker._api_execute``), one execution check / connection test, one title request -- becomes
 one Agent Job on the connection's ``target_agent_id``:
 
   pre-check (the Agent is usable for this owner, reports ``ai_api``, has a working
@@ -439,7 +439,7 @@ def run_transport(provider: dict, run: dict) -> AgentTransport:
 def probe_transport(target_agent_id: Optional[str], requester: Optional[str], handle,
                     project_id: Optional[str] = None,
                     on_job: Optional[Callable[[dict], None]] = None) -> AgentTransport:
-    """A run-less transport (실행 확인, connection test, title): one probe id per call site."""
+    """A run-less transport (execution check, connection test, title): one probe id per call site."""
     return AgentTransport(target_agent_id=target_agent_id, requester=requester,
                           ai_run_id="probe_" + secrets.token_urlsafe(16), project_id=project_id,
                           cancelled=lambda: bool(handle is not None and handle.cancelled), on_job=on_job)

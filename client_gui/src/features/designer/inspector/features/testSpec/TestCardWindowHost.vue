@@ -17,7 +17,7 @@ const props = defineProps<{ target: InspectorTarget | null }>()
 const cards = computed(() => [...testCardWindowCards.entries()])
 watch(() => props.target, (target) => followTestCardWindows(target), { immediate: true })
 
-// F81-9: the Canvas 시나리오 button's request — the selected card's scenario window opens once it can.
+// F81-9: the Canvas Scenario button's request — the selected card's scenario window opens once it can.
 const requested = computed(() => testCardScenarioRequested(testCardScenarioRequest.value, props.target) ? props.target : null)
 const requestedCard = useTestCard(() => requested.value)
 watch(() => props.target, (target) => {
@@ -28,7 +28,7 @@ watch(() => requestedWindow.value !== 'brief' && !!requested.value && !!requeste
   if (!ready || !requestedCard.value) return
   if (requestedCard.value.openWindow(requestedWindow.value as 'scenario' | 'report')) testCardScenarioRequest.value = null
 }, { immediate: true })
-// F81-30: the Canvas 지시서 button's request — the 지시서 opens as the Inspector line's 열기 (written) or ✎ (blank).
+// F81-30: the Canvas Instruction button's request — the Instruction opens as the Inspector line's Open (written) or ✎ (blank).
 const { t } = useI18n()
 const host = inject(INSPECTOR_HOST, null)
 watch(() => (requestedWindow.value === 'brief' ? requested.value : null), (target) => {

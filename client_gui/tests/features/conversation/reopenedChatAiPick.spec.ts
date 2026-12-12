@@ -5,6 +5,7 @@ import type { ChatDocSettings, ChatSettings } from '@/features/conversation/type
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { conversationRequestError } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { A, B, EMPTY, SCOPE, callsOf, openAiPick, pickSaves } from '@testkit/seed/features/conversation/chatAiPickFixture'
 
@@ -203,6 +204,7 @@ describe('a reopened chat waits for its stored AI', () => {
     const { source, reads } = await openAiPick()
     const read = deferred<ChatDocSettings>()
     reads.doc = () => read.promise
+    servePanelRoutes()
     const { wrapper } = await mountApp(ConversationPanel, {
       props: { projectId: 'p', groupId: 'p.m.0001', source },
       locale: 'ko',

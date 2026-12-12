@@ -166,7 +166,7 @@ def _persist_run_record(run: dict) -> bool:
         # diagnostic values just persisted, so a hop that leaves an unread run detail
         # behind still leaves this in the process log. `last_tool_error` goes through
         # `_redact_secrets` here -- a log line is a "shown elsewhere" surface exactly
-        # like `_no_output_detail`'s (DB0005 §2 masking) -- while the DB row above keeps
+        # like `_no_output_detail`'s -- while the DB row above keeps
         # the raw text (same trust boundary as `register_errors.reason`).
         logger.info(
             "ai-invoke %s: diagnostics register_errors=%d tool_call_misses=%s "
@@ -253,14 +253,14 @@ def _notify_chain_failure_if_needed(
     writes the same fact to the notification feed, which survives not watching.
 
     `notify_codes` names which stops this speaker owns. It stays
-    ENGINE_NOTIFY_STOP_CODES for the finalize call — the §2.11 split (engine set vs inbox set,
+    ENGINE_NOTIFY_STOP_CODES for the finalize call — the split (engine set vs inbox set,
     disjoint by construction) is what keeps a double notification impossible there. The one
     caller that widens it is _resettle_stop_after_park, and only because the stop it announces
     (`approve_failed` / `advance_blocked` raised by the engine's own review gate) reaches nobody
     else: the inbox owns those two codes but never sees this branch — no request arrives, the
     engine settled the step itself. `failure_signal_sent` still caps a run at one notification
     however many speakers look at it. `error_text` replaces the attempts-and-last-message
-    sentence for a stop whose real explanation is the §4.3 one in `stop_reason`.
+    sentence for a stop whose real explanation is the shared reason in `stop_reason`.
     """
     # scope-oracle rework runs speak here too. `question_pending` is still
     # absent from ENGINE_NOTIFY_STOP_CODES, so a hop waiting on a human answer stays silent.

@@ -50,8 +50,13 @@ describe('draft editor saves', () => {
     editor.reset(draftModel(['gn_x']), 5)
     expect(editor.status()).toBe('idle')
     expect(editor.apply({ type: 'remove_node', key: 'gn_x' })).toBe(true)
-    await clock.advance(DRAFT_DELAY_MS)
+    await clock.advance(999)
+    expect(saves).toHaveLength(1)
+    await clock.advance(1)
     expect(saves[1].version).toBe(5)
+    saves[1].resolve({ version: 6, keyMap: {} })
+    await settle()
+    expect(editor.status()).toBe('idle')
   })
 
   // Product bug: a refused save stays 'pending' because the retry schedule overwrites the 'error' status.

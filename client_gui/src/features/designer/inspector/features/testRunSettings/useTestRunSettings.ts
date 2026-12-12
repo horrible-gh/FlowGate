@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#7 — the 테스트 card's 실행 block reads the Case counts of the card's TS (its test view,
+// the test card's Run block reads the Case counts of the card's TS (its test view,
 // the read the test section uses) and reads them again when a test run or the TS moves.
 import { computed, type ComputedRef } from 'vue'
 import { testSpecRead, type TestSpecView } from '@/features/document'

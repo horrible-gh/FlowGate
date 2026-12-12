@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-// 배치 밀도 tab (F160-4): one of 넓게 / 보통 / 좁게 / 자율형 — the density the Designer starts in when it opens (the
+// Layout density tab (F160-4): one of Wide / Normal / Narrow / Autonomous — the density the Designer starts in when it opens (the
 // View menu's density, which is only the current screen's, is not saved). The choice is saved to the account at once
 // (designerViewSettings.ts); there is no save button, and an open Designer keeps the density it has until it is reopened.
 import { onMounted } from 'vue'

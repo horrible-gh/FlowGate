@@ -43,7 +43,7 @@ AI_START_WAIT_SECONDS = LEASE_TTL_SECONDS
 AI_RUN_GRACE_SECONDS = 60
 AI_CANCEL_GRACE_SECONDS = LEASE_TTL_SECONDS
 # How long the executor that owns retrieval has, after an Agent's terminal report, to
-# read the output before the supervisor takes the retrieval over and scrubs (§3-6).
+# read the output before the supervisor takes the retrieval over and scrubs.
 AI_RETRIEVAL_GRACE_SECONDS = 300
 # Result retrieval states of an AI-run Job.
 RETRIEVAL_PENDING = "pending"
@@ -295,7 +295,7 @@ class AgentJobService:
             "SELECT 1 AS present FROM agent_jobs WHERE status IN ('NEW','CLAIMED','STARTED') LIMIT 1", [],
         ):
             return
-        # AI-run Jobs are settled first and never re-queued (one claim only, §3-4).
+        # AI-run Jobs are settled first and never re-queued (one claim only).
         self._advance_ai(ts)
         self.s._execute_affected(
             """UPDATE agent_jobs SET status='NEW',lease_owner_agent_id=NULL,lease_token=NULL,
@@ -539,7 +539,7 @@ class AgentJobService:
         )
 
     def sweep_orphaned_ai_jobs(self, is_live_owner=None):
-        """Settle AI-run Jobs whose retrieval owner is gone or out of time (§3-6).
+        """Settle AI-run Jobs whose retrieval owner is gone or out of time.
 
         ``is_live_owner(owner)`` says whether the executor named by ``owner`` still runs.
         It defaults to "written by this process" (startup: every earlier owner is gone);
@@ -587,7 +587,7 @@ class AgentJobService:
                     continue
                 if row["status"] in ("NEW", "CLAIMED", "STARTED"):
                     # A claim that won against the NEW cancel above lands here: the claimed
-                    # Job is asked to stop instead (one of the two always holds, §3-4).
+                    # Job is asked to stop instead (one of the two always holds).
                     touched += self.s._execute_affected(
                         """UPDATE agent_jobs SET cancel_requested=TRUE,
                                cancel_requested_at=COALESCE(cancel_requested_at,?),retrieval_state=?,updated_at=?
@@ -924,6 +924,6 @@ class AgentJobService:
                     [CAUSE_AGENT_REPORT, deadline, job_id, attempt_id],
                 )
                 # Nobody collects a Job whose retrieval was already handed over (its
-                # executor is gone): that output is not kept past this report (§3-6).
+                # executor is gone): that output is not kept past this report.
                 self._scrub(ts, job_id=job_id, attempt_id=attempt_id)
             return {"job_id": job_id, "attempt_id": attempt_id, "status": state, "idempotent": False}

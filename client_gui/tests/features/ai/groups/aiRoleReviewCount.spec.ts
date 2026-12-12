@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import AiRoleMatrix from '@/features/ai/groups/AiRoleMatrix.vue'
 import type { AiRoleProfile, AiRoleProfiles, RoleProfileReviewCount } from '@/features/ai/types'
-import { setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps as setCurrentUser } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
-import { serverError, unprocessable } from '@testkit/network/httpErrors'
+import { serverError, httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
@@ -62,6 +62,7 @@ const labels = (wrapper: Matrix, type: string) => select(wrapper, type).findAll(
 
 beforeEach(() => {
   setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+  serveSeededUserRefresh()
   stored = { common: null, T: null }
   maxChoice = 3
   serverRoutes()
@@ -155,12 +156,12 @@ describe('role table review-count column', () => {
 
   it('restores the last confirmed value and reports the error when saving fails', async () => {
     stored = { common: 1, T: null }
-    apiFake.on('PUT /api/v1/ai-groups/roles/role-profiles/common/review-count', unprocessable('count refused'))
+    apiFake.on('PUT /api/v1/ai-groups/roles/role-profiles/common/review-count', httpError(422, { error: { code: 'ai_role_profile_review_count_invalid', message: 'ai_role_profile_review_count_invalid' } }))
     const wrapper = await matrix()
     await select(wrapper, 'common').setValue('count:3')
     await settle()
     expect(value(wrapper, 'common')).toBe('count:1')
-    expect(wrapper.get('[role="alert"]').text()).toContain('count refused')
+    expect(wrapper.get('[role="alert"]').text()).toContain('ai_role_profile_review_count_invalid')
     expect(stored.common).toBe(1)
     wrapper.unmount()
   })

@@ -88,14 +88,14 @@ export interface GitConflictSession {
   // A TR revert / reapply session (server `kind` tr_revert / tr_reapply, `tr_conflict` set):
   // git/status sends no review_state for it, so this is what keeps it off the merge actions.
   trConflict: boolean
-  // flowgate.v02test.0042: a Graph card result's merge (server kind graph_attempt_merge): the card's '병합 · 충돌' tab
+  // a Graph card result's merge (server kind graph_attempt_merge): the card's 'merge · conflict' tab
   // handles it; this panel only points there. Absent = not one.
   graphMerge?: boolean
   files: GitConflictFile[]
   // the last failed abort / cleanup of this session as the server recorded it
   // (`abort_failure`), null when there is none. `reason` is git's own line.
   abortFailure?: GitAbortFailure | null
-  // flowgate.v02test.0068: the last AI resolver attempt that was refused or ended with conflicts left
+  // the last AI resolver attempt that was refused or ended with conflicts left
   // (`resolver_attempt`), null when there is none. Kept by the server, so it is still there after a tab switch.
   resolverAttempt?: GitResolverAttempt | null
   // (card B): files that the resolution carried along with the session's own (`companion_files`),
@@ -152,7 +152,7 @@ export interface GitForceCleanupResult {
   branchPreserved: boolean
 }
 
-/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "정리 실패". */
+/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "Cleanup failed". */
 export interface GitAbortFailureSession {
   mergeId: number
   groupId: string | null
@@ -253,7 +253,7 @@ export interface GitBaseRevertAllResult {
 
 // ── Remote-apply failure record (0033-D §3.6, G1) ──────────────────────────────────────
 
-/** A remote-apply request exactly as the part sent it, kept so `다시 반영` resends it. */
+/** A remote-apply request exactly as the part sent it, kept so `Apply again` resends it. */
 export type GitApplyRequest =
   | { kind: 'finalize'; groupId: string; action: GitFinalizeAction; targetBranch: string | null }
   | { kind: 'push'; projectId: string; branch: string | null }
@@ -297,10 +297,10 @@ export interface GitConnectForm {
 /** Values the connect window opens with — never the token. */
 export type GitConnectInitial = Omit<GitConnectForm, 'secret'>
 
-/** `provisioning` = only `저장소 준비 다시 시도` runs (the settings are already saved). */
+/** `provisioning` = only `Retry repository preparation` runs (the settings are already saved). */
 export type GitConnectBusy = 'idle' | 'testing' | 'connecting' | 'provisioning'
 
-/** The line beside `연결 테스트`. `messageKey` is a full i18n key. */
+/** The line beside `Connection test`. `messageKey` is a full i18n key. */
 export interface GitConnectTestState {
   ok: boolean
   messageKey: string
@@ -330,7 +330,7 @@ export interface GitConfigView {
   hasSecret: boolean
 }
 
-/** What `연결` saves: the window's values with Git turned on; nothing else is sent. */
+/** What `Connection` saves: the window's values with Git turned on; nothing else is sent. */
 export interface GitConfigSave {
   repoUrl: string
   provider: GitConnectProvider
@@ -386,7 +386,7 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
-  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // why a remote git command still failed after the server's own retries
   // (timeout / network / auth / ref_lock / unknown), beside a git_error.
   cause: string | null
 }
@@ -474,7 +474,7 @@ export interface WorktreeOwnership {
 export interface WorktreeBlocker {
   code: string
   operations: string[]
-  /** `session_open` only (flowgate.v02test.0068): the open session's kind (merge / group_update / tr_revert / …) and id. */
+  /** `session_open` only: the open session's kind (merge / group_update / tr_revert / …) and id. */
   sessionKind?: string | null
   mergeId?: number | null
 }

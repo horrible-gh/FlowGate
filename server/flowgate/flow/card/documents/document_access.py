@@ -181,7 +181,7 @@ def _title(label: str, slot: cs.CardSlot, locale: Optional[str] = None) -> str:
 
 def _default_names(slot: cs.CardSlot) -> set[str]:
     """The labels taken as no label of their own: the line's names in every locale, and on the requirement line of
-    an R / B document also the R / B card names (``요구사항``, ``버그``, ``バグ``, ``Bug`` ...)."""
+    an R / B document also the R / B card names (localized names such as ``Requirement`` and ``Bug``)."""
     names = set()
     for titles in cs.SLOT_TITLES.values():
         value = titles[slot.slot]
@@ -342,7 +342,7 @@ def card_working(flow_id: str, node_key: str) -> bool:
 
 def work_sets(doc: dict) -> int:
     """the work sets the stored work plan of ``doc`` counts (``work_plan_service.totals``, the
-    「작업 n세트」 of its derived title); 0 when the plan cannot be read."""
+    「Work set n」 of its derived title); 0 when the plan cannot be read."""
     from flowgate.flow.workplan.plan import service as wp   # noqa: PLC0415
 
     try:

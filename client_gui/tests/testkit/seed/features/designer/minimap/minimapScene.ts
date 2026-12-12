@@ -1,4 +1,5 @@
 // Flow graphs, a graph source and a mounted Center column for the MiniMap specs.
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
 import type { VueWrapper } from '@vue/test-utils'
 import { elementSize } from '@testkit/browser/elementSize'
 import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
@@ -64,6 +65,7 @@ export interface ColumnScene {
 
 /** The Center column over a real Center session, with the Canvas measured as `width` x `height`. */
 export async function mountColumn(width = 800, height = 600): Promise<ColumnScene> {
+  serveIdleCanvasCompanions()
   resizeObserverFake()
   elementSize(HTMLElement.prototype, { width, height })
   const paneStyle = document.createElement('style')

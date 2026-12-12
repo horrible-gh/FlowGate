@@ -80,7 +80,7 @@ function isPlainClick(event: MouseEvent): boolean {
 
 // Project has its own Dialog, not a routed /projects screen. Clicking
 // this entry must keep the current route and open the single Project Dialog through the
-// feature's public interface (D0004 §4.1) — not navigate to the /projects "준비 중"
+// feature's public interface — not navigate to the /projects "Coming soon"
 // placeholder that still exists underneath for direct/deep links.
 function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: MouseEvent): void {
   if (item.key === 'projects' && isPlainClick(event)) {
@@ -175,7 +175,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
   border-top: 1px solid var(--fg2-line);
 }
 
-/* 오픈소스 고지: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
+/* Open source notices: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
 .gui-notices-item {
   width: 100%;
   gap: 12px;
@@ -293,7 +293,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
     display: none;
   }
 
-  /* The bottom group keeps only 오픈소스 고지, as one more entry of the scrolling strip. */
+  /* The bottom group keeps only Open source notices, as one more entry of the scrolling strip. */
   .gui-sidebar-bottom {
     display: flex;
     flex: 0 0 auto;

@@ -5,10 +5,10 @@
        (target on the left, source on the right). the earlier change S3: on a node of an editable
        draft (`data.connectable`) they are shown and a connection can be dragged from / to them;
        otherwise they stay invisible and never connectable. `data.issue` marks a node the last
-       validation reported. flowgate.v02.0045 T0019: a 설계 card is named like its Palette card.
+       validation reported. A design card is named like its Palette card.
        no handle dots. On a connectable card a connection ends
        anywhere on the target card — the target handle covers the whole card and takes the pointer
-       only while a connection is being dragged (FlowCanvas `is-connecting`). A 설계 card shows its
+       only while a connection is being dragged (FlowCanvas `is-connecting`). A Design card shows its
        document type's glyph. the earlier implementation (rejection item 3): a connection starts from any side —
        four start strips run along the card's top, right, bottom and left edges (one source handle
        each); the Edge itself is drawn between the facing sides (FlowEdgePath / edgeGeometry.ts).
@@ -16,9 +16,9 @@
        A Graph card with a run shows a state icon and tooltip (working / awaiting approval / approved);
        pending has no mark. Other states keep their labels. A card waiting for
        its approval offers [승인] in its footer (`data.approvable`; an `approve` event, never the selection or a
-       drag). A done card stays 승인됨 while the run is stopped: the waiting successors are the run band's.
-       flowgate.v02.0061 T#14: the card attempt's result integration when it needs a look (병합 대기 ·
-       병합 중 · 병합 충돌 · 병합 실패) only. 병합 충돌 is a button: it opens the Git tool panel, where the Flow's
+       drag). A done card stays Approved while the run is stopped: the waiting successors are the run band's.
+       the card attempt's result integration when it needs a look (Awaiting merge ·
+       Merging · Merge conflict · Merge failed) only. Merge conflict is a button: it opens the Git tool panel, where the Flow's
        conflict session is resolved (a `conflict` event, never the selection or a drag).
        a held card shows the Hold mark (an open palm in a round frame) at the end of its head row,
        with its tooltip / accessible name. While held, the state text and duplicate Hold chip are hidden.
@@ -26,11 +26,11 @@
        (B1): the card only shows its title (the session's, one line) — a click on it is the card's
        selection as anywhere else on the card. The title is edited in the Inspector header (InspectorHeader).
        (mockup v4): every card is exactly 176x108, whatever it shows, so cards line up and the
-       Edges meet them evenly. The head row carries the integration states one only looks at (병합 대기 · 병합 중 ·
-       병합 실패) and 미인계 as 18px icons next to the state / Q / Hold marks. The footer is the card's buttons only, all
-       icon buttons on one line: its documents on the left; 병합 충돌 and [승인] at the right end. Every icon names
+       Edges meet them evenly. The head row carries the integration states one only looks at (Waiting for merge · Merging ·
+       Merge failed) and Not handed off as 18px icons next to the state / Q / Hold marks. The footer is the card's buttons only, all
+       icon buttons on one line: its documents on the left; Merge conflict and [Approve] at the right end. Every icon names
        itself on hover and to assistive technology.
-       flowgate.v02test.0063 (#38, mockup v19 B): the footer is a 26px strip added below the content and always drawn,
+       the footer is a 26px strip added below the content and always drawn,
        also on a card with nothing to press: head 32 + title 47 + footer 26 + border 3 = 108. The title stays where it
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
@@ -60,9 +60,9 @@
         </svg>
       </span>
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
-      <!-- flowgate.v02test.0077: the card number right after the kind name (`작업 #3`); its hover names the short id. -->
+      <!-- the card number right after the kind name (`work #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
-      <!-- F138 v3 (C4): an AI 사용 불가 card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
+      <!-- F138 v3 (C4): an AI Unavailable card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
            title tooltip; its screen reader label is the bubble's first line. -->
       <span v-if="!data.hold && !data.discarded && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="aiTip && aiTipReason ? aiTipLine : headerTitle"
@@ -86,7 +86,7 @@
         </svg>
       </span>
       <span v-if="data.bodyUnreadable" class="flow-node-body-warning" role="img" :aria-label="t('gui.card.bodyUnreadable')" :title="t('gui.card.bodyUnreadable')" data-test="designer-canvas-node-body-warning">⚠</span>
-      <!-- F57-3 (0057 0001-R 4.3.2, Q-10): the [Q] tells whose turn it is — AI 답변 중 (blue, a pulsing ring) or 사람 답 대기
+      <!-- F57-3 (0057 0001-R 4.3.2, Q-10): the [Q] tells whose turn it is — AI answering (blue, a pulsing ring) or Waiting for human answer
            (orange); without the server's word (an older server) the single mark as before. No new option. -->
       <span
         v-if="data.question"
@@ -98,8 +98,8 @@
         data-test="designer-canvas-node-question-icon"
         :data-question-state="data.questionState"
       >Q</span>
-      <!-- 병합 대기 / 병합 중 / 병합 충돌 / 병합 실패: shown only, never pressed (병합 충돌 is also the footer's button).
-           flowgate.v02test.0042 (시안 v7): the conflicting card carries the conflict mark in its head too. -->
+      <!-- Waiting for merge / Merging / Merge conflict / Merge failed: shown only, never pressed (Merge conflict is also the footer's button).
+           the conflicting card carries the conflict mark in its head too. -->
       <span
         v-if="data.integration"
         class="flow-node-mark"
@@ -183,8 +183,8 @@
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
       </div>
-      <!-- flowgate.v02.0061 T#14: 병합 충돌 (a `conflict` event, never the selection or a drag). flowgate.v02test.0042: it opens
-           the card's '병합 · 충돌' Inspector tab (DesignerCenter), no longer the Git tool panel; same place and size. -->
+      <!-- merge conflict (a `conflict` event, never the selection or a drag). It opens
+           the card's 'Merge · Conflict' Inspector tab (DesignerCenter), no longer the Git tool panel; same place and size. -->
       <button v-if="showConflict" type="button"
         class="flow-node-action flow-node-conflict nodrag nopan" :title="conflictTitle" :aria-label="conflictTitle"
         data-test="designer-canvas-node-conflict"
@@ -245,7 +245,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** flowgate.v02.0061 T#14: the card's 병합 충돌 was pressed (the Git tool panel resolves it). */
+  /** the card's merge conflict was pressed (the Git tool panel resolves it). */
   conflict: [nodeId: string]
   approve: [nodeId: string]
   cancel: [nodeId: string, attemptId: string]
@@ -272,17 +272,17 @@ const LINK_SIDES = [
 const CARD_DOCUMENT_ICONS = {
   instruction: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M9 13h6 M9 17h4',
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
-  // flowgate.v02test.0041: the test card's 시나리오 — a checkbox list, apart from the report's clipboard with a check.
+  // the test card's scenario — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
-  // F81-30 (시안 2): the test card's 지시서 — a pencil.
+  // F81-30 (Mockup 2): the test card's Instruction — a pencil.
   brief: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
   return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.brief ? CARD_DOCUMENT_ICONS.brief : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
 }
 
-/** flowgate.v02test.0044: the integration / Not handed over marks and the footer's action glyphs (mockup v4). 병합 실패 is a merge
- * with a cross — never the card state 오류's circled cross, so the two stay apart. */
+/** the integration / Not handed over marks and the footer's action glyphs (mockup v4). Merge failed is a merge
+ * with a cross — never the card state Error's circled cross, so the two stay apart. */
 const CARD_MARK_ICONS = {
   // (mockup v7): a waiting merge is an hourglass; its tooltip names the card it waits for.
   pending: 'M6 3h12 M6 21h12 M7 3c0 5 10 6 10 9s-10 4-10 9 M17 3c0 5-10 6-10 9s10 4 10 9',
@@ -306,25 +306,25 @@ const questionTitle = computed(() => {
 })
 
 function documentLabel(doc: CardDocumentButton): string {
-  // F81-30 (시안 2): a blank 지시서 opens its write window.
+  // F81-30 (Mockup 2): a blank Instruction opens its write window.
   if (doc.brief && doc.empty) return t('gui.designer.center.card_document_brief_blank', { kind: t('gui.designer.center.card_document_brief') })
   const kind = doc.scenario ? t('gui.designer.center.card_document_scenario')
     : doc.brief ? t('gui.designer.center.card_document_brief') : doc.docType ?? t('gui.designer.center.document')
-  // F81-9: the 시나리오 button's title never shows a stored 「지시서」 role (an old TS kept in the instruction slot).
+  // F81-9: the Scenario button's title never shows a stored 「Instruction」 role (an old TS kept in the instruction slot).
   const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId
     : doc.brief ? doc.title || kind : doc.title
   const label = t('gui.designer.center.open_card_document', { kind, title: shownTitle })
   return doc.empty ? t('gui.designer.center.card_document_empty', { label }) : label
 }
 
-// flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
+// the same kind display as the Inspector header (a B root is a bug).
 // F116-5: a join card has its own glyph, color and name (it is no work card: no document, no AI).
 const kind = computed(() => {
   const view = flowNodeKindView(props.data.kind, props.data.docType)
   return props.data.join ? { ...view, icon: JOIN_CARD_ICON, accent: JOIN_CARD_ACCENT, labelKey: 'gui.designer.lines.join_card' } : view
 })
 const kindLabelKey = computed(() => kind.value.labelKey)
-/** A command card's ✎ (a pencil, as the head row's 수정됨 glyph) and its head-row run icons. */
+/** A command card's ✎ (a pencil, as the head row's Modified glyph) and its head-row run icons. */
 const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'
 const COMMAND_RUN_ICONS = {
   running: CARD_MARK_ICONS.integrating,
@@ -359,7 +359,7 @@ const headerTitle = computed(() => {
   const reason = cardStateReasonText(shown, t)
   return reason ? `${label} (${reason})` : label
 })
-// F138 v3 (C4): the AI 사용 불가 card state's bubble — "AI 사용 불가 · <cause>" and where the cause is seen
+// F138 v3 (C4): the AI Unavailable card state's bubble — "AI Unavailable · <cause>" and where the cause is seen
 const aiTip = computed(() => !props.data.gateState && props.data.cardState?.key === 'ai_unavailable')
 const aiTipLabel = computed(() => (headerState.value ? t(headerState.value.labelKey) : ''))
 const aiTipReason = computed(() => aiUnavailableTipReason(headerState.value, t))
@@ -384,7 +384,7 @@ const uncarriedTitle = computed(() => {
   return `${uncarriedLabel.value} · ${sentence}`
 })
 
-/** The head row's integration mark (병합 충돌 is the footer's button instead). */
+/** The head row's integration mark (Merge conflict is the footer's button instead). */
 const integrationLabel = computed(() => props.data.integration ? t(`gui.designer.center.integration.${props.data.integration}`) : '')
 const integrationTitle = computed(() => {
   if (props.data.verificationFailed) return `${integrationLabel.value} · ${t('gui.designer.center.integration.verification_failed')}`

@@ -29,7 +29,7 @@ from flowgate.workspace.document.workflow.process_dc import _build_dc_approval_p
 # ── Path copy (generate clipboard text) ───────────────────────────────────────
 
 def build_clipboard_text(file_path: str, locale: str = "en") -> dict:
-    """Read the YAML header from a file path and generate a P-001 §3 handoff message."""
+    """Read the YAML header from a file path and generate a handoff message."""
     # file_path may be an absolute path or /storage/... format — convert it to a real path
     real_path = _resolve_storage_path(file_path)
     if not real_path or not os.path.exists(real_path):

@@ -58,8 +58,8 @@
 // --fg2-blue (title bar stripe and taskbar item). The file's size is asked first (HEAD, Content-Length) and a file above
 // MAX_BYTES shows its notice without its body ever being requested.
 //
-// With `change` it shows the file's lines against the project Base instead (outside the Designer, which has its own 수정
-// 확인): the same window, the diff read with the Base the change list used and kept only if the answer names that Base.
+// With `change` it shows the file's lines against the project Base instead (outside the Designer, which has its own Modify
+// Confirm): the same window, the diff read with the Base the change list used and kept only if the answer names that Base.
 // Its lines are the changed ones with a few lines around them (fileChangeRows): the page limit counts those rows and
 // "더 보기" shows the next page, so a change far down a long file is never left out. A comparison without an added or
 // removed line says what really differs (an empty file added / deleted, only a newline or line endings) instead of

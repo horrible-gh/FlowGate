@@ -1,10 +1,10 @@
-// flowgate.v02.0045 S3 — the Graph draft the Center edits (D0004 §2.3 center/edit "편집 명령"):
+// the Graph draft the Center edits:
 // the draft's nodes and execution edges taken from the shown Graph, the whole-draft content a
 // save sends, key remapping once a save answers the keys of new nodes / edges, and the shown
 // Graph rebuilt from an edited draft. Pure: no Vue, no transport.
 // a Graph Flow's latest revision shown with no draft is offered for
 // editing as is (`editableRevision`) — its first edit saves a new draft (version 0, the revision's
-// nodes and edges with their keys), so 편집 needs no button and the revision itself never changes.
+// nodes and edges with their keys), so Edit needs no button and the revision itself never changes.
 // the shown Graph keeps a draft node's documents while its kind stays, and takes
 // the card lines a save answered (withCardDocuments).
 // a card's title state is no part of the draft — the draft content, its saves and its undo /

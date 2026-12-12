@@ -32,6 +32,8 @@ beforeEach(async () => {
   store = documentWindowStore()
   store.files.set(REPORT, withFront('# 처음\n'))
   store.record(REPORT, { title: '작업레포트 — T#2', status: 'open', doc_review_status: 'pending_review' })
+  // F-card revision API allows a readable empty body, not a missing file.
+  store.files.set(EMPTY_REPORT, '')
   store.record(EMPTY_REPORT, { title: '레포트', status: 'draft', doc_review_status: null })
   store.record(OTHER, { type_code: 'T', title: '작업지시', status: 'open', doc_review_status: null })
   await mountApp(DocumentWindows, {})
@@ -94,6 +96,7 @@ function runResultSupersedes(empty: string, result: string, body: string): void 
   store.files.set(result, withFront(body))
   store.record(result, { title: '작업레포트 — T#3', status: 'open', doc_review_status: 'pending_review' })
   store.records.set(empty, { ...store.records.get(empty)!, superseded_by: result })
+  store.cards.bindings.set(empty, result)
   frames.emit('ai_invoke_finished', {
     docId: OTHER,
     groupId: FLOW,
@@ -112,7 +115,7 @@ describe('a report opened before its run follows the result that superseded it',
     await settleWindow()
 
     // The report's own file is still empty: what shows is the result document.
-    expect(store.files.has(EMPTY_REPORT)).toBe(false)
+    expect(store.files.get(EMPTY_REPORT)).toBe('')
     expect(shownOf(EMPTY_REPORT)).toBe(RESULT)
     expect(h1(EMPTY_REPORT)).toBe('AI 결과')
     expect(bodyText(EMPTY_REPORT)).toContain('채워진 본문.')
@@ -220,7 +223,8 @@ describe('a report opened before its run follows the result that superseded it',
     store.records.set(EMPTY_REPORT, { ...store.records.get(EMPTY_REPORT)!, superseded_by: RESULT })
     frames.emit('group_view_refresh', { groupId: FLOW, payload: { group_id: FLOW } })
     await settleWindow()
-    expect(store.recordReads(EMPTY_REPORT)).toBe(recordReads + 1)
+    // The title/chain and the upload/download controls each refresh their own record.
+    expect(store.recordReads(EMPTY_REPORT)).toBe(recordReads + 2)
     expect(shownOf(EMPTY_REPORT)).toBe(EMPTY_REPORT)
   })
 })

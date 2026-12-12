@@ -1,3 +1,4 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import SettingsTab from '@/features/designer/inspector/features/settings/SettingsTab.vue'
 import { mountApp } from '@testkit/mount/mountApp'
@@ -63,21 +64,23 @@ describe('every run card: the AI gear shows its two time settings as [number][un
   })
 
   it('sends number times unit as seconds; an out-of-range value is moved to the edge and said so', async () => {
-    const { wrapper: w, server } = await tab('run')
-    await openAiGear(w, 'execution')
-    await w.get('[data-test="inspector-run-settings-time_limit_sec-unit"]').setValue('minute'); await settle(2)
+    const { wrapper: w, server } = await mountAiTab({ kind: 'run', raw: settingsRaw('run'), realTeleport: true })
+    await w.get('[data-gear="execution"]').trigger('click')
+    await settle(2)
+    const pop = new DOMWrapper(document.body.querySelector<HTMLElement>('[data-test="inspector-ai-advanced"]')!)
+    await pop.get('[data-test="inspector-run-settings-time_limit_sec-unit"]').setValue('minute'); await settle(2)
     // [4][minute] = 240 seconds is below 30 minutes: moved to the lowest value and said so
     expect(sentOf(server.written()).at(-1)).toEqual(['time_limit_sec', 1800])
-    expect(w.get('[data-test="inspector-run-settings-time_limit_sec-note"]').text()).toBe('최소값 30분에 맞췄습니다')
-    expect(boxes(w, 'time_limit_sec')).toEqual(['30', 'minute'])
-    await typeAiDuration(w, 'time_limit_sec', '90')
+    expect(pop.get('[data-test="inspector-run-settings-time_limit_sec-note"]').text()).toBe('최소값 30분에 맞췄습니다')
+    expect(boxes(pop, 'time_limit_sec')).toEqual(['30', 'minute'])
+    await typeAiDuration(pop, 'time_limit_sec', '90')
     expect(sentOf(server.written()).at(-1)).toEqual(['time_limit_sec', 5400])
-    expect(w.find('[data-test="inspector-run-settings-time_limit_sec-note"]').exists()).toBe(false)
-    expect(boxes(w, 'time_limit_sec')).toEqual(['90', 'minute'])
+    expect(pop.find('[data-test="inspector-run-settings-time_limit_sec-note"]').exists()).toBe(false)
+    expect(boxes(pop, 'time_limit_sec')).toEqual(['90', 'minute'])
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBe('true')
-    await typeAiDuration(w, 'verify_run_sec', '45')
+    await typeAiDuration(pop, 'verify_run_sec', '45')
     expect(sentOf(server.written()).at(-1)).toEqual(['verify_run_sec', 1800])
-    expect(w.get('[data-test="inspector-run-settings-verify_run_sec-note"]').text()).toBe('최대값 30분에 맞췄습니다')
+    expect(pop.get('[data-test="inspector-run-settings-verify_run_sec-note"]').text()).toBe('최대값 30분에 맞췄습니다')
   })
 
   it('does not send a number that is not a whole number, and shows the value again', async () => {

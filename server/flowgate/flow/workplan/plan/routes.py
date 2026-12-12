@@ -1,9 +1,9 @@
 """Work plan (WP) human API — the earlier change the plan
 
-    POST /api/v1/documents/work-plan                      create        (§4.2 / §4.3)
-    GET  /api/v1/documents/{doc_id}/work-plan             read          (§4.4 / §4.5)
-    PUT  /api/v1/documents/{doc_id}/work-plan             save          (§4.6 ~ §4.8)
-    POST /api/v1/documents/{doc_id}/work-plan/suggest     AI suggestion (§4.9)
+    POST /api/v1/documents/work-plan                      create
+    GET  /api/v1/documents/{doc_id}/work-plan             read
+    PUT  /api/v1/documents/{doc_id}/work-plan             save
+    POST /api/v1/documents/{doc_id}/work-plan/suggest     AI suggestion
 
 These routes only marshal HTTP. Every rule lives in services/work_plan_service, which
 the AI inbox branch calls too — the design makes one validator the whole point of the
@@ -265,7 +265,7 @@ def _revision_conflict_response(
 ) -> JSONResponse:
     """The single "someone else already saved" answer (P0009 §4.7, decision 7).
 
-    0403 NR0004 F1/F6: the save path's early check, losing the revision CAS, and the proposal
+    The save path's early check, losing the revision CAS, and the proposal
     path's stale baseline all use the same body. The screen shows its reload banner off this
     one code, so the same event must not arrive in a different shape from each place.
     """
@@ -315,12 +315,12 @@ def _emit(doc: dict, operation: str, payload: dict, actor: str) -> None:
 
 
 def _started_card_ids(doc: dict, body: dict) -> set:
-    """0649 T#3 (NR0003 O7): cards the editor must keep in place — best effort.
+    """Cards the editor must keep in place — best effort.
 
     A read failure only drops the editor's early lock; apply/pour/PATCH still refuse a plan
     that moves or removes a started card (O2 and the post-write check).
 
-    T0017: a card whose deployed v0.2 Graph card ran (or cannot be judged) is started too, also
+    A card whose deployed v0.2 Graph card ran (or cannot be judged) is started too, also
     after the Flow's run lock is released, so the editor locks its instruction choice; the save
     (``wpa.instruction_mode_lock_errors``) and the deploy refuse that change on their own.
     """
@@ -828,7 +828,7 @@ async def apply_work_plan(
 
 
 def _sequence_candidates_sync(doc_id: str, body: WorkPlanSequenceCandidates, locale: str):
-    """0399 P0013 ① — read a plan and hand back the rows the edit dialog should open with.
+    """Read a plan and hand back the rows the edit dialog should open with.
 
     Deliberately not routed through _load_doc: P0013 pins the two refusals to their own
     bodies ({"error": "not_a_work_plan"} / {"error": "doc_not_found"}), and the shared

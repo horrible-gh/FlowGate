@@ -5,7 +5,7 @@ still undecided is neither allowed nor forbidden: it is reported as ``rule_undec
 with the question it waits on, which only blocks confirmation. Messages are added by the API
 layer (locale); issues here carry codes and keys only.
 
-flowgate.v02.0053 T#8: a Custom card (``custom`` node) is a plain document card like 조사 · 작업, not a
+A Custom card (``custom`` node) is a plain document card like investigation or work, not a
 structure with an undecided rule: it is checked like any document node and never reported as
 ``rule_undecided/custom_node``. A gate keeps waiting on Q-11.
 

@@ -181,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-// 내 설정 › 보안 · 세션 (flowgate.v02.0076 T#2, D §2.2), carried over from v0.1's
+// My Settings › Security · Sessions, carried over from v0.1's
 // SecuritySessionsView on the same /auth contract:
 //
 // - GET /auth/sessions lists the active sessions. Another session is ended with
@@ -303,7 +303,7 @@ const passwordDone = ref(false)
 const passwordOpen = ref(false)
 const passwordReady = computed(() => !passwordBusy.value && Boolean(password.current && password.next && password.confirm))
 
-/** 변경 opens the three inputs; 취소 closes them and forgets what was typed (nothing is sent). */
+/** Change opens the three inputs; Cancel closes them and forgets what was typed (nothing is sent). */
 function togglePassword() {
   if (passwordBusy.value) return
   passwordOpen.value = !passwordOpen.value

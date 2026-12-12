@@ -1,18 +1,24 @@
 // Conversation session: sending, retrying and resending messages, and the read mark.
 import { ConversationRequestError, newIdempotencyKey } from './api'
 import { type DraftSendSnapshot, draftUserId } from './drafts'
+import { beginChatActivity } from './flowChatActivity'
 import type { SessionContext, SessionSendMembers } from './sessionContext'
 import { SEND_RETRY_MAX, type SendTarget } from './sessionContract'
 import { sameAudio, sameImageIds } from './sessionHelpers'
 import { isInterruptedSendFailure, isTerminalSendFailure, patchStoredSend } from './sessionOutbox'
+import { knownSendAction, settleSendAction } from './sessionProviders'
 import { createSubmissionTrace, type SubmissionTrace } from './submissionTrace'
 import { mergeTurns, type PendingTurn, type SendFailure, sendFailureOf } from './timeline'
+import type { ConversationScope, SendAction } from './types'
 
 export function createSessionSend(ctx: SessionContext): SessionSendMembers {
   const { acceptedSeqs, catchUp, enterFlowWait, flushDeferredRefresh, followUp, forgetFailedSend, isCurrentChat,
     notifyIfCurrent, options, outbox, ownerKey, pendingDrafts, persistSend, progress, publishOutbox, publishProgress,
     queueFollowUp, recordChatError, reloadChats, retryReceipts, running, scopedOwnerKey, sendOwners,
     settleStoredSend, source, state, stoppedSends, storeSendPhase, traces, visibleOwner } = ctx
+  // a message sent without an action (its Flow's settings had not answered) -> the pins it was sent with: their
+  // `stopAi` is read again when the action settles, and the settled action is written into their `sendAction`.
+  const unsettledPins = new Map<string, SendTarget>()
 
   /**
    * POST one turn; every replay keeps its original CH, body and key. Only an explicit future-head rejection
@@ -90,20 +96,53 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
    * turn was just sent.
    *
    * a pressed send is expected to reach the AI. The action is the one pinned when the message was
-   * sent (`item.sendAction`, the setting of the message's own Flow), and an AI run still starts after the screen moved
+   * sent (`item.sendAction`, the setting of the message's own Flow; pinned undecided before that Flow's settings answered,
+   * it is that answer, read once the turn is accepted), and an AI run still starts after the screen moved
    * on (another chat, Flow or draft): off screen, for the chat the message went to (startAiRunOffScreen) — the screen
    * open now is not touched, and coming back to that chat shows the run (adoptActiveRun). A mention copy is a clipboard
    * act of the screen the user is on, so it runs only while the chat is still the open one.
    *
    * the AI run uses `providerId`, the AI pinned when the message was sent — never the picker's
    * current value. Without a usable one startAiRun ends with the `no_provider` notice (the turn itself stays stored).
+   *
+   * An undecided message stays kept in this browser until its action settles: a reload meanwhile sends it again (same
+   * key) and settles it then. Settled, it acts on the chat open at that moment, and a stop pressed while it waited holds.
    */
-  function runSendAction(chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn): void {
+  function runSendAction(chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, scope: ConversationScope | null, action: SendAction | undefined): void {
     const seq = acceptedSeqs.get(item.localId) ?? null
     acceptedSeqs.delete(item.localId)
     if (ctx.disposed) return
-    const action = item.sendAction ?? state.settings.sendAction
+    if (action) {
+      takePins(item.localId, action)
+      runAction(action, chatId, gen, trace, item, seq)
+      return
+    }
+    const userId = draftUserId()
+    void settleSendAction(ctx, scope).then((settled) => {
+      if (ctx.disposed || userId !== draftUserId()) {
+        unsettledPins.delete(item.localId)
+        stoppedSends.delete(item.localId)
+        return
+      }
+      settleStoredSend(item.localId)
+      takePins(item.localId, settled)
+      const open = isCurrentChat(chatId, ctx.chatGen)
+      runAction(settled, chatId, open ? ctx.chatGen : gen, trace, item, seq, scope?.groupId)
+    })
+  }
+
+  /** The pins of an undecided message learn its action; a stop pressed on them meanwhile holds for its AI call. */
+  function takePins(localId: string, action: SendAction): void {
+    const pins = unsettledPins.get(localId)
+    unsettledPins.delete(localId)
+    if (pins?.stopAi) stoppedSends.add(localId)
+    if (pins) pins.sendAction = action
+  }
+
+  /** `activity`: the Flow whose "answering" activity shows until the AI call is started (an action settled late). */
+  function runAction(action: SendAction, chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, seq: number | null, activity?: string): void {
     const onScreen = isCurrentChat(chatId, gen)
+    if (action !== 'invoke_ai') stoppedSends.delete(item.localId)
     if (action === 'copy_mention') {
       if (onScreen) options.onAutoCopyMention?.()
     } else if (action === 'invoke_ai') {
@@ -119,12 +158,26 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       if (onScreen && running.value) queueFollowUp(chatId, forSeq, item.providerId, item.providerOrigin)
       // 0067 #2: the chat already waits for its Flow: this message joins the wait (one call answers them all).
       else if (onScreen && followUp.value?.reason === 'flow_run') enterFlowWait(chatId, gen, item.providerId, item.providerOrigin, forSeq, false)
-      else if (onScreen) void ctx.startAiRun(item.providerId, item.providerOrigin, forSeq)
-      else void ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq)
+      else {
+        const finish = activity ? beginChatActivity(activity) : () => {}
+        const call: Promise<unknown> = onScreen ? ctx.startAiRun(item.providerId, item.providerOrigin, forSeq)
+          : ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq)
+        void call.finally(finish)
+      }
     }
   }
 
+  /**
+   * Pins sent without an action (chatStart's stop button for a message sent before its Flow's settings answered) get
+   * one once nothing of this press is left to settle: the settled action, or `none` when nothing waits for one.
+   */
   async function send(text: string, target?: SendTarget, trace = createSubmissionTrace(), snapshot?: DraftSendSnapshot): Promise<boolean> {
+    const ok = await sendTurn(text, target, trace, snapshot)
+    if (target && target.sendAction === undefined && ![...unsettledPins.values()].includes(target)) target.sendAction = 'none'
+    return ok
+  }
+
+  async function sendTurn(text: string, target: SendTarget | undefined, trace: SubmissionTrace, snapshot?: DraftSendSnapshot): Promise<boolean> {
     const created = target && 'status' in target ? target : undefined
     if (created && ctx.disposed) return false
     // A first-send continuation only ever addresses the CH it made, in that CH's own Flow. the earlier change: when
@@ -150,6 +203,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       const item: PendingTurn = { ...held, failed: false, failure: null }
       traces.set(item.localId, trace)
       if (target?.stopAi) stoppedSends.add(item.localId)
+      if (target && !item.sendAction) unsettledPins.set(item.localId, target)
       if (snapshot) pendingDrafts.set(item.localId, { ...snapshot, owner: { ...snapshot.owner } })
       publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === item.localId ? item : p))
       publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
@@ -176,6 +230,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     }
     if (failed) {
       if (snapshot) pendingDrafts.set(failed.localId, { ...snapshot, owner: { ...snapshot.owner } })
+      if (target && !failed.sendAction) unsettledPins.set(failed.localId, target)
       if (!offScreen) return retry(failed.localId, true)
       publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? { ...p, failed: false, failure: null } : p))
       publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
@@ -188,15 +243,16 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const providerId = target?.providerId ?? state.selectedProviderId
     const providerOrigin = target?.providerId !== undefined ? target.providerOrigin : state.providerOrigin
     // the send-time action is pinned with them — moving to another Flow before the server accepts
-    // the message must not swap it for that Flow's setting.
-    const sendAction = target?.sendAction ?? state.settings.sendAction
+    // the message must not swap it for that Flow's setting. Undecided while its Flow's settings have not answered.
+    const sendAction = target?.sendAction ?? knownSendAction(state.settings, ownerScope)
     // off screen nothing of the new CH was read; 0 is its head (always <= the server's).
     const basedOnSeq = offScreen ? 0 : state.headSeq
     const item: PendingTurn = { localId: key, idempotencyKey: key, body, basedOnSeq, createdAt: new Date().toISOString(), failed: false, providerId,
-      ...(providerOrigin ? { providerOrigin } : {}), sendAction,
+      ...(providerOrigin ? { providerOrigin } : {}), ...(sendAction ? { sendAction } : {}),
       ...(snapshot?.images?.length ? { images: [...snapshot.images] } : {}), ...(snapshot?.audio ? { audio: snapshot.audio } : {}) }
     traces.set(key, trace)
     if (target?.stopAi) stoppedSends.add(key)
+    if (target && !sendAction) unsettledPins.set(key, target)
     if (snapshot) pendingDrafts.set(key, { ...snapshot, owner: { ...snapshot.owner } })
     publishOutbox(owner, [...(outbox.get(owner) ?? []), item])
     publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
@@ -212,6 +268,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     if (result !== true) {
       // A stop belonged to this press; a later retry is a new decision to call the AI.
       stoppedSends.delete(item.localId)
+      unsettledPins.delete(item.localId)
       publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === item.localId ? { ...p, failed: true, failure: result } : p))
       publishProgress(owner, { phase: 'failed', stage: 'send', attempt: progress.get(owner)?.attempt ?? 1 })
       // refused for good → no longer kept (the bubble stays with its retry); any other failure
@@ -221,10 +278,13 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       if (visibleOwner(owner)) flushDeferredRefresh()
       return false
     }
-    settleStoredSend(item.localId)
+    const flow = sendOwners.get(item.localId)
+    const scope = flow ? { projectId: flow.projectId, groupId: flow.groupId } : null
+    const action = item.sendAction ?? knownSendAction(state.settings, scope)
+    if (action) settleStoredSend(item.localId)
     pendingDrafts.delete(item.localId)
     publishProgress(owner, null)
-    runSendAction(chatId, gen, trace, item)
+    runSendAction(chatId, gen, trace, item, scope, action)
     // a signal held while this message was on its way is served once it is stored.
     if (visibleOwner(owner)) flushDeferredRefresh()
     return true

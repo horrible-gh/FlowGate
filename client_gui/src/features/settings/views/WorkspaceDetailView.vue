@@ -1,8 +1,8 @@
 <template>
   <SettingsShell scope="manage">
     <template #nav>
-      <!-- The 관리 pages (팀 · 워크스페이스 설정) stay listed here as on the list and teams screens (C-1): with one
-           workspace this screen is the "워크스페이스 설정" entry itself, and 팀 must not drop out of the menu. -->
+      <!-- The Management pages (Team · Workspace settings) stay listed here as on the list and teams screens (C-1): with one
+           workspace this screen is the "Workspace settings" entry itself, and Team must not drop out of the menu. -->
       <SettingsSubnav :items="manageNav" active="workspace" />
       <SettingsSubnav
         :title="detail?.name ?? ''"
@@ -89,7 +89,7 @@
             <p v-if="teamsPartial" class="fgs-hintline" data-testid="ws-teams-partial">{{ t('gui.settings.ws_team.partial_list') }}</p>
             <template v-for="team in teamList" :key="team.team_id">
               <div class="fgs-line team-line" :class="{ dim: !isOn(team.is_active) }" :data-ws-team="team.team_id">
-                <!-- The team's name opens it on the 팀 screen for someone who may open that screen; the chevron opens its people. -->
+                <!-- The team's name opens it on the Team screen for someone who may open that screen; the chevron opens its people. -->
                 <div class="k team-k">
                   <button
                     type="button"
@@ -377,14 +377,14 @@
 </template>
 
 <script setup lang="ts">
-// mockup 12 Workspace details. 멤버: role/state/project counts, add (existing users), change role,
-// remove (also leaves every project of the workspace). 프로젝트 접근: role default access and
+// mockup 12 Workspace details. Members: role/state/project counts, add (existing users), change role,
+// remove (also leaves every project of the workspace). Project access: role default access and
 // per-person exceptions per project, materialised by the server into the project roles. Plain members
 // see everything read-only.
 //
-// v02test.0090: reopened as 설정 › 워크스페이스 (with one workspace, "워크스페이스 설정" with no list in
+// v02test.0090: reopened as Settings › Workspace (with one workspace, "Workspace settings" with no list in
 // between). The five changes — member add / role / remove, default access, per-project exception — go
-// through the server's common change path: each is previewed ("누가 무엇을 얻고 잃는지"), applied with
+// through the server's common change path: each is previewed ("Who gains or loses what"), applied with
 // the revision of that preview, and the answer's `result` is the new detail (./components/useChangeFlow).
 // A 409 revision_conflict re-reads the preview; nothing is applied silently. Whether the controls are on
 // is the workspace's capability workspace.member.manage. The AI / Agent allow-list tab is not part of
@@ -657,13 +657,13 @@ async function goToTeamRole(teamId: string) {
   }, 0)
 }
 
-// ── ways to the 팀 screen ──
-// Team names link to 관리 › 팀 with the team picked when this person is offered that screen (the manage menu);
+// ── ways to the Team screen ──
+// Team names link to Management › Team with the team picked when this person is offered that screen (the manage menu);
 // otherwise they stay plain text.
 const canOpenTeams = computed(() => manageNav.value.some((item) => item.key === 'teams'))
 const teamHref = (teamId: string) => ({ path: '/settings/manage/teams', query: { team: teamId } })
 
-/** The teams a person came in through, comma separated; each a link to the 팀 screen when canOpenTeams. */
+/** The teams a person came in through, comma separated; each a link to the Team screen when canOpenTeams. */
 const TeamNames: FunctionalComponent<{ sources: WorkspaceMemberSource[] }> = (props) =>
   props.sources.flatMap((source, index) => {
     const name = source.name ?? source.team_id ?? ''

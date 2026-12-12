@@ -1,6 +1,6 @@
 // a document's review history (CH): the AI reviews (`ai_review_history`)
 // and the rejections with the AI responses to them (`rejection_history`), as the v0.1 document read already
-// carries them — the data behind the v0.1 '검수·반려 전체보기' dialog (client/src/main/components/
+// carries them — the data behind the v0.1 'Review·View all rejections' dialog (client/src/main/components/
 // QaReviewHistoryDialog.vue). The 0048 D#1 §10.4 reading ("AI review existence only, never a count") is
 // withdrawn by 0056 CH: the history window shows every entry and its count.
 //

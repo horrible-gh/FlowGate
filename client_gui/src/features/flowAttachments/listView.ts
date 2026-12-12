@@ -58,7 +58,7 @@ export function rangeKeys(order: readonly string[], anchor: string | null, targe
   return order.slice(start, end + 1)
 }
 
-/* ── the chosen order is remembered in this browser (mockup 3: "고른 정렬은 기억합니다") ── */
+/* ── the chosen order is remembered in this browser (mockup 3: "The selected sort is remembered") ── */
 export const SORT_STORAGE_KEY = 'fg2.flowAttachments.sort'
 function storage(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }

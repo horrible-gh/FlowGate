@@ -2,8 +2,8 @@
   <section class="question-policy" data-test="question-policy" :data-policy-section="section">
     <div v-if="loading" class="qp-loading">{{ t('loading') }}</div>
     <template v-else>
-      <!-- v02test.0096 F96-7 (mockup ⑤): one line on top — the name, 미리보기|편집, a gap, the save state and length,
-           [저장] (only while editing) and [AI와 정하기]. -->
+      <!-- v02test.0096 F96-7 (mockup ⑤): one line on top — the name, Preview|Edit, a gap, the save state and length,
+           [Save] (only while editing) and [Decide with AI]. -->
       <header class="qp-head">
         <label :id="labelId" :for="bodyId" class="qp-title">{{ t(key('title')) }}</label>
         <div class="qp-mode" role="group" :aria-label="t('view')">
@@ -17,7 +17,7 @@
         <Button v-if="mode === 'edit'" variant="primary" size="sm" data-test="qp-save" :disabled="!loaded || saving || busy || !dirty || length > 4000" @click="save">{{ t('save') }}</Button>
         <Button variant="secondary" size="sm" data-test="qp-assist" :disabled="!loaded" @click="open = true">{{ t('assist') }}</Button>
       </header>
-      <!-- flowgate.v02test.0057 F57-4: the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
+      <!-- the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
            soon as they change. The test section has no check yet; a note says so instead. -->
       <div v-if="section !== 'test'" class="qp-check" data-test="qp-check">
         <label class="qp-check-toggle">
@@ -106,7 +106,7 @@ import '../aiBaseSelect.css'
 import { loadPolicy, savePolicy, loadSections, saveSection, loadProviders, startAssistant, assistantResult, type Reply,
   type PolicySectionKey, type PolicySectionPatch } from './api'
 /**
- * flowgate.v02test.0057 F57-4: one box per section of the policy layer (질의 = `qa`, 레포트, 테스트). The question policy
+ * one box per section of the policy layer (Question = `qa`, report, test). The question policy
  * still loads and saves its text through its own route (the qa section); the others through the section route. Every
  * section also keeps its policy-AI check settings (on/off, checking AI), saved as soon as they change.
  */
@@ -206,7 +206,7 @@ async function load() {
     const sections = Promise.resolve().then(() => loadSections())
     const [policy, rows] = await Promise.all([
       qa ? loadPolicy() : null,
-      // For 질의 the settings are optional: a failed read keeps the defaults (the controls stay disabled) and the text
+      // For Question the settings are optional: a failed read keeps the defaults (the controls stay disabled) and the text
       // still opens. The other sections read their text from the same answer, so a failure is a load failure.
       qa ? sections.catch(() => undefined) : sections,
     ])
@@ -338,10 +338,10 @@ onMounted(load)
 .qp-status.is-dirty { color: var(--fg2-status-warning-fg, var(--fg2-muted)); }
 .qp-status.is-over { color: var(--fg2-status-danger-fg); }
 textarea.qp-body, .qp-preview { flex: 1 1 auto; width: 100%; box-sizing: border-box; min-height: 96px; color: var(--fg2-text, inherit); }
-/* 편집: the editor as before (a box), now filling the height. */
+/* Edit: the editor as before (a box), now filling the height. */
 textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: none;
   background: var(--fg2-bg, transparent); border: 1px solid var(--fg2-line-strong, #aaa); border-radius: 8px; }
-/* 미리보기: a document, not an input box — no border, the UI font, ## as bold sub-headings and - as • lists. */
+/* Preview: a document, not an input box — no border, the UI font, ## as bold sub-headings and - as • lists. */
 .qp-preview { overflow-y: auto; padding: 2px 2px 4px; font-size: 13px; line-height: 1.6; }
 .qp-preview-empty { margin: 0; color: var(--fg2-muted); }
 .qp-doc :deep(h1), .qp-doc :deep(h2), .qp-doc :deep(h3), .qp-doc :deep(h4) { margin: .9em 0 .25em; font-size: 13px; font-weight: 700; color: var(--fg2-text); }

@@ -46,15 +46,11 @@ async def upload_attachment_rpc(
 ):
     """Attach a file to a document (RPC style — form field doc_id).
 
-    Compatibility wrapper kept alive for the existing header upload modal (P0011 §1-1). Two
-    things changed in flowgate.default.0060 T0016 §3-3:
+    Compatibility wrapper for the existing header upload modal.
 
-    * It no longer calls the REST *route function*. NR0015 §2-3 measured that coupling and
-      required it be cut — the RPC turns its single part into a one-element list and calls
-      the same shared upload service the REST route calls, so the two entry points cannot
-      drift apart (D0010 §6-6).
-    * The response `path` is storage-relative, not the old absolute `str(dest)` (NR0003 G4 /
-      P0011 §9). The response body keeps its flat single-object shape so the modal's
+    * The RPC wraps its single file in a list and calls the same upload service as
+      the REST route, avoiding route-to-route coupling.
+    * The response `path` is storage-relative, never an absolute filesystem path. The response body keeps its flat single-object shape so the modal's
       existing success handling is untouched, and the `Deprecation` / `Link` headers point
       new callers at the canonical URL.
     """
@@ -92,7 +88,7 @@ def get_document(
 ) -> dict:
     """Fetch a single document.
 
-    0064 T#4 (P0006 §3.1): ``converted_from`` / ``converted_to`` / ``live_root_doc_id`` are added, and with
+    For root conversion, ``converted_from`` / ``converted_to`` / ``live_root_doc_id`` are added, and with
     ``include=root_conversion`` the R↔B conversion judgement for the other root type (a pure read). Without the
     query the judgement is not computed.
     """
@@ -163,7 +159,7 @@ def get_document_content(
 ) -> dict:
     """Return the content of the Markdown file linked to the document.
 
-    A CH document degrades to a compatibility mode (T4 / P0003 scenario 15): once
+    A CH document degrades to a compatibility mode: once
     migrated, ``content`` is the deterministic render of its current turns (not the
     file, which stops changing the moment migration completes), and the response
     carries a ``conversation`` summary block plus ``projection: true`` so a screen or
@@ -257,11 +253,11 @@ def regenerate_document_file(
     current_user: dict = Depends(get_current_user),
     body: Optional[RegenerateRequest] = Body(None),
 ):
-    """Recover the body of a document whose file cannot be read (R0001; 0064 T-B1d, L0005 2.12, P0006 §2.7).
+    """Recover the body of a document whose file cannot be read.
 
     This is a *recovery* operation, not a content edit, so it deliberately does NOT
-    apply the editable/final-approval gate (NR0003 §5) — a missing file must be
-    recoverable regardless of workflow state (R0001 itself is ``closed``). An existing file
+    apply the editable/final-approval gate — a missing file must be
+    recoverable regardless of workflow state. An existing file
     is never clobbered: a readable body answers 409 ``file_exists``, and a file another row
     uses answers 409 ``target_in_use``.
 
@@ -293,24 +289,24 @@ def convert_root_type(
 ) -> dict:
     """Convert a workflow root document between R (requirement) and B (bug).
 
-    Implements NR0066.0003 §5: the type code is part of the document identity
+    The type code is part of the document identity
     (doc_id, filename, inbound references), so a plain field update cannot flip it.
     This is allowed ONLY on a pristine root — before the workflow decision is taken
     — and rewrites the identity atomically. Rejections: 404 (missing), 422 (not a
     root / invalid target), 409 (decision already taken or target id collision).
 
-    flowgate.v02.0048 T#10 (D#2 §3.3 C / §4.2): the conversion runs through the engine
+    The conversion runs through the engine
     router's v0.1 contact. A Flow owned by a Graph definition (or claimed by both engines)
     is refused with the v0.1 flat 409 (``flow_owned_by_graph`` / ``flow_ownership_conflict``)
     before anything is rewritten — its root binding and start Node keep the old identity
     and a revision is never rewritten. An unassigned Flow converts inside the Flow guard;
     a v0.1 Flow and a document without a group convert exactly as before.
-    flowgate.v02.0053 T#1: in that guard a Designer card line holding the root follows the new id.
-    0064 T#3 (L0005 2.5~2.8, P0006 §3.2 / §3.5 / §3.6): ``root_conversion.execute_root_conversion`` is the
+    In that guard a Designer card line holding the root follows the new id.
+    ``root_conversion.execute_root_conversion`` is the
     one entry point. Inside the guard it judges again, stages the new body file next to the original,
     moves the attachment rows and files, the card lines and the draft cards, and removes the old files
     only after the commit. The response adds ``conversion``; new refusals answer with a flat 409.
-    The ``x-canvas-client-id`` header (P0008 §1.1 format; anything else is ignored, never refused) becomes the
+    The ``x-canvas-client-id`` header (invalid values are ignored, never refused) becomes the
     draft card event's ``origin_client_id`` so the requesting tab reads its Canvas once for the answer and the event.
     """
     from flowgate.workspace.document.core.roots import conversion as root_conversion
@@ -373,7 +369,7 @@ def update_document(
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_report(doc):
-        # F99-5: an existing TR2 is read-only (this route and its RPC alias).
+        # An existing TR2 is read-only (this route and its RPC alias).
         raise retirement.http_exception("document_update")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
@@ -395,7 +391,7 @@ def delete_document(
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_report(doc):
-        # F99-5: an existing TR2 is kept read-only (the service refuses it as well).
+        # An existing TR2 is kept read-only (the service refuses it as well).
         raise retirement.http_exception("document_delete")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
@@ -429,7 +425,7 @@ def transition_document(
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_report(doc):
-        # F99-5: an existing TR2 is read-only (this route and its RPC alias).
+        # An existing TR2 is read-only (this route and its RPC alias).
         raise retirement.http_exception("document_transition")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)

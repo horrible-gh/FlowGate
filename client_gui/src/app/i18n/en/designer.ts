@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'Scenario',
     card_document_brief: 'Instructions',
     card_document_brief_blank: '{kind} · Empty — click to write',
-    latest_definition_notice: 'Showing latest definition {latest}. The run keeps revision {revision}. Protected cards and inputs cannot be changed.',
-    pinned_revision_notice: 'Showing run-pinned revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
-    past_revision_notice: 'Showing revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
     tabs_label: 'Open flows',
     close_tab: 'Close {name}',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -33,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: 'Running', paused: 'Paused', stopping: 'Stopping' },
     tab_chat: 'Chat AI responding',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AI resolving', resolving_progress: 'AI resolving · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'Archived',
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'Could not load the graph',
     document_storage_unwritable: 'Save failed: document storage error. Your edits are preserved.',
     retry: 'Retry',
-    sample_data: 'Sample data',
     canvas_label: '{name} canvas',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
@@ -185,7 +181,7 @@ export default {
       done: 'Done',
       blocked: 'On hold',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'The call ended because the model is at capacity.',
@@ -228,7 +224,7 @@ export default {
     },
     ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
-    // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
+    // Working (two kinds while it runs) · Waiting for approval · Approved, and the rest.
     card_states: {
       canceled: 'Canceled',
       needs_intervention: 'Intervention needed',
@@ -265,7 +261,7 @@ export default {
       pending: 'Ready',
       closed: 'Closed',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
     approval: {
       approve: 'Approve',
       hint: 'Approves this card\'s instruction and result',
@@ -426,12 +422,12 @@ export default {
     project_menu: 'Project menu',
     no_results: 'No matching project, group or flow.',
     reconnecting: 'Reconnecting…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · Name used in IDs: {key}',
     archived: 'Archived',
     cards: 'Cards',
     enter_open: 'Enter to open',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'Open a project',
     open_project: 'Open project',
   },

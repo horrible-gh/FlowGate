@@ -7,7 +7,7 @@ again; its successor carries ``meta.converted_from`` and the original ``meta.con
 
 The marks live inside the ``documents.meta`` TEXT JSON. They are always parsed here, in the application:
 a missing key, another ``mode`` or a broken JSON is "no mark" (never an error), and no dialect JSON SQL is
-used (DB0007 §4 Q8). ``superseded_by`` alone is not a succession: a card line replacement fills it too.
+used. ``superseded_by`` alone is not a succession: a card line replacement fills it too.
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def live_end_doc_id(doc: Optional[dict], docs_by_id: Optional[dict] = None) -> O
 
 
 def in_succession_chain(doc: Optional[dict]) -> bool:
-    """DB0007 §4 Q8: the document was made by a succession, or a predecessor handed over to it by one.
+    """The document was made by a succession, or a predecessor handed over to it by one.
 
     ① its own ``meta.converted_from.mode == "succession"`` (no query), ② else every predecessor candidate
     ``SELECT doc_id, meta FROM documents WHERE superseded_by = ?`` whose ``meta.converted_to`` names it with

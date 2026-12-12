@@ -38,7 +38,7 @@ SYSTEM_ERROR_REASONS = frozenset({ISSUER_MISSING, APPROVAL_REFUSED, REVIEW_NOT_S
 # WP-4). No retry can give the issuer that authority, and the command result already counts it as a person's wait
 # (``graph_run.command_result.PERSON_APPROVAL_WAITS``): it is ``needs_intervention``.
 ISSUER_LACKS_APPROVE = "issuer_lacks_approve"
-# F166-3: the server chained as many review assignments of one attempt's review stage by itself (take-overs, no
+# The server chained as many review assignments of one attempt's review stage by itself (take-overs, no
 # person's command or save) as ``review.assigned.CHAIN_LIMIT`` allows and opened no next one. Not a system error:
 # nothing retries it automatically; a person's explicit step / full command re-enters it (``command_reentry_due``).
 REVIEW_CHAIN_LIMIT = "review_chain_limit"

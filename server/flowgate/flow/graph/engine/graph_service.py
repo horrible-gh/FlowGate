@@ -13,7 +13,7 @@ revisions, ``graph_execution_hooks`` ``held_nodes``; false for all when no handl
 T-B4b: a Graph read carries each node's ``title_state`` (the card's current state, also on a
 past revision; null on a v0.1 Flow). A draft save neither reads nor writes title states nor answers them. A Graph read
 and a revision read take their definition and title states in one read unit (``flow_guard.with_read_snapshot``,
-DB0007 Q1): never a draft of one moment with the title states of another.
+Never a draft of one moment with the title states of another.
 """
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def _with_hold(flow_id: str, *wires: Optional[dict]) -> None:
     """``hold`` on each node of the wires (the card's Hold, kept by node key whatever the revision)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
-    # F137: ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
+    # ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
     discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     for wire in wires:
         for node in (wire or {}).get("nodes", []):
@@ -273,7 +273,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             if exc.code != "graph_run_locked" or req.errors or not all(keys):
                 raise
             new_arrows = [(e.source, e.target, e.condition) for e in req.edges if e.edge_id is None]
-            # F154-8: only a request that may just delete discarded cards (and bypass them with new arrows) passes here
+            # Only a request that may just delete discarded cards (and bypass them with new arrows) passes here
             # (409 otherwise, as before); it is judged again below with the saved definition.
             live_delete = run_state_ports.require_editable(
                 flow_id, candidate=({n.node_key for n in req.nodes},
@@ -290,7 +290,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "invalid_request", {"errors": dr.sort_errors(errors)})
         taken = known_nodes | known_edges | layout_store.retired_keys(flow_id) | set(layout_store.positions(flow_id))
         nodes, edges, key_map = _resolve(req, taken)
-        # F154-8: a running / paused run takes a save that only deletes discarded cards (and their arrows).
+        # A running / paused run takes a save that only deletes discarded cards (and their arrows).
         if live_delete:
             run_state_ports.require_editable(flow_id, (nodes, edges))
         # Only already-stored WP cards are compatible; new keys and retyped cards cannot add WP.
@@ -320,7 +320,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if written != 1:
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
-        # F116-2: the arrows this save connects get their connection order ("the arrow connected first" of a branch).
+        # The arrows this save connects get their connection order ("the arrow connected first" of a branch).
         from flowgate.flow.graph.engine import line_service
         line_service.record_arrows(flow_id, edges, (current, latest))
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.

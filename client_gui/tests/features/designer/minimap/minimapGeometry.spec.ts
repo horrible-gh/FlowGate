@@ -64,7 +64,11 @@ describe('minimapGeometry', () => {
     const content = unionRect(nodes)!
     expect(content).toEqual({ x: -200, y: 0, width: 676, height: 408 })
     const pad = 676 * MINIMAP_PADDING_RATIO
-    expect(miniMapBounds(nodes, null)).toEqual({ x: -200 - pad, y: 0, width: 676 + pad * 2, height: 408 + pad })
+    const padded = miniMapBounds(nodes, null)!
+    expect(padded.x).toBeCloseTo(-200 - pad, 10)
+    expect(padded.y).toBe(0)
+    expect(padded.width).toBeCloseTo(676 + pad * 2, 10)
+    expect(padded.height).toBeCloseTo(408 + pad, 10)
     const far = { x: 2000, y: 2000, width: 100, height: 100 }
     const withView = miniMapBounds(nodes, far)!
     expect(containsPoint(withView, { x: 2100, y: 2100 })).toBe(true)

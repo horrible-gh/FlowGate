@@ -41,6 +41,8 @@ removed only through the existing v0.1 services (``document_access``).
 """
 from __future__ import annotations
 
+import json
+import logging
 import re
 from typing import Iterable, Optional
 
@@ -48,6 +50,12 @@ from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.documents import repository
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.card.settings import repository as card_settings
+from flowgate.infra.process.route_logging import forward_to_file_log
+
+# A plain getLogger(__name__) propagates to a handler-less root: LogAssist attaches its file handler to its own logger,
+# so the startup cleanup's per-document and per-Flow lines never reached logs/default.log. INFO and above go there.
+_log = forward_to_file_log(logging.getLogger(__name__), logging.INFO)
+_log.setLevel(logging.INFO)
 
 
 
@@ -337,6 +345,75 @@ def settle_displaced(flow_id: str, node_key: str, stale: Optional[set[str]] = No
         if new_id and new_id != old_id and _supersede_once(old_id, new_id):
             done.append(old_id)
     return done
+
+
+def orphan_drafts(flow_id: str) -> list[tuple[str, str]]:
+    """F178-2: ``(old, new)`` for each blank report draft a card made (``meta.graph_card``) that a retry / restart
+    before ``retire_replaced_draft`` left alive on no line, while that card's line of its slot and type shows another
+    live document (``new``). Roots, a person's document and a document any line holds or shows (the live end of its
+    supersede chain, e.g. another card's line whose stored document was superseded by this draft) are never listed.
+    Read only."""
+    if not repository.available():
+        return []
+    docs = {d["doc_id"]: d for d in legacy.flow_documents(flow_id) if d.get("doc_id")}
+    shown_rows = _shown_rows(flow_id, docs)
+    linked = {row["doc_id"] for row, _end in shown_rows} | {end["doc_id"] for _row, end in shown_rows if end}
+    shown = {(row["node_key"], row["slot"], row["doc_type"]): end["doc_id"] for row, end in shown_rows if end}
+    out: list[tuple[str, str]] = []
+    for doc_id, doc in sorted(docs.items()):
+        origin = _card_origin(doc)
+        doc_type = str(doc.get("type_code") or "").upper()
+        if origin is None or origin[1] != cs.REPORT or doc_type in cs.ROOT_TYPES or doc_id in linked:
+            continue
+        new_id = shown.get((origin[0], origin[1], doc_type))
+        if new_id and new_id != doc_id and legacy.is_alive(doc, flow_id) and _blank(doc):
+            out.append((doc_id, new_id))
+    return out
+
+
+def retire_orphan_drafts(flow_id: str) -> list[tuple[str, str]]:
+    """Inside the Flow guard: ``orphan_drafts`` superseded by the document the line shows. Nothing is deleted;
+    idempotent (a superseded document is no longer alive)."""
+    done = [(old, new) for old, new in orphan_drafts(flow_id) if _supersede_once(old, new)]
+    for old, new in done:
+        _log.info("[orphan_draft] %s: %s superseded by %s", flow_id, old, new)
+    return done
+
+
+def retire_orphan_drafts_all(failed: Optional[list[str]] = None) -> list[tuple[str, str]]:
+    """Startup, once: ``retire_orphan_drafts`` for every Flow with card lines; only a Flow that has such a draft takes
+    its Flow guard. A Flow that fails is logged, appended to ``failed`` (the startup summary names it) and skipped."""
+    if not repository.available():
+        return []
+    done: list[tuple[str, str]] = []
+    for flow_id in repository.flow_ids():
+        try:
+            if orphan_drafts(flow_id):
+                done += legacy.with_flow_guard(flow_id, lambda: retire_orphan_drafts(flow_id))
+        except Exception as exc:  # noqa: BLE001 - one Flow never stops the others
+            _log.warning("[orphan_draft] %s: startup cleanup failed: %s: %s", flow_id, type(exc).__name__, exc)
+            if failed is not None:
+                failed.append(flow_id)
+    return done
+
+
+def _card_origin(doc: dict) -> Optional[tuple[str, str]]:
+    """``(node_key, slot)`` of the card that made ``doc`` empty, or None when its meta does not say so."""
+    meta = doc.get("meta")
+    try:
+        meta = json.loads(meta) if isinstance(meta, str) else meta
+    except ValueError:
+        return None
+    card = (meta or {}).get("graph_card") if isinstance(meta, dict) else None
+    if not isinstance(card, dict) or card.get("created_empty") is False:
+        return None
+    node_key, slot = card.get("node_key"), card.get("slot")
+    return (node_key, slot) if isinstance(node_key, str) and isinstance(slot, str) else None
+
+
+def _blank(doc: dict) -> bool:
+    """Readable and without a body (``approvable_body``); an unreadable file is never judged blank."""
+    return legacy.line_body_facts(doc)[1] == "readable" and not legacy.approvable_body(doc)
 
 
 # ── reads ────────────────────────────────────────────────────────────────────

@@ -17,6 +17,8 @@ const getStoredToken = (): string | null =>
 export function installAuthGuard(router: Router): void {
   router.beforeEach(() => {
     if (getStoredToken()) return true
+    // Already on /login (the api layer got there first): a second redirect would nest this address in `next`.
+    if (window.location.pathname === '/login') return false
     const next = `${window.location.pathname}${window.location.search}`
     window.location.href = `/login?next=${encodeURIComponent(next)}`
     return false

@@ -164,9 +164,7 @@ export default {
       no_block: 'Block none',
       none: 'none',
       inherit_all: 'Use system values for all',
-      required: 'Enter {name}.',
-      integer: '{name} must be a whole number.',
-      out_of_range: '{name} is out of the allowed range.',
+      reset_inherit: 'Back to the system value',
       expand: 'Expand ▾',
       collapse: 'Collapse ▴',
       project_overrides: 'Per-project overrides',
@@ -496,7 +494,7 @@ export default {
     body: 'There is no v0.2 screen for {path}.',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

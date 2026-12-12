@@ -54,8 +54,8 @@ export interface ConversationTurn {
   basedOnSeq?: number | null
   staleSinceSeq?: number | null
   /**
-   * flowgate.v02test.0067 #2: the answer of a read chat that started while a card of the Flow ran — the files it read
-   * may have been in the middle of the card's change («카드 실행 중에 본 내용»). Only an AI turn carries it.
+   * the answer of a read chat that started while a card of the Flow ran — the files it read
+   * may have been in the middle of the card's change («Content seen during the card run»). Only an AI turn carries it.
    */
   observedDuringCardRun?: boolean
   /**
@@ -360,7 +360,7 @@ export interface AttachmentLinkContext {
 }
 export const ATTACHMENT_LINK_CONTEXT = 'fg.conversation.attachmentLinkContext'
 
-/** flowgate.v02test.0157 F157-4: the two card kinds the kind choice row switches between (requirement / bug). */
+/** the two card kinds the kind choice row switches between (requirement / bug). */
 export type KindChoiceKind = 'R' | 'B'
 
 /** Whether the row may be drawn for a start card now, and the kind that card has (null: not a requirement / bug). */
@@ -373,7 +373,7 @@ export interface KindChoiceGate {
 export type KindChoiceOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string }
 
 /**
- * flowgate.v02test.0157 F157-4: what the kind choice row needs from its container (the Designer hands it in through
+ * what the kind choice row needs from its container (the Designer hands it in through
  * the panel's `kindChoice` prop). `gate` decides — by the rule of the Inspector's 「요구사항 ▾」 badge — whether the row
  * of the card `docId` may be drawn now; `change` switches that card's kind only (its body stays as it is). Without a
  * host (a container that does not offer it) the marker is still hidden and no row is drawn.
@@ -453,15 +453,15 @@ export interface ChatSettings {
   contextTurnsMin: number
   contextTurnsMax: number
   sourceAccessModes: SourceAccessMode[]
-  /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
+  /** Command approval — mine, saved through /me/chat-settings like send action. */
   commandPolicy: CommandPolicy
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
 }
 
 /**
- * flowgate.v02test.0096 ④: my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
- * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI 관리). title_provider: 'auto' (the system rule), 'off',
+ * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
+ * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI management). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */
 export interface MyAiPrefs {
@@ -525,7 +525,7 @@ export interface AiRunState {
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
   /**
-   * F107-14: the run's last message (다잉메세지) as its record keeps it — given only for a remote CLI run
+   * F107-14: the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
    * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
    * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
    */

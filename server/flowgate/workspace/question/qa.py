@@ -1,4 +1,4 @@
-"""QA service — A registration + Q state transition + new token issuance (D022 §4-3).
+"""QA service — A registration + Q state transition + new token issuance.
 
 Handles the business logic for the A registration endpoint (qa_routes.py).
 """
@@ -116,7 +116,7 @@ def create_answer_doc(
                 "created_at": now,
                 "updated_at": now,
             })
-            # T823: transition A doc to pending_review immediately after creation (no NULL doc_review_status).
+            # Transition A doc to pending_review immediately after creation (no NULL doc_review_status).
             transition_document_review(
                 doc_id=a_doc_id,
                 action="submit",
@@ -187,7 +187,7 @@ def issue_followup_token(
     dispatch_mode: str,
     ai_run_id: Optional[str] = None,
 ) -> dict:
-    """Issue a new token after A registration (D022 §4-3-4).
+    """Issue a new token after A registration.
 
     Context binding:
       action_scope = edit

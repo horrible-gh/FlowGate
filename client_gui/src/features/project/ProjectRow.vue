@@ -61,7 +61,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [project: Project]; open: [project: Project] }>()
 const { t } = useI18n()
 
-// "최종 수정" only — never framed as "최근 사용/최근 열기" (D0004 §2.3, T#2 §3). A computed,
+// "Last modified" only — never framed as "Recently used/Recently opened". A computed,
 // not a plain value read once at setup: ProjectList's keyed rows are reused across a list
 // refresh (e.g. right after this Project is created), so the same ProjectRow instance can
 // receive a new `updatedAt` on an existing prop object -- a value captured once here would

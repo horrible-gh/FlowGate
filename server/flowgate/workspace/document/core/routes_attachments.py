@@ -38,14 +38,11 @@ async def upload_attachment(
     file: list[UploadFile] = File(...),
     current_user: dict = Depends(get_current_user),
 ):
-    """Upload one or more attachments to a document (P0011 §2).
+    """Upload one or more attachments to a document.
 
-    Replaces the pre-0060 body wholesale. What went away, and why (L0012 §6, "existing
-    behaviour deliberately not followed"): `Path(name).name` sanitizing (lets a backslash path through on
-    Linux), the single-shot epoch dedupe (two same-named parts in one request overwrote each
-    other), `await file.read()` of the whole body into memory, the legacy
-    `projects/*/attachments/{doc_id}` location, and the absolute `str(dest)` in the response
-    (NR0003 G4).
+    The shared upload service normalizes filenames including backslash paths,
+    reserves unique names, streams content, stores attachments beside the document
+    and returns storage-relative paths.
     """
     refusal = await _attachment_permission_refusal(doc_id, current_user, "project.document.update")
     if refusal is not None:
@@ -71,7 +68,7 @@ async def list_attachments(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """List a document's attachments (P0011 §3).
+    """List a document's attachments.
 
     A document with no attachments answers 200 and an empty array — not 404. The card draws
     its empty state from that answer.
@@ -96,9 +93,9 @@ async def download_attachment(
     name: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """Download one attachment (P0011 §4).
+    """Download one attachment.
 
-    A read path, so a disposed group or a running AI run does not block it — D0010 §6-1 keeps
+    A read path, so a disposed group or a running AI run does not block it — the permission policy keeps
     the list and the download alive while the document is read-only.
     """
     refusal = await _attachment_permission_refusal(doc_id, current_user, "project.document.read")
@@ -123,7 +120,7 @@ async def delete_attachment(
     name: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """Delete one attachment — file first, then the row (P0011 §5, L0012 §2-8)."""
+    """Delete one attachment — file first, then the row."""
     refusal = await _attachment_permission_refusal(doc_id, current_user, "project.document.update")
     if refusal is not None:
         return refusal
@@ -146,7 +143,7 @@ async def read_attachment(
     encoding: str = Query("utf-8"),
     current_user: dict = Depends(get_current_user),
 ):
-    """Read an attachment's content instead of downloading it (P0011 §6)."""
+    """Read an attachment's content instead of downloading it."""
     refusal = await _attachment_permission_refusal(doc_id, current_user, "project.document.read")
     if refusal is not None:
         return refusal
@@ -162,7 +159,7 @@ async def read_attachment(
 
 
 class AttachmentCopyRequest(BaseModel):
-    """P0011 §7 body. `group_id: null` means the base checkout, explicitly."""
+    """Copy-to-source request body. `group_id: null` means the base checkout, explicitly."""
 
     target_path: Optional[str] = None
     group_id: Optional[str] = None
@@ -175,10 +172,9 @@ async def copy_attachment_to_source(
     body: AttachmentCopyRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    """Copy an attachment into the project source tree (P0011 §7).
+    """Copy an attachment into the project source tree.
 
-    Called by whoever works on the source, never by the attachment card — the approved deck
-    has no copy button and D0010 §6-7 refuses to invent one.
+    Used by source-work operations, not by the attachment card.
     """
     refusal = await _attachment_permission_refusal(doc_id, current_user, "project.document.update")
     if refusal is not None:

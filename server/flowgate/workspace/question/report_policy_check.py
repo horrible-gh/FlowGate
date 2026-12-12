@@ -1,6 +1,6 @@
 """The report section's policy check right before a card work AI's report is stored (F57-5 ②).
 
-flowgate.v02test.0057 0001-R 3.1-3.3, 5.2 last line, done criteria 5, 6 and 10. The report section sits between the
+The report section sits between the
 work and the review: the work AI submits its report (inbox ``new`` / ``edit``), this check reads it against the user's
 report policy, and only a report it lets through is stored and goes on to the card's review as before.
 
@@ -18,7 +18,7 @@ report policy, and only a report it lets through is stored and goes on to the ca
 - The cap: one result (the node's attempt) is rejected at most ``reject_limit()`` times per section (System > AI run
   ``policy_reject_limit``, default 2). Whether a rejection is still allowed, and its number, is decided inside the
   Flow guard from the latest count (``_record_rejection``), so two submissions of one attempt overlapping on their AI
-  calls never share a number nor go past the cap. A submission at the cap goes on unchecked and the "방침 미충족" mark
+  calls never share a number nor go past the cap. A submission at the cap goes on unchecked and the "Policy unmet" mark
   (``UNMET`` run event, once per attempt) is written by ``record_unmet`` only after its store succeeded (the inbox
   calls it on a 2xx) — a refused store (revision conflict, validation) leaves no mark. The card never stops on its policy.
 - Safety: the AI call runs before the inbox write session (no Stop gate hold, no Flow guard, no transaction around
@@ -27,7 +27,7 @@ report policy, and only a report it lets through is stored and goes on to the ca
   its own trouble.
 
 ``wire`` adds ``report_policy`` to a node run of the run read (``stages.view.wire``): the card record the screen shows
-("폴리시 반려 N회, 이유" and the mark).
+("N policy rejections, reason" and the mark).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from typing import Callable, Optional
 
 SECTION = "report"
 REJECTED = "report_policy_rejected"          # run event cause, and the inbox refusal's code
-UNMET = "report_policy_unmet"                # run event cause: passed after the cap, "방침 미충족"
+UNMET = "report_policy_unmet"                # run event cause: passed after the cap, "Policy unmet"
 ERROR_CODE = REJECTED
 LIMIT_KEY = "policy_reject_limit"
 LIMIT_ENV = "FLOWGATE_POLICY_REJECT_LIMIT"
@@ -148,7 +148,7 @@ def _append(flow_id: str, run_id: str, cause: str, data: dict, once: bool = Fals
 
 def wire(row: dict, attempt_id: Optional[str]) -> dict:
     """``{"report_policy": {rejections, reasons, unmet, limit} | None}`` for a node run of the run read: the card's
-    policy rejections of its current attempt and whether it passed with the "방침 미충족" mark. None when neither."""
+    policy rejections of its current attempt and whether it passed with the "Policy unmet" mark. None when neither."""
     rejected = records(row["run_id"], row["node_key"], attempt_id, REJECTED)
     unmet = records(row["run_id"], row["node_key"], attempt_id, UNMET)
     if not rejected and not unmet:
@@ -232,7 +232,7 @@ def check(token_rec: Optional[dict], action: Optional[str], body: dict,
 
 
 def _unmet(found: dict, rejections: int, limit: int) -> dict:
-    """The pending "방침 미충족" mark of a submission let through at the cap (written by ``record_unmet``)."""
+    """The pending "Policy unmet" mark of a submission let through at the cap (written by ``record_unmet``)."""
     return {"flow_id": found["flow_id"], "run_id": found["run_id"], "node_key": found["node_key"],
             "attempt_id": found["attempt_id"], "doc_id": found["doc_id"], "rejections": rejections, "limit": limit}
 
@@ -255,7 +255,7 @@ def _record_rejection(flow_id: str, key: tuple, limit: int, data: dict) -> Optio
 
 
 def record_unmet(pending: Optional[dict], doc_id: Optional[str] = None) -> None:
-    """The "방침 미충족" mark of a submission let through at the cap, once per attempt. The inbox calls it only after
+    """The "Policy unmet" mark of a submission let through at the cap, once per attempt. The inbox calls it only after
     that submission was stored (2xx); ``doc_id`` is the stored document's (a new report has none before). Never
     raises."""
     if not pending:

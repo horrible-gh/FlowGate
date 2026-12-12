@@ -58,10 +58,10 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › 서버 › 접속 (F127-2). Where the server listens — port, bind address, server ID, read when it
-// starts, so tagged 재시작 필요 (StartupSettingRows, /system/startup-settings) — and the two addresses an AI
+// System › Server › Connection (F127-2). Where the server listens — port, bind address, server ID, read when it
+// starts, so tagged Restart required (StartupSettingRows, /system/startup-settings) — and the two addresses an AI
 // is told to reach FlowGate at, which apply at once (/system/runtime-settings). The diagnostic logs that
-// shared the former 연결 · 로그 screen moved to 로그 · 진단 (SystemLogsSettingsView).
+// shared the former Connection · Log screen moved to Log · Diagnostics (SystemLogsSettingsView).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -92,7 +92,7 @@ const loading = ref(true)
 const loadError = ref('')
 
 const hasServerLines = computed(() => SERVER.some((key) => startup.item(key)))
-/** The 서버 card stays while its lines are being read or their read failed (to show that, with a retry). */
+/** The Server card stays while its lines are being read or their read failed (to show that, with a retry). */
 const showServer = computed(() => hasServerLines.value || startup.status.value === 'loading' || startup.status.value === 'error')
 const originProblem = (text: string) => (text === '' || ORIGIN.test(text) ? '' : t('gui.settings.auto.reasons.not_origin'))
 

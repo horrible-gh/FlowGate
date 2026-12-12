@@ -20,10 +20,10 @@ beforeEach(() => {
   prepareShell()
 })
 
-// Opening the Designer in a Project context is not a selection: right after entry no Project / Group / Flow row is selected
-// or marked active, no current-Project mark is drawn, and the tree itself still shows. Only an explicit click creates a selection.
+// Opening the Designer in a Project context is not a selection: no Project / Group / Flow row is selected.
+// F148 marks the active Project independently. Only an explicit click creates a selection.
 describe('Designer entry: no default Explorer selection', () => {
-  it('shows the entered Project tree with nothing selected and no current mark', async () => {
+  it('shows the entered Project tree with nothing selected and a distinct active Project band', async () => {
     const wrapper = await mountShellEntry()
 
     // The tree itself is displayed: Project root open, Groups listed.
@@ -67,7 +67,7 @@ describe('Designer entry: no default Explorer selection', () => {
     expect(treeRow(wrapper, 'Alpha').attributes('aria-selected')).toBe('false')
   })
 
-  it('a Project context change starts the new tree unselected again', async () => {
+  it('a Project context change retains the old root and its selection', async () => {
     const wrapper = await mountShellEntry()
     await clickExplorerRow(wrapper, 'Alpha')
     expect(treeRow(wrapper, 'Alpha').attributes('aria-selected')).toBe('true')
@@ -75,8 +75,11 @@ describe('Designer entry: no default Explorer selection', () => {
     useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
     await settle(6)
 
-    expect(treeLabels(wrapper)).toEqual(['Beta', 'm'])
-    expectNoSelectionUi(wrapper)
+    expect(treeLabels(wrapper)).toEqual(['Alpha', 'Beta', 'm'])
+    expect(treeRow(wrapper, 'Alpha').attributes('aria-selected')).toBe('true')
+    expect(treeRow(wrapper, 'Alpha').attributes('aria-current')).toBeUndefined()
+    expect(treeRow(wrapper, 'Beta').attributes('aria-selected')).toBe('false')
+    expect(treeRow(wrapper, 'Beta').attributes('aria-current')).toBe('true')
   })
 })
 
@@ -123,7 +126,7 @@ describe('Designer entry after the Project dialog Open', () => {
     expect(useProjectStore().takeExplicitOpen()).toBeNull()
   })
 
-  it("the explicit selection is still the user's: another click moves it, a Project change clears it", async () => {
+  it("the explicit selection is still the user's: another click moves it, a Project change preserves it", async () => {
     const wrapper = await mountShellEntry('p', 'p')
 
     await clickExplorerRow(wrapper, 'UI 개선')
@@ -132,8 +135,11 @@ describe('Designer entry after the Project dialog Open', () => {
 
     useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
     await settle(6)
-    expect(treeLabels(wrapper)).toEqual(['Beta', 'm'])
-    expectNoSelectionUi(wrapper)
+    expect(treeLabels(wrapper)).toEqual(['Alpha', 'UI 개선', 'Designer v0.2', 'Canvas', 'Beta', 'm'])
+    expect(treeRow(wrapper, 'UI 개선').attributes('aria-selected')).toBe('true')
+    expect(treeRow(wrapper, 'Alpha').attributes('aria-current')).toBeUndefined()
+    expect(treeRow(wrapper, 'Beta').attributes('aria-selected')).toBe('false')
+    expect(treeRow(wrapper, 'Beta').attributes('aria-current')).toBe('true')
     expect(byTest(wrapper, 'designer-left-dock').attributes('data-unselected')).toBe('true')
   })
 })
@@ -154,8 +160,10 @@ describe('Designer entry with no Project opened in this session', () => {
     expect(wrapper.text()).not.toContain('현재')
     expect(byTest(wrapper, 'designer-left-dock').attributes('data-unselected')).toBe('true')
     expect(apiFake.requests.filter((request) => request.path.endsWith('/groups/tree'))).toEqual([])
-    // The guide reads no project list on entry either (only the project window does, once it is opened).
-    expect(apiFake.requests.filter((request) => request.path === '/api/v1/projects')).toEqual([])
+    // Settings access loads the active-project capability list, but does not open any project or read its tree.
+    const projectReads = apiFake.requests.filter((request) => request.path === '/api/v1/projects')
+    expect(projectReads.map((request) => [request.method, request.query])).toEqual([['GET', { status: 'active' }]])
+    expect(useProjectStore().openProjectIds).toEqual([])
     // Left for v0.1; it does not drive the Designer.
     expect(localStorage.getItem('fg_current_project_id')).toBe('p')
   })

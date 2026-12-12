@@ -1,6 +1,6 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
+import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
@@ -45,6 +45,20 @@ export function besideSpot(caseWindow: { x: number; width: number }, viewportWid
   const x = caseX + caseWidth + gap
   return { x, width: Math.max(least, Math.min(width, viewportWidth - margin - x)), moved: { x: caseX, width: caseWidth } }
 }
+/**
+ * F172-16: the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
+ * case's listing, still reading); else the request is done and these kinds open — every kind with files that is not
+ * open yet (none when the listing failed).
+ */
+export function evidenceToOpen(facts: {
+  requested: boolean; caseId: string | null; sourceCaseId: string | null; ready: boolean; failed: boolean
+  counts: Readonly<Record<TestEvidenceKind, number>>; open: readonly TestEvidenceKind[]
+}): TestEvidenceKind[] | null {
+  if (!facts.requested || !facts.caseId || facts.sourceCaseId !== facts.caseId) return null
+  if (facts.failed) return []
+  if (!facts.ready) return null
+  return (Object.keys(facts.counts) as TestEvidenceKind[]).filter(kind => facts.counts[kind] > 0 && !facts.open.includes(kind))
+}
 export function scenarioSnapshot(cases: readonly TestSpecCaseDetail[], title: string | null): string {
   return JSON.stringify([title, cases.map(testSpecCasePayload)])
 }
@@ -69,7 +83,7 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
  */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
 /**
- * flowgate.v02test.0123 F123-3: the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
+ * the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
  * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
  */
 export const NEW_CASE_TIMEOUT = 300

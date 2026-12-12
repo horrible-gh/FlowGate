@@ -77,7 +77,7 @@ export interface PendingTurn {
 export type TimelineItem =
   | {
       kind: 'message'; key: string; turn: ConversationTurn; pending: boolean; failed: boolean; localId: string | null; failure?: SendFailure | null
-      /** flowgate.v02test.0029: sent while the AI answered; the AI answers it once the current answer ends (대기). */
+      /** sent while the AI answered; the AI answers it once the current answer ends (waiting). */
       waiting?: boolean
     }
   | { kind: 'boundary'; key: string }

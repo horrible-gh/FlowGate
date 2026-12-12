@@ -3,10 +3,11 @@
 // are; a work plan's header downloads its stored body as `<docId>.json` and offers the plan window's JSON import.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow, setDocumentWindowMinimized } from '@/features/documentWindow'
-import { documentIoReadFile } from '@/features/documentWindow/documentIo'
+import { documentIoReadFile, resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { closeAllWorkPlanEditWindows, setWorkPlanEditOpener, workPlanEditWindowList } from '@/features/workPlanWindow/workPlanEditWindows'
 import { apiFake } from '@testkit/network/apiFake'
+import { signedIn } from '@testkit/network/signedIn'
 import { downloadCapture, type DownloadCapture } from '@testkit/browser/downloadCapture'
 import { cardContext } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { documentWindowStore, type DocumentWindowStore } from '@testkit/seed/features/documentWindow/documentWindowStore'
@@ -26,6 +27,9 @@ let store: DocumentWindowStore
 
 beforeEach(async () => {
   closeAllDocumentWindows()
+  resetDocumentIo()
+  signedIn({ username: 'worker', admin: false })
+  setCurrentUser({ username: 'worker', email: null, isAdmin: false })
   store = documentWindowStore()
   store.files.set(DOC, OLD)
   store.files.set(OTHER, '# 다른 문서\n')
@@ -151,9 +155,10 @@ describe('a work plan’s header: [Download] the stored body, [Upload] the plan 
 
   it('[Download]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
     await open(PLAN)
+    await waitUntil(() => expect(planRead.requests).toHaveLength(1))
     await click(q(titlebar(PLAN), 'document-io-download'))
     await waitUntil(() => expect(capture.downloads).toHaveLength(1))
-    expect(planRead.requests).toHaveLength(1)
+    expect(planRead.requests).toHaveLength(2) // one view read, one fresh download read
     expect(download.requests).toHaveLength(0)
     expect(capture.downloads.map((item) => item.filename)).toEqual([`${PLAN}.json`])
     const blob = capture.downloads[0].blob!
@@ -162,6 +167,12 @@ describe('a work plan’s header: [Download] the stored body, [Upload] the plan 
   })
 
   it('[Upload] (with the Designer’s opener): the plan window’s [JSON Import]; no text save', async () => {
+    apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ active: false, group_id: WP_FLOW }))
+    apiFake.on(`GET /api/v1/documents/${PLAN}/work-plan/deploy`, apiFake.ok({
+      ok: true, doc_id: PLAN, flow_id: WP_FLOW, ownership: 'graph', wp_node_key: 'gn_wp', wp_revision_no: 2,
+      deployable: true, reason: null, deployed_count: 0, target_count: 6, missing_count: 6, orphan_count: 0,
+      mismatch_count: 0, cards: [], modes: { first: true, add: false, cleanup: false },
+    }))
     setWorkPlanEditOpener(() => ({ external: () => null }))
     await open(PLAN)
     const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement

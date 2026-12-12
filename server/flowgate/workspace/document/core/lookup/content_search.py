@@ -294,7 +294,7 @@ def _is_migrated_conversation(doc: dict) -> bool:
 
     Its file stops changing the moment migration completes (T1), so matching that
     frozen file's text would surface stale content AND duplicate the same
-    conversation's turn-search hit (T4 §5). Title/doc_id matching is unaffected —
+    conversation's turn-search hit. Title/doc_id matching is unaffected —
     those come from document metadata, not the file body.
     """
     if (doc.get("type_code") or "").upper() != "CH":

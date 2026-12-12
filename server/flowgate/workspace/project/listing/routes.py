@@ -1,4 +1,4 @@
-"""Five outbound list endpoints (D021 §3).
+"""Five outbound list endpoints.
 
 GET /api/v1/list/projects
 GET /api/v1/list/projects/{p}/modules
@@ -173,7 +173,7 @@ def list_groups(
     if err:
         return err
 
-    # P005 §4: return 400 when before and offset are both specified
+    # Return 400 when before and offset are both specified
     if before is not None and offset is not None:
         return JSONResponse(
             status_code=400,
@@ -186,7 +186,7 @@ def list_groups(
 
     store = get_store()
 
-    # ── before cursor approach (P005 §1-2) ───────────────────────────────────────
+    # ── before cursor approach ───────────────────────────────────────
     if before is not None:
         before_group = store._fetch_one(
             "SELECT group_id FROM groups WHERE group_id = ? AND project_id = ?",
@@ -295,7 +295,7 @@ def list_documents(
     if err:
         return err
 
-    # P005 §4: return 400 when before and offset are both specified
+    # Return 400 when before and offset are both specified
     if before is not None and offset is not None:
         return JSONResponse(
             status_code=400,
@@ -311,7 +311,7 @@ def list_documents(
 
     store = get_store()
 
-    # ── before cursor approach (P005 §1-1) ───────────────────────────────────────
+    # ── before cursor approach ───────────────────────────────────────
     if before is not None:
         before_doc = store._fetch_one(
             "SELECT seq FROM documents WHERE doc_id = ? AND group_id = ?",
@@ -454,9 +454,7 @@ def search_documents(
     # (the one that runs when "search inside contents" is off) shows the document's simplified
     # body — not just its id/title. The body lives on the filesystem; we read only
     # this page of rows through the same mtime cache the content search uses, so it
-    # stays cheap. This is the the earlier change fix: prior revisions only added the
-    # body preview on the content endpoint, but the reviewer searches in this default
-    # mode, so the brief body never appeared.
+    # stays cheap. Both title and content searches need the body preview.
     from flowgate.workspace.document.core.lookup import content_search as content_search_service
     items = [
         {

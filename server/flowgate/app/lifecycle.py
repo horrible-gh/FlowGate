@@ -536,7 +536,9 @@ def _repair_graph_drafts_in_background():
        draft, e.g. the earlier change, whose every save was refused).
     2. A bug / requirement Flow without its start card (``root_start.ensure_all``: e.g. the earlier change,
        flowgate.tr-update.0001, the earlier change); the cards already placed stay, no edge is made.
-    Both are idempotent: a later boot finds nothing to do."""
+    3. F178-2: a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
+       superseded by the report its line shows.
+    All are idempotent: a later boot finds nothing to do."""
     try:
         from flowgate.flow.graph.run.recovery import draft_restore
         fixed = draft_restore.restore_all()
@@ -551,6 +553,16 @@ def _repair_graph_drafts_in_background():
             logger.info(f"[startup] start cards placed: {placed}")
     except Exception as exc:
         logger.warning(f"[startup] start card placement failed: {exc}")
+    try:
+        from flowgate.flow.card.documents import lines
+        failed: list[str] = []
+        retired = lines.retire_orphan_drafts_all(failed)
+        if retired:
+            logger.info(f"[startup] orphan report drafts superseded: {retired}")
+        if failed:
+            logger.warning(f"[startup] orphan report draft cleanup failed for flows: {failed}")
+    except Exception as exc:
+        logger.warning(f"[startup] orphan report draft cleanup failed: {exc}")
 
 
 def repair_graph_drafts():

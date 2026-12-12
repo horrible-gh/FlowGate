@@ -1,26 +1,22 @@
-"""Lock Manager (unit 1b; the earlier implementation~2.9).
+"""Domain lock manager.
 
 ``acquire`` / ``release`` — the domain locks (P/G/W/B/R/M) on ``resource_lock``, owned
 by an ``ExecutionContext``. Re-entry, order checks, stale reclaim and long-lock
-heartbeats follow L 2.3~2.9. Unit 2 moved ordinary source mutation (tr2_file_policy)
-and Source Bundle ensure onto G (the earlier implementation removed Source Bundle; a spec run's preparing
-copy now holds G as ``run_prepare``); unit 3 moved TR2 approval, TR commit, Time Machine
-cancel, the TR conflict commit and the TR2 document delete guard; unit 4 moved
-self-check and narrowed its recovery check to the Group.
+heartbeats are managed here. Ordinary source mutation (tr2_file_policy) and a spec run's preparing
+copy hold G (the latter as ``run_prepare``). TR2 approval, TR commit, Time Machine cancel,
+TR conflict commit and the TR2 document delete guard use domain locks; self-check
+restricts its recovery check to the Group.
 
-Unit 9c (L 2.6 step 9): every old path has moved, so the Legacy Admission Gate and the
-``legacy_acquire`` bridge over ``git_project_lock`` are gone. Admission is the lock row
-alone.
+Admission depends only on the lock row, not the former legacy admission gate.
 
-Unit 5b: ``on_released`` lets the Job Runner turn a release into a wake-up; the sweep
-daemon step (L 2.17.2) lives in ``job_sweeper`` and reuses ``is_stale`` /
+``on_released`` lets the Job Runner turn a release into a wake-up; the sweep
+daemon lives in ``job_sweeper`` and reuses ``is_stale`` /
 ``reclaim_stale_row``.
 
-Unit 6a: a won G for a source-changing holder kind passes the Group freeze-claim guard
-(L 2.10) before it is handed back; a claimed Group answers ``GROUP_FROZEN``.
+A won G for a source-changing holder kind passes the Group freeze-claim guard
+before it is handed back; a claimed Group answers ``GROUP_FROZEN``.
 
-Not here (later units or DEFERRED): fairness reservations (L 2.12), gated spawn /
-exec_* recording (L 2.20.3).
+Fairness reservations, gated spawn and exec_* recording are outside this module.
 """
 from __future__ import annotations
 
@@ -43,7 +39,7 @@ from flowgate.infra.git.locks import instance_registry as registry
 _log = logging.getLogger(__name__)
 
 
-# ── parameters (L 1.1; fixed in code, clamped) ───────────────────────────────
+# ── parameters (fixed in code, clamped) ───────────────────────────────
 
 def _env_num(name: str, default: float, low: float, high: float) -> float:
     raw = os.environ.get(name)
@@ -104,7 +100,7 @@ NO_WAIT = "no_wait"
 
 
 def wait_budget(domain: str, mode: str) -> float:
-    """L 4.2."""
+    """Return the configured wait budget for this lock domain and acquisition mode."""
     if domain == "M":
         return _fixed_num("FLOWGATE_M_WAIT_SEC", 10, 1, 30)
     if mode == "interactive" and domain == "R":
@@ -113,18 +109,17 @@ def wait_budget(domain: str, mode: str) -> float:
     return _fixed_num(*spec) if spec else 0.0
 
 
-# ── keys and ranks (L 2.1.2, 2.1.3) ──────────────────────────────────────────
+# ── keys and ranks ──────────────────────────────────────────
 
 RANK = {"P": 1, "G": 2, "W": 3, "B": 4, "R": 5, "M": 6}
 
-# L 2.7: holder kinds whose G/P/R/W/B hold is long (heartbeated). Everything else is short.
+# Holder kinds whose G/P/R/W/B hold is long (heartbeated). Everything else is short.
 _LONG_G_KINDS = {"selfcheck", "tr2_apply", "run_prepare"}
 
 
 # resource_lock.holder_kind has a CHECK (migration 132; 140 replaced 'bundle' with 'run_prepare').
 # A caller-side kind outside it keeps its own meaning for the hold class and the freeze guard, and
-# is stored as the nearest listed kind (found by the 0669 Self-check overlap run: finalize's G was
-# refused by the CHECK).
+# is stored as the nearest listed kind (otherwise a finalize G can be refused by the CHECK).
 STORED_HOLDER_KINDS = frozenset((
     "selfcheck", "run_prepare", "tr2_apply", "source_mutation", "tr_commit", "time_machine", "tr_conflict",
     "approval_freeze", "publish", "worktree_provision", "worktree_cleanup", "base_mutation",
@@ -167,7 +162,7 @@ def normalize_target(target_key: Optional[str]) -> str:
 
 def lock_key(domain: str, project_id: str, group_id: Optional[str] = None,
              target_key: Optional[str] = None) -> str:
-    """L 2.1.2: domain + ':' + sha256 of the escaped scope. Always 66 chars."""
+    """Lock key: domain + ':' + sha256 of the escaped scope. Always 66 chars."""
     if domain == "G":
         if not group_id:
             raise LockProgramError("g_without_group")
@@ -185,7 +180,7 @@ def lock_key(domain: str, project_id: str, group_id: Optional[str] = None,
 # ── errors and outcomes ──────────────────────────────────────────────────────
 
 class LockProgramError(RuntimeError):
-    """A caller bug (L 2.3.2 / 2.4 / 2.5.1): never a retry target, surfaces as 5xx."""
+    """A caller bug: never a retry target, surfaces as 5xx."""
 
     def __init__(self, code: str, **details):
         super().__init__(code)
@@ -223,7 +218,7 @@ def blocker_from(row: Optional[dict]) -> Optional[dict]:
         "instance_id", "acquired_at", "hold_class", "protected", "protect_reason")}
 
 
-# ── execution context (L 2.3) ────────────────────────────────────────────────
+# ── execution context ────────────────────────────────────────────────
 
 @dataclass
 class Held:
@@ -262,7 +257,7 @@ _slot = threading.local()
 
 def new_context(kind: str = "req", ident: Optional[str] = None, *,
                 job_id: Optional[str] = None) -> ExecutionContext:
-    """ctx_id per L 2.3.1: 'req:{32hex}' when no ident, otherwise '{kind}:{ident}'."""
+    """ctx_id: 'req:{32hex}' when no ident, otherwise '{kind}:{ident}'."""
     ctx_id = f"{kind}:{ident}" if ident else f"{kind}:{secrets.token_hex(16)}"
     ctx = ExecutionContext(ctx_id=ctx_id[:120], kind=kind, job_id=job_id)
     with _live_guard:
@@ -281,7 +276,7 @@ def unbind(ctx: ExecutionContext) -> None:
     if getattr(_slot, "ctx", None) is ctx:
         _slot.ctx = None
     if ctx.held:
-        # L 2.4 operation mode: warn and release what leaked.
+        # On context exit, warn and release what leaked.
         _log.warning("lock_leak: context %s unbound holding %s", ctx.ctx_id,
                      [h.lock_key for h in ctx.held])
         for h in list(reversed(ctx.held)):
@@ -309,7 +304,7 @@ def _resolve(ctx: Optional[ExecutionContext]) -> ExecutionContext:
 
 
 def _mark_all_lost(_old_instance_id: str) -> None:
-    """Instance declared dead (L 2.8): every live context's locks may be reclaimed already."""
+    """Instance declared dead: every live context's locks may be reclaimed already."""
     with _live_guard:
         contexts = list(_live_contexts)
     for ctx in contexts:
@@ -321,7 +316,7 @@ def _mark_all_lost(_old_instance_id: str) -> None:
 registry.on_instance_lost(_mark_all_lost)
 
 
-# ── order check (L 2.4) ──────────────────────────────────────────────────────
+# ── order check ──────────────────────────────────────────────────────
 
 def check_order(ctx: ExecutionContext, domain: str, key: str) -> None:
     if ctx.find_held(key) is not None or not ctx.held:
@@ -343,7 +338,7 @@ def check_order(ctx: ExecutionContext, domain: str, key: str) -> None:
                            held=[h.domain for h in ctx.held], requested=domain)
 
 
-# ── stale judgement and reclaim (L 2.9) ──────────────────────────────────────
+# ── stale judgement and reclaim ──────────────────────────────────────
 
 LIVE = "live"
 SUSPECT = "suspect"
@@ -375,7 +370,7 @@ def is_stale(row: dict, now: Optional[str] = None) -> str:
 
 
 def reclaim_stale_row(row: dict) -> bool:
-    """L 2.9.2, minus gated spawn (no path records exec_* before unit L 2.20.3 lands).
+    """Reclaim a stale lock only when it is safe. Gated spawn is not implemented here.
 
     A row that nevertheless carries an exec record is protected rather than deleted:
     without the gated-spawn contract nothing proves its child process is gone.
@@ -404,19 +399,19 @@ def reclaim_stale_row(row: dict) -> bool:
     return False
 
 
-# ── acquire / release (L 2.5) ────────────────────────────────────────────────
+# ── acquire / release ────────────────────────────────────────────────
 
 def _fresh_lock_row(key: str) -> Optional[dict]:
-    _request_cache.invalidate()     # bypass_cache=true (L 2.5.2/2.5.3)
+    _request_cache.invalidate()     # bypass_cache=true
     return db.get_resource_lock(key)
 
 
 def _new_epoch() -> str:
-    return "le_" + secrets.token_hex(12)     # 27 chars (DB §2.1 lock_epoch)
+    return "le_" + secrets.token_hex(12)     # 27 chars (lock_epoch)
 
 
 def group_recovery_check(project_id: str, group_id: str) -> bool:
-    """L 2.5.2 (1) for G: True = this Group's self-check recovery is incomplete (D 3.4).
+    """For the G lock, True means this Group's self-check recovery is incomplete.
 
     Another Group's incomplete run no longer blocks this one.
     """
@@ -424,7 +419,7 @@ def group_recovery_check(project_id: str, group_id: str) -> bool:
     return bool(_selfcheck_runs.has_group_recovery_incomplete(project_id, group_id))
 
 
-# ── self-check restart recovery (L 2.24.3) ───────────────────────────────────
+# ── self-check restart recovery ───────────────────────────────────
 
 def selfcheck_ctx_id(run_id: str) -> str:
     return f"scr:{run_id}"
@@ -603,7 +598,7 @@ def _try_acquire_once(ctx: ExecutionContext, domain: str, project_id: str, group
         return LockOutcome(RECOVERY_REQUIRED, key, blocker=blocker_from(row), cause="protected")
     if domain == "G" and group_recovery_check(project_id, group_id):
         return LockOutcome(RECOVERY_REQUIRED, key, cause="selfcheck_recovery_incomplete")
-    # (2) fairness reservation: DEFERRED (no jobs in 0669)
+    # (2) fairness reservation: not implemented
     # (3) stale occupant
     if row is not None and row.get("holder_ctx_id") != ctx.ctx_id:
         if is_stale(row, now) == STALE_RECLAIMABLE:
@@ -613,7 +608,7 @@ def _try_acquire_once(ctx: ExecutionContext, domain: str, project_id: str, group
     instance_id = registry.current_instance_id() or _register_lazily()
     if instance_id is None:
         return LockOutcome(STORE_ERROR, key, cause="no_server_instance")
-    # (4) insert, in a transaction of its own (D 8.4)
+    # (4) insert, in a transaction of its own
     epoch = _new_epoch()
     try:
         with get_store().transaction():
@@ -632,7 +627,7 @@ def _try_acquire_once(ctx: ExecutionContext, domain: str, project_id: str, group
 
 def _classify_insert_failure(ctx, domain, project_id, group_id, target_key, key, holder_kind,
                              hold_class, epoch, exc, attempt) -> LockOutcome:
-    """L 2.5.3: judge by a fresh re-read, never by the driver's error text."""
+    """Judge by a fresh re-read, never by the driver's error text."""
     try:
         row = _fresh_lock_row(key)
     except Exception:
@@ -653,7 +648,7 @@ def _classify_insert_failure(ctx, domain, project_id, group_id, target_key, key,
 def acquire(domain: str, project_id: str, *, group_id: Optional[str] = None,
             target_key: Optional[str] = None, holder_kind: str, mode: str = "interactive",
             hold_class: Optional[str] = None, ctx: Optional[ExecutionContext] = None) -> LockOutcome:
-    """L 2.5.1 / 4.1. Returns an outcome; only caller bugs raise (LockProgramError)."""
+    """Returns an outcome; only caller bugs raise (LockProgramError)."""
     ctx = _resolve(ctx)
     # Track explicit contexts too, without changing binding or re-entry semantics.
     _slot.__dict__.setdefault("acquired_contexts", weakref.WeakSet()).add(ctx)
@@ -688,7 +683,7 @@ def acquire(domain: str, project_id: str, *, group_id: Optional[str] = None,
         time.sleep(interval)
 
 
-# L 2.10: holder kinds a Group freeze claim turns away. selfcheck and run_prepare read the
+# Holder kinds a Group freeze claim turns away. selfcheck and run_prepare read the
 # frozen SHA's content and stay allowed; approval_freeze is the claim's own job.
 _FREEZE_REJECTED_KINDS = frozenset(("source_mutation", "tr2_apply", "tr_commit", "time_machine",
                                     "tr_conflict"))
@@ -696,7 +691,7 @@ _FREEZE_REJECTED_KINDS = frozenset(("source_mutation", "tr2_apply", "tr_commit",
 
 def _guard_group_admission(ctx: ExecutionContext, key: str, project_id: str, group_id: str,
                            outcome: LockOutcome) -> LockOutcome:
-    """L 2.10 guard_group_admission, right after G is won and before anything runs.
+    """Run the Group admission guard, right after G is won and before anything runs.
 
     Judged on the durable claim, not on a lock, so it outlives a stale-reclaimed G (D
     test 35). A claim read failure fails closed. Re-entry never gets here: the outer
@@ -719,7 +714,7 @@ def _guard_group_admission(ctx: ExecutionContext, key: str, project_id: str, gro
 
 
 def release(ctx_or_key, key: Optional[str] = None) -> None:
-    """release(ctx, key) or release(key) with the bound context (L 2.3.3, 2.5.4)."""
+    """release(ctx, key) or release(key) with the bound context."""
     if key is None:
         ctx, key = _resolve(None), ctx_or_key
     else:
@@ -757,8 +752,8 @@ def _db_release(ctx: ExecutionContext, h: Held, retry_delay: float = 0.0) -> Non
     _notify_released(h)
 
 
-# Release listeners (unit 5b): the Job Runner turns a committed release into a
-# DOMAIN_RELEASED wake-up (L 2.17.1). Called after the delete committed, never raises.
+# Release listeners: the Job Runner turns a committed release into a
+# DOMAIN_RELEASED wake-up. Called after the delete committed, never raises.
 _released_listeners: list[Callable[[Held], None]] = []
 
 
@@ -790,7 +785,7 @@ def notify_reclaimed(row: dict, skip: tuple = ()) -> None:
 
 
 def protect(ctx: ExecutionContext, key: str, reason: str) -> bool:
-    """L 2.5.5: keep the row for recovery, detach it from the context."""
+    """Keep the row for recovery, detach it from the context."""
     h = ctx.find_held(key)
     if h is None:
         raise LockProgramError("protect_not_held", lock_key=key)
@@ -803,10 +798,10 @@ def protect(ctx: ExecutionContext, key: str, reason: str) -> bool:
     return True
 
 
-# ── caller helpers (unit 2) ──────────────────────────────────────────────────
+# ── caller helpers ──────────────────────────────────────────────────
 
-# P §1: outcome -> refined reason code and retryable. Callers keep their old error code
-# (legacy first, P §0.5) and carry these next to it.
+# Map outcomes to a refined reason code and retryable flag. Callers retain the legacy
+# error code first and carry these details next to it.
 _REASON = {
     BUSY: ("lock_busy", True),
     RECOVERY_REQUIRED: ("recovery_required", False),
@@ -850,7 +845,7 @@ def still_held(ctx: ExecutionContext, key: str) -> bool:
                 and row.get("lock_epoch") == h.lock_epoch)
 
 
-# ── long-lock heartbeat (L 2.7) ──────────────────────────────────────────────
+# ── long-lock heartbeat ──────────────────────────────────────────────
 
 class _Heartbeats:
     def __init__(self) -> None:

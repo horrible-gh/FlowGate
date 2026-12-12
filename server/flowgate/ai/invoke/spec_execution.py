@@ -446,7 +446,7 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
 class ExecutionRootResolver:
     @staticmethod
     def prepare(doc: dict, run: dict, cases: list[dict]) -> tuple[dict, Path, Path]:
-        """Run root and run Basis in one read (0684 T#2, D#1 §3-3 preparing).
+        """Run root and run Basis in one read.
 
         Under this Group's source lock (holder ``run_prepare``; writes of the same Group
         wait, other Groups do not) the worktree is copied into the run's disposable root
@@ -534,7 +534,7 @@ def command_env(env: dict, root: Path) -> dict:
 
 
 def _queued_case(argv: list[str], cwd: Path, env_ref: str, timeout: int, active):
-    """F127-6: one Case process registered on the command queue (test card line) and waited
+    """One Case process registered on the command queue (test card line) and waited
     for; a cancel of the run cancels it (``_set_current_control``)."""
     from flowgate.delivery.verify.runs import service as runner
     from flowgate.infra.process import command_limits, command_queue, command_requests
@@ -562,7 +562,7 @@ def _not_run(result) -> str | None:
     return None
 
 
-# F172-12: the end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
+# The end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
 ACTUAL_OUTPUT_CHARS = 1000
 ACTUAL_CHARS = 4000
 
@@ -581,7 +581,7 @@ def _with_output(actual: str, output: str) -> str:
 
 
 def _shown_output(raw: bytes | None, text: str) -> str:
-    """F172-12: the output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
+    """The output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
     file keeps, decoded as UTF-8 with each byte that is not UTF-8 written ``\\xNN`` (nothing is dropped, so
     a stream with any byte shows something). Without bytes (a run that kept none): the stream's text tail."""
     if raw is None:
@@ -590,7 +590,7 @@ def _shown_output(raw: bytes | None, text: str) -> str:
 
 
 def _execution_ms(outcome) -> int:
-    """F172-12: how long a queued Case command ran -- its worker's measure from the process start
+    """How long a queued Case command ran -- its worker's measure from the process start
     (``command_runs.duration_ms``), never the wait in the queue. 0 when no process ran."""
     return int(getattr(outcome, "duration_ms", None) or 0)
 
@@ -632,12 +632,12 @@ class ExistingRunnerAdapter:
     @staticmethod
     def run_pytest(nodeid: str, root: Path, scratch: Path, active,
                    case: dict | None = None) -> tuple[str, str, int | None, str, int]:
-        """One pytest node in the run root, through the command queue (F127-6, test card line).
+        """One pytest node in the run root, through the command queue (test card line).
 
         Process ownership, timeout, cancel and output tails are the queue's controller's
         (the layer TR Self-check and Chat use); the command, its environment and what the
         result means stay the spec run's own. The last value is the command's execution time in ms
-        (F172-12, ``_execution_ms``); the output and its evidence file stay as they were.
+        (``_execution_ms``); the output and its evidence file stay as they were.
         """
         from flowgate.delivery.verify.runs import service as runner
         from flowgate.infra.process import command_requests
@@ -666,7 +666,7 @@ class ExistingRunnerAdapter:
     @staticmethod
     def run_command(case: dict, loc: dict, root: Path, scratch: Path, active, *,
                     submitted_by: str, source_identity: dict | None) -> dict:
-        """One Case's run_command in the run root; returns its result (0094 B0001).
+        """One Case's run_command in the run root; returns its result.
 
         The command is resolved and checked again in the run's copy by the TR Self-check
         command policy (deny list, operators, inline code, launcher rules, cwd inside the
@@ -712,7 +712,7 @@ class ExistingRunnerAdapter:
         if reason is not None:
             return blocked(reason)
         base["exit_code"] = None if outcome.timed_out else outcome.exit_code
-        # stderr when the command wrote any, else stdout; the bytes decide when the run kept them (F172-12)
+        # stderr when the command wrote any, else stdout; the bytes decide when the run kept them
         stdout_raw, stderr_raw = command_requests.output_raw(outcome)
         use_stderr = bool(stderr_raw) if stderr_raw is not None else bool(outcome.stderr_tail)
         base["stderr_tail"] = (outcome.stderr_tail if use_stderr else outcome.stdout_tail) or ""
@@ -744,7 +744,7 @@ class ExistingRunnerAdapter:
                 evidence.extend(item["evidence"][0] for item in tests[:10])
         if output:
             evidence.append({"kind": "log", "value": output})
-        # F172-12: the output shown is the stream the Case's output evidence file keeps, from its bytes.
+        # The output shown is the stream the Case's output evidence file keeps, from its bytes.
         return {**base, "status": status, "actual": _with_output(actual, shown_output),
                 "evidence": evidence}
 
@@ -870,7 +870,7 @@ def execute(run: dict) -> None:
                 executed_nodes.add(nodeid)
                 _, xml, exit_code, output, duration_ms = ExistingRunnerAdapter.run_pytest(
                     nodeid, root, scratch, active, case=case)
-                output_raw = None     # its output file stays the text tail as before (F172-12: the time only)
+                output_raw = None     # its output file stays the text tail as before (only the duration is recorded separately)
                 if active.cancel_event.is_set():
                     break
                 node_results = _pytest_results(case, loc, xml, exit_code, output, run=run,
@@ -878,7 +878,7 @@ def execute(run: dict) -> None:
                                                selected_ids=selected_ids, results=results)
             from flowgate.delivery.verify.runs import evidence as test_evidence_service
             for item in node_results:
-                # F172-12: one value, the command's execution time, for the case row (the report)
+                # One value, the command's execution time, for the case row (the report)
                 # and the evidence summary alike; the queue wait is not in it.
                 test_evidence_service.record_execution(doc, run, item["case_id"], exit_code,
                                                        duration_ms, output, output_raw)

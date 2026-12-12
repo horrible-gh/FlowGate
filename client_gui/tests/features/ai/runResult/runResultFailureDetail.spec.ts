@@ -41,11 +41,18 @@ describe('the failure reason of a run result is worded, not a code', () => {
 
   it('keeps a detail it does not know as sent, and none as none', () => {
     i18n.global.locale.value = 'ko'
-    expect(failureLine(t, te, failed('inactive', 'ai_unavailable'))).toBe('Card A: AI를 사용할 수 없습니다 (inactive)')
+    expect(failureLine(t, te, failed('inactive', 'other'))).toContain('(inactive)')
     expect(failureLine(t, te, failed('review_not_passed:something_new'))).toContain('(review_not_passed:something_new)')
     expect(failureLine(t, te, failed('exit code 1: boom'))).toContain('(exit code 1: boom)')
     expect(failureLine(t, te, failed(null))).toBe('Card A: 자동 승인이 되지 않았습니다')
     expect(failureDetail(t, te, '  ')).toBe('')
+  })
+
+  it('omits a card AI refusal cause from the summary while retaining it in the event detail', () => {
+    i18n.global.locale.value = 'ko'
+    expect(failureLine(t, te, failed('inactive', 'ai_unavailable'))).toBe('Card A: AI를 사용할 수 없습니다')
+    const message = { kind: 'event', error: true, code: 'ai_unavailable', detail: 'inactive' }
+    expect(eventLine(t, te, message as never)).toContain('(inactive)')
   })
 
   it('words the same detail in the details window event line', () => {

@@ -37,7 +37,7 @@ export interface FlowNodeStateDisplay {
 
 // Colors and glyphs follow 03-designer-shell. design / memo / unknown are not on its Canvas:
 // design takes the deck palette's purple, memo the deck's memo palette card, unknown the deck's
-// muted text color. flowgate.v02.0045 T0019: every 설계 card (Canvas and Palette) uses this one
+// muted text color. Every design card (Canvas and Palette) uses this one
 // purple (the theme's --fg2-purple).
 const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
   requirement: { icon: 'M4 5h16v14H4z M7 9h10 M7 13h7', accent: '#3b82f6' },
@@ -50,7 +50,7 @@ const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
   test: { icon: 'M9 3h6 M10 3v6l-5 9h14l-5-9V3 M8 15h8', accent: '#ec4899' },
   // ?? card: the Palette `confirm` card's user glyph (palette/paletteIcons.ts `user`; the Canvas does not import the Palette).
   approval: { icon: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M4 21a8 8 0 0 1 16 0', accent: '#22c98c' },
-  // The command card (실행): the Palette `play` glyph (palette/paletteIcons.ts; the Canvas does not import the Palette).
+  // The command card (Run): the Palette `play` glyph (palette/paletteIcons.ts; the Canvas does not import the Palette).
   exec: { icon: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M10 8l6 4-6 4V8Z', accent: '#15c9d4' },
   design: {
     icon: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 21h8 M12 17v4',
@@ -82,21 +82,21 @@ function isKnown<T extends string>(list: readonly T[], value: string): value is 
 }
 
 /**
- * v7 (0035 insp.js iconOf / colorOf): a 버그 (B) root — a requirement Node whose document is a B — takes the bug
+ * v7 (0035 insp.js iconOf / colorOf): a Bug (B) root — a requirement Node whose document is a B — takes the bug
  * glyph and the red accent. the earlier change the earlier implementation (B4): one rule for the Canvas card head and the Inspector header.
  */
 const BUG_KIND = { icon: 'M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z M4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2', accent: '#ef4444' }
 
-/** i18n key of the 버그 name (the requirement kind with a B document). */
+/** i18n key of the Bug name (the requirement kind with a B document). */
 const BUG_LABEL_KEY = 'gui.designer.inspector.header.kind_bug'
 
 const isBugRoot = (key: FlowNodeKindKey, docType?: string | null) => key === 'requirement' && designDocType(docType) === 'B'
 
 /**
- * Display of a Node kind. flowgate.v02.0045 TR0020 rev2: a 설계 Node with a known document type
- * (D / P / L / DB) takes that type's own glyph, so the four 설계 cards are told apart at a glance
- * while they keep the one 설계 purple. flowgate.v02.0070 T#4: a requirement Node with a B document
- * is drawn as a 버그 (its key stays 'requirement').
+ * Display of a Node kind. A design Node with a known document type
+ * (D / P / L / DB) takes that type's own glyph, so the four Design cards are told apart at a glance
+ * while they keep the one design purple. A requirement Node with a B document
+ * is drawn as a Bug (its key stays 'requirement').
  */
 export function flowNodeKindDisplay(kind: string, docType?: string | null): FlowNodeKindDisplay {
   const key: FlowNodeKindKey = isKnown(FLOW_NODE_KINDS, kind) ? kind : 'unknown'
@@ -106,7 +106,7 @@ export function flowNodeKindDisplay(kind: string, docType?: string | null): Flow
 }
 
 /**
- * flowgate.v02.0045 T0019: the four 설계 document types share the 'design' kind; on the Canvas
+ * the four design document types share the 'design' kind; on the Canvas
  * each is named like its Palette card (gui.designer.palette.items.<key>), not just "설계".
  */
 export const DESIGN_DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -117,9 +117,9 @@ export const DESIGN_DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
 }
 
 /**
- * flowgate.v02.0045 TR0020 rev2: the glyph of each 설계 document type — the same drawings as its
+ * the glyph of each design document type — the same drawings as its
  * Palette card (palette/paletteIcons.ts monitor / flow / logic / database; the Canvas does not
- * import the Palette, D0004 §4.2). Other 설계 types (DS, none) keep the 'design' glyph.
+ * import the Palette). Other design types (DS, none) keep the 'design' glyph.
  */
 export const DESIGN_DOC_TYPE_ICONS: Readonly<Record<string, string>> = {
   D: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2z M8 21h8M12 17v4',
@@ -145,7 +145,7 @@ export interface FlowNodeKindView extends FlowNodeKindDisplay {
 
 /**
  * (B4) — the one kind display of a Node (kind, document type): name key, glyph and accent.
- * The Canvas card head and the Inspector header both take it, so a 요구사항 switched to a 버그 shows the same kind
+ * The Canvas card head and the Inspector header both take it, so a Requirement switched to a Bug shows the same kind
  * in both. The card's own title is not part of it.
  */
 export function flowNodeKindView(kind: string, docType?: string | null): FlowNodeKindView {

@@ -138,14 +138,14 @@ let connectWindowSeq = 0
 </script>
 
 <script setup lang="ts">
-// flowgate.v02.0065 — "Git 연결" modeless (0065-R §3.2, v12 `#gitConnectWindow`) on the shared
+// "Git 연결" modeless (0065-R §3.2, v12 `#gitConnectWindow`) on the shared
 // ModelessShell, like the 0033 windows. The fields, their order and the footer follow the
 // mockup; nothing else (no extra settings, toggle or description).
 //
 // UI only: the window checks what it can on its own (empty URL / Base branch, URL form) and
 // hands a valid form up as `test` / `connect`. Whoever mounts it runs the requests and feeds
 // the result back through `busy` / `testState` / `message`; `retryProvision` adds the follow-up
-// `저장소 준비 다시 시도` (settings saved, Base not prepared) that asks with `retry-provision`. The token typed here leaves only in
+// `Retry repository preparation` (settings saved, Base not prepared) that asks with `retry-provision`. The token typed here leaves only in
 // those two payloads; it is cleared on cancel / close and whenever the window opens or closes,
 // and it is never put in a title, a data attribute or a log.
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'

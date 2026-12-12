@@ -167,7 +167,7 @@ export function toWorktreeStatus(raw: Record<string, unknown>, groupId: string):
       .map((b) => ({
         code: str(b.code),
         operations: strings(b.operations),
-        // session_open (flowgate.v02test.0068): carried only when the server names the session.
+        // session_open: carried only when the server names the session.
         ...(str(b.session_kind) !== null ? { sessionKind: str(b.session_kind) } : {}),
         ...(num(b.merge_id) !== null ? { mergeId: num(b.merge_id) } : {}),
       }))

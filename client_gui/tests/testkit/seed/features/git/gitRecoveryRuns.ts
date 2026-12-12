@@ -1,5 +1,6 @@
 // Server replies for the Graph run reads and gate recoveries, and an in-memory source with a recorded abort failure, for the Git recovery specs.
 import { apiFake } from '@testkit/network/apiFake'
+import { mountPanel, type GitFake } from '@testkit/seed/features/git/gitPanelScreen'
 import { conflictSession, createGitSourceFake, gitStatus, pendingRow } from '@testkit/seed/features/git/gitSourceFake'
 import type { GitSource } from '@/features/git'
 import type { GitConflictSession } from '@/features/git/types'
@@ -124,4 +125,9 @@ export function forceCleanupSource(admin: boolean, overrides: Partial<GitSource>
         : [],
     ...overrides,
   })
+}
+
+/** Mount against the run routes registered by serveRuns, rather than replacing them with an empty run. */
+export function mountRecoveryPanel(fake: GitFake, props: Record<string, unknown> = {}) {
+  return mountPanel(fake, props, undefined, false)
 }

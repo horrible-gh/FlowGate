@@ -434,7 +434,7 @@ def _build_spec_result_mention(
     had the worker run the automated Cases in its own environment and submit
     them. Since 0632/0684 the server runs them: their official result comes from
     a server run only and the inbox refuses them. This token therefore carries only the
-    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI 확인)
+    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI check)
     is the worker's own check: it verifies the Case and records the verdict with its evidence,
     which is how an AI-checked Case gets its result. An automated Case no server
     runner exists for is not entered either; it stays NOT_RUN. POSTing without results hands

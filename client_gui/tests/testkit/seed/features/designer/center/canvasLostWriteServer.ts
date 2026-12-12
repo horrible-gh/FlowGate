@@ -2,7 +2,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
-import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 import { useProjectStore } from '@/features/project'
 import { CANVAS_CLIENT_ID } from '@/features/project/flowCanvasApi'
 import { changedFlowOf } from '@/features/project/flowCanvasEvents'
@@ -56,6 +56,8 @@ export function createLostWriteServer(): LostWriteServer {
   const layoutModes: LostWriteMode[] = []
   const events: CommitEvent[] = []
   let keyNo = 0
+  // The server resolves a modern 128-bit client key deterministically so a lost response can be recovered without duplicates.
+  const resolveKey = (prefix: 'gn_' | 'ge_', key: string) => /^tmp_[0-9a-f]{32}$/.test(key) ? prefix + key.slice(4) : prefix + (++keyNo)
 
   const canvasOf = (flowId: string) => {
     const flow = flows[flowId]!
@@ -87,14 +89,15 @@ export function createLostWriteServer(): LostWriteServer {
     const flow = flows[flowId]!
     flow.cards = body.nodes.map((n: Record<string, any>, i: number) => {
       const kept = n.node_key ? flow.cards.find((c) => c.key === n.node_key) : undefined
-      const key = n.node_key ?? (keyMap[n.client_key] = `gn_${++keyNo}`)
+      const key = n.node_key ?? (keyMap[n.client_key] = resolveKey('gn_', n.client_key))
       return { key, title: n.label, docType: n.doc_type, palette: n.palette_item_id, x: kept?.x ?? 260 * i, y: kept?.y ?? 0 }
     })
-    flow.edges = body.edges.map((e: Record<string, any>) => ({ id: e.edge_id ?? (keyMap[e.client_key] = `ge_${++keyNo}`), source: e.source, target: e.target }))
+    flow.edges = body.edges.map((e: Record<string, any>) => ({ id: e.edge_id ?? (keyMap[e.client_key] = resolveKey('ge_', e.client_key)), source: keyMap[e.source] ?? e.source, target: keyMap[e.target] ?? e.target }))
     flow.draftVersion += 1
     return flow.draftVersion
   }
 
+  apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
   apiFake.on('GET /api/v1/flows/:flow/canvas', (request) => apiFake.ok(canvasOf(flowIdOf(request))))
 
   apiFake.on('PUT /api/v1/flows/:flow/graph/draft', (request) => {
@@ -182,7 +185,7 @@ export async function openLostWriteFlow(
   })
   center.setProject('p')
   center.openFlow({ projectId: 'p', flowId: LOST_WRITE_FLOW, flowName: LOST_WRITE_FLOW })
-  await settle(4)
+  await waitUntil(() => center.state.graphs[LOST_WRITE_FLOW]?.status === 'ready')
   const deliver = (payload: CommitEvent): string | null => {
     const flowId = changedFlowOf(JSON.stringify({ type: 'graph_canvas_changed', group_id: payload.flow_id, payload }))
     if (flowId) handlers?.changed(flowId)

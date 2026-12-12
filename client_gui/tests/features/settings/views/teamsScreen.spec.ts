@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { loadSettingsAccess, resetSettingsAccess } from '@/features/settings/capabilities'
 import TeamsView from '@/features/settings/views/TeamsView.vue'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
@@ -83,6 +84,7 @@ async function open(readsTeams = true) {
 beforeEach(() => {
   i18n.global.locale.value = 'ko'
   setCurrentUser(ME)
+  serveSeededUserRefresh()
 })
 
 afterEach(() => {

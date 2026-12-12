@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { signedIn } from '@testkit/network/signedIn'
 import { decideCommand, fetchActivities, fetchRunFileDiff, toCommand, toRunChange } from '@/features/conversation/api'
 
@@ -150,8 +152,10 @@ describe('activity / decision / diff calls', () => {
   })
 
   it('reports a network failure without a status', async () => {
+    const clock = fakeClock()
     apiFake.on('POST /api/v1/chat-commands/req-1/decision', networkError())
     await expect(decideCommand(CHAT, 'req-1', 'approve')).rejects.toMatchObject({ status: null })
+    await restoreConnection(clock)
   })
 
   it('reads the stored diff of one run change file', async () => {

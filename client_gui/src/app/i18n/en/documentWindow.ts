@@ -328,7 +328,7 @@ export default {
       conflicts: '{n} overlapping result(s)',
     },
   },
-  // F99-3: the 반영결과 line of a 작업 card, its window and the 파일 비교 window (features/reflectionWindow).
+  // F99-3: the Commit reflection line of a Work card, its window and the Compare files window (features/reflectionWindow).
   reflection_window: {
     title: 'Reflection',
     diff_title: 'File comparison',

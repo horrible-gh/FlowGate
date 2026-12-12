@@ -6,10 +6,9 @@ absolute-ceiling clocks, and the FlowGate tool dispatch the API agent loop calls
 into (register / read document / decide workflow / resolve conflict / conversation turn
 / question).
 
-The transports themselves are NOT here -- HTTP/API in `provider_api.py`, subprocess/CLI
-in `provider_cli.py` -- and neither is the end of the run: judging, stop
-classification, persistence, notification and the finished payload are `finalize.py`
-(§17). This module decides what to attempt next; those decide what it meant.
+The transports themselves are NOT here -- HTTP/API in `providers/api.py`, subprocess/CLI
+in `providers/cli.py` -- and neither is the end of the run: judging, stop
+classification, persistence, notification and the finished payload are `finalize.py`. This module decides what to attempt next; those decide what it meant.
 """
 
 from __future__ import annotations
@@ -196,16 +195,12 @@ _JUDGMENT_FIELDS = ("docs_reached", "reached_doc_ids", "outcome", "oracle_mismat
 def _worker(run: dict, chain: list[dict], prompt: str) -> None:
     """One hop — one or more attempts.
 
-    Before 0359 this ran `provider loop → classify exit reason → judge+close` with judgment welded onto
-    finalize, so there was no seam where "the hop ran and produced NOTHING" could be turned
-    back into another attempt. the review is the consequence: the loop had one forward edge
-    ("a document was registered") and no other edge at all, so a single wasted lap ended the
-    whole chain — silently, with 11 untried providers still on the bench. Judgment and finalize
-    are separated here, and the no-output retry lives in the seam between them.
+    Judgment and finalization are separate so a hop that produces no output can
+    be retried before the run is closed.
 
-    the handoff gate is awaited BEFORE the try block below -- in
+    The handoff gate is awaited BEFORE the try block below -- in
     particular before the `ai_invoke_started` broadcast, which must never fire ahead of
-    OPEN (§11 "broadcasting ai_invoke_started before the gate is OPEN is a failure"). A gate that
+    OPEN. A gate that
     never opens ends this function here, with no broadcast, no provider call, and no use
     of `run`'s token/prompt at all.
     """
@@ -434,7 +429,7 @@ def _worker(run: dict, chain: list[dict], prompt: str) -> None:
         if run.get("post_process_recovered"):
             return
         run["post_process_phase"] = "handoff"
-        # (Q153 opt-1): the run is now finished, so start_run's active-run guard
+        # The run is now finished, so start_run's active-run guard
         # is clear — re-spawn the next hop's worker if the self-chain flagged a boundary.
         _svc()._maybe_auto_resume_hop(run)
     except Exception:
@@ -533,7 +528,7 @@ def _retry_eligible(run: dict) -> bool:
         # A rework with output still keeps this guard: its edit token can revise the
         # document mid-run, and another attempt could write a second revision.
         return False        # this hop DID hand off; the next hop is already queued
-    # (review rej_01M4HRWSVP3M0BSH finding 2): the question probe sits ABOVE
+    # The question probe sits ABOVE
     # the partial-output and scoped-success guards below. A hop that landed part of its
     # documents and then registered a Q is still waiting on an answer; before this it left
     # through "partial output is still output" with no stop code, so the chain was neither
@@ -559,8 +554,8 @@ def _retry_eligible(run: dict) -> bool:
         # "output is output" is the judge's own verdict, so require it explicitly.
         return False
     # Reached with outcome == "none" and no open Q of this run: the question probe above
-    # already told a Q-only hop apart from one that died (§3-2).
-    # 0443 T0002 (R0001): the cap is now the run's own resolved "재시작 횟수" pick
+    # already told a Q-only hop apart from one that died.
+    # The cap is the run's resolved restart-count selection
     # (attempts_max), not always the fixed constant — -1 means unlimited.
     attempts_max = run.get("attempts_max")
     if attempts_max is None:
@@ -591,11 +586,9 @@ def _retry_eligible(run: dict) -> bool:
 def _retry_provider_chain(run: dict) -> list[dict]:
     """Return the same selected provider for this hop's no-output retry.
 
-    replaces both older schedules — individual -> individual -> common and
-    configured-order fallback — with one contract for every origin tier: a retry NEVER
+    For every origin tier, a retry NEVER
     replays the priority tiers or falls back to another provider, only the finalized chain
-    head. 0443 T0002 (R0001) makes how MANY retries fire a per-run pick ("재시작 횟수")
-    instead of a fixed one-shot — `attempts_max` (see _resolve_restart_max_attempts) is
+    head. The restart count is a per-run selection — `attempts_max` (see _resolve_restart_max_attempts) is
     the same cap `_retry_eligible` already checked before calling this, re-checked here
     as a second line of defense; -1 means unlimited.
     """
@@ -629,7 +622,7 @@ def _retry_provider_chain(run: dict) -> list[dict]:
 
 
 class _BearerOnlyRequest:
-    """Request stand-in for direct in-process calls (0505 T0018).
+    """Request stand-in for direct in-process calls.
 
     `conversation_routes._authenticate`/`auth_outbound.verify_bearer` never read
     anything off a live Request except this header, so a full ASGI Request is
@@ -646,7 +639,7 @@ def _api_read_document(run: dict, raw_token: str, tool_input: dict) -> tuple[int
     """in-process call, not self-HTTP -- same GET-skips-the-lease-middleware
     reasoning as _conversation_context above. `_api_bound_request`/`_api_create_question`
     keep dialing self-HTTP unchanged; this is the only call inside the shared dispatch
-    branch (1707-1719) that no longer does.
+    branch that no longer does.
 
     document_routes.get_document/get_document_section are FastAPI route functions whose
     Query(...)-typed parameters must all be passed explicitly here -- calling one without
@@ -655,7 +648,7 @@ def _api_read_document(run: dict, raw_token: str, tool_input: dict) -> tuple[int
     only ever reads `request.headers`, and neither route reads anything else off it.
 
     transport_api_base is still resolved here even though it is no longer dialed, so
-    DB0005 2's "first opener wins" diagnostic keeps reporting the same per-hop value
+    the "first opener wins" diagnostic keeps reporting the same per-hop value
     regardless of which of the seven sites happens to run first (the earlier implementation judgment:
     last_tool_name/transport_api_base semantics are left unchanged for this site).
     """

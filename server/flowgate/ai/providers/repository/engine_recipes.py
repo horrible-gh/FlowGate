@@ -4,7 +4,7 @@ Inline SQL is prohibited; only use SQL registered in queries.json (`engine_recip
 Mirrors project_test_commands.py (0152) but at GLOBAL scope — there is no project column; identity is
 the normalized engine string alone (UNIQUE(engine), migration 057).
 
-Physical delete never happens (L §2-2): every row carries status 'active' | 'suppressed'. A suppressed
+Physical delete never happens: every row carries status 'active' | 'suppressed'. A suppressed
 row is a tombstone — it keeps the (engine) slot so auto-learning skips it, and a manual re-add of the
 same engine revives the same row (id preserved). get_by_id / find_by_engine return rows of either
 status so revive/patch/delete can read a suppressed row; get_active_by_engine / list_active are the
@@ -18,7 +18,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 
 def list_active() -> list[dict]:
-    """Active rows only, engine ASC, capped (Q1 / DB §4). Global — no project filter."""
+    """Active rows only, engine ASC, capped. Global — no project filter."""
     store = get_store()
     return store._fetch_all(store._sql("engine_recipes.list_active"), [])
 

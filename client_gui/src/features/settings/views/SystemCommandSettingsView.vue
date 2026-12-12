@@ -219,12 +219,12 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › AI · 명령 실행 › 명령 실행 (F127-2 screen, F127-4 content). Draws F127-3's
+// System › AI · Command execution › Command execution (F127-2 screen, F127-4 content). Draws F127-3's
 // /system/command-limits: the command RAM budget bar, the per-command limit table (CPU, RAM,
 // concurrency per line where the command was started, with the 7-day peak and what runs / waits
-// now), the Self-check wait values (예비 CPU, longest wait) and the 실행 금지 목록. Every value is
-// saved the moment it is committed, like the other System screens. The old "셀프체크 동시 실행 수"
-// line is gone: it is the concurrency of the 셀프체크 line of the table now.
+// now), the Self-check wait values (Standby CPU, longest wait) and the Blocked commands. Every value is
+// saved the moment it is committed, like the other System screens. The old "Concurrent self-check runs"
+// line is gone: it is the concurrency of the Self-check line of the table now.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'

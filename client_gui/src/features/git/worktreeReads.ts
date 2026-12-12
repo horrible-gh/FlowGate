@@ -28,7 +28,7 @@ export function createWorktreeReads(core: WorktreeCore) {
   }
 
   // §3-2-3: the merge judgment of the chosen target is void until it is read again; an open `Diff`
-  // pane reads the same target again (its list stays, "갱신 중"); an open Center Diff of this group
+  // pane reads the same target again (its list stays, "Refreshing"); an open Center Diff of this group
   // reads again. E10 does not depend on the workspace.
   function dependentsChanged(): void {
     const gid = groupId()

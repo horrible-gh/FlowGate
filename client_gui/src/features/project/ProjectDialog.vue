@@ -123,8 +123,8 @@
 // only ever reads `store.dialogOpen` reactively.
 //
 // Dialog-local state lives here, not in the store: `searchQuery` and `selectedId` (the
-// candidate a row-click picks, distinct from `store.currentProject` -- the design,
-// T#1 §5 doc-comment). Only an explicit "열기"/double-click ever calls
+// candidate a row-click picks, distinct from `store.currentProject` — a selected
+// candidate only). Only an explicit "Open"/double-click ever calls
 // `store.setCurrentProject()`; a plain row click only ever updates `selectedId`.
 //
 // nothing is pre-selected or marked current when the Dialog opens —
@@ -154,7 +154,7 @@ const store = useProjectStore()
 const { t } = useI18n()
 // "+ 새 프로젝트": the server decides (the default workspace's `workspace.project.create`, the workspace a new
 // project goes to); the screen shows the button once that answer is in, and turns it off with the reason when
-// the answer is no. No `is_admin` here (flowgate.v02test.0090).
+// the answer is no. No `is_admin` here.
 const createDecision = computed(() => newProjectDecision())
 const createKnown = computed(() => createDecision.value.reason !== 'unknown')
 const canCreateProject = computed(() => createDecision.value.allowed)
@@ -277,7 +277,7 @@ function selectProject(project: Project): void {
 
 // The only place this component calls into the store's current-Project mutation --
 // picking a row alone (selectProject above) never does.
-// F148-5: 열기 adds the Project to the open ones (a root in the Explorer) and closes no tab; an open one is only
+// F148-5: Open adds the Project to the open ones (a root in the Explorer) and closes no tab; an open one is only
 // shown (the explicit-open signal moves the Explorer to its root) and the active Project stays.
 function openProject(project: Project): void {
   if (!store.openProjectIds.includes(project.id) || store.currentProjectId === null) store.setCurrentProject(project)

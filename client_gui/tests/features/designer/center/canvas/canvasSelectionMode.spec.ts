@@ -59,7 +59,7 @@ describe('FlowCanvas — select mode with the real Vue Flow', () => {
     expect(selectedCards(w)).toEqual(['b'])
   })
 
-  it('select mode on: drag selects nodes, the wheel pans and Vue Flow multi-selection is on', async () => {
+  it('select mode on: drag selects nodes, the wheel zooms and Vue Flow multi-selection is on', async () => {
     const w = await mountCanvas()
     center.setSelectMode(true)
     await settle(4)
@@ -69,7 +69,8 @@ describe('FlowCanvas — select mode with the real Vue Flow', () => {
       multiSelectionKeyCode: true,
       selectNodesOnDrag: false,
       panOnDrag: false,
-      panOnScroll: true,
+      panOnScroll: false,
+      zoomOnScroll: true,
     })
     expect(w.get('[data-test="designer-canvas"]').attributes('data-select-mode')).toBe('true')
     expect(flow().multiSelectionActive.value).toBe(true)

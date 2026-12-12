@@ -254,8 +254,7 @@ def delete_template(id: int) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Template-body provision / management
 # document_type_template_contents holds one markdown body per (template_id, locale).
-# These functions are the SQL realisation of DB0014 §4 (the templates_db.* / types_db.*
-# semantic contracts the earlier implementation declared). Path/usable checks live in the app layer.
+# These functions own the SQL persistence; path and usability checks live in the app layer.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # SUPPORTED_LOCALES order (ko, ja, en) — used for deterministic enumeration ordering.
@@ -265,7 +264,7 @@ _LOCALE_ORDER_SQL = (
 
 
 def is_design_type(type_code: str) -> bool:
-    """DB0014 §4-1 — single source of truth for 'is this a valid design type?'.
+    """Single source of truth for 'is this a valid design type?'.
 
     True iff document_types has (type_code, series='design'). Shared by the
     Next-Step provision gate and the resolver (equivalence invariant).
@@ -279,7 +278,7 @@ def is_design_type(type_code: str) -> bool:
 
 
 def active_registry_rows(type_code: str, project_id: str | None) -> list[dict]:
-    """DB0014 §4-2 — active registry rows for a type, project-first then global.
+    """Active registry rows for a type, project-first then global.
 
     Returns ≤2 rows ordered (project scope, then global), id DESC tiebreak. Only
     is_active=1 rows; the project row and/or the global (project_id IS NULL) row.
@@ -296,7 +295,7 @@ def active_registry_rows(type_code: str, project_id: str | None) -> list[dict]:
 
 
 def content_for(template_id: int, locale: str) -> Optional[str]:
-    """DB0014 §4-3 — body for (template_id, locale), or None. PK exact match."""
+    """Body for (template_id, locale), or None. PK exact match."""
     row = get_store()._fetch_one(
         "SELECT content FROM document_type_template_contents "
         "WHERE template_id = ? AND locale = ?",
@@ -306,7 +305,7 @@ def content_for(template_id: int, locale: str) -> Optional[str]:
 
 
 def available_locales(template_id: int) -> list[str]:
-    """DB0014 §4-4 — locales a template row actually holds, SUPPORTED_LOCALES order."""
+    """Locales a template row actually holds, SUPPORTED_LOCALES order."""
     rows = get_store()._fetch_all(
         "SELECT locale FROM document_type_template_contents "
         f"WHERE template_id = ? ORDER BY {_LOCALE_ORDER_SQL}",
@@ -392,10 +391,10 @@ def ensure_registry(project_id: str, type_code: str, user_id: str | None) -> int
 def upsert_content(
     template_id: int, locale: str, content: str, user_id: str | None
 ) -> bool:
-    """E5 — register/replace a locale body (no redeploy, idempotent timestamp).
+    """Register or replace a locale body (no redeploy, idempotent timestamp).
 
     Returns True if a new row was inserted (created), False if it updated/no-op.
-    DB0014 §4-6 E5: unchanged content re-PUT keeps updated_by/at (idempotent).
+    Unchanged content re-PUT keeps updated_by/at (idempotent).
     """
     store = get_store()
     existed = store._fetch_one(

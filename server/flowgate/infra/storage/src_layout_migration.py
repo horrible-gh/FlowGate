@@ -1,4 +1,4 @@
-"""Move the source folders of the old layout to the ``src_root`` layout, once at server start (F168-8).
+"""Move the source folders of the old layout to the ``src_root`` layout, once at server start.
 
 Old layout: ``{storage}/src/<project>/<branch name>`` (the base clone, the Flow/line worktrees
 of that clone and the folders of projects without Git integration). New layout: whatever

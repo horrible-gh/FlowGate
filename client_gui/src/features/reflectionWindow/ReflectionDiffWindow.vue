@@ -1,9 +1,9 @@
 <template>
-  <!-- the 파일 비교 window of one file (modeless; 시안 v2 ③): 반영 전 / 반영 후 side by side, each with its own [다운로드].
+  <!-- the Compare files window of one file (modeless; Mockup v2 ③): Before apply / After apply side by side, each with its own [Download].
        The two texts are compared line by line (reflectionDiff): every line has its number, a deleted line is marked on
        the left and an added line on the right, and the line that has no twin is faced by a blank of the same height, so
-       the lines that belong together are level and scroll together. A new file has an empty 반영 전, a deleted file an
-       empty 반영 후. A binary file shows no text (download only); a long text is shown from its start only. Nothing
+       the lines that belong together are level and scroll together. A new file has an empty Before apply, a deleted file an
+       empty After apply. A binary file shows no text (download only); a long text is shown from its start only. Nothing
        here changes the file.
        F99-7: the window opens at the first change; ▲▼ and the marks beside the scrollbar move both sides to a change
        (also sideways, to the changed part of a long line); long unchanged stretches fold into one row that opens on click.
@@ -150,7 +150,7 @@ const sides = computed(() => (file.value ? [{ key: 'before' as const, content: f
 /** A side is cut short: its note is shown, and the other side keeps an unseen line of the same height under its text. */
 const anyTruncated = computed(() => !!file.value && (file.value.before.truncated || file.value.after.truncated))
 
-/** "3f7c1d0 작업 커밋": the commit the file belongs to (its kind is known once the file is read). */
+/** "3f7c1d0 Work commit": the commit the file belongs to (its kind is known once the file is read). */
 const commitText = computed(() => {
   const kind = file.value?.commitKind
   return [props.win.file.commitShort, kind && reflectionKindKnown(kind) ? t(k(`kind.${kind}`)) : null].filter(Boolean).join(' ')

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-# F116-2 / F116-4: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
+# The join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
 # no document and hands no work out; its run merges the incoming line branches into its own line (``run.result.join``),
 # and without git it waits for every line and hands their result documents to the next card.
 JOIN_NODE_TYPE = "join"
@@ -22,7 +22,7 @@ ROOT_DOC_TYPES = frozenset({"R", "B"})
 # report types (AUTO_REPORT_MAP values).
 REPORT_DOC_TYPES = frozenset({"NR", "TR", "TR2", "TSR"})
 # a Custom card (palette [+], whatever Palette category it was added to) is a plain
-# document card like 조사 · 작업 — its lines are a work instruction and its report (card_documents.slots
+# document card like Investigation · Work — its lines are a work instruction and its report (card_documents.slots
 # CUSTOM_DOC_TYPES T / TR), so its run hands it out and binds its result as the work instruction (T).
 CUSTOM_RUN_DOC_TYPE = "T"
 

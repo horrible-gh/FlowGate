@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-// My settings > Account / display (flowgate.v02.0076 T#2, D 2.1).
+// My settings > Account / display.
 //
 // - Sign-in information: the username/email of GET /auth/me, which bootstrap already asked
 //   (core/auth/currentUser). Read-only: there is no input for them and no profile PATCH exists.

@@ -1,10 +1,7 @@
 """Upload, list, download, delete, read and copy — the six attachment paths.
 
-(A1~A9), ~; the plan~ for the wire shapes.
-
 Every blocking call — file read/write, mkdir, unlink, hashing, git worktree lookup — is
-pushed through ``anyio.to_thread``. the earlier implementation and ``file_transfer_routes.py:118-121`` give the
-same reason: a 100 MiB request handled on the event loop freezes every other request,
+pushed through ``anyio.to_thread``. This keeps requests responsive: a 100 MiB request handled on the event loop freezes every other request,
 SSE heartbeats included, for the whole transfer.
 """
 from __future__ import annotations
@@ -70,7 +67,7 @@ def _now_rfc3339() -> str:
 # ── shared preamble ─────────────────────────────────────────────────────────────
 
 def load_document(doc_id: str) -> dict:
-    """A1 — 404 DOCUMENT_NOT_FOUND, the second rung of the the earlier implementation ladder."""
+    """Load the document or raise 404 DOCUMENT_NOT_FOUND."""
     from flowgate.workspace.document.core import service as document_service
 
     doc = document_service.get_document(doc_id)
@@ -81,12 +78,12 @@ def load_document(doc_id: str) -> dict:
     return doc
 
 
-# F99-5: the attachment writes refused on an existing TR2 (see ``assert_mutable``).
+# Attachment writes are refused on an existing TR2 (see ``assert_mutable``).
 _TR2_RETIRED_OPERATIONS = ("attachment upload", "attachment delete")
 
 
 def assert_mutable(doc: dict, actor: Optional[dict], operation: str) -> None:
-    """A3 / X2 / C3 -- the change-class guard, reusing the existing two.
+    """Enforce the shared document mutation guards.
 
     ``_reject_if_group_disposed`` and ``assert_group_mutation_allowed`` are the guards the
     current upload already runs; this only re-labels their failures into the
@@ -94,7 +91,7 @@ def assert_mutable(doc: dict, actor: Optional[dict], operation: str) -> None:
     Imported lazily -- ``documents.py`` imports this module, so a module-level import here
     would close the cycle.
 
-    ``actor`` is a worker token record when this is called from the the earlier implementation worker copy route
+    ``actor`` is a worker token record when this is called from the worker copy route
     (a raw source-tree mutation the same way /remote/write is) and a Console user row from
     every other caller. The two shapes need different ``MutationPrincipal`` kinds: a worker
     token maps to ``worker_principal`` so it is recognised as the SAME actor the group AI
@@ -106,7 +103,7 @@ def assert_mutable(doc: dict, actor: Optional[dict], operation: str) -> None:
     """
     from flowgate.delivery.report.tr2 import retirement
     if operation in _TR2_RETIRED_OPERATIONS and retirement.is_retired_report(doc):
-        # F99-5: an existing TR2 is read-only -- no attachment is added to or removed from it
+        # An existing TR2 is read-only -- no attachment is added to or removed from it
         # (REST and RPC upload, delete). Copying one of its attachments out stays allowed.
         raise AttachmentError(
             retirement.http_status(), retirement.RETIRED_CODE,
@@ -163,10 +160,10 @@ def _attachment_object(row: dict) -> dict:
     }
 
 
-# ── §2-5 upload ─────────────────────────────────────────────────────────────────
+# ── upload ─────────────────────────────────────────────────────────────────
 
 def _prepare_upload(doc_id: str, part_count: int, actor: Optional[dict]) -> tuple[dict, Path]:
-    """A1~A6 — everything before the first byte is written."""
+    """Validate everything before the first byte is written."""
     doc = load_document(doc_id)
     assert_mutable(doc, actor, "attachment upload")
 
@@ -222,12 +219,12 @@ def _complete_identity(dest: Path) -> Optional[tuple]:
 
 
 def _rollback(done: list[dict]) -> None:
-    """A9 — best effort. Never changes the error the caller is already returning.
+    """Best-effort rollback. Never changes the error the caller is already returning.
 
     Files left behind are not in the registry, so they appear in no list, no download and
-    no read, and §2-12 W3 keeps the numbering scan from calling them orphans.
+    no read, and the attachment directory exclusion keeps the numbering scan from calling them orphans.
 
-    only the file this request created is removed — the path must still hold it
+    Only the file this request created is removed — the path must still hold it
     (``identity``, taken right after the ``O_EXCL`` create and again once it is complete).
     """
     from flowgate.infra.storage.files import is_same_file_as
@@ -249,14 +246,13 @@ async def upload_attachments(
     actor: Optional[dict],
     content_length: Optional[str] = None,
 ) -> dict:
-    """A1~A9. A ``201`` means every file is on disk AND every row is committed.
+    """A ``201`` means every file is on disk AND every row is committed.
 
-    A7 finishes for all parts before A8 starts. Registering each file as it lands would mean
+    All file writes finish before registration starts. Registering each file as it lands would mean
     a part that fails at #3 has to unwind two kinds of state (files and rows); writing all
     the files first and then registering in one transaction keeps the undo to a single
     "delete the rows, delete the files" pass — and with the rows in one transaction, a
-    failed commit leaves no rows at all, so the undo is really just the files
-    (DB0013 §4, transaction boundary).
+    failed commit leaves no rows at all, so the undo is really just the files.
     """
     done: list[dict] = []
     reserved: set = set()
@@ -267,9 +263,9 @@ async def upload_attachments(
     # DB work in this function.
     upload_limit_bytes = await anyio.to_thread.run_sync(_attach_upload_limit.get_max_bytes)
 
-    # A1~A6 run INSIDE the try as well. They used to sit outside it, so
+    # Validation runs inside the try as well. They used to sit outside it, so
     # anything unexpected in the preamble (registry query, path resolution, mkdir) was left
-    # for FastAPI to answer as a bare `500 Internal Server Error`: no the plan envelope, no
+    # for FastAPI to answer as a bare `500 Internal Server Error`: no attachment error envelope, no
     # error code the card can read, and — because this package logged nothing — no trace in
     # the server log either. That is exactly the symptom this document was rejected for.
     try:
@@ -291,18 +287,17 @@ async def upload_attachments(
                     "This filename prefix is reserved for WorkPlan pre-instructions.",
                     filename=safe, reason="reserved_work_plan_prefix",
                 )
-            # E1~E2. No extension is refused here — see constants and the earlier implementation.
+            # No extension is refused here; see the extension policy in constants.
             content_type = resolve_content_type(safe)
 
             final_name, fd = await anyio.to_thread.run_sync(
                 resolve_unique_name, room, doc_id, safe, reserved, registry_has
             )
             dest = room / final_name
-            # Recorded BEFORE the first byte is written. D5 already created the file, so from
-            # here on it exists on disk and the rollback has to know about it — A9 says
-            # "unlink every done item, the unfinished open part included". Filling the entry
+            # Recorded BEFORE the first byte is written. Exclusive reservation already created the file, so from
+            # here on it exists on disk and the rollback has to know about it — rollback must unlink every recorded file, including the unfinished part. Filling the entry
             # in only after the stream completed is what left a 20 MiB carcass behind when
-            # the part was cut at U2.
+            # the part exceeded the per-file limit.
             item: dict = {"abs_path": str(dest), "identity": _created_identity(dest)}
             done.append(item)
             digest = hashlib.sha256()
@@ -396,10 +391,10 @@ def _commit_registry(
     actor: Optional[dict] = None,
     room: Optional[Path] = None,
 ) -> list[dict]:
-    """A8 — one transaction for the whole request, under the Flow guard.
+    """One transaction for the whole request, under the Flow guard.
 
     Inside it the document is read again and must still be mutable with the same room the files
-    were written to; otherwise the upload is refused and the caller removes its files (A9).
+    were written to; otherwise the upload is refused and the caller removes its files.
     """
     from flowgate.infra.db.connection import get_store
 
@@ -475,7 +470,7 @@ def list_attachments(doc_id: str) -> dict:
     }
 
 
-# ── §2-7 download ───────────────────────────────────────────────────────────────
+# ── download ───────────────────────────────────────────────────────────────
 
 def resolve_download(doc_id: str, name: str) -> tuple[Path, dict]:
     """Returns (file path, response headers).
@@ -490,7 +485,7 @@ def resolve_download(doc_id: str, name: str) -> tuple[Path, dict]:
     media = row.get("content_type") or ATTACH_DEFAULT_CONTENT_TYPE
     if media in ATTACH_DOWNLOAD_FORCED_OCTET_TYPES or is_executable_extension(filename):
         # Never hand back an attachment in a shape the browser will render or run. The
-        # extension arm carries the weight now that §1-3 admits executable kinds: a row
+        # extension arm carries the weight because executable kinds may be uploaded: a row
         # written before that change, or by the legacy migration, can still say
         # ``text/javascript``, and this is the last place to say otherwise.
         media = ATTACH_DEFAULT_CONTENT_TYPE
@@ -503,17 +498,16 @@ def resolve_download(doc_id: str, name: str) -> tuple[Path, dict]:
     return path, {"media_type": media, "headers": headers}
 
 
-# ── §2-8 delete ─────────────────────────────────────────────────────────────────
+# ── delete ─────────────────────────────────────────────────────────────────
 
 def delete_attachment(doc_id: str, name: str, actor: Optional[dict]) -> dict:
-    """X1~X6 — the file first, the row second.
+    """Remove the file first, the row second.
 
     Of the two half-done states this can leave, this order picks the recoverable one. If the
     unlink fails nothing has changed yet, so "it failed and the state is untouched" is an
     honest answer; the reverse order cannot say that. If the row removal fails the row
     survives without a file (``ghost_row``) — visible in the list, 404 on click, and cleaned
-    up by repeating the very same delete (X3 finds the row, X4 sees no file and continues,
-    X5 removes the row).
+    up by repeating the very same delete (the registry row is found, the missing file is accepted, and the row is removed).
     """
     doc = load_document(doc_id)
     assert_mutable(doc, actor, "attachment delete")
@@ -523,7 +517,7 @@ def delete_attachment(doc_id: str, name: str, actor: Optional[dict]) -> dict:
             "Reserved WorkPlan attachments are removed only by the WorkPlan lifecycle.",
             doc_id=doc_id, filename=name, reason="reserved_work_plan_attachment",
         )
-    # 2.7.1: the lookup, the path checks, the unlink and the row removal run under the
+    # The lookup, the path checks, the unlink and the row removal run under the
     # guard an R↔B conversion holds (Flow guard, or the row lock without a Flow), on the document as it is then.
     return _attachment_write_guard(doc_id, lambda: _delete_locked(doc_id, name, actor), "delete:guard")
 
@@ -531,7 +525,7 @@ def delete_attachment(doc_id: str, name: str, actor: Optional[dict]) -> dict:
 def _delete_locked(doc_id: str, name: str, actor: Optional[dict]) -> dict:
     doc = load_document(doc_id)
     assert_mutable(doc, actor, "attachment delete")
-    # X3 — every jail check, but a missing file is not an error here: X4 treats it as the
+    # Run every jail check, but a missing file is not an error here: delete treats it as the
     # target state, which is what lets the next identical delete clear a ghost_row.
     row, path = resolve_registered_attachment(doc, name, require_file=False)
 
@@ -582,7 +576,7 @@ def _delete_locked(doc_id: str, name: str, actor: Optional[dict]) -> dict:
     }
 
 
-# ── §2-9 read ───────────────────────────────────────────────────────────────────
+# ── read ───────────────────────────────────────────────────────────────────
 
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32"),
@@ -601,7 +595,7 @@ def _detect_bom(head: bytes) -> Optional[str]:
 
 
 def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = "utf-8") -> dict:
-    """R1~R8. The content is never truncated — over the ceiling the whole read is refused.
+    """The content is never truncated — over the ceiling the whole read is refused.
 
     ``truncated`` exists in the contract and is always ``false``: handing back a cut-down
     body as a success makes the caller treat a fragment as the whole file.
@@ -609,7 +603,7 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
     doc = load_document(doc_id)
     row, path = resolve_registered_attachment(doc, name)
 
-    # R2
+    # Validate the read mode.
     if mode not in ("auto", "text", "base64"):
         raise AttachmentError(
             422, "INVALID_REQUEST", "mode must be one of auto, text, base64.",
@@ -622,15 +616,10 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
             422, "INVALID_REQUEST", "Unknown text encoding.", field="encoding", value=encoding
         )
 
-    # R3 — gone. It used to answer 415 UNSUPPORTED_READ_TYPE for the §1-3 kinds, and its
-    #      whole justification was "upload already refused these, so this only catches a
-    #      legacy-migrated one". Upload accepts them now, and refusing to read
-    #      back a file the same screen just accepted is the same wall one door further in.
-    #      ``mode=auto`` already answers correctly for these: R6 sniffs NUL bytes and hands
-    #      an executable back base64-encoded, exactly like any other binary.
+    # Read every accepted upload. In auto mode, binary content is returned as base64.
     filename = row.get("filename") or name
 
-    # R4 — before R5, so an oversized file is never loaded. '>' so the exact limit passes.
+    # Check size before reading so an oversized file is never loaded. '>' so the exact limit passes.
     # The ceiling is the upload ceiling, system setting attach_upload_max_mb (System > General,
     # default 20 MB): an AI reads whatever a person may upload. Read per call so a change on
     # the screen applies without a restart.
@@ -642,10 +631,10 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
             filename=filename, size=size, limit_bytes=limit,
         )
 
-    data = path.read_bytes()                    # R5 — at most the ceiling, guaranteed
+    data = path.read_bytes()                    # at most the ceiling, guaranteed
     meta = _attachment_object(row)
 
-    def _binary() -> dict:                      # R6
+    def _binary() -> dict:                      # binary response
         return {
             "attachment": meta,
             "kind": "binary",
@@ -668,7 +657,7 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
     if mode == "base64":
         return _binary()
 
-    if mode == "text":                          # R7
+    if mode == "text":                          # explicit text mode
         try:
             return _text(data.decode(codec.name, errors="strict"), codec.name)
         except (UnicodeDecodeError, LookupError):
@@ -678,7 +667,7 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
                 filename=filename, encoding=encoding,
             )
 
-    # R8 — auto. Never answers 415: failing to decode IS the binary answer.
+    # Auto mode. Never answers 415: failing to decode IS the binary answer.
     head = data[:ATTACH_TEXT_SNIFF_BYTES]
     detected = _detect_bom(head)
     if detected:
@@ -694,10 +683,10 @@ def read_attachment(doc_id: str, name: str, mode: str = "auto", encoding: str = 
         return _binary()
 
 
-# ── §2-10 copy ──────────────────────────────────────────────────────────────────
+# ── copy ──────────────────────────────────────────────────────────────────
 
 def _validate_target_path(target_path: Optional[str]) -> list[str]:
-    """C2 — pure string checks. No disk, no DB; the cheapest rung runs first."""
+    """Pure string checks. No disk, no DB; the cheapest rung runs first."""
     if target_path is None or not str(target_path).strip():
         raise AttachmentError(
             422, "INVALID_REQUEST", "target_path is required.", field="target_path"
@@ -735,7 +724,7 @@ def _validate_target_path(target_path: Optional[str]) -> list[str]:
 
 
 def resolve_copy_root(project_id: str, group_id: Optional[str]) -> Path:
-    """C5 — refuse, never substitute.
+    """Refuse, never substitute.
 
     ``storage_paths.resolve_project_src_root`` is deliberately NOT used: it drops to the base
     checkout whenever a worktree cannot be resolved (``paths.py:192-225``). A copy the caller
@@ -786,16 +775,16 @@ def resolve_copy_root(project_id: str, group_id: Optional[str]) -> Path:
 
 
 def _seal_under_root(root: Path, segments: list[str]) -> Path:
-    """C6 — three passes, because each one misses something the next catches.
+    """Three passes, because each one misses something the next catches.
 
-    ① string containment. ``..`` was already refused in C2, but a link leaves no trace in
+    ① string containment. ``..`` was already refused by the string validation, but a link leaves no trace in
        the string, so this alone is not enough.
     ② per-component symlink check (the ``tree_routes._seal_under_root`` pattern).
     ③ ``realpath`` of the deepest existing ancestor. Windows directory junctions do not
        always report ``is_symlink()``; this is what catches those.
 
     A link answers 403 SOURCE_PATH_OUTSIDE_ROOT rather than the 400
-    ``tree_routes.py:163`` uses, because the plan defines this code as "after normalization
+    ``tree_routes.py:163`` uses, because this code means "after normalization
     and symlink checks the target is outside the root" — and a link can point outside
     without our being able to prove cheaply that it does not.
     """
@@ -971,7 +960,7 @@ def copy_to_source(
 def _assert_target_absent(
     parent: Path, filename: str, segments: list[str], group_id: Optional[str]
 ) -> None:
-    """C8 — refuse. Never overwrite, never auto-rename.
+    """Refuse. Never overwrite, never auto-rename.
 
     Upload renames because the name came from a file and the result is visible in the list
     the user is looking at. A copy path came from the caller, and later edits, tests and
@@ -988,7 +977,7 @@ def _assert_target_absent(
     # The directory listing comes FIRST. On a case-insensitive filesystem `lstat` succeeds
     # for `Notes.txt` when only `notes.txt` exists, so leading with it would report a plain
     # `exists` on Windows and `case_insensitive_match` on Linux for the very same request —
-    # the platform split C8 exists to close. Reading the real entry name settles it the same
+    # the platform difference this check addresses. Reading the real entry name settles it the same
     # way everywhere.
     folded = filename.casefold()
     existing = None

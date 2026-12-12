@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createChatStart } from '@/features/conversation/chatStart'
 import { createConversationSession, readStoredSends } from '@/features/conversation/conversationSession'
 import { draftUserId, type DraftSendSnapshot } from '@/features/conversation/drafts'
-import type { PostTurnInput } from '@/features/conversation/api'
+import { ConversationRequestError, type PostTurnInput } from '@/features/conversation/api'
+import { SEND_RETRY_MAX } from '@/features/conversation/sessionContract'
 import {
   conversationRequestError,
   conversationTurn,
@@ -137,9 +138,15 @@ describe('message images in the send', () => {
   })
 
   it('an unanswered send (no refusal) followed by the same text with another image also sends the current image', async () => {
-    const { session, posts, refuse } = await setup()
-    refuse('postTurn', 503, 'down')
+    const { session, posts, once } = await setup()
+    // The answer is lost on the first send and every automatic replay, not only on the first attempt.
+    for (let attempt = 0; attempt <= SEND_RETRY_MAX; attempt++) {
+      once('postTurn', async () => { throw new ConversationRequestError('timeout', null, null) })
+    }
     expect(await session.send('look at this', undefined, undefined, snapshotOf([ID1]))).toBe(false)
+    expect(posts()).toHaveLength(SEND_RETRY_MAX + 1)
+    expect(posts().map(([, post]) => post.images)).toEqual(Array.from({ length: SEND_RETRY_MAX + 1 }, () => [ID1]))
+    expect(new Set(posts().map(([, post]) => post.idempotencyKey)).size).toBe(1)
     expect(readStoredSends(draftUserId(), 'p')).toHaveLength(1)
     const before = posts().length
     expect(await session.send('look at this', undefined, undefined, snapshotOf([ID2]))).toBe(true)

@@ -103,6 +103,7 @@ import {
   saveFlowGraphDraft,
   saveFlowNodeTitle,
   setFlowLineMainline,
+  deleteFlowDocument,
   sourceRefusal,
   startFlowRun,
   stopFlowRun,
@@ -440,7 +441,7 @@ export const useProjectStore = defineStore('project', () => {
     recordRecentProject({ id: project.id, name: project.name })
   }
 
-  // flowgate.v02.0043: File › Recent Project. The same "열기" as the Dialog's — the Project becomes
+  // File › Recent Project. The same "열기" as the Dialog's — the Project becomes
   // current and the one-shot explicit-open signal below is raised, so the Project Explorer
   // selects it (0040) — without needing the active list to be loaded.
   function openRecentProject(entry: RecentProject): void {
@@ -778,7 +779,7 @@ export const useProjectStore = defineStore('project', () => {
     readFlowArchive,
     setFlowArchived,
     archiveBusy,
-    // flowgate.v02test.0077: the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
+    // the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
     findCardRefs,
     // F91-19: the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.
     readProjectFlowActivity,
@@ -811,6 +812,7 @@ export const useProjectStore = defineStore('project', () => {
     loadFlowCanvas,
     saveFlowCanvasLayout,
     saveFlowNodeTitle,
+    deleteFlowDocument,
     loadFlowGraph,
     saveFlowGraphDraft,
     validateFlowGraphDraft,

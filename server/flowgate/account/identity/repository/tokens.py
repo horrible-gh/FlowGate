@@ -1,4 +1,4 @@
-"""tokens table CRUD (D020 §5-1)."""
+"""tokens table CRUD."""
 from __future__ import annotations
 
 import json as _json
@@ -40,7 +40,7 @@ def _dump_auto_approve_item_seqs(value: Any) -> Optional[str]:
     """Serialize the N/T auto-approve item_seq selection for storage.
 
     A positive-int list -> a JSON array TEXT; empty/None -> NULL ("no selection", same
-    meaning as an empty list per §2). Round-trips with :func:`_load_auto_approve_item_seqs`.
+    meaning as an empty list). Round-trips with :func:`_load_auto_approve_item_seqs`.
     """
     if not value:
         return None
@@ -71,8 +71,7 @@ def _load_auto_approve_item_seqs(value: Any) -> list:
 
 
 def _decode_row(row: Optional[dict]) -> Optional[dict]:
-    """Read-path hook: turn the stored JSON-text column back into a list (§2, "on read, turn the
-    JSON string back into a list"). Every SELECT * in this module funnels through here."""
+    """Read-path hook: turn the stored JSON-text column back into a list. Every SELECT * in this module funnels through here."""
     if row is None:
         return None
     row["continuation_auto_approve_item_seqs"] = _load_auto_approve_item_seqs(
@@ -220,7 +219,7 @@ def increment_dry_run(token_id: str) -> None:
 
     Single-statement read-modify-write (`= dry_run_count + 1`) so concurrent dry-runs
     can't lose an update. Returns nothing: the handler already holds the post-increment
-    value as `cnt + 1` (no re-SELECT needed — DB0008 §3.1).
+    value as `cnt + 1` (no re-SELECT needed).
     """
     get_store()._execute(
         "UPDATE tokens SET dry_run_count = dry_run_count + 1 WHERE token_id = ?",
@@ -270,10 +269,10 @@ def revoke(token_id: str, claim: Optional[str] = None) -> Optional[dict]:
 
 
 def delete_expired(days_grace: int = 30) -> int:
-    """Hard-delete tokens after days_grace days have passed since expiration (D020 §2-6)."""
+    """Hard-delete tokens after days_grace days have passed since expiration."""
     store = get_store()
     # Compute the cutoff in Python and bind it: portable across SQLite/MySQL/PostgreSQL
-    # and matches the JST ISO format stored in expires_at (0088).
+    # and matches the JST ISO format stored in expires_at.
     store._execute(
         "DELETE FROM tokens WHERE expires_at < ?",
         [iso_days_ago(days_grace)],
@@ -325,10 +324,10 @@ def get_latest_consumed_by_scope_doc_ref(action_scope: str, doc_ref: str) -> Opt
 
 
 def get_unconsumed_by_doc_ref(doc_ref: str) -> Optional[dict]:
-    """Return an active next-document token for the given doc_ref (Q149 guard)."""
+    """Return an active next-document token for the given doc_ref."""
     # Bind the current time as a JST ISO string (same format as the stored
     # expires_at) instead of the SQLite-only strftime('now'); portable + also
-    # fixes the prior format mismatch (stored +09:00 vs. the old UTC 'Z') (0088).
+    # fixes the prior format mismatch (stored +09:00 vs. the old UTC 'Z').
     return get_store()._fetch_one(
         "SELECT token_id FROM tokens WHERE doc_ref = ? AND action_scope = 'new' "
         "AND consumed_at IS NULL AND revoked_at IS NULL "

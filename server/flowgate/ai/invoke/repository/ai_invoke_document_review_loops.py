@@ -1,4 +1,4 @@
-"""Persistent state for document-scoped AI review loops (0417 DB0010)."""
+"""Persistent state for document-scoped AI review loops."""
 from __future__ import annotations
 
 from typing import Optional

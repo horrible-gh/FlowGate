@@ -12,24 +12,24 @@
        connectable card is a drop area as a whole (FlowNodeCard). the earlier implementation: nothing is laid
        over the Canvas (no edit note); an Edge gets its two Nodes so it attaches to the facing
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
-       flowgate.v02.0059 T#1 (0011-CH contract A / B): in the Toolbar's [선택] mode (`select-mode`) a
+       in the Toolbar's [선택] mode (`select-mode`) a
        drag on the empty Canvas selects the cards in its rectangle, a card click adds / removes it,
        the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
-       `move-step` (the density's) while it is dragged and where it is dropped; none = 자율형.
+       `move-step` (the density's) while it is dragged and where it is dropped; none = Autonomous.
        0018-TR rework: the dot grid is that step's lattice (a dot on every whole-step Graph point, following
-       pan / zoom), and a dragged card lands on one of its dots; 자율형 has no lattice and shows no grid.
+       pan / zoom), and a dragged card lands on one of its dots; Autonomous has no lattice and shows no grid.
        a right click on a card opens its context menu (the shared ContextMenu, `card-menu` gives
-       the items) — Hold 설정 / 해제 and, on a done card, 되돌리기; the chosen item goes up as `node-menu`.
+       the items) — Hold Settings / Release and, on a done card, Rewind; the chosen item goes up as `node-menu`.
        with `save-title` a card's title opens for inline editing (FlowNodeCard) — never while a
        connection is dragged; keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
        Canvas goes to the Designer context menu, which also carries the card's menu above; the right button's press and
        its held move / release never reach Vue Flow (the menu's gesture guard on this root).
-       flowgate.v02.0064 T#4: keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
-       flowgate.v02.0070 T#1 (B1): a card only shows its title; it is edited in the Inspector header.
-       flowgate.v02gui.0020: a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
+       keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
+       a card only shows its title; it is edited in the Inspector header.
+       a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
        (its save answering its key, a mark); nothing is shown for it. -->
   <div
     ref="canvasEl"
@@ -151,17 +151,14 @@
         />
       </template>
     </VueFlow>
-    <Badge v-if="sample" class="flow-canvas-sample" size="sm" tone="info" data-test="designer-canvas-sample">
-      {{ t('gui.designer.center.sample_data') }}
-    </Badge>
     <!-- one card menu for the Canvas, opened at the pointer (nothing wrapped). -->
     <ContextMenu ref="cardMenuEl" :items="cardMenuItems" @select="onCardMenuSelect" @close="menuNodeId = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id, sample
-// flag. Output: `select-node` (Node id or null), `viewport-change`, and
+// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id.
+// Output: `select-node` (Node id or null), `viewport-change`, and
 // `viewport-commit` (a user pan / zoom ended — Vue Flow reports no end for a programmatic fit)
 // and `nodes-move` (movable Nodes were dropped — the earlier change the earlier implementation: one event per drop). Never calls an API, changes the session, edits
 // the Graph or handles tabs. the earlier change: `canvas-resize` — the Canvas area size Vue Flow
@@ -228,7 +225,6 @@ import {
   type ViewportTransform,
   type VueFlowStore,
 } from '@vue-flow/core'
-import Badge from '../../../../components/ui/Badge.vue'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
 import {
   CANVAS_FIT_MAX_ZOOM,
@@ -263,10 +259,9 @@ const props = withDefaults(
     graph: FlowGraph
     viewport: CanvasViewport | null
     selectedNodeId: string | null
-    sample: boolean
     /** every selected Node (empty = `selectedNodeId` alone is shown selected). */
     selectedNodeIds?: readonly string[]
-    /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode — area / click multi-selection. */
+    /** the Toolbar's [선택] mode — area / click multi-selection. */
     selectMode?: boolean
     /** the latest fit / zoom asked of this Canvas (Toolbar, View menu). */
     viewRequest?: CanvasViewRequest | null
@@ -278,9 +273,9 @@ const props = withDefaults(
     issues?: readonly FlowDraftIssue[]
     /** the step a card drag moves in (Graph units); null = freeform (none). */
     moveStep?: number | null
-    /** flowgate.v02.0056 F2-1: a card waiting for its approval offers [승인] (a `node-approve` event). */
+    /** a card waiting for its approval offers [승인] (a `node-approve` event). */
     canApprove?: boolean
-    /** flowgate.v02.0056 F2-1: the card whose [승인] is being answered, or null. */
+    /** the card whose [승인] is being answered, or null. */
     approvingNodeId?: string | null
     /**
      * the Flow's run marks (run/flowRunLock.ts) — the edit lock and its note, the protected
@@ -299,7 +294,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'select-node': [nodeId: string | null]
-  /** flowgate.v02.0059 T#1: [선택] mode — the Selection is now these Nodes. */
+  /** [선택] mode — the Selection is now these Nodes. */
   'select-nodes': [nodeIds: string[]]
   'viewport-change': [viewport: CanvasViewport]
   'viewport-commit': [viewport: CanvasViewport]
@@ -319,11 +314,11 @@ const emit = defineEmits<{
   'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
-  /** flowgate.v02.0056 F2-1: a card's [승인]. */
+  /** a card's [승인]. */
   'open-document': [document: import('./cardDocumentButtons').CardDocumentOpen]
   'node-approve': [nodeId: string]
   'node-cancel': [nodeId: string, attemptId: string]
-  /** flowgate.v02.0061 T#14: a card's 병합 충돌 (its result's merge conflict) was pressed. */
+  /** a card's merge conflict (its result's merge conflict) was pressed. */
   'node-conflict': [nodeId: string]
   /** an item of a card's context menu was chosen. */
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
@@ -331,7 +326,7 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 
-/** The first display and 화면 맞춤 fit the same way: never above 1x. */
+/** The first display and Fit to view fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
 // The Graph origin bounds direct Canvas pan on the top/left; right and bottom stay open.
 /** how near a handle a dragged connection snaps to it (Vue Flow: 20). */
@@ -469,7 +464,7 @@ function onInit(instance: VueFlowStore) {
   fitOnFirstDisplay()
 }
 
-// flowgate.v02.0059 T#1: in [선택] mode a card click adds / removes it. Vue Flow turns its
+// in [선택] mode a card click adds / removes it. Vue Flow turns its
 // multi-selection on only when the key state changes, which never happens for a Canvas shown while
 // the mode is already on (another tab), so the Canvas sets it from the mode itself.
 function syncMultiSelection() {
@@ -799,7 +794,7 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// A Node selected from anywhere (Canvas, Inspector, 전체 선택, ...) ends the Edge selection — one
+// A Node selected from anywhere (Canvas, Inspector, Select all, ...) ends the Edge selection — one
 // Node or several (Vue Flow never clears it, its Edges are not selectable).
 watch(selection, (nodeIds) => {
   if (nodeIds.length > 0) selectedEdgeId.value = null

@@ -48,6 +48,13 @@ export function serveUsers(): UsersServer {
       ? httpError(server.failUsersGet, { detail: server.failUsersGet === 403 ? 'Forbidden' : 'boom' })
       : apiFake.ok({ users: server.users.map((u) => ({ ...u })), summary: summary(), workspaces: [{ workspace_id: 'ws_default', name: 'FlowGate Workspace' }] }))
 
+  apiFake.on('GET /api/v1/system/users/:id', (request) => {
+    const id = decodeURIComponent(request.path.split('/').at(-1) ?? '')
+    const user = server.users.find((u) => u.user_id === id)
+    return user ? apiFake.ok({ ...user, teams: [], projects: [] })
+      : httpError(404, { detail: { code: 'user_not_found' } })
+  })
+
   apiFake.on('POST /api/v1/system/users', (request) => {
     const b = request.body as Record<string, unknown>
     const created = person(`u${server.users.length + 1}`, String(b.name), {

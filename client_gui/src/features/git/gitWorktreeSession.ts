@@ -753,7 +753,7 @@ export interface GitWorktreeContext {
   worktree: GitWorktreeSession
   /** The one file diff the `Diff` tab shows; null `open` = its list is shown. */
   diff: GitCenterDiffSession
-  /** Opens a listed row's diff (compareBase null, §5-2) — the `파일 관리` tab's way in. */
+  /** Opens a listed row's diff (compareBase null, §5-2) — the `File management` tab's way in. */
   openFileDiff(path: string, letter: string): void
   /** Opens a `Diff` list row's diff: compareBase = the target its list was read for. */
   openTargetDiff(path: string, letter: string, target: string): void

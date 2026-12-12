@@ -80,13 +80,13 @@ describe('DesignerInspector tab area for a Node', () => {
     expect(byTest(w, 'designer-inspector-tab-state').attributes('data-state')).toBe('disabled')
   })
 
-  it('keeps the three-tab frame and an empty document state on a Node without a document', async () => {
+  it('keeps a settings-only frame on a confirmation Node without a document', async () => {
     const w = await mountOnRegistry({ selection: SELECTIONS.graphGate }, LAYOUT_REGISTRY)
     expect(byTest(w, 'designer-inspector').attributes('data-selected')).toBe('true')
     expect(byTest(w, 'designer-inspector-title').text()).toBe('확인 게이트')
     expect(byTest(w, 'probe-badge').exists()).toBe(true)
-    expect(tabLabels(w)).toEqual(['문서', '설정', 'Q&A'])
-    expect(byTest(w, 'designer-inspector-tab-state').attributes('data-state')).toBe('empty')
+    expect(tabLabels(w)).toEqual(['설정'])
+    expect(byTest(w, 'designer-inspector-tab-state').attributes('data-state')).toBe('disabled')
     expect(w.find('[data-test="designer-inspector-actions"]').exists()).toBe(false)
   })
 

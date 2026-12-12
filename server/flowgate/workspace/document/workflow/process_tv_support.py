@@ -20,7 +20,7 @@ from flowgate.workspace.document.workflow.process_helpers import _safe_filename,
 # TV / TVR service (T044) — implements D008, P001, L001, DB001
 # ══════════════════════════════════════════════════════════════════
 
-# L001 §2-1 TV status set
+# TV status set
 TV_STATUS_OPEN = "Open"
 TV_STATUS_RUNNING = "Running"
 TV_STATUS_PASS = "Pass"
@@ -312,8 +312,6 @@ def _build_tvr_file_content(
 
 def _compute_tv_aggregate(tv_doc_id: str) -> tuple[str, int, int]:
     """Aggregate scenarios → (tv_status, progress_done, progress_total).
-
-    Apply the L001 §3 / §4-1 / MEMO_023 Q-08 rules together.
     """
     scenarios = [s for s in db.get_tv_scenarios(tv_doc_id) if not s.get("disabled")]
     total = len(scenarios)
@@ -338,7 +336,7 @@ def _compute_tv_aggregate(tv_doc_id: str) -> tuple[str, int, int]:
 
 
 def _sync_documents_status_from_tv(tv_doc_id: str, tv_status: str) -> None:
-    """Map documents.status according to the tv_status value (DB001 §2-5)."""
+    """Map documents.status according to the tv_status value."""
     mapped = _TV_STATUS_TO_DOCUMENTS_STATUS.get(tv_status, "open")
     db.update_document_fields(tv_doc_id, status=mapped)
 

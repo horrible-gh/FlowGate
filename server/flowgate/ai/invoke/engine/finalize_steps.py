@@ -44,7 +44,7 @@ from flowgate.ai.invoke.engine.finalize_stop import (
 #
 # The sentence is English, like `stop_reason` — the column right beside it, written by
 # `_stop_reason_text`, and read by the same UI. A stored row has no locale to be written
-# in; the rework block that quotes this line localizes its own labels around it (§4-5).
+# in; the rework block that quotes this line localizes its own labels around it.
 _TIMEOUT_KINDS = ("no_progress", "absolute_cap")
 
 
@@ -82,7 +82,7 @@ def _resolve_timeout_diagnostics(run: dict) -> tuple[Optional[str], Optional[str
     detail = (" Progress evidence: " + json.dumps(evidence, ensure_ascii=True, sort_keys=True)
               if isinstance(evidence, dict) else "")
     if kind == "absolute_cap":
-        # §2-2: a run that was still producing when it hit the ceiling must NOT be filed as
+        # A run that was still producing when it hit the ceiling must NOT be filed as
         # stalled. The observation count is the evidence, and it is honest about the blind
         # case too (a run whose samples never read stops here with 0 observations).
         cap_sec = int(kill.get("absolute_cap_sec") or _absolute_cap_sec())
@@ -98,7 +98,7 @@ def _resolve_timeout_diagnostics(run: dict) -> tuple[Optional[str], Optional[str
 
 
 def previous_timeout_handoff(group_id: str, doc_ref: Optional[str] = None) -> Optional[dict]:
-    """What the run right before this one left behind — but only if it timed out (§4-1/2).
+    """What the run right before this one left behind — but only if it timed out.
 
     Read while the rework prompt is being assembled, which is before the new run has a row
     of its own (finalize writes that), so "the latest finished row" really is the previous
@@ -346,8 +346,7 @@ def _scratch_audit_log(run: dict, action: str, reason: str, evidence: dict,
                        manifest_updated: bool) -> None:
     """One durable line per run scratch decision.
 
-    `_safe_scratch_log` writes at INFO, which the server's file log does not keep (the review
-    §0-5: zero `ai-invoke scratch` lines in a 22.7 MB day). This line is WARNING so the
+    `_safe_scratch_log` writes at INFO, which the server's file log does not keep . This line is WARNING so the
     deletion or retention and its reason survive the process. Identifiers and counters
     only — no token, prompt, path outside the managed root or file content.
     """

@@ -2,7 +2,7 @@
 
 Under R alone: origin is synced with the configuration and ``fetch --prune origin``
 refreshes the remote-tracking refs (a branch deleted on origin loses its stale tracking
-ref, so E10/E12 show it as ``remote_branch_missing``). No local branch moves (no ff-only), neither the base checkout nor a
+ref, so callers report it as ``remote_branch_missing``). No local branch moves (no ff-only), neither the base checkout nor a
 Group worktree changes, and B is not taken. The recovery ``POST …/git/fetch``
 (``base_slot.manual_fetch``, fetch + base fast-forward) is unchanged.
 """
@@ -74,7 +74,7 @@ def fetch_refs(project_id: str, group_id: Optional[str] = None) -> dict:
             username=cfg.get("username"), secret=_gs._load_secret_for(cfg) or "",
         )
         if proc.returncode != 0:
-            # flowgate.v02test.0120: say why (timeout / network / auth / ref_lock / unknown), so a caller can
+            # Explain why (timeout / network / auth / ref_lock / unknown), so a caller can
             # retry a passing failure and the screen can name it instead of one generic 'fetch failed'.
             raise GitServiceError(500, "git_error", "Git command failed",
                                   details=git_failure_details(proc, "fetch"),

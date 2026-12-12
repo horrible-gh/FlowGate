@@ -23,7 +23,6 @@ import { answerReadsNotFound } from '@testkit/seed/features/designer/inspector/s
 import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { settle } from '@testkit/time/settle'
-import i18n from '@shared/i18n'
 
 installInspectorFeatureMessages()
 
@@ -57,10 +56,11 @@ function serveCard(settingsOmitted = false, scenarioPreApproval = false) {
   return decisionServer(body)
 }
 
-async function open(selected: InspectorTarget) {
+async function open(selected: InspectorTarget, locale: 'ko' | 'en' | 'ja' = 'ko') {
   const frames = projectEventFrames()
   const { wrapper } = await mountApp(TestSpecTab, {
     props: { target: selected },
+    locale,
     stubs: { DocumentIoGroup: defineComponent({ setup: () => () => h('span') }) },
     provide: { [INSPECTOR_HOST as symbol]: { request: refresh } },
   })
@@ -251,8 +251,7 @@ describe('the instruction line in the Inspector', () => {
   it('names the line and its blank state in every locale', async () => {
     serveCard(false)
     for (const [locale, name, blank] of [['en', 'Instructions', 'Empty'], ['ja', '指示書', '空']] as const) {
-      i18n.global.locale.value = locale
-      const w = await open(target({ slot: 'brief', docId: null, ...used }))
+      const w = await open(target({ slot: 'brief', docId: null, ...used }), locale)
       expect(w.get('[data-slot="brief"] [data-test="inspector-slot-name"]').text()).toBe(name)
       expect(w.get('[data-test="test-card-brief-state"]').text()).toBe(blank)
       w.unmount()

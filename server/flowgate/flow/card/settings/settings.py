@@ -199,7 +199,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                                    message="Card settings are not available on this server yet.")
     name, value = fields.setting_input(name, value)
     registered = flow_access.registered_doc_types(group.get("project_id"))
-    jobs: list = []         # F154-6: a Hold release's post-commit jobs (the opened cards' AI / command starts)
+    jobs: list = []         # A Hold release's post-commit jobs (the opened cards' AI / command starts)
 
     def body() -> dict:
         settings_context.require_owner(flow_id)
@@ -253,7 +253,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")
-            # F138: a personal AI goes on a card only by its owner's own hand. A value already stored is not
+            # A personal AI goes on a card only by its owner's own hand. A value already stored is not
             # judged again, so another member can still save the card's other settings.
             if (field.kind == fields.AI and repository.values(flow_id, node_key).get(name) != checked
                     and flow_access.ai_of_another_user(checked, user_id)):
@@ -360,7 +360,7 @@ def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], 
         hold.changed(flow_id, group.get("project_id"), node_key, on, user_id)
         from flowgate.flow.graph.run import run_state as engine
         run = None if on else engine.active_run(flow_id)
-        if run:  # F154-6: a release settles the run (``discard.change``), so a running run opens the card at once
+        if run:  # A release settles the run (``discard.change``), so a running run opens the card at once
             from flowgate.flow.graph.run.execution import settle
             started: list = []      # the openings' AI / command starts, kept only when the settlement went through
             try:
@@ -476,7 +476,7 @@ def instruction_document(flow_id: str, node: dict) -> dict:
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         # what an invalidated attempt of the node wrote is not this attempt's instruction: the line counts
         # as having none, so the instruction AI writes a new one (never into the old attempt's document).
-        # F134 (7): a TEST card's scenario line is the card's own document, edited across attempts as its report
+        # A TEST card's scenario line is the card's own document, edited across attempts as its report
         # line is (``result_slot_binding``): the new attempt's AI rewrites that line's document (never written
         # here). Without it the job had no target and handed the AI the Flow's root (the requirement) to write.
         if not test_card:
@@ -484,7 +484,7 @@ def instruction_document(flow_id: str, node: dict) -> dict:
         return {"doc_type": doc_type, "doc_id": doc["doc_id"], "written": False}
     written = bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))
     if written and test_card:
-        # F134: a TEST card's scenario is written only with a case (``assignment.scenario_has_cases``), here as in the
+        # A TEST card's scenario is written only with a case (``assignment.scenario_has_cases``), here as in the
         # opening (``assignment.instruction_line_document``): a description put in from outside has the card's AI write
         # the cases -- it never goes straight to the scenario review as a person's document.
         from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415 — it imports this module

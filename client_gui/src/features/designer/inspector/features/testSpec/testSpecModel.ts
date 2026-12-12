@@ -1,13 +1,13 @@
-// flowgate.v02.0048 T#11 — the test section's rules (D#1 §8, §10.1 테스트 column, §10.2 T#11 row). Pure
+// the test section's rules. Pure
 // functions over the target and the test view of its document (`GET /documents/{doc_id}/test-document`,
 // normalized by `@/features/document`): which form the TS has, the Case tally, the run state, the run
 // history rows and whether starting and cancelling a run are possible now.
 //
 // Form: a specification TS (contract 2) — or a TSR assembled from one — runs here: [▶ 실행] starts a server
 // run of every automated Case, [■ 취소] cancels the live run. A legacy executable TS (contract 1) and any
-// other answer keep their run in the v0.1 screen (↗ 열기); this section then shows no run operation.
+// other answer keep their run in the v0.1 screen (↗ Open); this section then shows no run operation.
 //
-// Operations (D#1 §8.3 rule 0): reading and ↗ 열기 are queries, always possible; starting and cancelling a
+// Operations (D#1 §8.3 rule 0): reading and ↗ Open are queries, always possible; starting and cancelling a
 // run are changes. Starting is disabled with one reason, in the order of rule 6-1: ownership conflict,
 // revision view, disposed group, AI running, then this feature's own — the server refused the user
 // (403: admin or perm_test_run — the server owns permissions), an already approved report,
@@ -163,10 +163,6 @@ export interface TestSpecRunState {
 }
 
 const ACTIVE_PHASES = new Set(['queued', 'preparing_worktree', 'preparing', 'executing', 'finalizing'])
-/** F81-32: a run the server gave up after failing to prepare the working folder: no result, cases stay waiting. */
-export function testSpecWorktreeGaveUp(run: { readonly prepareRefused: string | null } | null | undefined): boolean {
-  return !!run?.prepareRefused?.startsWith('worktree_prepare_failed')
-}
 
 const stamp = (run: TestSpecRunFacts | null): string => run?.createdAt ?? run?.startedAt ?? ''
 
@@ -201,9 +197,10 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  // F81: a project that cannot run code (`run_available=false`) and a run the server gave up preparing its working folder
-  // show no "준비 실패": the line shows the result state (실행 대기) instead.
-  const quietRefusal = !!last?.prepareRefused && (view.runAvailable === false || testSpecWorktreeGaveUp(last))
+  // F81: a project that cannot run code (`run_available=false`) shows no "준비 실패": the line shows the result state
+  // (Waiting to run) instead. A run the server gave up preparing its working folder for (`worktree_prepare_failed`) is a
+  // prepare failure like any other: it ends `failed` with no result, so the line says Preparation failed and ▶ runs it again.
+  const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
   if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
     return {
@@ -294,13 +291,18 @@ export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): Test
   }))
 }
 
-/** Run error codes with their own sentence under `run_error.`; any other code is shown inside the generic sentence. */
+/** Execution-failure codes with their own sentence under `run_error.`; any other code gets the generic sentence with the code. */
 const RUN_ERRORS = new Set(['group_worktree_unavailable'])
+/**
+ * Prepare-failure reason codes with their own sentence. Any other prepare code — `group_worktree_unavailable`,
+ * `worktree_prepare_failed`, an unknown one — gets the one generic sentence, which does not show the code.
+ */
+const PREPARE_ERRORS = new Set(['build_timeout'])
 
 export interface TestSpecRunError {
   /** Message key (under `gui.inspector.testSpec.`). */
   readonly key: string
-  /** The server's raw code, kept for the generic sentence (cause tracing). */
+  /** The server's raw code, kept for cause tracing (`data-code`); no sentence shows it. */
   readonly code: string
 }
 
@@ -313,8 +315,8 @@ export function testSpecRunError(state: TestSpecRunState | null): TestSpecRunErr
   const code = state.error?.trim() ?? ''
   if (!code) return null
   const tail = code.split(':').map((part) => part.trim()).filter(Boolean).pop() ?? ''
-  if (RUN_ERRORS.has(tail)) return { key: `run_error.${tail}`, code }
-  return { key: state.key === 'prepare_failed' ? 'run_error.other' : 'run_error.execution_other', code }
+  if (state.key === 'prepare_failed') return { key: PREPARE_ERRORS.has(tail) ? `run_error.${tail}` : 'run_error.other', code }
+  return { key: RUN_ERRORS.has(tail) ? `run_error.${tail}` : 'run_error.execution_other', code }
 }
 
 export type TestSpecOperation = 'read' | 'open' | 'run' | 'cancel'
@@ -392,7 +394,7 @@ export function testSpecCancelDisabledReason(input: TestSpecInput): string | nul
 }
 
 /**
- * Reading and ↗ 열기 are always possible. On a specification view, [▶ 실행] shows while no run is live and
+ * Reading and ↗ Open are always possible. On a specification view, [▶ Run] shows while no run is live and
  * [■ 취소] while one is; each is disabled with the first reason that holds. A legacy or unknown view shows
  * neither (its run is in the v0.1 screen). Every ownership (a document feature, D#1 §8.3 rules 2-4).
  */
@@ -441,9 +443,9 @@ export function testSpecErrorKey(kind: TestSpecFailureKind): string {
   return kind === 'forbidden' || kind === 'not_found' || kind === 'network' ? `error.${kind}` : 'error.other'
 }
 
-// --- flowgate.v02.0051 stage 2 — the v7 테스트 card lines ---
-// flowgate.v02.0053 T#5 (0053 CH) — instruction · 시나리오 · report (cases → 시나리오, 결과 → report, no type code in a
-// name). The lines are the card's documents the server made when it was placed (T#1: instruction TS, 시나리오 the
+// --- the v7 test card lines ---
+// instruction · scenario · report (cases → scenario, result → report, no type code in a
+// name). The lines are the card's documents the server made when it was placed (instruction TS, scenario the
 // same TS — the cases live in it, contract 2 — and report TSR), so a test card without a bound document still
 // shows and opens them. Without card lines (a TS / TSR document Node) the test view and the bound document
 // fill them as before. The instruction line is hidden when the card's settings omit the instruction (v7).
@@ -511,8 +513,8 @@ function emptyLine(key: TestSpecSlot['key'], emptyKey: string | null): TestSpecS
 }
 
 /**
- * F81-9: the two lines (시나리오 · 레포트) from the card's documents, the test view and the target — a test card has
- * no instruction line, even when the server still sends one (its TS document is the 시나리오). A document's state is the
+ * F81-9: the two lines (Scenario · Report) from the card's documents, the test view and the target — a test card has
+ * no instruction line, even when the server still sends one (its TS document is the Scenario). A document's state is the
  * test view's review status when the view read that document, else the card line's (or the bound document's) state;
  * the report line shows a live or finished run's state and progress first.
  */
@@ -531,7 +533,7 @@ export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLi
     return id === target.docId ? testSpecDocumentState(target.docReviewStatus, target.docStatus) : null
   }
 
-  // The TS document: the 시나리오 line's, else the one an instruction line still carries (server data only), else the view's.
+  // The TS document: the Scenario line's, else the one an instruction line still carries (server data only), else the view's.
   const ownScenario = own('scenario') ?? own('instruction')
   const scenarioId = ownScenario ? ownScenario.docId : (viewTs ?? bound('TS'))
   const scenario: TestSpecSlot = scenarioId

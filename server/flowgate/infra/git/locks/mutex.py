@@ -14,7 +14,7 @@ _log = logging.getLogger(__name__)
 
 LOCK_WAIT_SEC = 5
 
-# unit 9c: the old project mutex (``_acquire_lock`` over git_project_lock) is gone.
+# The old project mutex (``_acquire_lock`` over git_project_lock) is gone.
 # Every Git/source path takes its domain locks through ``lock_manager``.
 
 
@@ -24,7 +24,7 @@ def open_merge_session_of_project(project_id: str) -> Optional[dict]:
     Open sessions are always few (≤ one per group by the DB invariant, and a
     project rarely has more than a couple in flight), so a full scan is fine.
     Should several somehow exist (past bug / manual edit), the newest merge_id
-    wins (L §5 boundary condition)."""
+    wins."""
     from flowgate.delivery.gate.merge import review as _gs
     best: Optional[dict] = None
     for session in _gs.db_git.list_open_sessions():
@@ -81,7 +81,7 @@ def base_merge_in_progress(project_id: str) -> Optional[dict]:
 
 def guard_base_free(project_id: str) -> None:
     """Reject a base-mutating op while any unresolved merge session holds the base
-    checkout (P scenario 3 / L §2.2). State-based, not lock-based: it survives
+    checkout. State-based, not lock-based: it survives
     restarts and never depends on a long-held mutex. The blocking session always
     belongs to a DIFFERENT group — a group in 'conflict' cannot itself reach a
     base-mutating entry (its own state guard rejects it first)."""

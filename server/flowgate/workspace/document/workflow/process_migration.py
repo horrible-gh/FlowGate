@@ -304,7 +304,7 @@ def _batch_migrate(
     group_id: str, target_files: list[dict],
     dest_base: str, action: str,
 ) -> dict:
-    """Bulk transfer (L-002 §2-5 transaction)."""
+    """Bulk transfer (in one transaction)."""
     return document_write_ports.write_gate("inventory", "batch_migrate", group_id, target_files, dest_base, action)
 
 
@@ -341,7 +341,7 @@ def _locate_file(filename: str) -> str | None:
 def _build_migration_filename(
     group_id: str, module: str, doc_type: str, seq: int, original_filename: str,
 ) -> str:
-    """Build the transferred filename (L-002 §2-4)."""
+    """Build the transferred filename."""
     type_seq = f"{doc_type}{seq:03d}"
     return f"{group_id}_{module}_{type_seq}_{original_filename}"
 
@@ -360,7 +360,7 @@ def _get_migration_type_seq(group_id: str, doc_type: str, dest_dir: str) -> int:
 
 
 def _resolve_prefix_filename(dest_dir: str, prefix_filename: str) -> str:
-    """Add a suffix when a filename conflict occurs (L-002 §2-4)."""
+    """Add a suffix when a filename conflict occurs."""
     if not os.path.exists(os.path.join(dest_dir, prefix_filename)):
         return prefix_filename
 

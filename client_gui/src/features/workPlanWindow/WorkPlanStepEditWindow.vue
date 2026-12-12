@@ -101,7 +101,7 @@ const blocked = computed(() => workPlanStepBlocked(props.win))
 const validation = computed(() => workPlanStepValidation(props.win))
 const charCount = computed(() => Array.from(props.win.draft.preInstructionText ?? '').length)
 const attachmentName = computed(() => String(props.win.draft.preInstructionAttachment?.original_filename ?? ''))
-// 0073 T#2: the row is named as the main window names it — its card (작업 1) and document (작업 지시서), never the
+// The row is named as the main window names it — its card (Work 1) and document (Work instructions), never the
 // Step key; the review is set in the main window's review popover, so this window has no review controls.
 // compact document identity, counter inside the text field, and no repeated card name in the body.
 const cardLabel = computed(() => {

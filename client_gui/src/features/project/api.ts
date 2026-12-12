@@ -172,7 +172,7 @@ export async function suggestProjectSlug(text: string): Promise<string | null> {
 interface RawGroupTreeNode {
   archived_at?: string | null
   flow_total?: number | null
-  /** flowgate.v02test.0077: a group (Flow) node's display number (`"F77"`), made by the server from the group id. */
+  /** a group (Flow) node's display number (`"F77"`), made by the server from the group id. */
   flow_label?: string | null
   id: string
   is_discarded?: boolean | null

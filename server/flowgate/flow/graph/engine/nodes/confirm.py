@@ -32,7 +32,7 @@ def _binding_response(status: str, binding, revision_no: int, record: Optional[d
 
 
 def confirm_discard_deletion(group: dict, user_id: Optional[str], draft_version: int, latest: Optional[int]) -> int:
-    """F154-8: inside ``write_draft``'s Flow guard, after it stored a save that only deletes discarded cards of a running /
+    """Inside ``write_draft``'s Flow guard, after it stored a save that only deletes discarded cards of a running /
     paused run (``editing.require_editable``, already validated): the draft becomes the next revision and the run adopts
     it in the same guard (``adopt_revision``; a step keeps its targets)."""
     from flowgate.flow.graph.store import run_store
@@ -78,7 +78,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
             raise GraphApiError(404, "draft_not_found", {"flow_id": flow_id})
         if draft["draft_version"] != draft_version:
             raise version_conflict(flow_id, draft_version, draft)
-        # F146: a started card nothing works on that is in the definition's way goes back to pending instead of
+        # A started card nothing works on that is in the definition's way goes back to pending instead of
         # refusing the confirmation (``revision.definition_releases``, the same two checks; put back below, once every
         # check passed). No Graph execution registered: the two checks as they were.
         releases = graph_execution_hooks.call("definition_releases", flow_id, draft["nodes"], draft["edges"])
@@ -131,7 +131,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
             "retired_node_keys": retired,
         }
 
-    # F146: a confirmation that puts a card back takes the Flow's Stop gate first (``command_fence``), as a command.
+    # A confirmation that puts a card back takes the Flow's Stop gate first (``command_fence``), as a command.
     jobs: list = []
     with (graph_execution_hooks.call("command_fence", flow_id) or contextlib.nullcontext()):
         result = with_flow_guard(flow_id, body)

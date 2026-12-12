@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — the header ✎ 메모: reads the card document's memos and writes or opens one. The
+// the header ✎ Memo: reads the card document's memos and writes or opens one. The
 // memos are read again when the target document changes and on a server document refresh; a write reads
 // them again after its answer. A click before the first read has answered waits for it, so a memo is never
 // written twice. Memos that could not be read are not "none": the click reads them again and writes nothing

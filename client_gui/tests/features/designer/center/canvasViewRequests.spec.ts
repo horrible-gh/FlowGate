@@ -93,7 +93,7 @@ describe('Canvas view requests', () => {
     expect(viewport.zoom).toBeLessThanOrEqual(1)
     expect(viewport.zoom).toBeGreaterThanOrEqual(CANVAS_MIN_ZOOM)
     expect([viewport.x, viewport.y].every(Number.isFinite)).toBe(true)
-    expect(saves.at(-1)?.viewport).toEqual(viewport)
+    expect(saves.at(-1)?.viewport).toEqual({ ...viewport, width: 800 })
   })
 
   it('fits an empty Graph to the default view without failing', async () => {

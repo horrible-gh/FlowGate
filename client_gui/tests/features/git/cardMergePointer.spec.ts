@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
 import { GIT_GROUP_ID, GIT_PROJECT_ID, createGitSourceFake, gitStatus, pendingRow, reportConflictSession } from '@testkit/seed/features/git/gitSourceFake'
 import { settle } from '@testkit/time/settle'
 import { DesignerGitPanel } from '@/features/git'
@@ -11,6 +12,7 @@ const q = (test: string) => document.body.querySelector<HTMLElement>(`[data-test
 
 async function mountPanel(reviewState: string | null, conflicts: GitConflictSession) {
   const fake = createGitSourceFake({ status: gitStatus({ pending: [pendingRow({ reviewState })] }), conflicts })
+  serveGitPanelRoutes()
   await mountApp(DesignerGitPanel, { props: { projectId: GIT_PROJECT_ID, flow: { groupId: GIT_GROUP_ID, name: 'Flow' }, source: fake.source } })
   await settle()
 }

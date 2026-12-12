@@ -197,9 +197,17 @@ describe('Center session a newer Canvas read tells the band as of itself', () =>
   it('a newer Canvas read of an older server (no band facts) shows no older reason or execution', async () => {
     const source = orderSource(canvasBlock('running', 12, null))
     const session = await open(source)
-    await answer(source, runRead('running', 12, { runningExecutionCount: 1, pendingPropagationCount: 1, pendingNodeKeys: ['gn_d'] }))
+    await answer(source, runRead('running', 12, {
+      runningExecutionCount: 1, pendingPropagationCount: 1, pendingNodeKeys: ['gn_d'],
+      qaResponding: true,
+      qaResponders: [{ label: 'Task Q', nodeKey: 'gn_t', cardName: 'Task', itemId: null, seq: null,
+        docId: null, responderRunId: null, providerId: null, state: 'running' }],
+    }))
+    expect(band(session)?.qaResponding).toBe(true)
+    expect(band(session)?.qaLabels).toEqual(['Task Q'])
     await canvasRead(session, source, canvasBlock('idle', 15, null))
-    expect(band(session)).toEqual({ phase: 'idle', command: null, idleReason: null, running: 0, requested: 0, limit: null, pendingCount: 0, pendingNodeKeys: [] })
+    expect(band(session)).toEqual({ phase: 'idle', command: null, idleReason: null, running: 0, requested: 0, limit: null,
+      pendingCount: 0, pendingNodeKeys: [], qaResponding: false, qaLabels: [] })
   })
 
   it('the older run read’s node runs stay only for the nodes the newer Canvas read sends none of', async () => {

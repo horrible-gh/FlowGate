@@ -66,7 +66,7 @@ describe('Designer initial state: no work target right after entry', () => {
     expect(useProjectStore().currentProjectId).toBe('p')
     // Only the tree, the badge reads and the permission reads happen before a Flow opens; no Git / Conversation data.
     const reads = apiFake.requests.filter((request) => request.method === 'GET')
-    expect(reads.map((request) => request.path)).toEqual(expect.arrayContaining(['/api/v1/q', '/api/v1/ai-invoke/active-all']))
+    expect(reads.map((request) => request.path)).toEqual(expect.arrayContaining(['/api/v1/q', '/api/v1/ai-invoke/active-all', '/api/v1/projects/p/notifications']))
     const questionReads = reads.filter((request) => request.path === '/api/v1/q')
     expect(questionReads.every((request) => JSON.stringify(request.query) === '{"project_id":"p"}')).toBe(true)
     expect(workReads(apiFake.requests)).toEqual([])

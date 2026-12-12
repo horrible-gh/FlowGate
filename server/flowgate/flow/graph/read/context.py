@@ -1,11 +1,11 @@
-"""F164-2: the card context read (``GET /api/v2/ai/flows/{flow_id}/context``), read-only.
+"""The card context read (``GET /api/v2/ai/flows/{flow_id}/context``), read-only.
 
 One answer for "where is everything in this Flow": per card its place, neighbours, line, run state, discard state,
 whether the chat AI could delete it, and the start of its requirement / instruction / report; for the Flow its card
 area, direction and the places a next card could go. It re-reads the same projection as the canvas read
 (``service._canvas_raw``) inside the same read snapshot: nothing is reconciled, placed, saved or deleted here.
 
-Not decided here (other cards own them): how a new card is placed (F164-3, F164-4), the delete route (F164-5).
+Not decided here (other cards own them): how a new card is placed, the delete route.
 F164-7 merged their rules in: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
 Flow's ``direction`` and ``layout`` block (``card_tidy.judge`` / ``card_tidy.plan``, the same judgement and decision
 as a chat placement). Both are judged on the definition those writes change (``edit_definition``: the draft, else the

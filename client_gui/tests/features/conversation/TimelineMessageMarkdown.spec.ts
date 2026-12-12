@@ -140,6 +140,8 @@ describe('TimelineMessage Markdown', () => {
     void button.trigger('click')
     await settle()
     expect(button.attributes('data-state')).toBe('failed')
+    // The denied Clipboard API falls back to selecting a temporary textarea; flush the browser's selection events.
+    await clock.advance(0)
     expect(clock.pending()).toBe(1)
     await clock.advance(COPY_FLASH_MS)
     expect(button.attributes('data-state')).toBe('idle')

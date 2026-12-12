@@ -6,7 +6,7 @@
        answer: the impact and what changed, or — when it was blocked — the server's reasons (nothing changed).
        The run is never started from here: the next step / full command opens the pending cards again.
        F133-2: drawn like the shared ConfirmDialog — a round badge above a large title, the rounded pop surface and wide
-       buttons across the dialog (confirm: red ⚠ / 취소 · 되돌리기, done: green ✓ / 확인, conflict: 닫기 · 충돌 창 보기). -->
+       buttons across the dialog (confirm: red ⚠ / Cancel · Rewind, done: green ✓ / Confirm, conflict: Close · View conflict window). -->
   <ModalShell
     :open="dialog !== null"
     :size="conflict ? 'md' : 'sm'"
@@ -35,7 +35,7 @@
       >
         <template v-if="dialog.phase === 'confirm' || dialog.phase === 'running'">
           <p class="graph-tm-label" data-test="graph-time-machine-start" :data-node-id="dialog.nodeId">{{ titleOf(dialog.nodeId) }}</p>
-          <!-- flowgate.v02test.0001 T#1: the card and one line only; how the restore works is not the person's to read. -->
+          <!-- the card and one line only; how the restore works is not the person's to read. -->
           <p class="graph-tm-text">{{ t('gui.designer.center.time_machine.confirm_line') }}</p>
           <p v-if="dialog.notice" class="graph-tm-text is-notice" role="alert" data-test="graph-time-machine-notice" :data-notice="dialog.notice">
             {{ t(`gui.designer.center.time_machine.notice_${dialog.notice}`) }}
@@ -54,7 +54,7 @@
             <li class="is-conflict" data-state="conflict" :data-node-id="conflict.conflictNodeKey ?? undefined">
               <span class="graph-tm-state">! {{ t('gui.designer.center.time_machine.state_conflict') }}</span>
               <span>{{ t('gui.designer.center.time_machine.progress_conflict', { card: conflictCard }) }}</span>
-              <!-- F133-2: up to 3 files; past that the first 3 and one "외 N개" line (the whole list is the conflict window's). -->
+              <!-- F133-2: up to 3 files; past that the first 3 and one "N more items" line (the whole list is the conflict window's). -->
               <ul v-if="conflictFiles.length" class="graph-tm-list" data-test="graph-time-machine-conflict-files">
                 <li v-for="path in shownConflictFiles" :key="path">{{ path }}</li>
                 <li v-if="hiddenConflictFiles > 0" class="is-more" data-test="graph-time-machine-conflict-more" :data-rest="hiddenConflictFiles">
@@ -148,7 +148,7 @@ const emit = defineEmits<{ confirm: []; close: []; 'open-conflict': [mergeId: nu
 
 const { t, te } = useI18n()
 
-/** F133-2: files past this many are one "외 N개" line; the whole list is the conflict window's. */
+/** F133-2: files past this many are one "N more items" line; the whole list is the conflict window's. */
 const CONFLICT_FILES_SHOWN = 3
 
 const running = computed(() => props.dialog?.phase === 'running')

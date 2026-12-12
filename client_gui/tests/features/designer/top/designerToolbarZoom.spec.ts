@@ -7,7 +7,7 @@ const shownZoom = (select: { element: Element }) => (select.element as HTMLSelec
 
 describe('Toolbar zoom control', () => {
   it('shows the current zoom once, also one that is no preset, and offers the presets', async () => {
-    const { wrapper: toolbar } = await mountApp(DesignerToolbar, { props: { runMode: null, density: 'normal', zoom: 115 } })
+    const { wrapper: toolbar } = await mountApp(DesignerToolbar, { props: { runPhase: 'idle', density: 'normal', zoom: 115 } })
     const zoomParts = toolbar.findAll('[data-test^="designer-tool-zoom"]')
     expect(zoomParts).toHaveLength(1)
     expect(toolbar.findAll('output')).toHaveLength(0)
@@ -26,7 +26,7 @@ describe('Toolbar zoom control', () => {
   })
 
   it('emits the chosen percent and then shows the zoom the Canvas reports, not the bare choice', async () => {
-    const { wrapper: toolbar } = await mountApp(DesignerToolbar, { props: { runMode: null, density: 'normal', zoom: 130 } })
+    const { wrapper: toolbar } = await mountApp(DesignerToolbar, { props: { runPhase: 'idle', density: 'normal', zoom: 130 } })
     const select = toolbar.get('[data-test="designer-tool-zoom"]')
     await select.setValue('50')
     expect(toolbar.emitted('update:zoom')).toEqual([[50]])
@@ -39,7 +39,7 @@ describe('Toolbar zoom control', () => {
 
   it('is unavailable without a work target', async () => {
     const { wrapper: toolbar } = await mountApp(DesignerToolbar, {
-      props: { runMode: null, density: 'normal', zoom: 100, disabled: true },
+      props: { runPhase: 'idle', density: 'normal', zoom: 100, disabled: true },
     })
     expect(toolbar.get('[data-test="designer-tool-zoom"]').attributes('disabled')).toBeDefined()
   })

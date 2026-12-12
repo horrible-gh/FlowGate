@@ -55,7 +55,7 @@ _TRANSITIONS = {
     ("review", "revised"): "review",
     ("open", "gate_confirmed"): "done",
     ("open", "gate_rejected"): "rejected",
-    # F116-4: a join card is done once its incoming lines are merged into its own line (``run.result.join``)
+    # A join card is done once its incoming lines are merged into its own line (``run.result.join``)
     ("open", "join_merged"): "done",
     ("open", "commands_succeeded"): "done",
 }
@@ -93,7 +93,7 @@ class RunState:
     step_targets: Optional[frozenset] = None   # a step's targets; None: a full command or a step not begun yet
     held: frozenset = frozenset()      # never opened — the held node keys (and a bound node waiting for its root)
     approval_wakes: bool = False       # WP-3: an idle run a person's decision takes back to running
-    # F137: discarded cards — never opened (they are in ``held`` too) and never waited for: a discarded predecessor or
+    # Discarded cards — never opened (they are in ``held`` too) and never waited for: a discarded predecessor or
     # run target counts as finished (``finished``).
     discarded: frozenset = frozenset()
 
@@ -105,7 +105,7 @@ class RunState:
         return self.mode != MODE_STEP or self.step_targets is None or key in self.step_targets
 
     def finished(self, key: str) -> bool:
-        """F137: ``key`` is done, or discarded (nothing waits for a discarded card)."""
+        """``key`` is done, or discarded (nothing waits for a discarded card)."""
         if key in self.discarded:
             return True
         node = self.node_runs.get(key)

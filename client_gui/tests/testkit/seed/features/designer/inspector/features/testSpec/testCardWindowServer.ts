@@ -42,6 +42,8 @@ function runDefaults(mine: number | null) {
 /** The card's answers plus the window routes; the card's own routes stay as `testCardSessionServer` answers them. */
 export function testCardWindowServer(): WindowServer {
   const base = testCardSessionServer()
+  // Keep the underlying queue method before extending the same server object.
+  const nextOnBase = base.next
   base.views.set(TS_DOC, keptView())
   const view = (): Record<string, unknown> => base.views.get(TS_DOC) ?? tsDocument()
   const queues: Record<WindowQueue, ReplyInput[]> = { raw: [], spec: [], brief: [], remark: [] }
@@ -66,7 +68,7 @@ export function testCardWindowServer(): WindowServer {
     history: {} as Record<string, unknown>,
     next: (kind: TestCardQueue | WindowQueue, input: ReplyInput) => {
       if (kind in queues) queues[kind as WindowQueue].push(input)
-      else base.next(kind as TestCardQueue, input)
+      else nextOnBase(kind as TestCardQueue, input)
     },
     holdTimeout: () => {
       gate = apiFake.hold()
@@ -109,7 +111,9 @@ export function testCardWindowServer(): WindowServer {
     const queued = take('spec', request)
     if (queued) return queued
     const current = view()
-    current.cases = body.cases
+    current.cases = (body.cases as Record<string, unknown>[]).map(item => ({
+      ...item, execution_mode: item.check === 'code' ? 'automated' : item.checker === 'human' ? 'manual' : item.checker === 'external' ? 'external' : 'ai',
+    }))
     if (body.title !== undefined) current.title = body.title
     return revision(Number(body.expected_revision))
   })
@@ -149,6 +153,17 @@ export const fullCases = () => [
     precondition: null, input: 'hidden input\nwith spaces  ', procedure: '1. Run\n2. Check', expected: 'Sorted', check_points: 'hidden checks', automation_ref: 'tests/sort.py::test_sort', test_assets: 'fixtures/data.json' },
   { case_id: 'TC-2', title: 'Manual', category: 'regression', requirement: 'R §2', execution_mode: 'manual', required: false,
     precondition: 'Ready', input: 'other input', procedure: 'Look', expected: 'Visible', check_points: 'other checks', automation_ref: 'keep/old.py', test_assets: 'other.png' },
+]
+
+/** The explicit F81 structured write projection of the two legacy cases above. Legacy requirement and
+ * precondition become content; the hidden fields survive unchanged, but old execution_mode is not sent. */
+export const fullCasePayloads = () => [
+  { case_id: 'TC-1', title: 'Sort', content: 'R §1', check: 'code', checker: null, category: 'boundary',
+    required: true, input: 'hidden input\nwith spaces  ', procedure: '1. Run\n2. Check', expected: 'Sorted',
+    check_points: 'hidden checks', automation_ref: 'tests/sort.py::test_sort', test_assets: 'fixtures/data.json' },
+  { case_id: 'TC-2', title: 'Manual', content: 'R §2\nReady', check: 'manual', checker: 'human', category: 'regression',
+    required: false, input: 'other input', procedure: 'Look', expected: 'Visible', check_points: 'other checks',
+    automation_ref: 'keep/old.py', test_assets: 'other.png' },
 ]
 
 /** The TS view the window tests start from: the kept title and intro and the two full cases; `fields` replace any. */

@@ -60,12 +60,21 @@ export function clientFolders(srcRoot: string, testsRoot: string): string[] {
   return [srcRoot, resolve(srcRoot, '..', 'preview'), testsRoot]
 }
 
+/** Removed setting names used in the given text. */
+export function removedNamesInText(text: string): string[] {
+  // The server's current exhaustion-only field is distinct from the removed setting.
+  // Only that exact name is excluded; the other removed names and suffixes remain banned.
+  const currentExhaustionField = new RegExp(`${REMOVED_NAMES[0]}_exhausted(?![\\w])`, 'g')
+  const remaining = text.replace(currentExhaustionField, ' ')
+  return REMOVED_NAMES.filter((name) => remaining.includes(name))
+}
+
 /** Files under the folders that spell one of the removed names, as `<file>: <name>`. Paths are shown from the folder above the first one. */
 export function removedNameViolations(folders: readonly string[]): string[] {
   const base = resolve(folders[0]!, '..')
   return folders.flatMap(textFilesUnder).flatMap((file) => {
     const text = readText(file)
-    return REMOVED_NAMES.filter((name) => text.includes(name)).map((name) => `${relative(base, file).replace(/\\/g, '/')}: ${name}`)
+    return removedNamesInText(text).map((name) => `${relative(base, file).replace(/\\/g, '/')}: ${name}`)
   })
 }
 

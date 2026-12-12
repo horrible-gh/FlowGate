@@ -1,4 +1,4 @@
-// flowgate.v02.0056 F2-2 — what the [작성] window decides without a screen or a server call (O3 0009-TR §4-2): the
+// what the [작성] window decides without a screen or a server call (O3 0009-TR §4-2): the
 // content it sends and how a refusal is shown. Pure.
 //
 //   existing  409 slot_has_document · node_token_unavailable — the line has a document now (another tab, the

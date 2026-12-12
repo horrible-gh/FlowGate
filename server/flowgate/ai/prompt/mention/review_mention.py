@@ -209,16 +209,15 @@ def build_review_mention(
         + "\n".join(s3_lines)
     )
 
-    # ── Section 4: recent documents in the group — REMOVED (D-0003 §3-2, dropped) ──
+    # ── Section 4: recent documents in the group — REMOVED ──
     # See build_mention's Section 4 comment; group_recent_docs stays accepted for
     # caller compatibility but is no longer rendered.
 
     # ── Section 5: review submission (inbox action:review) ────────────────────
-    # set 3 (D-0003, "result registration: kept, minimal"): address + credential only.
+    # Keep the address and credential inline.
     # The action:review body format/example (verdict enum, findings shape) lives behind
     # the `submit` help item, which builds the review contract for review tokens; the
-    # Verdict guide section below keeps the verdict semantics inline (L-0006 §2-5 keeps
-    # that purpose-specific slot, DEFERRED to unify).
+    # Verdict guide section below keeps the verdict semantics inline.
     loc = template_provision.normalize_locale(locale)
     s5_body = (
         f"Submit your review: POST {base}/inbox\n"
@@ -283,9 +282,7 @@ def build_review_mention(
         sections.append(_section("Actual changed-files manifest (server-computed)", scope_context_body))
     sections.extend([
         _section("Reference documents", s3_body),
-        # MERGE NOTE (branch base predates the earlier change on main): keep NO inline
-        # "Efficient document lookup" section here on merge — absorbed into the
-        # `document_access` help item (D-0003 §3-2).
+        # Document lookup guidance lives in the `document_access` help item, not inline.
     ])
     sections.append(_section("Review submission", s5_body))
     sections.append(_section("Scratch directory", s6_body))

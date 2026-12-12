@@ -31,7 +31,7 @@ users); the decisions are still made by ``token_store.is_blacklisted`` /
 ``session_store.is_session_active`` / ``middleware.get_current_user`` through those maps.
 That matters because **no invalidation path has to be touched at all**. Logout, session
 revocation and user changes already invalidate those three maps, and since the prefetch
-keeps no separate copy, 0276's guarantee that "revocation is immediate, not TTL-bound" holds.
+keeps no separate copy, the guarantee that "revocation is immediate, not TTL-bound" holds.
 Had the merged result been cached separately, no hook could have cleared that copy.
 
 It is therefore safe to fail. If the prefetch ends in an exception it fills nothing and

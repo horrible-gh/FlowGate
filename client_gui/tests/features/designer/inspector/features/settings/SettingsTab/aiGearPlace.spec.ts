@@ -1,8 +1,9 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { elementSize } from '@testkit/browser/elementSize'
 import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { viewportSize } from '@testkit/browser/viewportSize'
-import { mountAiTab, openAiGear } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
+import { mountAiTab } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
 import { settle } from '@testkit/time/settle'
 
 const ADVANCED = '[data-test="inspector-ai-advanced"]'
@@ -12,7 +13,7 @@ const ROLES = ['instruction', 'execution', 'review']
 async function mountPlaced() {
   viewportSize(1024, 768)
   const sizes = resizeObserverFake()
-  const mounted = await mountAiTab()
+  const mounted = await mountAiTab({ realTeleport: true })
   const { wrapper } = mounted
   /** Put every role row at `top` in the browser window. */
   const rowsAt = (top: number) => {
@@ -24,15 +25,20 @@ async function mountPlaced() {
     sizes.resize(pop.element, { width: 360, height })
     await settle(2)
   }
-  return { ...mounted, sizes, rowsAt, popGrows }
+  const openGear = async (role: string) => {
+    await wrapper.get(`[data-gear="${role}"]`).trigger('click')
+    await settle(2)
+    return new DOMWrapper(document.body.querySelector<HTMLElement>(`${ADVANCED}[data-for="${role}"]`)!)
+  }
+  return { ...mounted, sizes, rowsAt, popGrows, openGear }
 }
 
 describe('SettingsTab gear window place', () => {
   it('opens under its row when it fits in the browser window, above it when only that fits, capped only when neither does, and follows a scroll', async () => {
-    const { wrapper, rowsAt, popGrows } = await mountPlaced()
+    const { wrapper, rowsAt, popGrows, openGear } = await mountPlaced()
     // The row is at the bottom: 22px under it, 686px above it, so the whole window goes above, its right edge on the row's.
     rowsAt(700)
-    let pop = await openAiGear(wrapper, 'review')
+    let pop = await openGear('review')
     await popGrows(pop, 200)
     let style = pop.attributes('style') ?? ''
     // The window is drawn, and the old room-making wrapper is not (nothing makes room for the window inside the Inspector body).
@@ -48,7 +54,7 @@ describe('SettingsTab gear window place', () => {
 
     // A row near the top: under it, whole.
     rowsAt(40)
-    pop = await openAiGear(wrapper, 'execution')
+    pop = await openGear('execution')
     await popGrows(pop, 200)
     style = pop.attributes('style') ?? ''
     expect(pop.attributes('data-place')).toBe('below')
@@ -66,7 +72,7 @@ describe('SettingsTab gear window place', () => {
     await wrapper.get('[data-gear="execution"]').trigger('click')
     await settle(2)
     rowsAt(300)
-    pop = await openAiGear(wrapper, 'review')
+    pop = await openGear('review')
     await popGrows(pop, 900)
     style = pop.attributes('style') ?? ''
     expect(pop.attributes('data-place')).toBe('below')
@@ -74,14 +80,14 @@ describe('SettingsTab gear window place', () => {
     expect(style).toContain('max-height: 422px')
     await wrapper.get('[data-gear="review"]').trigger('click')
     await settle(2)
-    expect(wrapper.find(ADVANCED).exists()).toBe(false)
+    expect(document.body.querySelector(ADVANCED)).toBeNull()
   })
 
   it('places the window again when its content grows and keeps it in the browser window when its row is scrolled out of sight', async () => {
-    const { wrapper, sizes, rowsAt, popGrows } = await mountPlaced()
+    const { wrapper, sizes, rowsAt, popGrows, openGear } = await mountPlaced()
     // The row is at 400 to 432: 322px under it, 386px above it, so a 200px window goes under.
     rowsAt(400)
-    const pop = await openAiGear(wrapper, 'execution')
+    const pop = await openGear('execution')
     await popGrows(pop, 200)
     expect(pop.attributes('data-place')).toBe('below')
     expect(pop.attributes('style')).toContain('top: 438px')

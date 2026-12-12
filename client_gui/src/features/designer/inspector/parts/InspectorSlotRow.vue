@@ -1,7 +1,7 @@
 <template>
   <!-- one v7 slot line (insp-v4 `.slot`): the document tab shows every card as
-       slot lines — a document slot (지시서 · 레포트 · 요구사항 · 작업계획 · 시나리오) or a result slot (확인 결과 ·
-       전개 · AI 위임). Display only: the feature decides the values and puts its buttons in the default slot.
+       slot lines — a document slot (Instruction · Report · Requirement · Work plan · Scenario) or a result slot (Confirmation result ·
+       Expand · AI Delegate). Display only: the feature decides the values and puts its buttons in the default slot.
        `focus` marks the line the user should look at (amber bar); `danger` the failed one (red bar).
        A feature may hand its own test ids for the state and the summary (`testIds`) and may render the
        summary itself through the `summary` slot. The name opens the document (`openable`: underlined on
@@ -25,10 +25,10 @@
        frame and "문서 없음"; a document without a body (`blank`) — a solid frame, a dim name and "본문 비어 있음" in the
        same muted words; an unreadable body — the small ⚠ below.
        (B2) — an unreadable body is no longer words before the state: it is a small ⚠ at the
-       head of the buttons (before 이력 · 열기), no bigger than the state badge; its words are the tooltip and the
+       head of the buttons (before History · Open), no bigger than the state badge; its words are the tooltip and the
        aria-label. The line reads `name · [state badge] · ⚠ · buttons`, and only the name ellipsises: on a narrow
        list such a line (`is-state-first`) keeps its badge, ⚠ and buttons whole; its summary gives way first, then
-       the name (264px: the start of the name and … stay beside ⚠ · AI 호출 · 이력 · 열기 · ✎).
+       the name (264px: the start of the name and … stay beside ⚠ · Invoke AI · History · Open · ✎).
        the ⚠ belongs to the document's state, not to the buttons: it sits right after
        the state badge (right after the name when the line draws no badge), and the buttons column holds only the
        buttons. The line reads `name · [state badge] ⚠ · summary · buttons`; on a narrow list the badge and ⚠ stay
@@ -88,7 +88,7 @@
       <span v-if="$slots.io && decisionLayout" class="inspector-slot-io" data-test="inspector-slot-io"><slot name="io" /></span>
       <slot />
     </span>
-    <!-- flowgate.v02test.0084 #13 (rework): an optional words line under the badge (the `detail` slot), in its own grid row
+    <!-- an optional words line under the badge (the `detail` slot), in its own grid row
          from the value column to the end, so it keeps its room on a narrow list instead of sharing the first row. -->
     <div v-if="$slots.detail && !empty" class="inspector-slot-detail" data-test="inspector-slot-detail">
       <slot name="detail" />
@@ -135,7 +135,7 @@ const props = withDefaults(
     testIds?: InspectorSlotTestIds | null
     /** the line's author as the server sends it (`instruction_ai_or_human` is named). */
     author?: string | null
-    /** flowgate.v02.0056 F2-2: the line's document has no body yet ("비어 있음"). */
+    /** the line's document has no body yet ("비어 있음"). */
     blank?: boolean
   }>(),
   {
@@ -210,7 +210,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
     grid-template-columns: var(--slot-name-width) minmax(min-content, 1fr) minmax(0, max-content);
   }
 
-  /* flowgate.v02.0070 T#2 (B2): a warning line keeps its badge ⚠ and [AI 호출] · 이력 · 열기 · ✎ whole; the name
+  /* a warning line keeps its badge ⚠ and [AI call] · history · Open · ✎ whole; the name
      ellipsises below 72px. Whatever follows the badge and ⚠ (the summary, its slot, the progress bar) gives way
      first: it takes no room of its own (no gap, zero width), only what is left after the name. */
   .inspector-slot.is-state-first {
@@ -248,7 +248,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   }
 }
 
-/* flowgate.v02.0068 T#1 — a line with the [업로드][다운로드] group: its own column before the buttons. */
+/* a line with the [업로드][다운로드] group: its own column before the buttons. */
 .inspector-slot.has-io {
   grid-template-columns: var(--slot-name-width) minmax(min-content, 1fr) max-content minmax(0, max-content);
 }
@@ -514,7 +514,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
     padding: 0 5px;
   }
 }
-/* flowgate.v02test.0084 #13 (rework): the `detail` line — the second row, under the badge, to the end of the line. */
+/* the `detail` line — the second row, under the badge, to the end of the line. */
 .inspector-slot-detail {
   grid-row: 2;
   grid-column: 2 / -1;

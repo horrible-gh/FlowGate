@@ -164,9 +164,7 @@ export default {
       no_block: '制限なし',
       none: 'なし',
       inherit_all: 'すべてシステム値にする',
-      required: '{name}を入力してください。',
-      integer: '{name}は0以上の整数である必要があります。',
-      out_of_range: '{name}が許容範囲外です。',
+      reset_inherit: 'システム値に戻す',
       expand: '展開 ▾',
       collapse: '折りたたむ ▴',
       project_overrides: 'プロジェクト別の上書き',
@@ -496,7 +494,7 @@ export default {
     body: '{path} に該当する v0.2 画面はありません。',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

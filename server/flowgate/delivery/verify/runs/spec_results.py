@@ -257,12 +257,20 @@ def record_spec_results(
             meta["ignored_submitted_overall"] = str(submitted_overall)[:32]
         if chain_context:
             meta["chain"] = chain_context
+        comment_by = None
         if overall_comment is None:
             comment_run = previous_run or db_test_runs.latest_spec_run(doc_id)
-            overall_comment = test_spec_service.load_result_meta((comment_run or {}).get("result_meta")).get("overall_comment")
+            comment_meta = test_spec_service.load_result_meta((comment_run or {}).get("result_meta"))
+            overall_comment = comment_meta.get("overall_comment")
+            # F172-16: a comment carried from the earlier record keeps the one who wrote it.
+            comment_by = comment_meta.get("overall_comment_by")
+        elif str(overall_comment).strip():
+            comment_by = overall_comment_author(runner_id, human=triggered_via == "ui", at=now)
         if overall_comment and str(overall_comment).strip():
             # F81: the AI's few lines over the whole run, shown under the scenario list.
             meta["overall_comment"] = str(overall_comment).strip()[:4000]
+            if comment_by:
+                meta["overall_comment_by"] = comment_by
         run = db_test_runs.insert_spec_run(
             doc_id=doc_id,
             revision_no=revision_no,
@@ -281,7 +289,19 @@ def record_spec_results(
     return {"doc": doc, "run": run, "summary": summary, "mapped": mapped, "refused": refused}
 
 
-def save_overall_comment(*, doc_id: str, overall_comment: str) -> dict:
+def overall_comment_author(runner_id: str, *, human: bool, at: str) -> dict:
+    """F172-16: who wrote the report's overall comment and when, kept beside it as ``overall_comment_by``.
+
+    The same shape as a case's ``result_by`` (``{kind, name, id?, at}``). A person on the screen is resolved from the
+    authenticated user; anything else is the AI, shown without an internal ID.
+    """
+    if human and runner_id:
+        return test_spec_service.human_result_by(runner_id, at=at)
+    return {"kind": "ai", "name": None, "at": at}
+
+
+def save_overall_comment(*, doc_id: str, overall_comment: str, runner_id: str = "",
+                         triggered_via: str = "token") -> dict:
     """F81-24: store only the report's overall comment on the TS's newest result record.
 
     The report window sends ``{doc_id, results: [], overall_comment}`` with no result. That is
@@ -312,6 +332,8 @@ def save_overall_comment(*, doc_id: str, overall_comment: str) -> dict:
             )
         meta = test_spec_service.load_result_meta(latest.get("result_meta"))
         meta["overall_comment"] = text[:4000]
+        # F172-16: the comment's own writer and time, not the newest case result's.
+        meta["overall_comment_by"] = overall_comment_author(runner_id, human=triggered_via == "ui", at=now_iso())
         db_test_runs.set_run_result_meta(latest["run_id"], json.dumps(meta, ensure_ascii=False))
     tsr_doc_id = None
     report_error = None
@@ -327,6 +349,7 @@ def save_overall_comment(*, doc_id: str, overall_comment: str) -> dict:
         "doc_id": doc_id,
         "run_id": latest["run_id"],
         "overall_comment": meta["overall_comment"],
+        "overall_comment_by": meta["overall_comment_by"],
         "tsr_doc_id": tsr_doc_id,
         "report_error": report_error,
     }

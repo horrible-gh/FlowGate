@@ -1,7 +1,7 @@
-"""Auto-placed coordinates for nodes without a saved position (L0009 §1.3 / §2.7).
+"""Auto-placed coordinates for nodes without a saved position.
 
 Deterministic: the same input always yields the same coordinates. Auto coordinates are never
-stored (P0008 §3); a saved coordinate always wins. Graph / draft nodes are placed in layers by
+stored; a saved coordinate always wins. Graph / draft nodes are placed in layers by
 depth from the start nodes (``layered``); unknown projections fall back to one row ordered by
 node key (L0009 §2.7 ``else``).
 """
@@ -136,7 +136,7 @@ def layout(
     - ``graph``: ``graph_nodes`` in layers from (0, 0); ``free_docs`` on a row 200 below the
       lowest Graph node.
     - anything else: ``others`` ordered by node key on one row.
-    - ``lines`` (F116-2): a Graph / draft node on a line is drawn on its line's row; a saved coordinate still wins.
+    - ``lines``: a Graph / draft node on a line is drawn on its line's row; a saved coordinate still wins.
     """
     saved = saved or {}
     graph_edges = list(graph_edges)

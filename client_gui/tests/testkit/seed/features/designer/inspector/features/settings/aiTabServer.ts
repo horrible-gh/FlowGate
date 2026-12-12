@@ -216,6 +216,8 @@ export interface AiTabMountOptions {
   raw?: AiTabRaw
   /** The card; default a graph card of the kind (a work, test or work plan card). */
   target?: InspectorTarget
+  /** Use the actual body teleport when checking browser geometry. */
+  realTeleport?: boolean
 }
 
 export interface MountedAiTab {
@@ -240,7 +242,7 @@ export async function mountAiTab(options: AiTabMountOptions = {}): Promise<Mount
   const kind = options.kind ?? 'run'
   const target = options.target ?? cardTarget(DOC_TYPE[kind])
   const server = prepareAiTab(options.raw ?? aiTabRaw(kind))
-  const { wrapper } = await mountApp(SettingsTab, { props: { target, panel: options.panel ?? 'ai' }, stubs: { teleport: true } })
+  const { wrapper } = await mountApp(SettingsTab, { props: { target, panel: options.panel ?? 'ai' }, stubs: options.realTeleport ? undefined : { teleport: true } })
   await settle(2)
   return { wrapper, server, target }
 }

@@ -68,7 +68,9 @@ describe('DesignerMiniMap drawing', () => {
 
     await svg.trigger('pointerdown', { button: 0, pointerId: 3, ...at(0, 0) })
     const origin = w.emitted('viewport-change')!.at(-1)![0] as View
-    expect(origin).toEqual({ x: 0, y: 0, zoom: 2 })
+    expect(origin.x).toBeCloseTo(0)
+    expect(origin.y).toBeCloseTo(0)
+    expect(origin.zoom).toBe(2)
     await svg.trigger('pointerup', { pointerId: 3 })
   })
 
@@ -108,7 +110,7 @@ describe('DesignerMiniMap with the real Canvas and Center session', () => {
     // The shown area is the session's Viewport (as the Canvas reported it) over the Canvas size.
     const before = center.activeView.value!.viewport!
     expect(before.zoom).toBe(2)
-    expect(viewRect(w)).toEqual([-before.x / 2, -before.y / 2, 400, 300])
+    expect(viewRect(w)).toEqual([-before.x / 2 || 0, -before.y / 2 || 0, 400, 300])
 
     sizeBox(w)
     const svg = w.get('[data-test="designer-minimap-svg"]')

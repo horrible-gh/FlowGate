@@ -1,4 +1,4 @@
-// flowgate.v02.0056 F2-2 — the [작성] windows of card lines without a document (O3 0009-TR §4-2), kept the way the
+// the [작성] windows of card lines without a document (O3 0009-TR §4-2), kept the way the
 // document windows are (documentWindows.ts): module state of this tab, one window per card line (flow · node ·
 // slot), opening it again brings it back. The window writes the line's document when it is saved
 // (SlotWriteWindow.vue → cardLineWrite).

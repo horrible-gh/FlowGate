@@ -33,10 +33,10 @@ UPDATE_SKIP = frozenset(("git_error", "base_dirty", "base_diverged", "merge_conf
     "group_work_base_source_rewritten", "group_work_base_record_failed"))
 WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
-# flowgate.v02test.0128: a passing remote / network failure is retried where every git command runs
+# A transient remote / network failure is retried where every git command runs
 # (``infra.git.command._run_git``, REMOTE_RETRY_DELAYS), for every step of a run alike - the fetch of
-# the update step as much as the fetch around a push. F120's own retry loop around the push fetch is gone (the
-# two would have multiplied to 9 tries). The retry waits inside the same claim, never in retry_wait.
+# the update step as much as the fetch around a push. Do not wrap the fetch in another retry loop
+# (the two loops would multiply to 9 tries). The retry waits inside the same claim, never in retry_wait.
 
 _log = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def _jobs(group_id):
 
 
 def _conflict_ai(group_id, merge_id):
-    """flowgate.v02test.0068: the AI resolver of the conflict session this run waits on -
+    """The AI resolver of the conflict session this run waits on -
     ``{"state": "running"}`` while one works, ``{"state": "failed", code, path, lines, ...}`` after one
     ended with conflicts left (``rejected`` = refused but its run is not over), else None. Read only."""
     try:
@@ -140,7 +140,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             if commit_remaining:
                 completed = []
             elif "merge" in completed and target and _rolled_back(group_id, target, merged_id):
-                # F161-10: a rolled-back merge is merged again before the push.
+                # A rolled-back merge is merged again before the push.
                 completed = [s for s in completed if s not in ("merge", "push")]
             if "merge" not in completed:
                 merged_id = None
@@ -181,9 +181,8 @@ def _fail(code):
 
 
 def _fetch(ctx, ev):
-    """Refresh the remote-tracking refs. A passing failure was already retried by ``_run_git``
-    (flowgate.v02test.0128); one that still comes back keeps its cause in ``ev["detail"]`` for the
-    stop reason and is logged with git's last line."""
+    """Refresh the remote-tracking refs. Transient failures are retried by ``_run_git``. A remaining failure
+    keeps its cause in ``ev["detail"]`` for the stop reason and is logged with git's last line."""
     try:
         remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
     except GitServiceError as exc:
@@ -272,7 +271,7 @@ def _sync(ctx, p, ev):
 
 
 def _rolled_back(group_id, target, merged_id):
-    """F161-10: whether the merge this run completed (else the target's latest) was rolled back."""
+    """Whether the merge this run completed (else the target's latest) was rolled back."""
     if merged_id is not None:
         row, _ = merge_target.manual_merge_standing(group_id, merged_id)
         return bool(row and row["rolled_back"])
@@ -366,7 +365,7 @@ def run(ctx, entry):
         if ctx.job["phase"] == "conflict":
             session = gs.db_git.get_session(ev["merge_id"])
             if not session or session["status"] not in ("open", "done"):
-                # flowgate.v02test.0068: an accepted resolution that could not be recorded is
+                # An accepted resolution that could not be recorded is
                 # undone and its session aborted; say that, not "conflict session aborted".
                 from flowgate.delivery.gate.merge import conflict
                 failure = conflict.update_record_failure(session)
@@ -397,7 +396,7 @@ def run(ctx, entry):
                     if exc.code not in UPDATE_SKIP:
                         raise
                     ev.setdefault("skipped", {})["update"] = exc.code
-                    # flowgate.v02test.0128: why the update step's fetch still failed after the retries
+                    # Explain why the update step's fetch still failed after the retries
                     # (timeout / network / auth / ...), so the result line can say it, not only the code.
                     cause = (exc.details or {}).get("cause") if exc.code == "git_error" else None
                     if cause:
@@ -427,7 +426,7 @@ def run(ctx, entry):
             _wait(ctx, ev, exc.code)
             return
         if exc.code == "git_error" and step == "commit":
-            # flowgate.v02test.0128 F128-3: why the commit step's git failed (index_lock, ref_lock,
+            # Explain why the commit step's git failed (index_lock, ref_lock,
             # timeout, ...) -- the run's ``detail`` the Git tab words, and the path-free git step / last
             # line in the run record. A stale lock was already cleared by ``_run_git`` when it could be.
             details = exc.details or {}

@@ -207,7 +207,7 @@ def legacy_card_id(key: str, pair_key: Optional[str], pair_role: Optional[str]) 
     """The card id a body without stored card ids implies: the instruction/single key.
 
     this value tells cards apart *inside one body* only. It does not
-    claim that the same key in another revision is the same card (§3.8) — linking across
+    claim that the same key in another revision is the same card — linking across
     revisions is O0's continuity check, not this function.
     """
     if pair_role == "result" and pair_key:

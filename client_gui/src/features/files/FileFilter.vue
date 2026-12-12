@@ -30,8 +30,8 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0024 T0005 — 전체 / 변경됨 filter (0024-D §5). A count is only ever shown for a
-// confirmed Base. 0025 T0006 §6: in the normal case the Base is only the 변경됨 tooltip; a
+// all / Changed filter (0024-D §5). A count is only ever shown for a
+// confirmed Base. In the normal case the Base is only the Changed tooltip; a
 // visible warning label appears only when the Base is unresolved or the comparison failed.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

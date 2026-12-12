@@ -1,4 +1,4 @@
-// v02test.0074 (시안 v2 · 6): a message's `[name](fg-attachment:<key>)` links as file chips.
+// v02test.0074 (Mockup v2 · 6): a message's `[name](fg-attachment:<key>)` links as file chips.
 //
 // The body keeps the link as written; the server reports the current state of each linked file on the turn
 // (`attachmentLinks`). This module turns one link into the chip's HTML — one implementation for the rendered AI message

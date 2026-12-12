@@ -39,10 +39,9 @@ describe('FlowCanvas with a server Graph', () => {
     expect(wrapper.get('[data-test="designer-canvas"]').text()).not.toMatch(/담당|표시할 노드가 없습니다/)
   })
 
-  it('shows neither the sample badge nor an ownership badge, whatever the ownership', async () => {
+  it('shows no ownership badge, whatever the ownership', async () => {
     for (const ownership of ['v01', 'conflict', 'unassigned', 'graph', 'someday']) {
       const { wrapper } = await mountCanvasScreen({ graph: layoutGraph(ownership) })
-      expect(wrapper.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="designer-canvas-ownership"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="designer-canvas"]').text()).not.toContain('담당')
       wrapper.unmount()
@@ -82,15 +81,15 @@ describe('FlowCanvas with a server Graph', () => {
       },
     })
     const flow = useVueFlow('designer-canvas:f1')
-    await flow.setViewport({ x: 40, y: -20, zoom: 0.5 })
+    await flow.setViewport({ x: -40, y: -20, zoom: 0.5 })
     await settle(4)
     // A programmatic Viewport change would reach the zero-delay save queue within these turns.
     await settle(5)
-    expect(center.activeView.value!.viewport).toEqual({ x: 40, y: -20, zoom: 0.5 })
+    expect(center.activeView.value!.viewport).toEqual({ x: -40, y: -20, zoom: 0.5 })
     expect(saves).toEqual([])
-    flow.emits.viewportChangeEnd({ x: 12, y: 34, zoom: 0.8 })
+    flow.emits.viewportChangeEnd({ x: -12, y: -34, zoom: 0.8 })
     await settle()
     await waitUntil(() => expect(saves).toHaveLength(1))
-    expect(saves).toEqual([{ positions: [], viewport: { x: 12, y: 34, zoom: 0.8 } }])
+    expect(saves).toEqual([{ positions: [], viewport: { x: -12, y: -34, zoom: 0.8, width: 1000 } }])
   })
 })

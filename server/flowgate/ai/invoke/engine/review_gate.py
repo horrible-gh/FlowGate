@@ -42,7 +42,7 @@ from flowgate.ai.invoke.engine.review_reject import (
 
 
 def _review_no_verdict_excerpt(run: Optional[dict]) -> Optional[str]:
-    """A10-3: the excerpt a human uses to judge WHY a review hop recorded no
+    """The excerpt a human uses to judge WHY a review hop recorded no
     verdict, and it must show both the provider/attempt/exit context AND the actual failure
     core (a usage-limit message, stderr, stdout or a timeout diagnosis) together — neither
     alone is enough to act on.
@@ -57,14 +57,14 @@ def _review_no_verdict_excerpt(run: Optional[dict]) -> Optional[str]:
     detail only as a last resort before the fully-generic sentence, and it is always
     composed onto the provider/attempt/exit head rather than substituted for it.
 
-    `last_message`/`stderr_tail`/`stdout_tail` can all carry raw, unfiltered process output
-    (§3.2.3): `_recover_cli_last_message` sets `last_message` to the CLI's full trimmed
+    `last_message`/`stderr_tail`/`stdout_tail` can all carry raw, unfiltered process output:
+    `_recover_cli_last_message` sets `last_message` to the CLI's full trimmed
     stdout for a `claude`-kind attempt, not just a parsed "final answer" field, so a provider
     that echoes its own outgoing `Authorization: Bearer ...` call on failure lands that value
     in `last_message` exactly as readily as in `stderr_tail`/`stdout_tail`. All three are
     routed through `_redact_secrets` before `excerpt()`. The archived-attempt fallback below
     reads the SAME `last_message` back out — `_no_output_detail` embeds it verbatim into the
-    `fallback_history[-1]["detail"]` sentence (§2.6) — so that value is redacted too;
+    `fallback_history[-1]["detail"]` sentence — so that value is redacted too;
     `timeout_diagnosis` is a watchdog-composed sentence (`_resolve_timeout_diagnostics`, pure
     f-strings over counters) that never carries process output, so it is left as-is.
 

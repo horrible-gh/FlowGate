@@ -20,7 +20,7 @@ def _error(exc: selfcheck.SelfCheckError) -> JSONResponse:
 
 
 def _baseline_arg(baseline_run_id: str | None) -> dict:
-    """0114 T#3: the optional ``baseline_run_id`` query, passed on only when it is named."""
+    """The optional ``baseline_run_id`` query, passed on only when it is named."""
     return {"baseline_run_id": baseline_run_id} if baseline_run_id else {}
 
 

@@ -78,6 +78,11 @@ export interface LoggedOutVisit {
 
 /** Open `/app<path>` with no session: the router's guard has to send the page to the sign-in address. */
 export async function visitLoggedOut(path: string): Promise<LoggedOutVisit> {
+  // The shared beforeEach signs in the other tests. This entry must actually have no session.
+  delete window.__accessToken__
+  sessionStorage.removeItem('fg_access_token')
+  sessionStorage.removeItem('fg_refresh_token')
+  localStorage.removeItem('fg_refresh_token')
   apiFake.on('* /*', notFound())
   window.history.replaceState({}, '', `/app${path}`)
   vi.resetModules()

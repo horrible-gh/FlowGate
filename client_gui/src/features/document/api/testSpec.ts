@@ -21,7 +21,7 @@
 //   cancel          POST /api/v1/documents/test-run/{run_id}/cancel {} -> { ok, run_id, status:
 //                   cancelled | cancelling } (idempotent on a finished run).
 // A single Case's run (`…/cases/{case_id}/run`), result entry (`POST /documents/test-results`) and the
-// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ 열기, D#1 §10.2 T#11 row); they are not
+// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ Open); they are not
 // wrapped. The legacy executable run (`POST /documents/test-run`) is not a test-spec run and is not
 // wrapped either.
 //
@@ -35,7 +35,7 @@
 import { documentErrorOf } from '../documentError'
 import { normalizeApiInput, normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest, postRequest, postFormRequest, downloadBlobRequest, deleteRequest } from '@shared/api'
-import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
+import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
 
 // The testSpec types live in testSpecTypes.ts; they stay importable from here.
 export * from './testSpecTypes'
@@ -86,6 +86,12 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
   }
 }
+/** F172-16: the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. */
+function toOverallCommentBy(raw: unknown): TestOverallCommentBy | null {
+  const by = record(raw)
+  const kind = by.kind === 'ai' ? 'ai' : by.kind === 'human' ? 'human' : null
+  return kind ? { kind, name: text(by.name) ?? '', at: text(by.at) } : null
+}
 /** Server `scenario_report` -> TestScenarioReport; null when the answer carries none. */
 export function toTestSpecScenario(raw: unknown): TestScenarioReport | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
@@ -95,6 +101,7 @@ export function toTestSpecScenario(raw: unknown): TestScenarioReport | null {
     runId: text(data.run_id),
     counts: { total: whole(counts.total) ?? rows.length, pass: amount(counts.pass), fail: amount(counts.fail), skip: amount(counts.skip), notRun: amount(counts.not_run) },
     overallComment: typeof data.overall_comment === 'string' && data.overall_comment.trim() ? data.overall_comment : null,
+    overallCommentBy: toOverallCommentBy(data.overall_comment_by),
     rows,
   }
 }

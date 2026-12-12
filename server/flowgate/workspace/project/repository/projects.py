@@ -143,7 +143,7 @@ def list_modules_bulk(project_ids: list[str]) -> dict[str, list[dict]]:
 def list_modules(project_id: str) -> list[dict]:
     """Modules for a project = union of groups.module and project_modules,
     mirroring get_group_tree (process_service). The 'none' bucket is titled
-    "All" (TR556 convention). Returns [{name, title}] with 'none'/All first. (M036)
+    "All". Returns [{name, title}] with 'none'/All first.
 
     Single-id wrapper over list_modules_bulk(): the union/sort/title rules live
     in one place, so the batch and single-call paths cannot drift apart.
@@ -247,7 +247,7 @@ def upsert_settings(project_id: str, data: dict[str, Any]) -> dict:
 # Preserves signatures and compatibility return keys such as project, docs_root, and module.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# project_root is deprecated and absent from D009; keep it in an in-process cache to match store.py.
+# project_root is deprecated and absent from the schema; keep it in an in-process cache to match store.py.
 _LEGACY_PROJECT_ROOTS: dict[str, str] = {}
 
 
@@ -262,7 +262,7 @@ def get_project_modules(project_id: str) -> list[dict]:
 
 
 def get_project_settings() -> list[dict]:
-    """Return all project_settings with D009 fields mapped to compatibility keys.
+    """Return all project_settings with schema fields mapped to compatibility keys.
 
     Maps project_id and storage_root_override to project, docs_root, and project_root.
     project_root is populated from the environment or cache.
@@ -344,7 +344,7 @@ def get_allowed_project_names() -> set:
 
 
 def add_allowed_project(project: str, module: str = "") -> None:
-    """Register or activate a project; ignore module because D009 does not include it."""
+    """Register or activate a project; ignore module because the project schema does not include it."""
     now = now_iso()
     get_store()._execute(
         "INSERT INTO projects (project_id, project_name, is_active, created_at, updated_at)"

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { CANVAS_CLIENT_ID } from '@shared/canvasClient'
-import i18n from '@shared/i18n'
 import type { FlowGraph, FlowGraphSelection } from '@/features/designer/center/graph/flowGraph'
 import { gateContextOf } from '@/features/designer/inspector/features/gateCard/useGateContext'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
@@ -84,19 +83,10 @@ const sections = (w: W) => w.findAll('[data-test="designer-inspector-section"]')
 const control = (w: W) => w.get('[data-test="check-settings-target"]')
 const optionNames = (w: W) => w.findAll('[data-test="check-settings-target"] option').map(o => o.text())
 
-async function openTab(w: W, key: 'settings' | 'documents' | 'qna') {
-  const label = i18n.global.t(`gui.designer.inspector.tabs.${key}`)
-  await w.findAll('[data-test="designer-inspector-tabs"] [role="tab"]').find(tab => tab.text().startsWith(label))!.trigger('click')
+async function openSettings(w: W) {
+  await w.get('[data-test="designer-inspector-tabs"] [data-tab="settings"]').trigger('click')
   await settle(3)
-  expect(w.get('[data-test="designer-inspector-body"]').attributes('data-tab')).toBe(key)
-}
-
-/** The Q&A tab of the card is shown and no part of the gate context is mounted. */
-function expectNoGatePart(w: W) {
-  expect(w.find('[data-test="check-settings-target"]').exists()).toBe(false)
-  expect(w.find('[data-test="inspector-gate-card"]').exists()).toBe(false)
-  expect(sections(w)).not.toContain('checkSettings')
-  expect(sections(w)).not.toContain('gateCard')
+  expect(w.get('[data-test="designer-inspector-body"]').attributes('data-tab')).toBe('settings')
 }
 
 /**
@@ -106,7 +96,7 @@ function expectNoGatePart(w: W) {
 async function expectNoListAfterTimeout(w: W) {
   lookupFails('timeout')
   await select(w, gateSelection())
-  await openTab(w, 'settings')
+  await openSettings(w)
   expect(kept().settings.value?.mergeTargetState?.status).toBe('timeout')
   expect(kept().cachedTargets()).toBeNull()
   expect(optionNames(w)).toEqual(['feature/v0.2.0 (미검증)'])
@@ -119,7 +109,7 @@ async function expectNoListAfterTimeout(w: W) {
 
 async function mountOnGate() {
   const w = await mountGateFrame(server)
-  await openTab(w, 'settings')
+  await openSettings(w)
   expect(sections(w)).toEqual(['checkSettings'])
   expect(optionNames(w)).toEqual(LIST)
   expect(kept().targetCache.value?.options).toEqual(LIST)
@@ -186,15 +176,15 @@ describe('the kept merge target list follows the Inspector selection', () => {
     expect((control(w).element as HTMLSelectElement).value).toBe('feature/v0.2.0')
   })
 
-  it('a tab change on the same check card keeps the card selected: the kept list stays usable after a failed lookup', async () => {
+  it('shows only the settings tab; reselecting the same card retains the confirmed list', async () => {
     const w = await mountOnGate()
-    await openTab(w, 'documents')
-    expect(w.find('[data-test="check-settings-target"]').exists()).toBe(false)
-    // The documents part of the gate card shows the same card, so the card was not left.
+    expect(w.findAll('[data-test="designer-inspector-tabs"] [role="tab"]').map(tab => tab.attributes('data-tab'))).toEqual(['settings'])
+    await select(w, { ...gateSelection() })
     expect(kept().active()).toBe(true)
     expect(kept().targetCache.value?.options).toEqual(LIST)
     lookupFails('timeout')
-    await openTab(w, 'settings')
+    await kept().reload()
+    await settle(3)
     expect(kept().settings.value?.mergeTargetState?.status).toBe('timeout')
     expect(kept().cachedTargets()).toEqual(LIST)
     expect(optionNames(w)).toEqual(LIST)
@@ -208,17 +198,12 @@ describe('the kept merge target list follows the Inspector selection', () => {
     expect(kept().targetCache.value).toBeNull()
   })
 
-  it('settings -> Q&A -> settings on the same check card keeps the card selected: a failed lookup on the return still offers the kept list', async () => {
+  it('a failed refresh on the same check card keeps the list and still sends the selected target to the server', async () => {
     const w = await mountOnGate()
-    await openTab(w, 'qna')
-    // No part of the gate context is mounted on this tab, and the card is still the Inspector's selection.
-    expectNoGatePart(w)
-    expect(kept().active()).toBe(true)
-    expect(kept().targetCache.value?.options).toEqual(LIST)
     lookupFails('timeout')
     const reads = server.requests.settingsReads().length
-    await openTab(w, 'settings')
-    // The return reads again; the lookup times out and the kept list stays the selectable one.
+    await kept().reload()
+    await settle(3)
     expect(server.requests.settingsReads().length).toBeGreaterThan(reads)
     expect(kept().settings.value?.mergeTargetState?.status).toBe('timeout')
     expect(kept().cachedTargets()).toEqual(LIST)
@@ -251,29 +236,16 @@ describe('the kept merge target list follows the Inspector selection', () => {
     expect(control(w).attributes('disabled')).toBeUndefined()
   })
 
-  it('Q&A of the check card -> a card of another kind: the card is left there as well', async () => {
+  it('check card -> another check card: the first card is left', async () => {
     const w = await mountOnGate()
-    await openTab(w, 'qna')
-    expect(kept().active()).toBe(true)
-    await select(w, otherSelection())
-    expect(kept().active()).toBe(false)
-    expect(kept().targetCache.value).toBeNull()
-    expect(kept().cachedTargets()).toBeNull()
-    await expectNoListAfterTimeout(w)
-  })
-
-  it('Q&A of the check card -> another check card: the first card is left', async () => {
-    const w = await mountOnGate()
-    await openTab(w, 'qna')
     await select(w, otherGateSelection())
     expect(kept().active()).toBe(false)
     expect(kept().targetCache.value).toBeNull()
     await expectNoListAfterTimeout(w)
   })
 
-  it('Q&A of the check card -> nothing selected, and Q&A of the check card -> the Inspector closed: the card is left', async () => {
+  it('check card -> nothing selected, then reopening and closing the Inspector: the card is left', async () => {
     const w = await mountOnGate()
-    await openTab(w, 'qna')
     await select(w, null)
     expect(kept().active()).toBe(false)
     expect(kept().targetCache.value).toBeNull()
@@ -281,7 +253,6 @@ describe('the kept merge target list follows the Inspector selection', () => {
     w.unmount()
     lookupSucceeds()
     const again = await mountOnGate()
-    await openTab(again, 'qna')
     expect(kept().active()).toBe(true)
     again.unmount()
     await settle(3)

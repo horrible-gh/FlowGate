@@ -1,4 +1,4 @@
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §1): when the server's automatic conflict resolution used up its tries, the
+// when the server's automatic conflict resolution used up its tries, the
 // card's merge window opens by itself — once per conflict (the session's merge id, else the attempt).
 //
 // It opens only for an exhaustion this page saw happen: the conflict was read here while still being worked on, or its

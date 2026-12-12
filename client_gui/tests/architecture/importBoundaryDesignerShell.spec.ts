@@ -3,6 +3,7 @@ import {
   FORBIDDEN, importBugLines, importViolations, listDifference, directFiles, NOT_ALLOWED, readFiles, readFolder, readSource, splitViolations, textViolations,
 } from '@testkit/rules/folderRules'
 import { importSpecifiers, moduleSpecifiers, importRefs } from '@testkit/rules/importScan'
+import { SHARED_PURE_IMPORTS } from '@testkit/rules/inspectorRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 import { ruleBodyOf, ruleViolations } from '@testkit/rules/styleRules'
 
@@ -64,6 +65,10 @@ const shellExceptions = (path: string, specifier: string): boolean =>
 // Parts of other features that any designer file may import, and the modules the public surfaces are matched against.
 const outsideParts = /^@\/features\/((palette|qna|gate|notifications|flowAttachments)\/|project\/(cardIds|useInspectorResource|explorer\/))/
 const inOutsideParts = (_path: string, specifier: string): boolean => outsideParts.test(specifier)
+// Only a file under inspector/ may match a table key: a path outside it (a Designer file of the same relative name) is never excepted.
+const sharedPureEdge = (path: string, specifier: string): boolean =>
+  path.startsWith('inspector/') && (SHARED_PURE_IMPORTS[path.slice('inspector/'.length)]?.includes(specifier) ?? false)
+const sharedExcept = (path: string, specifier: string): boolean => inOutsideParts(path, specifier) || sharedPureEdge(path, specifier)
 const FEATURE_SUBMODULES = /^@\/features\/(?!(project|conversation|git|document|documentWindow|files)$)|features\/project\/(api|store|types)/
 
 // The exact lines of each known bug. A line that is not listed here is a new violation: it stays in the rest of its judgment,
@@ -164,12 +169,24 @@ const SHELL_STORAGE_BUG = [
 describe('designer shell boundaries', () => {
   const shellStorageLines = () => textViolations(shellFiles(), [{ pattern: /localStorage|sessionStorage/, reason: 'persistence in the shell' }])
 
+  it('excepts a shared pure edge only for the exact inspector paths of the table', () => {
+    const spec = '@shared/utils/reviewCountChoices'
+    for (const file of ['cardRolesModel.ts', 'settingsModel.ts', 'useSettingsFieldText.ts']) {
+      expect(sharedPureEdge(`inspector/features/settings/${file}`, spec)).toBe(true)
+    }
+    // The same relative key outside inspector/, another file, and another shared module are all still violations.
+    expect(sharedPureEdge('features/settings/cardRolesModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('shell/features/settings/cardRolesModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('inspector/features/settings/otherModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('inspector/features/settings/cardRolesModel.ts', '@shared/api')).toBe(false)
+  })
+
   it.fails('product bug: designer files import shared transport modules', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: inOutsideParts }), SHARED_TRANSPORT_BUG).known).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: sharedExcept }), SHARED_TRANSPORT_BUG).known).toEqual([])
   })
 
   it('imports no shared transport module in the designer, apart from the known imports', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: inOutsideParts }), SHARED_TRANSPORT_BUG).rest).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: sharedExcept }), SHARED_TRANSPORT_BUG).rest).toEqual([])
   })
 
   it.fails('product bug: designer files import sub-modules of project, conversation, documentWindow and other features beyond the allowed surfaces', () => {

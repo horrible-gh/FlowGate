@@ -36,7 +36,7 @@ const emit = defineEmits<{ resize: [size: number]; 'resize-end': [] }>()
 
 const handle = ref<HTMLElement | null>(null)
 
-// F160-3: the Dock sizes are px inside the Designer, which the 전체 font size zooms; the pointer moves in viewport
+// F160-3: the Dock sizes are px inside the Designer, which the All font size zooms; the pointer moves in viewport
 // px, so it is divided by that zoom and the Dock edge stays under the pointer.
 const drag = createAxisResize({
   getValue: () => props.size,

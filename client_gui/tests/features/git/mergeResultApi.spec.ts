@@ -25,6 +25,7 @@ const G = 'p.m.0001'
 const SERVER_TEXT = 'server text never kept'
 const RESULTS = 'GET /api/v1/groups/:g/git/merge-result'
 const PUSH_RESULT = 'POST /api/v1/groups/:g/git/merge-result/push'
+const resultReply = (result: Record<string, unknown>) => apiFake.ok({ ok: true, result })
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   merge_id: 11,
@@ -47,7 +48,7 @@ async function lastRequest() {
 
 describe('merge results, follow-up push and fetch-refs', () => {
   it('results: one row per target; a row without id or target is dropped', async () => {
-    apiFake.on(RESULTS, apiFake.ok({ group_status: 'none', results: [row(), row({ merge_id: null }), row({ target: null })], push_candidates: 1, group_blocker: null }))
+    apiFake.on(RESULTS, resultReply({ group_status: 'none', results: [row(), row({ merge_id: null }), row({ target: null })], push_candidates: 1, group_blocker: null }))
     const view = await fetchMergeResults(G)
     expect(await lastRequest()).toMatchObject({ method: 'GET', path: '/api/v1/groups/p.m.0001/git/merge-result' })
     expect(view).toEqual({
@@ -71,7 +72,7 @@ describe('merge results, follow-up push and fetch-refs', () => {
   })
 
   it('an unmeasured remote reads as unmeasured, not as published', async () => {
-    apiFake.on(RESULTS, apiFake.ok({ results: [row({ remote: { measured: false }, push_available: false, push_blocked_reason: 'unmeasured' })] }))
+    apiFake.on(RESULTS, resultReply({ results: [row({ remote: { measured: false }, push_available: false, push_blocked_reason: 'unmeasured' })] }))
     const [result] = (await fetchMergeResults(G)).results
     expect(result.remote).toEqual({ measured: false, remoteBranchMissing: null, localAheadCount: null, containsMergeCommit: null })
     expect(result).toMatchObject({ pushAvailable: false, pushBlockedReason: 'unmeasured' })
@@ -80,7 +81,7 @@ describe('merge results, follow-up push and fetch-refs', () => {
   it('push: only the record id and its merge commit go out, never a branch', async () => {
     apiFake.on(
       PUSH_RESULT,
-      apiFake.ok({
+      resultReply({
         pushed_ref: 'refs/heads/v0.2',
         pushed_head: 'b'.repeat(40),
         target_branch: 'v0.2',
@@ -116,7 +117,7 @@ describe('merge results, follow-up push and fetch-refs', () => {
   it('fetch-refs: the project path with the group id; the group remote state comes back', async () => {
     apiFake.on(
       'POST /api/v1/projects/:p/git/fetch-refs',
-      apiFake.ok({
+      resultReply({
         fetched: true,
         base_branch: 'v0.2',
         ahead_count: 1,
@@ -158,7 +159,7 @@ describe('merge results, follow-up push and fetch-refs', () => {
   })
 
   it('fetch-refs without a group: empty body, no group part', async () => {
-    apiFake.on('POST /api/v1/projects/:p/git/fetch-refs', apiFake.ok({ fetched: true, base_branch: 'v0.2', ahead_count: null, behind_count: null, group: null }))
+    apiFake.on('POST /api/v1/projects/:p/git/fetch-refs', resultReply({ fetched: true, base_branch: 'v0.2', ahead_count: null, behind_count: null, group: null }))
     await expect(fetchRefs('p', null)).resolves.toEqual({ fetched: true, baseBranch: 'v0.2', aheadCount: null, behindCount: null, group: null })
     expect((await lastRequest()).body).toEqual({})
   })
@@ -177,7 +178,7 @@ describe('failure shapes', () => {
     const pending = fetchMergeResults(G).catch((e) => e)
     await clock.advance(60_000)
     const network = worktreeErrorOf(await pending)
-    expect(network).toMatchObject({ code: null, network: true })
+    expect(network).toMatchObject({ code: 'ERR_NETWORK', httpStatus: null, network: true })
     await restoreConnection(clock)
     clock.restore()
   })

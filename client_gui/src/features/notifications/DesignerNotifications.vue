@@ -72,7 +72,7 @@ const mergeRows = computed(() => {
 })
 // F57-3 (0057 0001-R 4.3.2, Q-9): the Q-answer AIs of the project's Flows (the open Flows' run reads joined with the
 // project-wide read, DesignerHeader `mergeFlowAiActivity` — whoever may read the Flow sees them, not only who started
-// them), "<card name> · Q 답변"; those of this project's Flows only.
+// them), "<card name> · Q Answer"; those of this project's Flows only.
 const qaRows = computed(() => {
   const flows = new Set(props.project?.groups.flatMap((group) => group.flows.map((flow) => flow.id)) ?? [])
   return props.qaResponders.filter((row) => flows.has(row.flowId))
@@ -82,7 +82,7 @@ const counts = computed(() => {
   const answering = qaRows.value.filter((row) => row.state === 'answering').length
   return { ...base, runs: base.runs + answering, bell: base.bell + mergeRows.value.length + qaRows.value.length }
 })
-/** [열기] of a merge row: the card's '병합 · 충돌' tab (the Designer's one "open this card's merge" event). */
+/** [Open] of a merge row: the card's 'Merge · Conflict' tab (the Designer's one "open this card's merge" event). */
 function openMerge(item: CardMergeItem & { flowName: string }) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId: item.flowId, nodeKey: item.nodeKey, flowName: item.flowName } }))
   close()
@@ -153,7 +153,7 @@ function outside(event: PointerEvent) {
 function place() {
   const rect = props.anchor?.getBoundingClientRect()
   if (!rect) return
-  // F160-3: the panel is fixed inside the Designer, which the 전체 font size zooms: the viewport px are divided by that
+  // F160-3: the panel is fixed inside the Designer, which the All font size zooms: the viewport px are divided by that
   // zoom (the panel's own width, min(480px, 100vw - 16px), is zoomed px too).
   const zoom = zoomOf(props.anchor)
   const viewport = window.innerWidth / zoom

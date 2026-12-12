@@ -1,4 +1,4 @@
-// flowgate.v02.0068 T#2 (0005-L §2.7 / §2.8) — horizontal / 세로 자동정렬 of a shown Graph: the input (layoutInput.ts), the
+// horizontal / Vertical auto-layout of a shown Graph: the input (layoutInput.ts), the
 // groups' order, stages and lanes (layoutLanes.ts), the bands with obstacle avoidance and pierce repair and the
 // unconnected areas (layoutBands.ts) give a candidate — the new position of every card that moves (shown and
 // movable). The candidate is checked whole before anything moves; one failed check refuses all of it:

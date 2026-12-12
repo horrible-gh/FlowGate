@@ -1,5 +1,5 @@
 <template>
-  <!-- Above the input row: the live partial text while speaking, the "transcribing… N s" line with 취소, and the last
+  <!-- Above the input row: the live partial text while speaking, the "transcribing… N s" line with Cancel, and the last
        voice error or notice (✕ dismisses it). -->
   <div v-if="voice.liveText.value && voice.phase.value !== 'idle'" class="cvn cvn-live" aria-live="polite" data-test="conv-voice-live">
     {{ voice.liveText.value }}

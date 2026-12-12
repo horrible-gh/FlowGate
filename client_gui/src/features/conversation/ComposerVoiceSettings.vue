@@ -1,9 +1,9 @@
 <template>
-  <!-- Voice section of the chat ⚙ popover: 녹음 후 (text / voice), 서비스 ▼, 모델 ▼ and 실시간. These are this person's own
-       settings (/me/ui-settings) and are saved as soon as they change; the chat settings' 저장 does not cover them.
-       An administrator can install a model right here (the same installation API as 시스템 › 음성 입력).
-       F96-8: it is the ⚙ window's 음성 tab, so no own title or divider; the same one-line rows as the 대화 / AI tabs
-       (the window's --csx-* sizes), and the license link and 관리자 기본 모델 쓰기 share one short line. -->
+  <!-- Voice section of the chat ⚙ popover: After recording (text / voice), Service ▼, Model ▼ and Real-time. These are this person's own
+       settings (/me/ui-settings) and are saved as soon as they change; the chat settings' Save does not cover them.
+       An administrator can install a model right here (the same installation API as System › Voice input).
+       F96-8: it is the ⚙ window's Voice tab, so no own title or divider; the same one-line rows as the Conversation / AI tabs
+       (the window's --csx-* sizes), and the license link and Use administrator default model share one short line. -->
   <div class="cvs" data-test="conv-voice-settings">
 
     <div v-if="!state.loaded && !state.loadError" class="cvs-note">{{ t('gui.voice.settings.loading') }}</div>
@@ -245,7 +245,7 @@ watch(
   gap: var(--csx-row-gap, 8px);
 }
 
-/* F96-8: the row shape shared with the 대화 / AI tabs (sizes from the window's --csx-* variables). */
+/* F96-8: the row shape shared with the Conversation / AI tabs (sizes from the window's --csx-* variables). */
 .cvs-row {
   display: grid;
   grid-template-columns: var(--csx-label-width, 88px) minmax(0, 1fr);

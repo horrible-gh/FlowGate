@@ -151,9 +151,9 @@ const emit = defineEmits<{
   'open-diff': [intent: GitDiffIntent]
   'open-confirm-settings': [intent: GitConfirmSettingsIntent]
   'windows-change': [windows: GitWindowDescriptor[]]
-  /** flowgate.v02test.0068: the shown Flow's Git run for its Flow tab (null = no mark). */
+  /** the shown Flow's Git run for its Flow tab (null = no mark). */
   'git-activity': [flowId: string, activity: GitTabActivity | null]
-  /** flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
+  /** the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
   'git-conflict-change': [flowId: string]
 }>()
 
@@ -229,14 +229,14 @@ useInspectorEvents(
     matches: (frame, scope) => frame.groupId === scope.flowId,
     changed: () => {
       void session.refresh()
-      // flowgate.v02test.0068: an open session worktree status names may have just ended (resolved, aborted, swept):
+      // an open session worktree status names may have just ended (resolved, aborted, swept):
       // read it again too, or its line / card would stay until the next worktree read.
       if (worktree.state.status?.blockers.some((b) => b.code === 'session_open')) worktree.refresh()
     },
   },
 )
-// flowgate.v02test.0068: the open session worktree status names for the shown Flow goes to the Git session, which shows
-// a 받아오기 conflict in the conflict card even when git/status has no conflict row for it.
+// the open session worktree status names for the shown Flow goes to the Git session, which shows
+// a Fetch conflict in the conflict card even when git/status has no conflict row for it.
 watch(
   () => {
     const groupId = session.state.flow?.groupId ?? null
@@ -251,8 +251,8 @@ watch(
   },
   { immediate: true },
 )
-// flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went as the panel reads it (a resolve, an abort,
-// 세션 중단): its Flow tab reads its conflict mark again now instead of waiting for a server event that may not come.
+// the shown Flow's conflict appeared, changed or went as the panel reads it (a resolve, an abort,
+// Abort session): its Flow tab reads its conflict mark again now instead of waiting for a server event that may not come.
 watch(
   () => {
     const row = session.pendingRow.value
@@ -350,7 +350,7 @@ function openTargetDiff(path: string, letter: string, target: string): void {
 
 provide(GIT_WORKTREE_CONTEXT, { worktree, diff, openFileDiff, openTargetDiff, confirm: askConfirm })
 
-// flowgate.v02test.0068: the shown Flow's Git run (실행) or individual 받아오기 / 병합 / 푸시, for its Flow tab — a turning
+// the shown Flow's Git run (Run) or individual Fetch / merge / Push, for its Flow tab — a turning
 // mark while it goes on, then done / update skipped / stopped with the step and code (`git-activity`). A Flow switch
 // stops the old Flow's run on this side, so its running mark goes without a result.
 const TAB_BUSY: readonly string[] = ['execution', 'update', 'merge', 'push']
@@ -485,10 +485,10 @@ watch(
   },
 )
 
-// flowgate.v02.0065 — "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
-// either the read-failure card, the "미연동" card (a status the server answered with Git off) or
+// "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
+// either the read-failure card, the "Not linked" card (a status the server answered with Git off) or
 // the 0033 exception area — a failed re-read never leaves an earlier exception card (and its
-// actions) up beside it. "미연동" also hides the header, as v12 does; it stays in the DOM.
+// actions) up beside it. "Not linked" also hides the header, as v12 does; it stays in the DOM.
 // The connect window's state is the panel's own, not the session's window list:
 // `windows-change` keeps reporting the 0033 windows only.
 //
@@ -519,10 +519,10 @@ const connectInitial = shallowRef<GitConnectInitial | null>(null)
 const connectHasStoredSecret = ref(false)
 const connectTestState = shallowRef<GitConnectTestState | null>(null)
 const connectMessage = shallowRef<GitConnectMessage | null>(null)
-// Settings saved but the Base checkout not prepared: the window offers `저장소 준비 다시 시도`.
+// Settings saved but the Base checkout not prepared: the window offers `Retry repository preparation`.
 const connectRetryProvision = ref(false)
 
-// `Git 연결` runs the existing project Git settings contracts (v0.1 GitSettingsView) through the
+// `Git Connection` runs the existing project Git settings contracts (v0.1 GitSettingsView) through the
 // same GitSource as the session — a test hands in its own. Order: test-connection → settings save
 // with Git on → provision → session refresh (0065-R §3.3). The token typed in the window goes
 // only into those request bodies: it is never kept in this state, an emit or a message.
@@ -675,7 +675,7 @@ function onConnectSubmit(form: GitConnectForm): void {
 
 async function runConnect(projectId: string, gen: number, input: GitConfigSave): Promise<void> {
 
-  // 1. The same test as `연결 테스트`: nothing is saved unless the remote answers and accepts.
+  // 1. The same test as `Connection test`: nothing is saved unless the remote answers and accepts.
   try {
     const key = testFailureKey(await connectSrc().testGitConnection(projectId, input))
     if (!connectCurrent(gen)) return
@@ -685,7 +685,7 @@ async function runConnect(projectId: string, gen: number, input: GitConfigSave):
     return stopConnect({ tone: 'error', messageKey: requestFailureKey(error, 'gui.git.connect.result.test_failed') })
   }
 
-  // 2. Save with Git on — `연결` is the Git use switch (0065-R §3.3).
+  // 2. Save with Git on — `Connection` is the Git use switch (0065-R §3.3).
   try {
     await connectSrc().saveGitConfig(projectId, input)
   } catch (error) {

@@ -28,6 +28,7 @@
           :class="{ bad: !!problem }"
           inputmode="numeric"
           autocomplete="off"
+          :placeholder="placeholder"
           :disabled="disabled"
           data-testid="setting-input"
           @keydown.enter.prevent="blurTarget"
@@ -52,8 +53,10 @@
         v-model="text"
         class="fgs-input"
         :class="{ bad: !!problem, wide, 'asr-mid': !wide }"
+        :title="wide && text ? text : undefined"
         autocomplete="off"
         spellcheck="false"
+        :placeholder="placeholder"
         :disabled="disabled"
         data-testid="setting-input"
         @keydown.enter.prevent="blurTarget"
@@ -115,19 +118,46 @@ const props = withDefaults(
     options?: SettingOption[]
     wide?: boolean
     disabled?: boolean
-    /** '' = fine; otherwise the message shown instead of committing (text kind). */
-    check?: (text: string) => string
+    /** '' = fine; otherwise the message shown instead of committing. Text kind: the only rule. Number kind: checked
+     *  first, on the text as typed and the chosen unit id ("06" can be refused before it is read as 6). */
+    check?: (text: string, unit: string) => string
     /** A rule the server refused this value for. */
     serverProblem?: string
     /** Number kind with units: choosing another unit shows the same amount in it (512 MB → 0.5 GB)
      *  and saves nothing; a decimal that is a whole stored value is accepted. Off: the shown number
      *  is committed in the chosen unit at once (F113). */
     keepAmount?: boolean
+    /** Number or text kind: every input is accepted and, when committed, first put into the value it stands for
+     *  (the field then shows that), e.g. 999 → 100. No rule message is shown on such a line. */
+    fix?: (text: string) => string
+    /** Number kind with units: the unit the stored value is in. The value is shown in that unit (not the largest
+     *  whole one), a commit also passes the chosen unit id, and a different unit is a change even for the same
+     *  amount (120 minute is not 2 hour). A string modelValue is a stored value that is not a valid amount: it is
+     *  shown as it is, and the unit may be one the select does not offer (the field then has no unit chosen). */
+    unit?: string
+    /** While true the field keeps what was typed even when modelValue changes (a save the parent could not
+     *  confirm). When it turns false the field shows modelValue again, also when modelValue did not change
+     *  (the server corrected 40 back to the 20 already there). */
+    holdInput?: boolean
+    /** Shown in an empty field (number and text kinds), e.g. the value an empty field inherits. */
+    placeholder?: string
+    /** Number kind: an empty field is a value of its own -- a modelValue of '' shows an empty field and
+     *  leaving the field empty commits '' (e.g. "inherit"). Off: an empty field breaks the number rule. */
+    optional?: boolean
+    /** The ↺ button's title in place of "back to the default (…)". */
+    resetLabel?: string
+    /** Whether the value counts as changed from its default (the ↺ button) when comparing modelValue
+     *  with defaultValue cannot tell, e.g. two stored states that show the same empty field. */
+    changed?: boolean | null
   }>(),
-  { hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false, check: undefined, serverProblem: '', keepAmount: false },
+  {
+    hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false,
+    check: undefined, serverProblem: '', keepAmount: false, fix: undefined, unit: undefined, holdInput: false,
+    placeholder: '', optional: false, resetLabel: '', changed: null,
+  },
 )
 
-const emit = defineEmits<{ commit: [value: Value] }>()
+const emit = defineEmits<{ commit: [value: Value, unit?: string] }>()
 const { t } = useI18n()
 
 const inputId = computed(() => `setting-${props.name}`)
@@ -147,33 +177,49 @@ function factor(): number {
   return props.units.find((u) => u.id === unitId.value)?.factor ?? 1
 }
 
+/** A stored value in the chosen unit, as the field shows it. */
+function amount(value: number): string {
+  const shown = value / factor()
+  return String(Number.isInteger(shown) ? shown : Math.round(shown * 100) / 100)
+}
+
+/** Number kind, optional: the "no value of its own" state (an empty field). */
+const isEmpty = (value: Value) => props.kind === 'number' && props.optional && value === ''
+
 function show(value: Value) {
-  if (props.kind === 'number') {
-    const unit = unitFor(Number(value))
-    unitId.value = unit?.id ?? ''
-    const shown = Number(value) / (unit?.factor ?? 1)
-    text.value = String(Number.isInteger(shown) ? shown : Math.round(shown * 100) / 100)
+  if (isEmpty(value)) {
+    unitId.value = unitFor(0)?.id ?? ''
+    text.value = ''
+  } else if (props.kind === 'number') {
+    unitId.value = props.unit ?? unitFor(Number(value))?.id ?? ''
+    text.value = typeof value === 'string' ? value : amount(Number(value))
   } else if (props.kind === 'text') {
     text.value = String(value ?? '')
   }
   localProblem.value = ''
 }
 
-watch(() => props.modelValue, show, { immediate: true })
+show(props.modelValue)
+watch([() => props.modelValue, () => props.unit, () => props.holdInput], () => {
+  if (!props.holdInput) show(props.modelValue)
+})
 watch(text, () => {
   // Typing clears a stale message and shows a broken rule right away; saving still waits for blur.
   localProblem.value = text.value.trim() === String(shownValue()) ? '' : problemOf()
 })
 
 function shownValue(): string {
-  if (props.kind !== 'number') return String(props.modelValue ?? '')
-  const shown = Number(props.modelValue) / factor()
-  return String(Number.isInteger(shown) ? shown : Math.round(shown * 100) / 100)
+  if (props.kind !== 'number' || typeof props.modelValue === 'string') return String(props.modelValue ?? '')
+  return amount(Number(props.modelValue))
 }
 
 function problemOf(): string {
+  if (props.fix) return ''
   const raw = text.value.trim()
-  if (props.kind === 'text') return props.check ? props.check(raw) : ''
+  if (props.kind === 'text') return props.check ? props.check(raw, '') : ''
+  if (props.optional && raw === '') return ''
+  const checked = props.check ? props.check(raw, unitId.value) : ''
+  if (checked) return checked
   const value = typedNumber()
   if (value === null) return t('gui.settings.auto.whole_number')
   if (props.max !== null && value > props.max) return t('gui.settings.auto.at_most', { max: Math.floor(props.max / factor()) })
@@ -203,6 +249,10 @@ function changeUnit() {
 }
 
 function commitText() {
+  if (props.fix) {
+    const fixed = props.fix(text.value)
+    if (fixed !== text.value) text.value = fixed
+  }
   // keepAmount: an amount shown rounded in this unit (500 MB → 0.49 GB) stands for the saved value.
   if (props.keepAmount && props.kind === 'number' && text.value.trim() === shownValue()) {
     localProblem.value = ''
@@ -211,9 +261,17 @@ function commitText() {
   const found = problemOf()
   localProblem.value = found
   if (found) return
-  const value: Value = props.kind === 'number' ? typedNumber()! : text.value.trim()
-  if (value === props.modelValue) return
-  emit('commit', value)
+  const raw = text.value.trim()
+  const value: Value | null = props.kind !== 'number' ? raw : props.optional && raw === '' ? '' : typedNumber()
+  if (value === null) return
+  if (value === props.modelValue && (props.unit === undefined || unitId.value === props.unit)) return
+  commit(value, unitId.value)
+}
+
+/** A line whose parent names the unit is told the unit too; the others get the value alone, as before. */
+function commit(value: Value, unit: string) {
+  if (props.unit === undefined) emit('commit', value)
+  else emit('commit', value, unit)
 }
 
 function commitSelect(event: Event) {
@@ -222,10 +280,15 @@ function commitSelect(event: Event) {
   if (option && option.value !== props.modelValue) emit('commit', option.value)
 }
 
-const canReset = computed(() => props.defaultValue !== undefined && props.modelValue !== props.defaultValue)
+/** The unit the default is shown (and, with `unit`, saved) in. */
+const defaultUnit = () => (props.defaultValue === undefined ? '' : unitFor(Number(props.defaultValue))?.id ?? '')
+
+const canReset = computed(() => props.defaultValue !== undefined
+  && (props.changed ?? (props.modelValue !== props.defaultValue || (props.unit !== undefined && props.unit !== defaultUnit()))))
 
 function describe(value: Value): string {
   if (props.kind === 'select') return props.options.find((o) => o.value === value)?.label ?? String(value)
+  if (isEmpty(value)) return t('gui.settings.auto.empty')
   if (props.kind === 'number') {
     const unit = unitFor(Number(value))
     return unit ? `${Number(value) / unit.factor}${unit.label}` : String(value)
@@ -234,10 +297,10 @@ function describe(value: Value): string {
 }
 
 const resetTitle = computed(() =>
-  props.defaultValue === undefined ? '' : t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
+  props.defaultValue === undefined ? '' : props.resetLabel || t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
 
 function reset() {
-  if (props.defaultValue !== undefined) emit('commit', props.defaultValue)
+  if (props.defaultValue !== undefined) commit(props.defaultValue, defaultUnit())
 }
 </script>
 

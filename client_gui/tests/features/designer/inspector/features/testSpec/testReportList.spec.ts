@@ -37,22 +37,30 @@ describe('the Canvas report button opens the report window', () => {
   })
 
   it('waits until the report can open', async () => {
-    docTestCardServer(['instruction'], ['TC-1'])
+    docTestCardServer(['scenario'], ['TC-1'])
     const gate = apiFake.hold()
     apiFake.on('GET /api/v1/documents/:doc/test-document', gate.reply)
-    const card = decisionProviderTarget('TS', ['instruction'])
+    const card = decisionProviderTarget('TS', ['scenario'])
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
     requestTestCardReport(requestOfCard)
     await settle(2)
     expect(wrapper.findComponent(ReportWindow).exists()).toBe(false)
-    gate.release(apiFake.ok(docTestCardView(['TC-1'])))
+    gate.release(apiFake.ok({
+      ...docTestCardView(['TC-1']),
+      latest_result: {
+        run_id: 'old-run', status: 'passed', overall: 'PASS',
+        created_at: '2026-11-04T10:00:00+09:00', finished_at: '2026-11-04T10:05:00+09:00',
+        summary: { counts: { pass: 1, fail: 0, blocked: 0, not_run: 0 } },
+        cases: [{ case_id: 'TC-1', status: 'PASS' }],
+      },
+    }))
     await waitUntil(() => wrapper.findComponent(ReportWindow).exists())
     wrapper.unmount()
   })
 
   it('keeps the scenario request as it was', async () => {
-    docTestCardServer(['instruction'], ['TC-1'])
-    const card = decisionProviderTarget('TS', ['instruction'])
+    docTestCardServer(['scenario'], ['TC-1'])
+    const card = decisionProviderTarget('TS', ['scenario'])
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
     requestTestCardScenario(requestOfCard)
     await waitUntil(() => wrapper.findComponent(ScenarioWindow).exists())

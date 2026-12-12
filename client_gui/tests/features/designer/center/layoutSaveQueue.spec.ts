@@ -32,7 +32,7 @@ describe('layout save queue', () => {
 })
 
 describe('layout save queue — one save per Flow on the wire', () => {
-  it('holds a newer batch until the running save settles, then sends the newest values', async () => {
+  it('holds a newer batch during a running save and retries the newest values after backoff', async () => {
     const sent: Array<[string, FlowLayoutChange]> = []
     const answers: Array<{ ok: () => void; fail: () => void }> = []
     const idle: string[] = []
@@ -53,7 +53,10 @@ describe('layout save queue — one save per Flow on the wire', () => {
     expect(sent.map(([flowId]) => flowId)).toEqual(['f1', 'f2'])
     expect(queue.busy('f1')).toBe(true)
     answers[0].fail()
-    await clock.advance(0)
+    await clock.advance(999)
+    expect(sent).toHaveLength(2)
+    expect(queue.busy('f1')).toBe(true)
+    await clock.advance(1)
     expect(sent[2]).toEqual(['f1', { positions: [{ nodeId: 'a', x: 4, y: 4 }], viewport: { x: 3, y: 3, zoom: 1 } }])
     expect(idle).toEqual([])
     answers[1].ok()

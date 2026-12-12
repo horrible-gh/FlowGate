@@ -31,10 +31,12 @@ beforeEach(() => {
 
 async function mountTab(target: InspectorTarget): Promise<Page> {
   const { wrapper } = await mountApp(TestSpecTab, { props: { target } })
+  await settle(3)
   return wrapper as unknown as Page
 }
 async function mountFrame(selection: ReturnType<typeof testSelection>, registry = inspectorRegistry): Promise<Page> {
   const { wrapper } = await mountApp(DesignerInspector, { props: { selection, registry } })
+  await settle(3)
   return wrapper as unknown as Page
 }
 const reads = (): RecordedRequest[] => server.calls('GET', '/test-document')
@@ -54,11 +56,11 @@ describe('test section — the Node changes', () => {
     expect(el(w, 'test-spec-run').exists()).toBe(false)
   })
 
-  it('a refusal belongs to its document: it is gone on another Node', async () => {
+  it('a refusal draws no sentence on its document nor on another Node', async () => {
     server.refuse('start', httpError(409, { error: 'failure_origin_pending' }))
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
-    expect(el(w, 'test-spec-failure').exists()).toBe(true)
+    expect(el(w, 'test-spec-failure').exists()).toBe(false)
     await w.setProps({ target: otherTsTarget() })
     await settle(3)
     expect(el(w, 'test-spec-failure').exists()).toBe(false)
@@ -136,8 +138,8 @@ describe('test section — the card rules of its lines', () => {
       expect(button.attributes('title'), button.attributes('data-test')).toBeTruthy()
       expect(button.attributes('aria-label'), button.attributes('data-test')).toBeTruthy()
     }
-    expect(el(w, 'test-card-brief').text()).toBe('✎')
-    expect(el(w, 'test-card-brief').attributes('aria-label')).toBe('편집')
+    // This document-only target has no stored card brief slot.
+    expect(el(w, 'test-card-brief-edit').exists()).toBe(false)
     expect(el(w, 'test-spec-run').text()).toBe('▶')
     expect(el(w, 'test-spec-run').attributes('title')).toBe('테스트 코드 실행')
     expect(el(w, 'test-card-run-history').attributes('title')).toBe('실행 #1')

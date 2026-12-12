@@ -1,7 +1,7 @@
-"""F57 ⓪ (0057 0001-R 4.3.2 / Q-9) — the AI activity inside a project's Flows that every viewer of the Flow sees.
+"""The AI activity inside a project's Flows that every viewer of the Flow sees.
 
 The bell's run tab lists the requesting user's own AI runs (``/ai-invoke/active-all``, the miniplayer's restore source,
-unchanged). An automatic Q&A responder ([AI 답변 요청], ``q_answer_invoke.dispatch_answer_run``) answers a card's
+unchanged). An automatic Q&A responder (AI answer request, ``q_answer_invoke.dispatch_answer_run``) answers a card's
 question as part of the Flow's run, whoever started it, so its run is listed here for anyone who may read the project
 (the Flow read permission, ``graph.http.envelope.authorize``), with the card whose question it answers:
 
@@ -9,7 +9,7 @@ question as part of the Flow's run, whoever started it, so its run is listed her
                "kind": "qa_answer", "node_key", "card_name", "item_seq"}],
      "flows": [{"group_id", "ai_runs"}]}
 
-F57-3 (Q-9): ``flows`` names every Flow of the project where an AI run of any kind is live (a card's AI, a responder,
+The ``flows`` field names every Flow of the project where an AI run of any kind is live (a card's AI, a responder,
 a chat command) with how many, so the bell shows its progress mark to whoever may read the project even when that Flow
 is not open in their Designer.
 
@@ -30,7 +30,7 @@ QA_ANSWER_KIND = "qa_answer"
 
 
 def flow_ai_activity(project_id: str) -> dict:
-    """The project's live Q&A responder runs with their cards (see the module head), and (F57-3, Q-9) ``flows``: every
+    """The project's live Q&A responder runs with their cards (see the module head), and ``flows``: every
     Flow of the project with a live AI run of any kind — ``[{"group_id", "ai_runs"}]``, the bell's progress mark for a
     viewer who has not opened that Flow."""
     from flowgate.ai.invoke import service as ai_invoke_service  # noqa: PLC0415

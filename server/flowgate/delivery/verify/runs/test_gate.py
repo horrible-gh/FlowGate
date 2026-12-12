@@ -63,6 +63,7 @@ def tsr_gate_state(tsr_doc: Optional[dict], *, memo: bool = False) -> dict:
         recorded = recorded or latest_any
         return {"applies": True,
                 "passed": recorded.get("overall") == "PASS" and recorded.get("status") == "passed",
+                "recorded": _result_recorded(recorded),
                 "overall": recorded.get("overall"), "run_id": recorded.get("run_id"),
                 "basis_id": test_spec_service.load_result_meta(recorded.get("result_meta")).get("basis_id"),
                 "stale": False, "basis_state": test_basis_service.VALID, "basis_reasons": []}
@@ -112,6 +113,7 @@ def tsr_gate_state(tsr_doc: Optional[dict], *, memo: bool = False) -> dict:
     return {
         "applies": True,
         "passed": latest.get("overall") == "PASS" and latest.get("status") == "passed",
+        "recorded": _result_recorded(latest),
         "overall": latest.get("overall"),
         "run_id": latest.get("run_id"),
         "basis_id": live_id,
@@ -120,6 +122,15 @@ def tsr_gate_state(tsr_doc: Optional[dict], *, memo: bool = False) -> dict:
         "basis_reasons": state["reasons"] if unchecked else [],
         **({"provisional": True} if unchecked else {}),
     }
+
+
+def _result_recorded(run: Optional[dict]) -> bool:
+    """F172-15: the result record is a recorded verdict -- PASS or FAIL, its record written (``passed`` / ``failed``)
+    and its report assembled. Not ``passed``: a FAIL is recorded and still does not pass the gate. Whether every
+    case result is written is the caller's to check (a required FAIL decides the overall before a NOT_RUN does)."""
+    run = run or {}
+    return (run.get("overall") in ("PASS", "FAIL") and run.get("status") in ("passed", "failed")
+            and run.get("error") != "report_assembly_failed")
 
 
 def _chain_stop_codes() -> tuple[str, str]:

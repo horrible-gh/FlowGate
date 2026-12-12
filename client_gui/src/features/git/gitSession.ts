@@ -269,7 +269,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
       state.conflictLoad = 'ready'
     } catch (error) {
       if (myCtx !== ctx || disposed) return
-      // flowgate.v02test.0068: a conflict card built from worktree status' open session (no git/status conflict row) can outlive
+      // a conflict card built from worktree status' open session (no git/status conflict row) can outlive
       // the session: resolving closes it while worktree status still names it for a moment. The server answers 404 for a
       // session that is not open — that is "the session ended", not a failure: drop the stale name and read Git again.
       const err = gitErrorOf(error)

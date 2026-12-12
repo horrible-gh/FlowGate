@@ -1,7 +1,7 @@
 <template>
   <!-- every open document window of this tab (mounted once by the App Shell).
-       flowgate.v02.0056 F1 — and every open 검수·반려 이력 window (DocumentHistoryWindow).
-       flowgate.v02.0056 F2-2 — and every [작성] window of a card line (SlotWriteWindow) and AI call window of a
+       and every open review·rejection history window (DocumentHistoryWindow).
+       and every [작성] window of a card line (SlotWriteWindow) and AI call window of a
        document (DocumentAiWindow).
        and the notices of the document upload / download (one toast host for the
        Inspector's lines and the windows' headers). -->
@@ -11,7 +11,7 @@
   <DocumentAiWindow v-for="win in aiWindows" :key="`ai:${win.docId}`" :win="win" />
   <!-- and every work plan edit window (features/workPlanWindow; opened from the WP card in the earlier implementation). -->
   <WorkPlanEditWindows />
-  <!-- F99-3: and the 반영결과 window and 파일 비교 window of a card (features/reflectionWindow; opened from the card's 반영결과 line). -->
+  <!-- F99-3: and the Commit reflection window and Compare files window of a card (features/reflectionWindow; opened from the card's Commit reflection line). -->
   <ReflectionWindows />
   <ToastHost :toasts="ioToasts" :dismiss-label="t('gui.document_window.close')" @dismiss="(id) => dismissDocumentIoNotice(Number(id))" />
 </template>

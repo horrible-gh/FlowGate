@@ -61,7 +61,7 @@ logger = logging.getLogger("flowgate.ai.invoke.service")
 
 
 class _AppFileLogForwarder(logging.Handler):
-    """Hand this channel's WARNING+ records to the app's file log (0504 NR0003 §8 F3).
+    """Hand this channel's WARNING+ records to the app's file log.
 
     ``config.py`` gives ``logger.json`` to LogAssist, which attaches its timed file handler
     (``logs/default.log``) to ITS OWN logger, not to the root (route_logging.get_logger,
@@ -184,19 +184,11 @@ STEP_TIMEOUT_MAX_SEC = 14400
 
 NO_OUTPUT_MAX_ATTEMPTS = 2       # per hop: the first attempt + exactly ONE no-output retry on the SAME provider
 
-# flowgate.default.0443 T0002 (R0001): ContinuousWorkDialog's 기본 설정 탭 "재시작 횟수"
-# select — the no-output retry count is now a per-run pick instead of the fixed constant
-# above. -1 is the "될 때까지" sentinel (unlimited attempts); 0..N (N = the configured
-# ceiling, the earlier change the earlier implementation) are restart counts (RESTARTS, not total attempts —
-# total = restarts + 1). Default matches the constant's pre-existing behavior exactly:
-# 1 restart == NO_OUTPUT_MAX_ATTEMPTS(2) total attempts.
-#
-# turned the fixed tuple into this function in
-# ai_invoke_service.py's parameter block. That block IS runtime.py now, so the function
-# lands here — same body, same SSOT call, one address further in.
+# The dialog selects a per-run restart count: -1 means unlimited; 0..N means
+# restarts, not total attempts (total attempts = restarts + 1). The default
+# is one restart, matching NO_OUTPUT_MAX_ATTEMPTS.
 def restart_max_attempts_choices(user_id=None) -> tuple[int, ...]:
-    """The dialog's selectable "재시작 횟수" set. SSOT is ai_execution_policy_service
-    — this used to be the fixed tuple ."""
+    """Return selectable restart counts from ai_execution_policy_service."""
     return ai_execution_policy_service.repeat_count_choices(allow_zero=True, user_id=user_id)
 
 RESTART_MAX_ATTEMPTS_DEFAULT = 1
@@ -232,11 +224,11 @@ STALL_POLL_INTERVAL_SEC = 15                 # watchdog tick: short, finite, bou
 # needs more than one tick length to come back and be joined.
 STALL_WATCHDOG_JOIN_SEC = 40
 
-# ── 0414 L0008 §1: the [검수] gate's parameters and its seven stop codes ──────────────
+# ── the review gate's parameters and its seven stop codes ──────────────
 # Nothing about a review round is STORED. Rounds used, "which stage is running", whether a
 # rejection already happened — all of it is re-derived from document_reviews plus the
-# document's revision_no/doc_review_status on every read (§2.3), which is what makes a
-# restart, a cold [이어서 진행] and an in-flight hop boundary all agree for free.
+# document's revision_no/doc_review_status on every read, which is what makes a
+# restart, a cold resume and an in-flight hop boundary all agree for free.
 # retired the frozen REVIEW_COUNT_VALUES literal that stood
 # here: resolve_review_count reads the same live SSOT the write path validates against
 # (ai_execution_policy_service.repeat_count_choices), so there is no second ceiling to
@@ -271,7 +263,7 @@ REWORK_HOP_KIND = "rework"
 CHAIN_MEMBER_HOP_KINDS = frozenset({REVIEW_HOP_KIND, REWORK_HOP_KIND})
 
 # `review_hold` is deliberately NOT reused: that name already belongs to
-# [AI 검토 모드]'s stop, and a reviewer's `hold` VERDICT is a different event.
+# AI review mode's stop, and a reviewer's `hold` VERDICT is a different event.
 # + the the earlier implementation rejection: the gate no longer stops on a round COUNT at all.
 # A finite budget cannot be "exhausted" (its last round is reworked and then the step
 # advances), and -1 has no ceiling left to reach. BOTH codes stay because chains parked
@@ -612,7 +604,7 @@ _group_resume_locks: dict[str, threading.Lock] = {}
 
 _group_resume_locks_guard = threading.Lock()
 
-# (Q153 opt-1): per-hop worker RE-SPAWN for unmanned continuous chains.
+# Per-hop worker RE-SPAWN for unmanned continuous chains.
 # The reject cause was that an uninterrupted continuous chain spawns ONE worker (one
 # provider process) that self-continues through every hop via next_token, so every
 # document was written by hop-1's provider (all three "Anthropic Claude Sonnet 5"). The
@@ -660,7 +652,7 @@ _HANDOFF_ALLOWED_FROM = {
 
 
 class HandoffGate:
-    """One run's PENDING/SEALED/OPEN/ABORT marker (T0009 §10)."""
+    """One run's PENDING/SEALED/OPEN/ABORT marker."""
 
     __slots__ = ("_lock", "_cond", "_state")
 
@@ -875,7 +867,7 @@ def _manifest_for(project_id: str, run_id: str, scratch: Path, execution_nonce: 
 
 
 class ScratchPathConflict(FileExistsError):
-    """flowgate.v02.0140 T0004 T#1: this run's scratch directory already exists.
+    """This run's scratch directory already exists.
 
     The exclusive ``mkdir`` refused a path some other execution created (a retained folder
     of a run that held the same id, or a concurrent creator). Nothing of that folder is
@@ -1561,8 +1553,7 @@ def _redact_secrets(text: Optional[str], known_tokens: Optional[Iterable[str]] =
 
 
 def _note_issued_raw_token(run: dict, token: Optional[str]) -> None:
-    """Remember every raw task token this run has handed a provider process (the earlier implementation
-    §3.2.3), so a later `_redact_secrets` call can scrub an unlabeled echo of it.
+    """Remember every raw task token this run has handed a provider process, so a later `_redact_secrets` call can scrub an unlabeled echo of it.
 
     Deliberately NOT one of the explicit fields `_persist_run_record`/`finished_payload`
     copy out of `run` — both build their own whitelisted dicts rather than serializing

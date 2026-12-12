@@ -39,7 +39,7 @@ export function nextLabel(t: Translate, te: HasKey, result: FlowCommandResult): 
 }
 
 /**
- * flowgate.chat.0017 CH0002: "첨부 승인 대기 n건" for the AI attachment requests still waiting (this run's, with the
+ * "n attachments awaiting approval" for the AI attachment requests still waiting (this run's, with the
  * Flow's total when more wait there); empty when none wait or the server could not tell.
  */
 export function attachmentPendingLine(t: Translate, result: FlowCommandResult | null): string {

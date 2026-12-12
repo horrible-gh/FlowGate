@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
-import { mergeAutoCandidate, mergeAutoOpenHarness, mergeAutoRead } from '@testkit/seed/features/designer/inspector/features/merge/mergeAutoOpenHarness'
+import type { CardMergeState } from '@/features/document'
+import { deferred } from '@testkit/time/deferred'
+import { mergeAutoCandidate, mergeAutoOpenHarness, mergeAutoOpenWithReads, mergeAutoRead, mergeAutoState } from '@testkit/seed/features/designer/inspector/features/merge/mergeAutoOpenHarness'
 
 describe('the automatic window for an exhausted conflict', () => {
   it('opens once after the automatic tries ran out and does not reopen after the person closed it', async () => {
@@ -23,15 +25,16 @@ describe('the automatic window for an exhausted conflict', () => {
   })
 
   it('handles the exhaustion answer arriving before the earlier answer that still shows the work going on', async () => {
-    const first = apiFake.hold()
-    const second = apiFake.hold()
-    const h = await mergeAutoOpenHarness(first.reply, second.reply)
+    const first = deferred<CardMergeState>()
+    const second = deferred<CardMergeState>()
+    const h = await mergeAutoOpenWithReads(first.promise, second.promise)
     h.candidates.value = [mergeAutoCandidate('2')]
     await h.settled()
-    second.release(mergeAutoRead('exhausted'))
+    expect(h.reads()).toBe(2)
+    second.resolve(mergeAutoState('exhausted'))
     await h.settled()
     expect(h.open).not.toHaveBeenCalled()
-    first.release(mergeAutoRead('running'))
+    first.resolve(mergeAutoState('running'))
     await h.settled()
     expect(h.open).toHaveBeenCalledTimes(1)
     expect(h.open).toHaveBeenCalledWith('f', 'n')

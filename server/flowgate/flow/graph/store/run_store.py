@@ -494,7 +494,7 @@ def node_run_by_token(token_id: str) -> Optional[dict]:
 
 
 def token_attempt(token_id: str) -> Optional[dict]:
-    """F172-3: the token's mapping with the attempt it was issued for (``attempt_id`` None: mapped before migration
+    """The token's mapping with the attempt it was issued for (``attempt_id`` None: mapped before migration
     151), or None (not a node token)."""
     if not available():
         return None
@@ -546,11 +546,11 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
 # changed. Its tokens are revoked, but what it registered (an instruction written and approved before the wait) is no
 # stale document: the new attempt and the card approval take it as the card's.
 REINTERPRET_REASON = "stage_reinterpret"
-# F134: the invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
+# The invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
 # command runs the test again). Its scenario and its report stay the card's too: the new attempt reuses the approved
 # scenario and the test run writes the next revision of the same report.
 REPORT_RERUN_REASON = "report_rerun"
-# F134: the invalidation reason of an attempt replaced because its instruction review ended without passing over an
+# The invalidation reason of an attempt replaced because its instruction review ended without passing over an
 # instruction that is approved (nothing rewrites an approved document, and no review of it is opened again): the
 # explicit command opens a new attempt that takes the approved instruction as it is.
 APPROVED_INSTRUCTION_REASON = "approved_instruction"
@@ -559,7 +559,7 @@ KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON, APPROVED_INSTR
 
 def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
     """the node's tokens of its invalidated attempts, mapping order — what an ended old attempt wrote with.
-    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor (F134) of one replaced
+    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor of one replaced
     to run a rejected report's test again (``REPORT_RERUN_REASON``): ``KEPT_DOCUMENT_REASONS``."""
     marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
     rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
@@ -570,7 +570,7 @@ def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
 
 
 def kept_token_ids(run_id: str, node_key: str) -> list[str]:
-    """F134: the node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
+    """The node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
     attempt whose documents stay the card's wrote with. A document an earlier ended attempt left behind that such an
     attempt registered again afterwards is the card's (``run_documents.taken_over_documents``)."""
     marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)

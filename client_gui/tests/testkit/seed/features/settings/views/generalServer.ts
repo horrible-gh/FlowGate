@@ -24,7 +24,9 @@ export interface GeneralServer {
   stored: (key: string) => string | undefined
 }
 
-const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_upload_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode'])
+const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_upload_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode', 'flow_work_dir'])
+/** What a blank or missing flow_work_dir means; GET answers it in place of a blank stored value. */
+export const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
 const MINUTES: Record<string, bigint> = { minute: 1n, hour: 60n, day: 1440n }
 
 export function serveGeneral(): GeneralServer {
@@ -34,6 +36,8 @@ export function serveGeneral(): GeneralServer {
       ai_repeat_count_max: { value: '10', type: 'integer' },
       ai_title_provider: { value: 'executor', type: 'string' },
       attach_upload_max_mb: { value: '20', type: 'integer' },
+      // Never saved: stored blank, so GET answers the default.
+      flow_work_dir: { value: '', type: 'string' },
       log_level: { value: 'INFO', type: 'string' },
       scratch_ttl_unit: { value: 'day', type: 'string' },
       scratch_ttl_value: { value: '7', type: 'integer' },
@@ -60,6 +64,11 @@ export function serveGeneral(): GeneralServer {
   }
 
   const row = (key: string) => ({ setting_key: key, setting_value: server.rows[key].value, value_type: server.rows[key].type })
+  // GET applies the effective default (service._apply_effective_defaults); the PATCH answer carries the stored value.
+  const effectiveRow = (key: string) => {
+    const r = row(key)
+    return key === 'flow_work_dir' && !r.setting_value.trim() ? { ...r, setting_value: FLOW_WORK_DIR_DEFAULT } : r
+  }
 
   function patch(request: RecordedRequest): Reply {
     const updates = { ...((request.body as { updates?: Record<string, string> } | null)?.updates ?? {}) }
@@ -92,7 +101,7 @@ export function serveGeneral(): GeneralServer {
   apiFake.on('GET /api/v1/system/settings', () =>
     server.failSettingsGet
       ? httpError(server.failSettingsGet, { detail: 'boom' })
-      : apiFake.ok({ settings: Object.keys(server.rows).sort().map(row) }))
+      : apiFake.ok({ settings: Object.keys(server.rows).sort().map(effectiveRow) }))
   apiFake.on('PATCH /api/v1/system/settings', (request) => {
     const answer = patch(request)
     if (!held) return answer

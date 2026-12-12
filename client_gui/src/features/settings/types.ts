@@ -1,4 +1,4 @@
-// Environment Settings (환경 설정) domain types — mirrors the server's
+// Environment Settings (Preferences) domain types — mirrors the server's
 // /api/v1/workspaces and /api/v1/system/{users,security} payloads.
 
 import type { CapabilityBlock, MyProject, MyTeam } from '@/core/auth/currentUser'
@@ -210,7 +210,7 @@ export interface SecurityResponse {
   signed_out?: number
 }
 
-// ── 시스템 › 일반 (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
+// ── System › General ─────────────────────────────
 
 /** GET /system/storage-root (storage/paths.describe_storage_root). Read only here. */
 export interface SystemStorageRoot {
@@ -232,7 +232,7 @@ export interface SystemSettingRow {
 
 export type ScratchUnit = 'minute' | 'hour' | 'day'
 
-// ── 시스템 › System Agent (flowgate.v02.0076 T#4, D §2.6) ─────────────────────
+// ── System › System Agent ─────────────────────
 
 export type AgentLocation = 'local' | 'remote'
 export type AgentCapability = 'ai_cli' | 'ai_api' | 'storage'
@@ -299,7 +299,7 @@ export interface AgentEnrollment {
   expires_at: string
 }
 
-// ── Project lookup · 시스템 › 전체 프로젝트 (flowgate.v02.0076 T#5, D §2.3/§2.4/§2.8) ─────
+// ── Project lookup · System › All Projects ─────
 
 /** One module of a project row (GET /projects attaches `name` and `title`). */
 export interface ProjectModuleRef {
@@ -343,7 +343,7 @@ export interface ProjectGitConfig {
   has_secret: boolean
 }
 
-/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is 미설정, not an error. */
+/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is Not configured, not an error. */
 export type ProjectGitConfigView =
   | { configured: true; config: ProjectGitConfig }
   | { configured: false; config: null }
@@ -504,7 +504,7 @@ export interface TeamCatalogDetail {
   members: WorkspaceTeamMember[]
 }
 
-// ── System › 환경변수 · PATH (flowgate.v02test.0114, common contract of cards 1~5) ──
+// ── System › Environment variables · PATH ──
 
 /** A row of GET /env-vars. `value` is always null for a secret row (read it with GET /env-vars/{id}/value). */
 export interface EnvVar {

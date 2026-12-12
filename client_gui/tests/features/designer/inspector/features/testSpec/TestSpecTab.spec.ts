@@ -3,6 +3,7 @@
 // until the server's finish event, the refusals of the cancel).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import TestSpecTab from '@/features/designer/inspector/features/testSpec/TestSpecTab.vue'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
@@ -20,6 +21,8 @@ import {
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecTabServer'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 installInspectorFeatureMessages()
 
@@ -54,7 +57,8 @@ const reads = (): RecordedRequest[] => server.calls('GET', '/test-document')
 const activityReads = (): RecordedRequest[] => server.calls('GET', '/ai-invoke/active')
 const runsOf = (): RecordedRequest[] => server.calls('POST', '/test-spec/runs')
 const cancelsOf = (): RecordedRequest[] => server.calls('POST', '/cancel')
-const FAILURE_PERMISSION = '권한이 없어 거절되었습니다. 관리자 또는 테스트 실행 권한이 필요합니다.'
+/** The section draws its section cards only: no sentence, notice or button outside them (a refusal included). */
+const outsideLines = (w: Page) => el(w, 'inspector-test-spec').findAll(':scope > :not([data-test="inspector-slot-list"])')
 
 describe('test section — reading', () => {
   it('a specification TS: one read of its test view; state, verdict, Case tally, counts, recent runs, ▶ Run and the open buttons', async () => {
@@ -67,8 +71,9 @@ describe('test section — reading', () => {
     // the scenario line is its state badge only — no case tally beside it.
     expect(el(w, 'test-card-scenario-summary').exists()).toBe(false)
     expect(el(w, 'test-card-instruction-summary').exists()).toBe(false)
-    expect(textOf(w, 'test-card-report-summary')).toBe('통과 2 · 실패 0 · 막힘 0 · 미실행 1')
+    expect(el(w, 'test-card-report-summary').exists()).toBe(false)
     expect(await historyRuns(w)).toEqual(['tr_0'])
+    expect(document.querySelector('[data-test="test-spec-history-row"][data-run="tr_0"]')?.textContent).toContain('통과 2 · 실패 0 · 막힘 0 · 미실행 1')
     expect(isDisabled(w, 'test-spec-run')).toBe(false)
     expect(el(w, 'test-spec-cancel').exists()).toBe(false)
     expect(el(w, 'test-spec-reason').exists()).toBe(false)
@@ -96,7 +101,7 @@ describe('test section — reading', () => {
     const w = await mountTab(tabTarget('v01', LEGACY_TS_NODE))
     expect(el(w, 'inspector-test-spec').attributes('data-form')).toBe('legacy')
     expect(w.find('[data-test="test-spec-legacy"]').exists()).toBe(false)
-    expect(w.findAll('[data-slot]').length).toBe(3)
+    expect(w.findAll('[data-slot]').map(row => row.attributes('data-slot'))).toEqual(['scenario', 'report'])
   })
 
   it('the scenario and report entries are connected; opening them is independent of execution', async () => {
@@ -119,8 +124,9 @@ describe('test section — reading', () => {
   ])('a failed read (%s) shows why with a retry that reads again', async (_label, refusal, text) => {
     // the refusal is given for every read until the test changes it; a network failure is retried by the transport
     apiFake.on(VIEW_ROUTE, refusal())
+    if (_label === 'network') apiFake.on('GET /auth/connection-check', networkError())
     const w = await mountTab(tabTarget())
-    for (let i = 0; i < 30 && !el(w, 'inspector-pane-state').exists(); i += 1) {
+    for (let i = 0; i < 30 && (!el(w, 'inspector-pane-state').exists() || el(w, 'inspector-pane-state').attributes('data-state') !== 'error'); i += 1) {
       await clock.advance(1000)
       await settle(2)
     }
@@ -129,7 +135,12 @@ describe('test section — reading', () => {
     expect(isDisabled(w, 'test-spec-run')).toBe(true)
     const failed = reads().length
     apiFake.on(VIEW_ROUTE, apiFake.ok(server.view(TS_DOC)))
-    await click(w, 'inspector-pane-retry')
+    if (_label === 'network') {
+      // Connection recovery automatically rereads the document; the retry button goes away.
+      await restoreConnection(clock)
+      await clock.advance(INSPECTOR_REFRESH_COALESCE_MS)
+      await waitUntil(() => expect(el(w, 'inspector-pane-state').exists()).toBe(false))
+    } else await click(w, 'inspector-pane-retry')
     expect(reads().length).toBeGreaterThan(failed)
     expect(stateOfPage(w)).toBe('done')
   })
@@ -182,7 +193,7 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     events.open()
     await click(w, 'test-spec-run')
     // The server reads its run list and its live run separately (seen live: active_run null, last_execution cancelling).
-    apiFake.on(VIEW_ROUTE, apiFake.ok({ ...server.view(TS_DOC), active_run: null }), (request) => apiFake.ok(server.view(request.path.split('/')[4]!)))
+    apiFake.on(VIEW_ROUTE, () => apiFake.ok({ ...server.view(TS_DOC), active_run: null }), (request) => apiFake.ok(server.view(request.path.split('/')[4]!)))
     await click(w, 'test-spec-cancel')
     expect(cancelsOf()[0]!.path).toContain('/tr_1/cancel')
     expect(stateOfPage(w)).toBe('cancelling')
@@ -196,21 +207,16 @@ describe('test section — ▶ Run and ■ Cancel', () => {
   })
 
   it.each([
-    ['409 run_in_progress (started elsewhere)', 'run_in_progress', '이미 실행 중이거나 AI 실행 중이라 거절되었습니다. 상태를 다시 읽었습니다.'],
-    ['409 doc_not_approved (unapproved meanwhile)', 'doc_not_approved', '테스트 지시가 승인되지 않아 거절되었습니다. 상태를 다시 읽었습니다.'],
-    ['409 tsr_already_approved', 'tsr_already_approved', '결과 보고서가 이미 승인되어 거절되었습니다.'],
-    ['409 failure_origin_pending', 'failure_origin_pending', 'FAIL 원인 검토가 남아 있어 거절되었습니다. 문서 창에서 처리합니다.'],
-    ['422 no_automated_bindings', 'no_automated_bindings', '서버가 실행할 수 있는 자동 케이스가 없어 거절되었습니다.'],
-    ['423 (an AI run took the group)', 'locked', '이미 실행 중이거나 AI 실행 중이라 거절되었습니다. 상태를 다시 읽었습니다.'],
-    ['409 another code', 'odd_state', '서버 상태가 바뀌어 실행이 거절되었습니다. 상태를 다시 읽었습니다.'],
-    ['500', 'server', '테스트를 실행하지 못했습니다.'],
-    ['network', 'network', '서버에 연결하지 못했습니다.'],
-  ])('a refused start (%s) shows the refusal and reads the view and the guard again', async (_label, code, text) => {
-    const state = server.state()
-    if (code === 'run_in_progress') state.active = liveRun('tr_other')
-    if (code === 'doc_not_approved') state.review = 'revised'
-    if (code === 'tsr_already_approved') state.tsrReview = 'approved'
-    if (code === 'locked') server.flags.running = true
+    ['409 run_in_progress (started elsewhere)', 'run_in_progress'],
+    ['409 doc_not_approved (unapproved meanwhile)', 'doc_not_approved'],
+    ['409 tsr_already_approved', 'tsr_already_approved'],
+    ['409 failure_origin_pending', 'failure_origin_pending'],
+    ['422 no_automated_bindings', 'no_automated_bindings'],
+    ['423 (an AI run took the group)', 'locked'],
+    ['409 another code', 'odd_state'],
+    ['500', 'server'],
+    ['network', 'network'],
+  ])('a refused start (%s) draws no sentence outside the section cards and reads the view and the guard again', async (_label, code) => {
     server.refuse('start', code === 'locked'
       ? httpError(423, { error: { code: 'GROUP_AI_RUN_LOCKED', message: 'm', run_live: true } })
       : code === 'server'
@@ -219,6 +225,11 @@ describe('test section — ▶ Run and ■ Cancel', () => {
           ? networkError()
           : httpError(code === 'no_automated_bindings' ? 422 : 409, { error: code }))
     const w = await mountTab(tabTarget())
+    const state = server.state()
+    if (code === 'run_in_progress') state.active = liveRun('tr_other')
+    if (code === 'doc_not_approved') state.review = 'revised'
+    if (code === 'tsr_already_approved') state.tsrReview = 'approved'
+    if (code === 'locked') server.flags.running = true
     await click(w, 'test-spec-run')
     if (code === 'network') {
       // the failed start starts the connection probe, which holds the reads until it answers
@@ -226,9 +237,10 @@ describe('test section — ▶ Run and ■ Cancel', () => {
       await settle(3)
     }
     expect(runsOf()).toHaveLength(1)
-    expect(textOf(w, 'test-spec-failure')).toBe(text)
-    expect(reads()).toHaveLength(2)
-    expect(activityReads()).toHaveLength(2)
+    expect(outsideLines(w)).toHaveLength(0)
+    // A transport failure also triggers an automatic reconnect read.
+    expect(reads()).toHaveLength(code === 'network' ? 3 : 2)
+    expect(activityReads()).toHaveLength(code === 'network' ? 3 : 2)
     // What the read again found decides the buttons now.
     if (code === 'run_in_progress') {
       expect(stateOfPage(w)).toBe('executing')
@@ -246,13 +258,13 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     }
   })
 
-  it('403 on start: the refusal, then ▶ Run disabled with the permission reason; nothing more is sent for this document', async () => {
+  it('403 on start: ▶ Run disabled with the permission reason as its tooltip, no sentence; nothing more is sent for this document', async () => {
     server.flags.allowed = false
     const w = await mountTab(tabTarget())
     // No permission list on the client: the operation is offered until the server answers.
     expect(isDisabled(w, 'test-spec-run')).toBe(false)
     await click(w, 'test-spec-run')
-    expect(textOf(w, 'test-spec-failure')).toBe(FAILURE_PERMISSION)
+    expect(outsideLines(w)).toHaveLength(0)
     expect(isDisabled(w, 'test-spec-run')).toBe(true)
     expect(reasonOf(w)).toBe('테스트 실행 권한(관리자 또는 테스트 실행 권한)이 없어 서버가 거절했습니다.')
     await click(w, 'test-spec-run')
@@ -278,12 +290,12 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     expect(isDisabled(w, 'test-spec-run')).toBe(false)
   })
 
-  it('403 on cancel: ■ Cancel disabled with the permission reason; the live run goes on', async () => {
+  it('403 on cancel: ■ Cancel disabled with the permission reason as its tooltip, no sentence; the live run goes on', async () => {
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
     server.flags.allowed = false
     await click(w, 'test-spec-cancel')
-    expect(textOf(w, 'test-spec-failure')).toBe(FAILURE_PERMISSION)
+    expect(outsideLines(w)).toHaveLength(0)
     expect(isDisabled(w, 'test-spec-cancel')).toBe(true)
     expect(reasonOf(w)).toBe('테스트 실행 권한(관리자 또는 테스트 실행 권한)이 없어 서버가 거절했습니다.')
     expect(stateOfPage(w)).toBe('queued')
@@ -291,13 +303,13 @@ describe('test section — ▶ Run and ■ Cancel', () => {
     expect(cancelsOf()).toHaveLength(1)
   })
 
-  it('a cancel of a run already gone (404): the refusal, and the read again shows the finished run', async () => {
+  it('a cancel of a run already gone (404): no sentence, and the read again shows the finished run', async () => {
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
     server.finishLive(TS_DOC, 'passed')
     server.refuse('cancel', httpError(404, { error: 'run_not_found', run_id: 'tr_1' }))
     await click(w, 'test-spec-cancel')
-    expect(textOf(w, 'test-spec-failure')).toBe('문서나 실행을 찾을 수 없습니다. 상태를 다시 읽었습니다.')
+    expect(outsideLines(w)).toHaveLength(0)
     expect(stateOfPage(w)).toBe('done')
     expect(el(w, 'test-spec-cancel').exists()).toBe(false)
   })

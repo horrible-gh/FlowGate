@@ -41,7 +41,7 @@ async function render() {
   await settle(2)
   return mounted
 }
-const reportWindow = () => document.body.querySelector('[data-test="report-tag"]')?.closest('.ui-modeless-panel') ?? null
+const reportWindow = () => document.body.querySelector('[data-test="report-window"]')?.closest('.ui-modeless-panel') ?? null
 
 afterEach(() => {
   wrapper?.unmount()
@@ -93,6 +93,7 @@ describe('test card windows stay open whatever is selected', () => {
     selected.value = again
     await settle(2)
     expect(testCardWindowCards.get(testCardSessionKey(again))).toBe(again)
-    expect(reportWindow()!.textContent).toContain('다시 고른 카드')
+    expect(reportWindow()).not.toBeNull()
+    expect(context!.target.value?.title).toBe('다시 고른 카드')
   })
 })

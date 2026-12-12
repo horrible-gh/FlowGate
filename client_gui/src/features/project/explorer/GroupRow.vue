@@ -5,7 +5,7 @@
        the trailing ⋯ opens the same Group menu as a right click (shown on hover, selection
        or focus). Its click stops at the button, so it never selects or toggles the row. An archived Group (only in
        an "아카이브 포함" tree) is drawn dimmed, like an archived Flow, and says 「아카이브」.
-       flowgate.v02test.0077: hovering the row shows the module key ids are written with (`v02test`), not the
+       hovering the row shows the module key ids are written with (`v02test`), not the
        changeable display name. -->
   <ExplorerRowFrame
     :class="{ 'is-archived': group.archived }"

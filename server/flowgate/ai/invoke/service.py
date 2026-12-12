@@ -33,7 +33,7 @@ def _rollback_partial_group_admission(kwargs: dict, active_before: dict | None,
     start_run acquires a durable group lease before token/mention/scratch/run setup. Several
     operations after that acquire can raise. The normal named failures clean themselves up,
     but an unexpected exception used to escape with the lease still present, leaving the UI
-    on [AI 해제] even though no worker ever started.
+    on the AI release action even though no worker ever started.
 
     Never touch a lease that existed before this call, a project-scoped run, or a lease whose
     run is already present in the live registry. Those are real owners, not partial admission.

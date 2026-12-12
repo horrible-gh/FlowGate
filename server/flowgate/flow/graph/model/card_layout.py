@@ -18,7 +18,7 @@ Direction (``resolve``): this request (``layout.direction``) -> the Flow's own d
 moves, else horizontal) -> none: the caller asks once (409 ``layout_preference_required``) and saves the answer as the
 preference.
 
-F164-4: ``flow_direction`` is ``card_tidy.judge`` (the tidy judgement); tidying, undo, the auto mode's learning and the
+``flow_direction`` is ``card_tidy.judge`` (the tidy judgement); tidying, undo, the auto mode's learning and the
 line wrap (Z / rieul) are ``card_tidy``'s. ``positions`` takes a learned gap (``step``) and points a wrap planned
 (``planned``).
 """
@@ -36,7 +36,7 @@ STEP_Y = 160               # vertical: the next card this far below
 BOX_W, BOX_H = 200, 100    # two cards nearer than this on both axes overlap (``auto_layout``'s collision box)
 MAX_LINE_SHIFTS = 50
 MAX_FREE_LINES = 20
-START = (0.0, 0.0)         # F157: where a chat's start card is drawn
+START = (0.0, 0.0)         # Where a chat's start card is drawn
 
 Point = tuple[float, float]
 

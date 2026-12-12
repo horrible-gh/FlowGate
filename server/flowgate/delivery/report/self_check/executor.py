@@ -25,7 +25,7 @@ class OwnershipError(RuntimeError):
     """A failed spawn. ``ownership`` is what was learnt about the run's processes before the
     failure (spawn's keys). The failure proves no process absent -- a supervisor or target
     may already exist -- so the caller proves the tree from this and the run's stored
-    ``owner_marker`` before it ends the run or frees anything (0080 T#1).
+    ``owner_marker`` before it ends the run or frees anything.
 
     ``created=False`` only when spawn knows no process was created (the owner could not be
     set up, the pre-spawn record failed, or Popen itself raised OSError)."""

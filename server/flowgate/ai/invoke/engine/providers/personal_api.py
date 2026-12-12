@@ -61,7 +61,7 @@ def provider_secret(provider: dict) -> Optional[str]:
 
 
 def complete_prompt(provider: dict, prompt: str, *, timeout: float, max_tokens: int, handle=None):
-    """One run-less prompt (chat title, policy assistant, 실행 확인). Returns a ProbeOutcome."""
+    """One run-less prompt (chat title, policy assistant, execution check). Returns a ProbeOutcome."""
     from flowgate.ai.invoke.engine import runtime as rt
     from flowgate.ai.invoke.engine.providers import api as provider_api
     from flowgate.infra.crypto.api_key import ApiKeyCryptoError

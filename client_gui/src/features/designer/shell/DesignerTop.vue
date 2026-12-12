@@ -8,7 +8,7 @@
        Group / Flow lists go to the Menu Bar's recent submenus. the earlier change the earlier implementation: the open Flow's
        server run status goes to the Toolbar's run dot (F2-1: with its waiting cards).
        the menu targets also go to
-       the Toolbar's 정렬 / 배치 ▾ (the same availability as the Edit menu's 정렬 / 배치).
+       the Toolbar's Sort / Layout ▾ (the same availability as the Edit menu's Sort / Layout).
        the run phase goes to both (the run commands of each phase) and the run band (status,
        command, idle reason, executions) to the Toolbar, in place of 0056's waiting cards line. -->
   <header class="designer-top" data-test="designer-top">
@@ -89,12 +89,12 @@ const props = withDefaults(
     targets: DesignerMenuTargets
     /** Recent Project / Group / Flow entries for the File menu (0043). */
     recent?: DesignerRecentLists
-    /** flowgate.v02.0045 TR0020 rev2: the Toolbar's 검증 is available. */
+    /** the Toolbar's verification is available. */
     canValidate?: boolean
     canArchive?: boolean
     archiveBusy?: boolean
     archiveReason?: string
-    /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (the Center session's). */
+    /** the Toolbar's [선택] mode is on (the Center session's). */
     selectMode?: boolean
     /** the open Flow's run band (runBandView), or null. */
     runBand?: DesignerRunBand | null

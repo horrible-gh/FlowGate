@@ -4,8 +4,8 @@ six font size values (see "Designer font size" below).
 
 Three things live here and nowhere else:
 
-* **The numbers.** the earlier implementation is the single source of truth for the nine values a user
-  may pick and for the default.  No screen and no schema (DB0004 §0-2) restates them;
+* **The numbers.** This module defines the nine retention values a user
+  may pick and for the default.  Neither the screen nor the schema restates them;
   the GET/PATCH envelope ships the domain so the settings screen draws the server's list
   instead of holding a copy that eventually disagrees.
 * **Reading.**  ``resolve_ui_settings`` is the only reader.  Two readers with two
@@ -167,7 +167,7 @@ def defaults() -> dict:
     """The settings of somebody who has never saved (branch 4).
 
     ``updated_at`` is None here and NOT NULL in the table on purpose: the null is the
-    shape of "there is no row", not the value of a column (DB0004 §2-6).
+    shape of "there is no row", not the value of a column.
     """
     return {
         RETENTION_FIELD: RETENTION_DEFAULT_MINUTES,
@@ -389,9 +389,8 @@ def resolve_ui_settings(user_id: Optional[str]) -> tuple[dict, bool]:
     """Return (settings, is_default) for a user.
 
     The repair stays in memory: if reading wrote its correction back, the value that
-    caused the trouble would already be gone by the time anybody looked at the table
-    (DB0004 §2-4).  Reading also never creates a row — that absence is the answer to
-    "has this person ever saved" (DB0004 §5-2).
+    caused the trouble would already be gone by the time anybody looked at the table. Reading also never creates a row: absence answers
+    "has this person ever saved".
     """
     settings, is_default, _unavailable = _resolve(user_id)
     return settings, is_default
@@ -505,7 +504,7 @@ def validate_patch(patch: dict) -> None:
                 )
             continue
         if value not in RETENTION_DOMAIN_MINUTES:
-            # The list comes from §1-1 rather than the sentence, so the message cannot
+            # The list comes from RETENTION_DOMAIN_MINUTES, so the message cannot
             # outlive the domain it describes.
             raise UiSettingsError(
                 field,
@@ -519,7 +518,7 @@ def save_ui_settings(user_id: Optional[str], patch: dict) -> dict:
     """Validate, write the sent columns only, and answer with a fresh read.
 
     An empty patch writes nothing and creates nothing: a defaults row would flip
-    ``is_default`` to false for somebody who never chose anything (DB0004 §3-4).
+    ``is_default`` to false for somebody who never chose anything.
     """
     validate_patch(patch)
     voice_preferences.save(user_id, {key: value for key, value in patch.items() if key in voice_preferences.DEFAULTS})

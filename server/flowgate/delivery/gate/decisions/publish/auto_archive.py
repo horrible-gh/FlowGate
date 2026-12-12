@@ -1,7 +1,7 @@
 """C (v02test.0024.0006-B C-1): a confirm gate's archive ON archives the Flow once its run completes.
 
 The confirm card's ``archive`` switch was the Git checkpoint only (``publish``: ``refs/flowgate/gate-archive/<id>``);
-the Flow stayed in the active tree until a person pressed the toolbar [아카이브]. The contract asked for is: archive ON on
+the Flow stayed in the active tree until a person pressed the toolbar [Archive]. The contract asked for is: archive ON on
 a confirm whose approval and its post-processing are done -> that Flow is archived with no extra click.
 
 When: the run's completion (``settle``: ``idle(completed)``). A confirm held by its accepted publish job keeps its run

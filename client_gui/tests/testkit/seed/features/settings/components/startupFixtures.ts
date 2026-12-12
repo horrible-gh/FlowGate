@@ -1,4 +1,5 @@
 // Start-time settings fixtures: the server's startup view and the delegated account that may manage system settings.
+import { apiFake } from '@testkit/network/apiFake'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { resetSystemStartup } from '@/features/settings/components/systemStartup'
 import type { StartupView } from '@/features/settings/systemRuntimeApi'
@@ -19,7 +20,10 @@ export const STARTUP_VIEW = {
 /** Give the shared store exactly these system actions; every other system action is refused. */
 export function grantSystem(allowed: readonly string[]): void {
   const refused = Object.fromEntries(SYSTEM_ACTIONS.filter((action) => !allowed.includes(action)).map((action) => [action, { reason: 'system_admin_only' }]))
-  setSystemCapabilities(parseCapabilities(wireBlock(SYSTEM_ACTIONS, null, refused)))
+  const capabilities = wireBlock(SYSTEM_ACTIONS, null, refused)
+  setSystemCapabilities(parseCapabilities(capabilities))
+  // Refusals refresh the authenticated identity, including the delegated system actions.
+  apiFake.on('GET /auth/me', apiFake.ok({ username: 'delegated', email: null, is_admin: false, capabilities, teams: [], projects: [] }))
 }
 
 /** A fresh start: nothing read yet, and a delegated account that may read and manage the system settings. */

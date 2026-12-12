@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'シナリオ',
     card_document_brief: '指示書',
     card_document_brief_blank: '{kind} · 空 — 押して書く',
-    latest_definition_notice: '最新定義 {latest} を表示中。実行はリビジョン {revision} を維持します。保護されたカードと入力は変更できません。',
-    pinned_revision_notice: '実行に固定されたリビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
-    past_revision_notice: 'リビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
     tabs_label: '開いているフロー',
     close_tab: '{name} を閉じる',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -33,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: '実行中', paused: '一時停止', stopping: '停止中' },
     tab_chat: 'チャットAI応答中',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AIが解決中', resolving_progress: 'AIが解決中 · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'アーカイブ済み',
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'グラフを読み込めませんでした',
     document_storage_unwritable: '保存失敗: 文書ストレージエラー。編集内容は保持されています。',
     retry: '再試行',
-    sample_data: 'サンプルデータ',
     canvas_label: '{name} キャンバス',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
@@ -185,7 +181,7 @@ export default {
       done: '完了',
       blocked: '保留',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'モデルの容量超過により呼び出しが終了しました。',
@@ -228,7 +224,7 @@ export default {
     },
     ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
-    // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
+    // Working (two kinds while it runs) · Waiting for approval · Approved, and the rest.
     card_states: {
       canceled: '取消済み',
       needs_intervention: '介入が必要',
@@ -265,7 +261,7 @@ export default {
       pending: '準備',
       closed: 'クローズ',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
     approval: {
       approve: '承認',
       hint: 'このカードの指示書と結果を承認します',
@@ -426,12 +422,12 @@ export default {
     project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · ID に使う名前: {key}',
     archived: 'アーカイブ済み',
     cards: 'カード',
     enter_open: 'Enter で開く',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'プロジェクトを開いてください',
     open_project: 'プロジェクトを開く',
   },

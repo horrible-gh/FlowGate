@@ -1,4 +1,9 @@
 // Project list, storage-root and git answers for the project settings screens' specs, on apiFake.
+import { useCurrentUser, type CurrentUser } from '@/core/auth/currentUser'
+import { loadSettingsAccess, resetSettingsAccess } from '@/features/settings/capabilities'
+import { parseCapabilities } from '@shared/permissions/capabilities'
+import { PROJECT_ACTIONS, SYSTEM_ACTIONS, serveSeededUserRefresh, setCurrentUserWithCaps, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { settle } from '@testkit/time/settle'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError, notFound, serverError } from '@testkit/network/httpErrors'
 import { callOf } from '@testkit/seed/features/settings/settingsReplies'
@@ -67,14 +72,26 @@ const failure = (status: number) => httpError(status, { detail: status === 403 ?
 const projectIdOf = (path: string) => decodeURIComponent(path.split('/')[4] ?? '')
 
 /** The three project reads: the list, the storage root and the git config (the probe shares the list route). */
-export function serveProjects(): void {
+export function serveProjects(withCapabilities = false): void {
   // Any other read is refused, so an unexpected request shows up in the request log.
   apiFake.on('GET /api/v1/*', serverError('unexpected request in test'))
   apiFake.on('GET /api/v1/projects', (request) => {
     if (request.query.status === 'active') return apiFake.ok({ projects: projectState.capRows })
     const status = projectState.fail[callOf(request)]
     if (status) return failure(status)
-    return apiFake.ok(projectState.listBody ?? { projects: projectState.projects })
+    if (projectState.listBody !== null) return apiFake.ok(projectState.listBody)
+    if (!withCapabilities) return apiFake.ok({ projects: projectState.projects })
+    const admin = useCurrentUser().user.value?.isAdmin === true
+    const overrides = projectState.capRows as { project_id: string; capabilities: unknown }[]
+    const projects = (projectState.projects as { project_id: string }[]).map((row) => ({
+      ...row,
+      capabilities: overrides.find((entry) => entry.project_id === row.project_id)?.capabilities
+        ?? (admin ? wireBlock(PROJECT_ACTIONS, 'role_admin') : wireBlock(PROJECT_ACTIONS, 'role_viewer', {
+          'project.settings.read': { reason: 'role_limit' },
+          'project.member.read': { reason: 'role_limit' },
+        })),
+    }))
+    return apiFake.ok({ projects })
   })
   apiFake.on('GET /api/v1/projects/:id/storage-root', (request) => {
     const status = projectState.fail[callOf(request)]
@@ -88,4 +105,16 @@ export function serveProjects(): void {
     if (status) return failure(status)
     return apiFake.ok(projectState.gits[projectIdOf(request.path)] ?? { ok: true, configured: false, config: null })
   })
+}
+
+/** Current settings access is established by reading the menu's permission lists before exercising project-screen reads. */
+export async function seedProjectSettingsAccess(user: CurrentUser): Promise<void> {
+  const refused = user.isAdmin ? {} : Object.fromEntries(SYSTEM_ACTIONS.map((action) => [action, { reason: 'system_admin_only' }]))
+  setCurrentUserWithCaps({ ...user, capabilities: parseCapabilities(wireBlock(SYSTEM_ACTIONS, user.isAdmin ? 'system_admin' : null, refused)) })
+  serveSeededUserRefresh()
+  apiFake.on('GET /api/v1/workspaces', apiFake.ok({ workspaces: [], can_create: user.isAdmin }))
+  apiFake.on('GET /api/v1/system/agents', apiFake.ok({ agents: [] }))
+  await settle()
+  resetSettingsAccess()
+  await loadSettingsAccess()
 }

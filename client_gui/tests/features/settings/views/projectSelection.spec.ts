@@ -5,11 +5,11 @@ import { RouterView } from 'vue-router'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import router from '@/app/router/index'
-import { setCurrentUserWithCaps, PROJECT_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { PROJECT_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake } from '@testkit/network/apiFake'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
-import { GIT, LIST, ROOT, projectState, resetProjectState, serveProjects } from '@testkit/seed/features/settings/projectReplies'
+import { GIT, LIST, ROOT, projectState, resetProjectState, seedProjectSettingsAccess, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
 // The Project selection area with its all-projects table, and the General / Storage paths / Git sections on the
 // real /app router. Only the transport is replaced; every read is recorded so each screen's request list is checked.
@@ -21,7 +21,7 @@ const ADMIN = { username: 'admin', email: 'admin@flowgate.local', isAdmin: true 
 
 let mark = 0
 /** The project-screen requests since the screen was opened (the capability probe is not one of them). */
-const requests = (): string[] => callLog().slice(mark).filter((call) => !call.startsWith('GET /api/v1/projects?status=active'))
+const requests = (): string[] => callLog().slice(mark).filter((call) => !['GET /auth/me', 'GET /api/v1/workspaces', 'GET /api/v1/projects?status=active'].includes(call))
 
 async function open(url: string): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)
@@ -50,14 +50,16 @@ beforeEach(async () => {
   sessionStorage.clear()
   signIn('token-projects-selection')
   resetProjectState()
-  serveProjects()
-  setCurrentUserWithCaps(ADMIN)
+  serveProjects(true)
+  await seedProjectSettingsAccess(ADMIN)
   window.history.replaceState({}, '', '/app/')
   await router.replace('/')
 })
 
 describe('the project selection', () => {
   it('the list is read once, active projects by default, with a selection hint and no detail read', async () => {
+    projectState.capRows = [{ project_id: 'p1', capabilities: wireBlock(PROJECT_ACTIONS, 'role_admin') }]
+    await seedProjectSettingsAccess({ username: 'p-admin', email: null, isAdmin: false })
     const w = await open('/settings/project')
     expect(requests()).toEqual([LIST])
     expect(w.find('[data-panel="project-select"]').exists()).toBe(true)
@@ -101,7 +103,7 @@ describe('the project selection', () => {
     expect(text(w, 'project-description')).toBe('First project')
     expect(text(w, 'project-status')).toBe('활성')
     expect(w.findAll('[data-testid="project-module"]').map((m) => m.text())).toEqual(['Version 1 (v01)', 'v02'])
-    expect(subnav(w)).toEqual(['general', 'paths', 'git'])
+    expect(subnav(w)).toEqual(['general', 'paths', 'git', 'members'])
     expect(w.get('.subnav [data-subnav="general"]').attributes('aria-current')).toBe('page')
     expect(w.get('.subnav [data-subnav="paths"]').attributes('href')).toBe('/app/settings/project/p1/paths')
     expect(w.get('[data-panel="project-general"] .fgs-phead').text()).toContain('Alpha')
@@ -199,8 +201,8 @@ describe('the project selection', () => {
   })
 
   it('a project administrator without system.settings.read sees the picker but never the all-projects table, also through the old address', async () => {
-    setCurrentUserWithCaps({ username: 'p-admin', email: null, isAdmin: false })
     projectState.capRows = [{ project_id: 'p1', capabilities: wireBlock(PROJECT_ACTIONS, 'role_admin') }]
+    await seedProjectSettingsAccess({ username: 'p-admin', email: null, isAdmin: false })
     for (const url of ['/settings/project', '/settings/system/projects']) {
       await router.replace('/')
       const w = await open(url)
@@ -218,7 +220,6 @@ describe('the project selection', () => {
   })
 
   it('a project member refused the settings is sent back from the old address, with no list read', async () => {
-    setCurrentUserWithCaps({ username: 'member', email: null, isAdmin: false })
     projectState.capRows = [{
       project_id: 'p1',
       capabilities: wireBlock(PROJECT_ACTIONS, 'role_viewer', {
@@ -226,6 +227,7 @@ describe('the project selection', () => {
         'project.member.read': { reason: 'role_limit', minimum_role: 'role_admin' },
       }),
     }]
+    await seedProjectSettingsAccess({ username: 'member', email: null, isAdmin: false })
     const w = await open('/settings/system/projects')
     await waitForPath('/settings')
     expect(router.currentRoute.value.fullPath).toBe('/settings')

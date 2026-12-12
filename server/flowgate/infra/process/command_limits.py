@@ -1,4 +1,4 @@
-"""Command execution limits (F127-1 R1, F127-3, F127-6).
+"""Command execution limits.
 
 Every command FlowGate starts belongs to one line, named by where it was started -- never by the
 program or its language:
@@ -6,7 +6,7 @@ program or its language:
 - ``selfcheck``: TR Self-check runs (``delivery.report.self_check``) and TR approval validation
 - ``ai``: commands an AI asks for while it works (run_command / chat-commands)
 - ``card``: card command lists (``card_commands``)
-- ``test``: test cards (F127-5)
+- ``test``: test cards
 
 Each line has a CPU count, a RAM ceiling and a concurrency per command (0 = refused, 1 = one at a
 time). The ceilings cover the command and every process under it (``executor.spawn``: the
@@ -395,7 +395,7 @@ def _empty_usage() -> dict:
 
 
 def status() -> dict:
-    """What the 명령 실행 screen draws live: whether RAM ceilings apply, the server's budget and
+    """Live command execution screen state: whether RAM ceilings apply, the server's budget and
     every line's running / waiting counts, queue lists and 7-day memory peak -- read from the
     queue rows (``command_queue.usage``), so every instance of the server is counted."""
     ram = memory_limit.status()

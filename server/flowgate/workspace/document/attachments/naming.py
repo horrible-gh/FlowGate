@@ -1,11 +1,8 @@
 """Filename sanitizing, extension policy, same-name dedupe, Content-Disposition.
 
-(S1~S9), (E1~E4, U1~U3), (D1~D6),.
-
 What this replaces: ``documents.py`` used to sanitize with a single ``Path(name).name``.
-On Linux that lets ``..\\..\\etc\\passwd`` through as ONE filename component — the exact
-defect ``tree_routes.py:151`` already had to fix by normalizing a backslash to ``/`` first.
-S3 applies the same correction here, and it has to run before S4 or a ``C:`` prefix turns
+On Linux that lets ``..\\..\\etc\\passwd`` through as ONE filename component — which is avoided by normalizing backslashes to ``/`` first.
+Normalization must precede drive-prefix handling or a ``C:`` prefix turns
 into ``C_`` and the reasoning gets muddy.
 """
 from __future__ import annotations
@@ -53,42 +50,42 @@ def _strip_controls(name: str) -> str:
 
 
 def _apply_s3_to_s7(name: str) -> str:
-    """S3~S7 — the part shared by ``sanitize_attachment_name`` and ``sanitize_path_component``."""
-    # S3 — backslash first, then keep only the last path component.
+    """The part shared by ``sanitize_attachment_name`` and ``sanitize_path_component``."""
+    # Normalize backslash first, then keep only the last path component.
     name = name.replace("\\", "/")
     name = name.rsplit("/", 1)[-1]
-    # S4 — control / bidi characters out, Windows-illegal characters to '_'.
+    # Strip control / bidi characters out, Windows-illegal characters to '_'.
     name = _strip_controls(name)
     for ch in _WINDOWS_ILLEGAL:
         name = name.replace(ch, "_")
-    # S5 — Windows silently drops trailing dots and spaces, so drop them ourselves.
-    #      Must run BEFORE S6 or `CON.` never matches the reserved-name list.
+    # Windows silently drops trailing dots and spaces, so drop them ourselves.
+    #      Must run before the device-name check or `CON.` never matches the reserved-name list.
     name = name.rstrip(" .").lstrip(" ")
-    # S6 — device names.
+    # Device names.
     if Path(name).stem.upper() in WINDOWS_RESERVED_NAMES:
         name = "_" + name
-    # S7 — nothing usable survived.
+    # Nothing usable survived.
     if not name or name in (".", ".."):
         name = "upload"
     return name
 
 
 def sanitize_path_component(raw: str) -> str:
-    """S3~S7 only — used for the attachment room name (the document code)."""
+    """Used for the attachment room name (the document code)."""
     return _apply_s3_to_s7(raw or "")
 
 
 def sanitize_attachment_name(raw: Optional[str]) -> str:
-    """S1~S9 — the name a part is actually stored under."""
-    # S1
+    """Sanitize the name a part is actually stored under."""
+    # Default empty names.
     name = raw or ""
     if not name.strip():
         name = "upload"
-    # S2 — macOS sends NFD Hangul; fold to NFC so the registry and the disk agree.
+    # macOS sends NFD Hangul; fold to NFC so the registry and the disk agree.
     name = unicodedata.normalize("NFC", name)
-    # S3~S7
+    # Sanitize the path component.
     name = _apply_s3_to_s7(name)
-    # S8 — truncate LAST, on a character boundary, because earlier steps shorten the name.
+    # Truncate LAST, on a character boundary, because earlier steps shorten the name.
     if len(name.encode("utf-8")) > ATTACH_MAX_FILENAME_BYTES:
         ext = Path(name).suffix
         if len(ext.encode("utf-8")) > 32:
@@ -98,12 +95,12 @@ def sanitize_attachment_name(raw: Optional[str]) -> str:
         name = stem + ext
         if not Path(name).stem.strip():
             name = "upload" + ext
-    # S9
+    # Return the sanitized name.
     return name
 
 
 def original_display_name(raw: Optional[str]) -> str:
-    """``original_filename`` — S2 only (last paragraph).
+    """Normalize the original display filename.
 
     The user's own name is shown back to them verbatim; only characters that would corrupt
     a log line or spoof an extension are removed.
@@ -112,12 +109,12 @@ def original_display_name(raw: Optional[str]) -> str:
     return _strip_controls(unicodedata.normalize("NFC", name)) or "upload"
 
 
-# ── §2-3 size and extension checks ──────────────────────────────────────────────
+# ── size and extension checks ──────────────────────────────────────────────
 
 def check_request_size(content_length: Optional[str]) -> None:
-    """U1 — the cheap pre-check on the declared body size.
+    """The cheap pre-check on the declared body size.
 
-    A missing or lying header is expected; U3 counts the real bytes as they arrive.
+    A missing or lying header is expected; Streaming validation counts the real bytes as they arrive.
     """
     if not content_length:
         return
@@ -135,11 +132,9 @@ def check_request_size(content_length: Optional[str]) -> None:
 
 
 def resolve_content_type(safe_name: str) -> str:
-    """E1~E2 — the media type this attachment is stored under. Refuses nothing.
+    """Determine the media type this attachment is stored under. Refuses nothing.
 
-    This was ``check_extension``, and it raised ``400 UNSUPPORTED_EXTENSION`` for every
-    kind in. the earlier implementation was rejected for that wall, so the extension no longer decides
-    whether a file is accepted — only how it is served (see ``constants`` §1-3).
+    The extension determines only how a file is served, not whether it is accepted.
 
     The part's own ``Content-Type`` header is deliberately ignored either way: keeping it
     would let the uploader pick the media type the download response later serves.
@@ -157,7 +152,7 @@ def resolve_content_type(safe_name: str) -> str:
 
 
 def is_executable_extension(filename: str) -> bool:
-    """§1-3 — "a kind the receiver would click and run".
+    """Check whether the extension identifies an executable kind.
 
     Answers a serving question, not an admission one: download forces these back to
     octet-stream even when the stored row says otherwise (a legacy-migrated row can, since
@@ -166,13 +161,13 @@ def is_executable_extension(filename: str) -> bool:
     return Path(filename).suffix.lstrip(".").lower() in ATTACH_EXECUTABLE_EXTENSIONS
 
 
-# ── §2-4 same-name dedupe ───────────────────────────────────────────────────────
+# ── same-name dedupe ───────────────────────────────────────────────────────
 
 _O_BINARY = getattr(os, "O_BINARY", 0)
 
 
 def _exists_case_insensitive(room: Path, candidate: str) -> bool:
-    """D3 — compare case-folded.
+    """Compare case-folded names.
 
     ``A.txt`` and ``a.txt`` are the same file on Windows and two files on Linux. Without
     this the identical request produces different results per host.
@@ -191,12 +186,12 @@ def resolve_unique_name(
     reserved_in_request: set,
     registry_has,
 ) -> tuple[str, int]:
-    """D1~D6 — pick a free name and atomically reserve it. Returns (name, open fd).
+    """Pick a free name and atomically reserve it. Returns (name, open fd).
 
     The old rule appended ``_{epoch}`` exactly once, so two parts with the same name in one
     request both computed the same candidate in the same second and the second silently
-    overwrote the first. D2 (in-request reservation) and D5 (``O_CREAT|O_EXCL``) close that;
-    D5 is the only one that also closes the race between two concurrent requests, because an
+    overwrote the first. In-request reservation and ``O_CREAT|O_EXCL`` close that.
+    The exclusive create is the only one that also closes the race between two concurrent requests, because an
     ``exists()`` followed by a ``write()`` always has a gap.
     """
     stem = Path(safe_name).stem
@@ -211,13 +206,13 @@ def resolve_unique_name(
         else:
             candidate = f"{stem}_{epoch}_{attempt}{suffix}"
 
-        if candidate in reserved_in_request:          # D2
+        if candidate in reserved_in_request:          # reserved by this upload
             continue
-        if _exists_case_insensitive(room, candidate):  # D3
+        if _exists_case_insensitive(room, candidate):  # case-insensitive disk collision
             continue
-        if registry_has(doc_id, candidate):            # D4
+        if registry_has(doc_id, candidate):            # registry collision
             continue
-        try:                                           # D5 — the real reservation
+        try:                                           # atomic reservation
             fd = os.open(
                 str(room / candidate),
                 os.O_CREAT | os.O_EXCL | os.O_WRONLY | _O_BINARY,
@@ -234,7 +229,7 @@ def resolve_unique_name(
         reserved_in_request.add(candidate)
         return candidate, fd
 
-    # D6 — stop inventing names.
+    # Stop inventing names.
     raise AttachmentError(
         409,
         "ATTACHMENT_EXISTS",
@@ -244,7 +239,7 @@ def resolve_unique_name(
     )
 
 
-# ── §2-7 Content-Disposition ────────────────────────────────────────────────────
+# ── Content-Disposition ────────────────────────────────────────────────────
 
 def rfc5987_encode(name: str) -> str:
     """RFC 5987 UTF-8 percent-encoding — same rule as ``tree_routes._rfc5987_encode``."""
@@ -269,7 +264,7 @@ def rfc5987_disposition(name: str) -> str:
 
 
 def has_forbidden_name_chars(name: str) -> bool:
-    """J1 — the URL segment must be a bare filename, never a path."""
+    """The URL segment must be a bare filename, never a path."""
     if not name or name in (".", ".."):
         return True
     if "/" in name or "\\" in name:

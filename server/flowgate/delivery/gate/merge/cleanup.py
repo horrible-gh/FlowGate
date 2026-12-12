@@ -347,7 +347,7 @@ def _auto_abort_session(
                     "sweep merge --abort failed for %s (%s) — left intact",
                     group_id, proc.reason,
                 )
-                # Still never force-reset (L §5): the session is marked "정리 실패" with
+                # Still never force-reset (L §5): the session is marked "Cleanup failed" with
                 # git's reason so an administrator can see it and force-clean it.
                 _gs._record_abort_failure(merge_id, "sweep_abort", proc)
                 return

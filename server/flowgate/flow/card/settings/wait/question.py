@@ -6,7 +6,7 @@ follow it until every question it asked has an answer (``finalize.open_questions
 - hold (``review_stage``): its instruction stage (the instruction's approval and the result stage), its result (the
   card's review or approval), its passed review loop (the approval) and its result writer that ended with no result
   (the next write) do not go on. Each question goes first to the card's review AI, then an independent enabled
-  default AI, one at a time (``q_answer_invoke_service.dispatch_answer_run``, the [AI 답변 요청] run). Every candidate
+  default AI, one at a time (``q_answer_invoke_service.dispatch_answer_run``, the [Request AI answer] run). Every candidate
   must differ from the question run's actual provider, including instruction/work runs and startup fallbacks.
   Without an independent responder (or known asker provider), ``mark_responder_failed`` leaves it open for a
   person's answer; no unchecked default dispatch occurs. A responder answers from documents and source and
@@ -69,7 +69,7 @@ consumes the loop's verdict (the ``review`` phase is not taken for a parked run)
 park and the run's own end (its execution not ended yet) never cancels the wait: ``resume`` leaves it ``waiting`` and
 the run's end takes it again (``follow_parked_end``).
 
-F57 ⓪ (0057 0001-R 4.3.1): the flow is 작업 → Q → 답변 → 작업 → 검수. Rule 1: once a result writer's questions are
+F57 ⓪ (0057 0001-R 4.3.1): the flow is Work → Q → Answer → Work → Review. Rule 1: once a result writer's questions are
 answered, the writer works again with the answers before its review (the ``work`` phase starts the review loop with a
 rework hop, ``fields.answer_rework``); a review loop's rework AI that asked reworks again on resume
 (``question_loop_wait.resume``). Neither is a review round. Rule 2: an AI-side responder failure (start or answer) is no
@@ -478,7 +478,7 @@ def follow(run: dict) -> None:
         _log.warning("card question follow-up failed flow=%s run=%s", flow_id, run.get("run_id"), exc_info=True)
         return
     if askers:
-        # F57 ⓪ (4.3.2 / rule 4): a responder's end may end the run's "Q 답변 중" — its run is judged again now, not
+        # F57 ⓪ (4.3.2 / rule 4): a responder's end may end the run's "Answering Q" — its run is judged again now, not
         # only at the next read (a card already done keeps nothing waiting that would settle it)
         try:
             run_reads.settle_graph_run(flow_id)

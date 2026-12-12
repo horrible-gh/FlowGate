@@ -109,7 +109,7 @@ except ImportError:
 def get_conn():
     """Connect to whichever engine DB_TYPE names.
 
-    0273 NR0003 P1-1: this used to be `sqlite3.connect(DB_PATH)`, which is why
+    This used to be `sqlite3.connect(DB_PATH)`, which is why
     every install path skipped the admin bootstrap on mysql/postgres and left a
     finished install with no account that could log in.
     """

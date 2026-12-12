@@ -4,7 +4,7 @@ The write side lives in ``conversation_turn_service``; this module is the read s
 and shares that module's actor resolution and wire builders so a turn looks the same
 whichever route produced it.
 
-Nothing here creates a participant row for a plain session read: the earlier implementation says a human
+Nothing here creates a participant row for a plain session read: a human
 merely looking at a conversation is not yet a participant.  A worker read DOES create
 one, because the server has just handed that worker a range and must remember it did.
 """
@@ -28,7 +28,7 @@ from flowgate.workspace.conversation.turns.turn import (
     turn_wire,
 )
 
-# ── the earlier implementation page size / read position ───────────────────────────────
+# ── Page size / read position ───────────────────────────────
 # Single source of truth for the read-side numbers.  Do not inline these values.
 TURN_LIMIT_DEFAULT = 50
 TURN_LIMIT_MAX = 200
@@ -166,7 +166,7 @@ def _synthesized_intro(doc: dict) -> str:
 def _carried_over_from(doc: dict) -> Optional[str]:
     """Only conversations already split by the retired carry-over have a predecessor.
 
-    The now-removed byte-cap carry-over (inbox_routes, the earlier change T5) created the
+    The now-removed byte-cap carry-over created the
     successor with ``triggered_by`` pointing at the CH it continued; a CH triggered
     by any other document type is not a continuation. No NEW carry-over happens
     — this only interprets documents split before the removal.

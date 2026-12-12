@@ -118,7 +118,7 @@ def chat_activity(doc_id: str, user=Depends(get_current_user),
                   from_seq: Optional[int] = Query(default=None, ge=0),
                   to_seq: Optional[int] = Query(default=None, ge=0),
                   unplaced: bool = Query(default=True)) -> Any:
-    """0675 T0004 §2-4: each row carries its server-decided anchor; a screen asks for the
+    """Each row carries its server-decided anchor; a screen asks for the
     turn range it holds (inclusive), so paging never leaves a row on the wrong page."""
     try:
         _readable_chat_doc(doc_id, user)

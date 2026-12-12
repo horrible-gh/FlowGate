@@ -30,7 +30,7 @@ _log = _logging.getLogger("flowgate.workspace.document.core.routes")
 # Defined in documents.constants so review guards and creation paths share one source.
 # Conversation (chat) types — auto-complete like M, plus two extra behaviours:
 # owner-targeted SSE on edit and turn carry-over at the content
-# cap (§7). Kept separate from AUTO_COMPLETE_TYPES so memo (M) behaviour is
+# cap. Kept separate from AUTO_COMPLETE_TYPES so memo (M) behaviour is
 # untouched by those conversation-only paths.
 CONVERSATION_TYPE_CODES = {"CH"}
 WORKFLOW_ROOT_TYPES = {"R", "B"}
@@ -48,13 +48,9 @@ def _reject_if_group_archived(doc: dict) -> None:
 def _reject_if_group_disposed(doc: dict) -> None:
     """Reject a forward modification when the document's group has been disposed (409).
 
-    TR0079.0003 rework (2nd pass). The inbox ingestion guard (rev3) made the AI-worker
-    edit path inert for a discarded group, but a logged-in user editing through the web
-    UI reaches the document-content / workflow / field-update / transition / conversation
-    endpoints in THIS router, which only checked is_document_editable (status / final
-    approval) and never the disposed-group signal. That is the exact rejected symptom —
-    "documents in a discarded group can still be edited just fine" (test.test.0024.0001-R edits fine after the group's
-    DC discard). Shares process_service.is_group_disposed with the inbox and workflow
+    The inbox guards worker edits, while this guard protects document-content,
+    workflow, field-update, transition and conversation routes used by logged-in
+    users. It shares process_service.is_group_disposed with the inbox and workflow
     guards (single source of truth: the file-less DC marker), so it fails open for live
     groups and on any lookup failure — legitimate work on a live group is never blocked.
     """
@@ -81,7 +77,7 @@ def _reject_if_group_ai_running(doc: dict) -> None:
 
 def _reject_if_revert_pending(doc: dict) -> None:
     """409 ``workflow_revert_pending`` while the group's Time Machine commit cancel is
-    pending (0660 T0004 §3, RC3). Only ``/return-point/cancel-commits`` stays open."""
+    pending. Only ``/return-point/cancel-commits`` stays open."""
     from flowgate.flow.workflow.decision.rework import assert_no_revert_pending
 
     if doc.get("group_id"):
@@ -173,7 +169,7 @@ class _BodyUnavailable(HTTPException):
 def _document_file_path(doc: dict) -> Path:
     """Resolve a document's stored file_path to a jailed absolute Path.
 
-    Delegates to the unified storage.paths.resolve_storage_path() (L0054.0002 §4).
+    Delegates to the unified storage.paths.resolve_storage_path().
     Kept as a thin wrapper so callers retain the HTTPException contract: a missing
     column → 404 "missing", an unresolvable/escaping path → 404 "Not found".
     """
@@ -210,13 +206,13 @@ def _short_doc_code(doc: dict) -> str:
 
 
 def _regenerate_target_path(doc: dict) -> Path:
-    """Resolve the path a regenerated file should be written to (R0001 / NR0003).
+    """Resolve the path a regenerated file should be written to.
 
     Unlike :func:`_document_file_path`, this never raises and never requires the file
     to already exist — the whole point is that the file is *missing*. When ``file_path``
     is present it reconstructs the originally-intended absolute location (so recovery
     lands where the document expects it); when ``file_path`` is empty or escapes the
-    storage jail it recomputes the canonical D013 §5 path from DB metadata.
+    storage jail it recomputes the canonical storage path from DB metadata.
     """
     raw = (doc.get("file_path") or "").strip()
     project_id = doc.get("project_id")
@@ -251,7 +247,7 @@ def _regenerate_target_path(doc: dict) -> Path:
 
 
 def _latest_revision_body(doc_id: str, project_id: Optional[str]) -> Optional[str]:
-    """Return the body of the newest readable revision backup, or None (NR0003 §3a).
+    """Return the body of the newest readable revision backup, or None.
 
     On every inbox edit the prior file is copied to ``revisions/{doc_id}.r{n}.md`` and
     recorded in ``document_revisions``. When the live file is lost we can restore the
@@ -279,7 +275,7 @@ def _latest_revision_body(doc_id: str, project_id: Optional[str]) -> Optional[st
 
 
 def _broadcast_document_refresh(doc: dict) -> None:
-    """Best-effort SSE so an open MdViewer reloads after regeneration (NR0003 §4).
+    """Best-effort SSE so an open MdViewer reloads after regeneration.
 
     Mirrors the append_conversation_turn broadcast; failures are swallowed so a
     successful regeneration is never undone by an SSE hiccup.

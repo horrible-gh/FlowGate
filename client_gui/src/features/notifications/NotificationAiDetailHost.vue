@@ -2,7 +2,7 @@
   <NotificationAiDetail v-if="item" :key="item.run_id" :item="item" @close="closeAiNotificationDetail" @open-document="openDocumentWindow($event)" />
 </template>
 <script setup lang="ts">
-// flowgate.v02gui.0033 0002-CH — draws the AI notification 「상세보기」 window apart from the notification popover
+// draws the AI notification 「상세보기」 window apart from the notification popover
 // (see aiNotificationDetailWindow.ts), so closing the popover never closes the window. A project switch or the
 // header going away closes it: the run belongs to the project it was opened from.
 import { computed, onBeforeUnmount, watch } from 'vue'

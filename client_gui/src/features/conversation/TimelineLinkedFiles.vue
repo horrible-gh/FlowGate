@@ -1,5 +1,5 @@
 <template>
-  <!-- v02test.0074 (시안 v2 · 6): the files an answer links, listed once more under it — per file [미리보기] (inline, text
+  <!-- v02test.0074 (Mockup v2 · 6): the files an answer links, listed once more under it — per file [Preview] (inline, text
        or image only) and [다운로드] (the original, straight from the Flow's attachment API), and from two files up
        [모두 받기(ZIP)]. A deleted file is not listed (its chip in the text says so). The name goes to the file's row in
        the attachment window, like the chip's name. -->

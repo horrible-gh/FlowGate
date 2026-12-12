@@ -4,9 +4,9 @@
 // the current document (type · seq · title · review status · rejection reason · AI review
 // existence), its rejections, the documents it superseded, the v0.1 sequence slot and the Graph
 // node run. No pair slot, result slot or "write" line (D#1 §8.4): writing and editing happen in
-// the v0.1 screen through ↗ 열기.
+// the v0.1 screen through ↗ Open.
 //
-// The tab has query operations only (↗ 열기 of a document), so read only Flows (ownership
+// The tab has query operations only (↗ Open of a document), so read only Flows (ownership
 // conflict, Graph revision view) change nothing here (D#1 §8.3 rule 0).
 import type { InspectorTarget } from '../../inspectorTarget'
 
@@ -251,7 +251,7 @@ export const DOCUMENTS_OPERATION_KINDS: Readonly<Record<DocumentsOperation, 'que
 export type DocumentsAvailabilityInput = Pick<InspectorTarget, 'docId' | 'readOnly' | 'ownership' | 'viewMode' | 'cardKind'>
 
 /**
- * Availability of the tab's operations. ↗ 열기 is a query: shown and enabled whenever there is a
+ * Availability of the tab's operations. ↗ Open is a query: shown and enabled whenever there is a
  * document, whatever the ownership or the read only reason.
  */
 export function documentsAvailability(

@@ -154,7 +154,8 @@ describe('document window follows the server on the v0.2 project event hub', () 
     frames.emit('doc_review_status_changed', { docId: REPORT, payload: { new_status: 'approved' } })
     await settleWindow()
     expect(tone(REPORT)).toBe('success')
-    expect(store.recordReads(REPORT)).toBe(recordReads + 1)
+    // The title and upload/download controls each refresh their own record, neither reads the body.
+    expect(store.recordReads(REPORT)).toBe(recordReads + 2)
     expect(store.contentReads(REPORT)).toBe(contentReads)
   })
 

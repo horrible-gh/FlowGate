@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-// 탭 보이기 tab (F160-4): a checkbox per Designer tab — 프로젝트 탐색기 (the left panel) and 팔레트 · 대화 · Git
+// Show tab tab (F160-4): a checkbox per Designer tab — Project explorer (the left panel) and Palette · Conversation · Git
 // (the right panel). A checked box shows the tab. Clicking changes the real screen at once and is saved to the account
 // (designerViewSettings.ts); there is no save button. A panel whose tabs are all off is folded by the Designer.
 import { onMounted } from 'vue'

@@ -1,4 +1,4 @@
-"""WP fill JOIN and unbounded deployment-only revision lineage (L#2 §2.8.3)."""
+"""WP fill JOIN and unbounded deployment-only revision lineage."""
 import json
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import get_store, after_commit, after_rollback

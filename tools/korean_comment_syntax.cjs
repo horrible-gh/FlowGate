@@ -5,7 +5,7 @@ const { createRequire } = require('node:module');
 const clientRequire = createRequire(path.resolve(__dirname, '../client_gui/package.json'));
 const ts = clientRequire('typescript');
 const { parse: parseVue } = clientRequire('@vue/compiler-sfc');
-const { baseParse } = clientRequire('@vue/compiler-dom');
+const { parse: parseTemplate } = clientRequire('@vue/compiler-dom');
 
 function javascript(name, text, offset, comments, literals) {
   const kind = /\.[jt]sx$/.test(name) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -56,7 +56,7 @@ function extract(name, text) {
   }
   if (descriptor.template) {
     const block = descriptor.template;
-    const tree = baseParse(block.content, { comments: true });
+    const tree = parseTemplate(block.content, { comments: true });
     function walk(node) {
       if (node.type === 3) {
         const line = block.loc.start.line + node.loc.start.line - 1;

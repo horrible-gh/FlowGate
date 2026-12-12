@@ -166,7 +166,7 @@ export function checkTargetServer(): CheckTargetServer {
         status: raw.merge_target_options.length ? 'ok' : 'empty',
         code: null,
         reason: null,
-        current: mergeEntry(selected ?? raw.default_target_branch),
+        current: mergeEntry(selected ?? raw.default_target_branch, { inherited: selected === null }),
         default: mergeEntry(raw.default_target_branch),
       }
     },
@@ -195,6 +195,7 @@ export function checkTargetServer(): CheckTargetServer {
     writes: () => apiFake.requests.filter((request) => request.method === 'PATCH' && request.path.endsWith('/settings')),
     decisions: () => apiFake.requests.filter((request) => request.method === 'POST' && request.path.endsWith('/gate-decision')),
   }
+  server.targets(server.storedTarget())
   return server
 }
 

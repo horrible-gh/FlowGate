@@ -92,7 +92,7 @@ const overlayZIndex = ref(0)
 // unrelated allocation (e.g. a ContextMenu opened from inside this modal, the earlier implementation)
 // could land on that same "+1" value and tie with this surface instead of clearing it.
 const surfaceZIndex = ref(0)
-// F160-3: opened from the Designer, the dialog carries the Designer's 전체 font size zoom (1 elsewhere). It stays centred
+// Opened from the Designer, the dialog follows its overall font size zoom (1 elsewhere). It stays centred
 // by the overlay (which is not zoomed); its height cap is divided by the zoom so it still fits the browser window.
 const surfaceStyle = computed(() => {
   const zoom = popupZoom()

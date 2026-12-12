@@ -4,7 +4,7 @@
   document is readable and blank, and whose ``instruction_ai`` is set starts that AI on the brief (an edit of the line's
   document, bound to the node's attempt) after the commit. The case writing stage, an AI's or a person's, waits for it.
   A written brief, an omitted brief or no instruction AI changes nothing: the cases are written at once, as before.
-  F172-2: a one-stage card's write-and-run (its result stage) waits for the brief the same way.
+  A one-stage card's write-and-run (its result stage) waits for the brief the same way.
 - ``finish`` (``review_stage.on_run_ended``): the brief writer of the waiting attempt ended. A clean end with a written
   brief goes to the brief review (``instruction_review_ai`` / ``instruction_review_count``, the run card's instruction
   review loop) when the count asks for one, else to the case writing stage; the review loop's end goes to the case
@@ -144,7 +144,7 @@ def _waiting(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
     if active is None:
         return None
     for row in run_reads.node_runs(active["run_id"]):
-        # F172-2: a one-stage card's write-and-run (the result stage, its scenario recorded) waits as well
+        # A one-stage card's write-and-run (the result stage, its scenario recorded) waits as well
         if row.get("status") != "open" or row.get("result_doc_id") or not (
                 row.get("stage") == sa.INSTRUCTION and not row.get("instruction_doc_id")
                 or row.get("stage") == sa.RESULT):
@@ -275,7 +275,7 @@ def _proceed(flow_id: str, key: str, attempt_id: str, issuer: str) -> None:
         node = (getattr(ctx, "node_rows", None) or {}).get(key) or target["node"]
         plan = sa.stage_plan(attempt_id) or sa.stage_plan_of(fields.TEST, node, {})
         a, token = target["assignment"], {"token_id": run_steps.live_dispatch_token(run_id, key)}
-        if a["stage"] == sa.RESULT:         # F172-2: a one-stage card's write-and-run, on its recorded scenario
+        if a["stage"] == sa.RESULT:         # A one-stage card's write-and-run, on its recorded scenario
             error = sa.act_result_stage(ctx, node, a, sa.issued_to_of(node, active, issuer),
                                         target["row"].get("instruction_doc_id"), plan, token)
         else:

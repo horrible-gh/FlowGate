@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { closeAllWorkPlanEditWindows } from '@/features/workPlanWindow'
 import { httpError } from '@testkit/network/httpErrors'
 import { serveDeploy, type DeployServer } from '@testkit/seed/features/workPlanWindow/omitDeployHost'
 import {
@@ -142,8 +143,8 @@ describe('card-owned instruction and design stages', () => {
     for (const current of [instruction, design]) {
       for (const id of ['wp-edit-step-provider', 'wp-edit-step-review', 'wp-edit-step-note', 'wp-edit-step-edit']) expect(q(id, current)).not.toBeNull()
     }
-    // The existing approval shortcut stays on the instruction row only.
-    expect(q('wp-edit-step-omit', instruction)).not.toBeNull()
+    // The obsolete one-click approval/deploy shortcut is no longer drawn; both pencils remain.
+    expect(q('wp-edit-step-omit', instruction)).toBeNull()
     expect(q('wp-edit-step-omit', design)).toBeNull()
     const provider = q('wp-edit-step-provider', instruction) as HTMLSelectElement
     const chosen = [...provider.options].find((option) => option.value && option.value !== provider.value)!.value
@@ -175,7 +176,8 @@ describe('card-owned instruction and design stages', () => {
     })
     expect(storedDesign).toMatchObject({ ...body.steps[0], pair_role: 'result', pair_key: `DS${type}#1`, pre_instruction_text: 'independent design editing text', origin: 'human' })
     expect(storedDesign.instruction_mode).toBeUndefined()
-    resetWindows()
+    // Close the parent without clearing the registered Step window host.
+    closeAllWorkPlanEditWindows()
     await open()
     expect(mode('c_d1').checked).toBe(true)
     await toggle('c_d1', false)

@@ -4,28 +4,28 @@
        (no guidance text — the earlier change) while no Flow is open.
        User actions become Center session actions; this part knows nothing about Vue Flow.
        S3+S4: the Canvas's structure edits go to the session's draft actions.
-       flowgate.v02.0045 TR0020 rev2: 되돌리기 / 검증 / 실행 are Toolbar tools. TR0020 rev3: no
-       편집 / 편집 마치기 — a Flow that already ran is edited right on the Canvas (the session picks
+       Revert / verification / Run are toolbar tools. No
+       Edit / Finish editing — a Flow that already ran is edited right on the Canvas (the session picks
        what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
-       검증 note (the edit note is gone); a refused save reads the Flow again by itself, and the
-       problems a 검증 or a refused 실행 reported only mark their cards / lines on the Canvas.
-       flowgate.v02.0059 T#1: the session's [선택] mode and the Flow's whole Selection go to the
+       Verification note (the edit note is gone); a refused save reads the Flow again by itself, and the
+       problems a Verification or a refused Run reported only mark their cards / lines on the Canvas.
+       the session's [선택] mode and the Flow's whole Selection go to the
        Canvas, and the Selection it reports in that mode comes back to the session. the earlier change the earlier implementation: a
        drop of one card or of the selection goes to the session as one move (one undo entry).
        the density's move step (`move-step`, the Shell's) goes to the Canvas.
-       flowgate.v02.0056 F2-1: a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
+       a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
        the Canvas is editable only while the Flow's run does not lock it (the session's run marks:
        running / paused / stopping); the marks also draw the lock note, the protected lines and the running lines. A
-       card's 병합 충돌 asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
-       flowgate.v02.0061 T#15: a card's context menu is the session's (cardMenu / chooseCardMenu: Hold 설정 / 해제,
-       되돌리기), and the Graph Time Machine's confirmation and outcome are the session's dialog (timeMachine).
+       card's Merge conflict asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
+       a card's context menu is the session's (cardMenu / chooseCardMenu: Set / release Hold,
+       Rewind), and the Graph Time Machine's confirmation and outcome are the session's dialog (timeMachine).
        (B1): a card title is no longer edited on the Canvas — the Inspector header saves it through the
        session (saveNodeTitle, wired by the Center column).
        the tabs also show their Flow's archive state (the last answered one, so a re-read does not
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
-    <!-- F160-3: the Flow tabs follow the 패널 font size (on top of 전체, which the Designer root carries). -->
+    <!-- F160-3: the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
     <FlowTabStrip
       :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
@@ -42,7 +42,7 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's 전체 font size zoom. -->
+    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
     <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState
@@ -73,7 +73,6 @@
           :selected-node-ids="view?.selectedNodeIds ?? []"
           :select-mode="center.selectMode.value"
           :view-request="center.viewRequest.value?.flowId === activeTab.flowId ? center.viewRequest.value : null"
-          :sample="center.isSampleSource"
           :placing="placing"
           :move-step="moveStep"
           @select-node="center.selectNode(activeTab.flowId, $event)"
@@ -107,7 +106,6 @@
           :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -151,7 +149,6 @@ import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGi
 import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
-import RevisionNotice from './RevisionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
@@ -185,7 +182,7 @@ function cardMenuOf(nodeId: string) {
 }
 
 /**
- * flowgate.v02test.0042 (mockup v7): a card's 병합 충돌 opens that card's '병합 · 충돌' Inspector tab — the one window event every
+ * a card's merge conflict opens that card's 'merge · conflict' Inspector tab — the one window event every
  * "open this card's merge" goes through (the Center column selects the card and asks the Inspector for the tab).
  */
 function openCardMerge(flowId: string, nodeKey: string) {
@@ -238,7 +235,7 @@ const tabConflicts = computed(() => {
   return conflicts
 })
 /**
- * flowgate.v02test.0066 #36-1: what the tabs show — 병합 충돌 or AI 해결 중 · n/m — from the Git panel's own answers
+ * what the tabs show — merge conflict or AI resolving · n/m — from the Git panel's own answers
  * (the Project's git/status rows, and the AI run of the tabs that have a conflict), for every open tab. The Graph's
  * answer above still decides a tab Git has no conflict row for.
  */
@@ -300,7 +297,7 @@ const tabChatEnds = computed(() => {
   for (const [flowId, mark] of Object.entries(tabMarks.marks)) if (mark.chat) ends[flowId] = mark.chat
   return ends
 })
-// flowgate.v02test.0068: the shown tab keeps no Git result (the Git panel's run box says it); another tab keeps its result
+// the shown tab keeps no Git result (the Git panel's run box says it); another tab keeps its result
 // until it is activated or closed.
 watch(() => props.center.state.activeFlowId, (flowId) => { setActiveGitTab(flowId ?? null) }, { immediate: true })
 onUnmounted(() => setActiveGitTab(null))
@@ -342,20 +339,6 @@ const timeMachineNumbers = computed(() => {
 </script>
 
 <style scoped>
-.designer-storage-error {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: var(--fg2-bg);
-  color: var(--fg2-danger, #c43b3b);
-}
-
 .designer-center {
   display: flex;
   flex: 1 1 auto;

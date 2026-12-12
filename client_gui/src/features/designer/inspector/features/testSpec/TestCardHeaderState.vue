@@ -1,5 +1,5 @@
 <template>
-  <!-- F134: a card stopped for a person (개입 필요) or on a system error tells that first; the test stage ("완료" once
+  <!-- F134: a card stopped for a person (Intervention required) or on a system error tells that first; the test stage ("Done" once
        every case has a result) says nothing of a rejected report or a refused approval. -->
   <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey)" :tone="blocked.tone" :title="blockedTitle" dot
     data-test="test-card-header-intervention" :data-card-state="blocked.key" />

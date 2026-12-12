@@ -116,13 +116,13 @@ const emit = defineEmits<{
   close: []
   'open-group': [group: ExplorerGroup]
   'open-flow': [flow: ExplorerFlow]
-  /** F150 작업 C: the 「프로젝트」 field changed; the Shell answers with the new `projectId`. */
+  /** F150 Work C: the 「Project」 field changed; the Shell answers with the new `projectId`. */
   'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
-// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+// F150 Work C: the 「Project」 field — the open Projects (the dialog's own first if it is not among them).
 const projectOptions = computed<SelectOption[]>(() => {
   const ids = projectStore.openProjectIds
   const pid = props.projectId
@@ -160,7 +160,7 @@ async function load(force = false) {
   }
 }
 
-// F150 작업 C: another Project in the field reads that Project's list (the search text stays).
+// F150 Work C: another Project in the field reads that Project's list (the search text stays).
 watch(
   [() => props.open, () => props.projectId],
   ([isOpen], previous) => {

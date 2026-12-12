@@ -1,6 +1,6 @@
 <template>
   <!-- The command card's documents tab: where a document card lists its documents, two lines of the same kind —
-       커맨드 (how many commands the card holds) and 실행 기록 (how its last run ended). The lines only summarize: a
+       Command (how many commands the card holds) and Run log (how its last run ended). The lines only summarize: a
        command is added or edited, and a run record read (its number, time and length), in the detail window a line opens. ✎ and ▶ are drawn only
        for a person who may change the Flow, also while a Graph run waits on the card. Every other card draws nothing. -->
   <section v-if="card" class="inspector-command-card" data-test="command-card" :data-node="card.nodeKey" :data-status="state?.status">

@@ -1,4 +1,4 @@
-"""Commit reflection (반영결과) storage — insert-only (migration 219).
+"""Commit reflection storage — insert-only (migration 219).
 
 ``commit_reflections``       one row per (card, commit): the commit kind, ``recorded`` or ``unrecorded``.
 ``commit_reflection_files``  one row per changed file of a recorded commit: M/A/D, the path (display text and

@@ -37,7 +37,7 @@ _TRUE = {"1", "true", "yes"}
 
 
 def refresh_requested(request: Request) -> bool:
-    """flowgate.v02.0098 T#1: the GET's ``refresh_merge_targets`` read option (true / 1 / yes; anything else: off)."""
+    """The GET's ``refresh_merge_targets`` read option (true / 1 / yes; anything else: off)."""
     return str(request.query_params.get("refresh_merge_targets") or "").strip().lower() in _TRUE
 
 
@@ -60,7 +60,7 @@ def parse_change(body: Any) -> tuple[str, Any, list[dict]]:
 
 
 def parse_expected_version(body: Any) -> tuple[Optional[int], list[dict]]:
-    """flowgate.v02.0085 T#1: the optional ``expected_settings_version`` of a PATCH body - a whole number, never a
+    """The optional ``expected_settings_version`` of a PATCH body - a whole number, never a
     boolean. ``(version | None, errors)``."""
     if not isinstance(body, dict) or "expected_settings_version" not in body:
         return None, []
@@ -118,7 +118,7 @@ def patch_card_settings(flow_id: str, node_key: str, request: Request, body: Any
 
 
 def parse_discard(body: Any) -> tuple[Any, list[dict]]:
-    """F137: ``(reason, errors)`` of a discard body: nothing, or an object with an optional ``reason``."""
+    """``(reason, errors)`` of a discard body: nothing, or an object with an optional ``reason``."""
     if body is None:
         return None, []
     if not isinstance(body, dict):

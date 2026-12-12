@@ -1,4 +1,4 @@
-"""Chat transport errors and the tool-result shape (L#3 §2.3·§2.4, P#2 §6·§5.2).
+"""Chat transport errors and the tool-result shape.
 
 Codes and params are P#2 §6 verbatim; no new code names. An API chat tool result is
 ``(status, body)`` where ``body`` is the very JSON the CLI HTTP route answers: both are
@@ -48,7 +48,7 @@ def edit_mode_denied(run_id, effective_kind) -> GraphApiError:
 
 
 def call_identity_unavailable() -> GraphApiError:
-    """422 for a lost / unknown / mismatched call record (P#2 §5.2, §9.49). Cause is logged only."""
+    """422 for a lost / unknown / mismatched call record. Cause is logged only."""
     return invalid("invalid_request", "call_context", "invalid_format",
                    validation={"reason": CALL_IDENTITY_UNAVAILABLE})
 

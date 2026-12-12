@@ -1,9 +1,9 @@
-"""F137: the chat's card discard — "폐기해 주세요" in a chat calls the same discard as the card menu.
+"""F137: the chat's card discard — "Please discard" in a chat calls the same discard as the card menu.
 
 ``discard_flow_card`` / ``cancel_flow_card_discard`` (API tools) and ``POST`` / ``DELETE
 /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard`` (CLI) call ``flowgate.flow.graph.run.discard.write`` for any
 card of this chat's Flow. A reading-mode chat may not (403 ``chat_read_mode_forbidden``, the card stays as it is):
-it is never offered the tools and points the user to the card menu (폐기…) or another chat mode instead. Execute,
+it is never offered the tools and points the user to the card menu (Discard…) or another chat mode instead. Execute,
 edit and edit-once chats may; the user behind the chat still needs the Flow's write permission (403
 ``flow_write_forbidden``)."""
 from __future__ import annotations

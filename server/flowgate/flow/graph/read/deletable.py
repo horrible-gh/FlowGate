@@ -1,4 +1,4 @@
-"""Whether the chat AI may delete a card (F164-1 R4): the one rule for the context read (F164-2, ``context.py``) and
+"""Whether the chat AI may delete a card: the one rule for the context read (F164-2, ``context.py``) and
 the chat's card delete (F164-5, ``interaction.chat.control.delete_tools``), merged here by F164-7.
 
 ``judge`` is pure: each caller reads the facts its own way (the context from its read snapshot, the delete inside its

@@ -41,11 +41,12 @@ async function autoLayoutCommand(w: VueWrapper, from: 'toolbar' | 'menu') {
 }
 
 // The last column is where horizontal auto-align puts the cards: Legacy has the root (the chain) at (0, 0) and the two documents in one row below it.
+// Legacy unconnected area starts after the 108-point card and 108-point band gap.
 const CASES = [
   ['toolbar', 'the whole Flow read', 'Docs', 'whole', [DOCS.R, DOCS.D], [[2000, 1500], [2300, 1540]], [[0, 0], [520, 0]]],
   ['menu', 'the whole Flow read', 'Docs', 'whole', [DOCS.R, DOCS.D], [[2000, 1500], [2300, 1540]], [[0, 0], [520, 0]]],
-  ['toolbar', 'the root document read', 'Legacy', 'document', LEGACY, [[2000, 1500], [2300, 1540], [2600, 1580]], [[0, 0], [0, 200], [260, 200]]],
-  ['menu', 'the root document read', 'Legacy', 'document', LEGACY, [[2000, 1500], [2300, 1540], [2600, 1580]], [[0, 0], [0, 200], [260, 200]]],
+  ['toolbar', 'the root document read', 'Legacy', 'document', LEGACY, [[2000, 1500], [2300, 1540], [2600, 1580]], [[0, 0], [0, 216], [260, 216]]],
+  ['menu', 'the root document read', 'Legacy', 'document', LEGACY, [[2000, 1500], [2300, 1540], [2600, 1580]], [[0, 0], [0, 216], [260, 216]]],
 ] as const
 
 describe('Designer Shell density and Auto layout that waits on a read', () => {
@@ -69,7 +70,7 @@ describe('Designer Shell density and Auto layout that waits on a read', () => {
     expect(server.saves).toEqual([])
   })
 
-  it.each(CASES)('%s: Auto layout waiting on %s (%s) is laid out at the server spacing whatever density comes meanwhile', async (from, _read, label, held, ids, left, laidOut) => {
+  it.each(CASES)('%s: Auto layout waiting on %s (%s) is laid out at the directional layout spacing whatever density comes meanwhile', async (from, _read, label, held, ids, left, laidOut) => {
     const { server, scene } = start()
     const w = await scene.mount()
     await openFlow(w, label)

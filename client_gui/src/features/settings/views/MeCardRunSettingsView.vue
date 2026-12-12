@@ -1,8 +1,8 @@
 <template>
   <SettingsShell scope="me">
     <template #nav><SettingsSubnav :items="meNav" active="card_run" /></template>
-    <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 내 설정): 작업 카드 (실행 제한 시간 · 검증 1회 시간) and 테스트카드 (AI 판정 1회 시간 ·
-         코드 케이스 시간 제한). Each row: the item, the value ([number][unit ▾], seconds) and `기본 5분` (the system value) only;
+    <!-- work card (execution time limit · time per verification) and test card (time per AI judgment ·
+         Code case timeout). Each row: the item, the value ([number][unit ▾], seconds) and `Default 5 min` (the system value) only;
          a row with my own value carries a yellow dot and [↺] (PATCH null). A change is saved at once. No list of the cards'
          own values, no description or notice line. -->
     <section class="fgs-panel" data-panel="me-card-run">
@@ -95,7 +95,7 @@ const { prefs, state, saving, load, set, reset, dispose } = useMyCardRunDefaults
 /** The row has my own value (not the system's). */
 const mine = (field: CardRunDefaultsField) => prefs.value?.values[field] != null
 
-/** `5분`, `4시간`, `1시간 30분` — the duration input's own part words. */
+/** `5 min`, `4 hours`, `1 hour 30 min` — the duration input's own part words. */
 function formatted(seconds: number): string {
   return durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')
 }

@@ -123,7 +123,7 @@ def build_workflow_decision_mention(
     # actually get an answer (internal contradiction) and leaked English in ko/ja. We now
     # use the shared, locale-aware helper here too, anchoring the Q on the R-root doc_id —
     # the same doc_ref the workflow_decide token is minted with, which the Q endpoint
-    # accepts (§feasibility check).
+    # accepts.
     # Continuous (the earlier change): this is the first link of an unmanned chain, so the guide
     # is REPLACED by the delegation/unmanned block — the worker decides autonomously and
     # never stops to ask (consistent with build_mention's continuous branch).
@@ -150,15 +150,13 @@ def build_workflow_decision_mention(
     sections.extend([
         _section("Workflow decision instructions", s2_body),
         _section("Reference documents", s3_body),
-        # MERGE NOTE (branch base predates the earlier change on main): main inserts an inline
-        # "Efficient document lookup" section here — absorbed into the `document_access`
-        # help item (D-0003 §3-2); keep NO inline lookup section on merge.
+        # Document lookup guidance lives in the `document_access` help item, not inline.
     ])
 
-    # Recent documents in group — REMOVED (D-0003 §3-2 "dropped"), see build_mention's
+    # Recent documents in group — REMOVED, see build_mention's
     # Section 4 comment. group_recent_docs stays accepted for caller compatibility.
 
-    # set 3 (D-0003, "result registration: kept, minimal"): address + credential only;
+    # Keep the address and credential inline;
     # the request body format/example lives behind the `submit` help item, which the
     # help catalog builds per action_scope (workflow_decide included).
     loc = template_provision.normalize_locale(locale)
@@ -169,7 +167,7 @@ def build_workflow_decision_mention(
         f"{_SUBMIT_BODY_POINTER_TEXT[loc].format(url=f'{base}/help/items/submit/format')}"
     )
     sections.append(_section("Workflow decision submission", s5_body))
-    # doc_type guide section — REMOVED (D-0003 §3-2 "dropped"): absorbed into the help index.
+    # doc_type guide section — REMOVED: absorbed into the help index.
     if continuous:
         sections.append(_section("Reminder", _continuous_guide_body(locale, review_mode=continuous_review_mode)))
     else:
@@ -311,7 +309,7 @@ def build_sequence_edit_mention(
         f"Current sequence: GET {base}/workflow/sequence?doc_id={doc_id}"
     )
 
-    # set 3 (D-0003, "result registration: kept, minimal"): address + credential only;
+    # Keep the address and credential inline;
     # the PATCH body format lives behind the `submit` help item (workflow_sequence_edit).
     loc = template_provision.normalize_locale(locale)
     s5_body = (
@@ -332,7 +330,7 @@ def build_sequence_edit_mention(
         _section("Reference documents", s3_body),
         # MERGE NOTE (branch base predates the earlier change on main): keep NO inline
         # "Efficient document lookup" section here on merge — absorbed into the
-        # `document_access` help item (D-0003 §3-2).
+        # `document_access` help item.
         _section("Sequence edit submission", s5_body),
         _section("Reminder", _no_choices_reminder(base, doc_id, locale)),
     ]

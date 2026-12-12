@@ -26,7 +26,7 @@
       <!-- F81: the list is case id · title · result · remarks (+ evidence count); the pass / fail tally is shown here only. -->
       <p v-if="card.writing.value" class="placeholder" data-test="scenario-writing">{{ t(k('writing')) }}</p>
       <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" interactive
-        @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" />
+        @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
       <section v-if="raw.open" class="raw" data-test="scenario-raw-overlay">
         <h3>{{ t(k('raw_title')) }}</h3>
         <ul v-if="card.formatErrors.value.length" class="errors" data-test="raw-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul>
@@ -89,7 +89,7 @@ const pending = computed(() => {
   return c.cases.value.filter(item => item.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(c.view.value?.caseCapabilities[item.caseId] ?? '')
     && (c.presentation.value.runScope === 'all' || c.presentation.value.retryCaseId === item.caseId)).map(item => item.caseId)
 })
-/** F81: each code case's time limit as words ("⏱ 2분" beside its title): its own limit, else the one the server runs it with. */
+/** F81: each code case's time limit as words ("⏱ 2 min" beside its title): its own limit, else the one the server runs it with. */
 const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(Object.entries(card.value?.view.value?.caseTimeouts ?? {})
   .map(([id, seconds]) => [id, durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')])))
 const reason = (op: TestCardCommand) => { const key = card.value?.can(op).reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' }

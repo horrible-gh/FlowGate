@@ -34,9 +34,9 @@ def _attempt_elapsed_sec(run: dict) -> int:
 
 
 def _has_pending_question(doc_ref: Optional[str], asker_run_id: Optional[str] = None) -> bool:
-    """follow-up proposal 1: does doc_ref carry a query THIS run is still waiting on?
+    """Does doc_ref carry a query THIS run is still waiting on?
 
-    safety boundary 1 (review rej_01M4HRWSVP3M0BSH finding 1): an open
+    An open
     container alone is not evidence. An older Q, a human's Q or another run's Q can keep
     the same anchor 'pending' indefinitely, and a new hop that then ends empty would park
     as question_pending with no item the responder dispatch may take (it only takes items
@@ -171,7 +171,7 @@ def _prepare_retry_token(run: dict) -> Optional[dict]:
     try:
         issue = admission._call_issue_builder(issue_builder, run["run_id"])
     except work_plan_attachment_service.PreInstructionAttachmentError:
-        # (review rej_01M334Z5Y72GK6BW finding 2): a rework issue_builder
+        # A rework issue_builder
         # (issue_rework_request) that raises this directly has already revoked the token
         # it minted before re-raising (invoke_mention_service.issue_rework_request). The
         # broad `except Exception` below used to catch this too, folding it into the
@@ -263,7 +263,7 @@ def _prepare_retry_token(run: dict) -> Optional[dict]:
         # the API provider dispatch compare against THIS token, not the run's start scope or the
         # previous hop's token. run["action_scope"] (oracle/judge) is left as it was. A token the
         # run may not adopt -- unverifiable, outside its project/group, or naming another
-        # document than the loop's own (run["doc_ref"], §2-4) -- is revoked and the reissue
+        # document than the loop's own (run["doc_ref"]) -- is revoked and the reissue
         # fails explicitly: both callers already stop on None
         # (document_review_loop_transition_failed / retry_block_reason=token_unavailable), so
         # no next hop starts on a half-moved token/context pair. This runs BEFORE the group

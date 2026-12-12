@@ -50,7 +50,7 @@ def _registrations(flow_id: str, token_ids: Iterable[str], upto_event_id: Option
 
 
 def taken_over_documents(flow_id: str, ended_token_ids: Iterable[str], kept_token_ids: Iterable[str]) -> set[str]:
-    """F134: the documents an ended attempt registered (``ended_token_ids``) that a later attempt whose documents stay
+    """The documents an ended attempt registered (``ended_token_ids``) that a later attempt whose documents stay
     the card's (``kept_token_ids``: ``run_store.kept_token_ids``) registered again afterwards — the latest registration
     wins. An ended attempt's scenario that a later attempt rewrote and had approved is that later attempt's document,
     however many attempts were opened before or after it; one the ended attempt wrote last stays its leftover."""
@@ -67,7 +67,7 @@ def taken_over_documents(flow_id: str, ended_token_ids: Iterable[str], kept_toke
 
 def without_taken_over(flow_id: str, run_id: str, node_key: str, ended_token_ids: Iterable[str],
                        stale: set[str]) -> set[str]:
-    """F134: ``stale`` (the documents the node's ended attempts left behind) without those a later kept attempt took
+    """``stale`` (the documents the node's ended attempts left behind) without those a later kept attempt took
     over (``taken_over_documents``) — the one rule both readers of a node's stale documents ask
     (``run_reads.invalidated_documents``, ``run_records.stale_documents``)."""
     if not stale:

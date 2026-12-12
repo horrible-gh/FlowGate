@@ -47,7 +47,7 @@ _DRYRUN_HINT = (
 # ── Section helpers ───────────────────────────────────────────────────────────
 
 def _section(header: str, body: str) -> str:
-    """P005 §3-1 format: '## header\\n---\\nbody'."""
+    """Section format: '## header\\n---\\nbody'."""
     return f"## {header}\n---\n{body}"
 
 
@@ -110,7 +110,7 @@ def _include_remote_source_crud(project: str) -> bool:
         return True
 
 
-# 0064 T-B1e: the unread-body rules and the bounded document reads now live in the prompt block registry
+# The unread-body rules and the bounded document reads now live in the prompt block registry
 # (prompt_blocks/blocks/documents.py). The names stay importable from here.
 BODY_UNREADABLE_RULES = _documents_block.BODY_UNREADABLE_RULES
 BODY_UNREADABLE_ANSWER_REFERENCE = _documents_block.BODY_UNREADABLE_ANSWER_REFERENCE
@@ -127,13 +127,12 @@ def _document_lookup_lines(
     return _documents_block.document_lookup_brief(base, raw_token, project=project, doc_id=doc_id)
 
 
-# ── Central help-index block (set 3 — L-0005) ────────────────
+# ── Central help-index block ────────────────
 # Every worker mention carries this block exactly once, right below the identity
 # header and the unmanned/no-choices guide block. It replaces the per-section
 # bodies that moved behind help items: what the worker loses inline, it regains
-# through the index this block teaches. Wording is pinned by L-0005 §2-10; the
-# section header is the one worker-facing header that localizes (per-language "Help")
-# because L-0005 fixed it per locale. `{name}` is a literal placeholder shown to
+# through the index this block teaches. The
+# section header localizes (per-language "Help"). `{name}` is a literal placeholder shown to
 # the worker, never str.format-expanded.
 _HELP_INDEX_HEADER: dict[str, str] = {"ko": "도움말", "ja": "ヘルプ", "en": "Help"}
 

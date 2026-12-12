@@ -80,16 +80,28 @@ describe('Center session layout', () => {
     expect(saves).toEqual([])
   })
 
-  it('reads the Graph again when the save ignored keys or failed', async () => {
+  it('checks ignored keys and retries an existing card or a failed transport without reverting the move', async () => {
     const center = await ready()
     saveResult = async () => ({ ignoredNodeIds: ['slot_b'] })
     center.moveNode('f1', 'slot_b', 1, 1)
-    await clock.advance(DRAIN_MS)
-    expect(loads).toBe(2)
+    await clock.advance(50)
+    expect([loads, saves.length]).toEqual([2, 1])
+    expect(graphOf(center).nodes.find((n) => n.id === 'slot_b')).toMatchObject({ x: 1, y: 1 })
+    saveResult = async () => ({ ignoredNodeIds: [] })
+    await clock.advance(999)
+    expect(saves).toHaveLength(1)
+    await clock.advance(1)
+    expect(saves).toHaveLength(2)
+    expect(saves[1]).toEqual(saves[0])
     saveResult = async () => { throw new Error('network') }
     center.moveNode('f1', 'doc:a', 2, 2)
-    await clock.advance(DRAIN_MS)
-    expect(loads).toBe(3)
+    await clock.advance(50)
+    expect([loads, saves.length]).toEqual([2, 3])
+    expect(graphOf(center).nodes.find((n) => n.id === 'doc:a')).toMatchObject({ x: 2, y: 2 })
+    saveResult = async () => ({ ignoredNodeIds: [] })
+    await clock.advance(1000)
+    expect(saves[3]).toEqual(saves[2])
+    expect(saves).toHaveLength(4)
   })
 
   it('sends what is pending when the tab closes, and keeps moves on screen only for a source without saveLayout', async () => {

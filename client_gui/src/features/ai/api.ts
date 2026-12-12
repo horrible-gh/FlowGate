@@ -3,7 +3,7 @@
 // connection test still runs under a project.
 
 import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from '@shared/api'
-import { normalizeApiError } from '@shared/apiErrors'
+import { isRecord, normalizeApiError } from '@shared/apiErrors'
 import i18n from '@shared/i18n'
 import { serverDetailOf } from '../../core/i18n/serverDetail'
 import { PROVIDERS_MAX } from './limits'
@@ -80,13 +80,22 @@ function fieldErrorsOf(source: Readonly<Record<string, unknown>>): AiFieldError[
   })
 }
 
+// A flat body ({"code": ...}) carries its code at the top level; only a code with a dictionary entry counts.
+function flatCodeOf(error: unknown): string | null {
+  const response = isRecord(error) ? error.response : null
+  const body = isRecord(response) ? response.data : null
+  const code = isRecord(body) && typeof body.code === 'string' ? body.code.trim() : ''
+  return code && i18n.global.te(`gui.ai.errors.${code}`) ? code : null
+}
+
 // The AI routes answer {"error": {"code"}}; show the localized reason for a known code
 // (gui.ai.errors.<code>) instead of one generic "failed" line, and keep an unknown code visible.
 // every call names its operation's localized fallback by key, used for a
 // network failure, an empty body or an unknown code without the server's own words; the server's
 // own diagnostic is kept as it came, and an axios transport line never stands in for it.
 function aiErrorMessage(error: unknown, fallbackKey: string, fieldErrors: AiFieldError[], providers: ProviderItem[]): string {
-  const { code, network, status } = normalizeApiError(error)
+  const { code: nestedCode, network, status } = normalizeApiError(error)
+  const code = nestedCode ?? flatCodeOf(error)
   if (network) return String(i18n.global.t('error.network'))
   if (status === 401) return String(i18n.global.t('error.unauthorized'))
   // An AI group refusal names its reason (e.g. ai_group_edit_forbidden); any other 403 stays generic.
@@ -136,7 +145,7 @@ async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string,
   } catch (error) {
     const { code, source } = normalizeApiError(error)
     const fieldErrors = fieldErrorsOf(source)
-    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code, fieldErrors)
+    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code ?? flatCodeOf(error), fieldErrors)
   }
 }
 
@@ -200,7 +209,7 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
   )
 }
 
-// F130: 실행 확인 of one of my own saved API connections (its saved settings and key on the server).
+// F130: Check execution of one of my own saved API connections (its saved settings and key on the server).
 export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> {
   return call(
     // F155: the row this screen shows; the server runs nothing if the saved connection changed since.
@@ -212,7 +221,7 @@ export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> 
   )
 }
 
-// CLI model catalog and composition (flowgate.v02test.0097): the connection editor draws its
+// CLI model catalog and composition: the connection editor draws its
 // kind/version/model/effort lists from the server and lets the server build the command and name.
 export async function fetchCliModelCatalog(): Promise<CliModelCatalog> {
   const data = await call(
@@ -253,7 +262,7 @@ export async function saveMyAi(providers: ProviderItem[]): Promise<UserAiSetting
   return call(() => putRequest<UserAiSettings>('/api/v1/me/ai-providers', { providers: wire }), 'gui.ai.request_failed.my_save', wire)
 }
 
-// flowgate.v02test.0025: one order over system AI and my AI ("AI 관리" list, every AI selection list).
+// one order over system AI and my AI ("AI 관리" list, every AI selection list).
 export async function fetchMyAiOrder(): Promise<UserAiOrder> {
   return call(() => getRequest<UserAiOrder>('/api/v1/me/ai-order'), 'gui.ai.request_failed.order_load')
 }

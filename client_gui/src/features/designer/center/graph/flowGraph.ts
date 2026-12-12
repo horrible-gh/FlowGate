@@ -73,7 +73,7 @@ export interface FlowGraphNode {
    */
   readonly titleState?: FlowGraphTitleState | null
   /**
-   * flowgate.v02test.0077: the card's display ids (`#12`, `F77-12`, the full `flowgate.v02test.F77-12`) as the server
+   * the card's display ids (`#12`, `F77-12`, the full `flowgate.v02test.F77-12`) as the server
    * sent them; null / absent while it has no number (a card not saved yet, an older server). Display and copy only.
    */
   readonly cardRef?: FlowCardRef | null
@@ -182,6 +182,8 @@ export interface FlowGraphNodeDocument {
   readonly status: string | null
   /** Ids of the earlier documents this one replaces. */
   readonly supersedes: readonly string[]
+  /** F178-4: the body is written; only a free document card carries it (absent: not told, read as written). */
+  readonly hasBody?: boolean
 }
 
 export interface FlowGraphNodeSlot {
@@ -226,7 +228,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly integrationBlockedBy?: string | null
   /** the card is held (Hold). Absent = false. */
   readonly hold?: boolean
-  /** F137: the card is discarded (폐기됨). Absent = false. */
+  /** F137: the card is discarded (Discarded). Absent = false. */
   readonly discarded?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean

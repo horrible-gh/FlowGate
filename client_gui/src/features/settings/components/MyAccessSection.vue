@@ -37,10 +37,10 @@
 </template>
 
 <script setup lang="ts">
-// 내 설정 › 계정 › "내가 속한 팀 · 프로젝트 · 역할" (v02test.0090, design 0004-D §6.1). What /auth/me
+// My settings › Account › "My teams · Project · Role" (v02test.0090, design 0004-D §6.1). What /auth/me
 // reports about this person — the teams, and for each project the final role and which grants it
-// came from (직접 / 팀 / 워크스페이스 값) — with the project names and the actions the server allows
-// there (the capabilities of GET /projects). Nothing is worked out here: "할 수 있는 일" lists the
+// came from (Direct / Team / Workspace value) — with the project names and the actions the server allows
+// there (the capabilities of GET /projects). Nothing is worked out here: "Permitted actions" lists the
 // actions the server marked allowed, never what a role name would suggest.
 // It is drawn only when the server reports capabilities; the project and workspace lists are read
 // only when the person is in a team or holds a project role (so an account with neither sends nothing).
@@ -58,7 +58,7 @@ const modern = computed(() => reportsCapabilities(user.value))
 const teams = computed(() => user.value?.teams ?? [])
 const projects = computed(() => user.value?.projects ?? [])
 
-// The actions worth naming in "할 수 있는 일", in the order a person thinks of them.
+// The actions worth naming in "Permitted actions", in the order a person thinks of them.
 const SHOWN_ACTIONS = [
   'project.document.update',
   'project.run',
@@ -80,7 +80,7 @@ const workspaceName = (workspaceId: string) => lists.workspaces.value.find((w) =
 const roleName = (role: string | null) => (role && te(`gui.settings.project_roles.${role}`) ? t(`gui.settings.project_roles.${role}`) : t('gui.settings.impact.no_role'))
 const sourceName = (kind: string) => (te(`gui.settings.sources.${kind}`) ? t(`gui.settings.sources.${kind}`) : kind)
 
-/** "직접: 리뷰어 · 팀: 개발자 · 워크스페이스 값: 개발자" — the parts of the role, as /auth/me reports them. */
+/** "Direct: Reviewer · Team: Developer · Workspace value: Developer" — the parts of the role, as /auth/me reports them. */
 function sourceText(project: MyProject): string {
   const parts = Object.entries(project.grants).map(([kind, role]) => `${sourceName(kind)}: ${roleName(role)}`)
   const teamNames = ((rowOf(project.project_id)?.capabilities?.sources ?? []) as { kind?: string; name?: string; role?: string }[])

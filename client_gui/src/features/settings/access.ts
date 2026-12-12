@@ -20,7 +20,7 @@ import {
 //   capabilities of the workspaces / projects — is still out; anyone the server's capabilities do not
 //   allow goes to the overview with a "no permission" notice; a permitted person gets the page if its
 //   view is registered, else the overview. Nothing here works a permission out from `is_admin` or a
-//   role name: the screen only reads what the server said (flowgate.v02test.0090). Only a server that
+//   role name: the screen only reads what the server said. Only a server that
 //   sends no capabilities at all (an older one) keeps the rule it had: administrators only, with the
 //   "administrators only" notice, and the screens that need the new server API stay closed.
 // - any other /settings/* path without a registered view → the overview.
@@ -92,11 +92,11 @@ const PROJECT_ACTIONS = ['project.settings.read', 'project.member.read'] as cons
 const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
   [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
-  // F127-2: every System screen except 일반 changes settings, so it needs system.settings.manage at its URL exactly as in
+  // F127-2: every System screen except General changes settings, so it needs system.settings.manage at its URL exactly as in
   // its menu entry (settingsMenu SYSTEM_MANAGE). The former run / startup addresses are listed too, although they
   // redirect (to work / connection) before the guard judges them.
   [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
-  // 환경변수 · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
+  // Environment variables · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
   // so those tabs stay with a system administrator (the view reads `isAdmin`). F127-2 also put the AI CLI
   // environment passthrough (a start-time value, system.settings.manage) on this screen, so it opens for that action too.
   [/^\/settings\/system\/env(\/|$)/i, { system: ['system.settings.manage'], systemAdmin: true }],

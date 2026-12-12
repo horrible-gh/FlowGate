@@ -40,6 +40,6 @@ def current(flow_id: str, request: Request):
 
 @router.get("/flows/{flow_id}/context")
 def context(flow_id: str, request: Request):
-    """F164-2: every card of the bound Flow with its place, neighbours, run / discard state, delete answer and the
+    """Every card of the bound Flow with its place, neighbours, run / discard state, delete answer and the
     start of its documents, and the area of the Flow. Read only; a read-mode chat token may call it, as the canvas."""
     return response(request, lambda: _get(request, flow_id, "context"))

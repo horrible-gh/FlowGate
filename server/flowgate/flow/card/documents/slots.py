@@ -64,7 +64,7 @@ BRIEF_DOC_TYPE = "T"
 # Stored next to a test card's ``instruction`` when that value is saved for the brief. Without it a stored value is
 # the earlier one, whose ``omit`` left out the scenario stage.
 BRIEF_SETTING = "instruction_brief"
-# F172-2: a test card setting (true / false, default false). True keeps the scenario review and approval before the test run.
+# A test card setting (true / false, default false). True keeps the scenario review and approval before the test run.
 PRE_APPROVAL_SETTING = "scenario_pre_approval"
 # Instruction / report pair of each document node type (v0.1 AUTO_REPORT_MAP and DS -> design).
 _PAIRS = {
@@ -121,7 +121,7 @@ def scenario_omitted(stored: Optional[dict]) -> bool:
 
 
 def scenario_stage(stored: Optional[dict]) -> bool:
-    """F172-2: a test card runs a separate scenario stage (scenario review and approval before its test run) only with
+    """A test card runs a separate scenario stage (scenario review and approval before its test run) only with
     ``scenario_pre_approval`` true. Otherwise one result stage writes (or takes) the scenario and runs it."""
     stored = stored or {}
     return stored.get(PRE_APPROVAL_SETTING) is True and not scenario_omitted(stored)

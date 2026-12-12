@@ -1,12 +1,12 @@
 // A card's own commands in the Center session: [승인] / gate cancel on the Canvas, the card context menu
 // (run/flowCardMenu.ts), the card Holds and the Graph Time Machine dialog.
 //
-// flowgate.v02.0056 F2-1: a card's [승인] on the Canvas approves it through the same run control (with the
+// a card's [승인] on the Canvas approves it through the same run control (with the
 // result the shown Graph has for the card); the Canvas is read again after the answer.
 //
-// flowgate.v02.0061 T#15: a card's context menu (run/flowCardMenu.ts) — Hold 설정 / 해제 through the run control's
-// `hold` (the card setting only, never a run command; refused while the run locks the Flow, 설정 refused on a done
-// card) and, on a done card of a Graph-owned Flow whose run is idle, 되돌리기: a confirmation names the card it starts
+// a card's context menu (run/flowCardMenu.ts) — Set / release Hold through the run control's
+// `hold` (the card setting only, never a run command; refused while the run locks the Flow, Settings refused on a done
+// card) and, on a done card of a Graph-owned Flow whose run is idle, Rewind: a confirmation names the card it starts
 // from (`timeMachine`, phase `confirm`) — the cards below it are the server's to find by the run's execution history,
 // never by the shown Graph or its draft — then the run control's Graph Time Machine runs and the same dialog shows what
 // it did (the server's impact) or the server's reasons it was blocked. A confirmation is only good for what it was given
@@ -14,7 +14,7 @@
 // revision changed meanwhile — also when the cards came back to the same states — [되돌리기] asks again instead of running.
 // Every card's Hold comes with the Graph read (`holds`, the source reads it beside each Canvas read: also cards the run
 // has no node run of), so a first read, a refresh and another tab's change (its Canvas change event reads the Flow
-// again) show it. A Hold 설정 / 해제 this tab answered is kept over every read sent before that answer; the reads the
+// again) show it. A Hold Settings / Release this tab answered is kept over every read sent before that answer; the reads the
 // answer itself sends (the run control's, after it was kept here) and every later one take over. Reads of a closed Flow
 // or another project are dropped like every Graph read, and so is a Hold answer for a tab closed (or opened again) or a
 // project changed since it was asked (the run control's `hold`).
@@ -23,6 +23,7 @@ import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { cardNodeRun } from './graph/cardStateView'
 import { CLIENT_KEY_PREFIX } from './edit/draftModel'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
+import { isOrphanEmptyDocument } from './graph/orphanDocument'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
@@ -30,8 +31,8 @@ import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
 import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 //
-// F137: a card's discard (카드 폐기). 폐기… opens a confirmation (`cardDiscard`, shown once, reason optional); its
-// [폐기] calls the source's `discardCard` and closes on success, or shows the server's refusal. 폐기 취소 takes it back at
+// F137: a card's discard (Discard card). Discard… opens a confirmation (`cardDiscard`, shown once, reason optional); its
+// [Discard] calls the source's `discardCard` and closes on success, or shows the server's refusal. Undo discard takes it back at
 // once (a refusal opens the same dialog in `failed`). The card's discard is this tab's answered write first (kept over
 // every Graph read sent before it, like a Hold), else the run read's node run, else the Canvas node run, else the Graph
 // read's `discards`. Every answer reads the Flow again (the run and the cards below it move on).
@@ -45,7 +46,7 @@ export interface CenterCardDeps {
   runMarks(flowId: string): FlowRunMarks
   runStatus(flowId: string): FlowRunStatus
   refreshFlow(flowId: string): void
-  /** F154-6: the Canvas card delete (a discarded card's 삭제). */
+  /** F154-6: the Canvas card delete (a discarded card's Delete). */
   removeNode?(flowId: string, nodeId: string): boolean
 }
 
@@ -77,7 +78,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     if (flowTabProject(state, flowId) === projectId) refreshFlow(flowId)
     return ok
   }
-  // flowgate.v02gui.0002 B: a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
+  // a confirm card's [승인] stands on what the Inspector's [승인] stands on — the server's
   // `gate.can_decide` (gateHeaderState `waiting_confirm`, per card) on a confirmed run read of a writable Flow. The
   // general card approval this was tied to (`runControl.canApprove` / `viewer.can_approve`) was removed by 0119 T-3,
   // which left the card's [승인] never drawn. The decision itself is approveGateTarget's (the Inspector's own path).
@@ -184,13 +185,13 @@ export function createCenterCards(deps: CenterCardDeps) {
     }
   }
 
-  // F154-7: a multi-card command's 「… N · 제외 M」, only when it left cards out.
+  // F154-7: a multi-card command's 「… N · Exclude M」, only when it left cards out.
   let tallySeq = 0
   function tellTally(kind: CardEditTally['kind'], done: number, skipped: number) {
     if (skipped > 0) state.cardEditTally = { seq: ++tallySeq, kind, done, skipped }
   }
 
-  /** F154-7: the one 폐기 confirmation of a multi-selection (the cards whose 폐기… is enabled now). */
+  /** F154-7: the one Discard confirmation of a multi-selection (the cards whose Discard… is enabled now). */
   function askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean {
     if (state.cardDiscard?.phase === 'running') return false
     const ids = [...new Set(nodeIds)]
@@ -230,7 +231,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     return done > 0
   }
 
-  /** F154-7: Hold 설정 / 해제 of each card in turn (the single card's path); a card that does not allow it is left out. */
+  /** F154-7: Hold Settings / Release of each card in turn (the single card's path); a card that does not allow it is left out. */
   async function holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void> {
     const ids = [...new Set(nodeIds)]
     let done = 0
@@ -304,11 +305,39 @@ export function createCenterCards(deps: CenterCardDeps) {
       canTimeMachine: runControl.canTimeMachine,
       discarded: cardDiscarded(flowId, nodeId),
       canDiscard: !!source.discardCard,
-      // F154-6: the Canvas card delete's own rule (the Canvas menu's 삭제)
+      // F154-6: the Canvas card delete's own rule (the Canvas menu's Delete)
       deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
         && !runMarks(flowId).protectedNodeIds.has(nodeId),
       deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
     })
+  }
+
+  /**
+   * F178-4: an orphan empty document card (graph/orphanDocument.ts) whose Delete the menu offers now: the server's document
+   * delete, so not while the run locks the Flow, the Flow is read only or another card action is answered.
+   */
+  function orphanDeletable(flowId: string, nodeId: string): boolean {
+    const graph = readyGraph(flowId)
+    const node = graphNode(flowId, nodeId)
+    if (!graph || !node || source.isSample || !source.deleteDocument || isFlowReadOnly(flowId)) return false
+    const flowRun = state.runs[flowId]
+    return isOrphanEmptyDocument(node, graph.ownership) && runMarks(flowId).lock === null
+      && !flowRun?.action && flowRun?.approving == null && flowRun?.holding == null
+  }
+
+  /** F178-4: deletes the orphan empty document card's document, then reads the Flow again (the card leaves the Canvas). */
+  async function deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean> {
+    const projectId = flowTabProject(state, flowId)
+    const docId = graphNode(flowId, nodeId)?.document?.docId
+    if (projectId === null || !docId || !orphanDeletable(flowId, nodeId)) return false
+    try {
+      await source.deleteDocument!(projectId, docId)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshFlow(flowId)
+    }
   }
 
   const menuItemEnabled = (flowId: string, nodeId: string, key: FlowCardMenuKey) =>
@@ -419,6 +448,8 @@ export function createCenterCards(deps: CenterCardDeps) {
     cancelGateNode,
     canApproveFlow,
     cardMenu,
+    orphanDeletable,
+    deleteOrphanDocument,
     chooseCardMenu,
     cardHold,
     cardHolds,

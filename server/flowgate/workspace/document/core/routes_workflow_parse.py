@@ -165,7 +165,7 @@ def _parse_doc_workflow(doc: dict) -> dict:
         final_approved=final_approved,
     )
 
-    # D030 §3.5: single-shot sequence lookup — reused for 'pending' derivation below
+    # Single-shot sequence lookup — reused for 'pending' derivation below
     # and workflow_steps / next_step_exists population (T818; no sequence-walk).
     root_doc_id_for_head = (
         doc["doc_id"]

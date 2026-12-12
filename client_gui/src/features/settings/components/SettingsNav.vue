@@ -20,8 +20,8 @@
 </template>
 
 <script setup lang="ts">
-// The one navigation of 환경 설정 (mockup ⑩, flowgate.v02.0077): 환경 설정 개요, then each settings
-// scope the shared menu offers (../settingsMenu — 내 설정 for everyone, 프로젝트 / 시스템 for system
+// The one navigation of Settings: Settings overview, then each settings
+// scope the shared menu offers (../settingsMenu — My settings for everyone, Project / System for system
 // administrators) as a heading with its reach, and under the scope being shown the page's own
 // sub-navigation (the `default` slot: SettingsSubnav, the project picker …). A scope heading opens
 // the first page of that scope. Nothing here loads data.

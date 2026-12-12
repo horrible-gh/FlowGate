@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import i18n from '@shared/i18n'
+import { registerAppMessages } from '@/app/i18n'
 import { apiFake } from '@testkit/network/apiFake'
 import { signedIn } from '@testkit/network/signedIn'
 import { settle } from '@testkit/time/settle'
@@ -39,6 +40,7 @@ async function refuse(code: string, params: unknown) {
   return states.f.error!
 }
 
+registerAppMessages(i18n)
 beforeEach(() => { i18n.global.locale.value = 'ko' })
 
 describe('a refused confirmation names the rule, the blocked card and where a card may go', () => {

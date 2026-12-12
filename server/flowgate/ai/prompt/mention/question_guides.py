@@ -42,11 +42,9 @@ _QUESTION_FORMAT_POINTER: dict[str, str] = {
     "en": "The question body format, an example and the transport rule are in the help item: GET {url}",
 }
 
-# card AIs registered Qs the user's question policy says the AI decides itself (Q624: past run
-# records / test-server reproduction; Q625: the same request for more permissions again) and never looked at the past
-# Q&A first — the policy only reached them through the `notices` help item, and the past Q&A search only reached the
-# answering AI (q_answer_invoke_service). Every Q-registration guide now carries the same check-before-asking steps
-# with the token-specific search address; the `question` help item repeats them (help_catalog QUESTION_HELP_COPY).
+# Every Q-registration guide carries the same check-before-asking steps: apply the user's
+# question policy, consult past Q&A, and avoid repeating questions already answered.
+# Include the token-specific search address; the `question` help item repeats these steps.
 _QUESTION_PRECHECK_TEXT: dict[str, str] = {
     "ko": (
         "Q를 등록하기 전에 순서대로 확인하십시오.\n"
@@ -411,8 +409,7 @@ def _continuous_review_guide_body(
 
     Review mode replaces the action:new "Artifact registration" guidance with Q registration.
     The POST address is anchored at the worker's bound document and carries the worker
-    token; the body format/example lives behind the `question` help item (the earlier change
-    set 3 — D-0003 §3-2 "move the question-registration example into the help").
+    token; the body format/example lives behind the `question` help item.
     """
     loc = template_provision.normalize_locale(locale)
     pointer = _QUESTION_FORMAT_POINTER[loc].format(url=f"{base}/help/items/question/register")

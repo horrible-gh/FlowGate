@@ -1,4 +1,4 @@
-"""Flow lines (F116-2): the lines of a definition, the join rule of a placement, the "continue the line" choice and the
+"""Flow lines: the lines of a definition, the join rule of a placement, the "continue the line" choice and the
 line pin.
 
 - ``lines_of(flow_id, record)``: the lines of a stored draft / revision (``line_model.compute`` with the Flow's stored

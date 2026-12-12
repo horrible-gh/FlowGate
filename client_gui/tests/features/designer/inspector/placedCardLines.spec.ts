@@ -4,6 +4,7 @@ import type { FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow'
 import { closeAllWorkPlanEditWindows, workPlanEditWindowList } from '@/features/workPlanWindow'
 import { mountCardFrame, serveCardLinesOnly } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
+import { reflectionServer } from '@testkit/seed/features/designer/inspector/features/taskCard/reflectionServer'
 import {
   PLACED_CARDS,
   placedCard,
@@ -15,15 +16,25 @@ import {
 
 beforeEach(() => {
   serveCardLinesOnly()
+  reflectionServer(0)
   closeAllDocumentWindows()
   closeAllWorkPlanEditWindows()
 })
 
 function mountFrame(node: FlowGraphNode): Promise<VueWrapper> {
-  return mountCardFrame(node, placedGraph(node))
+  // A current test card has a separate T brief, not a duplicate TS instruction row.
+  const current = node.docType === 'TS' ? {
+    ...node,
+    cardDocuments: [
+      { ...placedLine('brief', 'T', placedDoc('0017', 'T'), 'human'), instructionOmitted: false },
+      ...node.cardDocuments!.filter(line => line.slot !== 'instruction'),
+    ],
+  } : node
+  return mountCardFrame(current, placedGraph(current))
 }
 
 const lines = (w: VueWrapper) => w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]')
+const documentLines = (w: VueWrapper) => lines(w).filter(row => row.attributes('data-slot') !== 'reflection')
 const names = (w: VueWrapper) => lines(w).map((row) => row.get('[data-test="inspector-slot-name"]').text())
 const openedWindows = () => documentWindowList().map((win) => [win.docId, win.mode])
 
@@ -35,24 +46,36 @@ const CARDS_OPENING_DOCUMENT_WINDOWS = PLACED_CARDS.filter((entry) => entry.card
 
 describe('the documents tab of a card just placed', () => {
   // The work plan line has no edit button: its document icon and name are the one way in.
-  it.each(CARDS_WITH_LINE_DETAILS)('$card: shows the lines of the table with no badge while drafted, the history button, the document icon and edit', async ({ card, node, section, names: expected, docs }) => {
+  it.each(CARDS_WITH_LINE_DETAILS)('$card: shows empty-body information, history, open and edit on the placed card', async ({ card, node, section, names: expected, docs }) => {
     const w = await mountFrame(node)
     // The card's memos follow its lines in a draft Flow too.
-    expect(w.findAll('[data-test="designer-inspector-section"]').map((part) => part.attributes('data-key'))).toEqual([section, 'cardMemo'])
-    const shown = lines(w)
+    expect(w.findAll('[data-test="designer-inspector-section"]').map((part) => part.attributes('data-key'))).toEqual(
+      card === 'custom without a document' ? [section, 'commandCard', 'cardMemo'] : [section, 'cardMemo'],
+    )
+    const hasReflection = section === 'taskCard'
+    expect(names(w)).toEqual(hasReflection ? [...expected, '반영결과'] : [...expected])
+    if (hasReflection) {
+      const reflection = w.get('[data-test="inspector-reflection-line"]')
+      expect(reflection.attributes('data-empty')).toBe('true')
+      expect(reflection.find('[data-test="inspector-slot-edit"]').exists()).toBe(false)
+      expect(reflection.get('[data-test="inspector-reflection-download"]').attributes('disabled')).toBeDefined()
+    }
+    const shown = documentLines(w)
     expect(shown.map((row) => row.get('[data-test="inspector-slot-name"]').text())).toEqual([...expected])
     expect(shown.map((row) => row.attributes('data-doc'))).toEqual(docs ?? node.cardDocuments!.map((own) => own.docId))
     for (const row of shown) {
       expect(row.attributes('data-empty')).toBe('false')
-      // A document being written asks nothing of the operator: no badge.
-      expect(row.find('[data-test="inspector-slot-state"]').exists()).toBe(false)
+      // An empty body is different from a missing document.
+      const isBlankDocument = card !== 'work plan' && row.attributes('data-kind') !== 'result'
+      if (!isBlankDocument) expect(row.find('[data-test="inspector-slot-state"]').exists()).toBe(false)
+      else expect(row.get('[data-test="inspector-slot-state"]').text()).toBe('본문 비어 있음')
       const history = row.get('[data-test="inspector-slot-history"]')
       expect([history.attributes('data-icon'), history.attributes('title'), history.text()]).toEqual(['history', '검수·반려 이력', ''])
       const name = row.get('[data-test="inspector-slot-name"]')
       expect(name.element.tagName).toBe('BUTTON')
       expect(TYPE_CODE.test(name.text())).toBe(false)
       const open = row.get('[data-test="inspector-slot-open"]')
-      expect([open.attributes('data-icon'), open.attributes('title'), open.text()]).toEqual(['document', '열기', ''])
+      expect([open.attributes('data-icon'), open.attributes('title'), open.text()]).toEqual([isBlankDocument ? 'document-blank' : 'document', '열기', ''])
       if (card === 'work plan') expect(row.find('[data-test="inspector-slot-edit"]').exists()).toBe(false)
       else expect(row.get('[data-test="inspector-slot-edit"]').attributes('title')).toBe('편집')
     }
@@ -60,17 +83,17 @@ describe('the documents tab of a card just placed', () => {
     for (const word of ['아직 없음', '↗', '설명 대기', '설계 카드는 아직 비워 두었습니다', '작성 필요', '＋']) expect(body).not.toContain(word)
   })
 
-  it.each(CARDS_OPENING_DOCUMENT_WINDOWS)('$card: opens each line in its window from the name and the document icon, and straight in the editor from edit', async ({ node }) => {
+  it.each(CARDS_OPENING_DOCUMENT_WINDOWS)('$card: opens empty documents straight in the editor from the name, document icon and edit', async ({ node }) => {
     const w = await mountFrame(node)
-    const shown = lines(w)
+    const shown = documentLines(w)
     const first = shown[0]!
     const last = shown[shown.length - 1]!
     await first.get('[data-test="inspector-slot-name"]').trigger('click')
-    expect(openedWindows()).toEqual([[first.attributes('data-doc'), 'view']])
+    expect(openedWindows()).toEqual([[first.attributes('data-doc'), 'edit']])
     closeAllDocumentWindows()
-    // The report (a run fills it) opens before any run too: an empty document.
+    // Empty documents open for editing; the AI delegation result opens in view mode.
     await last.get('[data-test="inspector-slot-open"]').trigger('click')
-    expect(openedWindows()).toEqual([[last.attributes('data-doc'), 'view']])
+    expect(openedWindows()).toEqual([[last.attributes('data-doc'), last.attributes('data-kind') === 'result' ? 'view' : 'edit']])
     closeAllDocumentWindows()
     await last.get('[data-test="inspector-slot-edit"]').trigger('click')
     expect(openedWindows()).toEqual([[last.attributes('data-doc'), 'edit']])
@@ -95,10 +118,11 @@ describe('the documents tab of a card just placed', () => {
     expect(w.get('[data-test="test-spec-run"]').exists()).toBe(true)
   })
 
-  // The source draws the brief line's entry points as test-card-brief-open / -edit / -state; no element has the id this check names.
-  it.fails('product bug: the test card brief line has no element with the data-test test-card-brief', async () => {
+  it('the empty test brief has its own edit action', async () => {
     const w = await mountFrame(placedCard('test').node)
-    expect(w.get('[data-test="test-card-brief"]').attributes('disabled')).toBeUndefined()
+    expect(w.get('[data-test="test-card-brief-edit"]').attributes('disabled')).toBeUndefined()
+    expect(w.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('blank')
+    expect(w.find('[data-test="test-card-brief-open"]').exists()).toBe(false)
   })
 
   it('shows the AI delegation line of a requirement card only while the server keeps its line', async () => {
@@ -113,7 +137,7 @@ describe('the documents tab of a card just placed', () => {
 
   it('still shows the three lines of a test card without a bound document, with no empty tab', async () => {
     const w = await mountFrame({ ...placedCard('test').node, document: null })
-    expect(lines(w).map((row) => row.attributes('data-doc'))).toEqual([placedDoc('0015', 'TS'), placedDoc('0015', 'TS'), placedDoc('0016', 'TSR')])
+    expect(lines(w).map((row) => row.attributes('data-doc'))).toEqual([placedDoc('0017', 'T'), placedDoc('0015', 'TS'), placedDoc('0016', 'TSR')])
     expect(w.find('[data-test="designer-inspector-tab-state"]').exists()).toBe(false)
     expect(w.find('[data-test="test-spec-details"]').exists()).toBe(false)
   })
@@ -134,8 +158,8 @@ describe('the documents tab of a card just placed', () => {
 
   it('follows the states of the documents: a report waiting for review is the line to look at', async () => {
     const node = placedNode('gn_t', 'document', 'T', [
-      { ...placedLine('instruction', 'T', placedDoc('0009', 'T'), 'human'), status: 'closed', docReviewStatus: 'approved' },
-      { ...placedLine('report', 'TR', placedDoc('0010', 'TR'), 'run'), status: 'open', docReviewStatus: 'pending_review' },
+      { ...placedLine('instruction', 'T', placedDoc('0009', 'T'), 'human'), status: 'closed', docReviewStatus: 'approved', hasBody: true },
+      { ...placedLine('report', 'TR', placedDoc('0010', 'TR'), 'run'), status: 'open', docReviewStatus: 'pending_review', hasBody: true },
     ])
     const w = await mountFrame(node)
     const [instruction, report] = lines(w)
@@ -146,11 +170,11 @@ describe('the documents tab of a card just placed', () => {
     expect(report!.classes()).toContain('is-focus')
   })
 
-  it('shows no author badge on the work plan card while its deploy actions stay', async () => {
+  it('shows no author badge on the work plan card and no retired deploy action', async () => {
     const w = await mountFrame(placedCard('work plan').node)
     const header = w.get('[data-test="designer-inspector-header"]')
     expect(w.find('[data-test="work-plan-author"]').exists()).toBe(false)
     expect(header.text()).not.toContain('작성 사람')
-    expect(header.find('[data-test="work-plan-deploy"]').exists()).toBe(true)
+    expect(header.find('[data-test="work-plan-deploy"]').exists()).toBe(false)
   })
 })

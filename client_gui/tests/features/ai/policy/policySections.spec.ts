@@ -6,6 +6,8 @@ import type { PolicySectionKey, PolicySectionState } from '@/features/ai/policy/
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { networkError, serverError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 
 // Policy > Q&A / Report / Test: one box per section of the policy layer, each with its own text, its policy-AI check
@@ -109,6 +111,7 @@ describe('policy sections of the Policy tab', () => {
   })
 
   it('a failed settings save puts the switch back and says so', async () => {
+    const clock = fakeClock()
     routes()
     apiFake.on(`PUT ${SECTION_PATH}/:section`, networkError())
     const w = await mountPanel('qa')
@@ -118,6 +121,7 @@ describe('policy sections of the Policy tab', () => {
     expect((w.get('[data-test="qp-check-enabled"]').element as HTMLInputElement).checked).toBe(true)
     expect(w.find('[role="alert"]').exists()).toBe(true)
     w.unmount()
+    await restoreConnection(clock)
   })
 
   it('test: only the text and a note that nothing checks it yet', async () => {

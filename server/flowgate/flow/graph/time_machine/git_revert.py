@@ -1,6 +1,6 @@
 """The Git step of a Graph Time Machine operation (Git first, the DB after it).
 
-F99-4: the step restores from the cards' reflections (반영결과), not with ``git revert``. The group branch HEAD never
+F99-4: the step restores from the cards' reflections, not with ``git revert``. The group branch HEAD never
 moves back. Each integration commit of the targets (the attempt's ``--no-ff`` merge into the group branch) is
 undone on its own, newest first along the branch's first-parent line (so the newest card first):
 

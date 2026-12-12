@@ -1,7 +1,7 @@
 """F157-3: the chat's requirement / bug start card kind — the judgement rule, its marker and the R↔B conversion.
 
 ``convert_flow_root_kind`` (API tool) and ``POST /api/v2/chat/flows/{flow_id}/root-kind`` (CLI) convert the Flow's
-start card document between R (requirement) and B (bug) through the same path as the Inspector's 「요구사항 ▾」 badge
+start card document between R (requirement) and B (bug) through the same path as the Inspector's 「Requirement ▾」 badge
 (``PATCH /api/v1/documents/{doc_id}/root-type``): ``v01_contact.guarded_root_conversion`` around
 ``roots.conversion.execute_root_conversion``. Only the kind changes (the document id follows its type code, the body
 stays); a refusal (``flow_owned_by_graph`` after the Flow was confirmed, ``decision_taken``, ``group_ai_running``
@@ -14,7 +14,7 @@ lease while it runs: the conversion's AI-run check then judges this chat run as 
 
 ``JUDGE_GUIDE`` is the rule the chat follows when it fills a requirement: it judges bug or requirement, writes the
 body, never changes the kind itself, and ends its answer with the judgement line and the kind-choice marker
-(``MARKER``), from which the client draws the 📄요구사항 · 🐞버그 · 그대로 buttons.
+(``MARKER``), from which the client draws the 📄Requirement · 🐞Bug · Keep as is buttons.
 """
 from __future__ import annotations
 

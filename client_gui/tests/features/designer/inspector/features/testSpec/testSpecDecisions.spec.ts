@@ -2,6 +2,8 @@ import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import TestSpecTab from '@/features/designer/inspector/features/testSpec/TestSpecTab.vue'
 import { closeAllDocumentWindows, documentAiWindowList } from '@/features/documentWindow'
+import { apiFake } from '@testkit/network/apiFake'
+import { CARD_SETTINGS_ROUTE, cardSettingsBody } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
 import { httpError } from '@testkit/network/httpErrors'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import {
@@ -24,7 +26,10 @@ beforeEach(() => {
   closeAllDocumentWindows()
 })
 
-const mountCard = async (slots: string[] = SLOTS) => decisionMountProvider(TestSpecTab, decisionProviderTarget('TS', slots))
+const mountCard = async (slots: string[] = SLOTS, preApproval = true) => {
+  apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(cardSettingsBody('omit', preApproval)))
+  return decisionMountProvider(TestSpecTab, decisionProviderTarget('TS', slots))
+}
 const decisionOf = (wrapper: VueWrapper, slot: string) => wrapper.get(`[data-slot="${slot}"]`).get('[data-test="inspector-document-decision"]')
 
 describe('the decisions of the test card lines', () => {
@@ -56,6 +61,16 @@ describe('the decisions of the test card lines', () => {
       expect(sent.path).toBe(`/api/v1/flows/f_provider/nodes/gn_provider/documents/${slot}/decision`)
       expect(sent.body).toMatchObject({ doc_id: `doc_${slot}` })
     }
+  })
+
+  it('without scenario pre-approval shows only the report decision and writes only its slot', async () => {
+    server = docTestCardServer(SLOTS, ['TC-1'])
+    const wrapper = await mountCard(SLOTS, false)
+    expect(wrapper.find('[data-slot="scenario"] [data-test="inspector-document-decision"]').exists()).toBe(false)
+    const button = decisionOf(wrapper, 'report')
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click'); await settle()
+    expect(server.decisions.writes().map(request => request.path)).toEqual(['/api/v1/flows/f_provider/nodes/gn_provider/documents/report/decision'])
   })
 
   it('starts a run from the report line and turns ▶ into ■ while it lives; the history and both decisions stay', async () => {
@@ -97,13 +112,14 @@ describe('the decisions of the test card lines', () => {
     expect(button.attributes('disabled')).toBeUndefined()
   })
 
-  it("shows the server's refusal of an approval without cases as an error", async () => {
+  it("draws no sentence outside the lines for the server's refusal of an approval without cases", async () => {
     server = docTestCardServer(SLOTS, ['TC-1'])
     server.decisions.answerWrites(httpError(409, { error: { code: 'scenario_has_no_cases', message: '케이스가 없어 승인할 수 없습니다' } }))
     const wrapper = await mountCard()
     await decisionOf(wrapper, 'scenario').trigger('click')
     await settle()
-    expect(wrapper.get('[data-test="document-decision-failure"]').text()).toContain('케이스가 없어 승인할 수 없습니다')
+    expect(server.decisions.writes()).toHaveLength(1)
+    expect(wrapper.find('[data-test="document-decision-failure"]').exists()).toBe(false)
   })
 
   it("decides the scenario in the `scenario` slot once the server's decision read names it", async () => {

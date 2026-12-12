@@ -1,5 +1,4 @@
-"""T378 — Added tree & disposal API v1 track (R021 T-A).
-T533 — Added single-file download + directory ZIP streaming download.
+"""Tree and disposal API v1, including single-file and streaming directory ZIP downloads.
 
 New endpoints:
   GET  /api/v1/projects/{project_id}/files/tree
@@ -109,7 +108,7 @@ def _resolve_src_path(project_id: str, path: str, group_id: str | None = None):
 def _resolve_delete_path(project_id: str, path: str, group_id: str | None = None):
     """Resolve without following symlinks and reject any symlink component.
 
-    0327 T0004: with *group_id* the ROOT becomes that group's worktree — everything
+    With *group_id* the ROOT becomes that group's worktree — everything
     after it (containment, per-component symlink rejection) is the identical guard,
     just anchored at the group root instead of the base checkout.
     """
@@ -248,72 +247,14 @@ def delete_src_path(request: Request, project_id: str, body: SrcDeleteRequest):
 # legacy payload that predates the fields hides nothing.
 _TERMINAL_GROUP_FLAGS = ("is_final_approved", "is_discarded")
 
-# review — the overview cards (MainPanel.vue) used to warm the FULL group tree on
-# every default-screen entry just to read three numbers off it, which the review found doubles
-# the default (hidden) entry's transfer/parse cost past the pre-pruning baseline: pruned
-# (735,105 bytes) + full (1,713,209 bytes) > full alone (rev0 finding). rev1 fixed the transfer
-# cost with a SEPARATE `/groups/tree/overview_summary` route, but that route called
-# process_service.get_group_tree() on its own, so the default overview screen (GroupExplorer's
-# tree fetch + this route, both mounted together) ran the full DB tree-building path TWICE per
-# load; and nothing refetched rev1's cache when a refresh invalidated it, so the cards went stale
-# until an unrelated project/tab switch happened to reload them (both rev1 review findings).
-#
-# rev2 folded build_overview_summary's result into the `/groups/tree` envelope itself so both
-# problems above went away — but that made `include_terminal=true` (the default) stop being
-# byte-identical to the pre-the earlier implementation API for every existing caller, which is exactly what the earlier implementation
-# §1.1 ("return unchanged") and the completion criteria ("preserve existing API compatibility") rule out.
-# The review on rev2 called this out.
-#
-# rev3 put `/groups/tree/overview_summary` back as its own route, so `/groups/tree` reverted to
-# exactly the pre-the earlier implementation `{"data": {"nodes": [...]}}` envelope for every variant, and shared the
-# raw node list between the two routes through `_get_raw_tree_nodes` — but rev3's version of that
-# function memoized `process_service.get_group_tree()` per project for a flat 5-second TTL, which
-# the rev3 review correctly rejected on two counts: the cache was checked and released BEFORE the
-# DB call ran (so two requests landing on an empty cache both missed and both ran the DB path —
-# the exact rev1 regression rev3 claimed was fixed), and nothing invalidated the cache on a write
-# (so a just-created document could be missing from the response for up to 5 seconds afterward).
-#
-# rev4 replaced the TTL cache with a plain single-flight JOIN — concurrent callers for the same
-# project_id shared the one `process_service.get_group_tree()` call actually in flight, discarded
-# the moment it returned — but the review on rev4 found the join itself did not know about writes
-# EITHER: a caller that arrived after a document was created could still join a fetch that had
-# started (and, worse, could still be running) before that write, and hand back pre-write nodes
-# to a `force=true` caller that exists specifically to find the just-created document
-# (DashboardView.vue's `handleRequirementCreated` / `handleRelatedDocCreated`) — rev4's join did
-# not distinguish "this caller needs a guaranteed-fresh read" from "any recent-enough read will
-# do". And because the tree route and the separate overview-summary route were fetched from two
-# INDEPENDENT Vue watchers (GroupExplorer.vue and MainPanel.vue) reacting to the same trigger
-# (project switch, SSE refresh, manual refresh), nothing guaranteed the two requests actually
-# overlapped — a sequential arrival (the second landing only after the first had already
-# returned) left rev4's own test suite documenting two separate `get_group_tree` calls per screen
-# load, the exact regression the earlier implementation rules out.
-#
-# rev5 removes both gaps at their root instead of tuning the join window:
-#
-# 1. `include_summary` (see `get_groups_tree` below) folds the overview aggregate into the SAME
-#    `/groups/tree` response as an OPT-IN query flag, defaulting to `False` — every caller that
-#    does not pass it (every pre-existing caller, since the flag did not exist before this
-#    revision) gets the exact `{"data": {"nodes": [...]}}` envelope the earlier implementation requires. This is
-#    NOT rev2's design: rev2 added the key unconditionally to the default variant every existing
-#    caller already receives; here the key only ever appears on a request that explicitly asks
-#    for it. GroupExplorer.vue is now the ONLY caller that asks for it, on the exact same fetch
-#    call that already serves the sidebar tree — so there is no second request left to race or to
-#    duplicate the DB read: one HTTP round trip produces both artifacts, in every arrival order.
-#    `get_groups_tree_overview_summary` and MainPanel's own fetch are removed as now-dead code.
-# 2. `_get_raw_tree_nodes` below now takes the SAME `force` flag `fetchGroupTree`'s callers
-#    already pass client-side (explorer.ts already threads it through the URL as of this
-#    revision). `force=True` means, precisely, "I need a read that starts no earlier than THIS
-#    request" — which is exactly what a caller that just awaited a write's own response needs
-#    (DashboardView.vue's two reveal-after-create calls both pass `force=true` already, for that
-#    reason, since the earlier implementation). A forced fetch therefore NEVER joins an already-in-flight one,
-#    however recent — it always starts its own `process_service.get_group_tree()` call, which
-#    cannot have begun before the caller's own request arrived, and therefore cannot have begun
-#    before any write that request's own caller had already observed complete (the client only
-#    issues the follow-up GET after awaiting the write's HTTP response). A forced fetch still
-#    REGISTERS itself as the current in-flight entry, so a non-forced caller arriving while it
-#    runs still shares it — sharing is only given up on the side that actually needs the
-#    guarantee, not globally. There is no window, of any duration, in which a `force=true` caller
-#    can be handed nodes older than a write its own request causally followed.
+# The group-tree response has two independent compatibility and freshness constraints:
+# - include_summary is opt-in. Existing callers get exactly {"data": {"nodes": [...]}}.
+#   GroupExplorer requests the summary in the same response as the sidebar tree, avoiding
+#   a second HTTP request and duplicate DB tree construction, regardless of request timing.
+# - force=True means a read must begin no earlier than this request. A caller that has
+#   awaited a write must not join an older in-flight read or use a TTL-cached snapshot.
+#   A forced read starts its own get_group_tree call and registers it as the current
+#   in-flight read so later non-forced callers can share it. There is no completed-read cache.
 _WORKING_HEAD_TYPES = ("T", "N", "TS")
 
 _raw_tree_lock = threading.Lock()
@@ -423,8 +364,7 @@ def build_overview_summary(nodes: list[dict]) -> dict:
 def prune_terminal_subtrees(nodes: list[dict]) -> list[dict]:
     """Return `nodes` without terminal groups and everything reachable below them.
 
-    Pure and flat-in / flat-out, so it can be exercised on synthetic fixtures without a DB
-    (0454 T0006 §1.3). Properties it holds, each pinned by a test:
+    Pure and flat-in / flat-out, so it can be exercised on synthetic fixtures without a DB. Properties it holds, each pinned by a test:
 
     * A terminal root is a `node_type == "group"` node carrying `is_final_approved is True`
       or `is_discarded is True`. Nothing else is a root.
@@ -498,14 +438,14 @@ def get_groups_tree(
 ):
     """Return the group tree for the project.
 
-    T0006 §1.1 / §1.2: the envelope is `{"data": {"nodes": [...]}}` for both `include_terminal`
+    The envelope is `{"data": {"nodes": [...]}}` for both `include_terminal`
     variants when `include_summary` is left at its default `False` — `include_terminal=true` (the
     default, so every pre-existing caller is unaffected) returns
     `process_service.get_group_tree(project_id)`'s flat `nodes` unchanged in content, order and
     object fields, and `false` prunes terminal subtrees from the same node list and the same
     envelope shape; neither ever reintroduces nested `children`.
 
-    `include_summary=true` (0454 T0007 rev5) is an OPT-IN addition, not a change to what any
+    `include_summary=true` is an OPT-IN addition, not a change to what any
     existing caller receives — no caller before this revision could pass it, so the default
     response for every one of them is untouched. It is how the MainPanel overview cards' totals
     now travel: GroupExplorer.vue is the only caller that passes it, on the SAME request that
@@ -515,7 +455,7 @@ def get_groups_tree(
     module note above `_get_raw_tree_nodes` for why a separate route/request pair could not give
     that guarantee.
 
-    `force=true` (0454 T0007 rev5) is the SERVER half of the client's existing `force` fetch
+    `force=true` is the SERVER half of the client's existing `force` fetch
     parameter (explorer.ts fetchGroupTree) — see `_get_raw_tree_nodes`'s docstring for the
     freshness guarantee it carries.
     """
@@ -606,11 +546,11 @@ async def group_dispose(request: Request, group_id: str):
 
 
 # ---------------------------------------------------------------------------
-# T533 — Download endpoint helpers
+# Download endpoint helpers
 # ---------------------------------------------------------------------------
 
 def _err(status: int, code: str, message: str) -> JSONResponse:
-    """P007 §3 error response format."""
+    """Structured error response."""
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
@@ -673,7 +613,7 @@ def _check_project_auth(request: Request, project_id: str):
 
 
 # ---------------------------------------------------------------------------
-# T533 — Single-file download
+# Single-file download
 # ---------------------------------------------------------------------------
 
 @router.get("/projects/{project_id}/files/download")
@@ -685,11 +625,10 @@ def download_file(
 ):
     """Single-file download.
 
-    Complies with P007 §2-1 spec.
     - Response: application/octet-stream, Content-Disposition RFC 5987 UTF-8 encoding.
     - Auth: verify_bearer() + project.document.read.
     - Path guard: _validate_path_param (400) → _resolve_src_path (403).
-    - 0327 T0004: group_id downloads that group's worktree copy (NR0003 recommendation 3).
+    - group_id downloads that group's worktree copy.
     """
     auth = _check_project_auth(request, project_id)
     if isinstance(auth, JSONResponse):
@@ -718,7 +657,7 @@ def download_file(
 
 
 # ---------------------------------------------------------------------------
-# T533 — Directory ZIP streaming download
+# Directory ZIP streaming download
 # ---------------------------------------------------------------------------
 
 @router.get("/projects/{project_id}/files/download-zip")
@@ -730,13 +669,12 @@ def download_zip(
 ):
     """Directory ZIP streaming download.
 
-    Complies with P007 §2-2 spec.
     - Reads the ZIP from SpooledTemporaryFile in chunks and sends via StreamingResponse.
     - Preserves directory structure; empty folders are not included.
     - Content-Disposition RFC 5987 UTF-8 encoding.
     - Auth: verify_bearer() + project.document.read.
     - Path guard: _validate_path_param (400) → _resolve_src_path (403).
-    - 0327 T0004: group_id zips that group's worktree copy (NR0003 recommendation 3).
+    - group_id zips that group's worktree copy.
     """
     auth = _check_project_auth(request, project_id)
     if isinstance(auth, JSONResponse):

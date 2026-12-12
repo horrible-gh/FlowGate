@@ -63,7 +63,7 @@ export const posted = (path: string) => apiFake.requests.filter((request) => req
 export const get = (w: VueWrapper, test: string) => w.get(`[data-test="${test}"]`)
 export const leftDock = (w: VueWrapper) => get(w, 'designer-left-dock')
 export const rowLabels = (w: VueWrapper) =>
-  get(w, 'project-explorer-tree').findAll('[data-test="project-explorer-label"]').map((label) => label.text())
+  w.findAll('[data-test="project-explorer-tree"] [data-test="project-explorer-label"]').map((label) => label.text())
 export const flowTabIds = (w: VueWrapper) => w.findAll('[data-test="designer-flow-tab"]').map((tab) => tab.attributes('data-flow-id'))
 
 export async function openMenu(w: VueWrapper, key: string) {

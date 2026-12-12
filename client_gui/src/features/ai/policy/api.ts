@@ -2,7 +2,7 @@ import { getRequest, postRequest, putRequest } from '@shared/api'
 export interface Message { role: 'user' | 'assistant'; content: string }
 export interface Reply { message: string; choices: { label: string; recommended: boolean }[]; policy: string | null }
 export interface Result { status: 'running' | 'completed' | 'failed'; reply?: Reply; error_code?: string }
-/** flowgate.v02test.0057 F57-4: the sections of the policy layer. `qa` is the question policy. */
+/** the sections of the policy layer. `qa` is the question policy. */
 export type PolicySectionKey = 'qa' | 'report' | 'test'
 export interface PolicySectionState {
   section: PolicySectionKey
