@@ -1,6 +1,6 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
+import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
@@ -44,6 +44,20 @@ export function besideSpot(caseWindow: { x: number; width: number }, viewportWid
   const caseX = Math.max(margin, Math.min(caseWindow.x, viewportWidth - margin - least - gap - caseWidth))
   const x = caseX + caseWidth + gap
   return { x, width: Math.max(least, Math.min(width, viewportWidth - margin - x)), moved: { x: caseX, width: caseWidth } }
+}
+/**
+ * F172-16: the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
+ * case's listing, still reading); else the request is done and these kinds open — every kind with files that is not
+ * open yet (none when the listing failed).
+ */
+export function evidenceToOpen(facts: {
+  requested: boolean; caseId: string | null; sourceCaseId: string | null; ready: boolean; failed: boolean
+  counts: Readonly<Record<TestEvidenceKind, number>>; open: readonly TestEvidenceKind[]
+}): TestEvidenceKind[] | null {
+  if (!facts.requested || !facts.caseId || facts.sourceCaseId !== facts.caseId) return null
+  if (facts.failed) return []
+  if (!facts.ready) return null
+  return (Object.keys(facts.counts) as TestEvidenceKind[]).filter(kind => facts.counts[kind] > 0 && !facts.open.includes(kind))
 }
 export function scenarioSnapshot(cases: readonly TestSpecCaseDetail[], title: string | null): string {
   return JSON.stringify([title, cases.map(testSpecCasePayload)])

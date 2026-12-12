@@ -252,6 +252,13 @@ describe('v8 shared test card session (0071 T1)', () => {
     expect(card.presentation.value.stage).toBe(previousStage)
     expect(card.drafts.case).toBe('draft')
   })
+  it('F172-16: a case opened from a list row 📎 asks for its evidence windows; any other open of the case does not', async () => {
+    await render(); const card = contexts.one
+    expect(card.openWindow('case', 'TC-1', { evidence: true })).toBe(true)
+    expect(card.windows.case).toMatchObject({ open: true, caseId: 'TC-1', evidence: true })
+    expect(card.openWindow('case', 'TC-1')).toBe(true)
+    expect(card.windows.case).toMatchObject({ open: true, caseId: 'TC-1', evidence: false })
+  })
   it('initial writing blocks scenario/report entry; another document AI run is only a Flow guard', async () => {
     views.set(TS_DOC, tsDocument({ cases: [], latest_result: null, effective_result: null }))
     await render(); const card = contexts.one
