@@ -40,6 +40,8 @@ export interface TestCardWindowState {
   minimized: boolean
   zIndex: number
   caseId: string | null
+  /** F172-16: the case window was opened from a list row's 📎 — it opens the case's evidence windows once they are read. */
+  evidence?: boolean
   /** Consumers retain shell geometry and unsaved drafts here, keyed by window/case. */
   geometry: Record<string, number>
 }
@@ -137,7 +139,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   const settingsDenied = ref(false)
   const drafts = reactive<Record<string, unknown>>({})
   const windows = reactive(Object.fromEntries(windowKinds.map((kind) => [kind, {
-    open: false, minimized: false, zIndex: 0, caseId: null, geometry: {},
+    open: false, minimized: false, zIndex: 0, caseId: null, evidence: false, geometry: {},
   }])) as Record<TestCardWindowKind, TestCardWindowState>)
   let front = 0
   let settlingWriting = false
@@ -280,10 +282,10 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
   }
   function canOpen(kind: TestCardWindowKind): boolean { return openReason(kind, true) === null }
-  function openWindow(kind: TestCardWindowKind, caseId: string | null = null): boolean {
+  function openWindow(kind: TestCardWindowKind, caseId: string | null = null, options: { evidence?: boolean } = {}): boolean {
     if (!canOpen(kind)) return false
     const window = windows[kind]
-    window.open = true; window.minimized = false; window.caseId = caseId; window.zIndex = ++front
+    window.open = true; window.minimized = false; window.caseId = caseId; window.evidence = !!options.evidence; window.zIndex = ++front
     // the Frame's window host draws the card's windows from now on, whatever is selected.
     const current = target()
     if (current) pinTestCardWindows(current)

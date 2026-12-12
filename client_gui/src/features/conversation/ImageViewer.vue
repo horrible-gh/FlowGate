@@ -6,11 +6,14 @@
       v-if="current"
       ref="dialogEl"
       class="tl-imgview"
+      :class="{ 'tl-imgview--zoomable': zoomable }"
+      :style="{ zIndex }"
       data-test="tl-image-viewer"
       role="dialog"
       aria-modal="true"
       :aria-label="t('gui.conversation.image.viewer')"
       @click.self="emit('close')"
+      @wheel="onWheel"
     >
       <a
         v-if="current.url"
@@ -27,7 +30,23 @@
       </a>
       <button ref="closeEl" type="button" class="tl-imgview-close" data-test="tl-image-close" :aria-label="t('gui.conversation.close')" @click="emit('close')">✕</button>
       <button v-if="images.length > 1" type="button" class="tl-imgview-nav tl-imgview-prev" data-test="tl-image-prev" :aria-label="t('gui.conversation.image.prev')" @click="step(-1)">‹</button>
-      <img v-if="current.url" class="tl-imgview-pic" data-test="tl-image-full" @contextmenu.stop :src="current.url" :alt="t('gui.conversation.image.alt', { n: index + 1 })" />
+      <img
+        v-if="current.url"
+        ref="picEl"
+        class="tl-imgview-pic"
+        :class="{ 'tl-imgview-pic--zoomed': zoomable && zoom > 1 }"
+        data-test="tl-image-full"
+        :style="zoomable ? picStyle : undefined"
+        :draggable="zoomable ? false : undefined"
+        :src="current.url"
+        :alt="t('gui.conversation.image.alt', { n: index + 1 })"
+        @contextmenu.stop
+        @dblclick="zoomable && toggleActual()"
+        @pointerdown="zoomable && panStart($event)"
+        @pointermove="zoomable && panMove($event)"
+        @pointerup="zoomable && panEnd($event)"
+        @pointercancel="zoomable && panEnd($event)"
+      />
       <span v-else class="tl-imgview-note">{{ t('gui.conversation.image.load_failed') }}</span>
       <button v-if="images.length > 1" type="button" class="tl-imgview-nav tl-imgview-next" data-test="tl-image-next" :aria-label="t('gui.conversation.image.next')" @click="step(1)">›</button>
     </div>
@@ -35,12 +54,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
 
 const props = defineProps<{
   images: readonly { id: string; url: string | null; name: string }[]
   index: number
+  /** Opt-in (the evidence window): wheel zooms, double-click or 1 toggles the actual size (1:1), a zoomed picture is dragged. */
+  zoomable?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:index': [index: number]; close: [] }>()
@@ -51,6 +73,51 @@ const current = computed(() => props.images[props.index] ?? null)
 const closeEl = ref<HTMLButtonElement | null>(null)
 const dialogEl = ref<HTMLElement | null>(null)
 const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+// Above every window opened before it (the evidence window is a Modeless window at 10000+), like the other overlays.
+const zIndex = allocateOverlayZIndex()
+
+// Zoom (only when `zoomable`): 1 = the picture fitted to the screen, as the viewer always showed it.
+const picEl = ref<HTMLImageElement | null>(null)
+const zoom = ref(1), panX = ref(0), panY = ref(0)
+const MAX_ZOOM = 16
+const picStyle = computed(() => ({ transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})` }))
+function resetZoom(): void { zoom.value = 1; panX.value = 0; panY.value = 0 }
+function setZoom(next: number): void {
+  zoom.value = Math.min(Math.max(next, 1), MAX_ZOOM)
+  if (zoom.value === 1) { panX.value = 0; panY.value = 0 }
+}
+/** The zoom at which one picture pixel is one screen pixel (1 when the size cannot be read). */
+function actualZoom(): number {
+  const pic = picEl.value
+  return pic && pic.offsetWidth > 0 && pic.naturalWidth > 0 ? Math.max(pic.naturalWidth / pic.offsetWidth, 1) : 1
+}
+function toggleActual(): void {
+  if (zoom.value === 1) setZoom(actualZoom())
+  else resetZoom()
+}
+function onWheel(event: WheelEvent): void {
+  if (!props.zoomable || !current.value?.url) return
+  event.preventDefault()
+  setZoom(zoom.value * Math.exp(-event.deltaY * 0.0015))
+}
+let dragFrom: { x: number; y: number; panX: number; panY: number } | null = null
+function panStart(event: PointerEvent): void {
+  if (zoom.value <= 1) return
+  dragFrom = { x: event.clientX, y: event.clientY, panX: panX.value, panY: panY.value }
+  ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
+}
+function panMove(event: PointerEvent): void {
+  if (!dragFrom) return
+  panX.value = dragFrom.panX + event.clientX - dragFrom.x
+  panY.value = dragFrom.panY + event.clientY - dragFrom.y
+}
+function panEnd(event: PointerEvent): void {
+  if (!dragFrom) return
+  dragFrom = null
+  ;(event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId)
+}
+// Another picture starts fitted again.
+watch(() => props.index, resetZoom)
 
 function step(delta: number): void {
   if (props.images.length === 0) return
@@ -77,6 +144,7 @@ function onKey(event: KeyboardEvent): void {
   } else if (event.key === 'Tab') trapTab(event)
   else if (event.key === 'ArrowLeft') step(-1)
   else if (event.key === 'ArrowRight') step(1)
+  else if (event.key === '1' && props.zoomable) toggleActual()
 }
 
 onMounted(() => {
@@ -100,7 +168,6 @@ onBeforeUnmount(() => {
 .tl-imgview {
   position: fixed;
   inset: 0;
-  z-index: 2000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -118,10 +185,20 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 
+/* A zoomed picture is clipped to the screen and dragged; the controls stay above it. */
+.tl-imgview--zoomable {
+  overflow: hidden;
+}
+
+.tl-imgview-pic--zoomed {
+  cursor: grab;
+}
+
 .tl-imgview-close,
 .tl-imgview-download,
 .tl-imgview-nav {
   position: absolute;
+  z-index: 1;
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
