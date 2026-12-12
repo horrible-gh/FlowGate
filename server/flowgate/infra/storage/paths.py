@@ -303,6 +303,11 @@ def expand_flow_work_dir(template: str, project_name: str, module: str, number: 
     return Path(_FLOW_WORK_VAR_RE.sub(lambda match: value(match.group(1)), template))
 
 
+def flow_work_dir_template() -> str:
+    """The ``flow_work_dir`` value in force, variables not yet replaced: the setting, or DEFAULT_FLOW_WORK_DIR."""
+    return _flow_work_dir_value() or DEFAULT_FLOW_WORK_DIR
+
+
 def flow_work_dir(project_name: str, branch: str) -> Optional[Path]:
     """The ``work`` folder of the Flow that ``branch`` belongs to; None when ``branch`` is not a Flow or line branch.
 
@@ -315,7 +320,7 @@ def flow_work_dir(project_name: str, branch: str) -> Optional[Path]:
     if flow is None:
         return None
     module, number = flow
-    return expand_flow_work_dir(_flow_work_dir_value() or DEFAULT_FLOW_WORK_DIR, project_name, module, number)
+    return expand_flow_work_dir(flow_work_dir_template(), project_name, module, number)
 
 
 def _group_worktree_on_disk(
