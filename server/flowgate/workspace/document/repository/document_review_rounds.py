@@ -13,10 +13,8 @@ round has a durable verdict" are one fact: a rolled-back registration leaves nei
 behind, and two review tokens racing the same round cannot both commit.
 
 Why a separate table instead of a UNIQUE index on ``document_reviews``: existing
-deployments already carry duplicate review history written before this barrier (the earlier implementation
-§2), so an index added to that table could fail to build at boot.  Legacy / manual /
-copy-mention rows -- the ones with ``review_run_id`` NULL -- stay outside it entirely
-.
+deployments already carry duplicate review history written before this barrier, so an index added to that table could fail to build at boot.  Legacy / manual /
+copy-mention rows -- the ones with ``review_run_id`` NULL -- stay outside it entirely.
 
 That table being separate makes the deployment boundary its own problem, so the barrier
 reads BOTH records of a round: the claim, and the ``document_reviews`` row that names the

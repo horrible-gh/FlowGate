@@ -1,4 +1,4 @@
-"""document_revisions table CRUD (D020 §5-4)."""
+"""document_revisions table CRUD."""
 from __future__ import annotations
 
 from typing import Any, Optional

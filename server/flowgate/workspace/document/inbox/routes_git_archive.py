@@ -487,7 +487,7 @@ def _restore_group_git_archive(group_id: str, actor_user_id: Optional[str],
                                archive_id: Optional[str] = None) -> dict:
     """0669 unit 8b: an ``archive_restore`` job (G + M, no project mutex).
 
-    flowgate.v02.0085 T#3 rework: with ``archive_id`` of a gate checkpoint, its non-consuming restore instead (the
+    With ``archive_id`` of a gate checkpoint, its non-consuming restore instead (the
     checkpoint and its refs stay; ``gate_decisions.checkpoints``)."""
     from flowgate.delivery.gate.merge import review as git_service
     from flowgate.delivery.gate.publish import archive as archive_publish

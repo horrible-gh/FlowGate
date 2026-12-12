@@ -137,7 +137,7 @@ def get_for_round(doc_id: str, revision_no: int, review_run_id: str) -> Optional
     barrier itself, which reads this table as well as the claim table so that a verdict
     written before the claim table existed still closes its round.
 
-    Oldest first: §7 makes the FIRST durable verdict the round's result, so on legacy
+    Oldest first: the FIRST durable verdict is the round's result, so on legacy
     history that predates the barrier this names the row that actually won rather than the
     duplicate that followed it.  From now on the barrier makes at most one row match.
     """
