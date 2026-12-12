@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from flowgate.infra.db import dialect as _dialect
 from flowgate.infra.db.connection import get_store, now_iso
@@ -1387,14 +1387,34 @@ def queue_position(run_id: str) -> int | None:
     return int(ahead["n"]) + 1
 
 
-def _next_queued(store) -> dict | None:
+def _copies_in_use(store, copy_of: Callable[[dict], str | None]) -> set[str]:
+    """F186-4: the test copies (worktrees) the active (pending / running) runs are using. A run's
+    copy is the ``copy_key`` its claim stored (``claim_next_queued``, migration 233): one value
+    every worker reads from the store and kept until the run ends, so a run whose request can no
+    longer be read on disk still holds its copy. Only a run claimed before that column existed
+    falls back to ``copy_of``; a run whose copy is unknown (not a queue run) holds none."""
+    rows = store._fetch_all(
+        "SELECT self_check_run_id, snapshot_path, copy_key FROM tr_self_check_runs"
+        " WHERE status IN ('pending', 'running')"
+        " AND (copy_key IS NOT NULL OR snapshot_path IS NOT NULL)") or []
+    return {copy for copy in (r["copy_key"] or copy_of(r) for r in rows) if copy}
+
+
+def _next_queued(store, copy_of: Callable[[dict], str | None] | None = None) -> dict | None:
     """The queue's next run: projects alternate (the project whose last queue claim is the
     oldest, or that never had one, goes first; ties by its oldest request), oldest request
     first inside a project. Cancel-requested rows are skipped (their cancel ends them).
 
     rev2: every project with a waiting request is a candidate however long the queue is --
     each project's oldest request is taken over the WHOLE queue (one row per project) before
-    the alternation picks a project; nothing cuts the queue to its first N rows."""
+    the alternation picks a project; nothing cuts the queue to its first N rows.
+
+    F186-4: ``copy_of`` names the test copy (``{work}/test/flow``, ``{work}/test/line/NN``: the
+    worktree) a run uses. One run per worktree at a time: a request whose copy an active run is
+    using is skipped and the next one is taken -- in the same project first, then in the next
+    project of the alternation. Runs of different copies (``flow`` and a line, two lines) start
+    side by side. A request whose copy is unknown is never skipped (it fails on its own when it
+    starts). Without ``copy_of`` nothing is skipped."""
     firsts = store._fetch_all(
         "SELECT project_id, MIN(queue_order) AS first_order FROM tr_self_check_runs"
         " WHERE status = 'queued' AND cancel_requested = 0 GROUP BY project_id") or []
@@ -1411,10 +1431,20 @@ def _next_queued(store) -> dict | None:
                 f" WHERE queue_claimed_at IS NOT NULL AND project_id IN ({placeholders})"
                 " GROUP BY project_id", chunk) or []:
             last[r["project_id"]] = r["last_claim"]
-    chosen = min(projects, key=lambda p: (last.get(p) is not None, last.get(p) or "", first[p], p))
-    return store._fetch_one(
-        "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
-        " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC LIMIT 1", [chosen])
+    order = sorted(projects, key=lambda p: (last.get(p) is not None, last.get(p) or "", first[p], p))
+    if copy_of is None:
+        return store._fetch_one(
+            "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
+            " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC LIMIT 1", [order[0]])
+    busy = _copies_in_use(store, copy_of)
+    for project in order:
+        for row in store._fetch_all(
+                "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
+                " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC", [project]) or []:
+            copy = copy_of(row) if busy else None
+            if copy is None or copy not in busy:
+                return row
+    return None
 
 
 def host_active_runs(host_node_key: str | None, exclude: list[str] | None = None) -> int:
@@ -1443,7 +1473,8 @@ def count_queued() -> int:
 
 def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | None,
                       host_capacity: tuple[int, int], *, max_runs: int | None = None,
-                      max_share: int | None = None) -> dict | None:
+                      max_share: int | None = None,
+                      copy_of: Callable[[dict], str | None] | None = None) -> dict | None:
     """Claim the queue's next run for a worker of ``instance_id``: ``queued -> pending`` with the
     lease, the owning instance, the host and the processor reservation (decided exactly as an
     admission does, under the capacity lock, from the host's active and protected runs). None =
@@ -1455,7 +1486,12 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
     makes on the run (``_claim_fence``).
 
     F127-3 (the Self-check command line): ``max_runs`` -- at most that many active runs on the
-    host (0 = none start); ``max_share`` -- no run is granted more processors than that."""
+    host (0 = none start); ``max_share`` -- no run is granted more processors than that.
+
+    F186-4: ``copy_of`` -- the test copy (worktree) of a run; a queued run whose copy an active
+    run is using is skipped (``_next_queued``). The claim stores the claimed run's copy in
+    ``copy_key``, where every worker's later claim reads it until the run ends. Claims are
+    serialized on the capacity lock, so two workers never start two runs of one copy."""
     store = get_store()
     limit, serial_reserve = host_capacity
     with store.transaction():
@@ -1465,7 +1501,7 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
         total, _protected = host_reservations(host_node_key, limit)
         if limit - total < 1:
             return None
-        row = _next_queued(store)
+        row = _next_queued(store, copy_of)
         if row is None:
             return None
         desired = min(max(1, int(row.get("cpu_share_requested") or 1)), limit)
@@ -1476,13 +1512,14 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
             return None
         now = now_iso()
         claim = f"{instance_id}/{uuid.uuid4().hex}"
+        copy_key = copy_of(row) if copy_of is not None else None
         affected = store._execute_affected(
             "UPDATE tr_self_check_runs SET status = 'pending', queue_lease_owner = ?,"
             " queue_lease_until = ?, owner_instance_id = ?, host_node_key = ?,"
-            " cpu_reservation = ?, started_at = ?, queue_claimed_at = ?, updated_at = ?"
+            " cpu_reservation = ?, started_at = ?, queue_claimed_at = ?, copy_key = ?, updated_at = ?"
             " WHERE self_check_run_id = ? AND status = 'queued' AND cancel_requested = 0",
             [claim, lease_until, instance_id, host_node_key, reservation, now,
-             _progress_stamp(), now, row["self_check_run_id"]])
+             _progress_stamp(), copy_key, now, row["self_check_run_id"]])
     return get_run(row["self_check_run_id"]) if affected else None
 
 
