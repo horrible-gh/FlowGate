@@ -1,6 +1,6 @@
 // · · · — the report and follow-up windows' rules. Pure functions over the card
 // session's view, result rows and presentation; the windows draw them and call session commands only.
-import { testSpecCasePayload, type TestSpecCaseDetail, type TestSpecEvidence, type TestSpecRecordRow, type TestSpecView } from '@/features/document'
+import { testSpecCasePayload, type TestCaseResult, type TestOverallCommentBy, type TestScenarioRow, type TestSpecCaseDetail, type TestSpecEvidence, type TestSpecRecordRow, type TestSpecView } from '@/features/document'
 import { testSpecRunNumbers, type TestCardPresentation } from '../testSpecModel'
 import { shownCommand } from './scenarioWindowModel'
 
@@ -226,4 +226,26 @@ export interface ReportDraft {
   passFor: string | null; reason: string; cause: ReportCause | null
   /** The case whose rerun this window started and has not seen end yet. */
   rerunFor?: string | null
+}
+
+// ── F172-16 (2 · 6): the report window — the tally, the failed / skipped lines and who wrote the comment ──────────
+/** How many cases have each result (합격 · 불합격 · 미실시 · 스킵), counted from the scenario rows. */
+export function reportTally(rows: readonly TestScenarioRow[]): Record<TestCaseResult, number> {
+  const tally: Record<TestCaseResult, number> = { pass: 0, fail: 0, not_run: 0, skip: 0 }
+  for (const row of rows) tally[row.result] += 1
+  return tally
+}
+const reportCaseOrder = new Intl.Collator(undefined, { numeric: true })
+/** The report's lines: only the failed and skipped cases, in case-id order (as the scenario list); a pass is only counted. */
+export function reportRows(rows: readonly TestScenarioRow[]): TestScenarioRow[] {
+  return rows.filter(row => row.result === 'fail' || row.result === 'skip').sort((a, b) => reportCaseOrder.compare(a.caseId, b.caseId))
+}
+/**
+ * Who wrote the overall comment and when: the comment's own record (`overall_comment_by`, set by the server each time the
+ * comment is saved), never a case result's. The AI is shown as "AI". Null when the comment carries no writer (one saved
+ * before the server kept it); `at` is null when the record has no time.
+ */
+export function reportCommentBy(by: TestOverallCommentBy | null | undefined): { who: string; at: string | null } | null {
+  const who = by ? by.name || (by.kind === 'ai' ? 'AI' : '') : ''
+  return who ? { who, at: by?.at || null } : null
 }
