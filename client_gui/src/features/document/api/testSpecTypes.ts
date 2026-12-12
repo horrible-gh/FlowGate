@@ -21,6 +21,8 @@ export type TestCaseResult = 'not_run' | 'pass' | 'fail' | 'skip'
 
 /** Who recorded a result. */
 export interface TestCaseResultBy { readonly kind: 'ai' | 'human'; readonly name: string }
+/** Who wrote the report's overall comment and when it was saved. */
+export interface TestOverallCommentBy extends TestCaseResultBy { readonly at: string | null }
 
 /** Evidence files of a case's latest attempt, by kind (the `test_evidence` tag of a flow attachment). */
 export interface TestCaseEvidenceCounts { readonly input: number; readonly log: number; readonly output: number; readonly total: number }
@@ -52,6 +54,8 @@ export interface TestScenarioReport {
   readonly runId: string | null
   readonly counts: TestScenarioCounts
   readonly overallComment: string | null
+  /** F172-16: who saved the overall comment and when (server `overall_comment_by`); null for a comment kept without it. */
+  readonly overallCommentBy?: TestOverallCommentBy | null
   readonly rows: readonly TestScenarioRow[]
 }
 

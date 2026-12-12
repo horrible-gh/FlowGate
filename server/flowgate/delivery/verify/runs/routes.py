@@ -133,6 +133,8 @@ def post_test_results(body: TestResultsBody, request: Request):
         try:
             saved = test_run_service.save_overall_comment(
                 doc_id=body.doc_id, overall_comment=body.overall_comment or "",
+                runner_id=auth.get("issued_to") or "",
+                triggered_via="ui" if auth.get("_is_user_jwt") else "token",
             )
         except Exception as exc:
             if hasattr(exc, "status_code"):
