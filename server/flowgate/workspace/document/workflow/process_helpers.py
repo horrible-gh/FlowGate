@@ -343,7 +343,7 @@ def _build_group_action_note(
 
 
 def _can_close_group(group_id: str, docs: list[dict]) -> tuple[bool, str]:
-    """Determine whether the group can be closed (L-002 §3)."""
+    """Determine whether the group can be closed."""
     tr_docs = [d for d in docs if d.get("type") == "TR"]
     if not tr_docs:
         return False, "There are no TR documents in the group"

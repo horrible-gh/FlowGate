@@ -438,7 +438,7 @@ def execute_command(
 
     # Merge env_overrides (e.g. FLOWGATE_TOKEN, FLOWGATE_SCRATCH) into the subprocess env.
     # Always an explicit env under the CLI allowlist -- with or without overrides the
-    # command never inherits the server's secrets (v02.0089 the earlier implementation).
+    # command never inherits the server's secrets.
     env_overrides: Optional[Dict[str, str]] = (body or {}).get("env_overrides")
     overrides = {str(k): str(v) for k, v in env_overrides.items()} if env_overrides else {}
     env = process_runner.child_env(overrides, policy=process_runner.CHILD_ENV_POLICY_CLI)

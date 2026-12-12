@@ -354,7 +354,7 @@ def create_next_empty_document(
                 _db_docs.update(doc["doc_id"], {"doc_review_status": "approved"})
                 # NOTE: do NOT silently finalize here even when this memo fills the
                 # last pending slot. AC (final approval) is an explicit review step
-                # (M042 §3.1 — PM rejected silent wf_done). With no pending slots
+                # The caller must be told when the workflow is done. With no pending slots
                 # left, head resolution surfaces AC/pending so the final-approval
                 # screen appears; wf_done is set only when AC is approved.
             else:
@@ -371,7 +371,7 @@ def create_next_empty_document(
                     registered_at=now_iso(),
                     actor_user_id=current_user["user_id"],
                 )
-                # DB004 §6.1: doc_review_status transitions go through transition_document_review()
+                # Document review status transitions go through transition_document_review()
                 transition_document_review(
                     doc_id=doc["doc_id"],
                     action="submit",

@@ -38,7 +38,7 @@ def create_tv(
     author_type: str = "worker",
     requested_by: str | None = None,
 ) -> dict:
-    """Create a new TV document (P001 §2-1)."""
+    """Create a new TV document."""
     errors: list[str] = []
     target_id = (target_id or "").strip()
     tv_type = (tv_type or "").strip().lower()
@@ -60,7 +60,7 @@ def create_tv(
     if errors:
         return _tv_error("; ".join(errors))
 
-    # Verify the corresponding T (L001 §1, §3)
+    # Verify the corresponding T
     t_doc = db.get_document_by_id(target_id)
     if t_doc is None or t_doc.get("type") != "T":
         return _tv_error(f"Corresponding T document not found: {target_id}",
@@ -72,7 +72,7 @@ def create_tv(
             code="target_state",
         )
 
-    # Prevent duplicate active TVs (L001 §3)
+    # Prevent duplicate active TVs
     existing_active = db.get_active_tv_for_t(target_id)
     if existing_active:
         return _tv_error(
@@ -91,7 +91,7 @@ def create_tv(
         return _tv_error(f"Failed to parse T number: {target_id}")
     tv_doc_id = db.build_tv_doc_id(project, module, t_num)
 
-    # Block if the same doc_id already exists (L001 §5-4: reusing the same number is forbidden)
+    # Block if the same doc_id already exists (reusing the same number is forbidden)
     if db.get_document_by_id(tv_doc_id):
         return _tv_error(
             f"TV document ID is already in use: {tv_doc_id}. Proceed via the rerun-T path.",
@@ -176,7 +176,7 @@ def approve_tv(tv_doc_id: str) -> dict:
             code="invalid_transition", **{"from": current, "to": TV_STATUS_RUNNING},
         )
 
-    # Environment lock (L001 §3, MEMO_023 Q-09)
+    # Environment lock
     busy = db.get_running_tv_in_env(
         doc.get("project") or "", doc.get("module"),
         exclude_tv_doc_id=tv_doc_id,
@@ -437,7 +437,7 @@ def close_tv_force(tv_doc_id: str, reason: str, create_tvr: bool = False) -> dic
 
     ts = db.get_tv_status(tv_doc_id)
     current = (ts or {}).get("tv_status") or TV_STATUS_OPEN
-    # L001 §4-1: allow transitions such as Open→discarded, Running→Closed, etc.
+    # Allow transitions such as Open→discarded, Running→Closed, etc.
     if current == TV_STATUS_OPEN:
         # Not-yet-executed state → mark as discarded
         _transition_tv_status(tv_doc_id, TV_STATUS_DISCARDED,

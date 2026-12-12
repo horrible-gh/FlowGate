@@ -454,9 +454,7 @@ def search_documents(
     # (the one that runs when "search inside contents" is off) shows the document's simplified
     # body — not just its id/title. The body lives on the filesystem; we read only
     # this page of rows through the same mtime cache the content search uses, so it
-    # stays cheap. This is the the earlier change fix: prior revisions only added the
-    # body preview on the content endpoint, but the reviewer searches in this default
-    # mode, so the brief body never appeared.
+    # stays cheap. Both title and content searches need the body preview.
     from flowgate.workspace.document.core.lookup import content_search as content_search_service
     items = [
         {

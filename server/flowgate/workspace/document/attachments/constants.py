@@ -1,18 +1,12 @@
-"""Attachment limits and policy tables — the earlier change the earlier implementation
+"""Shared attachment limits and serving policy.
 
-calls itself "the single source of truth for every number", and this module is
-that section transcribed. Implementation, tests and screen copy all read from here; none
-of these values is re-derived anywhere else.
-
-One trap worth naming: the plan shows ``limit_bytes: 10485760`` in its
-[failure — upload too large] example. That is an *example* written while P had already
-delegated the number to L, and the earlier implementation explicitly warns not to copy it into the
-implementation. The real per-file ceiling is no longer a constant: it is the system setting
-``attach_upload_max_mb`` (whole MB, 1..100, default 20), read per call in ``upload_limit.py``.
+The per-file upload and AI read ceiling is the system setting
+``attach_upload_max_mb`` (whole MB, 1..100, default 20), read by upload_limit.
+The request, count, naming and streaming limits below are fixed.
 """
 from __future__ import annotations
 
-# ── §1-1 size / count limits ────────────────────────────────────────────────────
+# ── size / count limits ────────────────────────────────────────────────────
 # One uploaded file: NOT a constant — system setting attach_upload_max_mb (upload_limit.py,
 # default 20 MB). The AI read() ceiling follows the same setting.
 ATTACH_MAX_REQUEST_BYTES = 104857600        # 100 MiB — one upload request body
@@ -23,7 +17,7 @@ ATTACH_MAX_FILENAME_BYTES = 200             # UTF-8 bytes of the sanitized filen
 ATTACH_MAX_TARGET_PATH_CHARS = 1024         # copy target_path total length
 ATTACH_MAX_PATH_SEGMENT_BYTES = 255         # UTF-8 bytes of one path segment
 
-# ── §1-2 processing parameters ──────────────────────────────────────────────────
+# ── processing parameters ──────────────────────────────────────────────────
 ATTACH_STREAM_CHUNK_BYTES = 1048576         # upload receive / hash chunk
 ATTACH_COPY_CHUNK_BYTES = 65536             # copy chunk (same as tree_routes ZIP streaming)
 ATTACH_DEDUPE_MAX_ATTEMPTS = 100            # same-name avoidance candidates
@@ -32,7 +26,7 @@ ATTACH_TEXT_SNIFF_BYTES = 8192              # bytes inspected for BOM / NUL in r
 ATTACH_DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
 # Media types a browser would execute if it rendered them inline. Downloads force these
-# back to octet-stream (§1-2).
+# back to octet-stream.
 ATTACH_DOWNLOAD_FORCED_OCTET_TYPES = frozenset({
     "text/html",
     "application/xhtml+xml",
@@ -40,27 +34,19 @@ ATTACH_DOWNLOAD_FORCED_OCTET_TYPES = frozenset({
     "text/xml",
 })
 
-# ── §1-3 extension policy — accepted at the door, neutralized on the way out ────
-# This list used to be a DENY list: an upload whose last extension was on it was refused
-# with 400 UNSUPPORTED_EXTENSION. the earlier implementation was rejected for exactly that wall — a person
-# picked their own work file and the screen answered "that extension cannot be attached".
-# Attachments are work material whose kinds cannot be enumerated in advance (the deck
-# caption itself says "Excel, images, PDF and so on", and that "and so on" is doing real work: a .ps1, a .js,
-# a shortcut and an installer are all things this project's people hand each other).
-# Nothing on this list is refused any more.
+# ── extension policy — accepted at the door, neutralized on the way out ────
+# Executable extensions are accepted as work material, but must never be served
+# in a form the receiving browser would execute.
 #
-# What replaces the refusal is the property the refusal was actually after — an attachment
-# must never come back in a shape the receiving browser will run. That is enforced where the
-# bytes LEAVE the server, which is the only place it can be enforced anyway (files that
-# predate the policy, and files that arrive through the legacy migration, never passed
-# through an upload check):
+# Enforce the serving policy both on upload and download, including files that
+# predate the policy or arrived through the legacy migration:
 #   * upload records `application/octet-stream` for these kinds instead of the guessed
 #     media type (`naming.resolve_content_type`), so the registry never carries a runnable
 #     media type in the first place;
 #   * download serves them as octet-stream with `Content-Disposition: attachment` and
 #     `X-Content-Type-Options: nosniff` (`service.resolve_download`).
 # So the table still decides something — how a file is *served*, not whether it is
-# *accepted*. Note it does not apply to a copy target path either — see the earlier implementation C4.
+# *accepted*. Note it does not apply to a copy target path either.
 ATTACH_EXECUTABLE_EXTENSIONS = frozenset({
     "exe", "com", "scr", "pif", "bat", "cmd", "msi", "msp", "cpl", "dll", "sys", "drv",
     "vbs", "vbe", "js", "jse", "wsf", "wsh", "ps1", "psm1", "ps1xml", "reg", "hta",
@@ -68,8 +54,7 @@ ATTACH_EXECUTABLE_EXTENSIONS = frozenset({
 })
 
 # Windows device names. A file called `CON.txt` is not openable on Windows, so the
-# sanitizer prefixes it (§2-2 S6) and a copy target segment carrying one is refused
-# (§2-10 C2).
+# sanitizer prefixes it and a copy target segment carrying one is refused.
 WINDOWS_RESERVED_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
     | {f"COM{i}" for i in range(1, 10)}
