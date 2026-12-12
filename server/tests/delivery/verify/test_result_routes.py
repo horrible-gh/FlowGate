@@ -53,6 +53,55 @@ def test_overall_comment_is_saved_on_the_newest_record(client, spec_ts):
     assert body["ok"] is True and body["overall_comment"] == "checked by hand"
 
 
+def _newest_meta(doc_id):
+    from flowgate.delivery.verify.repository import ts_runs
+    from flowgate.delivery.verify.runs import service
+    return service.test_spec_service.load_result_meta(ts_runs.latest_spec_run(doc_id)["result_meta"])
+
+
+def test_overall_comment_keeps_its_own_writer_and_time(client, spec_ts, admin_user):
+    """F172-16: the report window shows who saved the comment and when, not the newest case result's recorder."""
+    from flowgate.delivery.verify.runs import service
+    client.post("/api/v1/documents/test-results", json={"doc_id": spec_ts["doc_id"], "results": MANUAL_PASS})
+
+    response = client.post("/api/v1/documents/test-results", json={
+        "doc_id": spec_ts["doc_id"], "overall_comment": "checked by hand"})
+
+    assert response.status_code == 200, response.json()
+    by = response.json()["overall_comment_by"]
+    assert by["kind"] == "human" and by["id"] in (admin_user.get("user_id"), admin_user.get("id")) and by["name"] and by["at"]
+    assert _newest_meta(spec_ts["doc_id"])["overall_comment_by"] == by
+    report = service.scenario_report(spec_ts["doc_id"], [], None)
+    assert report["overall_comment"] == "checked by hand" and report["overall_comment_by"] == by
+
+
+def test_a_later_result_without_a_comment_keeps_the_comment_writer(client, spec_ts):
+    client.post("/api/v1/documents/test-results", json={"doc_id": spec_ts["doc_id"], "results": MANUAL_PASS})
+    saved = client.post("/api/v1/documents/test-results", json={
+        "doc_id": spec_ts["doc_id"], "overall_comment": "checked by hand"}).json()["overall_comment_by"]
+
+    client.post("/api/v1/documents/test-results", json={"doc_id": spec_ts["doc_id"], "results": MANUAL_PASS})
+
+    meta = _newest_meta(spec_ts["doc_id"])
+    assert meta["overall_comment"] == "checked by hand" and meta["overall_comment_by"] == saved
+
+
+def test_a_comment_sent_with_results_is_written_by_that_submitter(client, spec_ts):
+    response = client.post("/api/v1/documents/test-results", json={
+        "doc_id": spec_ts["doc_id"], "results": MANUAL_PASS, "overall_comment": "with the result"})
+
+    assert response.status_code == 201, response.json()
+    by = _newest_meta(spec_ts["doc_id"])["overall_comment_by"]
+    assert by["kind"] == "human" and by["at"]
+
+
+def test_a_comment_saved_before_its_writer_was_kept_has_no_writer(client, spec_ts):
+    from flowgate.delivery.verify.runs import service
+    client.post("/api/v1/documents/test-results", json={"doc_id": spec_ts["doc_id"], "results": MANUAL_PASS})
+
+    assert service.scenario_report(spec_ts["doc_id"], [], None)["overall_comment_by"] is None
+
+
 def test_overall_comment_before_any_record_is_refused(client, spec_ts):
     response = client.post("/api/v1/documents/test-results", json={
         "doc_id": spec_ts["doc_id"], "overall_comment": "early note"})

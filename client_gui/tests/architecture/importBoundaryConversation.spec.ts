@@ -71,6 +71,8 @@ const ALLOWED_IMPORTS = [
   /^\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
   /^\.\.\/\.\.\/core\/interaction\/clipboard$/,
   /^\.\.\/\.\.\/core\/markdown\/markdownRenderer$/,
+  // The image viewer takes its stacking from the shared overlay counter, so it opens above the windows (the evidence window).
+  /^@\/core\/overlay\/zIndex$/,
   /^@shared\/api$/,
   /^@shared\/utils\/uuid$/,
   // The shared connection helpers of the transport: the reconnecting signal of a re-sent read, the self-healing re-read of a
