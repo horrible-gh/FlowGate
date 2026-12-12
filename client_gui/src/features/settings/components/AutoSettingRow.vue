@@ -28,6 +28,7 @@
           :class="{ bad: !!problem }"
           inputmode="numeric"
           autocomplete="off"
+          :placeholder="placeholder"
           :disabled="disabled"
           data-testid="setting-input"
           @keydown.enter.prevent="blurTarget"
@@ -55,6 +56,7 @@
         :title="wide && text ? text : undefined"
         autocomplete="off"
         spellcheck="false"
+        :placeholder="placeholder"
         :disabled="disabled"
         data-testid="setting-input"
         @keydown.enter.prevent="blurTarget"
@@ -137,8 +139,22 @@ const props = withDefaults(
      *  confirm). When it turns false the field shows modelValue again, also when modelValue did not change
      *  (the server corrected 40 back to the 20 already there). */
     holdInput?: boolean
+    /** Shown in an empty field (number and text kinds), e.g. the value an empty field inherits. */
+    placeholder?: string
+    /** Number kind: an empty field is a value of its own -- a modelValue of '' shows an empty field and
+     *  leaving the field empty commits '' (e.g. "inherit"). Off: an empty field breaks the number rule. */
+    optional?: boolean
+    /** The ↺ button's title in place of "back to the default (…)". */
+    resetLabel?: string
+    /** Whether the value counts as changed from its default (the ↺ button) when comparing modelValue
+     *  with defaultValue cannot tell, e.g. two stored states that show the same empty field. */
+    changed?: boolean | null
   }>(),
-  { hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false, check: undefined, serverProblem: '', keepAmount: false, fix: undefined, unit: undefined, holdInput: false },
+  {
+    hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false,
+    check: undefined, serverProblem: '', keepAmount: false, fix: undefined, unit: undefined, holdInput: false,
+    placeholder: '', optional: false, resetLabel: '', changed: null,
+  },
 )
 
 const emit = defineEmits<{ commit: [value: Value, unit?: string] }>()
@@ -167,8 +183,14 @@ function amount(value: number): string {
   return String(Number.isInteger(shown) ? shown : Math.round(shown * 100) / 100)
 }
 
+/** Number kind, optional: the "no value of its own" state (an empty field). */
+const isEmpty = (value: Value) => props.kind === 'number' && props.optional && value === ''
+
 function show(value: Value) {
-  if (props.kind === 'number') {
+  if (isEmpty(value)) {
+    unitId.value = unitFor(0)?.id ?? ''
+    text.value = ''
+  } else if (props.kind === 'number') {
     unitId.value = props.unit ?? unitFor(Number(value))?.id ?? ''
     text.value = typeof value === 'string' ? value : amount(Number(value))
   } else if (props.kind === 'text') {
@@ -195,6 +217,7 @@ function problemOf(): string {
   if (props.fix) return ''
   const raw = text.value.trim()
   if (props.kind === 'text') return props.check ? props.check(raw, '') : ''
+  if (props.optional && raw === '') return ''
   const checked = props.check ? props.check(raw, unitId.value) : ''
   if (checked) return checked
   const value = typedNumber()
@@ -238,7 +261,8 @@ function commitText() {
   const found = problemOf()
   localProblem.value = found
   if (found) return
-  const value: Value | null = props.kind === 'number' ? typedNumber() : text.value.trim()
+  const raw = text.value.trim()
+  const value: Value | null = props.kind !== 'number' ? raw : props.optional && raw === '' ? '' : typedNumber()
   if (value === null) return
   if (value === props.modelValue && (props.unit === undefined || unitId.value === props.unit)) return
   commit(value, unitId.value)
@@ -260,10 +284,11 @@ function commitSelect(event: Event) {
 const defaultUnit = () => (props.defaultValue === undefined ? '' : unitFor(Number(props.defaultValue))?.id ?? '')
 
 const canReset = computed(() => props.defaultValue !== undefined
-  && (props.modelValue !== props.defaultValue || (props.unit !== undefined && props.unit !== defaultUnit())))
+  && (props.changed ?? (props.modelValue !== props.defaultValue || (props.unit !== undefined && props.unit !== defaultUnit()))))
 
 function describe(value: Value): string {
   if (props.kind === 'select') return props.options.find((o) => o.value === value)?.label ?? String(value)
+  if (isEmpty(value)) return t('gui.settings.auto.empty')
   if (props.kind === 'number') {
     const unit = unitFor(Number(value))
     return unit ? `${Number(value) / unit.factor}${unit.label}` : String(value)
@@ -272,7 +297,7 @@ function describe(value: Value): string {
 }
 
 const resetTitle = computed(() =>
-  props.defaultValue === undefined ? '' : t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
+  props.defaultValue === undefined ? '' : props.resetLabel || t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
 
 function reset() {
   if (props.defaultValue !== undefined) commit(props.defaultValue, defaultUnit())
