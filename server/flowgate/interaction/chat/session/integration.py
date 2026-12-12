@@ -76,9 +76,9 @@ def provide_chat_tools(run) -> list[dict]:
     # Flow's run. Offered in every mode; reading mode is refused by the tool (chat_edit_mode_required).
     tools.extend(chat_control_tools.descriptors())
     if run is not None and not run.get("chat_command_access"):
-        # F137: a reading-mode chat is never offered the card discard (the tool refuses it too:
+        # a reading-mode chat is never offered the card discard (the tool refuses it too:
         # 403 chat_read_mode_forbidden); it points the user to the card menu instead.
-        # F157-3: nor the start card kind conversion (refused there too, same code).
+        # nor the start card kind conversion (refused there too, same code).
         from flowgate.interaction.chat.control import discard_tools, kind_tools
         hidden = {discard_tools.DISCARD_TOOL, discard_tools.CANCEL_TOOL, kind_tools.TOOL}
         tools = [tool for tool in tools if tool.get("name") not in hidden]
@@ -99,7 +99,7 @@ def provide_chat_tools(run) -> list[dict]:
         chat_tools.REVISE_DOC_TOOL: chat_documents.revise_document_call_handler,
         chat_tools.CREATE_DOC_TOOL: chat_documents.create_document_call_handler,
     })
-    # F91: a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
+    # a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
     # (the tool does not exist for it; nothing is refused or explained). client_device owns the judgement.
     from flowgate.account.identity.tokens import client_device
     if client_device.run_hides_cards(run):
@@ -227,7 +227,7 @@ def register() -> None:
     from flowgate.interaction.chat.session.first_names_triggers import submitted_title, title_request
     first_names_hooks.register_title(submitted_title, title_request)
     from flowgate.interaction.chat.runtime import card_followup
-    card_followup.register()                                   # F95: a card run's stop calls its chat again
+    card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
 

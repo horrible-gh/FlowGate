@@ -239,7 +239,7 @@ TIME_MACHINE_REASONS = {
         "병합 커밋을 안전하게 되돌릴 수 없어 그룹 브랜치를 원래 상태로 두었습니다.",
         "A merge commit could not be reverted safely; the group branch was left as it was.",
         "マージコミットを安全に戻せないため、グループブランチを元の状態のままにしました。"),
-    # F99-4: the restore from the cards' reflections
+    # the restore from the cards' reflections
     "reflection_unrecorded": (
         "되돌릴 커밋의 반영결과가 기록되지 않아 되돌리지 않았습니다. 그룹 브랜치는 그대로입니다.",
         "A commit to undo has no recorded reflection, so nothing was reverted. The group branch is unchanged.",

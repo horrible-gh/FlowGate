@@ -77,7 +77,7 @@
 
 <script setup lang="ts">
 // v02test.0096 F96-3 "기타 설정": the repeat limit and title AI cards that sat under the AI list, as one table.
-// F96-6: only my own values (My values) stay here, one column. F96-13: the title AI is a personal setting only (the
+// only my own values (My values) stay here, one column. F96-13: the title AI is a personal setting only (the
 // administrator's Preferences no longer has it). F96-11: the max repeat count is a personal setting only, 1~30, with no system ceiling.
 // Each value is saved as soon as it changes and a failed save puts the previous value back (v02test.0089).
 import { useAiProvidersChanged } from '@shared/aiProvidersChanged'

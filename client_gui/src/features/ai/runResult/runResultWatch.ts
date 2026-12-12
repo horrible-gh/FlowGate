@@ -144,7 +144,7 @@ export interface RunResultWatchDeps {
   /** a command that ended waiting for a person (`isToldWait`), told once per command and end. */
   readonly tell?: (result: FlowCommandResult) => void
   /**
-   * F148-3: a result this watch opens the windows for. Given, the owner decides when it shows (`show`), e.g. only while
+   * a result this watch opens the windows for. Given, the owner decides when it shows (`show`), e.g. only while
    * its Flow's Project is the active one; absent, the windows open at once.
    */
   readonly present?: (result: FlowCommandResult) => void
@@ -248,7 +248,7 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
     state.seq += 1
   }
 
-  // F148-3: a result this watch opens the windows for goes through the owner's `present` when it has one.
+  // a result this watch opens the windows for goes through the owner's `present` when it has one.
   function deliver(result: FlowCommandResult) {
     if (deps.present) deps.present(result)
     else show(result)

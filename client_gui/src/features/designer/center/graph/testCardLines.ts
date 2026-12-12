@@ -19,7 +19,7 @@ export function testBriefUsed(line: TestCardLineFacts | null | undefined): boole
   return !!line && line.instructionOmitted === false
 }
 
-/** F81-30: each card's `instruction` setting (omitted or not) as the Inspector last read or saved it, by flow and node
+/** each card's `instruction` setting (omitted or not) as the Inspector last read or saved it, by flow and node
  * key. The Inspector line, its window and the Canvas button read it before the server's brief line. */
 const briefSettings = shallowReactive(new Map<string, boolean>())
 const briefSettingKey = (flowId: string, nodeKey: string) => `${flowId}\n${nodeKey}`

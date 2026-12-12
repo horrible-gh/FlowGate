@@ -341,7 +341,7 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         before_commit = None
         authored = run_store.registered_document_attempt(group_id, doc_id)
         if authored:
-            # F132: a user_stop attempt never reaches the result merge, so deferring would
+            # a user_stop attempt never reaches the result merge, so deferring would
             # leave its approved work uncommitted forever. Commit its kept changes now.
             before_commit = _stopped_attempt_apply(authored)
             if before_commit is None:
@@ -368,7 +368,7 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
 
         if outcome.get("committed"):
             if outcome.get("commit_sha"):
-                # F99-2: the reflection of this commit, under the card the TR belongs to; never raises.
+                # the reflection of this commit, under the card the TR belongs to; never raises.
                 from flowgate.delivery.report.reflection import record as reflection
                 reflection.record_commit(
                     group_id=group_id, node_key=reflection.node_of_document(group_id, doc["doc_id"]),
@@ -1594,7 +1594,7 @@ def commit_conflict_resolution(
     result = dict(outcome.get("result") or {})
     kind, commit = result.get("kind"), result.get("commit")
     if result.get("graph_time_machine"):
-        # F99-4: a Graph Time Machine conflict has no ledger row and no cancel run; its operation went on from the
+        # a Graph Time Machine conflict has no ledger row and no cancel run; its operation went on from the
         # session's close notice (the rest restored, the revert commit made).
         return {"ok": True, "result": result}
     if kind == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
@@ -1670,7 +1670,7 @@ def abort_conflict_resolution(group_id: str, merge_id: int) -> dict[str, Any]:
     outcome = git_service.abort_tr_conflict(group_id, merge_id)
     result = dict(outcome.get("result") or {})
     if result.get("graph_time_machine"):
-        # F99-4: no ledger row; the operation compensated from the session's close notice.
+        # no ledger row; the operation compensated from the session's close notice.
         return {"ok": True, "result": result}
     if result.get("kind") == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # no cancel was attempted on the attempt's ledger row; its integration failed (conflict_aborted)

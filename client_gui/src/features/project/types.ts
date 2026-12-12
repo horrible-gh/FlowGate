@@ -59,7 +59,7 @@ export interface GroupTreeNode {
   number: string | null
   /** a group (v0.2 Flow) node's display number (`"F77"`), when the server sent it. Not stored. */
   flowLabel?: string | null
-  /** F150: a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
+  /** a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
   discarded?: boolean
 }
 
@@ -354,7 +354,7 @@ export interface CreateFlowInput {
   /** Explicit selection for Git-enabled creation; omitted only for non-Git/legacy callers. */
   workBaseRef?: string
   /**
-   * F157-2: true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).
+   * true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).
    * Only the desktop 「새 플로우」 sets it; mobile / other callers omit it and get no card.
    */
   withRequirement?: boolean
@@ -421,7 +421,7 @@ export interface SourceMutationRefusal {
   documents?: number
   limit?: number
   titleChanged?: boolean
-  /** v02gui.0027: how many Flows keep a Group from being deleted (409 `module_not_empty` `flow_count`); optional. */
+  /** how many Flows keep a Group from being deleted (409 `module_not_empty` `flow_count`); optional. */
   count?: number
 }
 

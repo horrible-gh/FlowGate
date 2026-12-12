@@ -156,7 +156,7 @@ const loading = ref(true), loaded = ref(false), saving = ref(false), open = ref(
 const logEl = ref<HTMLElement | null>(null), inputEl = ref<HTMLTextAreaElement | null>(null), bodyEl = ref<HTMLTextAreaElement | null>(null)
 const dirty = computed(() => body.value !== saved.value)
 const length = computed(() => [...body.value].length)
-/** v02test.0096: a saved policy opens as its rendered preview; an empty one opens in the editor. */
+/** a saved policy opens as its rendered preview; an empty one opens in the editor. */
 const mode = ref<'preview' | 'edit'>('edit')
 const renderMarkdown = createMarkdownRenderer({ copyLabel: () => composer.t('gui.document_window.viewer.copy_code'), safe: true })
 const draftHtml = computed(() => (reply.value?.policy ? renderMarkdown(reply.value.policy) : ''))
@@ -326,7 +326,7 @@ async function converse(): Promise<string | null> {
 onMounted(load)
 </script>
 <style scoped>
-/* v02test.0096 F96-7: the panel takes the whole height it is given (window and full screen); the body fills what the
+/* the panel takes the whole height it is given (window and full screen); the body fills what the
    top line and the foot leave, so no blank space sits under it. */
 .question-policy { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; box-sizing: border-box; }
 .qp-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -350,7 +350,7 @@ textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: 
 .qp-doc :deep(ul > li)::before { content: '•'; position: absolute; left: .2em; color: var(--fg2-muted); }
 .qp-doc :deep(li + li) { margin-top: .1em; }
 .qp-foot { flex: none; margin: 0; font-size: 11.5px; color: var(--fg2-muted); }
-/* F57-4: the check settings, one quiet line under the head. */
+/* the check settings, one quiet line under the head. */
 .qp-check { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg2-text); }
 .qp-check-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer; }
 .qp-check-ai { max-width: 240px; padding: 3px 6px; font: inherit; font-size: 12px; }

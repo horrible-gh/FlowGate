@@ -77,7 +77,7 @@ class ResolveFile(BaseModel):
     # `supersede` would be dropped silently before reaching resolve_conflicts.
     supersede: Optional[ResolveSupersede] = None
     companion_files: Optional[list[ResolveCompanion]] = None
-    # F161-2: resolve by `git rm` (only a conflict one side deleted); alone, never with content.
+    # resolve by `git rm` (only a conflict one side deleted); alone, never with content.
     delete: Optional[bool] = None
 
 

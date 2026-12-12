@@ -99,7 +99,7 @@ export interface FlowTabRunFacts {
 
 export interface FlowTabMarksOptions {
   readonly projectId: () => string | null
-  /** F148-3: an open tab's Project; given, each tab's marks are kept under its own Project and a tab switch drops none. */
+  /** an open tab's Project; given, each tab's marks are kept under its own Project and a tab switch drops none. */
   readonly projectOf?: (flowId: string) => string | null
   readonly tabs: () => readonly string[]
   readonly activeFlowId: () => string | null
@@ -155,7 +155,7 @@ export function useFlowTabMarks(options: FlowTabMarksOptions): { marks: FlowTabM
   const stops: WatchStopHandle[] = []
 
   if (projectOf) {
-    // F148-3: a tab of another Project adds that Project's stored marks.
+    // a tab of another Project adds that Project's stored marks.
     const tabProjects = () => [...new Set(options.tabs().map((flowId) => projectOf(flowId)).filter((pid): pid is string => !!pid))]
     stops.push(watch(() => tabProjects().join('\n'), () => {
       for (const pid of tabProjects()) {

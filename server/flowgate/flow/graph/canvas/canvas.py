@@ -273,7 +273,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
 # (W1): and whether an automatic Q&A responder answers the idle run's card now (the header's hold).
 _RUN_BAND_KEYS = ("mode", "idle_reason", "running_execution_count", "requested_execution_count", "execution_limit",
                   "pending_propagation_count", "pending_node_keys", "qa_responding", "qa_responding_node_keys",
-                  # F116-3: the line branches the Flow branch does not hold, and whether the completed run left one
+                  # the line branches the Flow branch does not hold, and whether the completed run left one
                   "unmerged_lines", "has_unmerged_lines")
 
 

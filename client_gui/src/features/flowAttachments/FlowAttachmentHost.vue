@@ -40,7 +40,7 @@ import { flowAttachmentUi } from './state'
 import { wordsFor, type DropBlock } from './words'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 
-// F160-3: the drop card carries the Designer's All font size zoom (the full-screen overlay around it does not).
+// the drop card carries the Designer's All font size zoom (the full-screen overlay around it does not).
 const dropZoom = computed(() => zoomStyle(uiZoom.value))
 
 // isArchived: the Designer's definite archive state of a Flow (null = not known yet). While

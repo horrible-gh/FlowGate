@@ -116,7 +116,7 @@ def draft_body(record: dict, draft_version: int, chosen: Plan, cards: list[dict]
               "condition": e.get("condition")} for e in record.get("edges", []) if e is not removed]
     keys = [f"{CLIENT_NODE}{i}" for i in range(len(cards))]
     for key, card in zip(keys, cards):
-        # F116-4: a chat's join card (``node_type`` join, no document type) goes in as it is
+        # a chat's join card (``node_type`` join, no document type) goes in as it is
         nodes.append({"node_key": None, "client_key": key, "node_type": card.get("node_type") or "document",
                       "doc_type": card["doc_type"],
                       "palette_item_id": card.get("palette_item_id"), "label": card["label"], "assignee": None})

@@ -17,7 +17,7 @@
        the one Designer context menu (contextMenu/) is installed here — its host and view, and the
        connectors the five areas reach through inject; a chosen command runs through the paths below.
        (2-B): the windows of its 11 existing server commands are mounted here too (the connector's). -->
-  <!-- F160-3: All (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
+  <!-- All (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
   <div class="designer-shell" data-test="designer-shell" :style="shellZoomStyle" @keydown.esc="selectedPalette = null">
     <FlowAttachmentHost ref="attachmentHost" :key="projectStore.designerSessionOwner ?? ''"
       :flow-id="center.state.activeFlowId" :project-id="projectId"
@@ -161,7 +161,7 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
-    <!-- F160-3: File › Preferences… (and the taskbar card, F160-4) open this one window. -->
+    <!-- File › Preferences… (and the taskbar card, F160-4) open this one window. -->
     <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
@@ -170,7 +170,7 @@
     <RunResultDetailWindow :key="`detail-${runResult.state.seq}`" :result="runResult.state.result" :open="runResult.state.detailOpen" :flow-name="runResultFlowName" @close="runResult.closeDetail" />
     <DesignerContextMenu :host="contextMenu.host" @request="contextMenu.run" />
     <component :is="contextMenu.dialogs" v-if="contextMenu.actions" :actions="contextMenu.actions" />
-    <!-- v02test.0083: the toolbar's and the Flow row menu's Archive ask once for a Flow that is not completed. -->
+    <!-- the toolbar's and the Flow row menu's Archive ask once for a Flow that is not completed. -->
     <ConfirmDialog :open="archiveConfirmFlowId !== null" :title="t('gui.designer.archive.confirm_title')"
       :message="t('gui.designer.archive.confirm_incomplete')" :confirm-label="t('gui.designer.archive.action')"
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
@@ -326,16 +326,16 @@ const { t } = useI18n()
 
 const layout = reactive(createDesignerLayout())
 
-// F160-3: the Designer font size. All counts only while a Designer is on screen; the saved values are read on entry.
+// the Designer font size. All counts only while a Designer is on screen; the saved values are read on entry.
 const leaveFontScale = enterDesignerFontScale()
 const shellZoomStyle = computed(() => zoomStyle(uiZoom.value))
 onMounted(() => { void loadFontScale() })
 onBeforeUnmount(leaveFontScale)
 
-// F160-4: the tabs turned off in Preferences › Show tab. A Dock draws only its tabs still on; with every tab of a Dock off the
+// the tabs turned off in Preferences › Show tab. A Dock draws only its tabs still on; with every tab of a Dock off the
 // Dock is folded (layout.leftTabsOff / rightTabsOff) — `layout.leftCollapsed` / `activeLeftMode` etc. keep the person's own
 // choice, so turning a tab on again puts it back in its place.
-// F163-4: the right Dock's tabs are the open tools not out in a window, in the person's tab order (rightDockTools.ts); the
+// the right Dock's tabs are the open tools not out in a window, in the person's tab order (rightDockTools.ts); the
 // tab shown is the chosen one, or the first tab left when that one is closed or out in a window.
 const leftModes = computed(() => visibleLeftModes(hiddenTabs))
 const rightTools = computed(() => dockedTools())
@@ -347,7 +347,7 @@ watchEffect(() => {
 })
 const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBottom, resetWindowLayout } = useDockSizes(layout)
 
-// F160-4: the Designer starts in the density saved in Preferences › Layout density (normal until chosen). The saved value is read
+// the Designer starts in the density saved in Preferences › Layout density (normal until chosen). The saved value is read
 // on entry. The first successful read after the Shell opened — the opening read, or a later retry when that one failed —
 // puts the density it found on the screen, once, and only when the person has not picked a density (View menu, Toolbar)
 // meanwhile: a pick is told by the pick itself (`onDensity`), not by comparing values, so picking the opening density
@@ -366,7 +366,7 @@ const stopStartRead = watch(() => startDensityRead.reads, () => {
   if (!densityPicked && startDensityChangeCount() === startChangesAtOpening) top.density = densityFromStart(read)
 })
 onMounted(() => { void loadDesignerView() })
-// F163-5: the right Dock's tab order and floating tools are read on entry (rightDockSettings.ts saves every change); another
+// the right Dock's tab order and floating tools are read on entry (rightDockSettings.ts saves every change); another
 // person logging in on this screen gets their own (the same moment as the Dock sizes, useDockSizes).
 onMounted(() => { void loadRightDockSettings() })
 watch(() => projectStore.designerSessionOwner, (owner, before) => {
@@ -439,7 +439,7 @@ watch(hasWorkTarget, (has) => {
   }
 })
 
-// F148-2: opening another Project keeps every tab; the store's active Project follows the active tab.
+// opening another Project keeps every tab; the store's active Project follows the active tab.
 const followActiveTab = (id: string | null): boolean => {
   const active = center.activeProjectId.value
   if (active === null || active === id || !projectStore.openProjectIds.includes(active)) return false
@@ -450,11 +450,11 @@ watch(() => projectStore.currentProjectId, (id) => {
   if (!followActiveTab(id)) center.setProject(id)
 }, { immediate: true })
 watch(center.activeProjectId, () => { followActiveTab(projectStore.currentProjectId) })
-// F148-2: a newly opened tab's Project joins the open list.
+// a newly opened tab's Project joins the open list.
 watch(() => [...new Set(center.state.tabs.map((tab) => tab.projectId))], (pids, previous) => {
   for (const pid of pids) if (!previous?.includes(pid)) projectStore.addOpenProject(pid)
 }, { flush: 'sync', immediate: true })
-// F148-2: a Project taken out of the open list closes its tabs.
+// a Project taken out of the open list closes its tabs.
 watch(() => projectStore.openProjectIds, (ids) => {
   for (const pid of new Set(center.state.tabs.map((tab) => tab.projectId))) {
     if (!ids.includes(pid)) center.closeProjectTabs(pid)
@@ -483,7 +483,7 @@ watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
 // The Project Explorer's current selection, kept for Group Close (which Group to fold) and for the
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
 const explorerSelection = ref<ExplorerSelection>(null)
-// F150: the target Project rule (row → Explorer selection → active tab), one function for every menu.
+// the target Project rule (row → Explorer selection → active tab), one function for every menu.
 const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerSelection })
 // The open Groups the Project Explorer reports (update:expanded); the F5 restore keeps them.
 const explorerExpanded = ref<readonly string[]>([])
@@ -492,11 +492,11 @@ const {
   runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
 
-// F163-4: the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
+// the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
 // window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
 // mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
 // shows the File tab when it is one (DesignerRightDock `shownTool`).
-// F163-5: the menu's Files row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
+// the menu's Files row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
 // last place like the [파일] button, or brings it forward. Its row is never unavailable — the File tool is not in
 // 「탭 보이기」 (`designer_tab_hidden_file` is not used on screen) — and its mark is on while the File tool is the tab shown.
 function onShowWindowTab(tab: DesignerWindowTab) {
@@ -512,7 +512,7 @@ const menuWindowState = computed<DesignerWindowState>(() => {
   return { ...windowState.value, activeTabs, hiddenTabs: (windowState.value.hiddenTabs ?? []).filter((tab) => tab !== 'file') }
 })
 
-// F160-4: a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
+// a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
 function onDensity(level: DesignerDensity) {
   densityPicked = true
   stopStartRead()
@@ -547,7 +547,7 @@ function onTaskbarPin(pin: TaskbarPin) {
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
   if (command === 'view.terminal') { void terminalHost.value?.open(); return }
-  // F163-5: [파일] — anyone's while a Flow is open. Already open: its window is restored and raised, or its tab is chosen
+  // [파일] — anyone's while a Flow is open. Already open: its window is restored and raised, or its tab is chosen
   // and the right Dock unfolded (rightDockTools `focusTool` → DesignerRightDock → `reveal`).
   if (command === 'view.files') { if (hasWorkTarget.value) openFile(); return }
   if (command === 'header.notifications') {
@@ -570,7 +570,7 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.openDialog()
       return
     case 'project.close': {
-      // F150: the Project of the row selected in the Explorer, else the active tab's.
+      // the Project of the row selected in the Explorer, else the active tab's.
       const tabProjectIds = center.state.tabs.map((tab) => tab.projectId)
       const target = targetProjectId()
       if (target) projectStore.closeProject(target, tabProjectIds)
@@ -627,7 +627,7 @@ function onTopCommand(command: DesignerTopCommand) {
       if (flowId !== null) center.redoEdit(flowId)
       return
     }
-    // F154-7: Cut / Copy / Delete on the open Flow's selected cards, Paste of the copied ones (the Canvas menu's paths).
+    // Cut / Copy / Delete on the open Flow's selected cards, Paste of the copied ones (the Canvas menu's paths).
     case 'edit.cut':
     case 'edit.copy':
     case 'edit.delete': {
@@ -757,7 +757,7 @@ async function attempt<T>(work: () => Promise<T>): Promise<MenuActionResult<T>> 
 }
 
 /**
- * v02gui.0027: a Group's display-only archive / restore through the store (which drops the Project's cached trees); the
+ * a Group's display-only archive / restore through the store (which drops the Project's cached trees); the
  * Explorer re-reads at once, other screens follow the server's group_view_refresh.
  */
 async function changeGroupArchive(pid: string, groupId: string, archived: boolean): Promise<MenuActionResult> {
@@ -772,7 +772,7 @@ async function changeGroupArchive(pid: string, groupId: string, archived: boolea
 const menuServer: DesignerMenuServerDeps = {
   group: (pid, groupId) => {
     const group = explorerGroup(pid, groupId)
-    // v02gui.0027: its archive state and the server's count of all its Flows (the Delete Group window reads both).
+    // its archive state and the server's count of all its Flows (the Delete Group window reads both).
     return group ? {
       name: group.name, moduleName: group.moduleName, archived: !!group.archived,
       ...(typeof group.flowTotal === 'number' ? { flowTotal: group.flowTotal } : {}),
@@ -780,13 +780,13 @@ const menuServer: DesignerMenuServerDeps = {
   },
   flow: (pid, flowId) => explorerProject(pid)?.groups.flatMap((group) => group.flows).find((flow) => flow.id === flowId)?.name ?? null,
   renameGroup: async (pid, groupId, title, identifier) => {
-    // F150-2: the cached tree, else the row id's key — a change in another Project may have dropped its cached tree.
+    // the cached tree, else the row id's key — a change in another Project may have dropped its cached tree.
     const moduleName = groupModuleName(pid, groupId)
     if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
     const result = await attempt(() => projectStore.renameGroup(pid, moduleName, title, identifier))
     if (result.ok) {
       projectStore.renameRecent('group', groupId, title)
-      // v02gui.0012: an identifier change renamed the module key on the server — the Group node id
+      // an identifier change renamed the module key on the server — the Group node id
       // (`module:{project}:{identifier}`) and each Flow id. Recent lists and open tabs follow the new ids.
       const renamed = result.value.renamedGroups
       if (result.value.name !== result.value.previousName) {
@@ -892,13 +892,13 @@ const contextMenu = useDesignerContextMenu({
     read: (flowId) => projectStore.readFlowArchive(flowId),
     busy: (flowId) => !!projectStore.archiveBusy[flowId],
     running: archiveRunActiveFor,
-    // F150-2: the row's Project, not the active tab's.
+    // the row's Project, not the active tab's.
     archiveFlow: (pid, flowId) => archiveFlow(flowId, pid),
     restoreFlow: (pid, flowId) => changeArchive(flowId, false, pid),
   },
   projectGitEnabled: (pid) => projectStore.knownGitEnabled?.[pid],
   copyDocumentId: (docId) => { void copyToClipboard(docId) },
-  // F150-2: the window opens on the row's Project, whichever tab is active.
+  // the window opens on the row's Project, whichever tab is active.
   openFlowBaseBranch: (pid, flowId) => {
     flowBaseTarget.value = { projectId: pid, flowId }
   },

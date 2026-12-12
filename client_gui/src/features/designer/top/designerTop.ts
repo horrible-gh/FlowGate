@@ -34,7 +34,7 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
-  /** F160-3: File › Preferences… — opens the Preferences window (always available). */
+  /** File › Preferences… — opens the Preferences window (always available). */
   | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
@@ -61,7 +61,7 @@ export type DesignerTopCommand =
   | 'view.attachments'
   /** 0078: the toolbar's [터미널] (admins only) — opens the open Flow's terminal window. */
   | 'view.terminal'
-  /** F163-5: the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
+  /** the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
   | 'view.files'
   | 'view.fit'
   | 'view.zoom-in'
@@ -168,7 +168,7 @@ export const DENSITY_MOVE_STEP: Readonly<Record<DesignerDensity, number | null>>
 })
 
 /**
- * F160-4: the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
+ * the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
  * freeform) as the Designer's density. `freeform` is the server's name for `free`; anything else unknown is `normal`.
  */
 export function densityFromStart(value: string): DesignerDensity {
@@ -194,7 +194,7 @@ export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])
 export interface DesignerWindowState {
   panels: Readonly<Record<DesignerWindowPanel, boolean>>
   activeTabs: readonly DesignerWindowTab[]
-  /** F160-4: the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
+  /** the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
   hiddenTabs?: readonly DesignerWindowTab[]
 }
 
@@ -453,9 +453,9 @@ export interface DesignerRunFacts {
   readonly executionLimit?: number | null
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
-  /** F57-3: the server's `qa_responding` (absent: not told). */
+  /** the server's `qa_responding` (absent: not told). */
   readonly qaResponding?: boolean
-  /** F57-3: the run read's `qa_responders` (absent: not told). */
+  /** the run read's `qa_responders` (absent: not told). */
   readonly qaResponders?: readonly DesignerQaResponderLabel[]
 }
 
@@ -527,7 +527,7 @@ export interface DesignerMenuTargets {
   canRedo?: boolean
   /** how many cards of the open Flow are selected (alignment 2+, equal distribution 3+). */
   selectedCount?: number
-  /** F154-7: copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
+  /** copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
   canPaste?: boolean
   /** a run command of the open Flow is being answered (every run command waits). */
   runBusy?: boolean
@@ -593,7 +593,7 @@ export function isMenuCommandEnabled(
   if (targets.readOnly && (cmd.startsWith('run.') || (cmd.startsWith('edit.') && !['edit.select-all', 'edit.select-mode', 'edit.copy'].includes(cmd)))) return false
   if (cmd === 'edit.undo') return targets.canUndo !== false
   if (cmd === 'edit.redo') return targets.canRedo !== false
-  // F154-7: Cut / Copy / Delete need a selected card, Paste copied cards of this Flow.
+  // Cut / Copy / Delete need a selected card, Paste copied cards of this Flow.
   if (cmd === 'edit.cut' || cmd === 'edit.copy' || cmd === 'edit.delete') return targets.selectedCount === undefined || targets.selectedCount > 0
   if (cmd === 'edit.paste') return targets.canPaste !== false
   const minimum = arrangeSelectionMinimum(cmd)

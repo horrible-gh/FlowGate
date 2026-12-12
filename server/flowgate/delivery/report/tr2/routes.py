@@ -96,7 +96,7 @@ def _writable_doc(doc_id: str) -> dict:
     from flowgate.delivery.report.tr2 import retirement
     doc = _doc(doc_id)
     if retirement.is_retired():
-        # F99-5: an existing TR2 stays readable (GET routes); no route may change it.
+        # an existing TR2 stays readable (GET routes); no route may change it.
         raise HTTPException(status_code=retirement.http_status(), detail=retirement.payload("document"))
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)

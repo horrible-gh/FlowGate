@@ -53,7 +53,7 @@ export interface FlowTimeMachineDialog {
 }
 
 /**
- * F137: a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
+ * a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
  * message). Shown once; the reason is optional. A discard that went through closes it.
  */
 export interface FlowCardDiscardDialog {
@@ -65,12 +65,12 @@ export interface FlowCardDiscardDialog {
   readonly action: 'discard' | 'cancel'
   readonly errorCode: string | null
   readonly errorMessage: string | null
-  /** F154-7: a multi-selection's Discard… — every card it discards (`nodeId` is the first) and the cards left out. */
+  /** a multi-selection's Discard… — every card it discards (`nodeId` is the first) and the cards left out. */
   readonly nodeIds?: readonly string[]
   readonly skipped?: number
 }
 
-/** F154-7: what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
+/** what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
 export interface CardEditTally {
   readonly seq: number
   readonly kind: 'delete' | 'apply' | 'hold' | 'discard'
@@ -78,13 +78,13 @@ export interface CardEditTally {
   readonly skipped: number
 }
 
-/** F154-7: the values the shared settings window of a multi-selection may set. */
+/** the values the shared settings window of a multi-selection may set. */
 export const MULTI_CARD_SETTINGS_FIELDS = ['run_ai', 'review_ai', 'instruction_ai', 'time_limit_sec', 'restart', 'review_count'] as const
 export type MultiCardSettingsField = typeof MULTI_CARD_SETTINGS_FIELDS[number]
 /** A field left out keeps each card's own value. */
 export type MultiCardSettingsValues = Partial<Record<MultiCardSettingsField, unknown>>
 
-/** F154-7: the shared settings window of a multi-selection (`running` while the values are written). */
+/** the shared settings window of a multi-selection (`running` while the values are written). */
 export interface MultiCardSettingsDialog {
   readonly seq: number
   readonly flowId: string
@@ -138,7 +138,7 @@ export interface CenterFlowOpenRequest {
 }
 
 export interface DesignerCenterState {
-  /** F148-2: the active tab's project; with no active tab, the one setProject gave. */
+  /** the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
   tabs: FlowTabsState['tabs']
   activeFlowId: string | null
@@ -157,13 +157,13 @@ export interface DesignerCenterState {
   holds: Record<string, Record<string, boolean>>
   /** the open Graph Time Machine dialog, or null. */
   timeMachine: FlowTimeMachineDialog | null
-  /** F137: per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
+  /** per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
   discards: Record<string, Record<string, boolean>>
-  /** F137: the open card discard confirmation, or null. */
+  /** the open card discard confirmation, or null. */
   cardDiscard: FlowCardDiscardDialog | null
-  /** F154-7: the latest multi-card command that left cards out, or null. */
+  /** the latest multi-card command that left cards out, or null. */
   cardEditTally?: CardEditTally | null
-  /** F154-7: the open shared settings window, or null. */
+  /** the open shared settings window, or null. */
   multiSettings?: MultiCardSettingsDialog | null
 }
 
@@ -175,7 +175,7 @@ export interface DesignerCenterSession {
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
   /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
-  /** F148-2: the active tab's project (null: no tab). */
+  /** the active tab's project (null: no tab). */
   readonly activeProjectId: ComputedRef<string | null>
   readonly activeGraphLoad: ComputedRef<FlowGraphLoad | null>
   readonly activeView: ComputedRef<DeepReadonly<CanvasViewState> | null>
@@ -192,20 +192,20 @@ export interface DesignerCenterSession {
    */
   readonly canvasSize: ComputedRef<CanvasSize | null>
 
-  /** F148-2: the project shown while no tab is active. Tabs, Graphs and drafts stay. */
+  /** the project shown while no tab is active. Tabs, Graphs and drafts stay. */
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
-   * F157-2: a just created Flow opens the same way — its Requirement start card is made by the server.
+   * a just created Flow opens the same way — its Requirement start card is made by the server.
    */
   openFlow(request: CenterFlowOpenRequest): void
   /** Activates an open tab (tab click / arrow keys). Never re-reads the Graph. */
   activateFlow(flowId: string): void
-  /** F150: renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
+  /** renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
   renameFlow(flowId: string, name: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
-  /** F148-2: closes the tabs of one project only (closeFlow each). */
+  /** closes the tabs of one project only (closeFlow each). */
   closeProjectTabs(projectId: string): void
   /**
    * moves an open tab to `toIndex` in screen order (tab drag / Alt+←→). Only the order changes —
@@ -293,7 +293,7 @@ export interface DesignerCenterSession {
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
   /**
-   * F116-5: makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
    * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
    * the server took it (false: nothing to change, not offered now, or refused).
    */
@@ -344,9 +344,9 @@ export interface DesignerCenterSession {
   // a card's context menu (run/flowCardMenu.ts).
   /** The items of the card's context menu now (empty: none). */
   cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[]
-  /** F178-4: the card is an orphan empty document card whose Delete is on now (the server's document delete). */
+  /** the card is an orphan empty document card whose Delete is on now (the server's document delete). */
   orphanDeletable(flowId: string, nodeId: string): boolean
-  /** F178-4: deletes that card's document and reads the Flow again; whether it was deleted. */
+  /** deletes that card's document and reads the Flow again; whether it was deleted. */
   deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean>
   /** A menu item was chosen: Hold Settings / Release, or the Time Machine confirmation. Ignored when it is disabled now. */
   chooseCardMenu(flowId: string, nodeId: string, key: FlowCardMenuKey): void
@@ -371,20 +371,20 @@ export interface DesignerCenterSession {
   confirmTimeMachine(): Promise<boolean>
   /** Closes the dialog (not while its request is answered). */
   closeTimeMachine(): void
-  /** F137: the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
+  /** the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
   cardDiscarded(flowId: string, nodeId: string): boolean
-  /** F137: the discarded cards of the Flow's shown Graph (by node id). */
+  /** the discarded cards of the Flow's shown Graph (by node id). */
   cardDiscards(flowId: string): ReadonlyMap<string, boolean>
-  /** F137: the card discard confirmation, or null. */
+  /** the card discard confirmation, or null. */
   readonly cardDiscard: ComputedRef<DeepReadonly<FlowCardDiscardDialog> | null>
-  /** F137: discards the confirmation's card (`reason` optional). Whether it is discarded now. */
+  /** discards the confirmation's card (`reason` optional). Whether it is discarded now. */
   confirmCardDiscard(reason: string): Promise<boolean>
-  /** F137: takes a card's discard back (Undo discard). Whether it is no longer discarded. */
+  /** takes a card's discard back (Undo discard). Whether it is no longer discarded. */
   cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean>
-  /** F137: closes the confirmation (not while its request is answered). */
+  /** closes the confirmation (not while its request is answered). */
   closeCardDiscard(): void
 
-  // F154-7: card edit commands and multi-selection commands (centerCardEdit.ts).
+  // card edit commands and multi-selection commands (centerCardEdit.ts).
   /** The latest multi-card command that left cards out (the Shell shows it once), or null. */
   readonly cardEditTally: ComputedRef<DeepReadonly<CardEditTally> | null>
   /** Removes the deletable cards among `nodeIds` as one edit (one undo); the rest are left out. */

@@ -688,7 +688,7 @@ def heartbeat(ai_run_id):
         raise
 
 
-# v02test.0021: a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
+# a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
 # gate end cleanup) keeps its request, but only a later settle replays it (``scheduling.queue_requests``) and nothing
 # settles when that holder lets the group go -- the run stayed ``running`` with nothing moving. So the refusal asks for
 # the settle itself, after a growing delay; a request still refused after the last one fails as a broken workspace does
@@ -754,7 +754,7 @@ def _retry_busy(exec_id, provision_error=None):
     timer.start()
 
 
-# F95: a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
+# a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
 # the run and is still writing its answer, or a chat call woken by the run's stop that ran a card again) keeps its
 # request as before, but that chat's end settles nothing either: the card waited until something else settled the
 # Flow (a run read, another card's end). So the refusal asks for the settle itself every LEASE_RETRY_DELAY seconds,
@@ -823,7 +823,7 @@ def start_failed(exec_id, error=None):
     if isinstance(detail, dict) and detail.get("reason") == "worktree_failed":
         return True  # Workspace preparation already invalidated/reset the node.
     if isinstance(detail, dict) and detail.get("code") == "run_in_progress":
-        _retry_lease(exec_id)  # F95: nothing settles when the holder (e.g. a chat call) lets the lease go
+        _retry_lease(exec_id)  # nothing settles when the holder (e.g. a chat call) lets the lease go
         return True  # Admission is busy; keep the durable request, including duplicate launches.
     row = ledger.get(exec_id)
     if not row or row["status"] != "requested":

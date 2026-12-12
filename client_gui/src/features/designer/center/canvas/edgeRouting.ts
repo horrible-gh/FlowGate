@@ -383,7 +383,7 @@ export function routeEdge(source: NodeRect, target: NodeRect, obstacles: readonl
 }
 
 /**
- * F116: the route drawn in two paths — the segments only this arrow runs on (`own`) and the ones it shares with an
+ * the route drawn in two paths — the segments only this arrow runs on (`own`) and the ones it shares with an
  * arrow of the same source or target card (`shared`, RoutedEdge `shared`); each '' when it has none. The path stops at
  * the arrow base, as routeDrawing.
  */

@@ -39,7 +39,7 @@ export interface ExplorerGroup {
   /** v0.1 module key (the server's `label`), the value a Flow create sends as `module`. */
   moduleName: string
   flows: ExplorerFlow[]
-  /** v02gui.0027: the Group is display-archived (only present in an "아카이브 포함" tree). */
+  /** the Group is display-archived (only present in an "아카이브 포함" tree). */
   archived?: boolean
   /**
    * v02gui.0027 (0008-T): every Flow of the Group on the server (archived and discarded included), unlike `flows`,
@@ -88,7 +88,7 @@ export interface ExplorerStateRequest {
   select: ExplorerSelection
   expand?: readonly string[]
   collapse?: readonly string[]
-  /** F150-2: the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
+  /** the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
   projectId?: string
   /**
    * false = the selection is set without opening the rows above it (the F5 restore gives the
@@ -97,7 +97,7 @@ export interface ExplorerStateRequest {
   reveal?: false
 }
 
-/** F150-2: the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
+/** the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
 export interface ExplorerRootRefresh {
   seq: number
   projectId: string
@@ -251,12 +251,12 @@ function idNames(id: ExplorerIdQuery | null, flow: ExplorerFlow, group: Explorer
   return flowNumberOf(flow) === id.flowNo
 }
 
-/** F148-5: a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
+/** a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
 export function isExplorerIdQuery(query: string): boolean {
   return parseExplorerId(query) !== null
 }
 
-/** F148-5: the active tab's Project first, the other open Projects in their order. */
+/** the active tab's Project first, the other open Projects in their order. */
 export function activeProjectFirst<T>(items: readonly T[], projectOf: (item: T) => string, activeProjectId: string | null): T[] {
   return [...items.filter((item) => projectOf(item) === activeProjectId), ...items.filter((item) => projectOf(item) !== activeProjectId)]
 }

@@ -24,7 +24,7 @@ export async function fetchProviders(projectId: string): Promise<ProviderList> {
 
 // ── Chat AI run ──────────────────────────────────────────────────────────────────────
 /**
- * F91: the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
+ * the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
  * (a phone or tablet layout) or the PC screen. Unset (no device installed) sends nothing. The server fixes it on the
  * call: a chat called from the mobile screen works in the chat alone.
  */

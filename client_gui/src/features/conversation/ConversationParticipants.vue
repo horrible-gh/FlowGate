@@ -160,7 +160,7 @@ function fit(): void {
   })
   const row = rootEl.value!.getBoundingClientRect()
   const panelBottom = rootEl.value!.closest('.conv-panel')?.getBoundingClientRect().bottom ?? window.innerHeight
-  // F160-3: measured in viewport px; the list's max-height is px of the chat, which the Designer font size zooms.
+  // measured in viewport px; the list's max-height is px of the chat, which the Designer font size zooms.
   const zoom = zoomOf(rootEl.value)
   listMaxHeight.value = Math.max(0, Math.min(280, (window.innerHeight - row.bottom - 8) / zoom, (panelBottom - row.bottom - 8) / zoom))
 }

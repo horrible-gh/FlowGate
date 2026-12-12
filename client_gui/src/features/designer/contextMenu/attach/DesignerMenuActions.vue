@@ -37,7 +37,7 @@
           ><span data-test="dma-refusal-text" :title="refusalTip">{{ refusalText }}</span></Alert>
         <p v-if="refusal?.titleChanged" class="dma-hint" data-test="dma-title-saved">{{ t('rename.server.titleSaved') }}</p>
 
-        <!-- v02gui.0029: the window's one sentence, then its target in a box (name large, its identifier / folder faint). -->
+        <!-- the window's one sentence, then its target in a box (name large, its identifier / folder faint). -->
         <p v-if="lead" class="dma-lead" :data-test="lead.test">{{ lead.text }}</p>
         <div v-if="box" class="dma-target" :class="{ 'is-danger': box.danger }" :data-test="`dma-fact-${box.key}`" :data-label="box.label"
           :data-path="box.path ?? undefined">
@@ -63,7 +63,7 @@
               @update:model-value="text = $event" @keydown.enter.prevent="submit" />
             <p v-if="nameError" class="dma-error" data-test="dma-input-error">{{ nameError }}</p>
           </div>
-          <!-- v02gui.0012: the Group identifier changes on its own; the name may stay as it is. -->
+          <!-- the Group identifier changes on its own; the name may stay as it is. -->
           <div v-if="shown.kind === 'group.rename'" class="dma-field">
             <label class="dma-label" for="dma-ident">{{ t('rename.ident') }}</label>
             <Input id="dma-ident" :model-value="identText" :invalid="!!identError" data-test="dma-ident"
@@ -231,7 +231,7 @@
           <Button variant="secondary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
         </template>
         <Button v-else-if="uploadResult" variant="primary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
-        <!-- v02gui.0027: a Group with Flows is not deleted; Archive instead runs the Group archive (none for an archived Group). -->
+        <!-- a Group with Flows is not deleted; Archive instead runs the Group archive (none for an archived Group). -->
         <template v-else-if="deleteBlockedShown">
           <Button variant="secondary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
           <Button v-if="canArchiveInstead" variant="primary" :disabled="busy || stale" :loading="busy" data-test="dma-archive-instead"
@@ -359,7 +359,7 @@ const badgeIcon = computed<LineIconName | null>(() => {
     default: return null
   }
 })
-/** v02gui.0029: a confirm's one sentence above its target box (the Group windows keep their own). */
+/** a confirm's one sentence above its target box (the Group windows keep their own). */
 const lead = computed(() => {
   switch (shown.value?.kind) {
     case 'flow.delete': return { text: t('dispose.lead'), test: 'dma-dispose-note' }
@@ -385,7 +385,7 @@ function parentOf(path: string): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join('/')}/` : ''
 }
 /**
- * v02gui.0029: the target box of the windows other than the Group ones (they draw their own) and Review changes (its facts):
+ * the target box of the windows other than the Group ones (they draw their own) and Review changes (its facts):
  * the Flow with its identifier, the file / folder by its name with its folder, or the folder a new entry / upload goes
  * to. The Rename Group window stays the two inputs only (0004-CH seq 19/20); an upload's result has no box.
  */
@@ -404,7 +404,7 @@ const box = computed<TargetBox | null>(() => {
     default: return null
   }
 })
-/** v02gui.0029: the reasons a Flow is often deleted for; a chip fills the reason input, which can still be edited. */
+/** the reasons a Flow is often deleted for; a chip fills the reason input, which can still be edited. */
 const REASON_CHIPS = ['duplicate', 'test', 'unused', 'mistake'] as const
 const reasonInput = ref<{ $el?: Element } | null>(null)
 function pickReason(chip: typeof REASON_CHIPS[number]) {
@@ -743,7 +743,7 @@ async function submit() {
   busy.value = false
   if (!answer.ok) {
     const refused = answer.refusal ?? { reason: 'failed', status: null, code: null }
-    // v02gui.0027: the Group still has Flows — the window turns into the refusal with Archive instead (nothing deleted).
+    // the Group still has Flows — the window turns into the refusal with Archive instead (nothing deleted).
     if (target.kind === 'group.delete' && refused.code === 'module_not_empty') {
       serverFlowCount.value = Math.max(1, refused.count ?? groupNow.value?.flowTotal ?? 1)
       return

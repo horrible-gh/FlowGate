@@ -111,7 +111,7 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly runningExecutionCount?: number
   readonly requestedExecutionCount?: number
   readonly attemptId?: string | null
-  /** F57-5: the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
+  /** the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
   readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
@@ -206,10 +206,10 @@ export interface FlowTimeMachineResult {
   readonly invalidatedAttemptCount: number
   readonly revokedTokenCount: number
   readonly idleReason: string | null
-  /** F99-4: the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
+  /** the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
   readonly conflictFiles?: readonly string[]
   readonly conflictMergeId?: number | null
-  /** F99-4: the steps of the screen: the cards done, the one in conflict, the ones waiting. */
+  /** the steps of the screen: the cards done, the one in conflict, the ones waiting. */
   readonly conflictNodeKey?: string | null
   readonly revertSteps?: ReadonlyArray<{ readonly nodeKey: string; readonly revertCommit: string | null; readonly outcome: string | null }>
   readonly waitingNodeKeys?: readonly string[]
@@ -277,7 +277,7 @@ export interface FlowGraphSource {
    */
   writeCardHold?(projectId: string, flowId: string, nodeKey: string, on: boolean): Promise<boolean>
   /**
-   * F137: discards (`on`) a card / takes its discard back (Undo discard); answers whether it is discarded now. A refusal
+   * discards (`on`) a card / takes its discard back (Undo discard); answers whether it is discarded now. A refusal
    * rejects with the server's Error (`code`, `status`). Absent = the Canvas discards nothing.
    */
   discardCard?(projectId: string, flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
@@ -294,10 +294,10 @@ export interface FlowGraphSource {
    */
   saveNodeTitle?(projectId: string, flowId: string, nodeKey: string, title: string): Promise<FlowGraphTitleState>
   /**
-   * F116-5: which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
+   * which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
    * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
    */
   setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>
-  /** F178-4: deletes a document (the server's document delete); a refusal rejects. Absent = no orphan card delete. */
+  /** deletes a document (the server's document delete); a refusal rejects. Absent = no orphan card delete. */
   deleteDocument?(projectId: string, docId: string): Promise<void>
 }

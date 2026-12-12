@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { isSettingsRequirementMet, type SettingsRequirement } from '../access'
 import { SettingSaveError, getStartupSettings, replaceStartupKey, saveStartupSettings, type StartupItem, type StartupView } from '../systemRuntimeApi'
 
-// F127-2: the values the server reads when it starts (/system/startup-settings) no longer have a
+// the values the server reads when it starts (/system/startup-settings) no longer have a
 // screen of their own. Each one sits on the screen it is about (Connection, General, Security keys, Log · Diagnostics,
 // Voice input, Environment variables · PATH) with a `Restart required` tag, and the "N waiting for restart · Restart server" strip
 // sits above every System screen (SystemRestartBanner). They all read and save through this one

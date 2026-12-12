@@ -283,7 +283,7 @@ def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[lis
     return f"## Reference documents\n---\n{listed}\n"
 
 
-# F172-3: what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
+# what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
 # ``with_cases``: cases were written beforehand (a chat AI or a person); ``without_cases``: it writes them. The kinds of a
 # change reason (``scenario_fix`` / ``expected_change``) are the ones the report reads (``tsr_report.SCENARIO_CHANGE_KINDS``).
 _ONE_STAGE_SCENARIO_TEXT = {
@@ -467,7 +467,7 @@ def _build_spec_result_mention(
     entry_block = "\n".join(_case_line(case) for case in entry_cases) or "- (none)"
     server_block = "\n".join(_case_line(case) for case in server_cases) or "- (none)"
     project = doc.get("project_id")
-    # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
+    # a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
     scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
                                                 and test_spec_service.has_cases(text), locale, rejected_report_id,
                                                 start_doc_id)

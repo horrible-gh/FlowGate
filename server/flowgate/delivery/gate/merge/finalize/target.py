@@ -53,7 +53,7 @@ TARGET_RECORD_KEY = "merge_target"
 # Top-level mirror of the target branch; the earlier implementation's branch-delete guard reads this key.
 TARGET_BRANCH_KEY = "target_branch"
 ATTEMPT_STATE_KEY = "attempt_state"
-# F161-10: a completed manual merge taken back out of the local target (not merged any more).
+# a completed manual merge taken back out of the local target (not merged any more).
 ROLLED_BACK_KEY = "rolled_back"
 
 ATTEMPT_IN_PROGRESS = "in_progress"

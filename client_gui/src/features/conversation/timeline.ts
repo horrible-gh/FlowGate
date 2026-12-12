@@ -151,7 +151,7 @@ function activityItem(activity: ConversationActivity): TimelineItem {
  * until a later read places it. Status events are this client's own (run started / finished):
  * they keep the time rule — in front of the first turn later than them, an untimed one last.
  *
- * F175: a run's result line (stopped / failed / no reply) belongs to that run, not to the time the run ended.
+ * a run's result line (stopped / failed / no reply) belongs to that run, not to the time the run ended.
  * It goes right after the last entry of its run on screen (its reply, command or change). A run with no entry
  * on screen keeps the time rule, and a command or change of another run made later than the line stays below it —
  * so a call that follows a stopped one never pushes the stop line under its own commands.

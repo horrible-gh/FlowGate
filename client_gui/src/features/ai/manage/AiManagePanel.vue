@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3: the AI management tabs, one component for the full screen (AiSettingsView) and the taskbar window
+// the AI management tabs, one component for the full screen (AiSettingsView) and the taskbar window
 // (AiManageWindow). Window: My AI / Other settings / Policy with the list limited to my own AI. Full screen: AI list (system AI
 // and mine) · the screen's own extra tabs · Other settings · Policy. The parent owns the open tab (v-model:tab).
 import { computed, ref, watch } from 'vue'

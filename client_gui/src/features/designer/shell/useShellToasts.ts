@@ -153,7 +153,7 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
     },
   )
 
-  // F154-7: a multi-card command that left cards out — 「Delete N · Exclude M」 and nothing more.
+  // a multi-card command that left cards out — 「Delete N · Exclude M」 and nothing more.
   watch(
     () => center.cardEditTally.value?.seq ?? 0,
     (seq) => {

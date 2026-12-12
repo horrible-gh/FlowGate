@@ -33,7 +33,7 @@ def intervention(flow_id: str, row: dict) -> dict:
     found = reasons.state(recorded)
     detail = _loop_stop_detail(row, recorded)
     if detail:
-        found[reasons.STOP_DETAIL] = detail     # F98-4: the closed loop's failure cause, an added field
+        found[reasons.STOP_DETAIL] = detail     # the closed loop's failure cause, an added field
     return found
 
 

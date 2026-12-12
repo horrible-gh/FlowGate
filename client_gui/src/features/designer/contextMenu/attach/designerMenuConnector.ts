@@ -87,7 +87,7 @@ export const FIRST_STEP_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** alignment · layout / alignment through the Edit menu's alignment / layout commands. */
 export const ARRANGE_COMMANDS: readonly MenuCommand[] = Object.freeze(['canvas.arrange', 'multi.arrange'])
-/** F154-7: View details, Copy / Paste, and a multi-selection's Delete / Edit common settings / Hold / Discard (the Center session's paths). */
+/** View details, Copy / Paste, and a multi-selection's Delete / Edit common settings / Hold / Discard (the Center session's paths). */
 export const CARD_EDIT_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'node.detail', 'node.copy', 'multi.copy', 'canvas.paste', 'multi.delete', 'multi.editSettings',
   'multi.holdSet', 'multi.holdRelease', 'multi.discard',
@@ -103,7 +103,7 @@ export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
 export const CONNECTED_COMMANDS: readonly MenuCommand[] = Object.freeze([...CLIENT_COMMANDS, ...SERVER_COMMANDS])
 const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 
-// F154-6: a discarded card's Delete is not a run item here: this card menu has the Canvas card delete (node.delete).
+// a discarded card's Delete is not a run item here: this card menu has the Canvas card delete (node.delete).
 type RunMenuKey = Exclude<FlowCardMenuKey, 'delete'>
 const RUN_COMMANDS: Readonly<Record<RunMenuKey, CardRunCommand>> = {
   hold_set: 'node.run.holdSet',
@@ -120,7 +120,7 @@ export type ProjectRowRef =
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
 
 /**
- * v02gui.0027: the "All" bucket of Flows without a Group (server tree node `module:{project}:none`) is not a Group of
+ * the "All" bucket of Flows without a Group (server tree node `module:{project}:none`) is not a Group of
  * its own and cannot be archived (the server refuses it too).
  */
 const isUngroupedBucket = (target: { readonly projectId: string; readonly groupId: string }) =>
@@ -152,7 +152,7 @@ export interface PaletteMenuEntry {
   readonly fallback?: HTMLElement | null
 }
 
-/** F148-5: a Project root's Refresh / Close project / New group (another Project's root), run by the Explorer that shows the root. */
+/** a Project root's Refresh / Close project / New group (another Project's root), run by the Explorer that shows the root. */
 export interface ProjectRootActions {
   readonly refresh: () => void
   readonly close: () => void
@@ -203,7 +203,7 @@ export interface DesignerContextMenuDeps {
     read: (flowId: string) => Promise<{ archived: boolean; eligible: boolean; reason?: string | null }>
     busy: (flowId: string) => boolean
     running?: (flowId: string) => boolean
-    /** F150-2: on the Flow's own Project (the row's), not the active tab's. */
+    /** on the Flow's own Project (the row's), not the active tab's. */
     archiveFlow: (projectId: string, flowId: string) => Promise<void>
     restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
@@ -287,15 +287,15 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     let archive: { archived: boolean; eligible: boolean; reason?: string | null } | null = null
     const build = () => live() ? projectTreeMenu({
       target,
-      // F150-2: only the Project root's New group reads it; Group / Flow rows run on their own Project.
+      // only the Project root's New group reads it; Group / Flow rows run on their own Project.
       available: { currentProject: deps.projectId() === target.projectId,
         newGroupElsewhere: target.kind === 'project' && !!actions?.newGroup, gitEnabled: deps.projectGitEnabled?.(target.projectId),
         archived: archive?.archived,
         archiveEligible: archive?.eligible && !(target.kind === 'flow' && deps.archive?.running?.(target.flowId)),
         archiveBusy: target.kind === 'flow' ? deps.archive?.busy(target.flowId) : false,
-        // F83-5: why Archive is off, by the toolbar's own rule (not read yet → no tooltip).
+        // why Archive is off, by the toolbar's own rule (not read yet → no tooltip).
         archiveReason: archive && target.kind === 'flow' ? flowArchiveReason(archive, !!deps.archive?.running?.(target.flowId), t, te) : undefined,
-        // v02gui.0027: the Group's archive state as its row showed it when the menu opened.
+        // the Group's archive state as its row showed it when the menu opened.
         groupArchived: target.kind === 'group' ? target.archived === true : undefined,
         groupArchivable: target.kind === 'group' ? !isUngroupedBucket(target) : undefined },
       connected,
@@ -303,17 +303,17 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     const opened = show(event, build, live, (request, recheck) => {
       const scope = request.target as ProjectTarget
       if (!live()) return
-      // F148-5: any open root, not only the active tab's Project.
+      // any open root, not only the active tab's Project.
       if (request.command === 'project.refresh') { actions?.refresh(); return }
       if (request.command === 'project.close') { actions?.close(); return }
       if (request.command === 'project.newGroup' && deps.projectId() !== scope.projectId) { actions?.newGroup?.(); return }
-      // F150-2: Group / Flow commands run on the row's Project (scope.projectId), whichever tab is active.
+      // Group / Flow commands run on the row's Project (scope.projectId), whichever tab is active.
       if (request.command === 'project.newGroup') deps.openGroupCreate(scope.projectId)
       else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.projectId, scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)
       else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.projectId, scope.flowId)
       else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.projectId, scope.flowId)
-      // v02gui.0027: Archive Group asks first (its window); Restore Group runs at once (the Shell reports a refusal).
+      // Archive Group asks first (its window); Restore Group runs at once (the Shell reports a refusal).
       else if (request.command === 'group.archive' && scope.kind === 'group') {
         openAction({ kind: 'group.archive', projectId: scope.projectId, groupId: scope.groupId }, recheck)
       } else if (request.command === 'group.restore' && scope.kind === 'group' && recheck()) void deps.server?.restoreGroup?.(scope.projectId, scope.groupId)
@@ -422,7 +422,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   }
 
   function cardDefinitions(): PaletteItemDefinition[] {
-    // F116-5: the join card follows the default items (the Canvas menu is where it is placed).
+    // the join card follows the default items (the Canvas menu is where it is placed).
     return [
       ...DEFAULT_PALETTE_ITEMS.map((item) => paletteItemDefinition(item, t(`gui.designer.palette.items.${item.labelKey}`))),
       paletteItemDefinition(JOIN_PALETTE_ITEM, t(JOIN_CARD_LABEL_KEY)),
@@ -497,7 +497,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     // A reference line is never drawn, so it is never a target.
     if (!edge || edge.edgeClass === 'reference') return null
     target = { kind: 'edge', flowId: entry.flowId, edgeId: edge.id }
-    // F116-5: a branch arrow's "continue the original line" (F116-2 mainline), judged from the graph of now.
+    // a branch arrow's "continue the original line" (F116-2 mainline), judged from the graph of now.
     const choice = continueLineChoice(graph, edge.id)
     return canvasMenu({
       target,
@@ -533,7 +533,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       } else if (request.command === 'canvas.selectAll') {
         deps.selectAll(scope.flowId)
       } else if (request.command === 'node.delete' && scope.kind === 'node') {
-        // F178-4: an orphan empty document card deletes its document (not a draft edit); the other cards as before.
+        // an orphan empty document card deletes its document (not a draft edit); the other cards as before.
         if (center.orphanDeletable(scope.flowId, scope.nodeId)) void center.deleteOrphanDocument(scope.flowId, scope.nodeId)
         else center.removeNode(scope.flowId, scope.nodeId)
       } else if (request.command === 'edge.disconnect' && scope.kind === 'edge') {
@@ -549,14 +549,14 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       } else if (request.command in RUN_KEYS && scope.kind === 'node') {
         center.chooseCardMenu(scope.flowId, scope.nodeId, RUN_KEYS[request.command as CardRunCommand])
       } else if (request.command === 'node.detail' && scope.kind === 'node') {
-        // F154-7: the card selected — the bottom Inspector shows the selected card.
+        // the card selected — the bottom Inspector shows the selected card.
         center.selectNode(scope.flowId, scope.nodeId)
       } else if (request.command === 'node.copy' && scope.kind === 'node') {
         center.copyNodes(scope.flowId, [scope.nodeId])
       } else if (request.command === 'canvas.paste' && scope.kind === 'canvas') {
         center.pasteNodes(scope.flowId)
       } else if (scope.kind === 'multi') {
-        // F154-7: the selection seen at open (alive checked it is still the one).
+        // the selection seen at open (alive checked it is still the one).
         const ids = scope.selectedNodeIds
         if (request.command === 'multi.copy') center.copyNodes(scope.flowId, ids)
         else if (request.command === 'multi.delete') center.removeNodes(scope.flowId, ids)
@@ -610,7 +610,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   // Another project closes a 2-B window (its target belongs to the project it was opened in).
   watch(() => deps.projectId(), () => { pending.value = null })
 
-  // 0017-T: the browser's own menu stays shut in the Designer (editable areas excepted), released with the Shell.
+  // the browser's own menu stays shut in the Designer (editable areas excepted), released with the Shell.
   let releaseNativeBlock: (() => void) | null = null
   onMounted(() => { releaseNativeBlock = attachNativeMenuBlock(document) })
 

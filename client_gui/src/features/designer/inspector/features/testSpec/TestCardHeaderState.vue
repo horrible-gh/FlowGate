@@ -1,9 +1,9 @@
 <template>
-  <!-- F134: a card stopped for a person (Intervention required) or on a system error tells that first; the test stage ("Done" once
+  <!-- a card stopped for a person (Intervention required) or on a system error tells that first; the test stage ("Done" once
        every case has a result) says nothing of a rejected report or a refused approval. -->
   <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey)" :tone="blocked.tone" :title="blockedTitle" dot
     data-test="test-card-header-intervention" :data-card-state="blocked.key" />
-  <!-- F134: the result verdict ("확인 필요" · "완료") waits while the card still works (its report written or reviewed,
+  <!-- the result verdict ("확인 필요" · "완료") waits while the card still works (its report written or reviewed,
        a rerun on the last results): the card's own state is told until it stops. A live test run keeps its own stage. -->
   <InspectorStatusChip v-else-if="working" :label="t(working.labelKey)" :tone="working.tone" dot
     data-test="test-card-header-working" :data-card-state="working.key" />

@@ -284,7 +284,7 @@ def start_ai_invoke(job: dict) -> dict:
         messages = [value for value in (stage_note, stage_prompt) if value]
         if messages:
             decorated = invoke_mention_service.prepend_messages_section(decorated, messages, material_locale)
-        # v02gui.0029: the earlier cards approved after their review count ran out, as a section of its own (both stages).
+        # the earlier cards approved after their review count ran out, as a section of its own (both stages).
         from flowgate.flow.graph.ports import card_settings_ports                                # noqa: PLC0415
         notice = card_settings_ports.upstream_notice(dict(job, locale=material_locale) if compact else job)
         if notice:

@@ -434,7 +434,7 @@ function applyApiService(id: ApiServiceId) {
   }
 }
 
-// F130: a required API field is reported only after it was edited, so switching to API does not
+// a required API field is reported only after it was edited, so switching to API does not
 // open with red errors for fields nobody filled yet (saving stays blocked until they are valid).
 const apiTouched = ref<Record<string, boolean>>({})
 function markApiTouched(field: string) {
@@ -688,7 +688,7 @@ watch(() => [props.open, props.owner] as const, () => {
 })
 
 // ── Execution mode: local CLI → remote CLI → local API → remote API ──
-// F130: every mode can be picked for a system AI and my AI. My AI's local API is called by this
+// every mode can be picked for a system AI and my AI. My AI's local API is called by this
 // server toward a public address only (the server refuses an internal one on save); my AI's
 // local CLI can be saved but never runs, and the dialog says so.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))

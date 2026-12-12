@@ -165,7 +165,7 @@ const emit = defineEmits<{
   mutate: [seq: number, body: string | null, done: (ok: boolean, error?: string) => void, version: number]
   retry: []
   checkpoint: [seq: number | null, kind?: CheckpointKind]
-  /** F157-4: the kind choice row is done (Keep as is, a switch made, or the card already had that kind); it is not drawn again. */
+  /** the kind choice row is done (Keep as is, a switch made, or the card already had that kind); it is not drawn again. */
   'kind-choice-close': []
 }>()
 
@@ -207,7 +207,7 @@ const rootEl = ref<HTMLElement | null>(null)
 // the run result window's renderer (GFM tables, a copy button per code block), made once per
 // message as in that window. The computed caches the parse: it runs again only when the body or the language (the
 // code copy label) changes.
-// v02test.0074: an `fg-attachment:` link is drawn as a file chip instead of going through the safe link rule (which
+// an `fg-attachment:` link is drawn as a file chip instead of going through the safe link rule (which
 // would leave only its text). The state of each file comes from the turn (`attachmentLinks`), read at each parse.
 const chipLabels = (): AttachmentChipLabels => ({
   deleted: t('gui.conversation.message.file.deleted'),
@@ -452,7 +452,7 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
 <style scoped src="./timelineMessage.css"></style>
 
 <style>
-/* F91: no hover on touch, so the code copy button is always shown. F91-13: 18px header, 44px ::after touch areas. */
+/* no hover on touch, so the code copy button is always shown. F91-13: 18px header, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .tl-md .code-copy-btn {
   opacity: 1;
 }

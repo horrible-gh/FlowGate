@@ -143,7 +143,7 @@ const k = (key: string) => `gui.inspector.documents.${key}`
 
 const { view, availability, status, stale, errorKey, reload, open } = useDocuments(() => props.target)
 
-/** F57-5: the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
+/** the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
 const reportPolicy = computed(() => {
   const record = props.target.nodeRun?.reportPolicy
   return record && (record.rejections > 0 || record.unmet) ? record : null

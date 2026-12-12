@@ -80,7 +80,7 @@ export async function findCardRefs(projectId: string, query: string, contextFlow
   return matches
 }
 
-/** F148-5: the Flows (v0.1 group ids) a Flow id (`F77`, `77`, `v02test.F77`) names in `projectId`, from the same exact match. */
+/** the Flows (v0.1 group ids) a Flow id (`F77`, `77`, `v02test.F77`) names in `projectId`, from the same exact match. */
 export async function findFlowRefs(projectId: string, query: string): Promise<string[]> {
   const response = await getRequest<RawSearchResponse>('/api/v1/search/documents', { q: query, project: projectId, limit: 20 })
   const flowIds = new Set<string>()

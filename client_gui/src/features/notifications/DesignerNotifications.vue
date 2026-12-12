@@ -138,7 +138,7 @@ function close(restoreFocus = false) {
   if (restoreFocus) props.anchor?.focus()
   emit('close')
 }
-// 0002-CH: a modeless window (AI detail, document windows; teleported to body) is not "outside" the popover.
+// a modeless window (AI detail, document windows; teleported to body) is not "outside" the popover.
 // Pressing its title bar / resize handle or Escape inside it works on that window only.
 function inModeless(target: EventTarget | null): boolean {
   const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
@@ -153,7 +153,7 @@ function outside(event: PointerEvent) {
 function place() {
   const rect = props.anchor?.getBoundingClientRect()
   if (!rect) return
-  // F160-3: the panel is fixed inside the Designer, which the All font size zooms: the viewport px are divided by that
+  // the panel is fixed inside the Designer, which the All font size zooms: the viewport px are divided by that
   // zoom (the panel's own width, min(480px, 100vw - 16px), is zoomed px too).
   const zoom = zoomOf(props.anchor)
   const viewport = window.innerWidth / zoom

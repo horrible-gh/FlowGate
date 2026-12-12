@@ -44,7 +44,7 @@ def _tail(pipe, output: bytearray, progress=None, raw: "executor.OutputLines | N
             return
         output.extend(chunk)
         if raw is not None:
-            raw.add(chunk)   # F172-12: the evidence lines, as the bytes written
+            raw.add(chunk)   # the evidence lines, as the bytes written
         if progress is not None:
             progress.add(len(chunk))
         if len(output) > LIMIT:
@@ -401,7 +401,7 @@ def main() -> None:
         sys.stdout.flush()
         return
     joiner = _cgroup_joiner(payload.get("cgroup"))
-    # F172-12: the target's execution time (ExitClock): its gate step runs last before the exec, after the
+    # the target's execution time (ExitClock): its gate step runs last before the exec, after the
     # cgroup join; the clock's thread is started before the Popen so it is waiting when the target reaches it.
     clock = ExitClock()
     exec_args["preexec_fn"] = clock.preexec(joiner)
@@ -471,7 +471,7 @@ def main() -> None:
             _terminate(proc, leader_start)
         except Exception:
             pass
-        duration_ms = clock.duration_ms()     # F172-12: the target's exit is long noted by now
+        duration_ms = clock.duration_ms()     # the target's exit is long noted by now
         children_empty = None
         if subreaper:
             children_empty = proc.returncode is not None and _drain_adopted()

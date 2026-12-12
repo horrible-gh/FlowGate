@@ -80,7 +80,7 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
             project_id, root, branch, row["input_commit"], attempt_id, doc_id,
             tr_commit_service.commit_subject(doc), **({"ref": ref} if ref else {}))
         if outcome.get("committed") and outcome.get("commit_sha"):
-            # F99-2: the card's work commit gets its reflection now; never blocks the commit.
+            # the card's work commit gets its reflection now; never blocks the commit.
             reflection.record_commit(group_id=flow_id, node_key=row["node_key"], commit_sha=outcome["commit_sha"],
                                      commit_kind="work", root=root, project_id=project_id,
                                      doc_id=doc_id, attempt_id=attempt_id)

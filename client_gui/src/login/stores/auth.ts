@@ -38,7 +38,7 @@ export type LoginMode = 'local' | 'os'
 /** GET /auth/login-options (no sign-in needed). */
 interface LoginOptions {
   os_login?: boolean
-  /** F143: the install wizard's administrator could not be created (see the server log). */
+  /** the install wizard's administrator could not be created (see the server log). */
   admin_setup_failed?: boolean
 }
 

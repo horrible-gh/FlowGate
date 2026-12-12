@@ -1,5 +1,5 @@
 <template>
-  <!-- F154-7: Edit common settings of a multi-selection — Run · Review · Instruction AI, Time limit, Restart · Review count. A field left at — keeps
+  <!-- Edit common settings of a multi-selection — Run · Review · Instruction AI, Time limit, Restart · Review count. A field left at — keeps
        each card's own value; [적용] writes the others to every selected card. Labels, values and buttons only. -->
   <ModalShell
     :open="dialog !== null"

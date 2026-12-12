@@ -29,7 +29,7 @@ export function useRunResults(deps: RunResultDeps): {
   // another Project keeps them; a closed tab drops its own).
   // a command that ended waiting for a person (Human writing·Awaiting approval, also the manual write
   // wait of a role set to Disabled) is told once per run and reason in the existing toast below (`tellRunWait`).
-  // F148-3: every open tab's Flow stays watched, but its result windows and its wait toast show only while its Project is
+  // every open tab's Flow stays watched, but its result windows and its wait toast show only while its Project is
   // the active tab's (`present` / `tell` below); another Project's are kept per Project until it is active again.
   const runResult = createRunResultWatch({
     load: (runId, commandSeq) => projectStore.loadFlowCommandResult(runId, commandSeq),
@@ -39,12 +39,12 @@ export function useRunResults(deps: RunResultDeps): {
   // every run observation of a watched Flow goes to its watch (running too: the watch keeps the
   // latest), and a Flow whose tab closed drops its watch (`forget`).
   const isOpenTab = (flowId: string) => center.state.tabs.some((tab) => tab.flowId === flowId)
-  // F148-3: the Project of an open tab's Flow (null: no open tab — the result follows the windows as before).
+  // the Project of an open tab's Flow (null: no open tab — the result follows the windows as before).
   const projectOfFlow = (flowId: string) => center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null
   const isActiveProject = (pid: string | null) => pid === null || pid === deps.projectId.value
   type CommandResult = Parameters<typeof runWaitText>[0]
   interface KeptWindows { result: CommandResult; resultOpen: boolean; detailOpen: boolean; name: string | null }
-  // F148-3: per Project, the result windows of a Project that is not the active one (opened while it was in the
+  // per Project, the result windows of a Project that is not the active one (opened while it was in the
   // background, or open when its tab was left) and the waits told meanwhile (the latest per Flow).
   const keptWindows = new Map<string, KeptWindows>()
   const keptWaits = new Map<string, Map<string, CommandResult>>()
@@ -85,7 +85,7 @@ export function useRunResults(deps: RunResultDeps): {
       if (isOpenTab(flowId) && run?.runId === result.runId && run.status === 'idle') tellRunWait(result)
     }
   }
-  // F148-3: leaving a Project keeps its open windows for it; coming back shows them and the waits told meanwhile.
+  // leaving a Project keeps its open windows for it; coming back shows them and the waits told meanwhile.
   watch(deps.projectId, (pid, previous) => {
     const state = runResult.state
     if (previous && state.result && (state.resultOpen || state.detailOpen)) {

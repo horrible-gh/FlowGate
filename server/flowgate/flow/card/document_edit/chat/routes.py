@@ -11,7 +11,7 @@ from flowgate.flow.card.document_edit.chat import (
 
 router = APIRouter(prefix="/chat", tags=["ChatCardDocumentEdit"])
 BASE = "/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document"
-# F91: the card-addressed routes (a card's slot document, card questions) are absent for a mobile-screen chat
+# the card-addressed routes (a card's slot document, card questions) are absent for a mobile-screen chat
 # token (plain 404). The doc_id routes below stay: that chat still reads and edits documents directly.
 from flowgate.account.identity.tokens import client_device  # noqa: E402
 CARD_ONLY = [Depends(client_device.guard)]

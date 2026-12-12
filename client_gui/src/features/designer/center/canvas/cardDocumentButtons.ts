@@ -10,7 +10,7 @@ export interface CardDocumentButton {
   report: boolean
   /** The test card's Scenario button: it opens the card's scenario window (F81-9: a test card has no instruction button). */
   scenario?: boolean
-  /** F81-30: the test card's Instruction button (shown only when its settings use the Instruction; `docId` '' before it has a
+  /** the test card's Instruction button (shown only when its settings use the Instruction; `docId` '' before it has a
    * document). Blank, it looks empty and opens the Instruction write window. */
   brief?: boolean
   /** the server says the document has no body yet (`has_body` false; never M / WP). The button
@@ -31,7 +31,7 @@ export const cardDocumentButtonKey = (doc: Pick<CardDocumentButton, 'docId' | 's
   doc.scenario ? `${doc.docId}#scenario` : doc.brief ? `${doc.docId}#brief` : doc.docId
 
 /** Live graph metadata only; blank slots yield none.
- * F81-9: a test card (a Scenario line or a TS / TSR document) gets the Inspector's two buttons, Scenario · Report. Its
+ * a test card (a Scenario line or a TS / TSR document) gets the Inspector's two buttons, Scenario · Report. Its
  * instruction line is never a button, even when the server still sends one: the TS document it carries is the Scenario
  * (an old card without a Scenario line gets its Scenario button from it; a card with one ignores it, whatever its id). An old
  * card without lines whose document is a TS gets the Scenario button too, never a document button. */
@@ -46,7 +46,7 @@ export function cardDocumentButtons(node: Pick<FlowGraphNode, 'cardDocuments' | 
   })
   // An explicit Scenario line wins: the instruction line's TS document is then ignored, whatever its id.
   const scenarioLine = lines.some((line) => line.slot === 'scenario' && !!line.docId)
-  // F81-30: the card's settings as the Inspector last read or saved them decide before the server's brief line.
+  // the card's settings as the Inspector last read or saved them decide before the server's brief line.
   const briefLine = lines.find((line) => line.slot === TEST_BRIEF_SLOT) ?? null
   const briefOmitted = test || briefLine ? testBriefSettingNoted(flowId, node.id) : null
   const briefUsed = briefOmitted === null ? testBriefUsed(briefLine) : !briefOmitted
@@ -88,7 +88,7 @@ export function cardDocumentButtons(node: Pick<FlowGraphNode, 'cardDocuments' | 
     const reportIndex = buttons.findIndex(button => button.report)
     buttons.splice(reportIndex < 0 ? buttons.length : reportIndex, 0, scenario)
   }
-  // F81-30: the Instruction comes before the Scenario (or the report), as the Inspector's lines.
+  // the Instruction comes before the Scenario (or the report), as the Inspector's lines.
   if (brief) {
     const at = buttons.findIndex(button => button.scenario || button.report)
     buttons.splice(at < 0 ? buttons.length : at, 0, brief)

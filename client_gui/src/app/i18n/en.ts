@@ -66,7 +66,7 @@ export default {
     pending_n: '{n} waiting for approval',
     target: 'Target: {title}',
     by_ai: 'Requested by {name}',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: 'Show in the attachment window: {name}',
     tab_pending: '{n} waiting',
     tab_section: '{n} AI attachment requests waiting',
@@ -204,7 +204,7 @@ export default {
     no_role_group: "No AI role group yet.",
     create_role_group: "Create AI role group",
     role_lookup_missing: "Could not find the AI role group. Refresh to try again.",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "Whose group",
     owner_system: "Shared group",
     owner_user: "My group",
@@ -434,7 +434,7 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in en/designer.ts).
+  // the join card's name (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,

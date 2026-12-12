@@ -26,7 +26,7 @@
   >
     <title v-if="issue && issueText">{{ issueText }}</title>
     <path class="flow-edge-hit" :d="path" data-test="designer-canvas-edge-hit" />
-    <!-- F116: a line arrow's segments shared with its sibling arrows (the trunk under a branching card, the lane into a
+    <!-- a line arrow's segments shared with its sibling arrows (the trunk under a branching card, the lane into a
          join card) are drawn neutral; only its own segments carry the line color. -->
     <path v-if="split?.shared" class="flow-edge-shared" :d="split.shared" data-test="designer-canvas-edge-shared" />
     <path class="flow-edge-path" :d="split ? split.own : path" data-test="designer-canvas-edge-path" />
@@ -92,10 +92,10 @@ const props = withDefaults(
     protectedTarget?: boolean
     /** a line into a node the work is going through now. */
     running?: boolean
-    /** F146: the target card is discarded (F137): never waited for, so the line never flows into it. */
+    /** the target card is discarded (F137): never waited for, so the line never flows into it. */
     targetDiscarded?: boolean
     /**
-     * F116-5: the color of the line the arrow carries (line 2 on), and its number; null for line 1 and no line. The arrow
+     * the color of the line the arrow carries (line 2 on), and its number; null for line 1 and no line. The arrow
      * is drawn in that color and tells its run state by the stroke: faint before, dashed while it runs, bold once run.
      */
     lineColor?: string | null
@@ -171,7 +171,7 @@ const routed = computed(() => {
   ] }, ARROW_LENGTH)
 })
 const path = computed(() => routed.value.path)
-/** F116: a line arrow that shares segments with its siblings, drawn in two parts; null otherwise (one path as before). */
+/** a line arrow that shares segments with its siblings, drawn in two parts; null otherwise (one path as before). */
 const split = computed(() => {
   const route = props.routedEdge
   if (!props.lineColor || !route?.shared?.some(Boolean) || route.shared.every(Boolean)) return null
@@ -287,7 +287,7 @@ const arrow = computed(() => {
   fill: var(--fg2-focus);
 }
 
-/* F116: an arrow of line 2 on is drawn in its line's color only; the stroke tells the run state — before the run thin
+/* an arrow of line 2 on is drawn in its line's color only; the stroke tells the run state — before the run thin
    and faint, while it runs the same dashed flow as line 1, once run bold. Hover and selection light it fully; a problem
    arrow stays orange (the rules below come last). */
 .flow-edge.has-line-color .flow-edge-path {
@@ -336,7 +336,7 @@ const arrow = computed(() => {
   fill-opacity: 1;
 }
 
-/* F116: the shared trunk / lane of line arrows — one neutral line, whichever lines run on it. */
+/* the shared trunk / lane of line arrows — one neutral line, whichever lines run on it. */
 .flow-edge-shared {
   fill: none;
   stroke: #5d6f86;

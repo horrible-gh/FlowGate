@@ -59,7 +59,7 @@ export interface ConversationTurn {
    */
   observedDuringCardRun?: boolean
   /**
-   * v02test.0074: the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
+   * the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
    * `attachment_links`, one entry per key in first-seen order). Missing = the server did not say (a message not
    * stored yet).
    */
@@ -349,7 +349,7 @@ export const ATTACHMENT_REQUEST_BULK = 'fg.conversation.attachmentRequestBulk'
 export const ATTACHMENT_REQUEST_REFRESH = 'fg.conversation.attachmentRequestRefresh'
 
 /**
- * v02test.0074: what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
+ * what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
  * belongs to (downloads go to that Flow's attachment API) and the container's "show this file in the attachment window"
  * (`focusAttachment` prop; resolves false when the file or the window is not there). Without it a chip still draws;
  * its buttons report that the file could not be reached.
@@ -525,7 +525,7 @@ export interface AiRunState {
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
   /**
-   * F107-14: the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
+   * the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
    * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
    * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
    */

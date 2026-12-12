@@ -885,7 +885,7 @@ def transition_document_review(
             expected_command_admission_fingerprint=expected_command_admission_fingerprint,
         )
 
-    # F99-5: no TR2 review round any more. A TR2 not yet approved cannot be rejected or
+    # no TR2 review round any more. A TR2 not yet approved cannot be rejected or
     # resubmitted (an approved one's rewind belongs to the Time Machine).
     if (doc.get("type_code") == "TR2" and action in ("reject", "mark_revised", "submit")
             and doc.get("doc_review_status") not in ("approved", "wf_done")):

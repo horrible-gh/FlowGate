@@ -355,7 +355,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
             return _finish(run, group_id, _excluded_only(excluded))
         committed = list(outcome.get("committed_paths") or [])
         if outcome.get("committed") and outcome.get("commit_sha"):
-            # F99-2: the chat's commit gets its reflection, under the card its document belongs to ('' if
+            # the chat's commit gets its reflection, under the card its document belongs to ('' if
             # none); never raises.
             from flowgate.delivery.report.reflection import record as reflection
             reflection.record_commit(

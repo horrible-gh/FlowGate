@@ -2,7 +2,7 @@
   <div class="special-body" data-test="test-document-body" :data-state="state" :data-kind="doc?.view.kind ?? ''">
     <template v-if="state === 'structured' && doc">
       <TestSpecPanel v-if="doc.view.kind === 'TS'" :doc="doc" />
-      <!-- F81: the report is the scenario list with its recorded results (the saved text only when the record has no rows). -->
+      <!-- the report is the scenario list with its recorded results (the saved text only when the record has no rows). -->
       <TestReportPanel v-else :doc="doc" :planned-rows="plannedRows" />
     </template>
     <!-- Until the answer is known the Markdown body is mounted but hidden (as in v0.1): a legacy document
@@ -24,7 +24,7 @@
 // Read through the v0.1 endpoint (`GET /documents/{doc_id}/test-document`, testSpecDocumentRead). The window
 // reads it again on its document's events and on its period (DocumentWindowBody.refresh → reload); a read
 // that fails while a view is shown keeps it.
-// F81: a report is the scenario list with the recorded results and the AI's comment
+// a report is the scenario list with the recorded results and the AI's comment
 // (the answer's `scenario_report`). F81-23: only a report the answer has no rows for is read from its saved text.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { documentContentRead, testSpecDocumentRead, type TestScenarioRow, type TestSpecDocument } from '@/features/document'

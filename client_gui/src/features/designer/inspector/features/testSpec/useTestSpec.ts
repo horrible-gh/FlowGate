@@ -138,7 +138,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   // The matcher reads the view this resource holds, so a TSR also hears its TS's run frames.
   let resource: InspectorResource<TestSpecView> | null = null
   const resourceView = () => resource?.data.value ?? null
-  // F81: the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
+  // the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
   // whole order is read from the TS's document; it is kept while it still holds every listed run (a new run reads it again).
   let runOrder: { readonly tsDocId: string; readonly ids: readonly string[] } | null = null
   async function withRunOrder(view: TestSpecView): Promise<TestSpecView> {
@@ -161,7 +161,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
       const view = await testSpecRead(id)
       if (view.kind !== 'TSR' || !view.tsDocId) return withRunOrder(view)
       const ts = await testSpecRead(view.tsDocId)
-      // F81: the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
+      // the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
       return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities, caseTimeouts: ts.caseTimeouts,
         runAvailable: view.runAvailable !== false && ts.runAvailable !== false, runBlockReason: view.runBlockReason ?? ts.runBlockReason ?? null,
         details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details })

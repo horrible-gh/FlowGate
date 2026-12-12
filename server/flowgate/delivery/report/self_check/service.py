@@ -802,7 +802,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                 terminal = db_runs.finish_cancelled(run_id, exit_code=None,
                                                     stdout_tail="", stderr_tail="", claim=claim)
                 return
-            # F127-6: the controller admits the run on the Self-check line (``selfcheck_slot``: the
+            # the controller admits the run on the Self-check line (``selfcheck_slot``: the
             # line's concurrency shared with TR approval requests, and the RAM budget; waiting while
             # they are short) and starts it under that slot (``spawn_selfcheck``). The CPU reservation
             # is the queue claim's. The wait spends what is left of the request's one wait limit
@@ -874,7 +874,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_lock_lost", exit_code=result.exit_code,
                                              timed_out=result.timed_out, claim=claim, **tails, **fields)
         elif getattr(result, "memory_exceeded", False):
-            # F127-3: the tree went over the Self-check line's RAM ceiling and was ended. A failure.
+            # the tree went over the Self-check line's RAM ceiling and was ended. A failure.
             note = f"{command_limits.MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
             tails["stderr_tail"] = f"{tails['stderr_tail']}\n{note}" if tails["stderr_tail"] else note
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_command_memory_exceeded",

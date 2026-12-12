@@ -71,7 +71,7 @@ export interface DraftHost {
   keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
-  /** F116-5: a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
+  /** a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
   refreshLines?(flowId: string): void
   /** The Flow's draft has nothing waiting or running any more (a deferred read may go now). */
   settled?(flowId: string): void
@@ -108,7 +108,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     state.errorCode = editor?.errorCode() ?? null
     state.canUndo = historyOf(flowId)?.canUndo() ?? false
     state.canRedo = historyOf(flowId)?.canRedo() ?? false
-    // F116-5: a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
+    // a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
     // "put a join card in") while the refused edit stays on screen; gone once a later save is stored or the edit is undone.
     if (state.status === 'error' && state.errorCode !== null && PLACEMENT_REFUSALS.has(state.errorCode)) {
       const message = editor?.errorMessage?.() ?? null
@@ -284,7 +284,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return true
   }
 
-  /** F154-7: several commands as one edit (one undo entry). */
+  /** several commands as one edit (one undo entry). */
   function runAll(flowId: string, commands: readonly EditCommand[]): boolean {
     if (host.canWrite?.(flowId) === false) return false
     const editor = editors.get(flowId)
@@ -297,7 +297,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return true
   }
 
-  /** F154-7: removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
+  /** removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
   function removeNodes(flowId: string, nodeIds: readonly string[]): string[] {
     const keys = new Set(editors.get(flowId)?.model().nodes.map((n) => n.key) ?? [])
     const removed = [...new Set(nodeIds)].filter((id) => keys.has(id))
@@ -305,7 +305,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
   }
 
   /**
-   * F154-7: copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
+   * copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
    * were copied from; the answer maps it to the new key, or null when nothing was placed.
    */
   function paste(

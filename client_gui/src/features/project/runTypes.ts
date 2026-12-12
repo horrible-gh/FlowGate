@@ -24,7 +24,7 @@ export interface FlowRunNode extends RoleRunFields {
   integrationBlockedBy?: string | null
   /** the card is held; absent when not sent. */
   hold?: boolean
-  /** F137: the card is discarded; absent when not sent. */
+  /** the card is discarded; absent when not sent. */
   discarded?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
@@ -48,7 +48,7 @@ export interface FlowRunNode extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
-  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   reportPolicy?: ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes not carried over, null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
@@ -123,19 +123,19 @@ export interface FlowRunTimeMachine {
   revokedTokenCount: number
   /** The run's idle reason after it, or null. */
   idleReason: string | null
-  /** F99-4: `operationStatus` `conflict` — the files that differ from "after", parked in the conflict window ([] otherwise). */
+  /** `operationStatus` `conflict` — the files that differ from "after", parked in the conflict window ([] otherwise). */
   conflictFiles?: string[]
   /** The parked conflict session's merge id, or null. */
   conflictMergeId?: number | null
-  /** F99-4: the card whose files are in the conflict window, or null. */
+  /** the card whose files are in the conflict window, or null. */
   conflictNodeKey?: string | null
-  /** F99-4: the cards done so far, newest first (`outcome` `reverted` / `empty`). */
+  /** the cards done so far, newest first (`outcome` `reverted` / `empty`). */
   revertSteps?: FlowRunTimeMachineStep[]
-  /** F99-4: the cards still waiting behind the conflict, in order. */
+  /** the cards still waiting behind the conflict, in order. */
   waitingNodeKeys?: string[]
 }
 
-/** F99-4: one card of a Graph Time Machine done (its revert commit, or none when nothing of it was left). */
+/** one card of a Graph Time Machine done (its revert commit, or none when nothing of it was left). */
 export interface FlowRunTimeMachineStep {
   nodeKey: string
   revertCommit: string | null

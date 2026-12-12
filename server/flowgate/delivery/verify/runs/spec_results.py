@@ -133,7 +133,7 @@ def record_spec_results(
     if basis:
         # server authority outranks a caller's claim
         source_identity = test_basis_service.source_identity(basis)
-    # F81: approved reports remain editable; result changes are handled on regeneration.
+    # approved reports remain editable; result changes are handled on regeneration.
     now = now_iso()
     normalized: list[dict] = []
     sources: list[str] = []
@@ -203,7 +203,7 @@ def record_spec_results(
             if basis else db_test_runs.latest_spec_run(doc_id, revision_no)
         )
         previous: dict = {}
-        # F134: the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
+        # the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
         carried_from = (previous_run or {}).get("run_id")
         if carried_from and carried_from == execution_run_id:
             carried_from = None
@@ -262,12 +262,12 @@ def record_spec_results(
             comment_run = previous_run or db_test_runs.latest_spec_run(doc_id)
             comment_meta = test_spec_service.load_result_meta((comment_run or {}).get("result_meta"))
             overall_comment = comment_meta.get("overall_comment")
-            # F172-16: a comment carried from the earlier record keeps the one who wrote it.
+            # a comment carried from the earlier record keeps the one who wrote it.
             comment_by = comment_meta.get("overall_comment_by")
         elif str(overall_comment).strip():
             comment_by = overall_comment_author(runner_id, human=triggered_via == "ui", at=now)
         if overall_comment and str(overall_comment).strip():
-            # F81: the AI's few lines over the whole run, shown under the scenario list.
+            # the AI's few lines over the whole run, shown under the scenario list.
             meta["overall_comment"] = str(overall_comment).strip()[:4000]
             if comment_by:
                 meta["overall_comment_by"] = comment_by
@@ -332,7 +332,7 @@ def save_overall_comment(*, doc_id: str, overall_comment: str, runner_id: str = 
             )
         meta = test_spec_service.load_result_meta(latest.get("result_meta"))
         meta["overall_comment"] = text[:4000]
-        # F172-16: the comment's own writer and time, not the newest case result's.
+        # the comment's own writer and time, not the newest case result's.
         meta["overall_comment_by"] = overall_comment_author(runner_id, human=triggered_via == "ui", at=now_iso())
         db_test_runs.set_run_result_meta(latest["run_id"], json.dumps(meta, ensure_ascii=False))
     tsr_doc_id = None

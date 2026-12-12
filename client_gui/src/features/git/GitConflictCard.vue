@@ -7,7 +7,7 @@
          card; [Go to card] opens that card's 'Merge · Conflict' tab. No resolve action is offered in this panel. -->
     <div v-if="unsupported && graphMerge" class="gx-card-handled" data-test="git-conflict-card-handled">
       <b>{{ t('gui.git.conflict.card_handled') }}</b>
-      <!-- F91: a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
+      <!-- a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
       <span v-if="isDesktop">{{ t('gui.git.conflict.card_handled_desc') }}</span>
       <span v-else data-test="git-conflict-card-handled-mobile">{{ mobileText('card_handled_mobile') }}</span>
       <div v-if="isDesktop" class="gx-card-handled-btns">
@@ -282,7 +282,7 @@ function fitPicker(): void {
   if (!node) return
   const box = node.getBoundingClientRect()
   const edge = (node.closest('.designer-right-pane') ?? document.documentElement).getBoundingClientRect().right - 8
-  // F160-3: measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
+  // measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
   const shift = Math.max(0, Math.round((box.right - edge) / zoomOf(node)))
   pickerShift.value = shift ? { transform: `translateX(-${shift}px)`, '--gx-arrow-x': `${16 + shift}px` } : {}
 }

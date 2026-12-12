@@ -35,7 +35,7 @@ TR_CONFLICT_REVIEW_RESOLVED = "resolved"
 GRAPH_ATTEMPT_ABORT_TRIGGER = "graph_attempt_abort"
 
 
-# F99-4: the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
+# the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
 GRAPH_TIME_MACHINE_KEY = "graph_time_machine"
 
 

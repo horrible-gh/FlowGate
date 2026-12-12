@@ -143,7 +143,7 @@ export function testGateMark(passed: boolean): TestMark {
 
 /** A test view shows its own way only a specification (contract 2) TS or TSR; anything else is Markdown. */
 /**
- * F81: the scenario list's rows of a TS / TSR answer. The server's `scenario_report` when the answer has it; an
+ * the scenario list's rows of a TS / TSR answer. The server's `scenario_report` when the answer has it; an
  * answer without it (an earlier server) is read from its cases and result rows, so the list is never text-built.
  */
 export function testScenarioRows(doc: Pick<TestSpecDocument, 'view' | 'cases' | 'rows'>): TestScenarioRow[] {
@@ -159,12 +159,12 @@ export function testScenarioRows(doc: Pick<TestSpecDocument, 'view' | 'cases' | 
   })
 }
 
-/** F81-23: a report with no rows yet (before its run) lists its scenario's cases, every one not run. */
+/** a report with no rows yet (before its run) lists its scenario's cases, every one not run. */
 export function testReportPlannedRows(ts: Pick<TestSpecDocument, 'view' | 'cases'> | null): TestScenarioRow[] {
   return ts ? testScenarioRows({ view: { ...ts.view, scenario: null }, cases: ts.cases, rows: [] }) : []
 }
 
-/** F81-23: a TSR is always the result list, whatever its contract (an older or not-run report lists what it can). */
+/** a TSR is always the result list, whatever its contract (an older or not-run report lists what it can). */
 export function testDocumentStructured(doc: Pick<TestSpecDocument, 'view'> | null): boolean {
   return doc !== null && (doc.view.kind === 'TSR' || (doc.view.contractVersion === 2 && doc.view.kind === 'TS'))
 }
@@ -350,7 +350,7 @@ const REPORT_CODE = '`[^`\\s]*`'
 const REPORT_SHAPES: readonly ReportShape[] = Object.values(REPORT_WORDS).map((words) => ({
   words,
   title: reportLine(`# ${words.title}`, { name: '.+' }),
-  // F134: the scenario is named by its card (`F3-2(Checkout)'s scenario`, with spaces) or, as before, `TS <doc_id>`
+  // the scenario is named by its card (`F3-2(Checkout)'s scenario`, with spaces) or, as before, `TS <doc_id>`
   kind: reportLine(words.kind, { ts: '.+' }),
   run: reportLine(words.run),
   overall: reportLine(words.overall, { overall: REPORT_STATUS, gate: `${escapeRegExp(words.gate_pass)}|${escapeRegExp(words.gate_block)}` }),

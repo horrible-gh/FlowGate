@@ -72,7 +72,7 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — a run does not open this card',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ Discarded',
     discarded_icon: 'Discarded card — a run does not open it, and the cards below it and the Flow do not wait for it',
     discard: {
@@ -112,7 +112,7 @@ export default {
         busy: 'another request is being answered',
       },
       hold_failed: 'Could not change the Hold',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: 'Deleted {done} · Skipped {skipped}',
         apply: 'Applied {done} · Skipped {skipped}',
@@ -307,7 +307,7 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: 'Join',
   },
@@ -491,7 +491,7 @@ export default {
     tool_palette: 'Palette',
     tool_conversation: 'Conversation',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: 'Files',
     tool_close: 'Close {tool}',
     tool_to_tab: 'To right tabs',

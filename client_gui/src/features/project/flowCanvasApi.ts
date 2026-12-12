@@ -117,7 +117,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     dispatchErrorCode: str(raw.dispatch?.error_code),
     // the failed AI call's short cause (`provider_capacity`, `provider_failed`, ...), kept only when sent.
     ...(str(raw.dispatch?.error_detail) ? { dispatchErrorDetail: str(raw.dispatch?.error_detail) } : {}),
-    // F138: the refused card AI's reason (`owner_no_project_access`, ...), kept only when sent.
+    // the refused card AI's reason (`owner_no_project_access`, ...), kept only when sent.
     ...(str(raw.dispatch?.start_failure?.reason) ? { startRefusalReason: str(raw.dispatch?.start_failure?.reason) } : {}),
     ...(typeof raw.awaiting_approval === 'boolean' ? { awaitingApproval: raw.awaiting_approval } : {}),
     ...('stage' in raw ? { stage: str(raw.stage) } : {}),
@@ -138,7 +138,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
-    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    // the report section's policy rejections and "방침 미충족" mark, kept only when sent.
     ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
@@ -224,7 +224,7 @@ function toRunBand(raw: Raw): Partial<FlowCanvasRun> {
   }
 }
 
-/** F116-5: a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */
+/** a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */
 export function toNodeLine(raw: unknown): FlowCanvasNodeLine | null {
   const value = raw as Raw | null
   const lineNo = count(value?.line_no)
@@ -232,7 +232,7 @@ export function toNodeLine(raw: unknown): FlowCanvasNodeLine | null {
   return { lineNo, suffix: str(value.suffix), head: value.head === true, pinned: value.pinned === true }
 }
 
-/** F116-5: the top-level `lines` block -> FlowCanvasLines, or null (none drawn, or malformed). */
+/** the top-level `lines` block -> FlowCanvasLines, or null (none drawn, or malformed). */
 export function toLines(raw: unknown): FlowCanvasLines | null {
   const value = raw as Raw | null
   if (!value || typeof value !== 'object' || !Array.isArray(value.lines)) return null
@@ -312,7 +312,7 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
     // the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
-    // F116-5: the card's line, kept only when sent.
+    // the card's line, kept only when sent.
     ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
     // A command card's summary, kept only when sent (null: the server could not read it).
     ...('commands' in raw ? { commands: toCommandsSummary(raw.commands) } : {}),
@@ -371,7 +371,7 @@ function toEdge(raw: Raw): FlowCanvasEdge {
     target: String(raw.target),
     relation: str(raw.relation),
     editable: raw.editable === true,
-    // F116-5: the line the execution arrow carries, kept only when sent.
+    // the line the execution arrow carries, kept only when sent.
     ...('line_no' in raw ? { lineNo: num(raw.line_no) } : {}),
     ...(typeof raw.continues_line === 'boolean' ? { continuesLine: raw.continues_line } : {}),
   }
@@ -423,7 +423,7 @@ export function toFlowCanvas(raw: Raw): FlowCanvas {
     graph: toGraphBlock(raw.graph),
     // Absent from an older server's answer: the Canvas then says nothing about the run.
     ...('run' in raw ? { run: toRun(raw.run) } : {}),
-    // F116-5: the lines of the drawn definition, kept only when sent.
+    // the lines of the drawn definition, kept only when sent.
     ...('lines' in raw ? { lines: toLines(raw.lines) } : {}),
   }
 }
@@ -440,7 +440,7 @@ export function wrapError(error: unknown, fallback: string): Error {
   return wrapped
 }
 
-/** F178-4: DELETE /api/v1/documents/{docId} - an orphan empty document card's Delete. A refusal rejects with the server's message. */
+/** DELETE /api/v1/documents/{docId} - an orphan empty document card's Delete. A refusal rejects with the server's message. */
 export async function deleteFlowDocument(docId: string): Promise<void> {
   try {
     await deleteRequest(`/api/v1/documents/${encodeURIComponent(docId)}`)

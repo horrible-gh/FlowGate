@@ -102,7 +102,7 @@ export const DEFAULT_PALETTE_ITEMS: readonly BuiltinPaletteItem[] = [
 ]
 
 /**
- * F116-5: the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
+ * the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
  * from two or more lines (requirement 3.3 / 3.4). Offered in the Canvas menu's add-card submenu next to the default
  * items, and shown by the Palette (PalettePanel) in the Control section after them, so it can be dragged or clicked like
  * any other card. It is still not one of DEFAULT_PALETTE_ITEMS (their list and names stay as they are). Its name is
@@ -119,7 +119,7 @@ export const JOIN_PALETTE_ITEM: BuiltinPaletteItem = {
   labelKey: 'join',
 }
 
-/** F116-5: the i18n key of the join card's name. */
+/** the i18n key of the join card's name. */
 export const JOIN_CARD_LABEL_KEY = 'gui.designer.lines.join_card'
 
 export function isPaletteCategory(value: string): value is PaletteCategoryKey {
@@ -286,7 +286,7 @@ export function paletteNodeSpec(definition: PaletteItemDefinition): {
   label: string
   kind: string
 } {
-  // F116-5: the join card is a node of its own type (no document, no settings).
+  // the join card is a node of its own type (no document, no settings).
   const nodeType = definition.docType ? 'document' : definition.custom ? 'custom'
     : definition.itemId === COMMAND_PALETTE_ITEM_ID ? 'exec'
     : definition.itemId === JOIN_PALETTE_ITEM.id ? 'join' : 'gate'

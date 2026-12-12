@@ -89,7 +89,7 @@ SPEC_FIELDS = (
     "timeout_sec", "required", "category", "input", "check_points", "automation_ref",
     "test_assets",
 )
-# F81: a code case's own time limit in seconds (the card setting it replaces is gone).
+# a code case's own time limit in seconds (the card setting it replaces is gone).
 # A value outside the range is moved to the nearest edge; a case without one runs with
 # the default. A new case starts from the user's own default (``run_defaults``).
 CASE_TIMEOUT_RANGE = (60, 1800)
@@ -839,7 +839,7 @@ def normalize_results(raw_results: Any, *, submitted_by: str, now: str,
             continue
         raw_id = item.get("case_id")
         case_id = normalize_case_id(str(raw_id)) if raw_id not in (None, "") else ""
-        # F81: ``result`` (not_run / pass / fail / skip) is the case result as the case
+        # ``result`` (not_run / pass / fail / skip) is the case result as the case
         # window records it; it wins over ``status`` and a skip must say why.
         raw_result = item.get("result")
         skip_reason = _clip(item.get("skip_reason"), 500).strip()
@@ -1514,7 +1514,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
     lines.extend(["", s["evidence_heading"], ""])
     if any(str(item.get("value") or "").startswith("fg-attachment:")
            for row in rows for item in (row.get("evidence") or [])):
-        # F134: the files are listed by key only; the report says where they open (its reviewer rejected a report
+        # the files are listed by key only; the report says where they open (its reviewer rejected a report
         # whose evidence it could not open from the report)
         lines.extend([s["evidence_open"].format(ts=ts, doc_id=doc.get("doc_id")), ""])
     for row in rows:
@@ -1526,7 +1526,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
             detail.append(f"  - [{item.get('kind')}] {label}{_cell(item.get('value'))}")
         duration = row.get("duration_ms")
         if isinstance(duration, int) and not isinstance(duration, bool):
-            # F172-12: a Case the server ran, with its execution time -- the value and the words of its evidence
+            # a Case the server ran, with its execution time -- the value and the words of its evidence
             # summary (``…-exit.txt``, ``evidence.record_execution``). Written as an evidence line: the case table
             # keeps the columns the report window reads.
             detail.append(f"  - [structured] {s['duration']}: {duration} ms")

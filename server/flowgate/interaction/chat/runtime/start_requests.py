@@ -87,7 +87,7 @@ class CancelOutcome:
 
 _lock = threading.Lock()
 _entries: dict[tuple[str, str, str], _Entry] = {}
-# F175-3: the press this thread is admitting (key, owner token), read by ``stop_requested``.
+# the press this thread is admitting (key, owner token), read by ``stop_requested``.
 _admitting: contextvars.ContextVar = contextvars.ContextVar("chat_start_admitting", default=None)
 
 

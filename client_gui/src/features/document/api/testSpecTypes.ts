@@ -54,7 +54,7 @@ export interface TestScenarioReport {
   readonly runId: string | null
   readonly counts: TestScenarioCounts
   readonly overallComment: string | null
-  /** F172-16: who saved the overall comment and when (server `overall_comment_by`); null for a comment kept without it. */
+  /** who saved the overall comment and when (server `overall_comment_by`); null for a comment kept without it. */
   readonly overallCommentBy?: TestOverallCommentBy | null
   readonly rows: readonly TestScenarioRow[]
 }
@@ -66,7 +66,7 @@ export interface TestSpecCase {
   /** `automated` | `ai` | `manual` | `external` (open set). What the runner reads; the screens read `check`. */
   readonly executionMode: string | null
   readonly required: boolean
-  /** F81: `code` | `manual`, read from the earlier execution mode when the case has none. */
+  /** `code` | `manual`, read from the earlier execution mode when the case has none. */
   readonly check?: TestCaseCheck | null
   readonly checker?: TestCaseChecker | null
 }
@@ -78,7 +78,7 @@ export interface TestSpecRun {
   readonly status: string | null
   /** spec execution phase: `queued` | `preparing_worktree` | `preparing` | `executing` | `finalizing` | `finished`. */
   readonly phase: string | null
-  /** F81-32: while `preparing_worktree`, what it waits for — `merge` (the Flow's merge) | `retry` | null. */
+  /** while `preparing_worktree`, what it waits for — `merge` (the Flow's merge) | `retry` | null. */
   readonly worktreeWait?: string | null
   /** Server-computed verdict: `PASS` | `FAIL` | `BLOCKED` | `NOT_RUN`. */
   readonly overall: string | null
@@ -117,7 +117,7 @@ export interface TestSpecView {
   readonly cases: readonly TestSpecCase[]
   /** Case id -> what the server runner can do with it (`case_selectable` | `suite_only` | …). */
   readonly caseCapabilities: Readonly<Record<string, string>>
-  /** F81: code case id -> the seconds its command may run (its own limit, else its card's earlier value). */
+  /** code case id -> the seconds its command may run (its own limit, else its card's earlier value). */
   readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   /** Full editor data from the same response; existing summary consumers need not use it. */
@@ -144,16 +144,16 @@ export interface TestSpecView {
   readonly progress: { readonly automatedTotal: number; readonly automatedCompleted: number } | null
   /** TSR only: the test gate. */
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
-  /** F81: the scenario list with its recorded results and the AI's comment (null on an answer without it). */
+  /** the scenario list with its recorded results and the AI's comment (null on an answer without it). */
   readonly scenario?: TestScenarioReport | null
   /**
-   * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
+   * whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
    * reads as true. `runBlockReason` is why not (`git_integration_disabled`); a missing working folder is prepared by the server.
    */
   readonly runAvailable?: boolean
   readonly runBlockReason?: string | null
   /**
-   * F81: every specification run id of the TS, oldest first (testSpecRunOrderRead), so a run's number does not depend
+   * every specification run id of the TS, oldest first (testSpecRunOrderRead), so a run's number does not depend
    * on the newest 30 `history` keeps. Read only while that list is full; absent otherwise, null when the read failed.
    */
   readonly runOrder?: readonly string[] | null
@@ -197,7 +197,7 @@ export interface TestSpecError {
 
 /** The written fields of a Case (null when empty). */
 export interface TestSpecCaseFields {
-  /** F81: what is checked and in which state; an earlier case reads its requirement and precondition here. */
+  /** what is checked and in which state; an earlier case reads its requirement and precondition here. */
   readonly content?: string | null
   readonly requirement: string | null
   readonly precondition: string | null
@@ -210,7 +210,7 @@ export interface TestSpecCaseFields {
   /** The automated Case's execution command (any language or framework); a stored working directory is kept. */
   readonly runCommand?: string | null
   readonly runCwd?: string | null
-  /** F81: a code case's own time limit in seconds (null: none written; the run uses its fallback). */
+  /** a code case's own time limit in seconds (null: none written; the run uses its fallback). */
   readonly timeoutSec?: number | null
   readonly testAssets?: string | null
 }
@@ -298,7 +298,7 @@ export interface TestSpecCasePayload {
   /** Sent only when written, so a case without an execution command keeps its payload shape. */
   readonly run_command?: string | null
   readonly run_cwd?: string | null
-  /** F81: a code case's time limit in seconds; sent only when written. */
+  /** a code case's time limit in seconds; sent only when written. */
   readonly timeout_sec?: number | null
   readonly test_assets: string | null
 }
@@ -307,7 +307,7 @@ export interface TestSpecResultEntry {
   readonly case_id: string
   /** The stored verdict; left out when `result` says it. */
   readonly status?: 'PASS' | 'FAIL' | 'BLOCKED' | 'NOT_RUN'
-  /** F81: the case window's result buttons. `skip` needs `skip_reason`. */
+  /** the case window's result buttons. `skip` needs `skip_reason`. */
   readonly result?: TestCaseResult
   readonly skip_reason?: string
   readonly actual?: string
@@ -331,7 +331,7 @@ export interface TestRemark {
   readonly aiReply: string | null
   readonly createdAt: string | null
   readonly resolvedAt: string | null
-  /** F81: who resolved it — a person's name when a person pressed ✓ Resolve (the server's `resolved_by`), else null. */
+  /** who resolved it — a person's name when a person pressed ✓ Resolve (the server's `resolved_by`), else null. */
   readonly resolvedBy: string | null
 }
 

@@ -93,7 +93,7 @@ export default {
       repeat_max: '最大反復回数',
       title_ai: 'タイトル生成AI',
       title_ai_off: 'オフ',
-      // v02test.0089: system values on the AI management screen, my own values in the My AI window.
+      // system values on the AI management screen, my own values in the My AI window.
       my_repeat_max_hint: 'レビュー / 再開など反復型選択肢の自分の上限',
       my_repeat_reset: 'デフォルトに戻す',
       title_ai_answered: '回答したAIのまま',

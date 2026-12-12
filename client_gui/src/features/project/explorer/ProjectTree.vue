@@ -84,11 +84,11 @@ const props = defineProps<{
   selection: ExplorerSelection
   activeFlowId: string | null
   label: string
-  /** F148-5: this root is the active tab's Project. */
+  /** this root is the active tab's Project. */
   active?: boolean
-  /** F148-5: the root has a ⋯ menu (one root of several). */
+  /** the root has a ⋯ menu (one root of several). */
   menu?: boolean
-  /** F91-19: a Flow's run / chat marks; absent = no marks. */
+  /** a Flow's run / chat marks; absent = no marks. */
   activityOf?: (flowId: string) => FlowActivityMark | null
 }>()
 
@@ -117,7 +117,7 @@ function isSelected(kind: 'project' | 'group' | 'flow', id: string): boolean {
 // the focused row itself (ExplorerRowFrame).
 function onKeydown(e: KeyboardEvent) {
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
-  // F148-5: across every root of the Explorer.
+  // across every root of the Explorer.
   const scope = rootEl.value?.closest<HTMLElement>('[data-explorer-roots]') ?? rootEl.value
   const rows = Array.from(scope?.querySelectorAll<HTMLElement>('[data-explorer-row]') ?? [])
   if (rows.length === 0) return

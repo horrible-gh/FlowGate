@@ -86,7 +86,7 @@ def finish(work):
             try:
                 latest = test_runs.latest_by_doc(ts["doc_id"]) if ts else None
                 if latest and not run_of_attempt(latest, attempt):
-                    # F172-9: the run was made before this attempt (a rerun AI that ended without running the test):
+                    # the run was made before this attempt (a rerun AI that ended without running the test):
                     # an earlier attempt's results never become this attempt's report or open its review.
                     latest = None
                 if latest and latest.get("status") not in ("running", "cancelling"):
@@ -96,7 +96,7 @@ def finish(work):
                         report_id = runner.assemble_tsr(ts, latest, test_runs.list_cases(latest["run_id"]), run_chain=False)
                         test_runs.set_run_tsr_doc(latest["run_id"], report_id)
                         report = documents.get_by_id(report_id)
-                        # F172-15: a recorded FAIL is a written report that goes to its review, never a failed stage.
+                        # a recorded FAIL is a written report that goes to its review, never a failed stage.
                         # The gate stands only on the run linked just above: a result of the live source that is not
                         # this run (an A-B-A return) is ``test_report_run_mismatch``, a case left unrecorded on it is
                         # ``test_case_results_missing``.

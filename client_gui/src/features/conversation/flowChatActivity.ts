@@ -9,7 +9,7 @@ export function beginChatActivity(groupId: string): () => void {
   pending[groupId] = (pending[groupId] ?? 0) + 1
   return () => { pending[groupId] = Math.max(0, (pending[groupId] ?? 1) - 1) }
 }
-/** F91-19: the Flows a chat is being sent in (reactive); the project tree counts them like the tab. */
+/** the Flows a chat is being sent in (reactive); the project tree counts them like the tab. */
 export function chatPendingIds(): string[] {
   return Object.keys(pending).filter((id) => (pending[id] ?? 0) > 0)
 }
@@ -20,7 +20,7 @@ export function chatPendingIds(): string[] {
  */
 export function useFlowChatActivity(project: () => string | null | readonly string[], flows: () => readonly string[],
   onFinish?: (groupId: string, failed: boolean) => void) {
-  // F148-3: the Projects of the open tabs (one or more), as one key.
+  // the Projects of the open tabs (one or more), as one key.
   const projectKey = () => {
     const value = project()
     return (typeof value === 'string' ? [value] : value ? [...value] : []).filter(Boolean).sort().join('\n')
@@ -49,7 +49,7 @@ export function useFlowChatActivity(project: () => string | null | readonly stri
     }
   }
   const refreshAll = () => { for (const id of flows()) void refresh(id) }
-  // F148-3: a tab that stays open keeps its state; a closed one drops it whenever the tab list changes (another tab of
+  // a tab that stays open keeps its state; a closed one drops it whenever the tab list changes (another tab of
   // the same Project may stay open), and a read of it still under way is not taken — reopened, it shows no chat until
   // its new read answers.
   function dropClosed() {

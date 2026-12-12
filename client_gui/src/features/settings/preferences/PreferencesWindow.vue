@@ -45,7 +45,7 @@ const { t } = useI18n()
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
 const tabList = ref<HTMLElement | null>(null)
 
-// F160-7: the shell zooms the title bar and the body by All but keeps the panel itself in viewport px, so the panel's size
+// the shell zooms the title bar and the body by All but keeps the panel itself in viewport px, so the panel's size
 // is the 100% size × All — then the body has the same CSS width and height at every All and the six rows read the same.
 const BASE_WIDTH = 600
 const BASE_HEIGHT = 430

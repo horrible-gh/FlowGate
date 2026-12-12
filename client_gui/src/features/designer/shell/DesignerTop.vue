@@ -105,7 +105,7 @@ const props = withDefaults(
   { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runBand: null, runRefused: false, runRefusedReason: '' },
 )
 
-// F148-3: the Header names the active tab's project (the Shell's projectId, also the notifications').
+// the Header names the active tab's project (the Shell's projectId, also the notifications').
 const projectStore = useProjectStore()
 const projectName = computed(() => {
   const pid = props.notificationProjectId

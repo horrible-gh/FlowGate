@@ -17,7 +17,7 @@ export const GROUP_REFUSAL_TEXT: Readonly<Record<string, string>> = {
   module_title_too_long: 'rename.nameLong',
   module_not_found: 'rename.server.notFound',
 }
-/** v02gui.0027: the Group archive's own refusals (module_routes archive_module). */
+/** the Group archive's own refusals (module_routes archive_module). */
 export const GROUP_ARCHIVE_REFUSAL_TEXT: Readonly<Record<string, string>> = {
   already_archived: 'archive.server.already',
   module_not_found: 'rename.server.notFound',

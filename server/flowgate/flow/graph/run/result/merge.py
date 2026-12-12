@@ -627,7 +627,7 @@ def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
         from flowgate.flow.graph.run.result import join as join_card
         return join_card.finish(attempt_id, integrated, expect)
     if integrated:
-        # F99-2: the card's merge commit (none when the result was already on the branch) is recorded before the
+        # the card's merge commit (none when the result was already on the branch) is recorded before the
         # integration, the done and its propagation are stored below, so the card is never seen done without its
         # merge's reflection — or its unrecorded row / journal entry when the reflection failed. The merge commit
         # is already in the group branch, so it is recorded even when the finish below is skipped. Never raises.

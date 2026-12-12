@@ -32,12 +32,12 @@ export function findFlowTab(state: FlowTabsState, flowId: string): FlowTab | nul
   return state.tabs.find((tab) => tab.flowId === flowId) ?? null
 }
 
-/** F148-2: the project of an open tab (null: not open). */
+/** the project of an open tab (null: not open). */
 export function flowTabProject(state: FlowTabsState, flowId: string): string | null {
   return findFlowTab(state, flowId)?.projectId ?? null
 }
 
-/** F148-3: the open tabs whose Flow number is open from another project too. */
+/** the open tabs whose Flow number is open from another project too. */
 export function sharedNumberFlowIds(tabs: readonly { readonly flowId: string; readonly projectId?: string }[]): Set<string> {
   const projects = new Map<string, Set<string>>()
   for (const tab of tabs) {
@@ -68,7 +68,7 @@ export function openFlowTab(
 }
 
 /**
- * F150: renames an open tab in place (its Flow was renamed, e.g. in another session). The active tab and the order
+ * renames an open tab in place (its Flow was renamed, e.g. in another session). The active tab and the order
  * stay — unlike openFlowTab, the tab is never activated; an unknown id or the same name leaves the state unchanged.
  */
 export function renameOpenFlowTab(state: FlowTabsState, flowId: string, name: string): FlowTabsState {

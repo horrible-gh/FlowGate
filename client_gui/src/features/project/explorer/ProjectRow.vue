@@ -45,9 +45,9 @@ defineProps<{
   project: ExplorerProject
   expanded: boolean
   selected: boolean
-  /** F148-5: the active tab's Project (left band). */
+  /** the active tab's Project (left band). */
   active?: boolean
-  /** F148-5: draw the root's ⋯ menu button. */
+  /** draw the root's ⋯ menu button. */
   menu?: boolean
 }>()
 

@@ -6,7 +6,7 @@ import type { ModelessKind } from '@/core/overlay/modelessRegistry'
 const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 
 // [Git] and [Search] are not pinned: Git stays in its own tab, search in the header box.
-// F163-5: [Files] right after [Terminal] — opens the File tool of the right Dock (a window at first).
+// [Files] right after [Terminal] — opens the File tool of the right Dock (a window at first).
 export type TaskbarPin = 'project' | 'attachments' | 'terminal' | 'files'
 export const TASKBAR_PINS: readonly TaskbarPin[] = ['project', 'attachments', 'terminal', 'files']
 
@@ -50,7 +50,7 @@ export const PIN_ICONS: Record<TaskbarPin, string> = {
   // a clip
   attachments: 'M15.5 7.5l-6.4 6.4a1.8 1.8 0 0 0 2.5 2.5l6.7-6.7a3.6 3.6 0 0 0-5.1-5.1l-6.9 6.9a5.4 5.4 0 0 0 7.6 7.6l5.6-5.6',
   terminal: TERMINAL_ICON,
-  // F163-5: a folder with two file lines — the [Files] pin
+  // a folder with two file lines — the [Files] pin
   files: 'M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M7.5 12h9 M7.5 15.5h6',
 }
 

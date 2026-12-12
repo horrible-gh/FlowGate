@@ -101,7 +101,7 @@
               @click="pickMyDefault(row)"
             />
 
-            <!-- v02test.0096: 📌 pins this AI to Frequently used AI at the top of the AI picker. A personal display choice of
+            <!-- 📌 pins this AI to Frequently used AI at the top of the AI picker. A personal display choice of
                  its own (useAiFavorites); the radio (my default) and the star (system default) keep their meaning. -->
             <button
               type="button"
@@ -156,7 +156,7 @@
               </div>
             </div>
 
-            <!-- F90-48: someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
+            <!-- someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
                  the columns line up). -->
             <div class="status-cell">
               <Toggle
@@ -220,7 +220,7 @@
         </div>
       </section>
 
-      <!-- v02test.0096 F96-3: the repeat limit and title AI cards that sat here moved to the Other settings tab
+      <!-- the repeat limit and title AI cards that sat here moved to the Other settings tab
            (settings/AiOtherSettingsPanel.vue); this tab is the list only. The administrator-only system cards
            (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept (F96-11). -->
     </template>
@@ -374,7 +374,7 @@ function canEdit(owner: AiOwnerScope): boolean {
   return owner === 'user' || canManageSystem.value
 }
 
-// F90-48: on the AI management list, someone who cannot change system AI is not shown what they cannot change: no owner
+// on the AI management list, someone who cannot change system AI is not shown what they cannot change: no owner
 // filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
 // the Designer's mine-only window stay as they were.
 const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
@@ -529,7 +529,7 @@ async function persist(
 }
 
 // The AI my runs start with: my pick when it still exists, otherwise the system default.
-// F90-48: where switched-off system AI are hidden, a pick or system default that is switched off falls through
+// where switched-off system AI are hidden, a pick or system default that is switched off falls through
 // the way the server does (my pick, else the system default, else the first switched-on system AI), so the shown
 // list always marks the AI my runs start with. With no system AI switched on at all, the first switched-on AI of my
 // own (in my order) is marked, so a shown list with a usable AI never has no mark.
@@ -576,7 +576,7 @@ function toggleEnabled(row: Row, enabled: boolean) {
 }
 
 // Moves `fromId` to the place `toId` holds in my whole order (dropped on a card below = after it, above = before it).
-// F90-48: where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
+// where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
 // my whole order; a hidden card keeps its own place (same index) in the saved order.
 function reorder(fromId: string, toId: string) {
   if (!canReorder() || fromId === toId) return
@@ -700,10 +700,10 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   const result = probeResults.value[providerId]
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
-  // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
-  // F143-4: login_required (no / expired CLI login) is shown as the same failure as before.
+  // a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
+  // login_required (no / expired CLI login) is shown as the same failure as before.
   if (result.status === 'command_failed' || result.status === 'login_required') return { tone: 'danger', label: probeReasonLabel(result.reason) }
-  // F130: an API failure names its cause on the badge (API key error, Model name error, ...).
+  // an API failure names its cause on the badge (API key error, Model name error, ...).
   if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
 }
@@ -723,7 +723,7 @@ function isRemoteCli(provider: ProviderItem): boolean {
   return provider.exec_type === 'cli' && provider.exec_location === 'remote'
 }
 
-// F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
+// my AI's API rows are tried too (local API from the server, remote API on its Agent).
 async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
   probing.value = { ...probing.value, [provider.id]: true }
@@ -738,7 +738,7 @@ async function runProbe(provider: ProviderItem, owner: Row['owner']) {
     } else if (result.status === 'api_failed') {
       pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
     } else if (result.status === 'skipped' && (provider.exec_type === 'api' || isRemoteCli(provider))) {
-      // F155: an API row skipped (provider_changed, api_key_not_set, ...) says why too, like a remote CLI row.
+      // an API row skipped (provider_changed, api_key_not_set, ...) says why too, like a remote CLI row.
       pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
     } else if (result.status === 'ok' && isRemoteCli(provider)) {
       pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)

@@ -73,7 +73,7 @@
         @click="emit('nav', line)"
       >{{ line.nav.label }} ↗</Button>
       <template v-for="action in line.actions ?? []" :key="action.key">
-        <!-- 0017-CH: [AI 호출] is the robot icon, its words the tooltip; a running call turns it into a spinner
+        <!-- [AI 호출] is the robot icon, its words the tooltip; a running call turns it into a spinner
              (InspectorAiButton, the earlier change). -->
         <InspectorAiButton
           v-if="action.key === 'ai_invoke'"

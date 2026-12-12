@@ -13,7 +13,7 @@
       <InspectorSlotRow v-for="line in lines" :key="line.key" :name="t(k(`slot.${line.key}`))" :id="line.id" :decision-layout="decisionOf(line).visible" :class="{ 'is-empty': line.blank }" :focus="line.key === 'report' && (stage.stage === 5 || card?.reportRecentlyConfirmed.value)" :data-slot="line.key" :data-doc="line.id" :openable="canOpen(line.kind)" @open="openWindow(line.kind)">
         <template #summary>
           <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)"  :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
-          <!-- F81: a line is its name and its state chip, as on every other card: no text button, no pass tally.
+          <!-- a line is its name and its state chip, as on every other card: no text button, no pass tally.
                The pass / fail numbers are in the scenario window only. The report line draws no [업로드] (the server
                makes the report again from the case results); its download stays. -->
         </template>
@@ -30,7 +30,7 @@
           <Dropdown v-if="card?.test.history.value.length">
             <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" :title="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
             <ul class="test-card-history">
-              <!-- F81: #n is the run's fixed number (creation order over every run of the TS, the oldest #1), not its place in
+              <!-- #n is the run's fixed number (creation order over every run of the TS, the oldest #1), not its place in
                    this list; it is left out while it cannot be known. -->
               <li v-for="row in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId" :data-number="row.number ?? undefined">
                 <template v-if="row.number !== null">#{{ row.number }} · </template>{{ t(k(row.statusKey)) }} · {{ row.at }}
@@ -91,7 +91,7 @@ const prepareFailed = computed(() => runState.value.key === 'prepare_failed')
 /** The report line's chip says Preparation failed (red) whatever the report document's review state is: the newest run made no result. */
 const reportPrepareFailed = computed(() => prepareFailed.value && stage.value.stage > 2)
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
-/** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
+/** ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
 const runDrawn = computed(() => card.value?.test.view.value?.runAvailable !== false)
 const shownReason = computed(() => card.value?.test.availability.value.cancel.visible ? card.value.test.availability.value.cancel.reason : runAvailability.value.reason)
 const writing = computed(() => card.value?.writing.value === 'initial' || card.value?.writing.value === 'rewrite-all')
@@ -116,9 +116,9 @@ function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
 }
-// F81-30: the short Instruction (slot `brief`) above the scenario: no line when omitted in settings; used, Empty until it
+// the short Instruction (slot `brief`) above the scenario: no line when omitted in settings; used, Empty until it
 // has text. ✎ writes it (no approval, no review).
-// F81-27: ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
+// ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
 // the button's tooltip, and a press opens no window (editTestBrief returns early while `editable` is false).
 const brief = computed(() => {
   const line = testBriefLine(props.target, testBriefSettingOmitted(card.value))
@@ -126,7 +126,7 @@ const brief = computed(() => {
 })
 function openBrief() { openTestBrief(props.target, brief.value) }
 function editBrief() { editTestBrief(props.target, brief.value, t(k('slot.brief')), host) }
-// F81: the scenario and the report lines, under the Instruction.
+// the scenario and the report lines, under the Instruction.
 interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: string | null; blank: boolean; label: string; tone: TestSpecSlotTone }
 /**
  * The card's document decision slot of a line — where the server keeps the line's document, not a screen name. The

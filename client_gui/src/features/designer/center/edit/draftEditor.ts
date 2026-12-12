@@ -26,7 +26,7 @@ import { createHistoryStacks, editEntry, moveEntry, movePlacements, remapEntry, 
 import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand } from './graphEditCommands'
 
 /**
- * F116-5: the placement rules' refusals of a save (F116-2: a card attached after a card whose next card started, an arrow
+ * the placement rules' refusals of a save (F116-2: a card attached after a card whose next card started, an arrow
  * feeding a plain card from two lines). Sending the same draft again is refused the same way, so the editor keeps the edit
  * on screen without retrying it; the next edit (an undo included) is saved as usual. The Canvas tells the server's words.
  */
@@ -61,7 +61,7 @@ export interface DraftEditor {
   status(): DraftEditStatus
   /** The refusal code of a failed save (`error` / `conflict`), else null. */
   errorCode(): string | null
-  /** F116-5: the server's words for that refusal (safe to show), else null. */
+  /** the server's words for that refusal (safe to show), else null. */
   errorMessage?(): string | null
   canUndo(): boolean
   canRedo(): boolean
@@ -69,7 +69,7 @@ export interface DraftEditor {
   busy(): boolean
   /** `undoable: false` — the edit is saved but never offered to undo (a Flow's default node). */
   apply(command: EditCommand, undoable?: boolean): boolean
-  /** F154-7: several commands as one edit (one undo entry); false when any does not apply. */
+  /** several commands as one edit (one undo entry); false when any does not apply. */
   applyAll(commands: readonly EditCommand[]): boolean
   undo(): boolean
   redo(): boolean

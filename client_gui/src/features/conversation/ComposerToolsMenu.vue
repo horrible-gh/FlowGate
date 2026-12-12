@@ -15,7 +15,7 @@
       <span aria-hidden="true">⋯</span>
     </button>
     <div v-if="open" class="ctm-pop" role="menu" data-test="conv-more-menu" :aria-label="t('gui.conversation.composer.more')">
-      <!-- F91-10: shown only below 370px, where the composer row hides its own ⚙ button. -->
+      <!-- shown only below 370px, where the composer row hides its own ⚙ button. -->
       <button
         type="button"
         role="menuitem"

@@ -100,7 +100,7 @@ const props = withDefaults(
   defineProps<{ projectName?: string | null; notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
   { projectName: null, notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
 )
-// F148-3: the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
+// the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
 const brandName = computed(() => props.projectName ? `${props.projectName} ·` : PRODUCT_NAME)
 const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationProject, () => props.notificationsOpen)
 const notificationAnchor = ref<HTMLElement | null>(null)

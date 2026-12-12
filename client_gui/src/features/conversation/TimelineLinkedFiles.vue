@@ -29,7 +29,7 @@
         <Button size="sm" variant="ghost" data-test="tl-linked-preview" :aria-expanded="shown === file.key" @click="togglePreview(file)">
           {{ shown === file.key ? t('gui.conversation.message.file.hide_preview') : t('gui.conversation.message.file.preview') }}
         </Button>
-        <!-- v02test.0074: icon only, so the file name and size keep their room in the 300px panel; the name stays in the
+        <!-- icon only, so the file name and size keep their room in the 300px panel; the name stays in the
              accessible label and the tooltip. -->
         <Button
           size="sm"

@@ -30,7 +30,7 @@ export interface FlowCommandNode {
   readonly detail: string | null
 }
 
-/** F138: why a card's AI was refused at its start — the reason code, the refused AI and its owner (names as the server told them). */
+/** why a card's AI was refused at its start — the reason code, the refused AI and its owner (names as the server told them). */
 export interface FlowCommandRefusalCause {
   readonly reason: string
   readonly providerId: string | null
@@ -46,7 +46,7 @@ export interface FlowCommandFailure {
   readonly detail: string | null
   readonly at: string | null
   readonly role: string | null
-  /** F138: present only when the server told a refused card AI's cause. */
+  /** present only when the server told a refused card AI's cause. */
   readonly cause?: FlowCommandRefusalCause | null
 }
 

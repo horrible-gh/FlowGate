@@ -165,7 +165,7 @@ const props = defineProps<{
   /** Group preselected when the dialog opens (the Explorer's chosen Group / the active Flow's). */
   groupId?: string | null
   /**
-   * F157-2: the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
+   * the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
    * false (Vue boolean prop casting): only the desktop Shell passes true, the mobile picker (MobileFlowPicker.vue)
    * does not.
    */

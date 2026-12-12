@@ -53,7 +53,7 @@ def apply(group_id, project_id, root, cfg, state, pinned):
         conflicts = gs._unmerged_paths(root)
         if proc.returncode and conflicts:
             gs.db_git.add_session_files(merge_id, conflicts)
-            # F161-2: the same session record as an ordinary update - conflict kinds and the
+            # the same session record as an ordinary update - conflict kinds and the
             # line-ending-only separation (no side is chosen); nothing left -> committed now.
             from flowgate.delivery.gate.merge.conflict import settle_new_update_session
             eol, committed = settle_new_update_session(group_id, merge_id, root, cfg)

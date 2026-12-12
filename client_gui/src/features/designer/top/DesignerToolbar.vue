@@ -20,7 +20,7 @@
        the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
        question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
        Run state and command handling remain unchanged. -->
-  <!-- F160-6: `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
+  <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
   <div
     ref="toolbarRoot"
@@ -213,7 +213,7 @@
         <span>{{ terminalWords.title }}</span>
         <i v-if="terminalState === 'on'" class="designer-tool-attachment-dot" data-test="flow-terminal-dot" aria-hidden="true" />
       </button>
-      <!-- F163-5: [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
+      <!-- [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
            while the File tool is open (a window or a right Dock tab). -->
       <button type="button" class="designer-tool designer-tool-attachment designer-tool-files"
         :class="{ 'has-window': rightDockTools.fileOpen }"
@@ -313,7 +313,7 @@ function openTerminal() {
   if (props.disabled || terminalState.value === 'hidden') return
   emit('command', 'view.terminal')
 }
-// F163-5: the File tool (rightDockTools); the Shell opens it, or brings it forward when it is already open.
+// the File tool (rightDockTools); the Shell opens it, or brings it forward when it is already open.
 function openFiles() {
   if (props.disabled) return
   emit('command', 'view.files')
@@ -347,7 +347,7 @@ const RUN_BUTTONS: Readonly<Record<DesignerRunPhase, readonly RunButton[]>> = {
     { key: 'resume', command: 'run.resume', label: 'resume', icon: 'next' },
     { key: 'stop', command: 'run.stop', label: 'stop', icon: 'stop' },
   ],
-  // v02gui.0013: an accepted Stop is progress, not a failed request.
+  // an accepted Stop is progress, not a failed request.
   stopping: [
     { key: 'pause', command: 'run.pause', label: 'pause', icon: 'pause' },
     { key: 'stopping', command: 'run.stop', label: 'stopping', icon: 'stop' },
@@ -388,7 +388,7 @@ function toggleArrange() {
 function placeArrange(): void {
   const button = arrangeButton.value
   const rect = button?.getBoundingClientRect()
-  // F160-3: the drop-down is fixed inside the Designer, which the All font size zooms — viewport px / that zoom.
+  // the drop-down is fixed inside the Designer, which the All font size zooms — viewport px / that zoom.
   const zoom = zoomOf(button)
   const next: Record<string, string> = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
   const current = arrangeStyle.value
@@ -412,7 +412,7 @@ function onDocumentPointerDown(event: Event) {
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
 
-// F160-6: the tool groups never shrink (`flex: none`), so at All 150% in a 1600px window (about 1067 CSS px) they ran past
+// the tool groups never shrink (`flex: none`), so at All 150% in a 1600px window (about 1067 CSS px) they ran past
 // the toolbar's right edge — [터미널] cut off, a sideways scrollbar. When they do not fit, the toolbar is drawn condensed
 // (`is-condensed`, styles below) instead. Whether they fit is always measured on the full layout, so the toolbar looks as
 // it did whenever it fits, and goes back to the full layout as soon as the room is there again.
@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
   border-radius: 3px;
 }
 
-/* F160-6: the tools do not fit the toolbar's width — icons only, narrower buttons, gaps and density radios. The label
+/* the tools do not fit the toolbar's width — icons only, narrower buttons, gaps and density radios. The label
    stays in the button as its accessible name (only taken out of sight) and is the tooltip (`title`). Same heights, so
    the band and the drop-downs under the buttons stay where they are. */
 .designer-toolbar.is-condensed {

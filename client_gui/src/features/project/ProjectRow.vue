@@ -55,7 +55,7 @@ import type { Project } from './types'
 const props = defineProps<{
   project: Project
   selected: boolean
-  /** F148-5: the Project is open in the Designer's Explorer (「열림」). */
+  /** the Project is open in the Designer's Explorer (「열림」). */
   opened?: boolean
 }>()
 const emit = defineEmits<{ select: [project: Project]; open: [project: Project] }>()

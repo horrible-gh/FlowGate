@@ -54,7 +54,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { diffLines } from '@/features/conversation'
 import type { GitCenterDiffSession } from './gitCenterDiff'
-// F160-3: the Git diff is the Code area of the Designer font size.
+// the Git diff is the Code area of the Designer font size.
 import { areaZoomStyle } from '@/core/display/fontScale'
 
 /** Lines drawn at most; the rest is counted (the Conversation diff's bound). */

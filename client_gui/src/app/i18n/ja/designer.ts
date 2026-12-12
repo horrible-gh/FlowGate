@@ -72,7 +72,7 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ 破棄済み',
     discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
     discard: {
@@ -112,7 +112,7 @@ export default {
         busy: '別の要求を処理中',
       },
       hold_failed: 'Hold を変更できませんでした',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: '削除 {done} · 除外 {skipped}',
         apply: '適用 {done} · 除外 {skipped}',
@@ -307,7 +307,7 @@ export default {
       flow_disposed: '破棄されたフローは変更できません。',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: '合流',
   },
@@ -491,7 +491,7 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: 'ファイル',
     tool_close: '{tool}を閉じる',
     tool_to_tab: '右のタブへ',

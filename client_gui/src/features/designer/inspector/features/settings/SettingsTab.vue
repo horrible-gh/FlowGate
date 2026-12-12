@@ -223,7 +223,7 @@
                 @click="toggleGear(item.role)"
               ><LineIcon name="settings" /></button>
             </InspectorControlRow>
-            <!-- 0031-T: the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
+            <!-- the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
                  Inspector's scroll area and its blocks (each a layout container) can no longer cut it. -->
             <Teleport to="body">
             <div
@@ -346,7 +346,7 @@
         </div>
         </div>
       </template>
-      <!-- F81: the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
+      <!-- the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
       <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test' && preApproval"
         layout="scenario"
         :title="t(k('test_zone.case_write'))"
@@ -472,7 +472,7 @@ const instructionReviewFields = computed(() => AI_ADVANCED_FIELDS.instructionRev
 /** a written instruction shows its instruction AI as Do not use (held). */
 const instructionHasBody = computed(() => instructionWritten(props.target.cardDocuments))
 const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSettingsValue(card.node.value, card.pending.value, 'instruction'), card.pending.value, instructionHasBody.value))
-/** F81: a test card has no instruction AI row; its rows are drawn once per zone. */
+/** a test card has no instruction AI row; its rows are drawn once per zone. */
 const shownRoleRows = computed(() => kind.value === 'test' ? roleRows.value.filter(item => item.role !== 'instruction') : roleRows.value)
 function roleLabel(role: string): string {
   if (role === 'execution' && kind.value === 'plan') return t(k('plan.run_ai'))
@@ -488,7 +488,7 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
 }
 /** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
-/** F81: the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
+/** the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
@@ -565,7 +565,7 @@ const gearGroups = computed(() => {
     const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
     const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
     const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
-    // F81: the Create instruction zone's ⚙ — the brief review AI and its count.
+    // the Create instruction zone's ⚙ — the brief review AI and its count.
     const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
     if (brief.length) out.instruction = brief
     return out

@@ -1287,7 +1287,7 @@ def execute(row: dict, instance_id: str) -> dict | None:
             if not snapshot_exists(row):
                 raise QueueError(SNAPSHOT_MISSING, "the snapshot folder is gone")
             meta = read_meta(row)
-            # F186-3: the request's capture goes into the worktree's test copy now; the run
+            # the request's capture goes into the worktree's test copy now; the run
             # executes there, with its own folder {work}/test/run/<run> for HOME, TMP and caches.
             tree = apply_snapshot(row, meta)
             cwd = policy.validate_cwd(tree, row["cwd_relative"])

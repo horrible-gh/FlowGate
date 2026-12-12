@@ -101,7 +101,7 @@ export interface FlowGateNodeData {
   integrationBlockedConflict?: boolean
   /** the card is held (Hold). */
   hold?: boolean
-  /** F137: the card is discarded (greyed, "⊘ 폐기됨"). */
+  /** the card is discarded (greyed, "⊘ 폐기됨"). */
   discarded?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
@@ -121,13 +121,13 @@ export interface FlowGateNodeData {
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
   /**
-   * F116-5: the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
+   * the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
    * absent for a card on no line or not read yet.
    */
   line?: LineBandView
-  /** F116: another line is focused (a click on its card or arrow): this card is faded. */
+  /** another line is focused (a click on its card or arrow): this card is faded. */
   lineDimmed?: boolean
-  /** F116-5: a join card (its own shape). */
+  /** a join card (its own shape). */
   join?: boolean
   /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
   commandCard?: CommandCardView
@@ -167,12 +167,12 @@ export interface FlowGateEdgeData {
   /** an execution line into a node the work is going through now. */
   running?: boolean
   /**
-   * F116-5: the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
+   * the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
    * stroke; absent for line 1 (the run state colors) and no line.
    */
   lineNo?: number
   lineColor?: string
-  /** F116: another line is focused: this arrow is faded. */
+  /** another line is focused: this arrow is faded. */
   lineDimmed?: boolean
 }
 
@@ -184,9 +184,9 @@ export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
   marks?: FlowRunMarks
   /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
   holds?: ReadonlyMap<string, boolean>
-  /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+  /** the discarded cards as the session judges them (by node id); absent = from the node runs. */
   discards?: ReadonlyMap<string, boolean>
-  /** F116: the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
+  /** the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
   focusLine?: LineFocus | null
 }
 
@@ -231,7 +231,7 @@ export function toVueFlowNodes(
     const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
     if (commandCard) {
       const view = commandCardView(node.commands)
-      // F133: a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
+      // a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
       // earlier runs stay the Inspector's Run log, never its head-row state (no mark, as every pending card).
       const pending = cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id))?.status === 'pending'
       data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
@@ -258,7 +258,7 @@ export function toVueFlowNodes(
       ? options.holds.get(node.id)
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
-    // F137: a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
+    // a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
     const discarded = options.discards
       ? options.discards.get(node.id)
       : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded

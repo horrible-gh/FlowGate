@@ -19,7 +19,7 @@
         </div></div>
         <div class="field" role="group" :aria-label="t(k('mode'))"><span>{{ t(k('mode')) }}</span><div class="control">
           <span class="mode-line"><InspectorSegment :model-value="shownMode" :options="checkOptions" :disabled="locked" :aria-label="t(k('mode'))" data-test="case-mode" @update:model-value="pickMode" />
-            <!-- F81: [▶ 실행] of a saved code case. FlowGate runs the command and attaches the exit summary; the result and the
+            <!-- [▶ 실행] of a saved code case. FlowGate runs the command and attaches the exit summary; the result and the
                  evidence rows are read again when it ends. Off while it runs, or while the command shown is not the saved one. -->
             <Button v-if="draft.check === 'code' && !adding" size="sm" variant="secondary" :disabled="!runEnabled" :loading="runningCase" :title="runReason || t(k('run'))" data-test="case-run" @click="runCase">{{ t(k('run')) }}</Button></span>
           <span v-if="draft.check === 'code' && !adding && runReason && !runningCase" class="hint" data-test="case-run-reason">{{ runReason }}</span>
@@ -27,7 +27,7 @@
           <InspectorReason v-if="draft.check === 'code' && commandCode" tone="danger" :text="commandText" data-test="case-command-error" />
           <InspectorReason v-if="runFailure" tone="danger" :text="runFailure" data-test="case-run-failure" />
         </div></div>
-        <!-- F81: a code case's own time limit, right under the check (a manual case runs no command, so it has none).
+        <!-- a code case's own time limit, right under the check (a manual case runs no command, so it has none).
              [number][unit ▾], 1 to 30 minutes; a value outside is moved to the nearest edge and the line under it says so. -->
         <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked || timeoutReading" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
@@ -36,7 +36,7 @@
         <div class="field" role="group" :aria-label="t(k('result'))"><span>{{ t(k('result')) }}</span><div class="control">
           <InspectorSegment :model-value="skipping ? 'skip' : shownResult" :options="resultOptions" :disabled="!resultEnabled" :aria-label="t(k('result'))" data-test="case-result" @update:model-value="pickResult" />
           <span v-if="resultBy" class="hint" data-test="case-result-by">{{ resultBy }}</span>
-          <!-- F81: whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
+          <!-- whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
                read, that it is being checked) — with the output row's ＋ Add as a link. -->
           <span v-if="passBlock && !adding" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock">{{ passWords }}
             <label v-if="passAddsOutput" class="pass-add" :class="{ 'pass-add--off': evidence.busy.value || !evidence.ready.value }" data-test="case-pass-add-output"><input type="file" multiple :disabled="evidence.busy.value || !evidence.ready.value" data-test="case-pass-add-output-input" @change="addOutput" />{{ outputAddWords }}</label></span>
@@ -178,7 +178,7 @@ function builderFor(deleting: boolean, d: CaseDraft) {
 }
 const locked = computed(() => !card.value?.can(adding.value ? 'caseAdd' : 'caseSave').enabled)
 /**
- * F172-17: a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. The sentence is no longer
+ * a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. The sentence is no longer
  * repeated under the result, the run button and the save bar (the reasons below stay silent while the view is read only).
  */
 const readOnlyNote = computed(() => {
@@ -205,7 +205,7 @@ function commandProblem(d: CaseDraft): string | null {
   return d.run_command.trim() ? null : 'command_missing'
 }
 // The two checks. An earlier case's mode is already read as one of them (automated -> code, the rest -> manual).
-// F172-17: shown as stored — Run code / AI check / Human confirmation (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
+// shown as stored — Run code / AI check / Human confirmation (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
 type CaseMode = 'code' | 'ai' | 'human' | 'external'
 const shownMode = computed<CaseMode>(() => draft.value?.check === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
 const checkOptions = computed(() => [
@@ -234,7 +234,7 @@ const passWords = computed(() => {
   return lang === 'ko' ? '증거 상태를 확인할 수 없습니다.' : lang === 'ja' ? '証拠の状態を確認できません。' : 'Evidence status is unavailable.'
 })
 /**
- * F81: the server's evidence reason is advisory for human result entry. Keep the existing code-case
+ * the server's evidence reason is advisory for human result entry. Keep the existing code-case
  * guidance under the buttons without disabling pass or rejecting its click.
  */
 const savedCheck = computed(() => card.value?.cases.value.find(item => item.caseId === state.value?.caseId)?.check ?? row.value?.check ?? null)
@@ -251,7 +251,7 @@ const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as con
 const resultAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('resultEntry', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const resultEnabled = computed(() => resultAvailability.value.enabled && !recording.value)
 const resultReason = computed(() => { const key = resultAvailability.value.reason; return key && !readOnlyNote.value ? t(`gui.inspector.testSpec.${key}`) : '' })
-// F172-17: a record that holds an internal id (a UUID or `usr_…`) where the name belongs is shown by the person's name,
+// a record that holds an internal id (a UUID or `usr_…`) where the name belongs is shown by the person's name,
 // looked up from the project's members; an id that cannot be resolved is left out — the id itself is never shown.
 watch(() => props.target.projectId, (projectId) => { void loadUserNames(projectId) }, { immediate: true })
 /**
@@ -292,7 +292,7 @@ const runningCase = computed(() => card.value?.test.busy.value === 'rerunCase')
 const runUnsaved = computed(() => !!draft.value && !adding.value && (runChanged(draft.value) || timeoutChanged(draft.value)))
 const runEnabled = computed(() => runAvailability.value.enabled && !runningCase.value && !runUnsaved.value && !checking.value)
 const runReason = computed(() => { if (runUnsaved.value) return t(k(draft.value && runChanged(draft.value) ? 'run_save_first' : 'run_save_first_timeout')); const key = runAvailability.value.reason; return key && !readOnlyNote.value ? t(`gui.inspector.testSpec.${key}`) : '' })
-/** F81: the time limit box gives seconds already moved inside 1..30 minutes. */
+/** the time limit box gives seconds already moved inside 1..30 minutes. */
 function setTimeoutSec(seconds: number) { if (draft.value && !locked.value) draft.value.timeout_sec = seconds }
 const runFailure = ref('')
 async function runCase() {
@@ -353,7 +353,7 @@ function toggleKind(kind: TestEvidenceKind) {
   beside(`evidence:${kind}`); openKinds.value = [...openKinds.value, kind]
 }
 /**
- * F172-16: opened from a list row's 📎 — once this case's evidence is read, every kind with files opens in its
+ * opened from a list row's 📎 — once this case's evidence is read, every kind with files opens in its
  * evidence window (as its [All N] does). Post flush: a new case's listing has already been reset by then.
  */
 watch(() => [state.value?.evidence, state.value?.caseId, evidenceSource.value?.caseId, evidence.ready.value, evidence.failure.value] as const, () => {
@@ -399,7 +399,7 @@ function resetDraft() { if (card.value && draft.value) { delete card.value.draft
 .case { display: flex; flex-direction: column; gap: 12px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
 .control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
-/* F81: the pass reason line and its link (the output row's ＋ Add). */
+/* the pass reason line and its link (the output row's ＋ Add). */
 .pass-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pass-add { color: #7fb0ff; white-space: nowrap; cursor: pointer; } .pass-add input { display: none; } .pass-add--off { opacity: 0.5; cursor: default; }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }

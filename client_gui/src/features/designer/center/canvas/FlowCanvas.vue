@@ -286,7 +286,7 @@ const props = withDefaults(
     cardMenu?: ((nodeId: string) => readonly FlowCardMenuItem[]) | null
     /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
     holds?: ReadonlyMap<string, boolean>
-    /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+    /** the discarded cards as the session judges them (by node id); absent = from the node runs. */
     discards?: ReadonlyMap<string, boolean>
   }>(),
   { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null },
@@ -308,9 +308,9 @@ const emit = defineEmits<{
   'cancel-placement': []
   'node-connect': [connection: { source: string; target: string }]
   'node-remove': [nodeId: string]
-  /** F154-7: Delete / Backspace on a multi-selection. */
+  /** Delete / Backspace on a multi-selection. */
   'nodes-remove': [nodeIds: string[]]
-  /** F154-7: Ctrl / Cmd + C · X · V on the selected cards. */
+  /** Ctrl / Cmd + C · X · V on the selected cards. */
   'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
@@ -506,7 +506,7 @@ async function applyViewRequest(request: CanvasViewRequest) {
 }
 
 function onNodeClick({ node }: NodeMouseEvent) {
-  // F116: a second click on the card alone selected shows every line again (a third focuses its line once more).
+  // a second click on the card alone selected shows every line again (a third focuses its line once more).
   const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
   lineFocusReleased.value = again ? !lineFocusReleased.value : false
   selectedEdgeId.value = null
@@ -617,7 +617,7 @@ function onCanvasContextMenu(event: MouseEvent) {
 // ── the earlier change the earlier implementation: Edge selection and removal ───────────────────────────────────────
 
 function onEdgeClick({ edge }: EdgeMouseEvent) {
-  // F116: a second click on the selected arrow shows every line again.
+  // a second click on the selected arrow shows every line again.
   lineFocusReleased.value = selectedEdgeId.value === edge.id ? !lineFocusReleased.value : false
   selectedEdgeId.value = edge.id
   // The whole Node selection ends, one Node or a [선택] group (selectedNodeId is null for a group).
@@ -771,7 +771,7 @@ function onKeydown(event: KeyboardEvent) {
     emit('undo')
     return
   }
-  // F154-7: copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
+  // copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
     const key = event.key.toLowerCase()
     const command = key === 'c' || event.code === 'KeyC' ? 'copy' : key === 'x' || event.code === 'KeyX' ? 'cut' : key === 'v' || event.code === 'KeyV' ? 'paste' : null

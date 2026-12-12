@@ -12,17 +12,17 @@
 import { action as a, makeMenu, separator as s } from './model'
 import type { PartInput, ProjectTarget } from './types'
 export interface ProjectAvailability { readonly currentProject: boolean; readonly newGroupElsewhere?: boolean; readonly disposed?: boolean; readonly gitEnabled?: boolean; readonly archived?: boolean; readonly archiveEligible?: boolean; readonly archiveBusy?: boolean; readonly archiveReason?: string; readonly groupArchived?: boolean; readonly groupArchivable?: boolean; readonly groupArchiveBusy?: boolean }
-// F162: Project Information / Group Information are gone — no screen stood behind them, so they were always off (Not implemented).
-// F150-2: `currentProject` gates only the Project root's New group; Group / Flow rows act on their own Project.
+// Project Information / Group Information are gone — no screen stood behind them, so they were always off (Not implemented).
+// `currentProject` gates only the Project root's New group; Group / Flow rows act on their own Project.
 export function projectTreeMenu({ target, available: v, connected }: PartInput<ProjectTarget, ProjectAvailability>) {
   const groupArchive = v.groupArchivable === false ? [] : [s('group-archive'), a(v.groupArchived ? 'group.restore' : 'group.archive', v.groupArchived ? 'groupRestore' : 'groupArchive', '▣', !!v.groupArchiveBusy)]
-  // F83-5: a Flow Archive that is off says why — the toolbar's text (`archiveReason`); Restore and an enabled item stay as they were.
+  // a Flow Archive that is off says why — the toolbar's text (`archiveReason`); Restore and an enabled item stay as they were.
   const archiveOff = !!v.archiveBusy || (!v.archived && !v.archiveEligible)
   const flowArchive = { ...a(v.archived ? 'flow.restore' : 'flow.archive', v.archived ? 'restore' : 'archive', '▣', archiveOff),
     ...(archiveOff && !v.archived && v.archiveReason ? { tooltip: v.archiveReason } : {}) }
   const groupDelete = v.groupArchivable === false ? []
     : [s('group-delete'), a('group.delete', 'groupDelete', '×', false, true)]
-  // F148-5: a root of another open Project makes its New group there.
+  // a root of another open Project makes its New group there.
   const newGroupOff = !v.currentProject && !v.newGroupElsewhere
   const items = target.kind === 'project'
     ? target.more

@@ -54,7 +54,7 @@ export function useShellCenter() {
       return definition ? paletteNodeSpec(placedPaletteDefinition(definition, (key) => t(key))) : null
     },
   })
-  // F148-2: the active tab's project; with no tab, the store's active project.
+  // the active tab's project; with no tab, the store's active project.
   const projectId = computed<string | null>(() => center.activeProjectId.value ?? projectStore.currentProjectId)
 
   return { aiSetup, center, projectId }

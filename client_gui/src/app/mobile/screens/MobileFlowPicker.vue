@@ -191,7 +191,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   flex: none;
 }
 
-/* F91-13: PC-like visible sizes; the 44px touch areas are transparent ::after boxes. */
+/* PC-like visible sizes; the 44px touch areas are transparent ::after boxes. */
 .mflows-create-btn,
 .mflows-empty-btn {
   position: relative;

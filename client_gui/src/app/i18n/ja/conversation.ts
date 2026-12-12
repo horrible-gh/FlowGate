@@ -77,7 +77,7 @@ export default {
       copy: '原文をコピー',
       copied: 'コピーしました',
       copy_failed: 'コピーできませんでした',
-      // v02test.0074: a message's linked Flow attachments (file chips, the linked file list).
+      // a message's linked Flow attachments (file chips, the linked file list).
       file: {
         deleted: '削除済み',
         replaced: '変更済み',
@@ -210,7 +210,7 @@ export default {
       remote_path_invalid: 'Agent が作業ディレクトリのパスを使用できません。リモート作業ディレクトリを確認してください',
       remote_agent_rejected: 'Agent が実行を拒否しました',
       remote_agent_failed: 'Agent が実行を開始できませんでした',
-      // F107-14: the last message of a run that ended without a reply turn (preview box under run_no_reply).
+      // the last message of a run that ended without a reply turn (preview box under run_no_reply).
       dying_title: '最後のメッセージ · 会話に登録されていません',
       dying_more: '… ほか {n} 行',
       dying_open: '全文を見る',
@@ -321,7 +321,7 @@ export default {
       context_checkpoint_recent: 'チェックポイント + 最大Xターン',
       // コマンド実行制限 (会話 tab) / チャット最大時間 (AI tab) and their [数値][単位▾] units.
       command_limit: 'コマンド実行制限',
-      // F139 — コマンド承認 (会話タブ, all chats of mine): user approval / always / refuse all.
+      // コマンド承認 (会話タブ, all chats of mine): user approval / always / refuse all.
       command_policy: 'コマンド承認',
       command_policy_user_approval: 'ユーザー承認',
       command_policy_always_approve: '常に承認',

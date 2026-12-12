@@ -21,7 +21,7 @@ interface RawTurn {
   created_at?: string | null
   images?: RawTurnImage[] | null
   audio?: unknown
-  /** v02test.0074: the state of the body's fg-attachment links (server `conversation_attachment_links.statuses`). */
+  /** the state of the body's fg-attachment links (server `conversation_attachment_links.statuses`). */
   attachment_links?: unknown
 }
 
@@ -60,7 +60,7 @@ export function toTurnImages(raw: readonly RawTurnImage[] | null | undefined): T
 }
 
 /**
- * v02test.0074: the linked files of a turn. Undefined when the server sent no list at all (the chips then draw without a
+ * the linked files of a turn. Undefined when the server sent no list at all (the chips then draw without a
  * state); an entry without a key or with a state this screen does not know is left out.
  */
 export function toTurnAttachmentLinks(raw: unknown): TurnAttachmentLink[] | undefined {
@@ -84,12 +84,12 @@ export function toTurnAttachmentLinks(raw: unknown): TurnAttachmentLink[] | unde
 
 const flowAttachments = (flowId: string) => `/api/v1/flows/${encodeURIComponent(flowId)}/attachments`
 
-/** v02test.0074: one Flow attachment's bytes (the attachment window's own download address, the signed-in user's rights). */
+/** one Flow attachment's bytes (the attachment window's own download address, the signed-in user's rights). */
 export async function fetchFlowAttachment(flowId: string, key: string): Promise<Blob> {
   return (await downloadBlobRequest(`${flowAttachments(flowId)}/${encodeURIComponent(key)}`)).data
 }
 
-/** v02test.0074: several Flow attachments as one ZIP (the attachment window's own ZIP address). */
+/** several Flow attachments as one ZIP (the attachment window's own ZIP address). */
 export async function fetchFlowAttachmentsZip(flowId: string, keys: readonly string[]): Promise<Blob> {
   return (await postRequest<Blob>(`${flowAttachments(flowId)}-zip`, { keys: [...keys] }, { responseType: 'blob' })).data
 }

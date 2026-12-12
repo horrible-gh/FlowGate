@@ -25,7 +25,7 @@ const emit = defineEmits<{ back: [] }>()
   background: var(--fg2-panel);
 }
 
-/* F91-13: a 32px back button; the transparent ::after keeps a 44px touch area. */
+/* a 32px back button; the transparent ::after keeps a 44px touch area. */
 .mhead-back {
   position: relative;
   flex: none;

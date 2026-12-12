@@ -47,7 +47,7 @@
       @collapse="emit('collapse')"
     />
 
-    <!-- F160-3: the explorers are the Panel area of the Designer font size (the title row above follows All only). -->
+    <!-- the explorers are the Panel area of the Designer font size (the title row above follows All only). -->
     <div v-show="!collapsed" class="designer-left-explorers" :style="areaZoomStyle('panel')" data-test="designer-left-explorers">
       <ProjectExplorer
         v-if="mountedModes.project"
@@ -99,11 +99,11 @@ const props = withDefaults(
     collapsed: boolean
     /** No work target yet: navigation chrome unavailable, tree still usable. */
     unselected?: boolean
-    /** F160-4: the Explorer modes still shown (the others are turned off in the Preferences window); none = the Dock is folded for good. */
+    /** the Explorer modes still shown (the others are turned off in the Preferences window); none = the Dock is folded for good. */
     modes?: readonly DesignerLeftMode[]
     /** What the Designer asks the Project Explorer to select / open / close (0043). */
     explorerRequest?: ExplorerStateRequest | null
-    /** F150-2: one open root the Project Explorer reads again (a row menu changed another Project). */
+    /** one open root the Project Explorer reads again (a row menu changed another Project). */
     explorerRootRefresh?: ExplorerRootRefresh | null
     /** Bumped to make the Project Explorer re-read its tree (0043). */
     refreshToken?: number
@@ -123,11 +123,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-// F148-5: the Project Explorer draws one root per open Project.
+// the Project Explorer draws one root per open Project.
 const projectStore = useProjectStore()
 const projectExplorer = ref<InstanceType<typeof ProjectExplorer> | null>(null)
 
-// F148-5: Open of an open Project (the project window, File › Recent Project) shows its root in the Project Explorer.
+// Open of an open Project (the project window, File › Recent Project) shows its root in the Project Explorer.
 watch(
   () => projectStore.explicitOpenProjectId,
   (opened) => {
@@ -138,7 +138,7 @@ watch(
   { flush: 'sync' },
 )
 
-// F148-5: New group from the root of an open Project other than the active tab's.
+// New group from the root of an open Project other than the active tab's.
 const groupCreateProjectId = ref<string | null>(null)
 
 function onGroupCreated(created: CreatedGroup) {

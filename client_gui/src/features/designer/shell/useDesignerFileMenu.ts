@@ -72,7 +72,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     layout.activeLeftMode = 'project'
   }
 
-  // F150-2: a menu changed Project `pid`. `explorerRefreshToken` re-reads the active tab's root as before; another
+  // a menu changed Project `pid`. `explorerRefreshToken` re-reads the active tab's root as before; another
   // Project's root is asked by name (refreshExplorerRoot). A folded root reads when it is opened.
   const explorerRootRefresh = ref<ExplorerRootRefresh | null>(null)
   let explorerRootRefreshSeq = 0
@@ -169,7 +169,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     openGroup({ id: created.id, name: created.title }, pid)
   }
 
-  // F157-2: the new Flow already has its Requirement start card — the Shell's create dialog asks the server for it
+  // the new Flow already has its Requirement start card — the Shell's create dialog asks the server for it
   // (`with-requirement`) and the server places it before answering. The tab only opens the Flow; nothing is added here.
   function onFlowCreated(created: DesignerCreatedFlow) {
     // The dialog's Project; the new tab makes it the active one (F148-2).
@@ -218,13 +218,13 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   function explorerGroup(pid: string, groupId: string) {
     const shown = explorerProject(pid)?.groups.find((group) => group.id === groupId)
     if (shown) return shown
-    // v02gui.0027: an archived Group is only in the "아카이브 포함" tree the Explorer may be showing.
+    // an archived Group is only in the "아카이브 포함" tree the Explorer may be showing.
     const withArchived = projectStore.getCachedGroupTree(pid, false, true)
     return (withArchived ? buildExplorerProject(withArchived, projectNodeId(pid))?.groups.find((group) => group.id === groupId) : null) ?? null
   }
 
   /**
-   * v02gui.0012: Flows whose id changed with a Group identifier change. Each open tab closes under its old id (that id
+   * Flows whose id changed with a Group identifier change. Each open tab closes under its old id (that id
    * no longer exists on the server) and opens under the new one with the same name, in the same order; the tab that
    * was active stays active.
    */
@@ -242,7 +242,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   /**
    * A renamed Flow's open tab takes the new name in place; the active tab stays the active one.
-   * F150: not through the Center's open path any more. That path made the tab active for a moment, so the active
+   * not through the Center's open path any more. That path made the tab active for a moment, so the active
    * Project went to the tab's Project and back; the Designer's Project watch (useDesignerRestore) took each change and
    * sent the Explorer a request without a selection. Every tree read of a Project with open tabs (opening its folded
    * root, another session's change) so dropped the Explorer selection, and the File menu fell back to the active tab.
@@ -252,7 +252,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     center.renameFlow(flowId, name)
   }
 
-  /** v02gui.0027: the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
+  /** the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
   function groupModuleName(pid: string, groupId: string): string | null {
     const known = explorerGroup(pid, groupId)?.moduleName
     if (known) return known

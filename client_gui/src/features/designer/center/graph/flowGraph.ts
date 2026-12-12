@@ -85,13 +85,13 @@ export interface FlowGraphNode {
    */
   readonly renamedFrom?: string
   /**
-   * F116-5: the line the card is on as the server computed it (number, `_02` suffix, head, pinned), null for a card on no
+   * the line the card is on as the server computed it (number, `_02` suffix, head, pinned), null for a card on no
    * line; absent when not read (a sample source, an older server, a card placed since the last read).
    */
   readonly line?: FlowGraphNodeLine | null
 }
 
-/** F116-5: a card's line (the Canvas read's `line`). */
+/** a card's line (the Canvas read's `line`). */
 export interface FlowGraphNodeLine {
   readonly lineNo: number
   readonly suffix: string | null
@@ -99,7 +99,7 @@ export interface FlowGraphNodeLine {
   readonly pinned: boolean
 }
 
-/** F116-5: one line of the drawn definition (the Canvas read's `lines.lines[]`). */
+/** one line of the drawn definition (the Canvas read's `lines.lines[]`). */
 export interface FlowGraphLine {
   readonly lineNo: number
   readonly suffix: string | null
@@ -110,7 +110,7 @@ export interface FlowGraphLine {
   readonly branch: string | null
 }
 
-/** F116-5: the lines of the drawn definition (the Canvas read's `lines`). */
+/** the lines of the drawn definition (the Canvas read's `lines`). */
 export interface FlowGraphLines {
   /** The Flow branch (line 1) when the Flow has a git branch, else null (document-only: no branch names). */
   readonly flowBranch: string | null
@@ -182,7 +182,7 @@ export interface FlowGraphNodeDocument {
   readonly status: string | null
   /** Ids of the earlier documents this one replaces. */
   readonly supersedes: readonly string[]
-  /** F178-4: the body is written; only a free document card carries it (absent: not told, read as written). */
+  /** the body is written; only a free document card carries it (absent: not told, read as written). */
   readonly hasBody?: boolean
 }
 
@@ -203,7 +203,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly dispatchErrorCode?: string | null
   /** the failed AI call's short cause (node_run.dispatch.error_detail); absent when not sent. */
   readonly dispatchErrorDetail?: string | null
-  /** F138: why the card's AI was refused (node_run.dispatch.start_failure.reason); absent when not sent. */
+  /** why the card's AI was refused (node_run.dispatch.start_failure.reason); absent when not sent. */
   readonly startRefusalReason?: string | null
   readonly status: string | null
   readonly openedAt: string | null
@@ -228,7 +228,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly integrationBlockedBy?: string | null
   /** the card is held (Hold). Absent = false. */
   readonly hold?: boolean
-  /** F137: the card is discarded (Discarded). Absent = false. */
+  /** the card is discarded (Discarded). Absent = false. */
   readonly discarded?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean
@@ -245,7 +245,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
-  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none; absent when not sent. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
@@ -273,9 +273,9 @@ export interface FlowGraphEdge {
   readonly edgeClass?: string | null
   /** Meaning: an execution edge of an editable draft (it may be removed). */
   readonly editable?: boolean
-  /** F116-5: the line the arrow carries (server computed), null when none; absent when not read. */
+  /** the line the arrow carries (server computed), null when none; absent when not read. */
   readonly lineNo?: number | null
-  /** F116-5: the arrow continues the line of both its cards; absent when not read. */
+  /** the arrow continues the line of both its cards; absent when not read. */
   readonly continuesLine?: boolean
 }
 
@@ -297,7 +297,7 @@ export interface FlowGraphViewport {
   readonly x: number
   readonly y: number
   readonly zoom: number
-  /** F164-4: the visible Canvas width in world units, sent with a layout save only (the chat card wrap width). */
+  /** the visible Canvas width in world units, sent with a layout save only (the chat card wrap width). */
   readonly width?: number
 }
 
@@ -344,10 +344,10 @@ export interface FlowGraph {
    * node key — also of cards the run has no node run of. Absent: not read (a sample source, or that read failed).
    */
   readonly holds?: Readonly<Record<string, boolean>>
-  /** F137: the discarded cards the same Graph read tells (`discarded`), by node key. Absent: not read. */
+  /** the discarded cards the same Graph read tells (`discarded`), by node key. Absent: not read. */
   readonly discards?: Readonly<Record<string, boolean>>
   /**
-   * F116-5: the lines of the drawn definition as the server computed them, null when none are drawn. Absent: not read
+   * the lines of the drawn definition as the server computed them, null when none are drawn. Absent: not read
    * (a sample source, an older server) — the Canvas then draws no line bands.
    */
   readonly lines?: FlowGraphLines | null

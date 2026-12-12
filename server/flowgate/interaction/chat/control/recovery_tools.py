@@ -46,7 +46,7 @@ def call(run, data, operation):
             raise GraphApiError(422, "invalid_request", {"field": "node_key"})
         result = recovery.change(caller, body, node_key)
         from flowgate.interaction.chat.runtime import card_followup
-        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
+        return card_followup.after_start(caller, result)   # called again when the run stops (followup)
     return _result(handle)
 
 

@@ -4,7 +4,7 @@
 // or shell. `flow.delete` means the existing dispose (DC) request and `*.git.revert` the
 // "restore the Flow worktree's uncommitted changes to the group HEAD" request — both stay unwired until a
 // later T connects them; no permanent-delete or Base-restore command exists.
-// F162: the mockup's Project Information / Group Information (`project.info` / `group.info`) were removed — 38 of the mockup's 40 remain here.
+// the mockup's Project Information / Group Information (`project.info` / `group.info`) were removed — 38 of the mockup's 40 remain here.
 // all 40 items are shown where the mockup puts them; one the area has
 // not connected is shown disabled and says why — '연결 예정' (PLANNED_COMMANDS, the 2-B existing server contracts) or
 // '미구현' (everything else) — and never requests.
@@ -25,9 +25,9 @@ export const COMMANDS = [
 /** `node.copyId` (the card's full display id, as the Inspector's Copy ID — v02test.0077) is outside the mockup's 40 as well. */
 /** `group.archive` / `group.restore` (the Group's display-only archive) are outside the 40 too. */
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
-/** F116-5: `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
-/** F148-5: `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
-/** F154-7: a multi-selection's Hold Settings / Hold Release / Discard… as well. */
+/** `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
+/** `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
+/** a multi-selection's Hold Settings / Hold Release / Discard… as well. */
 export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard'
 /** 0006-D §5.3 follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
@@ -36,7 +36,7 @@ export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** the card's existing run menu (Set / release Hold, Revert) shown inside the card
  * menu, so one menu stays open on a card. Not part of the mockup's 40; they keep their own rules and path. */
-// F137: Discard… / Undo discard (node.run.discard / node.run.discardCancel) go the same way.
+// Discard… / Undo discard (node.run.discard / node.run.discardCancel) go the same way.
 export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
 export type CardRunCommand = typeof CARD_RUN_COMMANDS[number]
 export type MenuItemCommand = MenuCommand | CardRunCommand
@@ -88,7 +88,7 @@ interface ItemDisplay {
   readonly danger?: boolean
   readonly disabled?: boolean
   readonly disabledReason?: DisabledReason
-  /** v02test.0083 F83-5: a ready-to-show text a disabled item gives as its tooltip and accessible description (the Flow Archive's reason, the toolbar's text); a `disabledReason` wins over it. */
+  /** a ready-to-show text a disabled item gives as its tooltip and accessible description (the Flow Archive's reason, the toolbar's text); a `disabledReason` wins over it. */
   readonly tooltip?: string
   /** v02gui.0027 (0008-T): a small line under the label (a message key of the menu and its values), e.g. Delete Group's state. */
   readonly hint?: { readonly key: string; readonly params?: Readonly<Record<string, string | number>> }

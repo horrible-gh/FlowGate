@@ -39,7 +39,7 @@ export interface MenuActionRefusal {
   readonly documents?: number
   readonly limit?: number
   readonly titleChanged?: boolean
-  /** v02gui.0027: the Flows that keep a Group from being deleted (409 `module_not_empty` `flow_count`); optional. */
+  /** the Flows that keep a Group from being deleted (409 `module_not_empty` `flow_count`); optional. */
   readonly count?: number
 }
 export type MenuActionResult<T = void> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: MenuActionRefusal }
@@ -81,7 +81,7 @@ export interface DesignerMenuServerDeps {
   /** `identifier` (v02gui.0012) is sent only when it changed; it renames the module key, so the Group's Flow ids change. */
   readonly renameGroup: (projectId: string, groupId: string, title: string, identifier?: string) => Promise<MenuActionResult>
   /**
-   * v02gui.0027: a Group's display-only archive (the Archive Group window) and restore (Restore Group runs at once). Its
+   * a Group's display-only archive (the Archive Group window) and restore (Restore Group runs at once). Its
    * Flows, documents, runs and Git stay as they are. Absent: the Group menu shows neither item.
    */
   readonly archiveGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>
@@ -131,7 +131,7 @@ export function entryNameProblem(name: string): EntryNameProblem {
   return null
 }
 
-// v02gui.0012 — a Group identifier: the server's module_identifiers.validate_identifier_format (M031 slug, at most
+// a Group identifier: the server's module_identifiers.validate_identifier_format (M031 slug, at most
 // 40 characters, 'none'/'all' reserved). Whether another Group uses it is decided by the server only.
 export const GROUP_IDENTIFIER_MAX = 40
 const GROUP_IDENTIFIER = /^[a-z0-9_-]+$/

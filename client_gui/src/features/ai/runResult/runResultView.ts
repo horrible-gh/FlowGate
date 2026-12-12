@@ -104,7 +104,7 @@ export function stepLines(t: Translate, te: HasKey, result: FlowCommandResult, l
   return { lines: lines.slice(0, limit), more: Math.max(0, lines.length - limit) }
 }
 
-/** F134: a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
+/** a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
  * alone) by its catalog sentence (`failure_detail.*`); any other detail (a code this screen does not know) as sent. */
 export function failureDetail(t: Translate, te: HasKey, detail: string | null | undefined): string {
   const raw = detail?.trim() ?? ''

@@ -69,7 +69,7 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
         command_limits.CARD, argv, cwd, env_ref=env_ref, timeout_seconds=timeout_seconds, source_ref=source))
     if result.refusal is not None:
         return None, False, command_requests.refusal_text(result.refusal), "command_" + result.refusal
-    if result.error_code == command_queue.INTERRUPTED:      # F127-8: its process ended with the server
+    if result.error_code == command_queue.INTERRUPTED:      # its process ended with the server
         return None, False, INTERRUPTED_TEXT, command_queue.INTERRUPTED
     if result.spawn_failed:
         return None, False, "process owner unavailable", "command_process_owner_unavailable"

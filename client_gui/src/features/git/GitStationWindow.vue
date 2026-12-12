@@ -101,7 +101,7 @@ onBeforeUnmount(() => { disposed = true; generation++ })
 .station-row { display:flex; align-items:center; gap:8px; min-width:0 }.station-row b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 }
 .station input { min-width:0; flex:1; padding:6px }.station input,.station button { background:#111e30; color:#dce8f5; border:1px solid #30445f; border-radius:5px; font:inherit }.station button { padding:5px 8px; cursor:pointer }.station button:disabled { opacity:.45; cursor:default }
 .station-list { height:224px; overflow:auto; border:1px solid #30445f; border-radius:5px }.station-list button { display:flex; gap:8px; width:100%; height:28px; border:0; text-align:left; border-radius:0 }.station-list button[aria-selected=true] { background:#24466e }.station-list span { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }.station-list small { color:#9cb2ce }.station p { margin:0 }
-/* F91-17: inputs 44px; branch rows 34px (whole row); other buttons 32px with a centred 44px area. */
+/* inputs 44px; branch rows 34px (whole row); other buttons 32px with a centred 44px area. */
 html[data-device]:not([data-device='desktop']) .station input { min-height:44px; font-size:16px }
 html[data-device]:not([data-device='desktop']) .station-list button { min-height:34px }
 html[data-device]:not([data-device='desktop']) .station-row button,

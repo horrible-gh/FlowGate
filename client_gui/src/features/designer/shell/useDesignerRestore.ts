@@ -107,18 +107,18 @@ interface RestoreRun {
   phase: 'reading' | 'pending'
   /** The Explorer's tree when the read failed; a newer one is the retry. */
   failedTree?: readonly GroupTreeNode[]
-  /** F148-6: the snapshot came from localStorage. */
+  /** the snapshot came from localStorage. */
   readonly local: boolean
-  /** F148-6: the other open Projects (and those of the saved tabs), in order. */
+  /** the other open Projects (and those of the saved tabs), in order. */
   readonly others: readonly string[]
-  /** F148-6: their tree reads, once answered. */
+  /** their tree reads, once answered. */
   otherTrees?: Map<string, OtherTree>
 }
 
-/** F148-6: another Project's tree, refused (403 / 404), or a passing failure (its tabs open unchecked). */
+/** another Project's tree, refused (403 / 404), or a passing failure (its tabs open unchecked). */
 type OtherTree = GroupTreeNode[] | 'refused' | 'failed'
 
-/** F148-6: the screen items of a snapshot (no names, Groups of tabs, pending or run watches), to tell a changed screen. */
+/** the screen items of a snapshot (no names, Groups of tabs, pending or run watches), to tell a changed screen. */
 function screenKey(snapshot: DesignerSessionSnapshot): string {
   return JSON.stringify([
     snapshot.projectId,
@@ -157,9 +157,9 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     }
   }
 
-  // F148-6: the open Groups of each open Project, as last shown (the Explorer shows the active one).
+  // the open Groups of each open Project, as last shown (the Explorer shows the active one).
   const expandedByProject = new Map<string, string[]>()
-  // F148-6: the Project made active whose open Groups the Explorer has not reported yet (it starts each Project closed).
+  // the Project made active whose open Groups the Explorer has not reported yet (it starts each Project closed).
   let explorerAwait: { pid: string; groups: string[] } | null = null
   let entering = false
 
@@ -172,7 +172,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
   }, { flush: 'sync' })
   watch(explorerExpanded, () => { explorerAwait = null }, { flush: 'sync' })
 
-  // F148-6: the screen this tab entered with; localStorage is written from the first save that differs from it.
+  // the screen this tab entered with; localStorage is written from the first save that differs from it.
   let sharedBaseline: string | null = null
   let sharedChanged = false
   let sharedLatest: { owner: string | null; snapshot: DesignerSessionSnapshot } | null = null
@@ -329,7 +329,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     const { target, touched, closed, pid } = run
     // Ended first, so nothing the restore changes below is taken for the user's.
     endRestore()
-    // F148-6: each Project's tree (null: a passing failure, its tabs open unchecked); a refused Project is left out.
+    // each Project's tree (null: a passing failure, its tabs open unchecked); a refused Project is left out.
     const trees = new Map<string, ReturnType<typeof treeOf> | null>()
     const refused = new Set<string>()
     const answers: [string, OtherTree][] = [[pid, nodes ?? 'refused'], ...(run.otherTrees ?? [])]

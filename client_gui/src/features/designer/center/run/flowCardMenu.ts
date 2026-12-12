@@ -5,7 +5,7 @@
 // - Set Hold / Release Hold: every stored Graph card (a `tmp_` card not saved yet has no settings) of a
 //   Flow the Graph engine may run (not one v0.1 owns, nor an ownership conflict: Hold means nothing there). The one that
 //   changes the card's current Hold is offered; an unknown Hold uses the new-card default (OFF) for this menu.
-//   F154-6: the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);
+//   the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);
 //   running / paused take it. Settings is never offered enabled on a done card (Q8, 409 graph_hold_done_node). A release
 //   settles the run, so a running run opens the card at once.
 // - Rewind (Graph Time Machine, WP answer 3): only on a done card of a Graph-owned Flow, for the card and every card
@@ -56,13 +56,13 @@ export interface FlowCardMenuInput {
   /** The source can hold cards / has the Time Machine. */
   readonly canHold: boolean
   readonly canTimeMachine: boolean
-  /** F137: the card is discarded (null / absent: not known, read as not discarded). */
+  /** the card is discarded (null / absent: not known, read as not discarded). */
   readonly discarded?: boolean | null
-  /** F137: the source can discard cards. */
+  /** the source can discard cards. */
   readonly canDiscard?: boolean
-  /** F154-6: the Canvas card delete takes the card now (absent: it does not). */
+  /** the Canvas card delete takes the card now (absent: it does not). */
   readonly deletable?: boolean
-  /** F154-8: the lock Delete waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
+  /** the lock Delete waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
   readonly deleteLock?: FlowEditLock
 }
 

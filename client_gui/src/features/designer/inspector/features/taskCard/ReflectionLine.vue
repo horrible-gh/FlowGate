@@ -89,7 +89,7 @@ const moved = () => {
   return [run?.status, run?.attemptId, run?.integrationStatus, run?.finishedAt, run?.resultDocId].join('|')
 }
 const { summary, error, reload } = useReflectionSummary(card, moved)
-// F132: a commit can be made with no run movement at all (a stopped card's report approved from this panel is
+// a commit can be made with no run movement at all (a stopped card's report approved from this panel is
 // committed at the approval), so a document decision or a document change of the Flow reads the summary again.
 useInspectorEvents(
   () => (card() ? { projectId: props.target.projectId, flowId: props.target.flowId, docId: null } : null),

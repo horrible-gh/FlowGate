@@ -54,14 +54,14 @@
 // teleported modeless panels over whatever screen is shown; openers reach them through the feature's
 // public surface only.
 //
-// F86: the single mount of the open-source license window (features/licenses); every opener calls
+// the single mount of the open-source license window (features/licenses); every opener calls
 // `openLicenseWindow` from that feature's public surface.
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
 //
 // 0090: one "no permission" box for the whole app (ForbiddenNotice) for any 403 (shared/permissions/forbidden.ts).
 //
-// F91: a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
+// a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
 // person chose the PC screen; the PC frame then offers the way back.
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
@@ -187,7 +187,7 @@ function closeDesigner(): void {
   cursor: pointer;
 }
 
-/* F91-13: shown on touch devices only — 36px pill, 44px touch area. */
+/* shown on touch devices only — 36px pill, 44px touch area. */
 .gui-view-mobile::after {
   content: '';
   position: absolute;

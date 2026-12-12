@@ -25,7 +25,7 @@
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
-    <!-- F160-3: the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
+    <!-- the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
     <FlowTabStrip
       :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
@@ -42,7 +42,7 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
+    <!-- the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
     <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState
@@ -207,7 +207,7 @@ function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
-/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+/** the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
 const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
@@ -313,22 +313,22 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
-// F154-7: the shared settings window of a multi-selection.
+// the shared settings window of a multi-selection.
 const multiSettings = computed(() => props.center.multiSettings.value)
-/** F154-7: Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
+/** Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
 function onCardEdit(flowId: string, command: 'copy' | 'cut' | 'paste', nodeIds: readonly string[]) {
   if (command === 'paste') props.center.pasteNodes(flowId)
   else if (nodeIds.length && command === 'copy') props.center.copyNodes(flowId, nodeIds)
   else if (nodeIds.length) props.center.cutNodes(flowId, nodeIds)
 }
-// F137: the card discard confirmation and its Flow's card titles.
+// the card discard confirmation and its Flow's card titles.
 const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
 const cardDiscardTitles = computed(() => {
   const flowId = cardDiscard.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
-/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+/** the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
 const timeMachineNumbers = computed(() => {
   const flowId = timeMachine.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
@@ -360,7 +360,7 @@ const timeMachineNumbers = computed(() => {
   overflow: hidden;
 }
 
-/* F116-9: the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
+/* the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
    height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
    inset 0) — here it is a flex item instead, keeping at least 30% of the area.
    F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */

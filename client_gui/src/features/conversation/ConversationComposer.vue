@@ -55,7 +55,7 @@
     />
 
     <div class="conv-pill" :class="{ 'has-side-stop': sendWhileRunning && stopMode !== null, 'is-compact': compact }">
-      <!-- F91: a phone held sideways keeps one input line; the quick messages and the row below fold into this ⋯. -->
+      <!-- a phone held sideways keeps one input line; the quick messages and the row below fold into this ⋯. -->
       <button
         v-if="compact"
         type="button"
@@ -535,7 +535,7 @@ async function submit(): Promise<void> {
   }
 }
 
-// F91: one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
+// one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
 const device = useDevice()
 const compact = computed(() => device.kind.value === 'phone-landscape')
 const toolsOpen = ref(false)
@@ -547,9 +547,9 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 <style scoped src="./conversationComposer.css"></style>
 
 <style>
-/* F91: phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input; the PC
+/* phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input; the PC
    keeps the rules above. Unscoped so the composer's own child controls are reached. */
-/* F91-13: 44px input line; PC-like buttons with 44px touch areas (::before where the button already has an ::after). */
+/* 44px input line; PC-like buttons with 44px touch areas (::before where the button already has an ::after). */
 html[data-device]:not([data-device='desktop']) .conv-input {
   height: 44px;
   min-height: 44px;
@@ -660,7 +660,7 @@ html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn::befo
   inset: -7px; /* 1px border + 6px */
 }
 
-/* F91-10: the AI picker's icon button (composer below 420px); 32×32 like the other icon buttons. */
+/* the AI picker's icon button (composer below 420px); 32×32 like the other icon buttons. */
 @container (max-width: 419.98px) {
   html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
     width: 32px;

@@ -636,7 +636,7 @@ def probe_api_completion(
         if isinstance(exc, RemoteApiError):
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
         if is_blocked_address_error(exc):
-            # F130: a personal local API address that is not public; nothing was sent.
+            # a personal local API address that is not public; nothing was sent.
             from flowgate.ai.providers.endpoint_guard import CODE_BLOCKED
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=CODE_BLOCKED)
         if _is_timeout_error(exc):

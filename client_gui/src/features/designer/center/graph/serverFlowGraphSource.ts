@@ -80,9 +80,9 @@ export interface FlowCanvasLoaders {
   timeMachineFlowRunNode?(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }>
   /** a card's title save; absent = no inline title edit. */
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
-  /** F116-5: a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
+  /** a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
   setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
-  /** F178-4: the server's document delete (an orphan empty document card). */
+  /** the server's document delete (an orphan empty document card). */
   deleteFlowDocument?(docId: string): Promise<void>
 }
 
@@ -91,7 +91,7 @@ export interface FlowCardHoldLoaders {
   write(flowId: string, nodeKey: string, on: boolean): Promise<boolean>
 }
 
-/** F137: a card's discard write (features/document settingsNodeDiscardWrite); answers whether it is discarded now. */
+/** a card's discard write (features/document settingsNodeDiscardWrite); answers whether it is discarded now. */
 export interface FlowCardDiscardLoaders {
   write(flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
 }
@@ -105,7 +105,7 @@ export function toCardHolds(definition: FlowGraphDefinition): Record<string, boo
   return holds
 }
 
-/** F137: the discarded cards a Graph read tells (draft and latest revision nodes, by node key). */
+/** the discarded cards a Graph read tells (draft and latest revision nodes, by node key). */
 export function toCardDiscards(definition: FlowGraphDefinition): Record<string, boolean> {
   const discards: Record<string, boolean> = {}
   for (const node of [...(definition.latestRevision?.nodes ?? []), ...(definition.draft?.nodes ?? [])]) {
@@ -196,7 +196,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
       // the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
-      // F116-5: the card's line, as the server computed it.
+      // the card's line, as the server computed it.
       ...(node.line !== undefined ? { line: node.line } : {}),
       ...(node.commands !== undefined ? { commands: node.commands } : {}),
     })),
@@ -290,7 +290,7 @@ export function createServerFlowGraphSource(
   const graphLoaders = loaders.saveFlowGraphDraft && loaders.validateFlowGraphDraft && loaders.confirmFlowGraphRevision
   const runLoaders = loaders.loadFlowRun && loaders.startFlowRun && loaders.stopFlowRun && loaders.resumeFlowRun
   // the card Holds of a Canvas read, read beside it; a failed Graph read leaves them unknown.
-  // F137: the discarded cards come with the same Graph read.
+  // the discarded cards come with the same Graph read.
   type CardMarks = { holds: Record<string, boolean>; discards: Record<string, boolean> }
   const readHolds = (flowId: string): Promise<CardMarks | null> =>
     cardHold && loaders.loadFlowGraph

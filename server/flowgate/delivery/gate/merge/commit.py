@@ -425,7 +425,7 @@ def create_tr_commit(group_id: str, subject: str, *,
         if not wt_path.is_dir():
             return skip("no_worktree")
         if before_commit is not None:
-            # F132: e.g. a user_stop attempt's kept changes brought into the group worktree first.
+            # e.g. a user_stop attempt's kept changes brought into the group worktree first.
             reason = before_commit(wt_path)
             if reason:
                 return skip(reason)

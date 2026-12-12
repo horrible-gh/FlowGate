@@ -1,4 +1,4 @@
-// F163-4: the four right tools (Conversation · Palette · Git · Files) as screen state — their tab order, which of them are out in a
+// the four right tools (Conversation · Palette · Git · Files) as screen state — their tab order, which of them are out in a
 // floating window, and whether the File tool is open. One state for the page (the Designer shows one right Dock), so the
 // Dock, the floating windows and the [파일] button (F163-5) look at the same values.
 //

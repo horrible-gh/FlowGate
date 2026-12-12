@@ -254,7 +254,7 @@ def commit_tr_conflict(
             409, "git_busy", f"another git operation is in progress for '{project_id}'"
         )
     graph_merge = kind == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE
-    # F99-4: a conflict the Graph Time Machine parked (its context names the operation). Its resolution is
+    # a conflict the Graph Time Machine parked (its context names the operation). Its resolution is
     # committed even when it keeps the tree (the commit is what tells the operation the files are settled), recorded
     # as the card's conflict resolution, and the operation goes on from the session's close notice.
     time_machine = context.get(GRAPH_TIME_MACHINE_KEY) if not graph_merge else None
@@ -297,7 +297,7 @@ def commit_tr_conflict(
                  and not time_machine)
         commit = None
         if time_machine:
-            # F99-4: only the parked paths are committed (a person's staged changes elsewhere stay staged), by the
+            # only the parked paths are committed (a person's staged changes elsewhere stay staged), by the
             # Time Machine's own plumbing: no `git commit`, no `git revert --quit` (REVERT_HEAD is dropped there).
             from flowgate.flow.graph.time_machine import git_revert
             try:
@@ -325,7 +325,7 @@ def commit_tr_conflict(
             head = _gs._run_git(["rev-parse", "HEAD"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
             commit = (head.stdout or "").strip() or None
             if graph_merge and commit:
-                # F99-2: a card's conflict resolution commit gets its reflection before the session closes
+                # a card's conflict resolution commit gets its reflection before the session closes
                 # (the close notice records the same commit as the card's merge; the first record stays).
                 from flowgate.delivery.report.reflection import record as reflection
                 reflection.record_commit(
@@ -546,7 +546,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
             "conflict_count": sum(
                 1 for l in content.splitlines() if _gs._CONFLICT_OPEN_RE.match(l)
             ),
-            # F161-2: both | deleted_ours | deleted_theirs; None for a session opened before.
+            # both | deleted_ours | deleted_theirs; None for a session opened before.
             "kind": kinds.get(path),
         })
     kind = _gs.db_git.session_kind(session)
@@ -575,7 +575,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
         # session files that differed only in line endings and were already
         # merged on normalised text (apply_eol_separation) — nothing to resolve there.
         "eol_only_paths": list(context.get("eol_only_paths") or []),
-        # F161-2: session files resolved by deleting them.
+        # session files resolved by deleting them.
         "deleted_paths": list(context.get(DELETED_PATHS_KEY) or []),
         # (additive): the last failed abort/cleanup of this
         # session — {trigger, reason (git's last stderr line), returncode, at} — or None.
@@ -772,7 +772,7 @@ def _apply_conflict_resolution_locked(
         for path in deletions:
             _delete_session_file(root, path, resolve_in_root(root, _real_path(path)))
             _gs.db_git.mark_file_resolved(merge_id, path)
-        # F161-2: ``deleted_paths`` follows the files: a file written again is no longer
+        # ``deleted_paths`` follows the files: a file written again is no longer
         # resolved by deleting it (paths are unique per request, so the two never overlap).
         written = {p for p, *_ in locked_staged}
         if deletions or written:
@@ -827,7 +827,7 @@ def _apply_conflict_resolution_locked(
             session = _gs.db_git.get_session(merge_id)
 
         remaining = _gs.db_git.remaining_conflicts(merge_id)
-        # F161-2: an update (pull of the base) commits as soon as nothing is left, `complete` or not.
+        # an update (pull of the base) commits as soon as nothing is left, `complete` or not.
         is_update = _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE
         if remaining or (not complete and not is_update):
             result = {
@@ -1138,7 +1138,7 @@ def _resolve_conflicts_checked(
     submitted_paths = [f.get("path") for f in files or []]
     if len(set(submitted_paths)) != len(submitted_paths):
         raise GitServiceError(422, "invalid_request", "duplicate resolution path")
-    # F161-2: "resolve by deleting" - only for a conflict one side deleted, never with content.
+    # "resolve by deleting" - only for a conflict one side deleted, never with content.
     deletions: list[str] = []
     for f in files or []:
         if not f.get("delete"):

@@ -111,7 +111,7 @@
         </span>
       </div>
 
-      <!-- F86: no notice per model any more; one link per engine opens that engine's license tab. -->
+      <!-- no notice per model any more; one link per engine opens that engine's license tab. -->
       <div v-if="browsingServiceInfo || state.prefs.service" class="cvs-foot">
         <span v-if="browsingServiceInfo" class="cvs-lic" data-test="conv-voice-license">
           <LicenseInfoLink :tab="browsingServiceInfo.id">{{ t('gui.licenses.open_for', { name: browsingServiceInfo.name }) }}</LicenseInfoLink>
@@ -245,7 +245,7 @@ watch(
   gap: var(--csx-row-gap, 8px);
 }
 
-/* F96-8: the row shape shared with the Conversation / AI tabs (sizes from the window's --csx-* variables). */
+/* the row shape shared with the Conversation / AI tabs (sizes from the window's --csx-* variables). */
 .cvs-row {
   display: grid;
   grid-template-columns: var(--csx-label-width, 88px) minmax(0, 1fr);

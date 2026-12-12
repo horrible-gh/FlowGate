@@ -86,7 +86,7 @@ def apply_eol_separation(merge_id: int, root: Path) -> dict:
 
     try:
         paths = [row["path"] for row in _gs.db_git.session_files(merge_id)]
-        # F161-2: read before separation stages the EOL-only files.
+        # read before separation stages the EOL-only files.
         kinds = _conflict_kinds(root, paths)
         outcome = separate_eol_conflicts(root, paths)
         for path in outcome["eol_only"]:
@@ -165,7 +165,7 @@ def open_tr_conflict_session(
         )
         return None
     if not (extra_context or {}).get(GRAPH_TIME_MACHINE_KEY):
-        # F99-4: a Time Machine conflict's worktree files are never written before the person resolves them
+        # a Time Machine conflict's worktree files are never written before the person resolves them
         # (the window shows their stages: _conflict_text), so no EOL re-merge is written into them either.
         apply_eol_separation(merge_id, wt_path)
     _gs._set_status(group_id, "conflict", merge_id=merge_id)

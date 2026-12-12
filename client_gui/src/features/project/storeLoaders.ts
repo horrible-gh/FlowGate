@@ -165,7 +165,7 @@ export function saveFlowNodeTitle(flowId: string, nodeKey: string, title: string
   return nodeTitleSave(flowId, nodeKey, title)
 }
 
-// F178-4: an orphan empty document card's delete (the server's document delete).
+// an orphan empty document card's delete (the server's document delete).
 export function deleteFlowDocument(docId: string): Promise<void> {
   return deleteFlowDocumentApi(docId)
 }
@@ -188,7 +188,7 @@ export function confirmFlowGraphRevision(flowId: string, draftVersion: number, b
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
 }
 
-// F116-5: the branch card's continuing arrow (F116-2 mainline).
+// the branch card's continuing arrow (F116-2 mainline).
 export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
   return setFlowLineMainlineApi(flowId, source, target)
 }
@@ -237,7 +237,7 @@ export function subscribeProjectEvents(projectId: string, subscription: ProjectE
   return subscribeProjectEventsApi(projectId, subscription)
 }
 
-// F91-19: whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
+// whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
 export function isProjectStreamOpen(projectId: string): boolean {
   return isProjectStreamOpenApi(projectId)
 }

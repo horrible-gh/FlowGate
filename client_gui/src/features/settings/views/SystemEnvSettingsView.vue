@@ -12,7 +12,7 @@
       </div>
 
       <div class="fgs-panel-body">
-        <!-- F127-2: the three tabs answer `is_admin` only; someone with system.settings.manage alone gets the AI CLI line below. -->
+        <!-- the three tabs answer `is_admin` only; someone with system.settings.manage alone gets the AI CLI line below. -->
         <p v-if="!isAdmin" class="env-lead" data-testid="env-admin-only">{{ t('gui.settings.env.admin_only') }}</p>
         <template v-else>
         <div class="fgs-segment env-tabs" role="tablist" :aria-label="t('gui.settings.env.tabs_aria')">
@@ -126,7 +126,7 @@
           </div>
         </div>
         </template>
-        <!-- F127-2: what an AI CLI inherits (a start-time value) moved here from Server startup settings. Its read is reported
+        <!-- what an AI CLI inherits (a start-time value) moved here from Server startup settings. Its read is reported
              on its own (StartupLoadState), apart from the three tabs. -->
         <StartupLoadState :keys="CLI_KEYS" :auto="auto" />
         <div v-if="startup.item('cli_env_passthrough')" class="fgs-sec" data-card="cli-passthrough">
@@ -223,7 +223,7 @@
 // Three tabs on the common contract of cards 1~4: Variables (/env-vars), PATH (/system-paths) and
 // Registered commands (/commands). Administrators only (the server answers 403 to anyone else). No
 // substitution preview and no "which executable runs" lookup — both were dropped from the mockup.
-// F127-2: below the tabs, the environment variables an AI CLI inherits (a start-time value, Restart required) — the
+// below the tabs, the environment variables an AI CLI inherits (a start-time value, Restart required) — the
 // value system.settings.manage changed on the former Server startup settings screen. So the screen also opens for that action
 // (access.ts, settingsMenu); without `is_admin` the three tabs are not shown and their lists are not requested.
 import { computed, onMounted, ref } from 'vue'

@@ -71,7 +71,7 @@ const activeSubmenu = computed(() => {
   return item?.kind === 'submenu' ? item : null
 })
 const submenuId = computed(() => 'designer-context-sub-' + session.value?.generation)
-// F160-3: the menu follows the Designer's All font size. Its places are worked out in viewport px (the measured
+// the menu follows the Designer's All font size. Its places are worked out in viewport px (the measured
 // sizes include the zoom) and divided by the zoom only here, where they become the zoomed panel's own px.
 const styleAt = (position: { x: number; y: number }) => {
   const zoom = uiZoom.value
@@ -83,7 +83,7 @@ const panels = computed(() => [
 ])
 const label = (item: MenuAction | MenuSubmenu) => item.label ?? t(item.labelKey ?? '')
 const hint = (item: MenuAction | MenuSubmenu) => (item.hint ? t(item.hint.key, { ...(item.hint.params ?? {}) }) : '')
-// F83-5: a disabled item without a `disabledReason` may still carry its own ready text (`tooltip`).
+// a disabled item without a `disabledReason` may still carry its own ready text (`tooltip`).
 const reason = (item: MenuAction | MenuSubmenu) => (item.disabledReason ? t('reasons.' + item.disabledReason)
   : item.disabled && item.tooltip ? item.tooltip : undefined)
 const reasonId = (level: number, index: number) => `designer-context-reason-${session.value?.generation}-${level}-${index}`

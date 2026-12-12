@@ -1,13 +1,13 @@
 // v0.2 card presentation: automatic completion, intervention and system errors.
 /** The node run facts the state is read from (FlowGraphNodeRun, the Canvas `node_run`). */
 export interface CardRunFacts {
-  /** F98-4: `stop_detail` is the closed review loop's failure cause (`model_not_found`, ...), sent only when it told one. */
+  /** `stop_detail` is the closed review loop's failure cause (`model_not_found`, ...), sent only when it told one. */
   readonly intervention?: { readonly kind: string; readonly reason: string | null; readonly stop_detail?: string | null } | null
   readonly waitReason?: { code: string; detail?: string | null; role?: string | null } | null
   readonly dispatchErrorCode?: string | null
   /** the failed AI call's short cause (`provider_capacity`, ...); absent: none told. */
   readonly dispatchErrorDetail?: string | null
-  /** F138: why the card's AI was refused at its start (`owner_no_project_access`, ...); absent: none told. */
+  /** why the card's AI was refused at its start (`owner_no_project_access`, ...); absent: none told. */
   readonly startRefusalReason?: string | null
   readonly resultDocId?: string | null
   readonly status: string | null
@@ -23,7 +23,7 @@ export interface CardRunFacts {
   /** (B-2): why the result was not approved automatically, or null / absent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
-  /** F57-5: the report section's policy record; `unmet` = passed with the "방침 미충족" mark after the rejection cap. */
+  /** the report section's policy record; `unmet` = passed with the "방침 미충족" mark after the rejection cap. */
   readonly reportPolicy?: { readonly rejections?: number; readonly unmet?: boolean } | null
   /** the card is actually running (the server's `node_running`); absent: not known. */
   readonly nodeRunning?: boolean
@@ -48,7 +48,7 @@ export interface CardStateView {
   readonly approvable: boolean
   /** (B-5): why an awaiting card was not approved automatically (tooltip only), else null. */
   readonly reason: string | null
-  /** F98-4: an intervention's failure cause (the closed review loop's `stop_detail`); absent when the server sent none. */
+  /** an intervention's failure cause (the closed review loop's `stop_detail`); absent when the server sent none. */
   readonly cause?: string | null
 }
 
@@ -82,9 +82,9 @@ export const CARD_FAILURE_REASONS = ['provider_capacity', 'provider_failed', 'ti
  * (`gui.designer.center.card_intervention_reasons.*`). Q #544: an exhausted review is re-reviewed by `Next Step` / `Run All`. */
 export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
   'review_not_passed:review_count_exhausted': 'review_count_exhausted',
-  // F134: a review that ended without passing after its retries — the card stopped; the command moves it again.
+  // a review that ended without passing after its retries — the card stopped; the command moves it again.
   'review_not_passed:retry_exhausted': 'review_retry_exhausted',
-  // F166-3: the server chained as many reviews by itself as its limit allows — the card stopped; the command moves it again.
+  // the server chained as many reviews by itself as its limit allows — the card stopped; the command moves it again.
   review_chain_limit: 'review_chain_limit',
   // the answers require a new attempt nobody opened — the card is not called again until then.
   'action_required:new_attempt': 'action_required_new_attempt',
@@ -114,11 +114,11 @@ export function aiUnavailableTipReason(
   return reasonText(state, t)
 }
 
-/** F98-4: the failure causes of a closed review loop (an intervention's `stop_detail`) worded by message key
+/** the failure causes of a closed review loop (an intervention's `stop_detail`) worded by message key
  * (`gui.designer.center.card_intervention_causes.*`), shown as `<sentence>(<code>)`; any other cause as sent. */
 export const CARD_INTERVENTION_CAUSES = ['model_not_found', 'provider_capacity', 'provider_failed', 'timeout', 'providers_exhausted'] as const
 
-/** F134: the review loop's own stops (server review.py `AUTO_REJECT_FAILED_STOP_DETAIL`, `AUTHOR_REVISION_STOP_DETAIL`),
+/** the review loop's own stops (server review.py `AUTO_REJECT_FAILED_STOP_DETAIL`, `AUTHOR_REVISION_STOP_DETAIL`),
  * by their code (alone, or before `:`) → message key (`gui.designer.center.card_intervention_causes.*`). They are not a
  * failed AI call, so the sentence is shown alone; the server's wording stays in the run's records. */
 export const CARD_INTERVENTION_STOP_CAUSES: Readonly<Record<string, string>> = {
@@ -126,7 +126,7 @@ export const CARD_INTERVENTION_STOP_CAUSES: Readonly<Record<string, string>> = {
   awaiting_author_revision: 'awaiting_author_revision',
 }
 
-/** F98-4: the shown text of an intervention's cause — a known code (alone, or before `:`) as `<sentence>(<cause>)`,
+/** the shown text of an intervention's cause — a known code (alone, or before `:`) as `<sentence>(<cause>)`,
  * a review loop stop (F134) as its sentence alone, anything else as sent; null when there is none. */
 export function cardInterventionCauseText(cause: string | null | undefined, t: (key: string) => string): string | null {
   const raw = cause?.trim()
@@ -206,7 +206,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
     const error = run.intervention.kind === 'system_error'
     const shown = view(error ? 'system_error' : 'needs_intervention', 'other', error ? 'danger' : 'warning', run.intervention.reason)
     const cause = typeof run.intervention.stop_detail === 'string' ? run.intervention.stop_detail.trim() : ''
-    return cause ? { ...shown, cause } : shown          // F98-4: no cause, the same view as before
+    return cause ? { ...shown, cause } : shown          // no cause, the same view as before
   }
   // 0113 labels override presentation only. A 0105 approval remains available with its raw reason.
   // An absent/null/unknown new wait reason takes the unchanged 0083/0105 branches below.
@@ -227,7 +227,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
   }
   switch (status) {
     case 'done':
-      // v02gui.0029: approved after the review count ran out (no review passed it) - still Approved, drawn in the warning tone
+      // approved after the review count ran out (no review passed it) - still Approved, drawn in the warning tone
       // (flowNodeHeaderIcon: the check with an exclamation mark) so it is told apart from a reviewed approval at a glance.
       if (run?.reviewExhaustionApproval) {
         return view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
@@ -238,7 +238,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
         ? view('approved', 'approved', 'warning', `report_policy_unmet:${run.reportPolicy.rejections ?? ''}`)
         : view('approved', 'approved', 'success')
     case 'review': {
-      // F57-3: a review card whose rework AI asked a question tells whose turn it is, once the server says so.
+      // a review card whose rework AI asked a question tells whose turn it is, once the server says so.
       const turn = run && run.awaitingApproval !== true && run.nodeRunning === false ? questionTurnView(run) : null
       if (turn) return turn
       if (run?.awaitingApproval !== true) return run?.nodeRunning === false ? view('waiting', 'awaiting', 'neutral') : view('working', 'working', 'info')

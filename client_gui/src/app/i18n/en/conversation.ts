@@ -77,7 +77,7 @@ export default {
       copy: 'Copy original text',
       copied: 'Copied',
       copy_failed: 'Could not copy',
-      // v02test.0074: a message's linked Flow attachments (file chips, the linked file list).
+      // a message's linked Flow attachments (file chips, the linked file list).
       file: {
         deleted: 'Deleted',
         replaced: 'Changed',
@@ -210,7 +210,7 @@ export default {
       remote_path_invalid: 'The agent cannot use the working directory path. Check the remote working directory',
       remote_agent_rejected: 'The agent rejected the run',
       remote_agent_failed: 'The agent could not start the run',
-      // F107-14: the last message of a run that ended without a reply turn (preview box under run_no_reply).
+      // the last message of a run that ended without a reply turn (preview box under run_no_reply).
       dying_title: 'Last message · not added to the conversation',
       dying_more: '… {n} more lines',
       dying_open: 'View all',
@@ -321,12 +321,12 @@ export default {
       context_checkpoint_recent: 'Checkpoint + at most X turns',
       // command run limit (Chat tab) / chat max time (AI tab) and their [number][unit▾] units.
       command_limit: 'Command limit',
-      // F139 — command approval (Chat tab, mine for every chat): user approval / always / refuse all.
+      // command approval (Chat tab, mine for every chat): user approval / always / refuse all.
       command_policy: 'Command approval',
       command_policy_user_approval: 'Ask me',
       command_policy_always_approve: 'Always approve',
       command_policy_reject: 'Refuse all',
-      // F95 — card follow-up (Chat tab): [3][times ▾ / off].
+      // card follow-up (Chat tab): [3][times ▾ / off].
       card_followup: 'Card follow-up',
       card_followup_times: 'times',
       card_followup_none: 'Off',

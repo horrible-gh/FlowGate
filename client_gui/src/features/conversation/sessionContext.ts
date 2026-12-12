@@ -105,9 +105,9 @@ export interface SessionCoreMembers {
   runChecks: Map<string, number>
   settingsRefreshedRuns: Set<string>
   offscreenReplies: Set<string>
-  /** F175-2: runs whose stop the server accepted; the screen let go of them at once (never adopted again). */
+  /** runs whose stop the server accepted; the screen let go of them at once (never adopted again). */
   stoppedRuns: Set<string>
-  /** F175-2: per chat, the run stopped last; the chat's next call waits for its end and reads the settings first. */
+  /** per chat, the run stopped last; the chat's next call waits for its end and reads the settings first. */
   stopSettles: Map<string, string>
 }
 

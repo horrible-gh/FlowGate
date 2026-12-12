@@ -126,7 +126,7 @@ def _stage_failed_detail(data: dict, event: dict) -> Optional[str]:
     shown = cause
     if cause and isinstance(code, str) and code and code not in str(cause):
         shown = f"{cause}: {code}"
-    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [Details] full text tells it
+    # a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [Details] full text tells it
     reason = extra.get("reason")
     if shown and isinstance(reason, str) and reason and reason not in str(shown):
         shown = f"{shown}: {reason}"

@@ -59,7 +59,7 @@ onMounted(() => { void loadFontScale() })
 
 <style scoped>
 .font-scale { display: flex; flex-direction: column; container-type: inline-size; }
-/* F160-7: the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so the localized All label broke into two characters). */
+/* the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so the localized All label broke into two characters). */
 .font-scale-row { display: grid; grid-template-columns: minmax(4.5em, 1fr) auto 64px auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed var(--fg2-line); }
 /* A narrow pane: the name and its help take a line of their own and the stepper, 「approximately Npx」 and [Reset] sit under it. */
 @container (max-width: 330px) {

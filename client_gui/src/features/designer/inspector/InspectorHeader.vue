@@ -232,7 +232,7 @@
             @click="copyText(target.docId, 'doc')"
           >{{ t(copiedWhat === 'doc' ? 'gui.designer.inspector.header.doc_id_copied' : 'gui.designer.inspector.header.copy_doc_id') }}</button>
           <slot name="menu" :close="close" />
-          <!-- F137: Discard… / Undo discard — the Canvas card menu's own items (a disabled one names why). -->
+          <!-- Discard… / Undo discard — the Canvas card menu's own items (a disabled one names why). -->
           <button
             v-for="action in cardActions ?? []"
             :key="action.key"
@@ -265,7 +265,7 @@ import { useInspectorTitleEdit } from './useInspectorTitleEdit'
 
 const props = defineProps<{
   target: InspectorTarget
-  /** F137: the card's Discard… / Undo discard items now (empty / absent: none). */
+  /** the card's Discard… / Undo discard items now (empty / absent: none). */
   cardActions?: readonly { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[] | null
 }>()
 
@@ -273,7 +273,7 @@ const emit = defineEmits<{ 'card-action': [key: 'discard' | 'discard_cancel'] }>
 
 const { t, te } = useI18n()
 
-/** F137: worded as the Canvas card menu words it. */
+/** worded as the Canvas card menu words it. */
 function actionLabel(action: { readonly key: string; readonly reason: string | null }): string {
   const label = t(`gui.designer.center.card_menu.${action.key}`)
   const reasonKey = action.reason ? `gui.designer.center.card_menu.reasons.${action.reason}` : ''
@@ -457,7 +457,7 @@ onScopeDispose(() => {
   background: #15345a;
 }
 
-/* F137: Discard… reads as a change to read twice. */
+/* Discard… reads as a change to read twice. */
 .inspector-header-menu-item.is-danger:not(:disabled) {
   color: var(--fg2-status-danger-fg, #ff8a8a);
 }

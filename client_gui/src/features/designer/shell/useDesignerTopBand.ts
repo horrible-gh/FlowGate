@@ -80,7 +80,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const zoom = computed(() => zoomPercent(center.activeView.value?.viewport?.zoom))
 
   // Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
-  // F160-4: a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
+  // a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
   // the chosen one unless that one is turned off; the turned-off tabs' rows are unavailable.
   const windowState = computed<DesignerWindowState>(() => ({
     panels: { left: !leftFolded(layout), right: !rightFolded(layout), inspector: true, minimap: true },
@@ -101,7 +101,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
   function onShowTab(tab: DesignerWindowTab) {
     if (hiddenTabs[tab]) return
-    // F163-6: the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
+    // the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
     if (tab === 'file') return
     if (tab === 'project') {
       layout.leftCollapsed = false

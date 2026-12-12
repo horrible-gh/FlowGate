@@ -484,7 +484,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
                          "source_ref": source_ref, "source_sha": source_sha,
                          "floor_before": floor_before},
             )
-            # F161-2: conflict kinds + line-ending-only separation; nothing left -> committed now,
+            # conflict kinds + line-ending-only separation; nothing left -> committed now,
             # so the run does not wait on the session. A failed commit undoes the merge, closes
             # the session as aborted and raises here (the Git run gets the error, never a
             # "conflict" whose files are all resolved).

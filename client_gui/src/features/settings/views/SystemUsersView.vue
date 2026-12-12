@@ -212,7 +212,7 @@
             </div>
           </div>
 
-          <!-- v02test.0090: the last administrator's guard in words, and the teams / final project roles the server reports. -->
+          <!-- the last administrator's guard in words, and the teams / final project roles the server reports. -->
           <p v-if="modern && isLastAdmin(selected)" class="fgs-hintline" data-testid="drawer-last-admin">{{ t('gui.settings.users.last_admin') }}</p>
           <template v-if="modern">
             <div class="fgs-sec" data-card="user-teams">
@@ -242,7 +242,7 @@
           </template>
         </div>
         <div class="dr-ft">
-          <!-- v02test.0090: an OS user has no FlowGate password and no invitation (the server answers 409 os_user_no_password). -->
+          <!-- an OS user has no FlowGate password and no invitation (the server answers 409 os_user_no_password). -->
           <span v-if="isOsUser(selected)" class="fgs-muted" data-testid="drawer-os-no-password">{{ t('gui.settings.users.os_no_password') }}</span>
           <button v-else-if="selected.state === 'invited'" type="button" class="fgs-btn sm" :disabled="busy || !can('system.user.update')" data-testid="drawer-resend" @click="resend">
             <SettingsIcon name="mail" size="sm" />{{ t('gui.settings.users.resend_invite') }}
@@ -401,7 +401,7 @@ import { downloadCsv, initials, relativeTime, shortDate, toCsv } from '../format
 import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
 import type { CreateUserInput, SystemUser, SystemUserDetail, SystemUsersResponse, UserCredentialResult, UserState } from '../types'
 
-/** v02test.0090: an OS user signs in with an OS account; an older server sends no auth_source (FlowGate account). */
+/** an OS user signs in with an OS account; an older server sends no auth_source (FlowGate account). */
 const isOsUser = (row: SystemUser | null | undefined) => row?.auth_source === 'os'
 
 const { t, te, locale } = useI18n()
@@ -411,7 +411,7 @@ const manageNav = useManageNav()
 const { user: me } = useCurrentUser()
 const accessLists = useAccessLists()
 
-// v02test.0090: a current server sends capabilities, and each button follows its own permission ID
+// a current server sends capabilities, and each button follows its own permission ID
 // (create / assign_admin / disable / update). An older server sends none: the buttons stay on, as
 // before, and the server's own refusal is shown.
 const modern = computed(() => reportsCapabilities(me.value))

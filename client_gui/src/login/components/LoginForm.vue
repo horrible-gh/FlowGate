@@ -66,7 +66,7 @@
       </button>
     </form>
 
-    <!-- v02test.0090: "OS 로그인" switches the form to OS sign-in. It is off (with the reason in one
+    <!-- "OS 로그인" switches the form to OS sign-in. It is off (with the reason in one
          line) unless GET /auth/login-options answered os_login: true; while that read is out it is off
          without a reason. In OS sign-in the same place goes back to the FlowGate password sign-in. -->
     <button

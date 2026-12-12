@@ -20,7 +20,7 @@ export interface CanvasAvailability {
   readonly graphReady?: boolean
   readonly structureEditable?: boolean
   readonly definitionExists?: boolean
-  /** F178-4: the card is an orphan empty document card whose Delete is on (the server's document delete). */
+  /** the card is an orphan empty document card whose Delete is on (the server's document delete). */
   readonly orphanDeletable?: boolean
   readonly progressed?: boolean
   /**
@@ -29,15 +29,15 @@ export interface CanvasAvailability {
    */
   readonly hasCardId?: boolean
   /**
-   * F116-5: the arrow is a branch arrow (its source card has two or more arrows out) — `available` to continue the
+   * the arrow is a branch arrow (its source card has two or more arrows out) — `available` to continue the
    * original line, already the `current` one, or `unsaved` (not stored yet); absent / null: no such item.
    */
   readonly continueLine?: 'available' | 'current' | 'unsaved' | null
-  /** F116-5: the lines may be changed now (no run lock, not read only). */
+  /** the lines may be changed now (no run lock, not read only). */
   readonly lineEditable?: boolean
-  /** F154-7: copied cards can be pasted on this Flow now (the Flow copied from). */
+  /** copied cards can be pasted on this Flow now (the Flow copied from). */
   readonly canPaste?: boolean
-  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and Discard go card by card). */
+  /** the Flow is not read only (a multi-selection's settings, Hold and Discard go card by card). */
   readonly writable?: boolean
 }
 /** One item of the card's existing run menu, already judged (disabled) and worded (label) by the caller. */
@@ -93,14 +93,14 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
       }))] : []), s('node-delete'),
       a('node.delete', 'delete', '×', !v.orphanDeletable && (!v.editable || !v.structureEditable || !v.definitionExists), true)]
   } else if (target.kind === 'multi') {
-    // F154-7: Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
+    // Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
     items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),
       arrangeItem('multi.arrange', 'arrange', arrange), s('multi-run'),
       a('multi.holdSet', 'holdSet', RUN_ICONS['node.run.holdSet'], !v.writable), a('multi.holdRelease', 'holdRelease', RUN_ICONS['node.run.holdRelease'], !v.writable),
       a('multi.discard', 'discard', RUN_ICONS['node.run.discard'], !v.writable, true),
       s('multi-delete'), a('multi.delete', 'delete', '×', !v.editable, true)]
   } else {
-    // F116-5: a branch arrow also offers "continue the original line" (which arrow keeps the source card's line).
+    // a branch arrow also offers "continue the original line" (which arrow keeps the source card's line).
     items = [
       ...(v.continueLine ? [a('edge.continueLine', 'continueLine', '⤳', v.continueLine !== 'available' || !v.lineEditable), s('edge-line')] : []),
       a('edge.disconnect', 'disconnect', '⌁', !v.editable || !!v.progressed, true),

@@ -1,5 +1,5 @@
 <template>
-  <!-- F86 — the open-source license window: one modeless window (the background stays usable), dragged by its title bar,
+  <!-- the open-source license window: one modeless window (the background stays usable), dragged by its title bar,
        closed with ✕ / ESC. Tabs: every voice engine of the catalog, then the whole-product tab (tab_project). Opened only through
        `openLicenseWindow` (licenseWindow.ts); App.vue mounts it once. Every word comes from gui.licenses.*. -->
   <ModelessShell

@@ -145,7 +145,7 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
     flow_id, run_id = run["group_id"], run["run_id"]
     old_no = int(run["revision_no"])
     rows = run_store.node_runs(run_id)
-    # v02test.0018: live open/review cards (pre-151 rows without an attempt record included) keep their work and
+    # live open/review cards (pre-151 rows without an attempt record included) keep their work and
     # their attempt's revision_no; protect_definition below refuses any change to their definition or input edges.
     # An active attempt on any other row (pending, done, missing...) has no such protection and still refuses.
     if run_store.has_active_attempts(run_id):

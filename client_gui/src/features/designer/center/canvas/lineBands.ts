@@ -1,4 +1,4 @@
-// F116-5 — the Canvas lines (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed from
+// the Canvas lines (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed from
 // the arrows (F116-2). Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the Canvas, the arrow menu
 // (contextMenu) and the session share it.
 //

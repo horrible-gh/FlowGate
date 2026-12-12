@@ -33,7 +33,7 @@
           </ul>
         </details>
       </div>
-      <!-- F172-17: the conversation's image viewer — ← → between the case's images (every evidence kind), wheel / double-click / 1 zoom, Esc / ✕ closes, ↓ saves. -->
+      <!-- the conversation's image viewer — ← → between the case's images (every evidence kind), wheel / double-click / 1 zoom, Esc / ✕ closes, ↓ saves. -->
       <ImageViewer v-if="viewerIndex >= 0" zoomable :images="viewerImages" :index="viewerIndex" @update:index="openKey = viewerImages[$event]?.id ?? null" @close="openKey = null" />
       <p v-if="evidence.failure.value" class="failure" role="alert">{{ words.failed }}: {{ evidence.failure.value }}</p>
       <div class="bar">
@@ -109,7 +109,7 @@ function drop(event: DragEvent) { void props.evidence.upload(Array.from(event.da
 .attempt { color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
 .delete { padding: 0 4px; border: 0; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; } .delete:hover:not(:disabled) { color: #ff9eae; } .delete:disabled { cursor: default; opacity: 0.5; }
 img { display: block; max-width: 200px; max-height: 120px; object-fit: contain; }
-/* F172-17: a thumbnail opens the large view — 🔍 on it and the pointing-hand cursor. */
+/* a thumbnail opens the large view — 🔍 on it and the pointing-hand cursor. */
 .thumb { position: relative; display: block; margin-top: 4px; padding: 0; border: 0; background: none; cursor: pointer; }
 .thumb:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
 .zoom { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 16px; }

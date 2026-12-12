@@ -168,7 +168,7 @@ const inactiveCount = computed(() => projects.value?.filter((p) => !p.is_active)
 const options = computed(() =>
   (projects.value ?? []).filter((p) => includeInactive.value || p.is_active || p.project_id === selected.value?.project_id))
 
-// v02test.0090: the sections a project offers follow the capabilities the server sent for it — the
+// the sections a project offers follow the capabilities the server sent for it — the
 // three settings pages need project.settings.read, Members needs project.member.read. A server that sends
 // none (older) offers the three settings pages and no Members, as before.
 function sectionShown(projectId: string, key: Section): boolean {

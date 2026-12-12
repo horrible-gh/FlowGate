@@ -33,7 +33,7 @@ def current_rows(doc, run, stored):
             read[run_id] = test_runs.list_cases(run_id)
         return read[run_id]
 
-    # F172-12: a Case the server ran keeps its execution time on the execution run's case row -- the one value its
+    # a Case the server ran keeps its execution time on the execution run's case row -- the one value its
     # evidence summary (…-exit.txt) carries too (``evidence.record_execution``). A record without a server
     # execution, or a row carried from an earlier record, has none here.
     executed = spec.load_result_meta(run.get("result_meta")).get("execution_run_id") if run else None
@@ -41,7 +41,7 @@ def current_rows(doc, run, stored):
                  for c in (cases_of(executed) if executed else []) if (c.get("kind") or "case") == "case"}
 
     for row in rows:
-        # F134: this projects the run's own record, so nothing is carried here. ``map_results`` marks every row it
+        # this projects the run's own record, so nothing is carried here. ``map_results`` marks every row it
         # takes from ``previous`` as carried from ``previous_run_id``; given the run's own id, each evidence line of
         # the report read "kept from an earlier record: <this run>" and a review rejected the report for it. A row keeps
         # what its record says: its own origin, and the earlier run it was really carried from (or none).
@@ -55,7 +55,7 @@ def current_rows(doc, run, stored):
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
                   "label": item.get("display_name") or item["key"]}
                  for item in current_files(doc, run, row, files, cases_of, starts)]
-        # F134: a link the record already holds (the file the result was submitted with) is listed once -- under its
+        # a link the record already holds (the file the result was submitted with) is listed once -- under its
         # file name: the record keeps the bare key, and the report listed such a file by a key nobody can read. One
         # file is one line whatever kind the record gave its link (``log``, ``output``, ...): the report listed a file
         # the record held as ``[log]`` a second time as ``[file]``, the first of the two without its name.

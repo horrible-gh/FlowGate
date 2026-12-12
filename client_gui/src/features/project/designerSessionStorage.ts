@@ -3,7 +3,7 @@
 // the open Groups), the Flow tabs in order, the active Flow and the left / right panel tabs. Same boundary rule
 // as currentProjectStorage.ts / recentStorage.ts: no other module reads or writes this key.
 //
-// F148-6: kept in this browser tab's sessionStorage (an F5) and under the same key in localStorage, without the run
+// kept in this browser tab's sessionStorage (an F5) and under the same key in localStorage, without the run
 // result watches (a new tab or a browser restart; written only when this tab's screen changed, so it is the tab changed last). The key follows the per-user rule `flowgate.user.<username>.…` (conversation/drafts.ts, core/auth/logout.ts),
 // so a logout clears it with the user's other keys. A stored value of another schema or one that does not
 // parse is read as nothing. Best effort: a storage failure never blocks the screen.
@@ -32,7 +32,7 @@ export interface DesignerSessionSnapshot {
   v: typeof DESIGNER_SESSION_VERSION
   /** The active tab's Project; `explorer` is its Group context. */
   projectId: string
-  /** F148-6: the open Projects in order, each with its open Groups. */
+  /** the open Projects in order, each with its open Groups. */
   projects: DesignerSessionProject[]
   explorer: DesignerSessionExplorer
   tabs: DesignerSessionTab[]
@@ -208,7 +208,7 @@ function toPending(value: unknown): DesignerSessionPending | undefined {
 
 export interface DesignerSessionRead {
   snapshot: DesignerSessionSnapshot
-  /** F148-6: read from localStorage (this browser tab had none). */
+  /** read from localStorage (this browser tab had none). */
   local: boolean
 }
 
@@ -237,7 +237,7 @@ export function writeDesignerSession(username: string, snapshot: DesignerSession
   if (shared) writeSharedDesignerSession(username, snapshot)
 }
 
-/** F148-6: the localStorage snapshot only. */
+/** the localStorage snapshot only. */
 export function writeSharedDesignerSession(username: string, snapshot: DesignerSessionSnapshot): void {
   const shared: DesignerSessionSnapshot = { ...snapshot }
   delete shared.runWatches

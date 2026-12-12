@@ -14,7 +14,7 @@
       </div>
 
       <div class="fgs-panel-body">
-        <!-- v02test.0090: an OS user has no FlowGate password (the server refuses with 409 os_user_no_password). -->
+        <!-- an OS user has no FlowGate password (the server refuses with 409 os_user_no_password). -->
         <div v-if="isOsUser" class="fgs-sec" data-card="password-os">
           <div class="fgs-rows">
             <div class="fgs-row">

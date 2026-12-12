@@ -153,7 +153,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   }
 
   /**
-   * F175-2: the end of a run [중지] let go of at once (its input opened when the server took the stop) is judged here,
+   * the end of a run [중지] let go of at once (its input opened when the server took the stop) is judged here,
    * when the run has really ended -- the same as any end. A call the chat started since judges the marks at its own end.
    */
   function settleStoppedRun(chatId: string, gen: number, end: RunEnd): void {

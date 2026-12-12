@@ -598,10 +598,10 @@ def settle_run(ctx) -> None:
             if value == IDLE_COMPLETED:
                 _end_cleanup(ctx)
             if before == IDLE_GATE_PUBLISH:
-                _tell_stopped(ctx, str(value))                   # F95: the apply work it waited on is over
+                _tell_stopped(ctx, str(value))                   # the apply work it waited on is over
 
 
-# F95: a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
+# a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
 # on (its end settles the run again); a Stop never comes here (``stopped`` is set by the Stop itself).
 _NO_WAKE = (IDLE_GATE_PUBLISH, IDLE_STOPPED)
 

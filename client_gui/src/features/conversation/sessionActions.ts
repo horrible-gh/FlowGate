@@ -129,7 +129,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       state.runId = null
       state.cancelling = false
       notify('info', 'start_stopped')
-      // F175-2: every end reads the settings again (the mode shown is the server's).
+      // every end reads the settings again (the mode shown is the server's).
       void loadSettings(state.scope, () => isCurrentChat(chatId, gen) && state.runId === null)
       return 'sent'
     } catch (error) {
@@ -158,7 +158,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
 
   /**
    * The stop of the open chat's run, shared by [Stop] and [Stop now and answer again] (card 3): the same requests, the same notices.
-   * F175-2: [Stop] (`release`) lets the screen go as soon as the server takes the stop; [Stop now and answer again] keeps the
+   * [Stop] (`release`) lets the screen go as soon as the server takes the stop; [Stop now and answer again] keeps the
    * run on screen until it has ended (its new call follows that end).
    */
   async function stopCurrentRun(release = true): Promise<StopOutcome> {
@@ -175,10 +175,10 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     try {
       await source.cancelRun(runId)
       if (isCurrentChat(chatId, gen) && state.runId === runId) {
-        // F175-2: the chat's next call waits for this run's end and reads the settings before it is sent.
+        // the chat's next call waits for this run's end and reads the settings before it is sent.
         ctx.stopSettles.set(chatId, runId)
         if (release) {
-          // F175-2: the screen lets go now (input open). pollRun goes on reading the run's end in the background --
+          // the screen lets go now (input open). pollRun goes on reading the run's end in the background --
           // result line, last turn, activity, settings, and the follow-up judgement of how it really ended.
           ctx.stoppedRuns.add(runId)
           state.runId = null

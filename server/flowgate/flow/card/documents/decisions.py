@@ -279,7 +279,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         assert held_guard() == ("flow", flow_id)
         return decide()
     if body['action'] == 'reject':
-        # F99-5: a TR2 waiting for its approval is not rejected into a new proposal round
+        # a TR2 waiting for its approval is not rejected into a new proposal round
         # (no TR2 can be saved any more). An approved TR2's rejection is a Time Machine
         # rewind of its applied change and stays with document_rejection below.
         from flowgate.delivery.report.tr2 import retirement

@@ -31,7 +31,7 @@ import { injectCardSettingsHost, useCardSettings, type CardSettingsHost } from '
 import { testCardPresentation, testSpecTargetDocId, type TestCardWriting, type TestSpecAvailabilityItem } from './testSpecModel'
 import { useTestSpec } from './useTestSpec'
 
-// F81: a test card has the scenario window, the case window and the modeless remark window; the report
+// a test card has the scenario window, the case window and the modeless remark window; the report
 // is the scenario list again. There is no instruction window.
 export type TestCardWindowKind = 'scenario' | 'case' | 'remark' | 'report' | 'follow'
 export type TestCardCommand = 'run' | 'cancel' | 'rerunCase' | 'resultEntry' | 'caseSave' | 'caseAdd' | 'caseDelete' | 'rawSave' | 'rewriteAll' | 'rewriteCase' | 'settingChange' | 'decide' | 'follow' | 'remark'
@@ -40,7 +40,7 @@ export interface TestCardWindowState {
   minimized: boolean
   zIndex: number
   caseId: string | null
-  /** F172-16: the case window was opened from a list row's 📎 — it opens the case's evidence windows once they are read. */
+  /** the case window was opened from a list row's 📎 — it opens the case's evidence windows once they are read. */
   evidence?: boolean
   /** Consumers retain shell geometry and unsaved drafts here, keyed by window/case. */
   geometry: Record<string, number>
@@ -258,7 +258,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
-      // F81: a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
+      // a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
       if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.git_disabled')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
@@ -444,7 +444,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
 export type TestCardContext = ReturnType<typeof createTestCardSession>
 /** The scenario window's `caseId` when it opens for result entry ([결과 기록 ↗]): focus the first case without a result. */
 export const SCENARIO_RESULT_FOCUS = '__results__'
-/** F81-30: the card's `instruction` setting (its Instruction) as read now: true omitted, false used, null while unread. */
+/** the card's `instruction` setting (its Instruction) as read now: true omitted, false used, null while unread. */
 export function testBriefSettingOmitted(card: TestCardContext | null | undefined): boolean | null {
   const field = card?.settings?.node?.value?.fields?.instruction
   return field ? field.value === 'omit' : null
@@ -479,7 +479,7 @@ export function followTestCardWindows(target: InspectorTarget | null): void {
 export function releaseTestCardWindows(key: string): void { testCardWindowCards.delete(key) }
 
 /**
- * F81-9: the Canvas card's Scenario button asks for the card's scenario window (a TS document always opens as the
+ * the Canvas card's Scenario button asks for the card's scenario window (a TS document always opens as the
  * scenario, never as a Instruction document window). The Canvas selects the card; the Frame's window host opens the window
  * once the selected target is that card and its scenario can open. Another card selected drops the request.
  */
@@ -488,7 +488,7 @@ export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null
 export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
 /** The Canvas card's Report button: the card's report window (the result list), never a document window. */
 export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
-/** F81-30: the Canvas card's Instruction button: the Instruction as the Inspector's line opens it (written: view, else ✎'s window). */
+/** the Canvas card's Instruction button: the Instruction as the Inspector's line opens it (written: view, else ✎'s window). */
 export function requestTestCardBrief(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'brief' } }
 /** Whether `target` is the card a scenario request names. */
 export function testCardScenarioRequested(request: TestCardScenarioRequest | null, target: InspectorTarget | null): boolean {

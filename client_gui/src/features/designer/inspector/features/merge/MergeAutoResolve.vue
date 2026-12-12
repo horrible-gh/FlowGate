@@ -11,7 +11,7 @@
         </div>
       </div>
     </div>
-    <!-- F84-9: folded, the tries are one closed line ("Automatic resolution 3failures · View log") under the window's current step -->
+    <!-- folded, the tries are one closed line ("Automatic resolution 3failures · View log") under the window's current step -->
     <component :is="historyFolded ? 'details' : 'div'" v-if="auto.attempts.length" class="ma-sec" :class="{ 'ma-fold': historyFolded }" data-test="merge-auto-history" :data-folded="historyFolded ? 'true' : 'false'">
       <summary v-if="historyFolded" class="ma-fold-sum" data-test="merge-auto-fold">{{ foldLabel }}</summary>
       <div v-else class="ma-h">{{ t('gui.inspector.merge.auto.history') }}</div>

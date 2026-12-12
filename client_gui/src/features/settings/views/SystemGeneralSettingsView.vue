@@ -43,7 +43,7 @@
                 <span class="fgs-hint" data-testid="root-env-override"><SettingsIcon name="info" size="sm" />{{ t('gui.settings.general.root.env_override') }}</span>
               </div>
             </template>
-            <!-- F127-2: the storage folder used to be edited on Server startup settings as well; now it is only here. -->
+            <!-- the storage folder used to be edited on Server startup settings as well; now it is only here. -->
             <!-- Its read is reported on its own (error + retry), apart from the storage-root read above. -->
             <StartupLoadState :keys="FOLDERS" :auto="auto" />
             <StartupSettingRows :keys="FOLDERS" :auto="auto" />
@@ -182,7 +182,7 @@
 // stored value the line compares with, so the same input can be sent again) and the Autosave indicator reads
 // Not saved.
 // There is no unsaved-changes question on this screen any more (F186-8): nothing is left unsaved once a field is left.
-// F127-2: the Storage location card also carries the start-time storage folder (one place now, it used to be on
+// the Storage location card also carries the start-time storage folder (one place now, it used to be on
 // Server startup settings too) and the Design reopening folder, both saved to the system environment and tagged Restart required
 // (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref } from 'vue'

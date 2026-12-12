@@ -107,7 +107,7 @@ const terminalState = computed(() => terminalButtonState(flowTerminalUi.status, 
 const pins = computed(() => TASKBAR_PINS.filter(key => key !== 'terminal' || terminalState.value !== 'hidden').map(key => ({
   key,
   label: String(t(`gui.taskbar.pin_${key}`)),
-  // F163-5: [Files] is anyone's while a Flow is open (no admin rule), lit while the File tool is open (window or tab).
+  // [Files] is anyone's while a Flow is open (no admin rule), lit while the File tool is open (window or tab).
   disabled: (key === 'attachments' || key === 'terminal' || key === 'files') && !props.hasFlow,
   on: key === 'project' ? projectWindowUi.open
     : key === 'attachments' ? flowAttachmentUi.currentOpen
@@ -139,7 +139,7 @@ async function showTip(target: EventTarget | null, text: string) {
   if (!(target instanceof HTMLElement) || !bar || !text) return
   const rect = target.getBoundingClientRect()
   const barRect = bar.getBoundingClientRect()
-  // F160-3: the taskbar is inside the Designer, which the All font size zooms — viewport px / that zoom are its px.
+  // the taskbar is inside the Designer, which the All font size zooms — viewport px / that zoom are its px.
   const zoom = zoomOf(bar)
   tip.value = { text, left: (rect.left + rect.width / 2 - barRect.left) / zoom }
   await nextTick()
@@ -182,10 +182,10 @@ function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
 // Menu cards open a window over the Designer instead of leaving the page. A card whose window
 // is already open (or minimized) brings that window back rather than opening a second one.
 // The board lists only what belongs to "me", one group per source screen; cards are added one at a time.
-// v02test.0096 F96-3: the AI group's three cards (My AI / Other settings / Policy) open ONE AI management window on their tab; when the
+// the AI group's three cards (My AI / Other settings / Policy) open ONE AI management window on their tab; when the
 // window is already open (or minimized) the card switches it to that tab and brings it to the front.
 type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
-// F160-4: 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
+// 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
 // opens, state in preferencesWindow.ts), not one of the windows this bar mounts — so it has no WindowKey.
 type CardKey = AiCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
 type WindowKey = 'ai' | 'theme' | 'agents' | 'account' | 'security'
@@ -284,7 +284,7 @@ function placeSub() {
   const lineRect = line.getBoundingClientRect()
   const listRect = (line.parentElement ?? line).getBoundingClientRect()
   const barTop = root.value?.getBoundingClientRect().top ?? window.innerHeight
-  // F160-3: measured in viewport px; the sub-menu's own sizes and its place are px of the zoomed Designer.
+  // measured in viewport px; the sub-menu's own sizes and its place are px of the zoomed Designer.
   const zoom = zoomOf(pane)
   const gap = 8
   const maxHeight = Math.max(120, barTop - gap * 2)
@@ -317,7 +317,7 @@ function classicKey(event: KeyboardEvent) {
 }
 watch(popup, (value) => { if (value !== 'menu') closeGroup() })
 watch(modelessStyle, () => closeGroup())
-// F160-3: All changes the bar's height on screen without changing its own px (no resize is observed).
+// All changes the bar's height on screen without changing its own px (no resize is observed).
 watch(uiZoom, () => { void nextTick(measure) })
 
 let observer: ResizeObserver | null = null

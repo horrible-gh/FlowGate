@@ -390,7 +390,7 @@ export type AiGroupType = 'general' | 'role'
 export interface AiGroup {
   ai_group_id: string
   group_type?: AiGroupType
-  // F90-49: system = an administrator's (shared) group everyone sees, user = the viewer's own group. Missing = system.
+  // system = an administrator's (shared) group everyone sees, user = the viewer's own group. Missing = system.
   owner_scope?: AiOwnerScope
   // Whether the viewer may change this group (system: system.settings.manage, user: the owner).
   can_edit?: boolean

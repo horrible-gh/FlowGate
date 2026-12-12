@@ -75,7 +75,7 @@
                 <circle cx="4.2" cy="9" r="1.2" fill="#b584ef" />
                 <circle cx="7.1" cy="11.9" r="1.1" fill="#efaa38" />
               </g>
-              <!-- F163-4: the File tool — a folder. -->
+              <!-- the File tool — a folder. -->
               <g v-else-if="tab.key === 'file'">
                 <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3.1l1.4 1.5h5.5c.7 0 1.25.55 1.25 1.25v6.5c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25Z" fill="#8cc4ff" stroke="#4f8fd6" stroke-width="0.75" />
               </g>
@@ -88,7 +88,7 @@
             </svg>
             <span class="designer-right-tab-label">{{ tab.label }}</span>
           </span>
-          <!-- F163-4: the tab's small × (drawn by CSS so the tab's text stays its name). It stops its click, so it never
+          <!-- the tab's small × (drawn by CSS so the tab's text stays its name). It stops its click, so it never
                selects the tab; unavailable with the tab row while there is no work target. It sits inside the tab's button,
                where a second control cannot take focus, so it is the pointer's way only (hidden from assistive technology,
                not part of the tab's name); from the keyboard the focused tab closes with Delete (WAI-ARIA tabs pattern),
@@ -108,7 +108,7 @@
       <span :id="closeHintId" class="designer-right-sr-only" data-test="designer-right-close-hint">{{ t('gui.designer.shell.tool_close_hint') }}</span>
     </header>
 
-    <!-- F160-3: each pane is its Designer font size area — Palette and Git Panel, the Conversation Conversation (the tab row
+    <!-- each pane is its Designer font size area — Palette and Git Panel, the Conversation Conversation (the tab row
          above follows All only). F163-4: a tool out in a window takes its content with it (the Teleport), and the window
          gives it the same area (`font-area`). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
@@ -160,7 +160,7 @@
           </div>
         </Teleport>
       </div>
-      <!-- F163-4: the File tool is the one part shown with no work target — it then reads nothing and only says to open a
+      <!-- the File tool is the one part shown with no work target — it then reads nothing and only says to open a
            Flow. As a tab it is then the tab shown whichever tab was chosen (`shownTool`), so its line is always reached;
            it still cannot be dragged or closed while the tab row is unavailable. -->
       <div v-if="mountedTools.file" v-show="shownTool === 'file' && !inWindow('file')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-file">
@@ -185,7 +185,7 @@
       </div>
     </div>
 
-    <!-- F163-4: the tools out in a window. Each window is made when its tool goes out (at the place it was dropped) and
+    <!-- the tools out in a window. Each window is made when its tool goes out (at the place it was dropped) and
          gone when it comes back or closes; the window keeps no place or size of its own (not saved). Escape does not close
          it: closing a tool turns its 「탭 보이기」 switch off, which a key pressed while typing must not do. -->
     <ModelessShell
@@ -222,7 +222,7 @@
       <div :ref="targetRefs[key]" class="designer-right-window-body" data-test="designer-right-window" :data-tool="key" />
     </ModelessShell>
 
-    <!-- F163-4: what is being dragged, following the pointer; outside the tab row it reads as a window to be. -->
+    <!-- what is being dragged, following the pointer; outside the tab row it reads as a window to be. -->
     <Teleport to="body">
       <div
         v-if="drag?.active"
@@ -246,7 +246,7 @@ import { DesignerGitPanel } from '@/features/git'
 import { DesignerFileExplorer } from '@/features/files'
 import { useProjectStore, type FlowRef, type ProjectEventSubscription } from '@/features/project'
 import { flowLabel } from '@/features/project/cardIds'
-// v02test.0074: the chat's file chips go to a file's row of the attachment window through this (the chat itself never
+// the chat's file chips go to a file's row of the attachment window through this (the chat itself never
 // imports the Designer).
 import { focusAttachment } from '@/features/flowAttachments/focus'
 import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
@@ -269,8 +269,8 @@ const props = withDefaults(
     activeFlow: FlowRef | null
     tool: DesignerRightDockTool
     /**
-     * F160-4: the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good.
-     * F163-4: the Dock's tabs in tab order — open tools that are not out in a window (rightDockTools `dockedTools`).
+     * the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good.
+     * the Dock's tabs in tab order — open tools that are not out in a window (rightDockTools `dockedTools`).
      */
     tools?: readonly DesignerRightDockTool[]
     collapsed: boolean
@@ -285,7 +285,7 @@ const props = withDefaults(
     gitStationRequest?: number
     /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
-    /** F163-4: bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
+    /** bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
     fileRefreshToken?: number
   }>(),
   {
@@ -296,7 +296,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:tool': [tool: DesignerRightDockTool]
-  /** F163-4: a tool that is a tab was asked forward (rightDockTools `focusTool`): the Shell opens the Dock on that tab. */
+  /** a tool that is a tab was asked forward (rightDockTools `focusTool`): the Shell opens the Dock on that tab. */
   reveal: [tool: DesignerRightDockTool]
   'palette-select': [definition: PaletteItemDefinition]
   'palette-drag-start': []
@@ -817,7 +817,7 @@ const subscribeChatEvents = projectStore
   overflow: hidden;
 }
 
-/* F163-4: the tab's small × — drawn here (no text, no image) so the tab's text stays its name. */
+/* the tab's small × — drawn here (no text, no image) so the tab's text stays its name. */
 .designer-right-tab-close {
   position: absolute;
   top: 50%;
@@ -873,7 +873,7 @@ const subscribeChatEvents = projectStore
   border: 0;
 }
 
-/* F163-4: a tab being dragged, and where it will go (a bar on the left of the tab it goes in front of, or after the last). */
+/* a tab being dragged, and where it will go (a bar on the left of the tab it goes in front of, or after the last). */
 .designer-right-tabs :deep(.ui-tab) {
   touch-action: none;
 }
@@ -900,7 +900,7 @@ const subscribeChatEvents = projectStore
   box-shadow: 4px 0 0 -1px var(--fg2-blue);
 }
 
-/* F163-4: a tool's content box — the same box in its pane and in its window; it scrolls its part (the Conversation
+/* a tool's content box — the same box in its pane and in its window; it scrolls its part (the Conversation
    scrolls its own timeline). */
 .designer-right-tool {
   box-sizing: border-box;

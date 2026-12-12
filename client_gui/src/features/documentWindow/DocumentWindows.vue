@@ -11,7 +11,7 @@
   <DocumentAiWindow v-for="win in aiWindows" :key="`ai:${win.docId}`" :win="win" />
   <!-- and every work plan edit window (features/workPlanWindow; opened from the WP card in the earlier implementation). -->
   <WorkPlanEditWindows />
-  <!-- F99-3: and the Commit reflection window and Compare files window of a card (features/reflectionWindow; opened from the card's Commit reflection line). -->
+  <!-- and the Commit reflection window and Compare files window of a card (features/reflectionWindow; opened from the card's Commit reflection line). -->
   <ReflectionWindows />
   <ToastHost :toasts="ioToasts" :dismiss-label="t('gui.document_window.close')" @dismiss="(id) => dismissDocumentIoNotice(Number(id))" />
 </template>

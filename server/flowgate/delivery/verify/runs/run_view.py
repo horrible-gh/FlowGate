@@ -169,7 +169,7 @@ def _shape_case_item(case: dict) -> dict:
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
     try:
-        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # F134: a report (TSR) is read with the runs that wrote it
+        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # a report (TSR) is read with the runs that wrote it
     except Exception:
         return None, []
     history = [shape_run(row, include_cases=False) for row in runs]
@@ -294,7 +294,7 @@ def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[di
         "run_id": (run or {}).get("run_id"),
         "counts": test_spec_service.case_result_counts(rows),
         "overall_comment": meta.get("overall_comment") or None,
-        # F172-16: who wrote the comment and when ({kind, name, at}); none for a comment saved before it was kept.
+        # who wrote the comment and when ({kind, name, at}); none for a comment saved before it was kept.
         "overall_comment_by": (meta.get("overall_comment_by") or None) if meta.get("overall_comment") else None,
         "cases": cases,
     }
@@ -367,7 +367,7 @@ def describe_test_document(doc: dict) -> dict:
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
             }
-            # F81: the seconds each code case may run -- its own limit, else (a case saved
+            # the seconds each code case may run -- its own limit, else (a case saved
             # before the limit moved onto the case) its card's earlier value.
             code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
             fallback = None
@@ -428,7 +428,7 @@ def describe_test_document(doc: dict) -> dict:
                                 and row.get("result_origin") != "missing")
                 out["progress"] = {"automated_total": len(automated),
                                    "automated_completed": completed}
-            # F81: the scenario list's own numbers (the valid result, else nothing run yet).
+            # the scenario list's own numbers (the valid result, else nothing run yet).
             shown_run = (db_test_runs.get_run(out["effective_run_id"])
                          if out.get("effective_run_id") else None)
             out["scenario_report"] = scenario_report(
@@ -462,7 +462,7 @@ def describe_test_document(doc: dict) -> dict:
                 out["source_identity"] = (test_basis_service.source_identity(ts_view["test_basis"])
                                           if ts_view.get("test_basis") else None)
                 out["test_asset_identity"] = (ts_view.get("test_basis") or {}).get("test_assets")
-                # F81: the report is the scenario list of its TS (same data as the TS view).
+                # the report is the scenario list of its TS (same data as the TS view).
                 out["scenario_report"] = ts_view.get("scenario_report")
             if out.get("scenario_report") is None:
                 out["scenario_report"] = scenario_report(

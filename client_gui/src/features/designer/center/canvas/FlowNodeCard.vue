@@ -130,7 +130,7 @@
         </svg>
         <span class="flow-node-sr">{{ uncarriedLabel }}</span>
       </span>
-      <!-- F137: a discarded card: the "⊘ 폐기됨" mark at the end of its head row (no state, no Hold). -->
+      <!-- a discarded card: the "⊘ 폐기됨" mark at the end of its head row (no state, no Hold). -->
       <span
         v-if="data.discarded"
         class="flow-node-discarded"
@@ -235,7 +235,7 @@ import { aiUnavailableTipReason, cardStateReasonText } from '../graph/cardStateV
 import AiUnavailableTip from './AiUnavailableTip.vue'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
 
-/** F116-5: the join card's glyph (two lines meeting into one) and color. */
+/** the join card's glyph (two lines meeting into one) and color. */
 const JOIN_CARD_ICON = 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3'
 const JOIN_CARD_ACCENT = '#2dd4bf'
 
@@ -310,7 +310,7 @@ function documentLabel(doc: CardDocumentButton): string {
   if (doc.brief && doc.empty) return t('gui.designer.center.card_document_brief_blank', { kind: t('gui.designer.center.card_document_brief') })
   const kind = doc.scenario ? t('gui.designer.center.card_document_scenario')
     : doc.brief ? t('gui.designer.center.card_document_brief') : doc.docType ?? t('gui.designer.center.document')
-  // F81-9: the Scenario button's title never shows a stored 「Instruction」 role (an old TS kept in the instruction slot).
+  // the Scenario button's title never shows a stored 「Instruction」 role (an old TS kept in the instruction slot).
   const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId
     : doc.brief ? doc.title || kind : doc.title
   const label = t('gui.designer.center.open_card_document', { kind, title: shownTitle })
@@ -318,7 +318,7 @@ function documentLabel(doc: CardDocumentButton): string {
 }
 
 // the same kind display as the Inspector header (a B root is a bug).
-// F116-5: a join card has its own glyph, color and name (it is no work card: no document, no AI).
+// a join card has its own glyph, color and name (it is no work card: no document, no AI).
 const kind = computed(() => {
   const view = flowNodeKindView(props.data.kind, props.data.docType)
   return props.data.join ? { ...view, icon: JOIN_CARD_ICON, accent: JOIN_CARD_ACCENT, labelKey: 'gui.designer.lines.join_card' } : view

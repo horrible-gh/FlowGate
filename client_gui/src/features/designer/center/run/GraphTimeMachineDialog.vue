@@ -54,7 +54,7 @@
             <li class="is-conflict" data-state="conflict" :data-node-id="conflict.conflictNodeKey ?? undefined">
               <span class="graph-tm-state">! {{ t('gui.designer.center.time_machine.state_conflict') }}</span>
               <span>{{ t('gui.designer.center.time_machine.progress_conflict', { card: conflictCard }) }}</span>
-              <!-- F133-2: up to 3 files; past that the first 3 and one "N more items" line (the whole list is the conflict window's). -->
+              <!-- up to 3 files; past that the first 3 and one "N more items" line (the whole list is the conflict window's). -->
               <ul v-if="conflictFiles.length" class="graph-tm-list" data-test="graph-time-machine-conflict-files">
                 <li v-for="path in shownConflictFiles" :key="path">{{ path }}</li>
                 <li v-if="hiddenConflictFiles > 0" class="is-more" data-test="graph-time-machine-conflict-more" :data-rest="hiddenConflictFiles">
@@ -138,7 +138,7 @@ const props = withDefaults(
   defineProps<{
     dialog: DeepReadonly<FlowTimeMachineDialog> | null
     titles: ReadonlyMap<string, string>
-    /** F133-2: each card's number as its canvas head shows it (cardRef.local); a card without one shows its name only. */
+    /** each card's number as its canvas head shows it (cardRef.local); a card without one shows its name only. */
     numbers?: ReadonlyMap<string, string>
   }>(),
   { numbers: () => new Map<string, string>() },
@@ -148,13 +148,13 @@ const emit = defineEmits<{ confirm: []; close: []; 'open-conflict': [mergeId: nu
 
 const { t, te } = useI18n()
 
-/** F133-2: files past this many are one "N more items" line; the whole list is the conflict window's. */
+/** files past this many are one "N more items" line; the whole list is the conflict window's. */
 const CONFLICT_FILES_SHOWN = 3
 
 const running = computed(() => props.dialog?.phase === 'running')
 const outcome = computed(() => props.dialog?.outcome ?? null)
 const finished = computed(() => (outcome.value?.kind === 'done' ? outcome.value.result : null))
-/** F99-4: files that differ from "after" went to the conflict window; the rest is restored once it is resolved. */
+/** files that differ from "after" went to the conflict window; the rest is restored once it is resolved. */
 const conflict = computed(() => (finished.value?.operationStatus === 'conflict' ? finished.value : null))
 const done = computed(() => (conflict.value ? null : finished.value))
 const blocked = computed(() => (outcome.value?.kind === 'blocked' ? outcome.value : null))
@@ -190,7 +190,7 @@ const title = computed(() => {
 })
 
 /**
- * F133-2: a card as its canvas head names it — "실행 #2" (title + number), the title alone without a number. The
+ * a card as its canvas head names it — "실행 #2" (title + number), the title alone without a number. The
  * internal node key (gn_…) is never shown: a card the shown Graph does not have reads as its number, else "노드".
  */
 function titleOf(nodeId: string): string {
@@ -218,7 +218,7 @@ const failureText = computed(() => {
 </script>
 
 <style scoped>
-/* F133-2: the shared ConfirmDialog's surface (theme.css pop surface / radius / shadow). */
+/* the shared ConfirmDialog's surface (theme.css pop surface / radius / shadow). */
 :global(.ui-modal-surface.graph-tm-surface) {
   background: var(--fg2-pop-surface);
   border-radius: var(--fg2-pop-radius);

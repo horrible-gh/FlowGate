@@ -46,7 +46,7 @@ export const INSPECTOR_OWNERSHIPS = ['unassigned', 'v01', 'graph', 'conflict'] a
 export type InspectorCardDocument = FlowGraphCardDocument
 
 /**
- * v02gui.0029: a card before a Confirm card that came through with its review count spent — approved without passing a
+ * a card before a Confirm card that came through with its review count spent — approved without passing a
  * review (the node run's `review_exhaustion_approval`, as the server sends it).
  */
 export interface InspectorExhaustedCard {
@@ -128,7 +128,7 @@ export interface InspectorTarget {
   /** why it may not — the card runs (an open edit then closes with the lock note). */
   readonly titleLock?: 'running' | null
   /**
-   * v02gui.0029: on a Confirm card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
+   * on a Confirm card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
    * approved after their review count ran out; empty / absent on any other card or when there is none.
    */
   readonly exhaustedUpstream?: readonly InspectorExhaustedCard[]
@@ -225,7 +225,7 @@ export function withWrittenCardLines(target: InspectorTarget | null, written: re
 
 const wholeOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 
-/** v02gui.0029: the done cards before `nodeId` (ancestors along execution edges) approved after their review count ran out. */
+/** the done cards before `nodeId` (ancestors along execution edges) approved after their review count ran out. */
 export function exhaustedUpstream(graph: Pick<FlowGraph, 'nodes' | 'edges'>, nodeId: string): InspectorExhaustedCard[] {
   const parents = new Map<string, string[]>()
   for (const edge of graph.edges) {

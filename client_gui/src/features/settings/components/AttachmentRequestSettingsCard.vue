@@ -6,7 +6,7 @@
   <div class="fgs-sec" data-card="attachment-requests">
     <div class="fgs-sec-head">
       <h3>{{ t('gui.attachment_request.settings.title') }}</h3>
-      <!-- F162-4: the system card (on System › General) carries no description; a project's card inside it keeps its hint. -->
+      <!-- the system card (on System › General) carries no description; a project's card inside it keeps its hint. -->
       <div v-if="scope === 'project'" class="meta">{{ t('gui.attachment_request.settings.project_hint') }}</div>
       <span v-if="opened || embedded" class="fgs-autosave" :class="auto.state.value" data-testid="ar-settings-autosave"><span class="fgs-dot" />{{ auto.label.value }}</span>
       <button
@@ -25,7 +25,7 @@
         <button type="button" class="fgs-btn" @click="load">{{ t('gui.common.retry') }}</button>
       </div>
       <template v-else>
-        <!-- F186-9: one AutoSettingRow per item, no save button. A number or the extension list is saved when its field is
+        <!-- one AutoSettingRow per item, no save button. A number or the extension list is saved when its field is
              left or Enter is pressed (that item alone); a value breaking a rule is not saved and the rule shows on its line.
              ↺ — system: back to the default; project: back to inheritance. -->
         <AutoSettingRow
@@ -58,7 +58,7 @@
           <span v-if="actionProblem" class="fgs-error" role="alert" data-testid="ar-settings-error">{{ actionProblem }}</span>
         </div>
         <!-- System only: a project's optional overrides (an empty item inherits the values above). -->
-        <!-- F186-11: its select (or read error) starts in the same control column as the AutoSettingRow lines above. -->
+        <!-- its select (or read error) starts in the same control column as the AutoSettingRow lines above. -->
         <div v-if="scope === 'system'" class="fgs-row" data-field="project-overrides">
           <div class="fgs-row-label">
             <label :for="`ar-${scope}-project`">{{ t('gui.attachment_request.settings.project_overrides') }}</label>
@@ -420,7 +420,7 @@ if (props.embedded) {
 </script>
 
 <style scoped>
-/* F186-11: the card sets no control column of its own; its lines take the one of the screen it sits on (System › General:
+/* the card sets no control column of its own; its lines take the one of the screen it sits on (System › General:
    .general-body, 360px), so they line up with the screen's other lines. The project-overrides line keeps that column
    too: right-aligned like an AutoSettingRow control, its select starting at the column's left edge. */
 .ar-pick { flex-wrap: nowrap; max-width: none; }

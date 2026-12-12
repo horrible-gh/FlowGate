@@ -29,7 +29,7 @@
     >{{ flow.label }}</span>
     <span class="row-label" data-test="project-explorer-label">{{ flow.name }}</span>
     <span v-if="flow.archived" class="row-archived" data-test="project-explorer-archived">{{ t('gui.designer.project_explorer.archived') }}</span>
-    <!-- F91-19: the tab's run / chat marks at the line's right end (mobile tree only). -->
+    <!-- the tab's run / chat marks at the line's right end (mobile tree only). -->
     <span v-if="activity" class="row-activity" data-test="project-explorer-flow-activity">
       <FlowRunMark v-if="activity.run" :state="activity.run" data-test="project-explorer-flow-run" :data-run-status="activity.run" />
       <FlowChatMark v-if="activity.chat" data-test="project-explorer-flow-chat" />
@@ -52,7 +52,7 @@ defineProps<{
   active: boolean
   /** The Group's widest Flow number in characters; 0 / absent = the number's own width. */
   labelWidth?: number
-  /** F91-19: the Flow's run / chat marks; null / absent = none. */
+  /** the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null
 }>()
 

@@ -7,7 +7,7 @@ export interface FlowArchiveState {
   archivedAt: string | null
   archivedBy: string | null
   eligible: boolean
-  /** v02test.0083: false = the Flow is not completed (archiving it asks once). Absent in the response = false. */
+  /** false = the Flow is not completed (archiving it asks once). Absent in the response = false. */
   completed: boolean
   reason: string | null
 }

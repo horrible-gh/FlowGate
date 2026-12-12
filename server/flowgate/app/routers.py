@@ -60,7 +60,7 @@ from flowgate.flow.graph.read.routes import router as _ai_graph_read_router
 from flowgate.interaction.chat.control.routes import router as _chat_control_router
 from flowgate.flow.card.memos.routes import router as _card_memos_router
 from flowgate.flow.card.merge.routes import router as _card_merge_router
-# F99-2: card commit reflections (read-only).
+# card commit reflections (read-only).
 from flowgate.delivery.report.reflection.routes import router as _card_reflections_router
 from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router
 # the Graph Time Machine (server/flowgate/flow/graph/time_machine).

@@ -4,7 +4,7 @@
       <div>
         <div class="page-title">{{ t('gui.ai.groups.title') }}</div>
       </div>
-      <!-- F90-50: everyone signed in makes groups: a manager a shared one or their own, anyone else their own. -->
+      <!-- everyone signed in makes groups: a manager a shared one or their own, anyone else their own. -->
       <div class="detail-actions">
         <Button variant="primary" :disabled="busy" @click="openCreate()">＋ {{ t('gui.ai.groups.add_title') }}</Button>
       </div>

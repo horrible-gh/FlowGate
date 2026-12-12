@@ -85,10 +85,10 @@
 // window — [⇲ To Designer] / [⇱ To modeless window] ask the Host (`designer` event). The window keeps its place and size meanwhile,
 // so [⇱ To modeless window] brings it back where it was. After each move the screen is fitted again and its rows / columns are
 // sent to the shell (the same resize frame); the area's size is followed by the same ResizeObserver as the window's.
-// F85: there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
+// there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
 // `message` (e.g. `pip install -r server/requirements.txt` for a Windows server without pywinpty) is shown under
 // "세션이 끝났습니다".
-// F119: the floating window is one of the Designer taskbar's windows (the same list ModelessShell windows are in).
+// the floating window is one of the Designer taskbar's windows (the same list ModelessShell windows are in).
 // Minimized, it leaves the screen and stays as a taskbar item; pressing that item, the pinned [터미널] button or the
 // toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
 // (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
@@ -129,7 +129,7 @@ const root = ref<HTMLElement | null>(null)
 const screen = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex }))
-// F160-3: the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's All
+// the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's All
 // font size zoom, in the window and in the Designer area alike (that area undoes the Designer's zoom for the xterm screen,
 // whose text follows `terminalFontSize`). The window box itself is not zoomed, so dragging and resizing stay in viewport px.
 const chromeZoom = computed(() => zoomStyle(uiZoom.value))
@@ -285,7 +285,7 @@ function xtermCore() {
     } } }
   } } | null)?._core
 }
-/** F176: xterm.js (5.5.0, DOM renderer) measures a glyph as the whole-pixel width of 32 copies, so a width is off by up to
+/** xterm.js (5.5.0, DOM renderer) measures a glyph as the whole-pixel width of 32 copies, so a width is off by up to
  *  1/64 px. Every cell then draws that much too wide or narrow and the error adds up along the line: about 3.4 px at 240
  *  columns, which cut the last letter (a row is clipped at its own width). The same 32 copies read as a fractional width
  *  keep a whole line within a fraction of a pixel at the stock cost (more copies were as exact, but the first draw of a
@@ -362,7 +362,7 @@ function shutdown() {
 }
 
 watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
-// F160-3: the Designer font size (13 × All × Terminal) reaches an open terminal too: new cell size, fitted again, and the
+// the Designer font size (13 × All × Terminal) reaches an open terminal too: new cell size, fitted again, and the
 // shell gets the new rows / columns.
 watch(terminalFontSize, (size) => {
   if (!term || term.options.fontSize === size) return
@@ -439,7 +439,7 @@ defineExpose({ reveal, requestClose })
 .ft-band { flex-shrink: 0; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--fg2-status-warning-border, #8a6a24);
   background: var(--fg2-status-warning-bg, #3a2f12); color: var(--fg2-status-warning-fg, #ffd98a); font-size: 12px; }
 .ft-screen-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
-/* F176: the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
+/* the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
    spacing and then sets its own spacing on the rows, so every cell drew ~0.3px too wide and line ends were cut. */
 .ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; }
 .ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }

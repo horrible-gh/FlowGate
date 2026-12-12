@@ -44,7 +44,7 @@ ADMISSION_REQUEST = "request"
 
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
-# F81: admitted while the Group has no worktree; held off the worker until it is made.
+# admitted while the Group has no worktree; held off the worker until it is made.
 PHASE_WORKTREE = "preparing_worktree"
 PHASE_PREPARING = "preparing"
 PHASE_EXECUTING = "executing"

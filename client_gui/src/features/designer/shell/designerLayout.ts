@@ -21,7 +21,7 @@
 // the right Dock became the Tool Panel; which tool it shows is layout state
 // too, so the choice survives a collapse the same way the left Explorer mode does.
 
-// F163-6: the left Dock shows the Project Explorer only (the File Explorer moved to the right). 'file' stays in the type
+// the left Dock shows the Project Explorer only (the File Explorer moved to the right). 'file' stays in the type
 // because it is still a saved tab key (designer_tab_hidden_file); it is no longer a mode the Dock can show.
 export type DesignerLeftMode = 'project' | 'file'
 
@@ -33,7 +33,7 @@ export type DesignerRightTool = 'palette' | 'conversation' | 'git'
 export const DESIGNER_RIGHT_TOOLS: readonly DesignerRightTool[] = ['conversation', 'palette', 'git']
 
 /**
- * F163-4: the four right tools — the three above and the File tool. Their tab order, floating windows and the File
+ * the four right tools — the three above and the File tool. Their tab order, floating windows and the File
  * tool's open state are in rightDockTools.ts; this is the fixed key order (the default tab order, F163-1 §4).
  */
 export type DesignerRightDockTool = DesignerRightTool | 'file'
@@ -52,7 +52,7 @@ export interface DesignerLayoutState {
   rightWidth: number
   bottomHeight: number
   /**
-   * F160-4: every tab of the left / right Dock is turned off in the Preferences window, so the Dock is folded (drawn as its
+   * every tab of the left / right Dock is turned off in the Preferences window, so the Dock is folded (drawn as its
    * rail) whatever `leftCollapsed` / `rightCollapsed` say — they keep the person's own choice, so turning a tab on again
    * puts the Dock back as it was. The Shell sets these from the saved tab choice; they are not part of
    * DESIGNER_LAYOUT_DEFAULTS. F163-5: Window › Reset window layout turns every tab on again (useDockSizes
@@ -273,7 +273,7 @@ export function shownLeftMode(chosen: DesignerLeftMode, hidden: DesignerHiddenTa
 
 /**
  * The Tool Panel tool to show: the chosen one, or the first one still shown when the chosen one is turned off.
- * F163-4: the right Dock itself draws its tabs from rightDockTools.ts (`shownDockTool`); this stays for the Window menu.
+ * the right Dock itself draws its tabs from rightDockTools.ts (`shownDockTool`); this stays for the Window menu.
  */
 export function shownRightTool(chosen: DesignerRightDockTool, hidden: DesignerHiddenTabs): DesignerRightDockTool {
   const visible = visibleRightTools(hidden)

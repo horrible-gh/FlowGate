@@ -328,7 +328,7 @@ export default {
       conflicts: '{n} overlapping result(s)',
     },
   },
-  // F99-3: the Commit reflection line of a Work card, its window and the Compare files window (features/reflectionWindow).
+  // the Commit reflection line of a Work card, its window and the Compare files window (features/reflectionWindow).
   reflection_window: {
     title: 'Reflection',
     diff_title: 'File comparison',

@@ -328,7 +328,7 @@ def _inputs(row):
     return sorted(((key, attempt_id, sha) for key, attempt_id, sha, _prior_row in found), key=lambda i: i[0])
 
 
-# v02gui.0015: the run status events that open a new base window -- a person's command that moves
+# the run status events that open a new base window -- a person's command that moves
 # the run to ``running`` from a new run (no ``from_status``) or from idle. Deliberately not
 # ``command_result._is_command_start``: a re-command of a paused run and an idle -> idle acknowledge cut the command
 # window but keep the base (the cards still open of a paused command, and none opened by an acknowledge).
@@ -526,7 +526,7 @@ def _join(row, directory, root, branch, marker, group_root):
     return marker
 
 
-# v02test.0021: what a failed preparation keeps for its diagnosis (the run event and the log), beyond its reason.
+# what a failed preparation keeps for its diagnosis (the run event and the log), beyond its reason.
 _FAILURE_DETAILS = ("provision_error", "git_stderr")
 
 # v02gui.0015 T2: an attempt starts from its predecessors' results or the run base
@@ -646,9 +646,9 @@ def _materialize(row, project_id):
         if refused:
             raise port.GraphSourceError("graph_worktree_unavailable", reason=refused)
         restore = {"start_point": start_point} if start_point else {}
-        git.take_worktree_failure_reason()  # v02test.0021: no reason left over from an earlier call on this thread
+        git.take_worktree_failure_reason()  # no reason left over from an earlier call on this thread
         if git.ensure_worktree(project_id, module, row["group_id"], trigger="graph_attempt", **restore) != "ok":
-            # v02test.0021: a refusal that passes (another provision job queued / running, a branch merge holding the
+            # a refusal that passes (another provision job queued / running, a branch merge holding the
             # group) is ``git_busy`` -- the attempt and its request stay and a later refill retries, as the gate
             # cleanup case below -- not a missing input that invalidates the attempt and idles the run.
             failure = git.take_worktree_failure_reason()
@@ -826,7 +826,7 @@ def prepare(exec_id, project_id, group_id):
                                     "input_attempt_ids = ? WHERE attempt_id = ? AND status = 'active'",
                                     [sha, record["input_source"], json.dumps(record["input_attempt_ids"]),
                                      row["attempt_id"]])
-                # v02gui.0015: the base window the marker pinned (not the window read now: a recovery after a new
+                # the base window the marker pinned (not the window read now: a recovery after a new
                 # command would tag an old base with the new window); absent when the marker has none.
                 window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
                 # The attempt's line (its merge target) is recorded once, and a line branch pins its number
@@ -864,7 +864,7 @@ def prepare(exec_id, project_id, group_id):
             log.info("attempt %s workspace busy (%s); the request stays for a later refill",
                      row["attempt_id"], details.get("provision_error") or cause)
             raise  # Transient contention keeps the attempt and durable request intact.
-        # v02test.0021: the real cause is in the log, the run event and the 409 (``cause``), not only in the event.
+        # the real cause is in the log, the run event and the 409 (``cause``), not only in the event.
         detail = {key: details[key] for key in _FAILURE_DETAILS if details.get(key)}
         log.warning("attempt %s workspace preparation failed: %s %s", row["attempt_id"], cause, detail or "",
                     exc_info=not isinstance(exc, port.GraphSourceError))

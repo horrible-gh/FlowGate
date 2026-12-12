@@ -66,7 +66,7 @@ function openEvidence(caseId: string) { card.value?.openWindow('case', caseId, {
 function resultTip(row: TestScenarioRow): string {
   return [row.resultBy?.name, row.result === 'skip' ? row.skipReason : null].filter(Boolean).join(' · ')
 }
-/** F81-23: the one comment a person or the AI writes on the report; saved through the result entry. */
+/** the one comment a person or the AI writes on the report; saved through the result entry. */
 const commentId = `report-comment-${Math.random().toString(36).slice(2)}`
 const savedComment = computed(() => card.value?.view.value?.scenario?.overallComment ?? '')
 const comment = ref(savedComment.value)

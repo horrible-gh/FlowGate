@@ -20,7 +20,7 @@ from flowgate.interaction.chat.control import authz, card_roles, placement_roles
 from flowgate.account.identity.tokens import client_device
 from flowgate.interaction.chat.runtime import card_followup
 
-# F91: every address here is the card surface; for a mobile-screen chat token it is absent (plain 404).
+# every address here is the card surface; for a mobile-screen chat token it is absent (plain 404).
 router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"], dependencies=[Depends(client_device.guard)])
 
 
@@ -74,7 +74,7 @@ async def post_run(flow_id: str, request: Request):
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
         result = service.start(caller.group, caller.scope.user_id, _body(raw))
-        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
+        return card_followup.after_start(caller, result)   # called again when the run stops (followup)
 
     return await run_in_threadpool(response, request, handle, 201)
 
@@ -148,7 +148,7 @@ async def post_flow_restart(flow_id: str, request: Request):
     return await run_in_threadpool(response, request, handle)
 
 
-# F137: the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
+# the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
 # reading-mode chat is refused (403 chat_read_mode_forbidden) and the card stays as it is.
 
 @router.post("/flows/{flow_id}/nodes/{node_key}/discard")
@@ -162,7 +162,7 @@ async def post_card_discard(flow_id: str, node_key: str, request: Request):
     return await run_in_threadpool(response, request, handle)
 
 
-# F164-5: the card delete (``delete_tools``): the card menu's own delete for a card that never started; same chat modes
+# the card delete (``delete_tools``): the card menu's own delete for a card that never started; same chat modes
 # as the discard (a reading-mode chat: 403 chat_read_mode_forbidden). A started card is 409 chat_card_started.
 
 @router.delete("/flows/{flow_id}/nodes/{node_key}")
@@ -183,7 +183,7 @@ async def delete_card_discard(flow_id: str, node_key: str, request: Request):
     return await run_in_threadpool(response, request, handle)
 
 
-# F157-3: the start card kind R↔B (``kind_tools``): the Inspector badge's conversion for execute / edit / edit-once
+# the start card kind R↔B (``kind_tools``): the Inspector badge's conversion for execute / edit / edit-once
 # chats; a reading-mode chat is refused (403 chat_read_mode_forbidden) and nothing changes.
 
 @router.post("/flows/{flow_id}/root-kind")

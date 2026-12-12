@@ -682,7 +682,7 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     cancelled = threading.Event()
     final: Optional[dict] = None
     try:
-        # F127-6: the command is registered on the command queue (AI command line) and waited
+        # the command is registered on the command queue (AI command line) and waited
         # for; the queue's controller starts it under the line's limits.
         from flowgate.infra.process import command_limits, command_queue, command_requests
 

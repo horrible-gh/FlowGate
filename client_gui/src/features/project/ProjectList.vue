@@ -56,7 +56,7 @@ withDefaults(defineProps<{
   error: string | null
   hasAnyProjects: boolean
   selectedId: string | null
-  /** F148-5: the open Projects (marked 「열림」). */
+  /** the open Projects (marked 「열림」). */
   openIds?: readonly string[]
 }>(), { openIds: () => [] })
 

@@ -20,7 +20,7 @@ export interface CaseDraft {
   check: TestCaseCheck
   /** Kept as stored for a manual case; the window does not choose it. */
   checker: TestCaseChecker | null
-  /** F81: a code case's time limit in seconds (shown and edited only for a code case). */
+  /** a code case's time limit in seconds (shown and edited only for a code case). */
   timeout_sec: number
   /** The limit the window opened with: the case's own, else the one the server runs it with. */
   timeoutShown: number
@@ -46,7 +46,7 @@ export function besideSpot(caseWindow: { x: number; width: number }, viewportWid
   return { x, width: Math.max(least, Math.min(width, viewportWidth - margin - x)), moved: { x: caseX, width: caseWidth } }
 }
 /**
- * F172-16: the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
+ * the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
  * case's listing, still reading); else the request is done and these kinds open — every kind with files that is not
  * open yet (none when the listing failed).
  */
@@ -78,7 +78,7 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
 }
 
 /**
- * F81: a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
+ * a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
  * opens with when it has neither its own limit nor the one the server runs it with (unchanged, 2 minutes).
  */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
@@ -151,7 +151,7 @@ export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft
  * Only displayed, changed fields are replaced; hidden fields and untouched nulls survive.
  * A changed command replaces the stored target: the command alone says what runs. A stored cwd is kept.
  * A case made manual sends no command (the server drops one left from before).
- * F81: a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
+ * a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
  */
 export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return cases.map((item) => {

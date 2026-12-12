@@ -92,7 +92,7 @@ const PROJECT_ACTIONS = ['project.settings.read', 'project.member.read'] as cons
 const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
   [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
-  // F127-2: every System screen except General changes settings, so it needs system.settings.manage at its URL exactly as in
+  // every System screen except General changes settings, so it needs system.settings.manage at its URL exactly as in
   // its menu entry (settingsMenu SYSTEM_MANAGE). The former run / startup addresses are listed too, although they
   // redirect (to work / connection) before the guard judges them.
   [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
