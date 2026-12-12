@@ -3,7 +3,9 @@
     :title="`${t(k('name'))} · ${caseLabel}`" :initial-x="geometry('x', 220)" :initial-y="geometry('y', 130)" :initial-width="geometry('width', 640)" :initial-height="geometry('height', 600)"
     :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
     <!-- the kind, then — muted, as the write window names its card — which case: its id and title once. -->
-    <template #header><span class="heading" data-test="case-heading"><span class="heading-kind">{{ t(k('name')) }}</span><span class="heading-case" :title="caseLabel" data-test="case-window-id">{{ caseLabel }}</span></span></template>
+    <template #header><span class="heading" data-test="case-heading"><span class="heading-kind">{{ t(k('name')) }}</span><span class="heading-case" :title="caseLabel" data-test="case-window-id">{{ caseLabel }}</span>
+      <!-- Read-only is one badge on the heading line; why is its tooltip (F172-17). -->
+      <span v-if="readOnlyNote" class="lock" :title="readOnlyNote" data-test="case-readonly">🔒 {{ t(k('read_only')) }}</span></span></template>
     <div class="case" data-test="case-window">
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
       <template v-if="card.writing.value === 'rewrite-case' && card.writingCaseId.value === state.caseId"><p class="placeholder" data-test="case-writing">{{ t(k('writing')) }}</p></template>
@@ -16,7 +18,7 @@
             :data-test="`case-edit-${fieldTest(field)}`" @click="toggleText(field)"><span class="pen" aria-hidden="true">✎</span>{{ textLabel(field) }}<span class="window-mark" aria-hidden="true" /></button>
         </div></div>
         <div class="field" role="group" :aria-label="t(k('mode'))"><span>{{ t(k('mode')) }}</span><div class="control">
-          <span class="mode-line"><InspectorSegment :model-value="draft.check" :options="checkOptions" :disabled="locked" :aria-label="t(k('mode'))" data-test="case-mode" @update:model-value="draft.check = $event === 'code' ? 'code' : 'manual'" />
+          <span class="mode-line"><InspectorSegment :model-value="shownMode" :options="checkOptions" :disabled="locked" :aria-label="t(k('mode'))" data-test="case-mode" @update:model-value="pickMode" />
             <!-- F81: [▶ 실행] of a saved code case. FlowGate runs the command and attaches the exit summary; the result and the
                  evidence rows are read again when it ends. Off while it runs, or while the command shown is not the saved one. -->
             <Button v-if="draft.check === 'code' && !adding" size="sm" variant="secondary" :disabled="!runEnabled" :loading="runningCase" :title="runReason || t(k('run'))" data-test="case-run" @click="runCase">{{ t(k('run')) }}</Button></span>
@@ -27,9 +29,8 @@
         </div></div>
         <!-- F81: a code case's own time limit, right under the check (a manual case runs no command, so it has none).
              [number][unit ▾], 1 to 30 minutes; a value outside is moved to the nearest edge and the line under it says so. -->
-        <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
+        <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked || timeoutReading" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
-          <span class="hint" data-test="case-timeout-hint">{{ t(k('timeout_hint')) }}</span>
         </div></div>
         <!-- The result is on the window from the start: four buttons, anyone may press one, and who did is shown. -->
         <div class="field" role="group" :aria-label="t(k('result'))"><span>{{ t(k('result')) }}</span><div class="control">
@@ -100,6 +101,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
+import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
@@ -175,8 +177,16 @@ function builderFor(deleting: boolean, d: CaseDraft) {
   return (cases: Parameters<typeof mergeCase>[0]) => deleting ? cases.filter(item => item.caseId !== d.original.case_id).map(testSpecCasePayload) : adding.value ? addedCase(cases, d) : mergeCase(cases, d)
 }
 const locked = computed(() => !card.value?.can(adding.value ? 'caseAdd' : 'caseSave').enabled)
-const saveReason = computed(() => conflict.value ? t(k('conflict')) : !valid.value ? t(k('required_fields')) : reason(adding.value ? 'caseAdd' : 'caseSave'))
-const deleteReason = computed(() => conflict.value ? t(k('conflict')) : reason('caseDelete'))
+/**
+ * F172-17: a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. The sentence is no longer
+ * repeated under the result, the run button and the save bar (the reasons below stay silent while the view is read only).
+ */
+const readOnlyNote = computed(() => {
+  const why = props.target.readOnly
+  return !why ? '' : why === 'revision' ? t(k('read_only_revision')) : t(`gui.inspector.testSpec.reason.read_only_${why}`)
+})
+const saveReason = computed(() => conflict.value ? t(k('conflict')) : !valid.value ? t(k('required_fields')) : readOnlyNote.value ? '' : reason(adding.value ? 'caseAdd' : 'caseSave'))
+const deleteReason = computed(() => conflict.value ? t(k('conflict')) : readOnlyNote.value ? '' : reason('caseDelete'))
 function reason(op: 'caseSave' | 'caseAdd' | 'caseDelete' | 'rewriteCase') { const key = card.value?.can(op).reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' }
 const refusal = computed(() => ['caseSave', 'caseAdd', 'caseDelete'].includes(card.value?.refusal.value?.operation ?? '') ? card.value?.refusal.value : null)
 const refusalText = computed(() => refusal.value ? [t(`gui.inspector.testSpec.${refusal.value.key}`), refusal.value.message].filter(Boolean).join(' · ') : '')
@@ -195,7 +205,19 @@ function commandProblem(d: CaseDraft): string | null {
   return d.run_command.trim() ? null : 'command_missing'
 }
 // The two checks. An earlier case's mode is already read as one of them (automated -> code, the rest -> manual).
-const checkOptions = computed(() => [{ value: 'code', label: t(k('code')) }, { value: 'manual', label: t(k('manual')) }])
+// F172-17: shown as stored — 코드 실행 / AI 확인 / 사람 확인 (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
+type CaseMode = 'code' | 'ai' | 'human' | 'external'
+const shownMode = computed<CaseMode>(() => draft.value?.check === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
+const checkOptions = computed(() => [
+  { value: 'code', label: t(k('code')) }, { value: 'ai', label: t(k('ai')) }, { value: 'human', label: t(k('human')) },
+  ...(shownMode.value === 'external' ? [{ value: 'external', label: t(k('external')) }] : []),
+])
+function pickMode(value: string) {
+  const d = draft.value
+  if (!d || locked.value) return
+  if (value === 'code') { d.check = 'code'; return }
+  if (value === 'ai' || value === 'human' || value === 'external') { d.check = 'manual'; d.checker = value }
+}
 
 // ── Result: not run / pass / fail / skip ───────────────────────────────────────────────────────────
 const row = computed(() => card.value?.scenarioRows.value.find(item => item.caseId === state.value?.caseId) ?? null)
@@ -228,17 +250,18 @@ const outputAddWords = computed(() => { const lang = locale.value.split('-')[0];
 const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)) })))
 const resultAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('resultEntry', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const resultEnabled = computed(() => resultAvailability.value.enabled && !recording.value)
-const resultReason = computed(() => { const key = resultAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
-/** An id, never a name: a UUID an earlier server stored in the name's place. */
-const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const resultReason = computed(() => { const key = resultAvailability.value.reason; return key && !readOnlyNote.value ? t(`gui.inspector.testSpec.${key}`) : '' })
+// F172-17: a record that holds an internal id (a UUID or `usr_…`) where the name belongs is shown by the person's name,
+// looked up from the project's members; an id that cannot be resolved is left out — the id itself is never shown.
+watch(() => props.target.projectId, (projectId) => { void loadUserNames(projectId) }, { immediate: true })
 /**
  * Who pressed the result, as recorded (F81): "사람 · 이름 · 시각" with `result_by.name`, else "사람 · 시각".
- * A UUID is never shown.
+ * An internal id is shown as the person's name (F172-17).
  */
 const resultBy = computed(() => {
   const by = row.value?.resultBy
   if (!by || row.value?.result === 'not_run') return ''
-  const name = by.name?.trim() && !UUID_LIKE.test(by.name.trim()) ? by.name.trim() : null
+  const name = personName(by.name) || null
   return [t(k(`by_${by.kind}`)), name, row.value?.resultAt ? documentHistoryWhen(row.value.resultAt) : null].filter(Boolean).join(' · ')
 })
 const skipping = ref(false), skipReason = ref(''), recording = ref(false), resultFailure = ref('')
@@ -268,7 +291,7 @@ const runningCase = computed(() => card.value?.test.busy.value === 'rerunCase')
 /** A changed command or check is judged by the server on save; the run uses the saved one, so save first. */
 const runUnsaved = computed(() => !!draft.value && !adding.value && (runChanged(draft.value) || timeoutChanged(draft.value)))
 const runEnabled = computed(() => runAvailability.value.enabled && !runningCase.value && !runUnsaved.value && !checking.value)
-const runReason = computed(() => { if (runUnsaved.value) return t(k(draft.value && runChanged(draft.value) ? 'run_save_first' : 'run_save_first_timeout')); const key = runAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
+const runReason = computed(() => { if (runUnsaved.value) return t(k(draft.value && runChanged(draft.value) ? 'run_save_first' : 'run_save_first_timeout')); const key = runAvailability.value.reason; return key && !readOnlyNote.value ? t(`gui.inspector.testSpec.${key}`) : '' })
 /** F81: the time limit box gives seconds already moved inside 1..30 minutes. */
 function setTimeoutSec(seconds: number) { if (draft.value && !locked.value) draft.value.timeout_sec = seconds }
 const runFailure = ref('')
@@ -386,6 +409,7 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .text-bar { display: flex; flex: none; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--fg2-line); }
 .heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; } .heading-kind { flex: 0 0 auto; }
 .heading-case { overflow: hidden; color: var(--fg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.lock { flex: none; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; color: var(--fg2-muted); font-size: 11.5px; white-space: nowrap; cursor: help; }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid #71313d; border-radius: 8px; background: #2a1820; color: #ffc2cc; font-size: 12px; }
 .confirm > span { flex: 1; }
 .case-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--fg2-line); }
