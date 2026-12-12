@@ -974,6 +974,108 @@ def _cleanup_line_slots(base_root: Path, project_name: str, branch: str, *, forc
         _log.warning("line slot cleanup failed for %s", branch, exc_info=True)
 
 
+def _on_disk(path: Path, *, keep_name: bool = False) -> Path:
+    """``path`` made absolute with every symlink resolved; with ``keep_name`` every one but its last component (a
+    ``work`` that is itself a symlink is unlinked, never followed, so only the folders above it decide where it is)."""
+    path = Path(os.path.normpath(Path(path).absolute()))
+    if keep_name and path != Path(path.anchor):
+        return Path(os.path.realpath(path.parent)) / path.name
+    return Path(os.path.realpath(path))
+
+
+def flow_work_collision(work: Path, worktree: Path, base_root: Optional[Path]) -> Optional[Path]:
+    """The kept path that deleting ``work`` would take in whole or in part; None when there is none. Never raises.
+
+    The storage root, the Flow's worktree and the base checkout may not be ``work`` or lie inside it, and ``work`` may
+    not lie inside the worktree or the base checkout. Both sides are compared as spelled and where they are on disk,
+    so a symlink on the way (say ``work``'s parent pointing at the base checkout's parent) cannot hide a kept path.
+    A filesystem root, or a path that cannot be resolved, counts as a collision."""
+    try:
+        def forms(path: Path) -> set:
+            return {Path(os.path.normpath(Path(path).absolute())), _on_disk(path)}
+
+        inner = [worktree] + ([base_root] if base_root else [])
+        for spot in {Path(os.path.normpath(Path(work).absolute())), _on_disk(work, keep_name=True)}:
+            if spot == Path(spot.anchor):
+                return spot
+            for kept in [get_storage_root()] + inner:
+                for k in forms(kept):
+                    if spot == k or spot in k.parents:
+                        return k
+            for kept in inner:
+                for k in forms(kept):
+                    if k in spot.parents:
+                        return k
+        return None
+    except Exception:
+        _log.warning("flow work folder %s could not be checked", work, exc_info=True)
+        return Path(work)
+
+
+_OTHER_FLOW = "~other"
+
+
+def _flow_work_shared(template: str, project_name: str, module: str, number: str, work: Path) -> bool:
+    """True when the ``flow_work_dir`` value can give another Flow the folder ``work``, or one that holds it or lies
+    inside it. A Flow is its project, module and number (numbers are counted per project and module), so each of the
+    three is changed in turn; deleting a folder another Flow also gets would take that Flow's copies with it."""
+    from flowgate.infra.storage.paths import expand_flow_work_dir
+    own = Path(os.path.normpath(work))
+    for other in ((project_name + _OTHER_FLOW, module, number), (project_name, module + _OTHER_FLOW, number),
+                  (project_name, module, number + _OTHER_FLOW)):
+        theirs = Path(os.path.normpath(expand_flow_work_dir(template, *other)))
+        if theirs == own or theirs in own.parents or own in theirs.parents:
+            return True
+    return False
+
+
+def flow_work_target(project_name: str, branch: str, base_root: Optional[Path] = None) -> Optional[Path]:
+    """The ``work`` folder the Flow of ``branch`` leaves behind, when the slot cleanup may delete it; else None.
+
+    The folder is the one ``paths.flow_work_dir`` computes (the system setting ``flow_work_dir``, so a moved
+    ``work`` is deleted where it was moved to). None for a branch that is not a Flow or line branch, for a
+    relative path, for a value that does not give each Flow a folder of its own (``_flow_work_shared``: a path
+    without the variables that tell the Flow's project, module and number apart), and for a folder that would take
+    the storage root, the base checkout or the Flow's worktree with it (``flow_work_collision``). Never raises."""
+    from flowgate.infra.storage.paths import expand_flow_work_dir, flow_of_branch, flow_work_dir, flow_work_dir_template
+    from flowgate.infra.storage.paths import src_root
+    try:
+        flow = flow_of_branch(branch)
+        work = flow_work_dir(project_name, branch)
+        if flow is None or work is None or not work.is_absolute():
+            return None
+        template = flow_work_dir_template()
+        if expand_flow_work_dir(template, project_name, *flow) != work:
+            return None  # the setting changed between the two reads: decide on the next cleanup
+        work = Path(os.path.normpath(work))
+        if _flow_work_shared(template, project_name, *flow, work):
+            _log.warning("flow work folder %s is not the Flow's own (shared with other Flows) -- not deleted", work)
+            return None
+        kept = flow_work_collision(work, src_root(project_name, branch), base_root)
+        if kept is not None:
+            _log.warning("flow work folder %s would take %s -- not deleted", work, kept)
+            return None
+        return work
+    except Exception:
+        _log.warning("flow work folder of %s could not be resolved", branch, exc_info=True)
+        return None
+
+def _cleanup_flow_work(project_name: str, branch: str, base_root: Path) -> None:
+    """Inside the slot cleanup, with the Flow's worktree gone: delete the Flow's ``work`` folder (self-check
+    copies and run folders, see ``flow_work_target``). Best-effort: a folder that cannot be deleted is logged
+    and does not hold the slot teardown back -- it holds only copies of the worktree. Never raises."""
+    work = flow_work_target(project_name, branch, base_root)
+    if work is None or not os.path.lexists(work):
+        return
+    try:
+        if work.is_symlink() or not work.is_dir():
+            work.unlink()
+        elif not _force_rmtree(work):
+            _log.warning("flow work folder could not be removed: %s", work)
+    except Exception:
+        _log.warning("flow work folder cleanup failed for %s", branch, exc_info=True)
+
+
 def _cleanup_group_slot(
     project_id: str, group_id: str, *, force_discard: bool = False
 ) -> bool:
@@ -981,7 +1083,8 @@ def _cleanup_group_slot(
 
     Removes, in order: the worktree directory (`git worktree remove --force` —
     merged/pushed content already lives in base/origin, and stray build
-    artifacts must not park the leftovers forever), the local work branch, a
+    artifacts must not park the leftovers forever), the Flow's line worktrees and
+    its ``work`` folder (``flow_work_target``, best-effort), the local work branch, a
     legacy leftover origin work branch (merged groups only — a PUSHED branch
     on origin is the user's chosen outcome and is never touched), and finally
     the ledger registration (status/merge_commit stay as history).
@@ -1113,6 +1216,8 @@ def _cleanup_group_slot(
 
         # The Flow's line worktrees (``<branch>_02``, ``fg/line/.../02``) go with the slot, before its branch.
         _cleanup_line_slots(base_root, project_name, branch, force=disposed or force_discard)
+        # The Flow's ``work`` folder (self-check copies, where the flow_work_dir setting puts it) goes with them.
+        _cleanup_flow_work(project_name, branch, base_root)
 
         if _gs._ref_exists(base_root, f"refs/heads/{branch}"):
             if disposed or force_discard:

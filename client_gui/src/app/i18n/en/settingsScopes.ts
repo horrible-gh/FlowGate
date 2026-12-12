@@ -111,6 +111,10 @@ export default {
       title: 'Attachment upload limit',
       label: 'Max size per file (MB)',
     },
+    flow_work: {
+      title: 'Work path',
+      label: 'Work folder',
+    },
     leave: {
       title: 'You have unsaved changes',
       unsaved: 'Leaving this screen discards your unsaved input.',

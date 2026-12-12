@@ -354,7 +354,8 @@ export const resetTfa = (id: string) =>
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
+// attach_upload_max_mb alone, and flow_work_dir alone (v02test.0186 F186-5). Nothing else rides along;
+// storage_root is never in `updates`.
 // (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
@@ -377,6 +378,14 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
 export const saveAttachUploadMaxMb = async (value: string) =>
   (await call(
     () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_upload_max_mb: value } }),
+    'save_failed',
+  )).updated
+
+/** The Flow `work` folder (flow_work_dir), alone. A blank value clears the stored one: the server then answers its
+ *  default `${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work`. */
+export const saveFlowWorkDir = async (value: string) =>
+  (await call(
+    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { flow_work_dir: value } }),
     'save_failed',
   )).updated
 

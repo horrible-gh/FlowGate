@@ -11,7 +11,7 @@ from flowgate.infra.db import connection as _connection
 from flowgate.account.settings.system import scratch_retention as _scratch_retention
 from flowgate.ai.providers import execution_policy as _ai_execution_policy_service
 from flowgate.workspace.document.attachments import upload_limit as _attach_upload_limit
-from flowgate.infra.storage.paths import get_storage_root
+from flowgate.infra.storage.paths import DEFAULT_FLOW_WORK_DIR, FLOW_WORK_DIR_KEY, get_storage_root
 from flowgate.account.settings.ai import title_provider as _title_provider
 
 _JST = timezone(timedelta(hours=9))
@@ -38,6 +38,7 @@ ALLOWLIST: set[str] = {
     _attach_upload_limit.SETTING_KEY,
     _scratch_retention.VALUE_KEY,
     _scratch_retention.UNIT_KEY,
+    FLOW_WORK_DIR_KEY,
 }
 
 _VALUE_TYPES: dict[str, str] = {
@@ -62,6 +63,7 @@ _VALUE_TYPES: dict[str, str] = {
     _attach_upload_limit.SETTING_KEY: "integer",
     _scratch_retention.VALUE_KEY: "integer",
     _scratch_retention.UNIT_KEY: "string",
+    FLOW_WORK_DIR_KEY: "string",
 }
 
 
@@ -74,6 +76,8 @@ def _apply_effective_defaults(row: dict | None) -> dict | None:
         return None
     if row.get("setting_key") == "storage_root" and not (row.get("setting_value") or "").strip():
         return {**row, "setting_value": get_effective_storage_root()}
+    if row.get("setting_key") == FLOW_WORK_DIR_KEY and not (row.get("setting_value") or "").strip():
+        return {**row, "setting_value": DEFAULT_FLOW_WORK_DIR}
     if row.get("setting_key") == "ai_repeat_count_max" and not _ai_execution_policy_service.valid_setting_value(
         row.get("setting_value")
     ):
@@ -91,6 +95,18 @@ def _attach_upload_default_row() -> dict:
         "setting_value": str(_attach_upload_limit.get_max_mb()),
         "value_type": "integer",
         "description": _attach_upload_limit.DESCRIPTION,
+        "updated_at": "",
+        "updated_by": None,
+    }
+
+
+def _flow_work_dir_default_row() -> dict:
+    # Per Flow, so the default is shown as its variable form; paths.flow_work_dir() replaces the variables.
+    return {
+        "setting_key": FLOW_WORK_DIR_KEY,
+        "setting_value": DEFAULT_FLOW_WORK_DIR,
+        "value_type": "string",
+        "description": "Flow work folder (variables: FLOWGATE_STORAGE_ROOT, FLOWGATE_FLOWS_BASE, FLOWGATE_GROUP, FLOWGATE_FLOW_NUMBER)",
         "updated_at": "",
         "updated_by": None,
     }
@@ -137,6 +153,8 @@ def get_all() -> list[dict]:
             })
     if not any(row.get("setting_key") == _title_provider.KEY for row in rows):
         rows.append(_title_provider.row())
+    if not any(row.get("setting_key") == FLOW_WORK_DIR_KEY for row in rows):
+        rows.append(_flow_work_dir_default_row())
     return rows
 
 
@@ -167,6 +185,8 @@ def get_one(key: str) -> dict | None:
         }
     if row is None and key == _attach_upload_limit.SETTING_KEY:
         return _attach_upload_default_row()
+    if row is None and key == FLOW_WORK_DIR_KEY:
+        return _flow_work_dir_default_row()
     if row is None and key in {_scratch_retention.VALUE_KEY, _scratch_retention.UNIT_KEY}:
         is_value = key == _scratch_retention.VALUE_KEY
         return {

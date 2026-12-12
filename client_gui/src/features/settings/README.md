@@ -31,22 +31,32 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Storage Root: GET `/api/v1/system/storage-root` (configured_value / effective_value /
     effective_source / env_override), read only — no input, save or move, and `storage_root` is
     never sent. `/system/settings/storage-root` is a different contract and is not used.
+  - Flow work folder (v02test.0186 F186-5): the `flow_work_dir` row of GET `/api/v1/system/settings`, saved alone on
+    PATCH `/api/v1/system/settings`. The value is the `work` folder itself; a blank stored value means the default
+    `${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work`, which the field
+    shows. Clearing the field (or ↺) sends a blank value. The field is as wide as the storage folder line and shows a
+    long value whole on hover. `storage_root` handling is unchanged.
+  - Work folder, Scratch retention and the attachment upload limit are auto-saving lines (`components/AutoSettingRow.vue`,
+    v02test.0186 F186-8): no save button, a value is saved when the field is left or Enter is pressed (the Scratch
+    unit at once), ↺ shows while the value differs from its default (work folder: the default above, Scratch: 7 day,
+    upload limit: 20), and the 자동 저장 indicator in the title reports the saves.
   - Scratch retention and the attachment upload limit from the rows of GET `/api/v1/system/settings`,
     saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
     together in one request (strings, never minutes; the server writes the pair in one
-    transaction), `attach_upload_max_mb` alone (MB per file, 1~100, default row 20; it replaced
-    `attach_read_max_mb`, v02test.0162 F162-4). Its input is corrected when the field is left, on Enter and on
-    Save (over 100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the
-    field again. The screen shows no explanatory text, range or default; the 재시작 필요 tags and the
+    transaction; the line shows the stored pair in its own unit and sends the typed value in the chosen unit as it
+    is, 120 minute stays 120 minute; the server's rule applies before sending, so "06" is refused and a stored
+    pair it would not accept, e.g. unit week, stays editable with that rule shown until a valid pair or ↺ is saved),
+    `attach_upload_max_mb` alone (MB per file, 1~100, default row 20; it replaced `attach_read_max_mb`,
+    v02test.0162 F162-4). Its input is corrected when the field is left or on Enter, before it is saved (over
+    100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the field again. The screen shows no explanatory text, range or default; the 재시작 필요 tags and the
     environment variable notice stay. The AI repeat limit is not on this screen (v02test.0096 F96-11):
     the max repeat count is a personal setting only (⚙ AI tab, 1~30). The title AI is not on this screen either
-    (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI 관리 › 기타 설정). A save counts only when `updated` and a re-read GET both match; invalid input is never
-    sent, a failure keeps the input. The Saved notice is for the saved value only: editing
-    again takes it away.
-  - Unsaved-change navigation guard (D §3.2): with an unsaved input or a save still out, a move to another route
-    asks first (Keep editing cancels it, no request) and a refresh / tab close gets the browser's
-    question. Losing the session or the administrator role is never held by it. The rule lives in
-    `components/useUnsavedLeaveGuard.ts`, shared with System Agent.
+    (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI 관리 › 기타 설정). A save counts only when `updated` and a re-read GET both match;
+    invalid input is never sent, a failure is shown on its line and keeps the input (the re-read value only becomes
+    the value the line compares with, so the same input can be sent again); a confirmed save shows the stored value,
+    also when the server corrected the input back to the value it had before.
+  - No unsaved-change question on this screen (v02test.0186 F186-8): every line saves when it is left. The guard
+    (`components/useUnsavedLeaveGuard.ts`) stays on System Agent.
 - System › System Agent (`SystemAgentSettingsView`; flowgate.v02.0076 T#4, D §2.6), administrators
   only, on the single `/api/v1/system/agents` family (`api/v1/agent_routes.py`, the one the old
   `client/src/settings` AgentsView used):

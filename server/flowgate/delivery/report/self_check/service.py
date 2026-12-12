@@ -10,7 +10,6 @@ import logging
 import os
 import re
 import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -45,8 +44,14 @@ class SelfCheckError(Exception):
 
 
 def _cleanup_runtime(runtime: Path, run_id: str, *, tracked: bool = True) -> None:
+    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` (F186-3), inside its
+    ``run`` folder only. A failure is recorded as ``cleanup_pending``; the queue's maintenance pass
+    removes it with the run's capture (``tr_self_check_queue.cleanup_snapshot``)."""
+    from flowgate.delivery.report.self_check import queue as queue
     try:
-        storage_fs.remove_managed_tree(runtime, Path(tempfile.gettempdir()), missing_ok=True)
+        if runtime.parent.name != queue.RUN_DIR:
+            raise storage_fs.TreeDeleteRefused("outside_allowed_root")
+        storage_fs.remove_managed_tree(runtime, runtime.parent, missing_ok=True)
     except Exception as exc:
         error = "runtime_cleanup_failed code=%s errno=%s winerror=%s" % (
             getattr(exc, "code", "cleanup_failed"), getattr(exc, "errno", None),

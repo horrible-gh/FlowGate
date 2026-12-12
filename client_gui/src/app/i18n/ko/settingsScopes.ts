@@ -111,6 +111,10 @@ export default {
       title: '첨부 올리기 한도',
       label: '파일당 최대 크기 (MB)',
     },
+    flow_work: {
+      title: 'work 경로',
+      label: 'work 폴더',
+    },
     leave: {
       title: '저장하지 않은 변경이 있습니다',
       unsaved: '이 화면을 떠나면 저장하지 않은 입력이 사라집니다.',
