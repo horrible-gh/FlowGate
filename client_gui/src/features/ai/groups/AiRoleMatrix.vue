@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DEFAULT_PALETTE_ITEMS } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS } from '@/features/palette/paletteCatalog'
 import { reviewCountKind, reviewCountValues } from '@shared/utils/reviewCountChoices'
 import { addAiRoleProfile, deleteAiRoleProfile, getAiRoleProfileOptions, getAiRoleProfiles, setAiRoleProfileCell, setAiRoleProfileReviewCount } from '../api'
 import type { AiRoleProfile, AiRoleProfileOptions, AiRoleProfiles, RoleProfileReviewCount, RoleProfileRole, RoleProfileValue } from '../types'

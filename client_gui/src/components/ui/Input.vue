@@ -67,3 +67,11 @@ function onInput(event: Event) {
   border-color: var(--fg2-control-invalid-border);
 }
 </style>
+
+<style>
+/* Phones and tablets — 16px text (iOS zooms into smaller fields) and a 44px field. */
+html[data-device]:not([data-device='desktop']) .ui-input {
+  min-height: 44px;
+  font-size: 16px;
+}
+</style>

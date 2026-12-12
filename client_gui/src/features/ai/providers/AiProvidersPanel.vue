@@ -4,7 +4,7 @@
       <div>
         <div class="page-title">{{ t('gui.ai.owned.title') }}</div>
       </div>
-      <div class="detail-actions">
+      <div v-if="!basicOnly" class="detail-actions">
         <Button
           variant="primary"
           :disabled="loading || saving || !!deleting || !!loadError || addBlocked"
@@ -32,7 +32,7 @@
            For an administrator the system AI's relative order is also the fallback order (linked). -->
       <section class="detail-panel">
         <div class="detail-toolbar">
-          <div v-if="!mineOnly" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
+          <div v-if="!mineOnly && !hideLocked" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
             <button
               v-for="key in OWNER_FILTERS"
               :key="key"
@@ -50,7 +50,7 @@
           <span class="detail-hint count-hint">
             {{ mineOnly
               ? t('gui.ai.owned.count', { count: myList.length, max: PROVIDERS_MAX })
-              : t('gui.ai.owned.count_split', { system: systemList.length, mine: myList.length }) }}
+              : t('gui.ai.owned.count_split', { system: shownSystemList.length, mine: myList.length }) }}
           </span>
         </div>
 
@@ -67,6 +67,7 @@
               'is-dragging': dragId === row.item.id,
               'is-drag-over': overId === row.item.id && dragId !== row.item.id,
               'is-off': !row.item.enabled,
+              'is-basic': basicOnly,
             }"
             :draggable="canReorder()"
             @dragstart="onDragStart(row, $event)"
@@ -84,8 +85,8 @@
             >
               <AiIcon name="grip" />
             </button>
-            <span v-else class="grip grip--static"><AiIcon name="grip" /></span>
-            <span class="rank">{{ row.rank }}</span>
+            <span v-else-if="!basicOnly" class="grip grip--static"><AiIcon name="grip" /></span>
+            <span v-if="!basicOnly" class="rank">{{ row.rank }}</span>
 
             <!-- My default AI: my pick, or the system default while I follow it. Picking the
                  starred system default means "follow the system default". -->
@@ -120,7 +121,7 @@
             </span>
             <div class="name-box">
               <div class="name-title-row">
-                <b>{{ row.item.name }}</b>
+                <b>{{ row.item.name }}<template v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)"> *</template></b>
                 <i
                   v-if="row.owner === 'system' && systemDefaultId === row.item.id"
                   class="mode-icon system-default"
@@ -149,17 +150,17 @@
                   <AiIcon :name="row.item.exec_type === 'cli' ? 'terminal' : 'cloud'" />
                 </i>
                 <span class="role" :class="getKindToneClass(row.item.kind)">{{ row.item.kind }}</span>
-                <Badge v-if="row.item.exec_type === 'api' && !row.item.api_key_set && canEdit(row.owner)" tone="warning" size="sm">
-                  {{ t('gui.ai.providers.credential_required') }}
-                </Badge>
                 <Badge v-if="probeBadge(row.item.id)" :tone="probeBadge(row.item.id)!.tone" size="sm">
                   {{ probeBadge(row.item.id)!.label }}
                 </Badge>
               </div>
             </div>
 
+            <!-- F90-48: someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
+                 the columns line up). -->
             <div class="status-cell">
               <Toggle
+                v-if="!(hideLocked && row.owner === 'system')"
                 :model-value="row.item.enabled"
                 :disabled="saving || !canEdit(row.owner)"
                 :aria-label="t('gui.ai.providers.toggle_aria', { name: row.item.name })"
@@ -167,7 +168,7 @@
               />
             </div>
 
-            <div class="row-actions">
+            <div v-if="!basicOnly" class="row-actions">
               <template v-if="canEdit(row.owner)">
                 <IconButton
                   v-if="row.owner === 'system' && systemDefaultId !== row.item.id"
@@ -180,12 +181,12 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote'"
+                  v-if="row.item.exec_type === 'api' || (row.item.exec_type === 'cli' && (row.item.exec_location === 'remote' || row.owner === 'system'))"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
                   :disabled="probing[row.item.id]"
-                  @click="runProbe(row.item)"
+                  @click="runProbe(row.item, row.owner)"
                 >
                   <AiIcon name="pulse" />
                 </IconButton>
@@ -211,7 +212,7 @@
                   <AiIcon name="trash" />
                 </IconButton>
               </template>
-              <span v-else class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
+              <span v-else-if="!hideLocked" class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
                 <AiIcon name="lock" />
               </span>
             </div>
@@ -287,6 +288,7 @@ import {
   fetchMyAiOrder,
   fetchSystemAi,
   fetchVisibleSystemAi,
+  probeMyAi,
   probeSystemAi,
   saveMyAi,
   saveMyAiDefault,
@@ -309,9 +311,10 @@ import { getAvatarClass, getInitials, getKindToneClass, isModeSupported, modeKey
 const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
 // the AI 관리 screen keeps the full list.
-const props = defineProps<{ mineOnly?: boolean }>()
+// `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
+const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
 const canManageSystem = computed(() => systemCan('system.settings.manage'))
 const { user } = useCurrentUser()
@@ -370,6 +373,15 @@ function listOf(owner: AiOwnerScope): ProviderItem[] {
 function canEdit(owner: AiOwnerScope): boolean {
   return owner === 'user' || canManageSystem.value
 }
+
+// F90-48: on the AI 관리 list, someone who cannot change system AI is not shown what they cannot change: no owner
+// filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
+// the Designer's mine-only window stay as they were.
+const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
+// The system AI this list shows: all of them for an administrator, only the switched-on ones otherwise.
+const shownSystemList = computed<ProviderItem[]>(() =>
+  hideLocked.value ? systemList.value.filter((p) => p.enabled) : systemList.value,
+)
 
 async function load(): Promise<void> {
   const request = ++loadRequest
@@ -443,16 +455,25 @@ const rows = computed<Row[]>(() => {
       .map((row, index) => ({ ...row, rank: index + 1 }))
       .filter((row) => matches(row.item))
   }
+  if (hideLocked.value) {
+    // System AI and my AI in one list (the former "전체"), without switched-off system AI, numbered among the shown
+    // cards; a drag still moves within my whole order, so a hidden card keeps its place.
+    return orderedRows.value
+      .filter((row) => row.owner === 'user' || row.item.enabled)
+      .map((row, index) => ({ ...row, rank: index + 1 }))
+      .filter((row) => matches(row.item))
+  }
   return orderedRows.value.filter((row) => (ownerFilter.value === 'all' || row.owner === ownerFilter.value) && matches(row.item))
 })
 
 // My order is mine to change for every card (system or mine); a search hides cards, so it pauses dragging.
 function canReorder(): boolean {
-  return !searchQuery.value.trim() && !saving.value && !deleting.value
+  return !props.basicOnly && !searchQuery.value.trim() && !saving.value && !deleting.value
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {
-  // Only failures are announced, plus the one change the card does not show: the fallback order moving with my order.
+  // Only failures are announced, plus what the card does not show: the fallback order moving with my order and an
+  // (AG) probe's answer or skip reason.
   if (tone !== 'danger' && !announce) return
   toasts.value = [...toasts.value, { id: `ai-owned-${Date.now()}-${Math.random()}`, message, tone, duration: 3500 }]
 }
@@ -508,10 +529,18 @@ async function persist(
 }
 
 // The AI my runs start with: my pick when it still exists, otherwise the system default.
+// F90-48: where switched-off system AI are hidden, a pick or system default that is switched off falls through
+// the way the server does (my pick, else the system default, else the first switched-on system AI), so the shown
+// list always marks the AI my runs start with. With no system AI switched on at all, the first switched-on AI of my
+// own (in my order) is marked, so a shown list with a usable AI never has no mark.
 const effectiveDefaultId = computed<string | null>(() => {
   const mine = myDefaultId.value
-  if (mine && [...systemList.value, ...myList.value].some((p) => p.id === mine)) return mine
-  return systemDefaultId.value
+  const systemShown = shownSystemList.value
+  if (mine && [...systemShown, ...myList.value].some((p) => p.id === mine)) return mine
+  if (!hideLocked.value || systemShown.some((p) => p.id === systemDefaultId.value)) return systemDefaultId.value
+  const firstSystem = systemShown[0]
+  if (firstSystem) return firstSystem.id
+  return orderedRows.value.find((row) => row.owner === 'user' && row.item.enabled)?.item.id ?? null
 })
 
 async function setMyDefault(providerId: string | null): Promise<void> {
@@ -547,9 +576,25 @@ function toggleEnabled(row: Row, enabled: boolean) {
 }
 
 // Moves `fromId` to the place `toId` holds in my whole order (dropped on a card below = after it, above = before it).
+// F90-48: where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
+// my whole order; a hidden card keeps its own place (same index) in the saved order.
 function reorder(fromId: string, toId: string) {
   if (!canReorder() || fromId === toId) return
   const ids = orderedRows.value.map((row) => row.item.id)
+  if (hideLocked.value) {
+    const shown = new Set(
+      orderedRows.value.filter((row) => row.owner === 'user' || row.item.enabled).map((row) => row.item.id),
+    )
+    const visible = ids.filter((id) => shown.has(id))
+    const from = visible.indexOf(fromId)
+    const to = visible.indexOf(toId)
+    if (from < 0 || to < 0) return
+    visible.splice(from, 1)
+    visible.splice(to, 0, fromId)
+    let next = 0
+    void persistOrder(ids.map((id) => (shown.has(id) ? visible[next++] : id)))
+    return
+  }
   const from = ids.indexOf(fromId)
   const to = ids.indexOf(toId)
   if (from < 0 || to < 0) return
@@ -655,21 +700,48 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   const result = probeResults.value[providerId]
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
-  if (result.status === 'command_failed') return { tone: 'danger', label: t('gui.ai.owned.probe_failed') }
+  // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
+  // F143-4: login_required (no / expired CLI login) is shown as the same failure as before.
+  if (result.status === 'command_failed' || result.status === 'login_required') return { tone: 'danger', label: probeReasonLabel(result.reason) }
+  // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
+  if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
 }
 
-async function runProbe(provider: ProviderItem) {
+function probeReasonLabel(reason: string | null | undefined): string {
+  const key = `gui.ai.evaluation.reason.${reason}`
+  return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
+}
+
+// Why an (AG) probe could not start on its Agent (provider_disabled, provider_unavailable, provider_changed, ...).
+function probeSkipLabel(reason: string | null | undefined): string {
+  const key = reason ? [`gui.ai.evaluation.reason.${reason}`, `gui.ai.errors.${reason}`].find((k) => te(k)) : undefined
+  return key ? `${t('gui.ai.owned.probe_skipped')} — ${t(key)}` : t('gui.ai.owned.probe_skipped')
+}
+
+function isRemoteCli(provider: ProviderItem): boolean {
+  return provider.exec_type === 'cli' && provider.exec_location === 'remote'
+}
+
+// F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
+async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
   probing.value = { ...probing.value, [provider.id]: true }
   try {
-    const result = await probeSystemAi(provider)
+    const result = owner === 'user' ? await probeMyAi(provider) : await probeSystemAi(provider)
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
-    // The card badge shows the result; only a failed command is also announced.
-    if (result.status === 'command_failed') {
+    // The card badge shows the result; a failure is also announced, and so is an (AG) answer or skip.
+    if (result.status === 'command_failed' || result.status === 'login_required') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
-      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_failed')}${detail}`, 'danger')
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}${detail}`, 'danger')
+    } else if (result.status === 'api_failed') {
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
+    } else if (result.status === 'skipped' && (provider.exec_type === 'api' || isRemoteCli(provider))) {
+      // F155: an API row skipped (provider_changed, api_key_not_set, ...) says why too, like a remote CLI row.
+      pushToast(`${provider.name}: ${probeSkipLabel(result.reason)}`, 'warning', true)
+    } else if (result.status === 'ok' && isRemoteCli(provider)) {
+      pushToast(`${provider.name}: ${t('gui.ai.owned.probe_ok')}`, 'success', true)
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')
@@ -724,123 +796,5 @@ async function onSaveProvider(item: ProviderItem, owner: AiOwnerScope) {
 
 <style scoped src="./aiCards.css"></style>
 
-<style scoped>
-.panel-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-}
-
-.count-hint {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-/* While I follow the system default its radio is shown, but dimmer than my own pick. */
-/* 📌 pin toggle (v02test.0096): faint while off, full colour with a ring while on. */
-.pin {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  filter: grayscale(1);
-  opacity: 0.35;
-}
-
-.pin:hover {
-  opacity: 0.7;
-}
-
-.pin.on {
-  filter: none;
-  opacity: 1;
-  border-color: rgba(85, 169, 255, 0.55);
-  background: rgba(85, 169, 255, 0.12);
-}
-
-.pin:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.radio.on.follow {
-  border-color: #3f6d9c;
-}
-
-.radio.on.follow::after {
-  background: #3f6d9c;
-}
-
-/* Owner, execution mode and system default as small round icons; the name shows on hover (as in v0.1). */
-.mode-icon {
-  position: relative;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  color: #fff;
-  cursor: default;
-}
-
-.mode-icon :deep(.ai-icon) {
-  width: 13px;
-  height: 13px;
-}
-
-.mode-icon.local { background: #7c3aed; }
-
-.mode-icon.remote { background: #0f8f86; }
-
-.mode-icon.system-default { background: #d97706; }
-
-.mode-icon.owner.system { background: #2f5fb3; }
-
-.mode-icon.owner.user { background: #13837a; }
-
-.mode-icon.unsupported {
-  background: #3a4a5c;
-  color: #94a8bd;
-}
-
-.mode-icon::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: #050d16;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s;
-  z-index: 60;
-}
-
-.mode-icon:hover::after {
-  opacity: 1;
-}
-
-.read-only-hint {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: #6f86a0;
-}
-</style>
+<style scoped src="./aiProvidersPanel.css"></style>
 

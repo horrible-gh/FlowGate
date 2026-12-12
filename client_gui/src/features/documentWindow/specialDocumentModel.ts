@@ -7,6 +7,9 @@ import type { TestScenarioRow, TestSpecDocument, TestSpecEvidence, TestSpecRecor
 import { testSpecCheckOf, testSpecResultOf } from '@/features/document'
 import { splitDocumentSource } from './documentWindowModel'
 import { PRODUCT_NAME } from '@shared/productName'
+import type { ReportRow, ReportSection, ReportShape, ReportWords, TestFlag, TestMark, TestReportRecord, WorkPlanSheetCard, WorkPlanSheetRow, WorkPlanStepPlace } from './specialDocumentTypes'
+
+export type { TestFlag, TestMark, TestMarkTone, TestReportRecord, WorkPlanSheetCard, WorkPlanSheetRow, WorkPlanStepPlace } from './specialDocumentTypes'
 
 // --- Document type names ---------------------------------------------------------------------------
 
@@ -29,35 +32,6 @@ export function workPlanQuantityNameKey(box: Pick<WorkPlanQuantity, 'type' | 'un
 }
 
 // --- The work plan table ------------------------------------------------------------------------------
-
-/** The Step's place among its type: `n/total장`, `n장` or `n세트` (the v0.1 stepDocParts). */
-export type WorkPlanStepPlace =
-  | { readonly key: 'work_plan.sheet_of'; readonly n: number; readonly total: number }
-  | { readonly key: 'work_plan.sheet' | 'work_plan.set'; readonly n: number }
-
-export interface WorkPlanSheetRow {
-  readonly key: string
-  /** 1-based position in the whole plan (the v0.1 rowNo). */
-  readonly no: number
-  readonly type: string | null
-  readonly place: WorkPlanStepPlace | null
-  /** The result half of a set (drawn under its instruction). */
-  readonly result: boolean
-  readonly providerName: string | null
-  /** Server-assembled: nobody is assigned, no note. */
-  readonly locked: boolean
-  /** 0 none, -1 until approved, n times. */
-  readonly reviewCount: number
-  readonly note: string | null
-  readonly hasInstruction: boolean
-}
-
-export interface WorkPlanSheetCard {
-  readonly cardId: string
-  /** The workflow already started the card. */
-  readonly started: boolean
-  readonly rows: readonly WorkPlanSheetRow[]
-}
 
 function stepPlace(doc: WorkPlanDocument, type: string | null, ordinal: number | null, pairKey: string | null): WorkPlanStepPlace | null {
   if (ordinal === null || type === null) return null
@@ -98,15 +72,6 @@ export function workPlanSheetCards(doc: WorkPlanDocument | null): WorkPlanSheetC
 
 // --- Test marks ---------------------------------------------------------------------------------------
 
-export type TestMarkTone = 'success' | 'danger' | 'warning' | 'neutral' | 'info'
-
-export interface TestMark {
-  readonly glyph: string
-  readonly tone: TestMarkTone
-  /** Message key under `gui.document_window.` (the tooltip). */
-  readonly key: string
-}
-
 const VERDICT_MARKS: Readonly<Record<string, TestMark>> = {
   PASS: { glyph: '✓', tone: 'success', key: 'test.verdict.PASS' },
   FAIL: { glyph: '✕', tone: 'danger', key: 'test.verdict.FAIL' },
@@ -143,13 +108,6 @@ export function testResultByCase(rows: readonly TestSpecResultRow[]): ReadonlyMa
 
 /** The Case fields the scenario view lists, in the v0.1 order (automation_ref / test_assets are file paths, not shown). */
 export const TEST_CASE_FIELDS = ['requirement', 'precondition', 'input', 'procedure', 'expected', 'checkPoints'] as const
-
-/** A test document's flag: a mark, an optional short value after the glyph, and the tooltip's params. */
-export interface TestFlag {
-  readonly mark: TestMark
-  readonly text: string | number | null
-  readonly params: Readonly<Record<string, number>>
-}
 
 /**
  * The flags a test view puts in its summary line instead of the v0.1 bands and paragraphs: a live run (with
@@ -201,8 +159,14 @@ export function testScenarioRows(doc: Pick<TestSpecDocument, 'view' | 'cases' | 
   })
 }
 
+/** F81-23: a report with no rows yet (before its run) lists its scenario's cases, every one not run. */
+export function testReportPlannedRows(ts: Pick<TestSpecDocument, 'view' | 'cases'> | null): TestScenarioRow[] {
+  return ts ? testScenarioRows({ view: { ...ts.view, scenario: null }, cases: ts.cases, rows: [] }) : []
+}
+
+/** F81-23: a TSR is always the result list, whatever its contract (an older or not-run report lists what it can). */
 export function testDocumentStructured(doc: Pick<TestSpecDocument, 'view'> | null): boolean {
-  return doc !== null && doc.view.contractVersion === 2 && (doc.view.kind === 'TS' || doc.view.kind === 'TSR')
+  return doc !== null && (doc.view.kind === 'TSR' || (doc.view.contractVersion === 2 && doc.view.kind === 'TS'))
 }
 
 // --- The test report as saved -------------------------------------------------------------------------
@@ -238,49 +202,6 @@ const REPORT_SOURCE_KEYS = new Set([
 /** A reason code the server puts in a pending report's state line (or `-`). */
 const REPORT_REASON = '[\\w.:\\-]+'
 
-interface ReportWords {
-  readonly title: string
-  readonly kind: string
-  readonly run: string
-  readonly overall: string
-  readonly gate_pass: string
-  readonly gate_block: string
-  readonly summary_heading: string
-  readonly summary_header: string
-  readonly all: string
-  readonly required: string
-  readonly optional: string
-  readonly cases_heading: string
-  readonly cases_header: string
-  readonly evidence_heading: string
-  readonly unmapped_heading: string
-  readonly conflicts_heading: string
-  readonly none: string
-  readonly source: string
-  readonly carried: string
-  readonly footer: string
-  readonly yes: string
-  readonly no: string
-  readonly pending: {
-    readonly run: string
-    readonly state_queued: string
-    readonly state_running: string
-    readonly state_prepare_refused: string
-    readonly state_cancelled: string
-    readonly state_failed: string
-    readonly cases_heading: string
-    readonly cases_header: string
-    readonly pending: string
-    readonly not_selected: string
-    readonly no_result: string
-    readonly kept: string
-    readonly reported: string
-    readonly footer: string
-  }
-  /** The current-source texts of the Test Basis section: valid, stale, unverifiable. */
-  readonly basis: readonly string[]
-}
-
 /**
  * The report's words as the server writes them, per locale: test_spec_service _REPORT_STRINGS /
  * _PENDING_STRINGS, test_run_service _TSR_TITLE_TEMPLATES / _TSR_BASIS_VALIDITY (`{slot}` is a value).
@@ -288,7 +209,7 @@ interface ReportWords {
 const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   ko: {
     title: '테스트 레포트 — {name}',
-    kind: '> 문서 성격: 시험성적서 (TS {doc_id} revision {revision} 의 Case ID별 결과)',
+    kind: '> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)',
     run: '> 결과 기록: {run_id} · 기록 시각 {at}',
     overall: '> 종합 판정(서버 계산, 필수 Case 기준): **{overall}** — {gate}',
     gate_pass: '시험 gate 통과',
@@ -329,7 +250,7 @@ const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   },
   en: {
     title: 'Test Report — {name}',
-    kind: '> Document: test report (per-Case-ID results of TS {doc_id} revision {revision})',
+    kind: '> Document: test report (per-Case-ID results of {ts} revision {revision})',
     run: '> Result record: {run_id} · recorded at {at}',
     overall: '> Overall (server-computed from required cases): **{overall}** — {gate}',
     gate_pass: 'test gate passed',
@@ -370,7 +291,7 @@ const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   },
   ja: {
     title: 'テストレポート — {name}',
-    kind: '> 文書種別: 試験成績書 (TS {doc_id} revision {revision} のCase ID別結果)',
+    kind: '> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)',
     run: '> 結果記録: {run_id} · 記録時刻 {at}',
     overall: '> 総合判定(サーバー計算・必須Case基準): **{overall}** — {gate}',
     gate_pass: '試験ゲート通過',
@@ -425,27 +346,12 @@ function reportLine(template: string, slots: Readonly<Record<string, string>> = 
   return new RegExp(`^${source}$`)
 }
 
-interface ReportShape {
-  readonly words: ReportWords
-  readonly title: RegExp
-  readonly kind: RegExp
-  readonly run: RegExp
-  readonly overall: RegExp
-  readonly footer: RegExp
-  readonly carried: RegExp
-  readonly pendingRun: RegExp
-  readonly pendingStates: readonly RegExp[]
-  readonly pendingFooter: RegExp
-  readonly kept: RegExp
-  readonly reported: RegExp
-  readonly basis: readonly RegExp[]
-}
-
 const REPORT_CODE = '`[^`\\s]*`'
 const REPORT_SHAPES: readonly ReportShape[] = Object.values(REPORT_WORDS).map((words) => ({
   words,
   title: reportLine(`# ${words.title}`, { name: '.+' }),
-  kind: reportLine(words.kind),
+  // F134: the scenario is named by its card (`F3-2(Checkout)'s scenario`, with spaces) or, as before, `TS <doc_id>`
+  kind: reportLine(words.kind, { ts: '.+' }),
   run: reportLine(words.run),
   overall: reportLine(words.overall, { overall: REPORT_STATUS, gate: `${escapeRegExp(words.gate_pass)}|${escapeRegExp(words.gate_block)}` }),
   footer: reportLine(words.footer),
@@ -515,9 +421,6 @@ function reportText(written: string, recorded?: string | null): string | null {
   return text && text !== '-' ? text : null
 }
 
-/** What `/test-document` answers for a report: its run's rows (who checked a Case and when, too) and the valid result. */
-export type TestReportRecord = Pick<TestSpecDocument, 'storedRows' | 'rows'>
-
 /** The record's row of a Case: the report's own run first, then the valid result (as testReportVerdicts). */
 function reportRecorded(record: TestReportRecord | null, caseId: string): TestSpecRecordRow | undefined {
   if (!record) return undefined
@@ -526,8 +429,6 @@ function reportRecorded(record: TestReportRecord | null, caseId: string): TestSp
 }
 
 const tableRule = (width: number) => `|${'---|'.repeat(width)}`
-
-type ReportRow = Omit<TestSpecResultRow, 'evidence'> & { evidence: TestSpecEvidence[] }
 
 /** The cells every Case table has (Case, title, required, mode, expected), or null when one is not the server's. */
 function reportCase(
@@ -721,12 +622,6 @@ function reportInOrder(lines: readonly string[], patterns: readonly RegExp[]): b
   })
 }
 
-interface ReportSection {
-  readonly heading: string
-  /** The section's lines that have text (trailing spaces cut). */
-  readonly lines: string[]
-}
-
 /** The lines before the first `## ` heading, then one section per heading. */
 function reportSections(body: string): ReportSection[] {
   const sections: ReportSection[] = [{ heading: '', lines: [] }]
@@ -803,4 +698,43 @@ export function testReportVerdicts(doc: Pick<TestSpecDocument, 'rows' | 'storedR
     if (!verdicts.has(key)) verdicts.set(key, row.status)
   }
   return verdicts
+}
+
+// --- A report without record rows (F81-23) ---------------------------------------------------------
+// `/test-document` answers no rows for a contract 1 report or a report whose run is gone; its saved text is then
+// the only place its cases and results are. The server's report form (testReportRows) first, then the table of
+// an earlier run's report (test_run_service _tsr_content: Case, name, result, exit, duration).
+
+const LEGACY_CASE_HEADERS = new Set([
+  '| 케이스 | 이름 | 결과 | exit | 소요 |',
+  '| Case | Name | Result | exit | Duration |',
+  '| ケース | 名前 | 結果 | exit | 所要 |',
+])
+
+/** An earlier run's result word (`pass` | `fail` | `timeout`); a timeout did not pass. */
+function legacyResult(written: string): TestScenarioRow['result'] {
+  const word = written.trim().toUpperCase()
+  return word === 'TIMEOUT' || word === 'ERROR' ? 'fail' : testSpecResultOf(word)
+}
+
+function textRow(caseId: string, title: string | null, mode: string | null, result: TestScenarioRow['result']): TestScenarioRow {
+  return { caseId, title, ...testSpecCheckOf(null, null, mode), result, resultBy: null, resultAt: null, skipReason: null,
+    openRemarks: 0, resolvedRemarks: 0, evidence: { input: 0, log: 0, output: 0, total: 0 } }
+}
+
+/** The list rows a report's saved text says (its cases and results), or null when the text has no case table. */
+export function testReportTextRows(content: string): TestScenarioRow[] | null {
+  const spec = testReportRows(content)
+  if (spec) return spec.map((row) => textRow(row.caseId, row.title, row.executionMode, testSpecResultOf(row.status)))
+  const lines = splitDocumentSource(content.replace(/\r\n?/g, '\n')).body.split('\n').map((line) => line.trim())
+  const at = lines.findIndex((line) => LEGACY_CASE_HEADERS.has(line))
+  if (at < 0) return null
+  const rows: TestScenarioRow[] = []
+  for (const line of lines.slice(at + 2)) {
+    const cells = reportCells(line)
+    if (!cells || cells.length !== 5) break
+    const caseId = reportText(cells[0])
+    if (caseId) rows.push(textRow(caseId, reportText(cells[1]), null, legacyResult(cells[2])))
+  }
+  return rows.length ? rows : null
 }

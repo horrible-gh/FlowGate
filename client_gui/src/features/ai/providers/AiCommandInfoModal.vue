@@ -45,10 +45,8 @@
           <span class="info-v">{{ provider?.api_model || t('gui.ai.providers.default_value') }}</span>
         </div>
         <div class="info-field">
-          <span class="info-k">{{ t('gui.ai.providers.field_api_key') }}</span>
-          <span class="info-v" :class="{ 'text-warn': !provider?.api_key_set }">
-            {{ provider?.api_key_set ? t('gui.ai.providers.key_configured') : t('gui.ai.providers.credential_required') }}
-          </span>
+          <span class="info-k">{{ t('gui.ai.providers.field_api_key') }}<template v-if="!provider?.api_key_set"> *</template></span>
+          <span class="info-v">{{ provider?.api_key_set ? t('gui.ai.providers.key_configured') : '' }}</span>
         </div>
       </template>
     </div>

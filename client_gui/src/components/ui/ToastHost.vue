@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="{ zIndex: hostZIndex }">
+    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="{ zIndex: hostZIndex, ...zoomStyle(popupZoom()) }">
       <Toast
         v-for="item in toasts"
         :key="item.id"
@@ -26,6 +26,8 @@
 import { ref, watch } from 'vue'
 import Toast, { type ToastTone } from './Toast.vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
+// Shown over the Designer, the toasts follow its overall font size zoom (1 elsewhere).
+import { popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 export interface ToastHostItem {
   id: string | number
@@ -35,7 +37,7 @@ export interface ToastHostItem {
 }
 
 // bottom-right (default) keeps toasts off the app header; top sits right under the header, for
-// screens that only ever show error toasts (AI 관리, flowgate.v02.0017 CH0006).
+// screens that only ever show error toasts (such as AI management).
 export type ToastHostPlacement = 'bottom-right' | 'top'
 
 const props = withDefaults(

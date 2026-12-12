@@ -3,7 +3,7 @@
 // connection test still runs under a project.
 
 import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from '@shared/api'
-import { normalizeApiError } from '@shared/apiErrors'
+import { isRecord, normalizeApiError } from '@shared/apiErrors'
 import i18n from '@shared/i18n'
 import { serverDetailOf } from '../../core/i18n/serverDetail'
 import { PROVIDERS_MAX } from './limits'
@@ -12,6 +12,8 @@ import type {
   AiConnectionTest,
   AiConnectionTestCurrent,
   AiEvaluation,
+  AiEvaluationBatchResult,
+  AiEvaluationGroupsResponse,
   AiEvaluationHistoryResponse,
   AiEvaluationSet,
   AiEvaluationSetInput,
@@ -20,7 +22,8 @@ import type {
   AiRoleProfileOptions,
   RoleProfileRole,
   RoleProfileValue,
-  AiGroupInput,
+  TargetLimitMin,
+  AiGroupCreateInput,
   AiGroupRoleInput,
   AiGroupStateInput,
   AiGroupUpdateInput,
@@ -77,15 +80,26 @@ function fieldErrorsOf(source: Readonly<Record<string, unknown>>): AiFieldError[
   })
 }
 
+// A flat body ({"code": ...}) carries its code at the top level; only a code with a dictionary entry counts.
+function flatCodeOf(error: unknown): string | null {
+  const response = isRecord(error) ? error.response : null
+  const body = isRecord(response) ? response.data : null
+  const code = isRecord(body) && typeof body.code === 'string' ? body.code.trim() : ''
+  return code && i18n.global.te(`gui.ai.errors.${code}`) ? code : null
+}
+
 // The AI routes answer {"error": {"code"}}; show the localized reason for a known code
 // (gui.ai.errors.<code>) instead of one generic "failed" line, and keep an unknown code visible.
 // every call names its operation's localized fallback by key, used for a
 // network failure, an empty body or an unknown code without the server's own words; the server's
 // own diagnostic is kept as it came, and an axios transport line never stands in for it.
 function aiErrorMessage(error: unknown, fallbackKey: string, fieldErrors: AiFieldError[], providers: ProviderItem[]): string {
-  const { code, network, status } = normalizeApiError(error)
+  const { code: nestedCode, network, status } = normalizeApiError(error)
+  const code = nestedCode ?? flatCodeOf(error)
   if (network) return String(i18n.global.t('error.network'))
   if (status === 401) return String(i18n.global.t('error.unauthorized'))
+  // An AI group refusal names its reason (e.g. ai_group_edit_forbidden); any other 403 stays generic.
+  if (status === 403 && code && i18n.global.te(`gui.ai.errors.${code}`)) return String(i18n.global.t(`gui.ai.errors.${code}`))
   if (status === 403) return String(i18n.global.t('error.forbidden'))
   if (code === 'provider_in_use') return String(i18n.global.t('common.toast.ai_provider_in_use'))
   // the first AI setup was refused because cards of the Flow run - name them.
@@ -131,7 +145,7 @@ async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string,
   } catch (error) {
     const { code, source } = normalizeApiError(error)
     const fieldErrors = fieldErrorsOf(source)
-    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code, fieldErrors)
+    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code ?? flatCodeOf(error), fieldErrors)
   }
 }
 
@@ -155,10 +169,11 @@ export async function fetchSystemAi(): Promise<SystemAiSettings> {
   return call(() => getRequest<SystemAiSettings>('/api/v1/system/ai-settings'), 'gui.ai.request_failed.system_load')
 }
 
-// target_agent_id belongs to remote CLI only; every other connection is sent without the field.
+// target_agent_id belongs to remote CLI and remote API (F130) only; every other connection is
+// sent without the field.
 export function toWireProviders(providers: ProviderItem[]): ProviderItem[] {
   return providers.map((provider) => {
-    if (provider.exec_type === 'cli' && provider.exec_location === 'remote') return provider
+    if (provider.exec_location === 'remote') return provider
     const { target_agent_id: _dropped, ...rest } = provider
     return rest
   })
@@ -172,6 +187,10 @@ export async function saveSystemAi(providers: ProviderItem[], defaultProviderId:
   )
 }
 
+// F155: a remote CLI probe waits up to 120s on the server for its Agent's answer.
+const remoteCliProbeConfig = (provider: ProviderItem) =>
+  provider.exec_type === 'cli' && provider.exec_location === 'remote' ? { timeout: 130_000 } : undefined
+
 export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResult> {
   return call(
     () => postRequest<AiProbeResult>('/api/v1/system/ai-settings/test-provider', {
@@ -179,7 +198,25 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
       kind: provider.kind,
       cli_command: provider.cli_command ?? null,
       api_base_url: provider.api_base_url ?? null,
-    }),
+      // F130: an API row is tested from its saved settings and key on the server.
+      // F155: a remote CLI row is run once on its Agent from its saved settings.
+      ...((provider.exec_type === 'api' || provider.exec_location === 'remote') && provider.id
+        ? { provider_id: provider.id } : {}),
+      // The server runs a remote row only while its saved connection is still a remote CLI.
+      ...(provider.exec_location === 'remote' ? { exec_location: 'remote' } : {}),
+    }, remoteCliProbeConfig(provider)),
+    String(i18n.global.t('gui.ai.providers.test_start_failed')),
+  )
+}
+
+// F130: 실행 확인 of one of my own saved API connections (its saved settings and key on the server).
+export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> {
+  return call(
+    // F155: the row this screen shows; the server runs nothing if the saved connection changed since.
+    () => postRequest<AiProbeResult>(`/api/v1/me/ai-providers/${encodeURIComponent(provider.id)}/test-provider`, {
+      exec_type: provider.exec_type,
+      exec_location: provider.exec_location === 'remote' ? 'remote' : 'local',
+    }, remoteCliProbeConfig(provider)),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )
 }
@@ -295,6 +332,7 @@ export interface StartEvaluationInput {
   judgeProviderId: string
   evaluationSetId?: string | null
   locale?: string
+  targetLimitMin?: TargetLimitMin
 }
 
 export async function startEvaluation(input: StartEvaluationInput): Promise<AiEvaluation> {
@@ -304,8 +342,56 @@ export async function startEvaluation(input: StartEvaluationInput): Promise<AiEv
       judge_provider_id: input.judgeProviderId,
       evaluation_set_id: input.evaluationSetId || null,
       locale: input.locale ?? null,
+      ...(input.targetLimitMin ? { target_limit_min: input.targetLimitMin } : {}),
     }),
     String(i18n.global.t('gui.ai.evaluation.start_failed')),
+  )
+}
+
+export interface StartEvaluationBatchInput {
+  targetProviderIds: string[]
+  judgeProviderId: string
+  evaluationSetId?: string | null
+  locale?: string
+  targetLimitMin?: TargetLimitMin
+}
+
+// Two or more targets need evaluationSetId (422 evaluation_set_required).
+export async function startEvaluationBatch(input: StartEvaluationBatchInput): Promise<AiEvaluationBatchResult> {
+  return call(
+    () => postRequest<AiEvaluationBatchResult>(`${API}/ai-evaluations/batch`, {
+      target_provider_ids: input.targetProviderIds,
+      judge_provider_id: input.judgeProviderId,
+      evaluation_set_id: input.evaluationSetId || null,
+      locale: input.locale ?? null,
+      ...(input.targetLimitMin ? { target_limit_min: input.targetLimitMin } : {}),
+    }),
+    'gui.ai.evaluation.start_failed',
+  )
+}
+
+export interface FetchEvaluationGroupsInput {
+  limit?: number
+  cursor?: string | null
+  q?: string
+  targetProviderId?: string
+}
+
+export async function fetchEvaluationGroups(input: FetchEvaluationGroupsInput = {}): Promise<AiEvaluationGroupsResponse> {
+  const params: Record<string, unknown> = { limit: input.limit ?? 20 }
+  if (input.cursor) params.cursor = input.cursor
+  if (input.q) params.q = input.q
+  if (input.targetProviderId) params.target_provider_id = input.targetProviderId
+  return call(
+    () => getRequest<AiEvaluationGroupsResponse>(`${API}/ai-evaluations/groups`, params),
+    'gui.ai.evaluation.load_failed',
+  )
+}
+
+export async function saveEvaluationAsSet(evaluationId: string, name: string): Promise<AiEvaluationSet> {
+  return call(
+    () => postRequest<AiEvaluationSet>(`${API}/ai-evaluations/${encodeURIComponent(evaluationId)}/save-as-set`, { name }),
+    'gui.ai.request_failed.evaluation_set_save',
   )
 }
 
@@ -388,7 +474,7 @@ export async function getAiGroup(groupId: string): Promise<AiGroup> {
   return call(() => getRequest<AiGroup>(group(groupId)), 'gui.ai.groups.load_failed')
 }
 
-export async function createAiGroup(input: AiGroupInput): Promise<AiGroup> {
+export async function createAiGroup(input: AiGroupCreateInput): Promise<AiGroup> {
   return call(() => postRequest<AiGroup>(`${API}/ai-groups`, input), 'gui.ai.groups.save_failed')
 }
 

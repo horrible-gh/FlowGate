@@ -1,0 +1,18 @@
+{
+  "locale": "ja",
+  "title": "カードを配置",
+  "summary": "カードを配置",
+  "purpose": "カードを配置",
+  "request": {
+    "context": "{{route:cards.context}}",
+    "context_first": "カードを配置する前にcontextを先に読みます（参照専用、読み取りモードのチャットも可）。カードごとの位置・前後のカード・ライン・実行状態・破棄・削除可否（deletable）と文書の冒頭、flow.layout（tidy 整理判定・direction 方向・wrap 折り返し形 z/rieul・preference ユーザーの好み・next 次の配置の動作）を見てafterとlayoutを決めます。",
+    "route": "{{route:cards.place}}",
+    "authorization": "Bearer {{token}}",
+    "layout": "任意: `layout`オブジェクト。direction（horizontal|vertical、今回の配置のみ:「今回は縦に」）、preference（horizontal|vertical|auto、アカウントの好みとして保存:「今後は縦に」）、tidy（falseなら整理せずに続けて配置）、wrap（z|rieulの折り返し形）、undo_id（直前の整理を元に戻す、cardsなしで単独）。座標はサーバーが計算して保存し、カードにx・yを指定するとそのまま使います。x・yは0以上でなければならず、範囲外なら拒否されます（422）。",
+    "details": "POSTでcards配列を送ります。各カードはlabel、doc_type（カードの種類: T=作業、N=調査、TS=テスト、D=基本設計、P=プロトコル、L=ロジック、DB=DB設計、R=要件、B=バグ（空のFlowの開始カード、単独で配置））。ユーザーが指定したカードの種類のdoc_typeを必ず指定します。省略すると作業（T）になり、labelに種類を書いてもdoc_typeは変わりません、roles、settingsを指定できます。instruction/execution/reviewはkind=assignedとprovider_id、またはkind=not_usedを使います。settingsはreview_count（0、-1または許容回数）、restart、time_limit_sec（1800..14400秒）、verify_max_runs、verify_run_sec（60..1800秒）です。範囲外の時間は境界値に丸めて保存されます。TSカードはreview_count、ai_judge_mode、ai_judge_run_sec、ai_judge_runsを受け付けます。afterには基準node_keyを指定します。gate=falseで確認カードの作成を省略できます。並列配置はcards/topologyを参照します。"
+  },
+  "response": "linksを省略すると最大5枚を直列に配置します。rootは空のFlowに作った開始カードです。defaults_usedは既定値を使った役割です。返されたnode_keyとslot=instructionで{{route:chat.slot_document.revise}}に指示を書きます。ヘッダーを省略すると既存のものを保持します。",
+  "errors": "409 chat_cards_anchor_ambiguousでは対象node_keyをafterに指定します。422 ai_not_selectableではcards/ai_optionsを再取得します。設定値が拒否されたら応答のchoicesを確認します。409 layout_preference_requiredではユーザーに配置方法（横・縦・おまかせ）を一度だけ尋ね、答えをlayout.preferenceに入れて配置し直します（応答のchoices・next）。404 layout_undo_unknown・409 layout_undo_usedは元に戻す整理がないか、すでに戻したものです。"
+}
+
+

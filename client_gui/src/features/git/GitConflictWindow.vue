@@ -21,11 +21,11 @@
           role="tab"
           class="gx-resolver-file"
           :aria-selected="item.path === file?.path ? 'true' : 'false'"
-          :data-state="item.conflictCount > 0 ? 'open' : 'done'"
+          :data-state="item.resolved ? 'done' : 'open'"
           :data-path="item.path"
           @click="select(item.path)"
         >
-          <span class="gx-file-st" :class="item.conflictCount > 0 ? 'st-c' : 'st-m'">{{ item.conflictCount > 0 ? 'C' : 'M' }}</span>
+          <span class="gx-file-st" :class="item.resolved ? 'st-m' : 'st-c'">{{ item.resolved ? 'M' : 'C' }}</span>
           <span class="gx-file-nm">{{ item.path }}</span>
         </button>
       </div></aside>
@@ -36,7 +36,7 @@
       <p v-if="allDone" class="gx-resolver-done" data-test="git-resolver-all-done">{{ t('gui.git.resolver.all_done') }}</p>
 
       <template v-if="file">
-        <p v-if="file.conflictCount === 0" class="gx-desc" data-test="git-resolver-file-done">{{ t('gui.git.resolver.file_done', { path: file.path }) }}</p>
+        <p v-if="file.resolved" class="gx-desc" data-test="git-resolver-file-done">{{ t('gui.git.resolver.file_done', { path: file.path }) }}</p>
         <p v-else-if="!segments || !chunks.length" class="gx-notice" data-test="git-resolver-malformed">{{ t('gui.git.resolver.malformed') }}</p>
         <div v-else class="gx-resolver-body" data-test="git-resolver-body">
           <template v-for="(segment, index) in segments" :key="index">
@@ -60,10 +60,10 @@
                   <pre>{{ segment.chunk.theirs.join('\n') || ' ' }}</pre>
                 </div>
               </div>
-              <label class="gx-chunk-label" :for="`gx-chunk-${segment.chunk.number}`">{{ t('gui.git.resolver.result') }}</label>
+              <label class="gx-chunk-label gx-chunk-edit" :for="`gx-chunk-${segment.chunk.number}`">{{ t('gui.git.resolver.result') }}</label>
               <textarea
                 :id="`gx-chunk-${segment.chunk.number}`"
-                class="gx-input gx-textarea gx-chunk-result"
+                class="gx-input gx-textarea gx-chunk-result gx-chunk-edit"
                 :value="drafts[segment.chunk.number]?.text ?? ''"
                 :placeholder="t('gui.git.resolver.result_placeholder')"
                 :rows="Math.min(12, Math.max(3, segment.chunk.ours.length + segment.chunk.theirs.length))"
@@ -75,7 +75,7 @@
             </section>
           </template>
         </div>
-        <div v-if="file.conflictCount > 0 && chunks.length" class="gx-resolver-foot">
+        <div v-if="!file.resolved && chunks.length" class="gx-resolver-foot">
           <span class="gx-reason" data-test="git-resolver-progress">{{ t('gui.git.resolver.progress', { done: decided, total: chunks.length }) }}</span>
           <button type="button" class="gx-btn primary" :disabled="locked || decided < chunks.length" data-test="git-resolver-save" @click="save">
             {{ t('gui.git.resolver.save') }}
@@ -134,9 +134,9 @@ watch(
 )
 const file = computed(() => {
   const files = conflict.value?.files ?? []
-  return files.find((f) => f.path === selected.value) ?? files.find((f) => f.conflictCount > 0) ?? files[0] ?? null
+  return files.find((f) => f.path === selected.value) ?? files.find((f) => !f.resolved) ?? files[0] ?? null
 })
-const allDone = computed(() => !!conflict.value && conflict.value.files.length > 0 && conflict.value.files.every((f) => f.conflictCount === 0))
+const allDone = computed(() => !!conflict.value && conflict.value.files.length > 0 && conflict.value.files.every((f) => f.resolved))
 const segments = computed(() => (file.value && file.value.conflictCount > 0 ? splitConflictSegments(file.value.content) : null))
 const chunks = computed(() => conflictChunks(segments.value))
 const oursLabel = computed(() => conflict.value?.targetBranch ?? conflict.value?.baseBranch ?? 'HEAD')
@@ -145,7 +145,7 @@ const theirsLabel = computed(() => conflict.value?.branch ?? t('gui.git.resolver
 const resolving = computed(() => session.groupCard.value === 'ai')
 const locked = computed(() => !session.canMerge.value || !session.conflictActionable.value || resolving.value)
 const lockedText = computed(() => {
-  if (!file.value || file.value.conflictCount === 0) return null
+  if (!file.value || file.value.resolved) return null
   if (resolving.value) return t('gui.git.resolver.ai_running')
   if (session.state.mergeReadOnly) return session.state.mergeReason ?? t(session.state.readOnly ? 'gui.git.conflict.blocked.read_only' : 'gui.git.conflict.blocked.merge_read_only')
   if (session.state.forbidden) return t('gui.git.conflict.blocked.forbidden')
@@ -238,7 +238,7 @@ async function save(): Promise<void> {
     // nothing to clean
   }
   // Next file still open, if any.
-  const next = conflict.value?.files.find((f) => f.conflictCount > 0 && f.path !== current.path)
+  const next = conflict.value?.files.find((f) => !f.resolved && f.path !== current.path)
   if (next) selected.value = next.path
 }
 </script>

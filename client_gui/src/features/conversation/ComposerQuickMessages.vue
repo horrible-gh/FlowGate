@@ -2,7 +2,7 @@
   <!-- flowgate.v02test.0072 (시안 v7): one row of quick message buttons right above the chat input. Off = grey text
        and grey border; on = red (계속) or blue (1회) text and border; never a filled background, never a kind mark.
        Hidden while loading, when loading failed and without project.settings.read. Card 3: with project.settings.edit
-       the right end of the row has ＋ 추가 and ✎ 편집 (✓ 완료 while editing); a right click on a button also opens its
+       the right end of the row has ＋ and ✎ (✓ while editing; glyphs only since 0126); a right click on a button also opens its
        edit window. While editing the buttons are dotted: click = edit window, ✕ = delete (asks once), drag = order. -->
   <div
     v-if="visible"
@@ -49,16 +49,26 @@
       <span v-if="items.length === 0" class="conv-quick-empty" data-test="conv-quick-empty">{{ t('gui.quickMessages.empty') }}</span>
     </div>
     <span v-if="notice" class="conv-quick-notice" role="status" data-test="conv-quick-notice">{{ notice }}</span>
+    <!-- 0126 (0002-CH): the two actions are glyphs only (＋ / ✎, ✓ while editing); the words stay as their name and tooltip. -->
     <div v-if="canEdit" class="conv-quick-actions">
-      <button type="button" class="conv-quick-act" data-test="conv-quick-add" @click="openDialog(null)">{{ t('gui.quickMessages.add') }}</button>
+      <button
+        type="button"
+        class="conv-quick-act conv-quick-act--add"
+        :aria-label="t('gui.quickMessages.add')"
+        :title="t('gui.quickMessages.add')"
+        data-test="conv-quick-add"
+        @click="openDialog(null)"
+      >＋</button>
       <button
         v-if="items.length > 0 || editing"
         type="button"
         class="conv-quick-act"
         :class="{ 'is-active': editing }"
+        :aria-label="editing ? t('gui.quickMessages.done') : t('gui.quickMessages.edit')"
+        :title="editing ? t('gui.quickMessages.done') : t('gui.quickMessages.edit')"
         data-test="conv-quick-edit"
         @click="emit('update:editing', !editing)"
-      >{{ editing ? t('gui.quickMessages.done') : t('gui.quickMessages.edit') }}</button>
+      >{{ editing ? '✓' : '✎' }}</button>
     </div>
 
     <QuickMessageDialog :open="dialogOpen" :item="dialogItem" :save="saveFromDialog" @cancel="dialogOpen = false" @saved="dialogOpen = false" />
@@ -332,15 +342,24 @@ function onItemKey(event: KeyboardEvent, item: QuickMessage, index: number): voi
 }
 
 .conv-quick-act {
+  width: 24px;
   height: 22px;
-  padding: 0 8px;
+  padding: 0;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius-sm);
   background: transparent;
   color: var(--fg2-text-2);
-  font: 11px/20px var(--fg2-font);
+  font: 12px/20px var(--fg2-font);
+  text-align: center;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* 0126 (0002-CH): ＋ a little larger than the other glyphs. */
+.conv-quick-act--add {
+  width: 26px;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .conv-quick-act.is-active {

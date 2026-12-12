@@ -25,6 +25,13 @@ import { CLIENT_KEY_PREFIX, draftContent, remapDraft, type DraftModel } from './
 import { createHistoryStacks, editEntry, moveEntry, movePlacements, remapEntry, renameEntry, type NodeMove, type NodePlacement } from './editHistory'
 import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand } from './graphEditCommands'
 
+/**
+ * F116-5: the placement rules' refusals of a save (F116-2: a card attached after a card whose next card started, an arrow
+ * feeding a plain card from two lines). Sending the same draft again is refused the same way, so the editor keeps the edit
+ * on screen without retrying it; the next edit (an undo included) is saved as usual. The Canvas tells the server's words.
+ */
+export const PLACEMENT_REFUSALS: ReadonlySet<string> = new Set(['graph_anchor_closed', 'graph_join_card_required'])
+
 export const DRAFT_SAVE_DELAY_MS = 400
 const UNDO_LIMIT = 100
 
@@ -54,12 +61,16 @@ export interface DraftEditor {
   status(): DraftEditStatus
   /** The refusal code of a failed save (`error` / `conflict`), else null. */
   errorCode(): string | null
+  /** F116-5: the server's words for that refusal (safe to show), else null. */
+  errorMessage?(): string | null
   canUndo(): boolean
   canRedo(): boolean
   /** True while an edit is waiting or a save runs — a Graph read now could be older. */
   busy(): boolean
   /** `undoable: false` — the edit is saved but never offered to undo (a Flow's default node). */
   apply(command: EditCommand, undoable?: boolean): boolean
+  /** F154-7: several commands as one edit (one undo entry); false when any does not apply. */
+  applyAll(commands: readonly EditCommand[]): boolean
   undo(): boolean
   redo(): boolean
   /** cards moved by one action — one undo entry (redo dropped). Whether it was kept. */
@@ -106,6 +117,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
   let failures = 0
   let status: DraftEditStatus = 'idle'
   let errorCode: string | null = null
+  let errorMessage: string | null = null
   const history = createHistoryStacks(UNDO_LIMIT)
   let timer: ReturnType<typeof setTimeout> | null = null
   let editSeq = current === model ? 0 : 1
@@ -185,6 +197,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
         inFlight = false
         sentModel = null
         errorCode = (error && typeof error.code === 'string' && error.code) || 'save_failed'
+        errorMessage = (error && typeof error.message === 'string' && error.message) || null
         failures += 1
         setStatus(errorCode === 'draft_version_conflict' ? 'conflict' : 'error')
         settle(false)
@@ -199,7 +212,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
             if (Object.keys(rebased.keys).length) options.onKeys(rebased.keys)
             options.onRecovered?.()
           }).catch(() => {}).finally(() => { inFlight = false; schedule() })
-        } else if (errorCode !== 'draft_version_conflict') schedule()
+        } else if (errorCode !== 'draft_version_conflict' && !PLACEMENT_REFUSALS.has(errorCode ?? '')) schedule()
       },
     )
   }
@@ -267,6 +280,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
     version: () => saved,
     status: () => status,
     errorCode: () => errorCode,
+    errorMessage: () => (errorCode === null ? null : errorMessage),
     canUndo: () => history.size('undo') > 0 && status !== 'conflict',
     canRedo: () => history.size('redo') > 0 && status !== 'conflict',
     busy,
@@ -275,6 +289,13 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
       const applied = applyCommand(current, command)
       if (!applied) return false
       edit(applied.model, 'new', undoable ? [...applied.undo] : null)
+      return true
+    },
+    applyAll(commands) {
+      if (status === 'conflict' || !options.save || !commands.length) return false
+      const applied = applyCommandsWithUndo(current, commands)
+      if (!applied) return false
+      edit(applied.model, 'new', applied.undo)
       return true
     },
     undo: () => step('undo'),

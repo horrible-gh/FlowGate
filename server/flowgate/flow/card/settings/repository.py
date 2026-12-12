@@ -1,0 +1,166 @@
+"""Card settings store.
+
+Migration 146_graph_node_settings.sql. One row per (Flow, node, field) holding the JSON value; no row
+= the field's default. Rows are keyed by node key, so a card keeps its settings whether it is only in
+the draft or in confirmed revisions (a removed node's key is retired and never reused, and the Flow's
+rows go with the Flow). A value is replaced on its own, inside the caller's Flow guard.
+Hold is the field ``hold`` (true) of the same table, kept by node key across revisions like any setting.
+(migration 158): a card's settings version (``graph_node_settings_version``) counts the writes that
+changed a stored value; a gate settings PATCH is checked against it (``settings.write``). A card that never changed has
+version 0, also before the migration. ``put`` / ``remove`` tell whether the stored value changed; the version itself is
+moved by the caller (``bump_version``, inside the same Flow guard).
+
+Reads ``graph_draft_nodes`` / ``graph_revision_nodes`` (which card a node key is) and never writes them.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from flowgate.infra.db.connection import get_store
+
+SETTINGS_TABLE = "graph_node_settings"
+VERSION_TABLE = "graph_node_settings_version"
+_NODE_COLUMNS = "node_key, node_type, doc_type, label, assignee_kind, assignee_provider_id"
+
+
+def _now() -> str:
+    """ISO 8601 UTC with milliseconds, like the other Graph rows."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def available() -> bool:
+    """False until migration 146 is applied: every card then shows its defaults and runs as before."""
+    return get_store().table_exists(SETTINGS_TABLE)
+
+
+def values(flow_id: str, node_key: str) -> dict[str, Any]:
+    """``field -> value`` stored for one card (a row that does not parse is left out)."""
+    if not available():
+        return {}
+    found = get_store()._fetch_all(
+        "SELECT field, value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ?",
+        [flow_id, node_key],
+    )
+    out: dict[str, Any] = {}
+    for row in found or []:
+        try:
+            out[row["field"]] = json.loads(row["value_json"])
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+ABSENT = object()                           # no stored row (``stored``)
+UNREADABLE = object()                       # a stored row whose value does not parse (``stored``)
+
+
+def stored(flow_id: str, node_key: str, field: str) -> Any:
+    """(B-3): ``field``'s row of one card as stored — ``ABSENT`` when there is no row, ``UNREADABLE``
+    when its value does not parse (``values`` leaves such a row out), else the parsed value."""
+    if not available():
+        return ABSENT
+    row = get_store()._fetch_one(
+        "SELECT value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
+        [flow_id, node_key, field],
+    )
+    if row is None:
+        return ABSENT
+    try:
+        return json.loads(row["value_json"])
+    except (TypeError, ValueError):
+        return UNREADABLE
+
+
+def keys_with(flow_id: str, field: str, value: Any) -> frozenset:
+    """the node keys of the Flow whose ``field`` is stored as ``value`` (Hold: ``hold`` = true)."""
+    if not available():
+        return frozenset()
+    found = get_store()._fetch_all(
+        "SELECT node_key, value_json FROM graph_node_settings WHERE group_id = ? AND field = ?", [flow_id, field])
+    out = set()
+    for row in found or []:
+        try:
+            stored = json.loads(row["value_json"])
+        except (TypeError, ValueError):
+            continue
+        if type(stored) is type(value) and stored == value:          # true, never 1
+            out.add(row["node_key"])
+    return frozenset(out)
+
+
+def put(flow_id: str, node_key: str, field: str, value: Any, by: Optional[str]) -> bool:
+    """Replace one value (delete + insert: the same statements on every dialect). True when the stored value changed."""
+    store = get_store()
+    new_json = json.dumps(value, ensure_ascii=False)
+    before = store._fetch_one(
+        "SELECT value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
+        [flow_id, node_key, field])
+    store._execute("DELETE FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
+                   [flow_id, node_key, field])
+    store._execute(
+        "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        [flow_id, node_key, field, new_json, _now(), by],
+    )
+    return before is None or before["value_json"] != new_json
+
+
+def remove(flow_id: str, node_key: str, field: str) -> bool:
+    """Back to the default. True when there was a stored value."""
+    return get_store()._execute_affected(
+        "DELETE FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
+        [flow_id, node_key, field]) > 0
+
+
+def version_available() -> bool:
+    """False until migration 158 is applied: every card then has version 0 and nothing moves it."""
+    return get_store().table_exists(VERSION_TABLE)
+
+
+def settings_version(flow_id: str, node_key: str) -> int:
+    """The card's settings version: the number of writes that changed it (0 = never, or no version table yet)."""
+    if not version_available():
+        return 0
+    row = get_store()._fetch_one(
+        "SELECT version FROM graph_node_settings_version WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+    return int(row["version"]) if row else 0
+
+
+def bump_version(flow_id: str, node_key: str) -> int:
+    """Move the card's settings version up by one and return it, inside the caller's Flow guard (the one writer of a
+    Flow's cards, so read + write is safe). No version table yet: nothing moves, 0."""
+    if not version_available():
+        return 0
+    store = get_store()
+    row = store._fetch_one(
+        "SELECT version FROM graph_node_settings_version WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+    if row is None:
+        store._execute("INSERT INTO graph_node_settings_version (group_id, node_key, version, updated_at) "
+                       "VALUES (?, ?, ?, ?)", [flow_id, node_key, 1, _now()])
+        return 1
+    version = int(row["version"]) + 1
+    store._execute("UPDATE graph_node_settings_version SET version = ?, updated_at = ? "
+                   "WHERE group_id = ? AND node_key = ?", [version, _now(), flow_id, node_key])
+    return version
+
+
+def card_node(flow_id: str, node_key: str) -> Optional[dict]:
+    """The card a node key is: its draft node, else its node in the latest revision that has it.
+
+    ``in_draft`` tells which; None when the Flow's Graph definition has no such node.
+    """
+    store = get_store()
+    if not store.table_exists("graph_draft_nodes"):
+        return None
+    row = store._fetch_one(
+        f"SELECT {_NODE_COLUMNS} FROM graph_draft_nodes WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+    if row:
+        return {**dict(row), "in_draft": True}
+    row = store._fetch_one(
+        f"SELECT {_NODE_COLUMNS} FROM graph_revision_nodes WHERE group_id = ? AND node_key = ? "
+        "ORDER BY revision_no DESC LIMIT 1",
+        [flow_id, node_key],
+    )
+    return {**dict(row), "in_draft": False} if row else None

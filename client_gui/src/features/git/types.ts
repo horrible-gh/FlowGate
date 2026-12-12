@@ -386,6 +386,9 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
+  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // (timeout / network / auth / ref_lock / unknown), beside a git_error.
+  cause: string | null
 }
 
 /** A server error carried inside an answer body (floor error, preview error, merge block). */
@@ -627,6 +630,10 @@ export interface ManualMergeView {
   floorError: WorktreeBodyError | null
   // Merge need against the requested (or default) target.
   aheadOfTarget: number | null
+  // aheadOfTarget split into non-merge / merge commits, and whether merging changes the target; null = unknown.
+  aheadCommits?: number | null
+  aheadMerges?: number | null
+  contentChanges?: boolean | null
   mergeNeeded: boolean
   // A merge already in the local target but not on its remote is what a merge would publish.
   recovery: boolean
@@ -713,6 +720,40 @@ export interface MergeResultPushResult {
   alreadyPublished: boolean
   jobId: string | null
   phase: string | null
+}
+
+export interface MergeRollbackCommit {
+  sha: string
+  subject: string
+  merge: boolean
+  groupId: string | null
+  commitCount: number | null
+}
+
+export interface MergeRollbackFlow {
+  groupId: string
+  commitCount: number
+}
+
+/** GET /groups/{gid}/git/merge-result/rollback: what only the local target branch has. */
+export interface MergeRollbackView {
+  targetBranch: string
+  available: boolean
+  reason: string | null
+  localTip: string | null
+  /** The server lists at most 200 first-parent commits (newest first); the rest are cut from `commits`. */
+  commits: MergeRollbackCommit[]
+  /** True when `commits` is cut: more commits leave the target than are listed. */
+  commitsTruncated: boolean
+  /** Every commit the target loses (merged-in commits included), not only the listed ones. null = not given. */
+  aheadCount: number | null
+  otherFlows: MergeRollbackFlow[]
+}
+
+/** POST /groups/{gid}/git/merge-result/rollback. */
+export interface MergeRollbackResult {
+  targetBranch: string
+  removedCount: number
 }
 
 // ── Fetch-only refresh (E12) ───────────────────────────────────────────────────────────

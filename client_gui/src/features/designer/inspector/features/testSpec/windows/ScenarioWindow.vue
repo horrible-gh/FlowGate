@@ -19,14 +19,14 @@
       <Button size="sm" :disabled="!card.can('caseAdd').enabled" :title="reason('caseAdd')" data-test="scenario-add" @click="card.openWindow('case', '__new__')">{{ t(k('add')) }}</Button>
       </span>
     </template>
-    <div class="scenario" data-test="scenario-window">
+    <div ref="scenarioRoot" class="scenario" data-test="scenario-window">
       <h3>{{ t(k('cases')) }}</h3>
       <template v-if="card.formatErrors.value.length"><p class="errors">{{ t(k('errors'), { n: card.formatErrors.value.length }) }}</p><ul class="errors" data-test="scenario-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul></template>
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
       <!-- F81: the list is case id · title · result · remarks (+ evidence count); the pass / fail tally is shown here only. -->
       <p v-if="card.writing.value" class="placeholder" data-test="scenario-writing">{{ t(k('writing')) }}</p>
-      <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" interactive
-        @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" />
+      <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" interactive
+        @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
       <section v-if="raw.open" class="raw" data-test="scenario-raw-overlay">
         <h3>{{ t(k('raw_title')) }}</h3>
         <ul v-if="card.formatErrors.value.length" class="errors" data-test="raw-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul>
@@ -44,7 +44,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
@@ -52,18 +52,32 @@ import Dropdown from '@/components/ui/Dropdown.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import { TestScenarioList, documentHistoryReasonText, documentHistoryVerdictKey, documentHistoryWhen } from '@/features/documentWindow'
-import InspectorReason from '../../../parts/InspectorReason.vue'
-import InspectorPaneState from '../../../parts/InspectorPaneState.vue'
+import InspectorReason from '@/components/inspector/InspectorReason.vue'
+import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorAiButton from '../../../parts/InspectorAiButton.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import type { TestCardCommand } from '../useTestCard'
 import { joinFrontmatter, splitFrontmatter } from '@/features/document'
 import type { TsBase } from '@/features/documentWindow'
 import { sessionDraft, useScenarioWindow, type RawDraft } from './scenarioWindowModel'
+import { durationParts } from '../../../parts/durationModel'
+import { SCENARIO_RESULT_FOCUS } from '../testCardSession'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
 const { card, shell, state, close, geometry, current } = useScenarioWindow(() => props.target, 'scenario')
+const scenarioRoot = ref<HTMLElement | null>(null)
+// [결과 기록 ↗]: the first case without a result (else the first case) takes the focus once the list is drawn.
+watch(() => !!state.value?.open && state.value.caseId === SCENARIO_RESULT_FOCUS && !card.value?.writing.value, async (due) => {
+  if (!due) return
+  await nextTick()
+  const root = scenarioRoot.value
+  const button = root?.querySelector<HTMLElement>('tr[data-result="not_run"] [data-test="test-scenario-open"]')
+    ?? root?.querySelector<HTMLElement>('[data-test="test-scenario-open"]')
+  button?.scrollIntoView({ block: 'nearest' })
+  button?.focus()
+  if (state.value) state.value.caseId = null
+}, { immediate: true })
 const reading = ref(false), readError = ref(''), rawConflict = ref(false)
 const toasts = ref<ToastHostItem[]>([])
 const raw = computed(() => sessionDraft<RawDraft>(card.value!.drafts, 't2:raw', () => ({ docId: '', baseline: '', text: '', loaded: false, open: false, tsBase: null, latest: null, latestBase: null })))
@@ -75,6 +89,9 @@ const pending = computed(() => {
   return c.cases.value.filter(item => item.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(c.view.value?.caseCapabilities[item.caseId] ?? '')
     && (c.presentation.value.runScope === 'all' || c.presentation.value.retryCaseId === item.caseId)).map(item => item.caseId)
 })
+/** F81: each code case's time limit as words ("⏱ 2분" beside its title): its own limit, else the one the server runs it with. */
+const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(Object.entries(card.value?.view.value?.caseTimeouts ?? {})
+  .map(([id, seconds]) => [id, durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')])))
 const reason = (op: TestCardCommand) => { const key = card.value?.can(op).reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' }
 const refusalText = computed(() => { const r = card.value?.refusal.value; return r ? [t(`gui.inspector.testSpec.${r.key}`), r.message].filter(Boolean).join(' · ') : '' })
 async function rewrite() {

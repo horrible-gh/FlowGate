@@ -1,5 +1,6 @@
 <template>
   <ModelessShell kind-color="#4ba3ff"
+    font-area="document"
     :badge="documentNumberBadge(win.shown)"
     ref="shell"
     :open="true"
@@ -264,6 +265,7 @@ import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { documentNumberBadge } from '@/core/overlay/modelessRegistry'
 import DocumentIoGroup from './DocumentIoGroup.vue'
 import DocumentWindowBody from './DocumentWindowBody.vue'
+import { documentLockedType } from './documentIoModel'
 import { documentIoGuarded, documentIoHasUnresolved, registerDocumentEditEntry, type DocumentEditorState, type DocumentReflectResult } from './documentEditRegistry'
 import {
   documentDot,
@@ -324,7 +326,7 @@ async function readRecord(): Promise<void> {
 const record = computed(() => chain.value.find((item) => item.docId === props.win.shown) ?? chain.value[0] ?? null)
 const { user } = useCurrentUser()
 const canReenter = computed(
-  () => !props.win.exact && !!user.value && record.value?.isEditable === true && !record.value?.groupDisposed && record.value?.typeCode !== 'TR2'
+  () => !props.win.exact && !!user.value && record.value?.isEditable === true && !record.value?.groupDisposed && !documentLockedType(record.value?.typeCode)
     && !updateRefused.value,
 )
 // The server's "no" for editing this document (role or a context rule such as a final approval): [편집] is not offered
@@ -342,7 +344,7 @@ const dot = computed(() => documentDot(record.value))
 
 // --- Editing ---------------------------------------------------------------------------------------
 
-const editing = computed(() => props.win.mode === 'edit')
+const editing = computed(() => props.win.mode === 'edit' && !documentLockedType(record.value?.typeCode))
 // one card edit session holds base / pending / latest / state. The
 // textarea's `draft` ref is the typed text; the session never lets a read, an event or a conflict answer replace
 // its base (only the ACK of its own pending SAVED/REPLAY advances it).
@@ -353,6 +355,8 @@ const loadReadErrorKey = ref<string | null>(null)
 const editDocId = ref(props.win.shown)
 /** An editor read was deferred for an upload guard: read once the guard ends (the editor shows "불러오는 중"). */
 const needReloadFlag = ref(false)
+/** An upload guard started on a clean editor: its text stays read only and is read again at the release. */
+const reloadAfterGuard = ref(false)
 let latestSequence = 0
 
 /** the session target's own read / revision route (card coordinates or the standalone doc_id). */
@@ -414,6 +418,7 @@ watch(draft, (value) => {
 
 function resetEditor(): void {
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   latestSequence += 1
   session.value = discardSession(session.value)
   draft.value = ''
@@ -443,6 +448,7 @@ async function loadEditor(): Promise<void> {
 async function readEditor(focus: boolean, adopt = true): Promise<'ok' | 'failed' | 'superseded'> {
   const docId = props.win.shown
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   if (!adopt) {
     const ctx = session.value.context
     if (!ctx) return 'superseded'
@@ -623,6 +629,7 @@ function reflect(docId: string): Promise<DocumentReflectResult> {
   }
   if (editing.value) {
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     return readEditor(false).then((result) => (result === 'superseded' ? 'skipped' : result))
   }
   body.value?.refresh({ docId: props.win.shown, revisionNo: null })
@@ -640,11 +647,12 @@ const unregisterEdit = registerDocumentEditEntry({
     // A surviving clean editor must read after release even if the Designer leaves during saving.
     // Its old text stays read-only until release starts the deferred read synchronously.
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
-    needReloadFlag.value = true
+    reloadAfterGuard.value = true
   },
   onRelease: () => {
-    if (!needReloadFlag.value || documentIoGuarded(ioDocId.value)) return
+    if (!(needReloadFlag.value || reloadAfterGuard.value) || documentIoGuarded(ioDocId.value)) return
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
     void loadEditor()
   },
@@ -681,169 +689,5 @@ onMounted(() => {
 defineExpose({ dirty })
 </script>
 
-<style scoped>
-.document-window-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.document-window-copy-action {
-  display: inline-flex;
-  align-items: center;
-}
-
-.document-window-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.document-window-dot {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--fg2-muted-2);
-}
-
-.document-window-dot--info {
-  background: var(--fg2-status-info-fg);
-}
-
-.document-window-dot--success {
-  background: var(--fg2-status-success-fg);
-}
-
-.document-window-dot--warning {
-  background: var(--fg2-status-warning-fg);
-}
-
-.document-window-dot--danger {
-  background: var(--fg2-status-danger-fg);
-}
-
-/* The shell body pads and scrolls; the window fills it so the viewer and the editor own their scroll.
-   The height adds back the body's 12px top and bottom padding the margins cancel, so the window ends at
-   the shell's bottom edge (the editor bar's space below the buttons equals the space above them). */
-.document-window {
-  display: flex;
-  flex-direction: column;
-  height: calc(100% + 24px);
-  min-height: 0;
-  margin: -12px -14px;
-}
-
-/* the exact window's part under the body (its own scroll, at most half the window). */
-.document-window-aside {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  padding: 10px 12px;
-  border-top: 1px solid var(--fg2-line);
-}
-
-.document-window-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 18px;
-  color: var(--fg2-muted);
-  font-size: 13px;
-}
-
-.document-window-note--danger {
-  color: var(--fg2-status-danger-fg);
-}
-
-.document-window-editor {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-
-.document-window-textarea {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 14px 18px;
-  border: none;
-  outline: none;
-  resize: none;
-  background: var(--fg2-bg);
-  color: var(--fg2-text);
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12.5px;
-  line-height: 1.6;
-  tab-size: 2;
-}
-
-.document-window-textarea:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--fg2-focus);
-}
-
-.document-window-editor-bar,
-.document-window-viewer-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--fg2-line);
-}
-
-/* A narrow window (360px) wraps whole buttons, still at the right end; the button text never wraps (ui-btn). */
-.document-window-viewer-bar {
-  flex-wrap: wrap;
-  margin-top: auto;
-}
-
-.document-window-editor-bar .document-window-cancel {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-
-.document-window-editor-bar .document-window-cancel:hover:not(:disabled) {
-  border-color: var(--fg2-status-warning-fg);
-  color: var(--fg2-status-warning-fg);
-}
-
-.document-window-conflict {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--fg2-line);
-}
-
-.document-window-latest {
-  min-height: 80px;
-  max-height: 160px;
-  resize: vertical;
-  background: var(--fg2-bg);
-  color: var(--fg2-muted);
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12px;
-}
-
-.document-window-remote {
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
-.document-window-save-error {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg2-status-danger-fg);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
+<style scoped src="./documentWindow.css"></style>
 

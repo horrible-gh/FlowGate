@@ -14,7 +14,7 @@
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
        flowgate.v02.0059 T#1 (0011-CH contract A / B): in the Toolbar's [선택] mode (`select-mode`) a
        drag on the empty Canvas selects the cards in its rectangle, a card click adds / removes it,
-       the wheel (and the MiniMap) pans, and dragging a selected card moves the selection together.
+       the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
        `move-step` (the density's) while it is dragged and where it is dropped; none = 자율형.
@@ -26,7 +26,7 @@
        connection is dragged; keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
        Canvas goes to the Designer context menu, which also carries the card's menu above; the right button's press and
-       its held move / release never reach Vue Flow (the menu's gesture guard on this root). -->
+       its held move / release never reach Vue Flow (the menu's gesture guard on this root).
        flowgate.v02.0064 T#4: keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        flowgate.v02.0070 T#1 (B1): a card only shows its title; it is edited in the Inspector header.
        flowgate.v02gui.0020: a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
@@ -43,6 +43,7 @@
     :data-selected-node-ids="selection.join(' ')"
     :data-select-mode="selectMode ? 'true' : 'false'"
     :data-selected-edge-id="selectedEdge?.id ?? ''"
+    :data-focused-line="focus?.lineNo ?? ''"
     :data-zoom="String(liveViewport.zoom)"
     :data-move-step="moveStep ?? ''"
     :data-editable="editable ? 'true' : 'false'"
@@ -90,7 +91,7 @@
       :zoom-on-double-click="false"
       :disable-keyboard-a11y="true"
       :pan-on-drag="!selectMode"
-      :pan-on-scroll="selectMode"
+      :pan-on-scroll="false"
       :zoom-on-scroll="true"
       :zoom-on-pinch="true"
       @init="onInit"
@@ -143,21 +144,21 @@
           :deletable="edgeProps.data?.deletable === true"
           :protected-target="edgeProps.data?.protected === true"
           :running="edgeProps.data?.running === true"
+          :target-discarded="edgeProps.targetNode?.data?.discarded === true"
+          :line-color="edgeProps.data?.lineColor ?? null"
+          :line-no="edgeProps.data?.lineNo ?? null"
           @remove="removeEdge(edgeProps.id)"
         />
       </template>
     </VueFlow>
-    <Badge v-if="sample" class="flow-canvas-sample" size="sm" tone="info" data-test="designer-canvas-sample">
-      {{ t('gui.designer.center.sample_data') }}
-    </Badge>
     <!-- one card menu for the Canvas, opened at the pointer (nothing wrapped). -->
     <ContextMenu ref="cardMenuEl" :items="cardMenuItems" @select="onCardMenuSelect" @close="menuNodeId = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id, sample
-// flag. Output: `select-node` (Node id or null), `viewport-change`, and
+// Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id.
+// Output: `select-node` (Node id or null), `viewport-change`, and
 // `viewport-commit` (a user pan / zoom ended — Vue Flow reports no end for a programmatic fit)
 // and `nodes-move` (movable Nodes were dropped — the earlier change the earlier implementation: one event per drop). Never calls an API, changes the session, edits
 // the Graph or handles tabs. the earlier change: `canvas-resize` — the Canvas area size Vue Flow
@@ -179,6 +180,10 @@
 //
 // Pan bound: the view never goes further up or left than CANVAS_EDGE_MARGIN past the top-most /
 // left-most Node; right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
+//
+// F116 line focus: on a Flow that branches into lines, a click on a card or an arrow keeps that line bright and fades
+// the others (lineBands lineFocus); a second click on the same card / arrow, or a click on the blank Canvas, shows
+// every line again. Not in [선택] mode, and nothing fades on a Flow of one line.
 //
 // Edge selection is the Canvas's own (one Edge or none, never together
 // with a selected Node): a click on an Edge selects it, a click on a Node or the pane clears it.
@@ -220,7 +225,6 @@ import {
   type ViewportTransform,
   type VueFlowStore,
 } from '@vue-flow/core'
-import Badge from '../../../../components/ui/Badge.vue'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
 import {
   CANVAS_FIT_MAX_ZOOM,
@@ -240,11 +244,13 @@ import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftIssue } from '../graph/flowGraphSource'
 import FlowEdgePath from './FlowEdgePath.vue'
 import { routeEdges } from './edgeRouting'
+import { focusedLine, lineFocus } from './lineBands'
 import { nodeRect } from './edgeGeometry'
 import FlowNodeCard from './FlowNodeCard.vue'
 import { toVueFlowEdges, toVueFlowNodes } from './vueFlowMapping'
 import { NO_RUN_MARKS, type FlowRunMarks } from '../run/flowRunLock'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../run/flowCardMenu'
+import type { CanvasContextMenu } from './canvasMenuContract'
 
 const props = withDefaults(
   defineProps<{
@@ -253,7 +259,6 @@ const props = withDefaults(
     graph: FlowGraph
     viewport: CanvasViewport | null
     selectedNodeId: string | null
-    sample: boolean
     /** every selected Node (empty = `selectedNodeId` alone is shown selected). */
     selectedNodeIds?: readonly string[]
     /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode — area / click multi-selection. */
@@ -281,6 +286,8 @@ const props = withDefaults(
     cardMenu?: ((nodeId: string) => readonly FlowCardMenuItem[]) | null
     /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
     holds?: ReadonlyMap<string, boolean>
+    /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+    discards?: ReadonlyMap<string, boolean>
   }>(),
   { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null },
 )
@@ -301,6 +308,10 @@ const emit = defineEmits<{
   'cancel-placement': []
   'node-connect': [connection: { source: string; target: string }]
   'node-remove': [nodeId: string]
+  /** F154-7: Delete / Backspace on a multi-selection. */
+  'nodes-remove': [nodeIds: string[]]
+  /** F154-7: Ctrl / Cmd + C · X · V on the selected cards. */
+  'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
   /** flowgate.v02.0056 F2-1: a card's [승인]. */
@@ -313,7 +324,7 @@ const emit = defineEmits<{
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 /** The first display and 화면 맞춤 fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
@@ -367,6 +378,19 @@ function graphIdOf(id: string): string {
   return id
 }
 
+// ── F116: the line focus ─────────────────────────────────────────────────────────────────────────────────────
+/** The person clicked the focused card / arrow again: every line is shown until the selection changes. */
+const lineFocusReleased = ref(false)
+/** The focused line's cards and arrows, or null (every line shown). */
+const focus = computed(() => {
+  if (props.selectMode || lineFocusReleased.value) return null
+  const lineNo = focusedLine(props.graph, selection.value, selectedEdgeId.value)
+  return lineNo === null ? null : lineFocus(props.graph, lineNo)
+})
+watch(() => `${selection.value.join(' ')}|${selectedEdgeId.value ?? ''}`, () => {
+  lineFocusReleased.value = false
+})
+
 const nodes = computed(() => {
   void heldRedraw.value
   const mapped = toVueFlowNodes(props.graph, selection.value, issueMap.value, {
@@ -375,6 +399,8 @@ const nodes = computed(() => {
     approvingNodeId: props.approvingNodeId,
     marks: props.marks,
     holds: props.holds,
+    discards: props.discards,
+    focusLine: focus.value,
   })
   if (heldAt.size === 0) return mapped
   const names = heldRenames()
@@ -386,7 +412,7 @@ const nodes = computed(() => {
 })
 const edges = computed(() => {
   void heldRedraw.value
-  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks)
+  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks, focus.value)
   const names = heldAt.size === 0 ? heldNames : heldRenames()
   if (names.size === 0) return drawn
   return drawn.map((edge) => (names.has(edge.source) || names.has(edge.target)
@@ -480,6 +506,9 @@ async function applyViewRequest(request: CanvasViewRequest) {
 }
 
 function onNodeClick({ node }: NodeMouseEvent) {
+  // F116: a second click on the card alone selected shows every line again (a third focuses its line once more).
+  const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
+  lineFocusReleased.value = again ? !lineFocusReleased.value : false
   selectedEdgeId.value = null
   // [선택] mode: the click toggled the Node in Vue Flow's selection (onNodesChange sent it up).
   if (props.selectMode) return
@@ -536,7 +565,7 @@ const cardMenuItems = computed<ContextMenuItem[]>(() => {
     const label = t(`gui.designer.center.card_menu.${entry.key}`)
     return {
       key: entry.key,
-      label: entry.reason ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
+      label: entry.reason && te(`gui.designer.center.card_menu.reasons.${entry.reason}`) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(`gui.designer.center.card_menu.reasons.${entry.reason}`) }) : label,
       disabled: entry.disabled,
       danger: entry.danger,
     }
@@ -562,14 +591,6 @@ function onCardMenuSelect(entry: ContextMenuItem) {
 
 // ── the earlier change the earlier implementation: the Designer context menu ─────────────────────────────────────────────
 
-/** The Designer context menu's Canvas side (contextMenu/attach), provided by the Designer Shell; null elsewhere. */
-interface CanvasContextMenu {
-  canvas(
-    event: MouseEvent,
-    entry: { flowId: string; kind: 'canvas' | 'node' | 'edge'; nodeId?: string; edgeId?: string; canvas?: { x: number; y: number }; fallback?: HTMLElement | null },
-  ): boolean
-  guardCanvas(element: HTMLElement): () => void
-}
 const contextMenu = inject<CanvasContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 let releaseGuard: (() => void) | null = null
 
@@ -596,6 +617,8 @@ function onCanvasContextMenu(event: MouseEvent) {
 // ── the earlier change the earlier implementation: Edge selection and removal ───────────────────────────────────────
 
 function onEdgeClick({ edge }: EdgeMouseEvent) {
+  // F116: a second click on the selected arrow shows every line again.
+  lineFocusReleased.value = selectedEdgeId.value === edge.id ? !lineFocusReleased.value : false
   selectedEdgeId.value = edge.id
   // The whole Node selection ends, one Node or a [선택] group (selectedNodeId is null for a group).
   if (selection.value.length > 0) emit('select-node', null)
@@ -748,6 +771,16 @@ function onKeydown(event: KeyboardEvent) {
     emit('undo')
     return
   }
+  // F154-7: copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase()
+    const command = key === 'c' || event.code === 'KeyC' ? 'copy' : key === 'x' || event.code === 'KeyX' ? 'cut' : key === 'v' || event.code === 'KeyV' ? 'paste' : null
+    if (command && (command === 'paste' || !window.getSelection()?.toString())) {
+      event.preventDefault()
+      emit('card-edit', command, [...selection.value])
+      return
+    }
+  }
   if (!props.editable) return
   if ((event.key === 'Delete' || event.key === 'Backspace') && props.selectedNodeId) {
     const node = props.graph.nodes.find((n) => n.id === props.selectedNodeId)
@@ -755,6 +788,9 @@ function onKeydown(event: KeyboardEvent) {
       event.preventDefault()
       emit('node-remove', node.id)
     }
+  } else if ((event.key === 'Delete' || event.key === 'Backspace') && selection.value.length > 1) {
+    event.preventDefault()
+    emit('nodes-remove', [...selection.value])
   }
 }
 
@@ -803,88 +839,4 @@ watch(
 )
 </script>
 
-<style scoped>
-/* Fills the Canvas area; Vue Flow needs a parent with a real width and height. */
-.flow-canvas {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--fg2-bg);
-}
-
-.flow-canvas-grid {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(154, 181, 210, 0.22) 1px, transparent 1.2px);
-  pointer-events: none;
-}
-
-.flow-canvas-flow {
-  position: absolute;
-  inset: 0;
-}
-
-/* Vue Flow's own look is not used (its default theme stylesheet is never loaded):
-   FlowNodeCard / FlowEdgePath draw everything, the library wrappers stay transparent. */
-.flow-canvas-flow :deep(.vue-flow__node) {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.flow-canvas-flow :deep(.vue-flow__pane) {
-  cursor: grab;
-}
-
-.flow-canvas-flow :deep(.vue-flow__pane.dragging) {
-  cursor: grabbing;
-}
-
-.flow-canvas.is-placing :deep(.vue-flow__pane) {
-  cursor: crosshair;
-}
-
-/* flowgate.v02.0059 T#1: [선택] mode — a drag on the empty Canvas draws the selection rectangle. */
-.flow-canvas.is-select-mode :deep(.vue-flow__pane) {
-  cursor: crosshair;
-}
-
-.flow-canvas-flow :deep(.vue-flow__selection) {
-  border: 1px dashed rgba(88, 166, 255, 0.85);
-  background: rgba(88, 166, 255, 0.1);
-}
-
-/* Vue Flow's own box around the selected cards is not used: the cards stay clickable (add /
-   remove) and a selection is dragged by any of its cards, through the usual Node drop. */
-.flow-canvas-flow :deep(.vue-flow__nodesselection) {
-  display: none;
-}
-
-/* while a connection is dragged, a connectable card takes the
-   drop anywhere on it (its whole-card target handle) and lights up under the pointer; the start
-   strips step aside so they never catch the drop. */
-.flow-canvas.is-connecting :deep(.flow-node-drop) {
-  pointer-events: all;
-  cursor: crosshair;
-}
-
-.flow-canvas.is-connecting :deep(.flow-node-link) {
-  pointer-events: none;
-}
-
-.flow-canvas.is-connecting :deep(.flow-node-drop:hover),
-.flow-canvas.is-connecting :deep(.flow-node-drop.vue-flow__handle-valid) {
-  background: color-mix(in srgb, var(--flow-node-accent) 14%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-node-accent) 75%, transparent);
-}
-
-.flow-canvas-sample {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  pointer-events: none;
-}
-
-/* the run lock's note, top left (the sample badge keeps the top right). */
-</style>
+<style scoped src="./flowCanvas.css"></style>

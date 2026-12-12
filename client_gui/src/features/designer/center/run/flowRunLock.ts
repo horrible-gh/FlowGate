@@ -1,5 +1,5 @@
 // what a Flow's run means for editing and for the Canvas lines, by the server's rules
-// (flowgate.graph_run.editing, the earlier implementation). Pure: no Vue, no transport.
+// (flowgate.flow.graph.run.editing, the earlier implementation). Pure: no Vue, no transport.
 //
 // - Run lock: a run that is running, paused or stopping locks every structure edit of its Flow (Canvas: nodes and
 //   lines added / removed / changed; Inspector: card settings). Viewing, panning, zooming and moving cards stay.
@@ -91,7 +91,7 @@ export function editLockOf(run: Pick<FlowRunInfo, 'status' | 'nodeRuns'> | null 
   return known ? null : 'unknown'
 }
 
-type NodeRunFacts = Pick<FlowRunNodeInfo, 'status' | 'integrationStatus' | 'runningExecutionCount' | 'requestedExecutionCount' | 'nodeRunning'>
+type NodeRunFacts = Pick<FlowRunNodeInfo, 'status' | 'integrationStatus' | 'runningExecutionCount' | 'requestedExecutionCount' | 'nodeRunning' | 'discarded'>
 
 /** The run read's node runs of the nodes `graph` shows, by node key (a node added to the draft has none). */
 function runNodesOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<string, FlowRunNodeInfo> {
@@ -113,11 +113,21 @@ function nodeRunsOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<
   return out
 }
 
-/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run). */
+/**
+ * F154-8: the lock a discarded card's delete waits on — none while the run is running or paused with no Git gate work
+ * (server `editing.DISCARD_DELETE`); stopping, Git gate work, an unknown status and an archived Flow keep `lock`.
+ */
+export function discardDeleteLock(lock: FlowEditLock, graph: FlowGraph | null, run: FlowRunInfo | null | undefined, gateSource: GateActivitySource = 'run'): FlowEditLock {
+  if (lock !== 'run' || gateGitActiveBy(graph, run, gateSource)) return lock
+  return run?.status === 'running' || run?.status === 'paused' ? null : lock
+}
+
+/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run; F154-6: not a discarded card). */
 export function protectedNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Set<string> {
   const out = new Set<string>()
   for (const [id, nodeRun] of nodeRunsOf(graph, run)) {
-    if (PROTECTED_NODE_STATES.includes(nodeRun.status)) out.add(id)
+    const discarded = typeof nodeRun.discarded === 'boolean' ? nodeRun.discarded : graph.discards?.[id] === true
+    if (PROTECTED_NODE_STATES.includes(nodeRun.status) && !discarded) out.add(id)
   }
   return out
 }

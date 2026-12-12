@@ -50,3 +50,24 @@ to allocate again for its surface, preventing a menu opened inside it from
 receiving the same z-index. Its document `focusin` trap likewise permits focus
 under an element with a higher z-index, allocated after the modal opened, such
 as a ContextMenu inside it.
+
+## explorer/
+
+F91-3 moved the tree row primitives shared by the Project and File Explorers here
+from `features/designer/shared/`: `ExplorerRowFrame`, `TreeCaret` and `ExplorerIcon`.
+They import nothing.
+
+## inspector/
+
+F91-3 moved the Inspector display parts used outside the Designer (Q&A windows, AI
+role settings) here from `features/designer/inspector/parts/`: `InspectorFailureIcon`,
+`InspectorReadFailure`, `InspectorPaneState`, `InspectorReason` and
+`InspectorStatusChip`. They import only `ui/` primitives and vue-i18n, and use only the
+shared `gui.designer.inspector.pane` strings.
+
+## flow/
+
+F91-18 split the Flow tab's marks out so the tab and the project tree draw the same ones:
+`FlowRunMark` (`state`: running / paused / stopping) and `FlowChatMark` (chat AI responding).
+They import only vue, vue-i18n and `ui/ChatBubbleIcon`, and use the existing
+`gui.designer.center.tab_run.*` / `tab_chat` strings. `tooltip=false` drops the title.

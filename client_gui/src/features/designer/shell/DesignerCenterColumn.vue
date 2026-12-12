@@ -40,7 +40,7 @@
       v-show="terminalFillActive"
       ref="terminalFillPlace"
       class="designer-terminal-fill"
-      :style="{ top: `${tabBarBottom}px` }"
+      :style="{ top: `${tabBarBottom}px`, ...unzoomStyle() }"
       data-test="designer-terminal-fill"
     />
   </div>
@@ -53,7 +53,8 @@ import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
 import { OPEN_CARD_EVENT } from '../inspector/features/verification/verificationModel'
 import { openDocument } from '../inspector/openDocument'
-import { requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { requestTestCardBrief, requestTestCardReport, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { isTestCardLines } from '../center/graph/testCardLines'
 import { cardDocumentButtons, type CardDocumentOpen } from '../center/canvas/cardDocumentButtons'
 import type { CanvasViewport } from '../center/canvasView'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -63,6 +64,7 @@ import DesignerResizeHandle from './DesignerResizeHandle.vue'
 import { provide } from 'vue'
 import DesignerWorkspace from './DesignerWorkspace.vue'
 import { fitBottomHeight } from './designerLayout'
+import { fontScale, unzoomStyle, uiZoom } from '@/core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
@@ -285,6 +287,13 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
       lineDocId: node.cardDocuments?.find((line) => line.slot === 'plan')?.docId ?? null,
     }
   },
+  // F137: the card's 폐기… / 폐기 취소 in the Inspector ⋯ menu — the Canvas card menu's own items and path.
+  cardActions(flowId: string, nodeKey: string) {
+    return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
+  },
+  chooseCardAction(flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') {
+    props.center.chooseCardMenu(flowId, nodeKey, key)
+  },
   host(intent: { readonly kind: string; readonly nodeId?: string; readonly tool?: string; readonly flowId?: string; readonly originClientId?: string }) {
     const flowId = props.center.state.activeFlowId
     if (intent.kind === 'select-node' && flowId !== null && intent.nodeId) props.center.selectNode(flowId, intent.nodeId)
@@ -303,13 +312,27 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (load?.status !== 'ready') return
   const node = load.graph.nodes.find(item => item.id === requested.nodeId)
   if (!node) return
-  const doc = cardDocumentButtons(node).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario)
+  const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
+  // F81-30: the test card's 지시서 opens as the Inspector's 지시서 line does (written: the document, blank: ✎'s window).
+  if (doc.brief) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardBrief({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
   // F81-9: a TS document always opens as the scenario — the card is selected and its scenario window opens (the
   // Inspector's TestCardWindowHost), never a 지시서 document window.
   if (doc.scenario) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardScenario({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
+  // F81-23: a test card's report opens as the report window (the result list), never a document window.
+  if (doc.report && (isTestCardLines(node.cardDocuments) || doc.docType?.trim().toUpperCase() === 'TSR')) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardReport({ projectId, flowId, nodeKey: node.id })
     props.center.selectNode(flowId, node.id)
     return
   }
@@ -350,6 +373,9 @@ function measureTabBar(): void {
   tabBarBottom.value = column && bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom - column.getBoundingClientRect().top)) : 0
 }
 watch(terminalFillActive, (on) => { if (on) void nextTick(measureTabBar) })
+// F160-3: the place undoes the Designer's 전체 zoom (xterm.js draws its own size, 13 × 전체 × 터미널), so its `top` is in
+// viewport px — measured again when 전체 or 패널 (the tab strip's own zoom) changes the tab strip's height.
+watch(() => uiZoom.value * fontScale.panel, () => { if (terminalFillActive.value) void nextTick(measureTabBar) })
 onMounted(() => terminalFill?.setTarget(terminalFillPlace.value))
 onBeforeUnmount(() => terminalFill?.setTarget(null))
 

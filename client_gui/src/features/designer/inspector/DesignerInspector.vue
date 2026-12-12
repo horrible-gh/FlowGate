@@ -38,7 +38,7 @@
     <div v-if="unselected" class="designer-inspector-frame" data-test="designer-inspector-frame" />
     <div v-else-if="!target" class="designer-inspector-empty" data-test="designer-inspector-empty" />
     <template v-else>
-      <InspectorHeader :target="target">
+      <InspectorHeader :target="target" :card-actions="headerCardActions" @card-action="chooseHeaderCardAction">
         <template v-if="headerKind" #kind>
           <component :is="headerKind.headerKind" :key="headerKind.key" :target="target" />
         </template>
@@ -160,12 +160,16 @@ const props = withDefaults(
      * tells it (its own card).
      */
     cardRun?: WorkPlanCardRun | null
+    /** F137: the card's 폐기… / 폐기 취소 items now (the Center session's card menu); null = none. */
+    cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
+    /** F137: choosing one of them. */
+    chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
     /**
      * flowgate.v02test.0042: a request to show one tab of one card (the Canvas card's 병합 충돌, a notification's [열기],
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
-  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowRunLock: null, cardRun: null },
+  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowRunLock: null, cardRun: null, cardActions: null, chooseCardAction: null },
 )
 
 const emit = defineEmits<{ host: [intent: InspectorHostIntent] }>()
@@ -294,6 +298,18 @@ const headerMetas = computed(() => contributions.value.filter((entry) => entry.h
 const headerActions = computed(() => contributions.value.filter((entry) => entry.headerAction))
 const headerKind = computed(() => contributions.value.find((entry) => entry.headerKind) ?? null)
 const headerMenus = computed(() => contributions.value.filter((entry) => entry.headerMenu))
+// F137: the selected card's 폐기… / 폐기 취소 in the ⋯ menu (only while the card is the target and writable).
+type CardAction = { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }
+const headerCardActions = computed<CardAction[]>(() => {
+  const current = props.unselected ? null : target.value
+  if (!current || !props.cardActions || !('flowId' in current) || !current.flowId || !current.nodeId) return []
+  return props.cardActions(current.flowId, current.nodeId)
+    .filter((item): item is CardAction => item.key === 'discard' || item.key === 'discard_cancel')
+})
+function chooseHeaderCardAction(key: 'discard' | 'discard_cancel') {
+  const current = target.value
+  if (current && 'flowId' in current && current.flowId && current.nodeId) props.chooseCardAction?.(current.flowId, current.nodeId, key)
+}
 const headerState = computed(() => contributions.value.find((entry) => entry.headerState && (!entry.headerStateApplies || (target.value && entry.headerStateApplies(target.value)))) ?? null)
 const headerMemo = computed(() => contributions.value.find((entry) => entry.headerMemo) ?? null)
 
@@ -301,6 +317,8 @@ const tabs = computed(() => {
   if (!target.value || props.unselected) return []
   // A 확인 card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
   if (inspectorSettingsKind(target.value) === 'check') return ['settings'] as InspectorTabKey[]
+  // A command card (실행) has no run settings and no AI: the documents tab (its 커맨드 · 실행 기록 lines) and Q&A only.
+  if (target.value.nodeType === 'exec') return ['documents', 'qna'] as InspectorTabKey[]
   const requirement = ['R', 'B'].includes(target.value.cardDocType ?? '')
   return INSPECTOR_TABS.filter(key => {
     if (key === 'ai' || (key === 'settings' && requirement)) {

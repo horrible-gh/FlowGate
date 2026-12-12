@@ -15,11 +15,14 @@ import type { InspectorTarget } from '@/features/designer/inspector/inspectorTar
 import { prepareInspectorI18n, targetOf } from '../../support/inspectorSupport'
 import { TS_DOC, TS_NODE, testSelection, tsDocument, liveRun, runRow } from '../testSpecFixtures'
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), node: vi.fn(), choices: vi.fn(), setting: vi.fn(), guard: vi.fn(), activity: vi.fn(), save: vi.fn(), rawRead: vi.fn(), rawSave: vi.fn(), ai: vi.fn(), history: vi.fn(), briefRead: vi.fn(), briefSave: vi.fn(), retry: vi.fn(), remarks: vi.fn(), remarkUpdate: vi.fn(), enter: vi.fn(), evidence: vi.fn() }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), node: vi.fn(), choices: vi.fn(), setting: vi.fn(), guard: vi.fn(), activity: vi.fn(), save: vi.fn(), rawRead: vi.fn(), rawSave: vi.fn(), ai: vi.fn(), history: vi.fn(), briefRead: vi.fn(), briefSave: vi.fn(), retry: vi.fn(), remarks: vi.fn(), remarkUpdate: vi.fn(), enter: vi.fn(), evidence: vi.fn(), myTimeout: vi.fn() }))
 vi.mock('@/features/document', async (original) => {
   const actual = await original<typeof import('@/features/document')>()
   return { ...actual, testSpecRead: mocks.read, settingsNodeRead: mocks.node, settingsChoicesRead: mocks.choices, settingsNodeWrite: mocks.setting,
     reviewDocumentRead: mocks.guard, reviewActivityRead: mocks.activity, documentHistoryRead: mocks.history,
+    // F123-3: a new code case's first time limit (my effective value); none (null) unless a test answers it.
+    settingsMyCodeCaseTimeout: async () => (await mocks.myTimeout()) ?? null,
+
     // F81: the case window's ▶ 실행 and the remark window's ✓ 해결 use these existing calls.
     testSpecResultEnter: mocks.enter, testSpecCaseRun: (...args: unknown[]) => mocks.retry(...args), testSpecRemarksRead: (...args: unknown[]) => mocks.remarks(...args), testSpecRemarkUpdate: (...args: unknown[]) => mocks.remarkUpdate(...args),
     // the windows read and save through the card document v2 calls. The bridge below answers them from
@@ -351,6 +354,38 @@ describe('T0015 authoring regression', () => {
     context.openWindow('case', 'TC-3'); await flushPromises()
     expect(w.get('[data-test="case-title"]').element).toHaveProperty('value', 'New case')
   })
+  async function fillNewCase(w: VueWrapper) {
+    await w.get('[data-test="case-title"]').setValue('New case')
+    await w.get('[data-test="case-requirement"]').setValue('R new')
+    await w.get('[data-test="case-procedure"]').setValue('Inspect')
+    await w.get('[data-test="case-expected"]').setValue('Visible')
+    await w.get('[data-test="case-command"]').setValue('node --test tests/new.test.mjs')
+    mocks.save.mockImplementation(async (_id, payload) => { server.cases = payload })
+  }
+  it('F123-3: a new code case is saved only after my own first time limit is read, and with it', async () => {
+    const read = defer<number | null>()
+    mocks.myTimeout.mockImplementation(() => read.promise)
+    const w = await render('case')
+    context.closeWindow('case'); context.openWindow('case', '__new__'); await flushPromises()
+    await fillNewCase(w)
+    expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="case-save"]').trigger('click'); await flushPromises()
+    expect(mocks.save).not.toHaveBeenCalled()
+    read.resolve(600); await flushPromises()
+    expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeUndefined()
+    await w.get('[data-test="case-save"]').trigger('click'); await flushPromises()
+    expect(mocks.save.mock.calls[0][1][2]).toMatchObject({ case_id: 'TC-3', timeout_sec: 600 })
+  })
+  it('F123-3: a new code case keeps the system first time limit (5 minutes) only when the read fails', async () => {
+    const read = defer<number | null>()
+    mocks.myTimeout.mockImplementation(() => read.promise)
+    const w = await render('case')
+    context.closeWindow('case'); context.openWindow('case', '__new__'); await flushPromises()
+    await fillNewCase(w)
+    read.resolve(null); await flushPromises()
+    await w.get('[data-test="case-save"]').trigger('click'); await flushPromises()
+    expect(mocks.save.mock.calls[0][1][2]).toMatchObject({ case_id: 'TC-3', timeout_sec: 300 })
+  })
 })
 
 describe('TR0016 rev1 verification modes and the case save contract', () => {
@@ -673,4 +708,40 @@ it.each(['exit_zero_required', 'output_evidence_required'])('allows a human pass
   await flushPromises()
   expect(mocks.enter).toHaveBeenCalledWith(TS_DOC, { case_id: 'TC-1', result: 'pass' })
   expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
+})
+
+describe('F172-17 case window: fewer words', () => {
+  const segmentOn = (w: VueWrapper, name: string) => w.get(`[data-test="${name}"]`).findAll('button').find(b => b.attributes('aria-checked') === 'true')!.text()
+  const labels = (w: VueWrapper, name: string) => w.get(`[data-test="${name}"]`).findAll('button').map(b => b.text())
+
+  it('a read-only revision view says so once: a 🔒 badge on the heading (reason as its tooltip), no sentence under the result, the run button or the save bar', async () => {
+    selected = shallowRef({ ...makeTarget(), readOnly: 'revision' } as InspectorTarget)
+    const w = await render('case')
+    expect(w.findAll('[data-test="case-readonly"]')).toHaveLength(1)
+    const badge = w.get('[data-test="case-readonly"]')
+    expect(badge.text()).toContain('읽기 전용')
+    expect(badge.attributes('title')).toBe('확정 리비전을 보고 있어 바꿀 수 없습니다')
+    expect(w.text()).not.toContain('읽기 전용입니다')
+    expect(w.text()).not.toContain('draft 보기에서')
+    expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-run-reason"]').exists()).toBe(false)
+  })
+
+  it('an editable view has no badge', async () => {
+    const w = await render('case')
+    expect(w.find('[data-test="case-readonly"]').exists()).toBe(false)
+  })
+
+  it.each([['automated', '코드 실행'], ['ai', 'AI 확인'], ['manual', '사람 확인']] as const)('shows the stored check as it is: %s → %s', async (mode, label) => {
+    server = tsDocument({ title: 'Keep H1', intro: 'Keep intro', cases: [{ ...fullCases()[0], execution_mode: mode }, fullCases()[1]] })
+    const w = await render('case')
+    expect(labels(w, 'case-mode')).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
+    expect(segmentOn(w, 'case-mode')).toBe(label)
+  })
+
+  it('the time limit explanation is a tooltip, not a line that is always there', async () => {
+    const w = await render('case')
+    expect(w.find('[data-test="case-timeout-hint"]').exists()).toBe(false)
+    expect(w.get('[data-test="case-timeout-field"]').attributes('title')).toContain('1분~30분')
+  })
 })

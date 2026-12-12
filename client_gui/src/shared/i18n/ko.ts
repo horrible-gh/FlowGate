@@ -22,9 +22,10 @@ export default {
       os_username: 'OS 계정 이름',
       os_username_placeholder: '예: DOMAIN\\user 또는 user',
       os_submit: 'OS 계정으로 로그인',
-      os_back: 'FlowGate 계정으로 로그인',
+      os_back: `${PRODUCT_NAME} 계정으로 로그인`,
       os_unavailable: '이 서버에서는 OS 로그인을 쓸 수 없습니다.',
       contact_admin: '관리자에게 문의하세요.',
+      admin_setup_failed: '관리자 생성 실패 — 서버 로그 확인',
       required: '사용자명과 비밀번호를 입력해 주세요.',
       submit: '로그인',
       forgot_password: '비밀번호를 잊으셨나요?',
@@ -200,6 +201,12 @@ export default {
         required_for_remote_cli: '원격 CLI에서는 반드시 고르세요.',
         invalid_target_agent: '선택한 Agent를 찾을 수 없습니다.',
         target_agent_unavailable: '선택한 Agent를 쓸 수 없습니다.',
+        required_for_remote_api: '원격 API에서는 반드시 고르세요.',
+        target_agent_no_api: '선택한 Agent가 API 실행(ai_api)을 보고하지 않았습니다. API를 실행할 수 있는 Agent를 고르세요.',
+        invalid_url: 'http:// 또는 https://로 시작하는 주소를 넣으세요. 공백, 계정 정보, ? 또는 # 뒤 내용은 넣을 수 없습니다.',
+        required_for_custom: '직접 입력에서는 반드시 입력해야 합니다.',
+        // F130: a personal local API is called by this server, so only a public address can be saved.
+        private_address: '내 AI의 로컬 API는 공개 인터넷 주소만 쓸 수 있습니다. localhost, 127.x, 10.x, 172.16~31.x, 192.168.x, 169.254.x 같은 내부 주소는 저장할 수 없습니다. 사내망 모델은 원격 API로 등록하세요.',
       },
       toast_invalid: '입력값이 올바르지 않습니다. 각 항목을 확인하세요.',
       unsaved_badge: '저장 안 됨',
@@ -332,6 +339,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine 소스/Git/원장 복구가 끝나지 않아 삭제 또는 일반 변경을 진행할 수 없습니다.',
           TR2_ACTIVE_SOURCE_EFFECT: '현재 소스에 활성 TR2 반영 효과가 남아 있어 문서를 삭제할 수 없습니다. 먼저 Time Machine으로 해당 반영을 취소하세요.',
+          TR2_RETIRED: 'TR2 반영 지시·승인은 더 이상 쓰지 않습니다. 기존 TR2 문서는 열람만 할 수 있습니다.',
         },
       },
       gate: {

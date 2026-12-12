@@ -25,7 +25,9 @@
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
+    <!-- F160-3: the Flow tabs follow the 패널 font size (on top of 전체, which the Designer root carries). -->
     <FlowTabStrip
+      :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
       :active-flow-id="center.state.activeFlowId"
       :run-states="tabRunStates"
@@ -40,7 +42,8 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <div class="designer-center-canvas-area">
+    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's 전체 font size zoom. -->
+    <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState
           v-if="!load || load.status === 'loading'"
@@ -70,7 +73,6 @@
           :selected-node-ids="view?.selectedNodeIds ?? []"
           :select-mode="center.selectMode.value"
           :view-request="center.viewRequest.value?.flowId === activeTab.flowId ? center.viewRequest.value : null"
-          :sample="center.isSampleSource"
           :placing="placing"
           :move-step="moveStep"
           @select-node="center.selectNode(activeTab.flowId, $event)"
@@ -89,6 +91,8 @@
           @cancel-placement="emit('cancel-placement')"
           @node-connect="center.connectNodes(activeTab.flowId, $event.source, $event.target)"
           @node-remove="center.removeNode(activeTab.flowId, $event)"
+          @nodes-remove="center.removeNodes(activeTab.flowId, $event)"
+          @card-edit="(command, nodeIds) => activeTab && onCardEdit(activeTab.flowId, command, nodeIds)"
           @edge-remove="center.removeEdge(activeTab.flowId, $event)"
           @undo="center.undoEdit(activeTab.flowId)"
           :can-approve="center.canApproveFlow(activeTab.flowId)"
@@ -99,17 +103,30 @@
           @node-conflict="openCardMerge(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
+          :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <DraftActionNotice :notice="edit?.notice ?? null" />
-        <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
       </template>
     </div>
     <GraphTimeMachineDialog
       :dialog="timeMachine"
       :titles="timeMachineTitles"
+      :numbers="timeMachineNumbers"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
+      @open-conflict="openTimeMachineConflict"
+    />
+    <CardDiscardDialog
+      :dialog="cardDiscard"
+      :titles="cardDiscardTitles"
+      @confirm="(reason: string) => center.confirmCardDiscard(reason)"
+      @close="center.closeCardDiscard?.()"
+    />
+    <MultiCardSettingsDialog
+      :dialog="multiSettings"
+      :project-id="center.state.projectId"
+      @apply="(values) => center.applyMultiSettings(values)"
+      @close="center.closeMultiSettings()"
     />
   </div>
 </template>
@@ -132,9 +149,10 @@ import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGi
 import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
-import RevisionNotice from './RevisionNotice.vue'
-import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
+import CardDiscardDialog from './run/CardDiscardDialog.vue'
+import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
+import { areaZoomStyle, unzoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession
@@ -171,12 +189,26 @@ function openCardMerge(flowId: string, nodeKey: string) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } }))
 }
 
+/**
+ * F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
+ * window (DesignerGitPanel listens for `fg:open_git_conflict`); the dialog closes, the operation goes on once it is resolved.
+ */
+function openTimeMachineConflict(mergeId: number) {
+  const flowId = timeMachine.value?.flowId ?? activeTab.value?.flowId
+  if (!flowId) return
+  props.center.closeTimeMachine()
+  emit('show-tool', 'git')
+  window.dispatchEvent(new CustomEvent('fg:open_git_conflict', { detail: { groupId: flowId, mergeId } }))
+}
+
 function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
   if (activeTab.value) props.center.chooseCardMenu(activeTab.value.flowId, nodeId, key)
 }
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
+/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
  * paused / stopping) and confirmed by a read; a status not confirmed yet shows no mark. Every opened tab reads its run
@@ -184,7 +216,7 @@ const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab
  */
 /** how each Flow's last chat answer ended, as the finish event said (taken once by the marks). */
 const chatFinishes: Record<string, FlowTabChatEnd> = {}
-const tabChatStates = useFlowChatActivity(() => props.center.state.projectId, () => props.center.state.tabs.map(tab => tab.flowId),
+const tabChatStates = useFlowChatActivity(() => [...new Set(props.center.state.tabs.map(tab => tab.projectId))], () => props.center.state.tabs.map(tab => tab.flowId),
   (flowId, failed) => { chatFinishes[flowId] = failed ? 'failed' : 'done' })
 // Read the same current gate and integration facts as the Canvas, for every open Flow.
 const tabConflicts = computed(() => {
@@ -237,6 +269,7 @@ const tabArchived = computed(() => ({ ...archiveShown }))
 
 const tabMarks = useFlowTabMarks({
   projectId: () => props.center.state.projectId,
+  projectOf: (flowId) => props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null,
   tabs: () => props.center.state.tabs.map((tab) => tab.flowId),
   activeFlowId: () => props.center.state.activeFlowId,
   runs: () => {
@@ -280,23 +313,32 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
+// F154-7: the shared settings window of a multi-selection.
+const multiSettings = computed(() => props.center.multiSettings.value)
+/** F154-7: Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
+function onCardEdit(flowId: string, command: 'copy' | 'cut' | 'paste', nodeIds: readonly string[]) {
+  if (command === 'paste') props.center.pasteNodes(flowId)
+  else if (nodeIds.length && command === 'copy') props.center.copyNodes(flowId, nodeIds)
+  else if (nodeIds.length) props.center.cutNodes(flowId, nodeIds)
+}
+// F137: the card discard confirmation and its Flow's card titles.
+const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
+const cardDiscardTitles = computed(() => {
+  const flowId = cardDiscard.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
+})
+/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+const timeMachineNumbers = computed(() => {
+  const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  const numbers = new Map<string, string>()
+  if (load?.status === 'ready') for (const node of load.graph.nodes) if (node.cardRef?.local) numbers.set(node.id, node.cardRef.local)
+  return numbers
+})
 </script>
 
 <style scoped>
-.designer-storage-error {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: var(--fg2-bg);
-  color: var(--fg2-danger, #c43b3b);
-}
-
 .designer-center {
   display: flex;
   flex: 1 1 auto;
@@ -316,5 +358,16 @@ const timeMachineTitles = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* F116-9: the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
+   height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
+   inset 0) — here it is a flex item instead, keeping at least 30% of the area.
+   F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
+.designer-center-canvas-area > :deep(.flow-canvas) {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 30%;
 }
 </style>

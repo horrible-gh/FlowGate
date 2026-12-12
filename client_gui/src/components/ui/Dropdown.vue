@@ -27,13 +27,30 @@
 // alongside the caller's own `@click="toggle"` on the trigger slot's `toggle` (the click
 // bubbles from the trigger element up through the wrapper). `toggle`/`open`/`close` are only
 // ever invoked once, by whatever element the caller wires them to via the scoped trigger slot.
+//
+// Opened from the Designer, the menu follows its overall font size zoom (`popupZoom`, 1 elsewhere); its
+// place is measured in viewport px and divided by that zoom (`popupPx`), so it still opens at the trigger.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
+import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 const isOpen = ref(false)
 const triggerWrapRef = ref<HTMLElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
-const menuPosition = ref<Record<string, string>>({})
+// The trigger's measured place in viewport px (null before the first open).
+const menuAnchor = ref<{ top: number; left: number } | null>(null)
+const menuPosition = computed<Record<string, string>>(() => {
+  const at = menuAnchor.value
+  if (!at) return {}
+  const zoom = popupZoom()
+  return {
+    position: 'fixed',
+    top: popupPx(at.top, zoom),
+    left: popupPx(at.left, zoom),
+    transform: 'translateX(-100%)',
+    ...zoomStyle(zoom),
+  }
+})
 // Allocated anew on every open(); null only before the first open.
 const menuZIndex = ref<number | null>(null)
 const menuStyle = computed<Record<string, string>>(() =>
@@ -48,12 +65,7 @@ function positionMenu() {
   const trigger = triggerWrapRef.value?.firstElementChild as HTMLElement | null
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
-  menuPosition.value = {
-    position: 'fixed',
-    top: `${rect.bottom + 6}px`,
-    left: `${rect.right}px`,
-    transform: 'translateX(-100%)',
-  }
+  menuAnchor.value = { top: rect.bottom + 6 * popupZoom(), left: rect.right }
 }
 
 function open() {

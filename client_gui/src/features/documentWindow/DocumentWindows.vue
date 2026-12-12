@@ -11,6 +11,8 @@
   <DocumentAiWindow v-for="win in aiWindows" :key="`ai:${win.docId}`" :win="win" />
   <!-- and every work plan edit window (features/workPlanWindow; opened from the WP card in the earlier implementation). -->
   <WorkPlanEditWindows />
+  <!-- F99-3: and the 반영결과 window and 파일 비교 window of a card (features/reflectionWindow; opened from the card's 반영결과 line). -->
+  <ReflectionWindows />
   <ToastHost :toasts="ioToasts" :dismiss-label="t('gui.document_window.close')" @dismiss="(id) => dismissDocumentIoNotice(Number(id))" />
 </template>
 
@@ -18,6 +20,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
+import { ReflectionWindows } from '@/features/reflectionWindow'
 import WorkPlanEditWindows from '@/features/workPlanWindow/WorkPlanEditWindows.vue'
 import DocumentAiWindow from './DocumentAiWindow.vue'
 import DocumentHistoryWindow from './DocumentHistoryWindow.vue'

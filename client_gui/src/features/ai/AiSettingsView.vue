@@ -31,6 +31,7 @@
         <template v-if="activeTab === 'evaluation'">
           <AiEvaluationPanel
             :providers="activeProviders"
+            :own-providers="activeOwnProviders"
             @changed="loadData"
           />
         </template>
@@ -52,6 +53,7 @@
           <AiGroupsPanel
             v-else
             :providers="activeProviders"
+            :own-providers="activeOwnProviders"
             :initial-groups="groups"
             @changed="loadData"
           />
@@ -70,7 +72,7 @@ import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import type { TabItem } from '@/components/ui/Tabs.vue'
-import { fetchVisibleSystemAi, listAiGroups } from './api'
+import { fetchMyAi, fetchVisibleSystemAi, listAiGroups } from './api'
 import type { AiGroup, ProviderItem } from './types'
 import AiEvaluationPanel from './evaluation/AiEvaluationPanel.vue'
 import AiGroupsPanel from './groups/AiGroupsPanel.vue'
@@ -90,8 +92,10 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = ref<string | null>(null)
 
-// The AI evaluation and groups can use: every enabled system AI (the server runs no other).
+// The AI evaluation and groups can use: every enabled system AI.
 const systemProviders = ref<ProviderItem[]>([])
+// F90-50: my own AI (내 AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
+const ownProviders = ref<ProviderItem[]>([])
 const groups = ref<AiGroup[]>([])
 const sectionErrors = ref<{ groups?: string | null }>({})
 
@@ -104,6 +108,9 @@ const extraTabs = computed<TabItem[]>(() => [
 
 const activeProviders = computed<ProviderItem[]>(() =>
   systemProviders.value.filter((p) => p.enabled !== false)
+)
+const activeOwnProviders = computed<ProviderItem[]>(() =>
+  ownProviders.value.filter((p) => p.enabled !== false && p.owner_scope !== 'system')
 )
 
 // Only evaluation and groups read the screen's data; the list, 기타 설정 and 방침 load their own.
@@ -126,6 +133,11 @@ async function loadData() {
   const epoch = ++requestEpoch
   loading.value = true
   error.value = null
+  // Not awaited: the groups screen never waits on (or fails with) the list of my own AI.
+  fetchMyAi().then(
+    (mine) => { if (epoch === requestEpoch) ownProviders.value = mine.providers ?? [] },
+    () => { if (epoch === requestEpoch) ownProviders.value = [] },
+  )
 
   try {
     const [systemRes, grpRes] = await Promise.allSettled([

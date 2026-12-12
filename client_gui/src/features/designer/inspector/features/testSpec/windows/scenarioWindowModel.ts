@@ -1,6 +1,6 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
+import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
@@ -20,6 +20,10 @@ export interface CaseDraft {
   check: TestCaseCheck
   /** Kept as stored for a manual case; the window does not choose it. */
   checker: TestCaseChecker | null
+  /** F81: a code case's time limit in seconds (shown and edited only for a code case). */
+  timeout_sec: number
+  /** The limit the window opened with: the case's own, else the one the server runs it with. */
+  timeoutShown: number
   /** Review fix (§2.15.3): the v2 snapshot (docId, revision, coordinates, cases) this draft saves against; set once, never replaced by a reopen / another draft's ACK / a late GET. */
   pin: CasesPin | null
   pinState: 'idle' | 'loading' | 'failed'
@@ -41,6 +45,20 @@ export function besideSpot(caseWindow: { x: number; width: number }, viewportWid
   const x = caseX + caseWidth + gap
   return { x, width: Math.max(least, Math.min(width, viewportWidth - margin - x)), moved: { x: caseX, width: caseWidth } }
 }
+/**
+ * F172-16: the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
+ * case's listing, still reading); else the request is done and these kinds open — every kind with files that is not
+ * open yet (none when the listing failed).
+ */
+export function evidenceToOpen(facts: {
+  requested: boolean; caseId: string | null; sourceCaseId: string | null; ready: boolean; failed: boolean
+  counts: Readonly<Record<TestEvidenceKind, number>>; open: readonly TestEvidenceKind[]
+}): TestEvidenceKind[] | null {
+  if (!facts.requested || !facts.caseId || facts.sourceCaseId !== facts.caseId) return null
+  if (facts.failed) return []
+  if (!facts.ready) return null
+  return (Object.keys(facts.counts) as TestEvidenceKind[]).filter(kind => facts.counts[kind] > 0 && !facts.open.includes(kind))
+}
 export function scenarioSnapshot(cases: readonly TestSpecCaseDetail[], title: string | null): string {
   return JSON.stringify([title, cases.map(testSpecCasePayload)])
 }
@@ -57,6 +75,21 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
   if (pin.title !== null) return false
   const shown = JSON.parse(draft.snapshot) as [string | null, unknown]
   return draft.snapshot === scenarioSnapshot(pin.cases, shown[0])
+}
+
+/**
+ * F81: a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
+ * opens with when it has neither its own limit nor the one the server runs it with (unchanged, 2 minutes).
+ */
+export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
+/**
+ * flowgate.v02test.0123 F123-3: the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
+ * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
+ */
+export const NEW_CASE_TIMEOUT = 300
+/** The draft changed the case's time limit: the run uses the saved one, so it is saved first. */
+export function timeoutChanged(draft: CaseDraft): boolean {
+  return draft.check === 'code' && draft.timeout_sec !== draft.timeoutShown
 }
 
 const LOCATOR = /^([A-Za-z0-9_./-]+)(?:::(\w+(?:::\w+)*))?$/
@@ -84,14 +117,17 @@ export function runChanged(draft: CaseDraft): boolean {
   return draft.check !== draft.original.check || draft.run_command !== shownCommand(draft.original)
 }
 
-export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null): CaseDraft {
+export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null, runTimeout: number | null = null): CaseDraft {
   const original = testSpecCasePayload(item)
+  const timeout = original.timeout_sec ?? runTimeout ?? CASE_TIMEOUT.default
   return { original, docId, snapshot: scenarioSnapshot(cases, title),
     title: original.title, content: original.content ?? '',
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
-    check: original.check ?? 'manual', checker: original.checker, pin: null, pinState: 'idle' }
+    check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
-export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null): CaseDraft {
+/** `timeout`: the first time limit (my effective code case time, F123-3); the system's first value when unknown. */
+export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null, timeout: number | null = null): CaseDraft {
+  const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, timeout)) : NEW_CASE_TIMEOUT
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))
   let n = 1
   while (ids.has(`TC-${n}`)) n++
@@ -99,19 +135,23 @@ export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string
     check: 'code', checker: null, category: null, required: true, input: null, check_points: null,
     automation_ref: null, test_assets: null }
   return { original, docId, snapshot: scenarioSnapshot(cases, title), title: '', content: '',
-    procedure: '', expected: '', run_command: '', check: 'code', checker: null, pin: null, pinState: 'idle' }
+    procedure: '', expected: '', run_command: '', check: 'code', checker: null,
+    timeout_sec: first, timeoutShown: first, pin: null, pinState: 'idle' }
 }
 export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return [...cases.map(testSpecCasePayload), { ...draft.original, title: draft.title, content: draft.content,
     procedure: draft.procedure, expected: draft.expected, check: draft.check,
     checker: draft.check === 'manual' ? draft.checker : null, automation_ref: null,
-    ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}) }]
+    ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}),
+    // A new code case is saved with its time limit (my effective value, else 5 minutes, unless changed).
+    ...(draft.check === 'code' ? { timeout_sec: draft.timeout_sec } : {}) }]
 }
 
 /**
  * Only displayed, changed fields are replaced; hidden fields and untouched nulls survive.
  * A changed command replaces the stored target: the command alone says what runs. A stored cwd is kept.
  * A case made manual sends no command (the server drops one left from before).
+ * F81: a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
  */
 export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return cases.map((item) => {
@@ -127,8 +167,11 @@ export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft
       edits.automation_ref = null
     }
     const check = draft.check !== draft.original.check ? draft.check : payload.check
+    const timeout = timeoutChanged(draft) ? draft.timeout_sec : payload.timeout_sec
     const { run_command: storedCommand, ...rest } = { ...payload, ...edits }
+    // undefined is left out of the request: a manual case (or a code case without one) sends no limit.
     return { ...rest, ...(check === 'code' && storedCommand ? { run_command: storedCommand } : {}),
+      timeout_sec: check === 'code' && typeof timeout === 'number' ? timeout : undefined,
       check, checker: check === 'manual' ? draft.checker ?? payload.checker : null }
   })
 }

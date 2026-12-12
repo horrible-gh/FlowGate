@@ -58,8 +58,8 @@ export function toProjectRows(value: unknown): ProjectRow[] | null {
 }
 
 /**
- * The project list of the 프로젝트 selection area and 시스템 › 전체 프로젝트 (flowgate.v02.0076 T#5,
- * D §2.3 / §2.8): GET /projects?status=all only. `projects` is null while nothing is confirmed —
+ * The project list of the project selection area, which also feeds its all-projects table for a system
+ * administrator (D §2.3 / §2.8): GET /projects?status=all only. `projects` is null while nothing is confirmed —
  * loading, failed, or the session / role went away — and an array (maybe empty) only for an answer
  * the server actually sent. A failure clears the list and keeps the error; it never turns into an
  * empty list. Retrying repeats this GET only. `lost` is true once the session went away (see

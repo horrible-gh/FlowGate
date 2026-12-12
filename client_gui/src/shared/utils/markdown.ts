@@ -4,7 +4,7 @@ export function stripFrontmatter(md: string): string {
   return m ? md.slice(m[0].length) : md
 }
 
-// task 2.4 (the earlier change) — the leading "next-document header".
+// Strip the leading "next-document header".
 //
 // A FlowGate document body can open with a plain 7-line
 // "next_type -> ... -> target_id" block (not YAML frontmatter -- no ---
@@ -12,7 +12,7 @@ export function stripFrontmatter(md: string): string {
 // tells a worker to put it at the top of the document it creates so the chain
 // records what comes next. Nothing in the server reads it back out of the stored
 // body -- there is not a single `next_type` reference in
-// server/modules/flow_gate/api/inbox_routes.py, and the workflow's own next step
+// server/flowgate/workspace/document/inbox/routes.py, and the workflow's own next step
 // comes from the sequence table (_next_workflow_type in documents.py).
 //
 // rev5: it is therefore never document *content*, and it is removed before the

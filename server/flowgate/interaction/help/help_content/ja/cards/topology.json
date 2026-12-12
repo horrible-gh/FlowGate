@@ -1,0 +1,13 @@
+{
+  "locale": "ja",
+  "title": "カードの分岐と合流",
+  "summary": "カードの分岐と合流",
+  "purpose": "カードの分岐と合流",
+  "request": {
+    "route": "{{route:cards.place}}",
+    "authorization": "Bearer {{token}}",
+    "details": "POSTのlinksにsourceとtargetを列挙します。card:0..card:4はcards配列順、$afterは基準、$endは確認または合流カードです。既存node_keyを始点にできます。新しい合流カードはcards項目{\"kind\": \"join\"}で作ります。指定できるのはlabelだけ(任意)で、doc_type、roles、settingsを渡すと422です。新しい合流カードもcards配列順にcard:Nで指し、合流させるカードからそのcard:Nへlinksをつなぎます。$endがある場合(gateの既定値trueで確認カードが作られる、確認カードを再利用する、またはjoinフィールドを指定する場合)は、新規カードすべてに後続リンクが必要で、$endにも入ってくるリンクが必要なので、合流カードから$endへリンクをつなぎます。欠けると422 chat_cards_links_incompleteで拒否されます。gate=falseで、確認カードの再利用もjoinフィールドもない場合は$endがないため、このリンクは不要です。2本のラインの矢印は合流カードでのみ合わせられ、通常カードが2本のラインを受けると422 graph_join_card_requiredで拒否されます。joinフィールドは新しいカードを作らず、未開始の既存の作業・確認カードを指定して$endに選ぶ機能です。リンクは最大30本で、cards=[]はlinksと併用します。例: XからA、Bに分岐して合流させるには after=X、cards=[{label:A},{label:B},{kind:join}]、links=[{source:$after,target:card:0},{source:$after,target:card:1},{source:card:0,target:card:2},{source:card:1,target:card:2},{source:card:2,target:$end}]とします。この例はgateを省略しており既定値trueが適用されるため、最後のリンク(合流カードから$end)が必要です。gate=falseで送っても、Xの唯一の後続カードが未開始の確認カードであれば、サーバーがそのカードを再利用して$endに指定するため、このリンクは必要です。gate=falseで、確認カードの再利用もjoinフィールドもない場合のみ省きます。"
+  },
+  "response": "linksがすべての接続を定義します。gate=falseで確認カードの再利用もjoinフィールド(既存カードの指定)もなければ$endを省略します。合流カードの後続接続と所有権は維持されます。",
+  "errors": "422 chat_cards_graph_invalidのissuesを確認します。循環を解消し、全新規カードに到達でき、$endがある場合はそこにつながるようにします。"
+}

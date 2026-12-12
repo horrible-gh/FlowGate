@@ -1,0 +1,168 @@
+.flow-tab-list-items::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.flow-tab-list-items::-webkit-scrollbar-track,
+.flow-tab-list-items::-webkit-scrollbar-corner {
+  background: transparent;
+  border: 0;
+}
+
+.flow-tab-list-items::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.flow-tab-list-items::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(154, 181, 210, 0.26);
+  box-shadow: none;
+}
+
+.flow-tab-list-items:hover::-webkit-scrollbar-thumb {
+  background: rgba(154, 181, 210, 0.42);
+}
+
+@supports (-moz-appearance: none) {
+  .flow-tab-list-items {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(154, 181, 210, 0.26) transparent;
+  }
+}
+
+.flow-tab-list-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg2-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flow-tab-list-item:hover,
+.flow-tab-list-item:focus-visible {
+  background: rgba(75, 163, 255, 0.1);
+  color: var(--fg2-text);
+}
+
+.flow-tab-list-item:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+.flow-tab-list-item.is-active {
+  color: var(--fg2-text);
+}
+
+.flow-tab-list-item.is-archived {
+  opacity: 0.5;
+}
+
+.flow-tab-list-check {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  color: var(--fg2-blue);
+}
+
+.flow-tab-list-check svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+/* flowgate.v02test.0077: the Flow number before a tab name — dim, monospace, never taking the name's colour. */
+.flow-tab-no {
+  margin-right: 5px;
+  color: #7d95ab;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* F148-3: the project name after a Flow number open from two projects — small and dim, no colour of its own. */
+.flow-tab-project {
+  margin-right: 5px;
+  color: #7d95ab;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.flow-tab.is-compact .flow-tab-project {
+  margin: 0 0 0 4px;
+}
+
+.flow-tab-list-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-tab-strip.is-reordering {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.flow-tab-strip.is-reordering .flow-tab-button {
+  cursor: grabbing;
+}
+
+.flow-tab {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  max-width: 220px;
+  padding: 0 4px 0 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--fg2-muted);
+}
+
+/* flowgate.v02test.0088 F88-3: a short line between tabs (half the tab's height). It is the tab's own left-edge
+   background, not a pseudo element, so the drop line (::before / ::after) never shares an element with it. */
+.flow-tab + .flow-tab {
+  background-image: linear-gradient(var(--fg2-line-strong), var(--fg2-line-strong));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: 1px 16px;
+}
+
+.flow-tab:hover {
+  background-color: rgba(154, 181, 210, 0.06);
+  color: var(--fg2-text);
+}
+
+/* no line on either side of the active or the hovered tab, none between number chips (the chip is the edge), and none
+   where a drop line shows (it would sit right beside it). */
+.flow-tab:hover,
+.flow-tab:hover + .flow-tab,
+.flow-tab.is-active + .flow-tab,
+.flow-tab.is-compact,
+.flow-tab.is-compact + .flow-tab,
+.flow-tab.is-drop-before,
+.flow-tab.is-drop-after + .flow-tab {
+  background-image: none;
+}
+
+.flow-tab.is-active {
+  border-bottom-color: var(--fg2-blue);
+  border-radius: 6px 6px 0 0;
+  background: rgba(75, 163, 255, 0.12);
+  color: var(--fg2-text);
+}

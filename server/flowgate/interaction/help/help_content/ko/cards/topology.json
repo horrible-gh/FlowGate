@@ -1,0 +1,13 @@
+{
+  "locale": "ko",
+  "title": "카드 분기와 합류",
+  "summary": "카드 분기와 합류",
+  "purpose": "카드 분기와 합류",
+  "request": {
+    "route": "{{route:cards.place}}",
+    "authorization": "Bearer {{token}}",
+    "details": " POST에 links의 source/target을 명시합니다. card:0..card:4는 cards 배열 순서, $after는 기준, $end는 확인 또는 합류 카드입니다. 기존 node_key는 출발점으로 쓸 수 있습니다. 새 합류 카드는 cards 항목 {\"kind\": \"join\"}으로 만듭니다. label만 선택으로 줄 수 있고 doc_type, roles, settings를 주면 422입니다. 새 합류 카드도 cards 배열 순서대로 card:N으로 가리키며, 합칠 카드들에서 그 card:N으로 links를 잇습니다. $end가 있으면(gate 기본값 true로 확인 카드가 생기거나, 재사용 확인 카드나 join 필드가 있는 경우) 새 카드는 모두 후속 링크가 있어야 하고 $end에도 들어오는 링크가 있어야 하므로, 합류 카드에서 $end로 링크를 잇습니다. 빠지면 422 chat_cards_links_incomplete로 거절됩니다. gate=false이고 재사용 확인 카드와 join 필드가 없으면 $end가 없으므로 이 링크는 필요 없습니다. 두 라인의 화살표는 합류 카드에서만 만날 수 있으며, 일반 카드가 두 라인을 받으면 422 graph_join_card_required로 거절됩니다. join 필드는 새 카드를 만드는 것이 아니라, 시작 전인 기존 작업/확인 카드의 node_key를 지정해 그 카드를 $end로 고르는 기능입니다. 최대 30개 링크이며 cards=[]는 links와 함께 사용합니다. 예: X에서 A, B로 갈라 합류시키려면 after=X, cards=[{label:A},{label:B},{kind:join}], links=[{source:$after,target:card:0},{source:$after,target:card:1},{source:card:0,target:card:2},{source:card:1,target:card:2},{source:card:2,target:$end}]입니다. 이 예시는 gate를 생략해 기본값 true가 적용되므로 마지막 링크(합류 카드에서 $end)가 필요하며, gate=false로 보내더라도 X의 유일한 후속 카드가 시작 전 확인 카드이면 서버가 그 카드를 재사용해 $end로 지정하므로 이 링크가 필요합니다. gate=false이고 재사용 확인 카드와 join 필드가 모두 없을 때만 그 링크를 뺍니다."
+  },
+  "response": "links는 전체 연결을 정의합니다. gate=false에서 재사용 확인 카드나 join 필드(기존 카드 지정)가 없으면 $end를 생략합니다. 합류 카드의 기존 후속 연결과 소유권은 유지됩니다.",
+  "errors": "422 chat_cards_graph_invalid의 issues를 확인합니다. 순환을 제거하고 새 카드가 모두 도달 가능하며 $end가 있을 때 모두 그곳에 연결되는지 확인합니다."
+}

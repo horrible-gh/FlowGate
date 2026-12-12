@@ -17,7 +17,7 @@ if (!process.argv.includes('--skip-types')) command(process.execPath, [require.r
 if (process.argv.includes('--types-only')) process.exit(0)
 command(process.execPath, [require.resolve('vite/package.json').replace(/package\.json$/, 'bin/vite.js'), 'build'])
 command(process.execPath, ['scripts/check-web-notices.mjs'])
-command(process.execPath, ['--check', 'tests/visual/themes/capture.mjs'])
+command(process.execPath, ['--check', 'selfcheck/themes/capture.mjs'])
 try { require.resolve('playwright'); console.log('CAPTURE_PLAYWRIGHT: available') }
 catch { console.log('CAPTURE_PLAYWRIGHT: unavailable; captures not produced') }
 try {

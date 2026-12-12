@@ -32,6 +32,7 @@ export { useProjectStore } from './store'
 export type { RoleRunFields, RoleWaitReason } from './types'
 export type { FlowArchiveState } from './flowArchiveApi'
 export type { CardRefMatch } from './cardRefApi'
+export type { ProjectFlowActivity, ProjectFlowRunStatus } from './projectActivityApi'
 export type { AiInvocation, AiInvocationsPage } from './aiInvocationsApi'
 // adds the result of one step / full command (the run result windows read it through the store).
 export type {
@@ -39,6 +40,7 @@ export type {
   FlowCommandMessage,
   FlowCommandModel,
   FlowCommandNode,
+  FlowCommandRefusalCause,
   FlowCommandResult,
   FlowCommandRoleUse,
   FlowCommandState,
@@ -70,7 +72,10 @@ export type {
   FlowCanvasGraphNode,
   FlowCanvasLayoutInput,
   FlowCanvasLayoutResult,
+  FlowCanvasLine,
+  FlowCanvasLines,
   FlowCanvasNode,
+  FlowCanvasNodeLine,
   FlowCanvasNodeRun,
   FlowCanvasOwnership,
   FlowCanvasPosition,
@@ -125,3 +130,6 @@ export type {
   SourceUploadResult,
 } from './types'
 export { default as ProjectDialog } from './ProjectDialog.vue'
+// F91: the mobile project picker shows the same list and create dialog without the Dialog around them.
+export { default as ProjectList } from './ProjectList.vue'
+export { default as ProjectCreateDialog } from './ProjectCreateDialog.vue'

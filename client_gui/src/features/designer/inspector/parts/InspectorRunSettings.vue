@@ -87,7 +87,7 @@ import Button from '../../../../components/ui/Button.vue'
 import Select, { type SelectOption } from '../../../../components/ui/Select.vue'
 import InspectorBlock from './InspectorBlock.vue'
 import InspectorControlRow from './InspectorControlRow.vue'
-import InspectorFailureIcon from './InspectorFailureIcon.vue'
+import InspectorFailureIcon from '../../../../components/inspector/InspectorFailureIcon.vue'
 import InspectorDurationInput from './InspectorDurationInput.vue'
 
 export type InspectorRunSettingsField = 'run_ai' | 'restart' | 'review_ai' | 'review_count' | 'time_limit_sec' | 'verify_max_runs' | 'verify_run_sec' | 'review_basis' | 'after_review_exhausted'

@@ -65,9 +65,9 @@
         </div>
       </div>
 
-      <!-- 실행 방식 takes the full row; only a remote CLI splits it with the target Agent. -->
+      <!-- 실행 방식 takes the full row; a remote CLI / remote API splits it with the target Agent. -->
       <div class="form-row">
-        <div class="form-group" :class="{ 'span-all': !isRemoteCli }">
+        <div class="form-group" :class="{ 'span-all': !isRemote }">
           <label class="form-label" for="provider-exec">{{ t('gui.ai.providers.field_exec_type') }}</label>
           <Select
             id="provider-exec"
@@ -78,10 +78,10 @@
           />
         </div>
         <div
-          v-if="form.exec_type === 'cli'"
+          v-if="form.exec_type === 'cli' || isRemote"
           class="form-group"
-          :class="{ ghost: !isRemoteCli }"
-          :aria-hidden="isRemoteCli ? undefined : 'true'"
+          :class="{ ghost: !isRemote }"
+          :aria-hidden="isRemote ? undefined : 'true'"
         >
           <label class="form-label" for="provider-agent">{{ t('gui.ai.providers.field_target_agent') }} *</label>
           <Select
@@ -89,10 +89,10 @@
             v-model="form.target_agent_id"
             :options="agentOptions"
             placeholder=" "
-            :disabled="saving || !isRemoteCli || agentsState !== 'ready'"
-            :invalid="isRemoteCli && agentMissing"
+            :disabled="saving || !isRemote || agentsState !== 'ready'"
+            :invalid="isRemote && agentMissing"
           />
-          <small v-if="isRemoteCli && agentNote" class="field-hint text-warn" role="alert">{{ agentNote }}</small>
+          <small v-if="isRemote && agentNote" class="field-hint text-warn" role="alert">{{ agentNote }}</small>
         </div>
       </div>
 
@@ -113,41 +113,48 @@
           <div v-if="entry" class="model-row">
             <div class="form-group">
               <label class="form-label" for="provider-version">{{ t('gui.ai.providers.field_version') }}</label>
-              <Input
+              <Combobox
                 id="provider-version"
                 :model-value="selection.version"
-                list="provider-version-suggestions"
+                :invalid="composeInvalid.includes('version')"
+                :options="entry.versions.map(plainOption)"
                 maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('version', $event)"
               />
-              <datalist id="provider-version-suggestions">
-                <option v-for="value in entry.versions" :key="value" :value="value">{{ value }}</option>
-              </datalist>
+              <small v-if="formatError('version')" id="provider-version-error" class="field-hint text-warn" role="alert">
+                {{ formatError('version') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-model-name">{{ t('gui.ai.providers.field_model') }}</label>
-              <Input
+              <Combobox
                 id="provider-model-name"
                 :model-value="selection.model"
-                list="provider-model-name-suggestions"
+                :invalid="composeInvalid.includes('model')"
+                :options="entry.models.map(plainOption)"
                 maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('model', $event)"
               />
-              <datalist id="provider-model-name-suggestions">
-                <option v-for="value in entry.models" :key="value" :value="value">{{ kindLabel(value) }}</option>
-              </datalist>
+              <small v-if="formatError('model')" id="provider-model-name-error" class="field-hint text-warn" role="alert">
+                {{ formatError('model') }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-effort">{{ t('gui.ai.providers.field_effort') }}</label>
-              <Select
+              <Combobox
                 id="provider-effort"
                 :model-value="selection.effort"
+                :invalid="composeInvalid.includes('effort')"
                 :options="entry.efforts.map(plainOption)"
+                maxlength="64"
                 :disabled="saving"
                 @update:model-value="setSelection('effort', $event)"
               />
+              <small v-if="formatError('effort')" id="provider-effort-error" class="field-hint text-warn" role="alert">
+                {{ formatError('effort') }}
+              </small>
             </div>
           </div>
         </section>
@@ -189,8 +196,12 @@
                 :model-value="selection.executable"
                 :disabled="saving"
                 :invalid="composeState === 'invalid_executable'"
+                :aria-describedby="executableError ? 'provider-executable-error' : undefined"
                 @update:model-value="setExecutable"
               />
+              <small v-if="executableError" id="provider-executable-error" class="field-hint text-warn" role="alert">
+                {{ executableError }}
+              </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="provider-command">{{ t('gui.ai.providers.field_command') }}</label>
@@ -207,34 +218,59 @@
         </div>
       </template>
 
-      <!-- An AI saved as API before API was retired keeps its own fields so editing it does not lose them. -->
+      <!-- API (F130): pick the service, and the base URL and model are filled for it; 직접 입력 takes
+           any OpenAI-compatible endpoint. Gemini and 직접 입력 are both stored as kind custom. -->
       <template v-else>
         <section class="model-group" role="group" aria-labelledby="provider-model-group">
           <h3 id="provider-model-group" class="group-title">{{ t('gui.ai.providers.group_model') }}</h3>
           <div class="form-group">
-            <label class="form-label" for="provider-kind">{{ t('gui.ai.providers.field_kind') }}</label>
-            <Select id="provider-kind" v-model="form.kind" :options="apiKindOptions" :disabled="saving" />
+            <label class="form-label" for="provider-api-service">{{ t('gui.ai.providers.field_api_service') }}</label>
+            <Select
+              id="provider-api-service"
+              :model-value="apiServiceId"
+              :options="apiServiceOptions"
+              :disabled="saving"
+              @update:model-value="onApiServiceChange"
+            />
           </div>
           <div class="form-group">
-            <label class="form-label" for="provider-model">{{ t('gui.ai.providers.field_api_model') }}</label>
-            <Input id="provider-model" v-model="form.api_model" :disabled="saving" />
+            <label class="form-label" for="provider-model">{{ t('gui.ai.providers.field_api_model') }} *</label>
+            <Combobox
+              id="provider-model"
+              v-model="form.api_model"
+              :options="currentApiService.models.map(plainOption)"
+              @update:model-value="markApiTouched('api_model')"
+              :maxlength="FIELD_MAX.api_model"
+              :disabled="saving"
+            />
           </div>
         </section>
         <div class="form-group">
-          <label class="form-label" for="provider-base-url">{{ t('gui.ai.providers.field_api_base_url') }}</label>
-          <Input id="provider-base-url" v-model="form.api_base_url" :disabled="saving" />
+          <label class="form-label" for="provider-base-url">
+            {{ t('gui.ai.providers.field_api_base_url') }}<template v-if="form.kind === CUSTOM"> *</template>
+          </label>
+          <Input
+            id="provider-base-url"
+            v-model="form.api_base_url"
+            class="mono"
+            :placeholder="currentApiService.baseUrl || 'https://'"
+            :disabled="saving"
+            @update:model-value="markApiTouched('api_base_url')"
+          />
         </div>
         <div class="form-group">
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
-            <span v-else class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
+            <!-- A key typed into a new connection clears the "needed" hint (F130). -->
+            <template v-else-if="!form.api_key.trim()"> *</template>
           </label>
           <Input
             id="provider-api-key"
             v-model="form.api_key"
             type="password"
             :disabled="saving || clearApiKey"
+            @update:model-value="markApiTouched('api_key')"
           />
           <label v-if="form.api_key_set" class="field-hint">
             <input v-model="clearApiKey" type="checkbox" :disabled="saving" />
@@ -261,6 +297,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
+import Combobox from '@/components/ui/Combobox.vue'
 import Input from '@/components/ui/Input.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import Select from '@/components/ui/Select.vue'
@@ -270,7 +307,8 @@ import { listPersonalAgents, listSystemAgents } from '@/features/settings/api'
 import type { SystemAgent } from '@/features/settings/types'
 import { AiRequestError, composeCliPreset, fetchCliModelCatalog, parseCliPreset } from '../api'
 import type { AiOwnerScope, CliModelCatalog, ExecLocation, ProviderExecType, ProviderItem } from '../types'
-import { EXEC_LOCATIONS, EXEC_TYPES, isExecTypeSupported } from './providerDisplay'
+import { API_SERVICES, apiService, detectApiService, type ApiServiceId } from './apiPresets'
+import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable } from './providerDisplay'
 import { FIELD_MAX, KINDS, validateProvider } from './providerValidation'
 
 const props = withDefaults(defineProps<{
@@ -343,7 +381,8 @@ const nameAuto = ref(false)
 const commandAuto = ref(false)
 const showCommand = ref(false)
 const composed = ref<{ name: string; cli_command: string } | null>(null)
-const composeState = ref<'idle' | 'pending' | 'failed' | 'invalid_executable'>('idle')
+const composeState = ref<'idle' | 'pending' | 'failed' | 'invalid_executable' | 'invalid_format'>('idle')
+const composeInvalid = ref<string[]>([])
 const preparing = ref(false)
 // Gemini only: a saved --print-timeout is carried over when the selection is composed again.
 let timeoutSeconds: number | undefined
@@ -362,10 +401,59 @@ const cliKindOptions = computed(() => [
   ...Object.keys(catalog.value).map((value) => ({ value, label: kindLabel(value) })),
   { value: CUSTOM, label: t('gui.ai.providers.kind_custom') },
 ])
-const apiKindOptions = computed(() => KINDS.api.map((value) => ({
-  value,
-  label: value === CUSTOM ? t('gui.ai.providers.kind_custom') : value === 'claude' ? 'Claude (Anthropic)' : 'OpenAI',
+// ── API service (F130): fills kind, base URL and model; the stored row has no "service" field ──
+const apiServiceId = ref<ApiServiceId>('claude')
+const apiNameAuto = ref(false)
+const currentApiService = computed(() => apiService(apiServiceId.value))
+const apiServiceOptions = computed(() => API_SERVICES.map((service) => ({
+  value: service.id,
+  label: service.id === 'custom' ? t('gui.ai.providers.api_service_custom') : service.label,
 })))
+
+const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
+// 직접 입력 gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
+const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? 'Custom API' : `${apiService(id).label.split(' ')[0]} API`)
+
+// Switching the service replaces only what still holds the previous service's values, so a
+// typed model, URL or name is never overwritten.
+function applyApiService(id: ApiServiceId) {
+  const previous = currentApiService.value
+  const next = apiService(id)
+  apiServiceId.value = id
+  form.value.kind = next.kind
+  const url = trimUrl(form.value.api_base_url)
+  if (!url || url === trimUrl(previous.baseUrl)) form.value.api_base_url = next.baseUrl
+  const model = form.value.api_model.trim()
+  if (!model || model === previous.defaultModel || previous.models.includes(model)) form.value.api_model = next.defaultModel
+  if ((!isEdit.value && !nameTouched.value) || apiNameAuto.value || !form.value.name.trim()) {
+    const name = apiAutoName(id)
+    if (name) {
+      form.value.name = name
+      apiNameAuto.value = true
+    }
+  }
+}
+
+// F130: a required API field is reported only after it was edited, so switching to API does not
+// open with red errors for fields nobody filled yet (saving stays blocked until they are valid).
+const apiTouched = ref<Record<string, boolean>>({})
+function markApiTouched(field: string) {
+  if (!apiTouched.value[field]) apiTouched.value = { ...apiTouched.value, [field]: true }
+}
+const API_REQUIRED_REASONS = new Set(['required_for_api', 'required_for_custom'])
+
+function onApiServiceChange(id: string) {
+  if (id === apiServiceId.value || !API_SERVICES.some((service) => service.id === id)) return
+  applyApiService(id as ApiServiceId)
+}
+
+// The CLI kind a connection had picks the matching API service when it is switched to API.
+function apiServiceForCliKind(kind: string): ApiServiceId {
+  if (kind === 'codex') return 'openai'
+  if (kind === 'gemini') return 'gemini'
+  if (kind === CUSTOM) return 'custom'
+  return 'claude'
+}
 
 async function loadCatalog() {
   if (catalogState.value === 'ready') return
@@ -400,15 +488,19 @@ async function compose() {
     })
     if (seq !== composeSeq) return
     composed.value = { name: result.name, cli_command: result.cli_command }
+    composeInvalid.value = []
     composeState.value = 'idle'
     if (nameAuto.value) form.value.name = result.name
     if (commandAuto.value) form.value.cli_command = result.cli_command
   } catch (error) {
     if (seq !== composeSeq) return
     composed.value = null
-    composeState.value = error instanceof AiRequestError && error.fieldErrors.some((e) => e.field === 'executable')
+    const fields = error instanceof AiRequestError ? error.fieldErrors : []
+    const formatFields = fields.filter((e) => e.reason === 'invalid_format').map((e) => e.field)
+    composeInvalid.value = formatFields
+    composeState.value = fields.some((e) => e.field === 'executable')
       ? 'invalid_executable'
-      : 'failed'
+      : formatFields.length ? 'invalid_format' : 'failed'
   }
 }
 
@@ -568,7 +660,10 @@ watch(
         }
       : emptyForm()
     nameTouched.value = false
+    apiTouched.value = {}
     clearApiKey.value = false
+    apiServiceId.value = p?.exec_type === 'api' ? detectApiService(p.kind, p.api_base_url) : 'claude'
+    apiNameAuto.value = false
     uiKind.value = CUSTOM
     selection.value = { version: '', model: '', effort: '', executable: '' }
     nameAuto.value = false
@@ -592,31 +687,37 @@ watch(() => [props.open, props.owner] as const, () => {
   selectedOwner.value = props.owner
 })
 
-// ── Execution mode: local CLI → remote CLI → local API → remote API; API cannot be picked ──
+// ── Execution mode: local CLI → remote CLI → local API → remote API ──
+// F130: every mode can be picked for a system AI and my AI. My AI's local API is called by this
+// server toward a public address only (the server refuses an internal one on save); my AI's
+// local CLI can be saved but never runs, and the dialog says so.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))
 
-// An AI already saved as API keeps its entry pickable so editing it does not force a change.
-function canPick(execType: ProviderExecType): boolean {
-  return isExecTypeSupported(execType) || props.provider?.exec_type === execType
+// An AI already saved in a mode keeps that entry pickable so editing it does not force a change.
+function canPick(location: ExecLocation, execType: ProviderExecType): boolean {
+  return isModePickable(location, execType, effectiveOwner.value)
+    || (props.provider?.exec_type === execType && (props.provider?.exec_location ?? 'local') === location)
 }
 
 const execValue = computed(() => `${form.value.exec_location}_${form.value.exec_type}`)
 const execOptions = computed(() => EXEC_ORDER.map(({ location, execType }) => ({
   value: `${location}_${execType}`,
   label: t(`gui.ai.modes.${location}_${execType}`),
-  disabled: !canPick(execType),
+  disabled: !canPick(location, execType),
 })))
 
 async function onExecChange(value: string) {
   const picked = EXEC_ORDER.find(({ location, execType }) => `${location}_${execType}` === value)
-  if (!picked || !canPick(picked.execType)) return
+  if (!picked || !canPick(picked.location, picked.execType)) return
   const typeChanged = picked.execType !== form.value.exec_type
   form.value.exec_location = picked.location
   form.value.exec_type = picked.execType
   if (!typeChanged) return
   if (picked.execType === 'api') {
     dropCompose()
-    if (!KINDS.api.includes(form.value.kind)) form.value.kind = KINDS.api[0]
+    const fromKind = form.value.kind
+    apiServiceId.value = 'custom' // nothing of a previous service to keep: fill from scratch
+    applyApiService(KINDS.api.includes(fromKind) && fromKind !== CUSTOM ? (fromKind as ApiServiceId) : apiServiceForCliKind(fromKind))
     return
   }
   const seq = openSeq
@@ -630,9 +731,10 @@ async function onExecChange(value: string) {
   }
 }
 
-// Remote CLI: the target Agent comes from the list of whose AI this is (system AI = system Agents,
-// my AI = my Agents). Nothing is picked for the user; only an online Agent that runs CLI can be chosen.
-const isRemoteCli = computed(() => form.value.exec_type === 'cli' && form.value.exec_location === 'remote')
+// Remote CLI / remote API: the target Agent comes from the list of whose AI this is (system AI =
+// system Agents, my AI = my Agents). Nothing is picked for the user; only an online Agent that runs
+// CLI can be chosen, and for remote API it must also report API execution (ai_api).
+const isRemote = computed(() => form.value.exec_location === 'remote')
 const effectiveOwner = computed(() => (isEdit.value ? props.owner : selectedOwner.value))
 const agents = ref<SystemAgent[]>([])
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
@@ -662,7 +764,7 @@ async function loadAgents() {
 }
 
 watch(
-  () => [props.open, isRemoteCli.value, effectiveOwner.value] as const,
+  () => [props.open, isRemote.value, effectiveOwner.value] as const,
   ([open, remote]) => {
     if (open && remote) { void loadAgents(); return }
     agentsRequest += 1 // drop any in-flight list so a late response cannot refill a stale pick
@@ -673,13 +775,26 @@ watch(
   { immediate: true },
 )
 
+// Remote CLI -> remote API keeps the list but not a pick that cannot make API calls (no ai_api).
+watch(() => form.value.exec_type, (execType) => {
+  if (execType !== 'api' || !isRemote.value || agentsState.value !== 'ready') return
+  const picked = agents.value.find((agent) => agent.agent_id === form.value.target_agent_id)
+  if (picked && !picked.effective_capabilities.ai_api) form.value.target_agent_id = ''
+})
+
+// A new API connection that moves to an owner who cannot run API goes back to local CLI.
+watch(effectiveOwner, () => {
+  if (form.value.exec_type === 'api' && !canPick(form.value.exec_location, 'api')) void onExecChange('local_cli')
+})
+
 // Name only; online/offline is the dot in front of it.
 const agentOptions = computed(() => agents.value.map((agent) => {
   const online = agentState(agent) === 'online'
   return {
     value: agent.agent_id,
     label: `${online ? '●' : '○'} ${agent.name}`,
-    disabled: !online || !agent.effective_capabilities.ai_cli,
+    disabled: !online || !agent.effective_capabilities.ai_cli
+      || (form.value.exec_type === 'api' && !agent.effective_capabilities.ai_api),
     muted: !online,
   }
 }))
@@ -690,6 +805,8 @@ const agentMissing = computed(() => agentsState.value === 'ready' && !!form.valu
 const agentNote = computed(() => {
   if (agentsState.value === 'failed') return t('gui.ai.providers.agent_load_failed')
   if (agentsState.value === 'ready' && !agents.value.length) return t('gui.ai.providers.agent_none')
+  if (agentsState.value === 'ready' && form.value.exec_type === 'api'
+    && !agents.value.some((agent) => agent.effective_capabilities.ai_api)) return t('gui.ai.providers.agent_no_api')
   if (agentMissing.value) return t('gui.ai.providers.agent_missing')
   return ''
 })
@@ -698,10 +815,23 @@ const composeNotice = computed(() => {
   if (form.value.exec_type !== 'cli') return ''
   if (catalogState.value === 'failed') return t('gui.ai.providers.catalog_load_failed')
   if (!entry.value) return ''
-  if (composeState.value === 'invalid_executable') return t('gui.ai.providers.executable_invalid')
+  // Field errors sit under their field; the top line keeps only those whose field is not on screen.
+  if (composeState.value === 'invalid_executable') return executableShown.value ? '' : t('gui.ai.providers.executable_invalid')
+  if (composeState.value === 'invalid_format') {
+    const onScreen = (['version', 'model', 'effort'] as const).some((field) => formatError(field))
+    return onScreen ? '' : t('gui.ai.providers.format_invalid')
+  }
   if (composeState.value === 'failed') return t('gui.ai.providers.compose_failed')
   return ''
 })
+
+const executableShown = computed(() => commandVisible.value && !!entry.value)
+const executableError = computed(() => (
+  composeState.value === 'invalid_executable' ? t('gui.ai.providers.executable_invalid') : ''
+))
+const formatError = (field: 'version' | 'model' | 'effort') => (
+  composeInvalid.value.includes(field) ? t('gui.ai.providers.format_invalid') : ''
+)
 
 const normalizedName = computed(() => form.value.name.trim())
 const duplicateName = computed(() => props.existingProvidersByOwner[isEdit.value ? props.owner : selectedOwner.value].some(
@@ -712,21 +842,30 @@ const nameError = computed(() => {
   if (normalizedName.value && duplicateName.value) return t('gui.ai.providers.name_duplicate')
   return props.nameSaveError || ''
 })
-const fieldIssues = computed(() => validateProvider({ ...form.value, api_key: clearApiKey.value ? '' : form.value.api_key }))
-const validationMessages = computed(() => fieldIssues.value.map(({ field, reason }) => t('settings.ai.saveerr_field', {
+const fieldIssues = computed(() => validateProvider({
+  ...form.value,
+  api_key: clearApiKey.value ? '' : form.value.api_key,
+  // A key is required only for a connection that never had one; clearing a stored key on
+  // purpose stays possible (the list then shows "API 키 설정 필요").
+  api_key_set: form.value.api_key_set,
+}))
+const validationMessages = computed(() => fieldIssues.value.filter(({ field, reason }) => !(
+  form.value.exec_type === 'api' && API_REQUIRED_REASONS.has(reason) && !apiTouched.value[field]
+)).map(({ field, reason }) => t('settings.ai.saveerr_field', {
   field: t(`settings.ai.field.${field}`),
   reason: t(`settings.ai.reason.${reason}`, { max: FIELD_MAX[field] }),
 })))
-// A new remote CLI can only be saved once the current owner's list arrived (loading/failed/idle block it).
-const agentPending = computed(() => isRemoteCli.value && !isEdit.value && agentsState.value !== 'ready')
+// A new remote CLI / API can only be saved once the current owner's list arrived (loading/failed/idle block it).
+const agentPending = computed(() => isRemote.value && !isEdit.value && agentsState.value !== 'ready')
 // While a value is still filled automatically, it must be the composition of the current selection.
 const composeBlocked = computed(() => form.value.exec_type === 'cli' && (preparing.value
   || (!!entry.value && (nameAuto.value || commandAuto.value) && composeState.value !== 'idle')))
 const isValid = computed(() => fieldIssues.value.length === 0 && !duplicateName.value
-  && !agentPending.value && !(isRemoteCli.value && agentMissing.value) && !composeBlocked.value)
+  && !agentPending.value && !(isRemote.value && agentMissing.value) && !composeBlocked.value)
 
 function onNameChange() {
   nameTouched.value = true
+  apiNameAuto.value = false
   if (entry.value) nameAuto.value = false
   emit('nameChange')
 }
@@ -746,264 +885,12 @@ function onSave() {
     kind: form.value.kind,
     enabled: form.value.enabled,
     cli_command: form.value.exec_type === 'cli' ? form.value.cli_command : null,
-    api_base_url: form.value.exec_type === 'api' ? form.value.api_base_url : null,
-    api_model: form.value.exec_type === 'api' ? form.value.api_model : null,
+    api_base_url: form.value.exec_type === 'api' ? form.value.api_base_url.trim() : null,
+    api_model: form.value.exec_type === 'api' ? form.value.api_model.trim() : null,
     api_key: clearApiKey.value ? '' : form.value.api_key || null,
-    ...(isRemoteCli.value ? { target_agent_id: form.value.target_agent_id } : {}),
+    ...(isRemote.value ? { target_agent_id: form.value.target_agent_id } : {}),
   }, isEdit.value ? props.owner : selectedOwner.value)
 }
 </script>
 
-<style scoped>
-/* F108-4: spacing follows ModalShell (24px side gutter of .ui-modal-body), type follows the shared
-   --fg2-fs-* scale and every colour is a --fg2-* token; nothing below hardcodes a hex value. */
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 24px 14px;
-  border-bottom: 1px solid var(--fg2-line);
-}
-
-.dialog-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--fg2-fs-title);
-  font-weight: 800;
-  color: var(--fg2-text);
-}
-
-.header-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.header-switch-state {
-  font-size: var(--fg2-fs-sub);
-  font-weight: 650;
-  color: var(--fg2-text-3);
-  white-space: nowrap;
-}
-
-.header-switch-state.on {
-  color: var(--fg2-status-success-fg);
-}
-
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px 0 20px;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.form-row > .span-all { grid-column: 1 / -1; }
-
-/* Local CLI: the target Agent field stays in the DOM (its state is kept) but takes no room. */
-.ghost { display: none; }
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.form-label {
-  font-size: var(--fg2-fs-sub);
-  font-weight: 650;
-  color: var(--fg2-muted);
-  white-space: nowrap;
-}
-
-.label-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 18px;
-  white-space: nowrap;
-}
-
-.label-spacer { flex: 1; }
-
-.link-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fg2-focus);
-  font-size: var(--fg2-fs-sub);
-  cursor: pointer;
-}
-
-.link-btn:hover:not(:disabled) { text-decoration: underline; }
-
-.link-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-/* 모델 구성: one soft card around 종류 / 버전 · 모델 · 추론도. */
-.model-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-inset-radius);
-  background: var(--fg2-inset-bg);
-}
-
-.group-title {
-  margin: 0;
-  font-size: var(--fg2-fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--fg2-text-3);
-}
-
-.model-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.command-chip {
-  padding: 1px 7px;
-  border: 1px solid var(--fg2-status-info-border);
-  border-radius: var(--fg2-control-radius-pill);
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-  font-size: var(--fg2-fs-xs);
-  font-weight: 600;
-}
-
-.command-chip.edited {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-
-.mono,
-.command-preview,
-.command-input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: var(--fg2-fs-sub);
-}
-
-.command-preview {
-  height: var(--fg2-control-h-md);
-  line-height: calc(var(--fg2-control-h-md) - 2px);
-  padding: 0 var(--fg2-control-pad-x);
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface-flat);
-  color: var(--fg2-text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 직접 편집 opens under the preview, which stays visible. */
-.command-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 6px;
-}
-
-.command-input {
-  width: 100%;
-  min-height: 76px;
-  padding: 8px var(--fg2-control-pad-x);
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface);
-  color: var(--fg2-text);
-  line-height: 1.45;
-  resize: vertical;
-}
-
-.command-input:hover:not(:disabled) {
-  border-color: var(--fg2-control-hover-border);
-}
-
-.command-input:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.command-input:disabled {
-  cursor: not-allowed;
-  opacity: var(--fg2-control-disabled-opacity);
-}
-
-.key-hint {
-  font-size: var(--fg2-fs-xs);
-  color: var(--fg2-status-success-fg);
-  margin-left: 4px;
-}
-
-.text-warn {
-  color: var(--fg2-status-warning-fg);
-  font-weight: 600;
-}
-
-.field-hint {
-  display: block;
-  font-size: var(--fg2-fs-xs);
-}
-
-.segmented {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 3px;
-  border-radius: var(--fg2-control-radius);
-  border: 1px solid var(--fg2-line);
-  background: var(--fg2-inset-bg);
-}
-
-.segmented button {
-  height: var(--fg2-control-h-sm);
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--fg2-control-radius-sm);
-  background: none;
-  color: var(--fg2-text-2);
-  font-size: var(--fg2-fs-sub);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.segmented button.on {
-  background: var(--fg2-status-info-bg);
-  box-shadow: inset 0 0 0 1px var(--fg2-status-info-border);
-  color: var(--fg2-text);
-}
-
-.form-error {
-  white-space: pre-line;
-  padding: 8px 12px;
-  border-radius: var(--fg2-control-radius);
-  background: var(--fg2-status-danger-bg);
-  border: 1px solid var(--fg2-status-danger-border);
-  color: var(--fg2-status-danger-fg);
-  font-size: var(--fg2-fs-sub);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 24px;
-  border-top: 1px solid var(--fg2-line);
-}
-</style>
+<style scoped src="./aiProviderEditDialog.css"></style>

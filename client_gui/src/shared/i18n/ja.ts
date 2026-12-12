@@ -22,9 +22,10 @@ export default {
       os_username: 'OS アカウント名',
       os_username_placeholder: '例: DOMAIN\\user または user',
       os_submit: 'OS アカウントでログイン',
-      os_back: 'FlowGate アカウントでログイン',
+      os_back: `${PRODUCT_NAME} アカウントでログイン`,
       os_unavailable: 'このサーバーでは OS ログインを使えません。',
       contact_admin: '管理者にお問い合わせください。',
+      admin_setup_failed: '管理者を作成できませんでした — サーバーログを確認してください。',
       required: 'ユーザー名とパスワードを入力してください。',
       submit: 'ログイン',
       forgot_password: 'パスワードをお忘れですか？',
@@ -200,6 +201,12 @@ export default {
         required_for_remote_cli: 'リモート CLI では必須です。',
         invalid_target_agent: '選択した Agent が見つかりません。',
         target_agent_unavailable: '選択した Agent は利用できません。',
+        required_for_remote_api: 'リモート API では必須です。',
+        target_agent_no_api: '選択した Agent は API 実行 (ai_api) を報告していません。API を実行できる Agent を選んでください。',
+        invalid_url: 'http:// または https:// で始まるアドレスを入力してください。空白、認証情報、? や # 以降は使えません。',
+        required_for_custom: '直接入力では必須です。',
+        // A personal local API is called by this server, so only a public address can be saved.
+        private_address: 'マイ AI のローカル API には公開インターネットのアドレスだけを使えます。localhost、127.x、10.x、172.16〜31.x、192.168.x、169.254.x などの内部アドレスは保存できません。社内ネットワークのモデルはリモート API で登録してください。',
       },
       toast_invalid: '入力値が正しくありません。各項目を確認してください。',
       unsaved_badge: '未保存',
@@ -252,7 +259,7 @@ export default {
       create_failed: '作業計画の作成中にエラーが発生しました。',
     },
     work_plan: {
-      // ·F7 — ロック理由はサーバーの判定をそのまま表示する。
+      // The lock reason is the server's verdict, copied verbatim.
       step_no: '段階{n}',
       // 値が入ったステップが数量減少で消える前に確認する。
       // カード単位の移動と開始済みカードのロック。
@@ -332,6 +339,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine のソース/Git/台帳の復旧が完了するまで、削除や通常の変更は実行できません。',
           TR2_ACTIVE_SOURCE_EFFECT: '有効な TR2 のソース反映が残っているため、この文書は削除できません。先に Time Machine で反映を取り消してください。',
+          TR2_RETIRED: 'TR2 の反映指示・承認は廃止されました。既存の TR2 文書は閲覧のみ可能です。',
         },
       },
       gate: {
@@ -375,15 +383,9 @@ export default {
     next_action_modal: {
       mm_section_header: 'ユーザーメッセージ',
     },
-    // QaHistoryDialog は質疑専用の全体表示に戻した(the earlier implementation 差し戻し
-    // §3 「質疑は外せ」)。
-    // ReviewHistoryDialog(差し戻し分)を統合した検収・差し戻し専用の全体表示ダイアログ。
-    // 差し戻し: ①タイトルが「質疑・差し戻し」だったのは誤り(「検収・差し戻し」が正しい)
-    // ②AI検収も差し戻しと同じく折りたためる必要がある ③質疑はこのダイアログから外した(自分の
-    // ダイアログ qa_history に移した)。
-    // [作業計画を適用]。文言は T 段階で決めると両設計書が揃って
-    // 先送りした項目なので、画面に出る言葉はすべてここにまとめる。
-    // 最終承認サイドバーの[変更内容を開く]が開く変更閲覧画面。
+    // Q&A has its own history dialog. ReviewHistoryDialog shows review and rejection only;
+    // both AI review and rejection sections can collapse. These translations also cover
+    // applying work plans and opening the change viewer from the final approval sidebar.
     git_errors: {
       network: 'サーバーに接続できません。接続を確認してから再試行してください。',
       generic: 'Git 操作に失敗しました。もう一度お試しください。',

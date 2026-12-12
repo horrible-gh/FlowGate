@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { getRequest, postRequest } from '@shared/api'
+import { businessUnauthorized, getRequest, postRequest } from '@shared/api'
 import { forgetSignInMethod, rememberSignInMethod, resolveSafeReturnPath } from '@shared/auth'
 
 // the sign-in state machine moved here from v0.1's
@@ -20,6 +20,8 @@ export type AuthState =
   | 'BACKUP_CODE_INPUT'
   | 'BACKUP_CODE_SUBMITTING'
   | 'PW_CHANGE_REQUIRED'
+  /** `/login?password_change=required` reopened: the server is asked whether the session still needs the change. */
+  | 'PW_CHANGE_CHECKING'
   | 'LOCKED'
   | 'SUCCESS'
   | 'ERROR'
@@ -36,6 +38,8 @@ export type LoginMode = 'local' | 'os'
 /** GET /auth/login-options (no sign-in needed). */
 interface LoginOptions {
   os_login?: boolean
+  /** F143: the install wizard's administrator could not be created (see the server log). */
+  admin_setup_failed?: boolean
 }
 
 interface UserProfile {
@@ -49,6 +53,8 @@ interface TokenResponse {
   access_token: string
   refresh_token: string
   token_type: string
+  /** The server sends it beside the tokens; `user.first_login_required` is only a fallback. */
+  first_login_required?: boolean
   user: UserProfile
 }
 
@@ -60,6 +66,7 @@ interface LoginResponse {
   access_token?: string
   refresh_token?: string
   token_type?: string
+  first_login_required?: boolean
   user?: UserProfile
   pw_change_required?: boolean
 }
@@ -78,8 +85,7 @@ export interface InviteInfo {
 }
 
 interface ErrorPayload {
-  detail?: string
-  locked_until?: string
+  detail?: string | { code?: string; locked_until?: string }
 }
 
 /** Sign-in attempts before the server locks the account (shown as "n/5"). */
@@ -87,6 +93,12 @@ export const MAX_LOGIN_ATTEMPTS = 5
 
 /** Where a signed-in user lands when there is no allow-listed `next`. */
 export const DEFAULT_LANDING = '/app'
+
+/** `/login?password_change=required`: /app sends a session still on an issued password back to the change step. */
+const passwordChangeSessionToken = (): string | null =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('password_change') === 'required'
+    ? sessionStorage.getItem('fg_access_token')
+    : null
 
 const unwrapResponseData = <T>(payload: T | { data: T }): T => {
   if (payload && typeof payload === 'object' && 'data' in payload) {
@@ -132,7 +144,9 @@ export const authRedirect = {
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const state = ref<AuthState>('IDLE')
+  const resumedToken = passwordChangeSessionToken()
+  if (resumedToken) window.__accessToken__ = resumedToken
+  const state = ref<AuthState>(resumedToken ? 'PW_CHANGE_CHECKING' : 'IDLE')
   const error = ref<string | null>(null)
   const tempToken = ref<string | null>(null)
   const lockedUntil = ref<string | null>(null)
@@ -150,6 +164,7 @@ export const useAuthStore = defineStore('auth', () => {
   const loginMode = ref<LoginMode>('local')
   /** null while GET /auth/login-options is out; false when the server says no or the read failed. */
   const osLoginAvailable = ref<boolean | null>(null)
+  const adminSetupFailed = ref(false)
   /** Failures of the method the form is on now. */
   const failedCount = computed<number>({
     get: () => failedCounts.value[loginMode.value],
@@ -198,7 +213,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function enterLocked(caughtError: unknown) {
-    lockedUntil.value = getErrorPayload(caughtError)?.locked_until ?? null
+    const detail = getErrorPayload(caughtError)?.detail
+    lockedUntil.value = typeof detail === 'object' ? detail?.locked_until ?? null : null
     state.value = 'LOCKED'
   }
 
@@ -227,8 +243,9 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
 
-    if (requirePasswordChange || data.user.first_login_required) {
-      isInitialChange.value = data.user.first_login_required ?? false
+    const firstLogin = data.first_login_required ?? data.user.first_login_required ?? false
+    if (requirePasswordChange || firstLogin) {
+      isInitialChange.value = firstLogin
       state.value = 'PW_CHANGE_REQUIRED'
       return
     }
@@ -242,7 +259,9 @@ export const useAuthStore = defineStore('auth', () => {
   async function loadLoginOptions() {
     try {
       const response = await getRequest<LoginOptions | { data: LoginOptions }>('/auth/login-options')
-      osLoginAvailable.value = unwrapResponseData(response.data)?.os_login === true
+      const options = unwrapResponseData(response.data)
+      osLoginAvailable.value = options?.os_login === true
+      adminSetupFailed.value = options?.admin_setup_failed === true
     } catch {
       osLoginAvailable.value = false
     }
@@ -297,6 +316,7 @@ export const useAuthStore = defineStore('auth', () => {
             access_token: data.access_token,
             refresh_token: data.refresh_token,
             token_type: data.token_type,
+            first_login_required: data.first_login_required,
             user: data.user,
           },
           data.pw_change_required,
@@ -323,10 +343,11 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
 
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp', {
-        temp_token: tempToken.value,
-        code,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp',
+        { temp_token: tempToken.value, code },
+        businessUnauthorized(true),
+      )
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
       if (getErrorStatus(caughtError) === 423) {
@@ -349,10 +370,11 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
 
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp/backup', {
-        temp_token: tempToken.value,
-        backup_code: backupCode,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp/backup',
+        { temp_token: tempToken.value, backup_code: backupCode },
+        businessUnauthorized(true),
+      )
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
       if (getErrorStatus(caughtError) === 423) {
@@ -375,9 +397,11 @@ export const useAuthStore = defineStore('auth', () => {
     state.value = 'TOTP_SETUP_SUBMITTING'
     error.value = null
     try {
-      const response = await postRequest<TotpSetupInfo | { data: TotpSetupInfo }>('/auth/totp/enroll', {
-        temp_token: tempToken.value,
-      })
+      const response = await postRequest<TotpSetupInfo | { data: TotpSetupInfo }>(
+        '/auth/totp/enroll',
+        { temp_token: tempToken.value },
+        businessUnauthorized(true),
+      )
       const setup = unwrapResponseData(response.data)
       // Nothing is saved until the code is confirmed: leaving this step leaves the user
       // unenrolled, and the next sign-in starts the enrolment again with a new key.
@@ -400,10 +424,11 @@ export const useAuthStore = defineStore('auth', () => {
     state.value = 'TOTP_SETUP_SUBMITTING'
     error.value = null
     try {
-      const response = await postRequest<TokenResponse | { data: TokenResponse }>('/auth/totp', {
-        temp_token: tempToken.value,
-        code,
-      })
+      const response = await postRequest<TokenResponse | { data: TokenResponse }>(
+        '/auth/totp',
+        { temp_token: tempToken.value, code },
+        businessUnauthorized(true),
+      )
       totpSetup.value = null
       await completeLogin(unwrapResponseData(response.data))
     } catch (caughtError: unknown) {
@@ -470,6 +495,33 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // `/login?password_change=required` reopened (from /app, or a tab left on it): the address and the stored token only
+  // say a change was asked once. GET /auth/me (open to a session on an issued password) says whether it still is: then
+  // the initial change without the current password; already changed, back to the requested address; a refused session
+  // signs in again. Without an answer the change step asks for the current password, which the server takes either way.
+  async function resumePasswordChange() {
+    try {
+      const response = await getRequest<{ first_login_required?: boolean } | { data: { first_login_required?: boolean } }>(
+        '/auth/me',
+      )
+      if (unwrapResponseData(response.data)?.first_login_required === true) {
+        isInitialChange.value = true
+        state.value = 'PW_CHANGE_REQUIRED'
+        return
+      }
+      state.value = 'SUCCESS'
+      authRedirect.toDashboard()
+    } catch (caughtError: unknown) {
+      const status = getErrorStatus(caughtError)
+      if (status === 401 || status === 403) {
+        backToIdle()
+        return
+      }
+      isInitialChange.value = false
+      state.value = 'PW_CHANGE_REQUIRED'
+    }
+  }
+
   function goToBackup() {
     state.value = 'BACKUP_CODE_INPUT'
     error.value = null
@@ -497,6 +549,8 @@ export const useAuthStore = defineStore('auth', () => {
     clearRefreshTokens()
   }
 
+  if (resumedToken) void resumePasswordChange()
+
   return {
     state,
     error,
@@ -512,6 +566,7 @@ export const useAuthStore = defineStore('auth', () => {
     notice,
     loginMode,
     osLoginAvailable,
+    adminSetupFailed,
     isBusy,
     loadLoginOptions,
     setLoginMode,

@@ -22,9 +22,10 @@ export default {
       os_username: 'OS account name',
       os_username_placeholder: 'e.g. DOMAIN\\user or user',
       os_submit: 'Sign in with OS account',
-      os_back: 'Sign in with a FlowGate account',
+      os_back: `Sign in with a ${PRODUCT_NAME} account`,
       os_unavailable: 'OS sign-in is not available on this server.',
       contact_admin: 'Contact your administrator.',
+      admin_setup_failed: 'Administrator setup failed — check the server log.',
       required: 'Enter a username and password.',
       submit: 'Sign in',
       forgot_password: 'Forgot your password?',
@@ -200,6 +201,12 @@ export default {
         required_for_remote_cli: 'Required for remote CLI.',
         invalid_target_agent: 'The selected Agent was not found.',
         target_agent_unavailable: 'The selected Agent is not available.',
+        required_for_remote_api: 'Required for remote API.',
+        target_agent_no_api: 'The selected Agent does not report API execution (ai_api). Pick an Agent that can run API calls.',
+        invalid_url: 'Enter an address starting with http:// or https://, without spaces, credentials, or anything after ? or #.',
+        required_for_custom: 'Required for a custom API.',
+        // A personal local API is called by this server, so only a public address can be saved.
+        private_address: 'A local API of my AI can use public internet addresses only. Internal addresses such as localhost, 127.x, 10.x, 172.16-31.x, 192.168.x or 169.254.x cannot be saved. Register an internal model as a remote API.',
       },
       toast_invalid: 'Some fields are invalid. Check each entry.',
       unsaved_badge: 'Unsaved',
@@ -252,7 +259,7 @@ export default {
       create_failed: 'An error occurred while creating the work plan.',
     },
     work_plan: {
-      // ·F7 — the lock reason is the server's verdict, copied verbatim.
+      // The lock reason is the server's verdict, copied verbatim.
       step_no: 'Step {n}',
       // confirm before a quantity decrease removes a step that carries a value.
       // card moves and started-card lock.
@@ -332,6 +339,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Deletion or ordinary source changes are blocked until Time Machine source/Git/ledger recovery finishes.',
           TR2_ACTIVE_SOURCE_EFFECT: 'This document cannot be deleted while an active TR2 source effect remains. Cancel that effect with Time Machine first.',
+          TR2_RETIRED: 'TR2 apply proposals are retired. Existing TR2 documents are read-only.',
         },
       },
       gate: {

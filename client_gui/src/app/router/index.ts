@@ -1,8 +1,8 @@
 import { defineComponent } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useDevice } from '@/core/device'
 import { installAuthGuard } from '@/core/router/guard'
 import { AiSettingsView } from '@/features/ai'
-import { DesignerShell } from '@/features/designer'
 import { installSettingsAccessGuard, SettingsLayout, SETTINGS_UNKNOWN_ROUTE } from '@/features/settings/routing'
 import DashboardView from '../dashboard/DashboardView.vue'
 import { PLACEHOLDER_NAV_KEYS } from '../navigation'
@@ -32,20 +32,27 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 // child of SettingsLayout. `meta.settingsAccess: 'admin'` marks the 프로젝트/시스템 screens that only
 // a system administrator is shown (the access guard also treats every /settings/project… and
 // /settings/system… path that way). 내 설정's me/account and me/security (T#2) are open to every
-// signed-in person. 시스템 › 일반 (system/general, T#3), System Agent (system/agents, T#4), 사용자 and
-// 전체 프로젝트 (system/projects, T#5) are administrator screens, and so is 프로젝트 (T#5): the
+// signed-in person. System › General (system/general) and System Agent (system/agents) are
+// administrator screens, and so is the project area: the
 // selection area `project` (ProjectSettingsLayout, which reads the project list once) with its
 // read-only sections project/:projectId/{general,paths,git} as children. The retired
 // /settings/workspaces[/…] and /settings/system/security, and any other unknown /settings/* path
 // (e.g. /settings/project/p1 without a section), are replaced by the overview
 // (installSettingsAccessGuard). The settings menus list a screen only once its route below exists.
-// /settings/project without a project: ProjectSettingsLayout renders the hint, nothing renders here.
+// /settings/project without a project: ProjectSettingsLayout renders the hint (or, for a system
+// administrator, the table of every project), nothing renders here. Manage › Users (manage/users)
+// opens with system.user.read, the same action it needed under System before.
 //
 // v02test.0090: who opens a screen is decided by the server's capabilities (features/settings/access):
 // 팀 (manage/teams), 워크스페이스 (workspaces, workspaces/:workspaceId — one workspace goes straight to its
 // settings) and 프로젝트 › 멤버 (project/:projectId/members) are new; the Workspace screens are open
 // only on a server that reports capabilities (an older one keeps them retired, so they land on the
 // overview), and 프로젝트 / 시스템 screens open for whoever the server allows, not only administrators.
+//
+// Menu move: Users lives at manage/users (same view, same system.user.read requirement). The old
+// system/users address redirects there keeping its query and hash (?create=1, #2fa=none), and the old
+// system/projects address redirects to the project selection, which now carries the all-projects table
+// for people with system.settings.read. The access guard judges the final, redirected address.
 const ProjectSelectionBody = defineComponent({ name: 'ProjectSelectionBody', render: () => null })
 
 const settingsRoute: RouteRecordRaw = {
@@ -70,9 +77,21 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/PersonalAgentSettingsView.vue'),
     },
     {
+      // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (my defaults of the card run times), open to every signed-in person.
+      path: 'me/card-run',
+      name: 'settings-me-card-run',
+      component: () => import('@/features/settings/views/MeCardRunSettingsView.vue'),
+    },
+    {
       path: 'me/security',
       name: 'settings-me-security',
       component: () => import('@/features/settings/views/MeSecuritySettingsView.vue'),
+    },
+    {
+      path: 'manage/users',
+      name: 'settings-manage-users',
+      component: () => import('@/features/settings/views/SystemUsersView.vue'),
+      meta: { settingsAccess: 'admin' },
     },
     {
       path: 'manage/teams',
@@ -97,9 +116,45 @@ const settingsRoute: RouteRecordRaw = {
       meta: { settingsAccess: 'admin' },
     },
     {
+      path: 'system/connection',
+      name: 'settings-system-connection',
+      component: () => import('@/features/settings/views/SystemConnectionSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/keys',
+      name: 'settings-system-keys',
+      component: () => import('@/features/settings/views/SystemKeysSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/logs',
+      name: 'settings-system-logs',
+      component: () => import('@/features/settings/views/SystemLogsSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/work',
+      name: 'settings-system-work',
+      component: () => import('@/features/settings/views/SystemWorkSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/commands',
+      name: 'settings-system-commands',
+      component: () => import('@/features/settings/views/SystemCommandSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
       path: 'system/agents',
       name: 'settings-system-agents',
       component: () => import('@/features/settings/views/SystemAgentSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/env',
+      name: 'settings-system-env',
+      component: () => import('@/features/settings/views/SystemEnvSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
     {
@@ -108,18 +163,16 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/SystemVoiceSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
-    {
-      path: 'system/users',
-      name: 'settings-system-users',
-      component: () => import('@/features/settings/views/SystemUsersView.vue'),
-      meta: { settingsAccess: 'admin' },
-    },
-    {
-      path: 'system/projects',
-      name: 'settings-system-projects',
-      component: () => import('@/features/settings/views/SystemProjectsReadView.vue'),
-      meta: { settingsAccess: 'admin' },
-    },
+    // Former addresses: Users moved to Manage and the all-projects table to the project selection.
+    // The redirect keeps the query and hash (?create=1, #2fa=none), and the access guard judges the
+    // new address.
+    // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
+    { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
+    { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
+    // F127-2: AI 실행 became AI 작업 (its Self-check lines moved to 명령 실행); 서버 시작 설정 was split up by
+    // subject, starting with 접속 (port, bind address, server ID). 연결 · 로그 keeps its address as 접속.
+    { path: 'system/run', redirect: (to) => ({ path: '/settings/system/work', query: to.query, hash: to.hash }) },
+    { path: 'system/startup', redirect: (to) => ({ path: '/settings/system/connection', query: to.query, hash: to.hash }) },
     {
       path: 'project',
       component: () => import('@/features/settings/views/ProjectSettingsLayout.vue'),
@@ -157,7 +210,7 @@ const settingsRoute: RouteRecordRaw = {
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'dashboard', component: DashboardView, meta: { navKey: 'dashboard' } },
   { path: '/ai/:rest(.*)*', name: 'ai', component: AiSettingsView, meta: { navKey: 'ai' } },
-  { path: '/designer/:rest(.*)*', name: 'designer', component: DesignerShell, meta: { navKey: 'designer', fullscreen: true } },
+  { path: '/designer/:rest(.*)*', name: 'designer', component: () => import('@/features/designer').then((m) => m.DesignerShell), meta: { navKey: 'designer', fullscreen: true } },
   settingsRoute,
   ...placeholderRoutes,
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },
@@ -170,5 +223,8 @@ const router = createRouter({
 
 installAuthGuard(router)
 installSettingsAccessGuard(router)
+
+// F91: the mobile screen never loads the Designer (its route component would be fetched by the navigation itself).
+router.beforeEach((to) => (to.name === 'designer' && !useDevice().isDesktop.value ? { path: '/', replace: true } : true))
 
 export default router

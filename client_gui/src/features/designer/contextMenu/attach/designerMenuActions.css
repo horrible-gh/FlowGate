@@ -1,0 +1,373 @@
+.dma-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 0;
+}
+
+.dma-title {
+  margin: 0;
+  font-size: var(--fg2-fs-title);
+  font-weight: 700;
+  color: var(--fg2-text);
+}
+.dma-close {
+  color: var(--fg2-text-3);
+}
+/* ── 0016-CH (mockup basodrr4 option B): the Group archive / delete confirm ──────────────────────────────────────────── */
+:global(.ui-modal-surface.ui-modal-surface--md.dma-hero-surface) {
+  max-width: 460px;
+  background: var(--fg2-pop-surface);
+  border-radius: var(--fg2-pop-radius);
+  box-shadow: var(--fg2-pop-shadow);
+}
+.dma-head.is-hero {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 24px 0;
+}
+.dma-head.is-hero .dma-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.dma-head.is-hero .dma-title {
+  font-size: 18px;
+}
+.dma-badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(75, 163, 255, 0.14);
+  color: #8fc8ff;
+}
+.dma-badge :deep(svg) {
+  width: 22px;
+  height: 22px;
+}
+.dma-head.is-danger .dma-badge {
+  background: rgba(255, 100, 120, 0.14);
+  color: #ff8c9c;
+}
+/* v02gui.0029: an input window — the smaller badge beside its title, the close button kept at the corner. */
+.dma-head.is-compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-right: 52px;
+}
+.dma-head.is-compact .dma-title {
+  font-size: 16px;
+}
+.dma-head.is-compact .dma-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.dma-head.is-compact .dma-badge :deep(svg) {
+  width: 18px;
+  height: 18px;
+}
+.dma-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-inset-radius);
+  background: var(--fg2-inset-bg);
+  font-size: var(--fg2-fs-body);
+}
+.dma-target.is-danger {
+  border-color: rgba(255, 120, 140, 0.28);
+  background: rgba(255, 90, 110, 0.06);
+}
+.dma-target-icon {
+  color: #a98bff;
+}
+.dma-target-icon.is-file {
+  color: #8fc8ff;
+}
+.dma-target-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg2-text);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dma-target-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg2-text-3);
+  font-size: var(--fg2-fs-xs);
+}
+.dma-points {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dma-points li {
+  display: flex;
+  gap: 10px;
+  color: var(--fg2-text-2);
+  font-size: var(--fg2-fs-sub);
+  line-height: 1.5;
+}
+.dma-points li :deep(svg) {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: var(--fg2-cyan);
+}
+.dma-points li + li :deep(svg) {
+  color: var(--fg2-text-3);
+}
+/* v02gui.0029: an info point is quiet; a delete's points are red (what goes with it, that it cannot be undone). */
+.dma-points li.is-info :deep(svg) {
+  color: var(--fg2-text-3);
+}
+.dma-points.is-warn li {
+  color: #ffc2cc;
+}
+.dma-points.is-warn li :deep(svg) {
+  color: #ff8c9c;
+}
+.dma-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dma-required {
+  color: var(--fg2-status-danger-fg);
+}
+.dma-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dma-chip {
+  padding: 3px 10px;
+  border: 1px dashed rgba(154, 181, 210, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg2-text-2);
+  font: inherit;
+  font-size: var(--fg2-fs-xs);
+  cursor: pointer;
+}
+.dma-chip:hover:not(:disabled),
+.dma-chip:focus-visible {
+  border-style: solid;
+  border-color: #4ba3ff;
+  color: var(--fg2-text);
+  outline: none;
+}
+.dma-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dma-title.is-danger {
+  color: var(--fg2-status-danger-fg);
+}
+
+.dma-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0 4px;
+}
+/* v02gui.0029: every window in the Group archive's look (all but Review changes) spaces its body the same way. */
+.dma-body:not([data-kind='file.git.changes']) {
+  gap: 14px;
+  padding: 10px 0 18px;
+}
+.dma-body:not([data-kind='file.git.changes']) .dma-lead {
+  color: var(--fg2-text-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.dma-alert {
+  margin: 0;
+}
+
+.dma-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.dma-fact {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.dma-fact dt {
+  flex: 0 0 72px;
+  color: var(--fg2-muted);
+  font-weight: 650;
+}
+
+.dma-fact dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg2-text);
+}
+
+.dma-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fg2-muted);
+}
+
+.dma-lead,
+.dma-note,
+.dma-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg2-muted);
+}
+
+.dma-lead {
+  color: var(--fg2-text);
+}
+
+.dma-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fg2-status-danger-fg);
+}
+
+.dma-effects,
+.dma-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--fg2-text);
+}
+
+.dma-list {
+  max-height: 140px;
+  overflow: auto;
+}
+
+.dma-pick,
+.dma-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg2-text);
+}
+
+.dma-conflicts,
+.dma-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.dma-result p {
+  margin: 0;
+}
+
+.dma-code {
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-control-radius);
+  background: var(--fg2-control-surface-flat);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.dma-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+}
+
+.dma-line.is-add {
+  background: var(--fg2-status-success-bg);
+}
+
+.dma-line.is-del {
+  background: var(--fg2-status-danger-bg);
+}
+
+.dma-no {
+  flex: 0 0 44px;
+  padding-right: 6px;
+  text-align: right;
+  color: var(--fg2-muted-2);
+}
+
+.dma-sign {
+  flex: 0 0 14px;
+  color: var(--fg2-muted);
+}
+
+.dma-end {
+  margin-left: 8px;
+  padding: 0 4px;
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-control-surface-flat);
+  color: var(--fg2-muted);
+  font-size: 11px;
+}
+
+.dma-line.is-gap {
+  color: var(--fg2-muted);
+  background: var(--fg2-control-surface-flat);
+}
+
+.dma-gap {
+  padding: 0 0 0 64px;
+  font-style: italic;
+}
+
+.dma-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--fg2-muted);
+}
+
+.dma-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+/* option B: two equal, taller buttons across the confirm's width. */
+.dma-actions.is-wide {
+  padding: 4px 24px 24px;
+}
+.dma-actions.is-wide > :deep(.ui-btn) {
+  flex: 1;
+  height: 40px;
+  border-radius: var(--fg2-inset-radius);
+}
+.dma-actions :deep(.ui-btn svg) {
+  width: 15px;
+  height: 15px;
+}

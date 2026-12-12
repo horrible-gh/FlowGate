@@ -1,3 +1,10 @@
+import startup_env as _startup_env
+
+# Before Settings() below reads the environment: a launcher that does not go through stg.py
+# (the container's uvicorn command, dev scripts) still gets the values saved on the
+# System > Server start settings screen. No-op when stg.py already applied them.
+_startup_env.apply()
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator, model_validator
 from typing import Optional
@@ -14,6 +21,10 @@ import os as _os
 # Load logger.json relative to this file so tests running from other CWDs succeed
 _LOGGER_JSON_PATH = _os.path.join(_os.path.dirname(__file__), "logger.json")
 logger_config = json.json_read(_LOGGER_JSON_PATH)
+# LogAssist creates the folder without exist_ok; parallel test workers race on it.
+_log_dir = _os.path.dirname(logger_config.get("file_timed", {}).get("file_name", ""))
+if _log_dir:
+    _os.makedirs(_log_dir, exist_ok=True)
 logger.logger_init(logger_config)
 
 SERVICE_SQLOADER = "sql/queries"
@@ -103,11 +114,17 @@ class Settings(BaseSettings):
     # here so Pydantic accepts the same .env used by the systemd entry point.
     FLOWGATE_PORT: int = 8089
     FLOWGATE_BIND_HOST: str = "0.0.0.0"
+    # stg.py starts the install app until setup writes INSTALL_LOCK=true (F143).
+    INSTALL_LOCK: bool = False
 
     # Reload is for development. Keep one worker while SSE uses an in-process
     # publisher; events do not cross worker boundaries.
     FLOWGATE_RELOAD: bool = False
     FLOWGATE_WORKERS: int = 1
+
+    # Install lock read by stg.py / install_app (F143 FR-1); declared so the same .env loads.
+    # Plain str: the app does not use it, so no value may block boot.
+    INSTALL_LOCK: str = ""
 
     # run schema migrations + backfill scan at every
     # boot. Set false on remote-DB deployments where boot latency matters and
@@ -116,8 +133,9 @@ class Settings(BaseSettings):
 
     # Canonical origin for EXTERNAL CLI providers, not the browser/operator URL.
     # Origin only (scheme://host[:port]); conversation/help/document/inbox paths
-    # are appended from the operator base. When unset, the resolver uses loopback
-    # with the operator's explicit port or FLOWGATE_PORT (normally 8089). A local
+    # are appended from the operator base. When unset, the resolver uses plain-http
+    # loopback: the explicit port of an http operator origin, otherwise (https, i.e.
+    # a TLS proxy in front, or no port) FLOWGATE_PORT (normally 8089). A local
     # deployment should normally use http://127.0.0.1:8089. Invalid configured
     # values fail fast rather than risking bearer-token delivery to another origin.
     FLOWGATE_AGENT_API_BASE: str | None = None
@@ -386,7 +404,7 @@ class DatabaseSetting:
         # that has already been carried over. Must precede database_init(), which
         # is what constructs (and runs) the migrator.
         try:
-            from modules.flow_gate.db.migration_renames import apply_migration_renames
+            from flowgate.infra.db.migration_renames import apply_migration_renames
 
             carried = apply_migration_renames(
                 settings.DB_TYPE.value,
@@ -415,7 +433,7 @@ class DatabaseSetting:
             # first, apply only what is genuinely pending second.
             boot_config = {k: v for k, v in self.config.items() if k != "migration"}
             self.db_instance, self.sqloader, _ = database_init(boot_config)
-            from modules.flow_gate.db.resilience import install_checkout_validation
+            from flowgate.infra.db.resilience import install_checkout_validation
             install_checkout_validation(self.db_instance)
             self.run_migrations(self.config.get("migration") or {})
             logger.debug(f"✅ DB initialized - type: {type(self.db_instance).__name__}, db_type: {getattr(self.db_instance, 'db_type', 'N/A')}")
@@ -429,7 +447,7 @@ class DatabaseSetting:
         # migrations (see db/backfills/). Idempotent — safe to run on every boot —
         # and must never block startup, so failures are logged, not raised.
         try:
-            from modules.flow_gate.db.backfills.rejection_id_backfill import (
+            from flowgate.infra.db.backfills.rejection_id_backfill import (
                 run_rejection_id_backfill,
             )
             n = run_rejection_id_backfill(self.db_instance)
@@ -446,7 +464,7 @@ class DatabaseSetting:
         # json_each, three spellings that do not survive each other's engine. The source
         # column is left untouched, and the transform is idempotent on (correlation_id, boundary).
         try:
-            from modules.flow_gate.db.backfills.register_context_failure_backfill import (
+            from flowgate.infra.db.backfills.register_context_failure_backfill import (
                 run_register_context_failure_backfill,
             )
             n = run_register_context_failure_backfill(self.db_instance)

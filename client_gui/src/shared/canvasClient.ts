@@ -6,7 +6,7 @@ function newCanvasClientId(): string {
   return `tab_${[...bytes].map((b) => b.toString(36).padStart(2, '0')).join('')}`
 }
 
-/** This tab's `x-canvas-client-id` (P0008 §1.1: 1~64 of [A-Za-z0-9_-], kept while the tab lives). */
+/** This tab's `x-canvas-client-id` (1~64 of [A-Za-z0-9_-], kept while the tab lives). */
 export const CANVAS_CLIENT_ID = newCanvasClientId()
 export const canvasHeaders = () => ({ headers: { 'x-canvas-client-id': CANVAS_CLIENT_ID } })
 

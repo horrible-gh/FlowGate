@@ -1,9 +1,9 @@
 <template>
   <Teleport to="body">
-    <section v-show="visible && !designer" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
+    <section v-show="visible && !designer && !onTaskbar" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
       tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-terminal-window" :data-flow-id="flowId"
       :data-minimized="minimized ? 'true' : undefined" @pointerdown="emit('focus')">
-      <header class="ft-head" @pointerdown="startDrag" @dblclick="toggleMinimize">
+      <header class="ft-head" :style="chromeZoom" @pointerdown="startDrag" @dblclick="toggleMinimize">
         <span class="ft-head-square" aria-hidden="true">&gt;_</span>
         <span class="ft-title">{{ w.title }}</span>
         <span class="ft-flow" :title="title">{{ title }}</span>
@@ -32,7 +32,7 @@
         <Teleport :to="fillTarget ?? 'body'" :disabled="!designer || !fillTarget">
         <div v-show="!designer || visible" class="ft-body" :class="{ 'is-designer': designer }" data-test="flow-terminal-body"
           :data-flow-id="flowId" :data-designer="designer ? 'true' : undefined" @pointerdown="designer && emit('focus')">
-        <header v-if="designer" class="ft-fill-head" data-test="flow-terminal-designer-head">
+        <header v-if="designer" class="ft-fill-head" :style="chromeZoom" data-test="flow-terminal-designer-head">
           <span class="ft-head-square" aria-hidden="true">&gt;_</span>
           <span class="ft-title">{{ w.title }}</span>
           <span class="ft-fill-label">{{ w.cwd }}</span>
@@ -45,17 +45,17 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </Button>
         </header>
-        <p v-if="cardRunning && !ended" class="ft-band" role="status" data-test="flow-terminal-card-running">{{ w.cardRunning }}</p>
+        <p v-if="cardRunning && !ended" class="ft-band" :style="chromeZoom" role="status" data-test="flow-terminal-card-running">{{ w.cardRunning }}</p>
         <div class="ft-screen-wrap">
           <div ref="screen" class="ft-screen" data-test="flow-terminal-screen" />
-          <p v-if="!connected && !ended" class="ft-connecting" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
-          <div v-if="ended" class="ft-ended" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
+          <p v-if="!connected && !ended" class="ft-connecting" :style="chromeZoom" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
+          <div v-if="ended" class="ft-ended" :style="chromeZoom" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
             <strong>{{ w.ended }}</strong>
             <small>{{ endedDetail }}</small>
             <small v-if="ended.message" class="ft-ended-message" data-test="flow-terminal-ended-message">{{ ended.message }}</small>
             <Button variant="primary" size="sm" data-test="flow-terminal-reopen" @click="emit('reopen')">{{ w.reopen }}</Button>
           </div>
-          <div v-if="confirming" class="ft-confirm" role="alertdialog" :aria-label="w.confirmTitle" data-test="flow-terminal-confirm">
+          <div v-if="confirming" class="ft-confirm" :style="chromeZoom" role="alertdialog" :aria-label="w.confirmTitle" data-test="flow-terminal-confirm">
             <div class="ft-confirm-card">
               <h3>{{ w.confirmTitle }}</h3>
               <p>{{ w.confirmBody }}</p>
@@ -88,16 +88,28 @@
 // F85: there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
 // `message` (e.g. `pip install -r server/requirements.txt` for a Windows server without pywinpty) is shown under
 // "세션이 끝났습니다".
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+// F119: the floating window is one of the Designer taskbar's windows (the same list ModelessShell windows are in).
+// Minimized, it leaves the screen and stays as a taskbar item; pressing that item, the pinned [터미널] button or the
+// toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
+// (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
+// belongs to another Flow tab is not a floating window, so it has no taskbar item.
+// F119 (끝 줄): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
+// another Flow tab, on its way into / out of the Designer area) that height reads 0, so output that arrives meanwhile
+// leaves the area one screen short and its scroll position unset — back on screen, scrolling to the end stopped above
+// the last lines until the window was resized. Every time the screen is shown again it is fitted and `showAgain`
+// has xterm.js measure the area and draw the rows once more; the same once the terminal font has loaded.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Terminal } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import Button from '@/components/ui/Button.vue'
+import { modelessTaskbarHeight, registerModeless, unregisterModeless } from '@/core/overlay/modelessRegistry'
 import { closeTerminalSession, terminalSocketUrl, type TerminalSession } from './api'
 import { inputFrame, parseServerMessage, resizeFrame, type ExitReason, type ServerMessage } from './protocol'
 import { initialTerminalRect } from './placement'
 import { TERMINAL_FONT, TERMINAL_THEME } from './theme'
 import { wordsFor } from './words'
+import { terminalFontSize, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const props = defineProps<{
   flowId: string; title: string; session: TerminalSession; position: number
@@ -117,9 +129,17 @@ const root = ref<HTMLElement | null>(null)
 const screen = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex }))
+// F160-3: the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's 전체
+// font size zoom, in the window and in the Designer area alike (that area undoes the Designer's zoom for the xterm screen,
+// whose text follows `terminalFontSize`). The window box itself is not zoomed, so dragging and resizing stay in viewport px.
+const chromeZoom = computed(() => zoomStyle(uiZoom.value))
 const first = initialTerminalRect(innerWidth, innerHeight, props.position)
 place.x = first.x; place.y = first.y
 const minimized = ref(false)
+/** Minimized with a taskbar on the page: the window is hidden and its taskbar item stands for it. */
+const onTaskbar = computed(() => minimized.value && modelessTaskbarHeight.value > 0)
+const TASKBAR_COLOR = '#34c7a5'
+const registryId = Symbol('flow-terminal')
 let drag: { sx: number; sy: number; x: number; y: number } | null = null
 function startDrag(event: PointerEvent) {
   if ((event.target as Element).closest('button')) return
@@ -144,7 +164,7 @@ function keepInView() {
 }
 function toggleMinimize() {
   minimized.value = !minimized.value
-  if (!minimized.value) void nextTick(() => { fitNow(); term?.focus() })
+  if (!minimized.value) void nextTick(() => { fitNow(true); term?.focus() })
 }
 /** Brings the window back (from minimized too) and puts the keyboard in the shell. */
 function reveal() {
@@ -152,6 +172,12 @@ function reveal() {
   if (term && !ended.value) term.focus()
   else root.value?.focus({ preventScroll: true })
 }
+
+watchEffect(() => {
+  if (!props.visible || props.designer) { unregisterModeless(registryId); return }
+  registerModeless({ id: registryId, title: `${w.value.title} · ${props.title}`, color: TASKBAR_COLOR, kind: 'terminal',
+    minimized: minimized.value, restore: () => { emit('focus'); reveal() } })
+})
 
 /* ── the session ── */
 const connected = ref(false)
@@ -217,16 +243,17 @@ async function loadScreen() {
   ])
   if (disposed || !screen.value) return
   const created = new TerminalClass({
-    cursorBlink: true, fontFamily: TERMINAL_FONT, fontSize: 13, lineHeight: 1.15, scrollback: 5000,
+    cursorBlink: true, fontFamily: TERMINAL_FONT, fontSize: terminalFontSize.value, lineHeight: 1.15, scrollback: 5000,
     theme: TERMINAL_THEME, allowProposedApi: false,
   })
   fit = new FitClass()
   created.loadAddon(fit)
   created.open(screen.value)
+  term = created
+  measureGlyphsFinely()
   created.attachCustomKeyEventHandler(keyEvent)
   created.onData(data => send(inputFrame(data)))
   created.onResize(({ cols, rows }) => send(resizeFrame(cols, rows)))
-  term = created
   fitNow()
   for (const chunk of early.splice(0)) created.write(chunk)
   send(resizeFrame(created.cols, created.rows))
@@ -235,10 +262,64 @@ async function loadScreen() {
     observer.observe(screen.value)
   }
   if (props.visible && props.focused) created.focus()
+  // A font that loads after the first measure changes the cell size: measure and fit once more.
+  void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); measureGlyphsFinely(); fitNow(true) } })
+    .catch(() => {})
 }
-function fitNow() {
-  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) return
+/** True once the screen was found not shown; the next fit that can measure also runs `showAgain`. */
+let stale = false
+function fitNow(shownAgain = false) {
+  if (shownAgain) stale = true
+  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) { stale = true; return }
   try { fit.fit() } catch { /* not measurable yet (hidden) — the next resize fits */ }
+  if (stale) { stale = false; showAgain() }
+}
+/** xterm.js has no public call for "measure the scroll area again" (a resize to the same rows / columns does nothing). */
+function xtermCore() {
+  return (term as unknown as { _core?: {
+    viewport?: { syncScrollArea?: (immediate?: boolean) => void }
+    _charSizeService?: { measure?: () => void }
+    _renderService?: { _renderer?: { value?: {
+      _widthCache?: { _measure?: (text: string, variant: number) => number; _measureElements?: HTMLElement[]; clear?: () => void }
+      _setDefaultSpacing?: () => void
+    } } }
+  } } | null)?._core
+}
+/** F176: xterm.js (5.5.0, DOM renderer) measures a glyph as the whole-pixel width of 32 copies, so a width is off by up to
+ *  1/64 px. Every cell then draws that much too wide or narrow and the error adds up along the line: about 3.4 px at 240
+ *  columns, which cut the last letter (a row is clipped at its own width). The same 32 copies read as a fractional width
+ *  keep a whole line within a fraction of a pixel at the stock cost (more copies were as exact, but the first draw of a
+ *  screen of new Hangul took about 8 times longer). There is no option for this, so the renderer's own measure is
+ *  replaced; when these private names are not there (another xterm.js version) nothing is changed and the terminal works
+ *  as it did. */
+const GLYPH_MEASURE_COPIES = 32
+function measureGlyphsFinely() {
+  try {
+    const renderer = xtermCore()?._renderService?._renderer?.value
+    const cache = renderer?._widthCache
+    const spans = cache?._measureElements
+    if (!renderer || !cache || !Array.isArray(spans) || typeof cache._measure !== 'function' || typeof cache.clear !== 'function'
+      || typeof renderer._setDefaultSpacing !== 'function') return
+    cache._measure = (text, variant) => {
+      const span = spans[variant]
+      if (!span) return 0
+      span.textContent = text.repeat(GLYPH_MEASURE_COPIES)
+      const whole = span.offsetWidth
+      const exact = span.getBoundingClientRect().width
+      // The two differ by rounding only. A scaled page (transform) scales `exact` alone: the stock whole-pixel width stays.
+      return (Math.abs(exact - whole) <= 1 ? exact : whole) / GLYPH_MEASURE_COPIES
+    }
+    cache.clear()
+    renderer._setDefaultSpacing()
+  } catch { /* the stock measure stays */ }
+}
+/** The screen is on the page again: the scroll area gets its real height and position, every row is drawn. */
+function showAgain() {
+  if (!term) return
+  try {
+    xtermCore()?.viewport?.syncScrollArea?.(true)
+    term.refresh(0, term.rows - 1)
+  } catch { /* a screen that cannot be drawn yet is drawn by the next fit */ }
 }
 function keyEvent(event: KeyboardEvent): boolean {
   if (event.type !== 'keydown') return true
@@ -280,13 +361,23 @@ function shutdown() {
   fit = null
 }
 
-watch(() => props.visible, shown => { if (shown) void nextTick(fitNow) })
+watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
+// F160-3: the Designer font size (13 × 전체 × 터미널) reaches an open terminal too: new cell size, fitted again, and the
+// shell gets the new rows / columns.
+watch(terminalFontSize, (size) => {
+  if (!term || term.options.fontSize === size) return
+  term.options.fontSize = size
+  void nextTick(() => {
+    fitNow(true)
+    if (term) send(resizeFrame(term.cols, term.rows))
+  })
+})
 // Moved into / out of the Designer area: the window comes back unminimized, the screen is fitted to its new place and
 // the shell gets the rows / columns (sent again even when they happen to be the same).
 watch(() => props.designer && !!props.fillTarget, async () => {
   if (props.designer) minimized.value = false
   await nextTick()
-  fitNow()
+  fitNow(true)
   if (term) send(resizeFrame(term.cols, term.rows))
 })
 onMounted(() => {
@@ -299,6 +390,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   endDrag()
   removeEventListener('resize', keepInView)
+  unregisterModeless(registryId)
   shutdown()
 })
 defineExpose({ reveal, requestClose })
@@ -310,7 +402,8 @@ defineExpose({ reveal, requestClose })
   border: 1px solid #4a88bf; border-radius: 9px; background: #0a1626; color: #d8e8f5; font-size: 12px;
   box-shadow: 0 18px 58px rgba(0, 0, 0, .62), 0 0 0 1px rgba(12, 33, 49, .6); transition: box-shadow .18s; }
 .ft-window.focused { border-color: #66b6fc; box-shadow: 0 21px 65px rgba(0, 0, 0, .75), 0 0 0 1px #265a85; }
-/* Minimized: only the title bar stays (the size it had comes back on restore). */
+/* Minimized without a taskbar: only the title bar stays (the size it had comes back on restore). With a taskbar the
+   window is hidden instead and its taskbar item brings it back. */
 .ft-window.minimized { height: auto !important; min-height: 0; resize: none; }
 .ft-window button { font-family: inherit; }
 
@@ -346,7 +439,9 @@ defineExpose({ reveal, requestClose })
 .ft-band { flex-shrink: 0; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--fg2-status-warning-border, #8a6a24);
   background: var(--fg2-status-warning-bg, #3a2f12); color: var(--fg2-status-warning-fg, #ffd98a); font-size: 12px; }
 .ft-screen-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
-.ft-screen { position: absolute; inset: 6px 4px 4px 10px; }
+/* F176: the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
+   spacing and then sets its own spacing on the rows, so every cell drew ~0.3px too wide and line ends were cut. */
+.ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; }
 .ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }
 .ft-ended, .ft-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(5, 14, 25, .78); }
 .ft-ended { align-content: center; gap: 8px; text-align: center; }

@@ -2,6 +2,7 @@
 <!-- @third-party Lucide: https://github.com/lucide-icons/lucide; ISC (including upstream inherited notices). Full text: third_party/licenses/lucide-LICENSE.txt at repository root. -->
 <template>
   <ModelessShell kind-color="#e7a244"
+    font-area="document"
     ref="shell"
     :open="true"
     :initial-x="Math.min(win.x, Math.max(0, viewportWidth - initialWidth - 16))"
@@ -139,7 +140,7 @@ import Button from '@/components/ui/Button.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { documentIoSaveFile } from '@/features/documentWindow/documentIo'
 import { useDocumentWindowEvents } from '@/features/documentWindow/useDocumentWindowEvents'
 import WorkPlanEditBody from './WorkPlanEditBody.vue'

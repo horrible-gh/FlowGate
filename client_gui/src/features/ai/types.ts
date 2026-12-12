@@ -103,7 +103,8 @@ export interface UserAiSettings {
 
 // Launch probe of a system AI's command on the server (not stored).
 export interface AiProbeResult {
-  status: 'ok' | 'launched' | 'command_failed' | 'skipped' | string
+  // api_failed (F130): a saved API connection answered with an error; reason = connection-test cause.
+  status: 'ok' | 'launched' | 'command_failed' | 'api_failed' | 'skipped' | string
   reason?: string | null
   message?: string | null
   exit_code?: number | null
@@ -187,21 +188,89 @@ export interface AiHumanReview {
   reviewed_at: string
 }
 
+// Checks the FlowGate server runs after the target finishes (set `checks`, detail `task.checks`).
+export interface AiEvaluationChecks {
+  files: AiEvaluationSampleFile[]
+  command: string
+}
+
+export type TargetLimitMin = 30 | 60 | 120
+
+export type EvaluationCheckStatus = 'passed' | 'failed' | 'timed_out' | 'error'
+
+// null/absent: the task has no checks, or the evaluation never reached the check step.
+export interface AiEvaluationCheckRun {
+  status: EvaluationCheckStatus
+  exit_code: number | null
+  passed: number | null
+  total: number | null
+  duration_ms: number | null
+  command: string
+  output_tail: string
+  reason_code: string | null
+}
+
+// Filled only when the task step ended on its time limit.
+export interface AiEvaluationTargetTiming {
+  limit_sec: number
+  elapsed_sec: number
+  agent_received_at: string | null
+  agent_started_at: string | null
+}
+
+export type EvaluationRoundCommandStatus = 'passed' | 'failed' | 'timed_out' | 'error' | 'refused'
+
+export interface AiEvaluationRoundCommand {
+  command: string
+  status: EvaluationRoundCommandStatus
+  exit_code: number | null
+  output_tail: string
+}
+
+export interface AiEvaluationRound {
+  round: number
+  elapsed_sec: number
+  commands: AiEvaluationRoundCommand[]
+}
+
+// done: the target ended it / time: the time limit ran out / rounds: the round cap was reached.
+export type EvaluationEndedBy = 'done' | 'time' | 'rounds'
+
+// null/absent: no round loop ran (server-CLI target, older evaluations). The list has no `rounds`.
+// ended_by is null while the rounds still run, and after a cancel or a failure.
+export interface AiEvaluationTargetRounds {
+  count: number
+  ended_by: EvaluationEndedBy | null
+  rounds?: AiEvaluationRound[]
+}
+
 export interface AiEvaluation {
   evaluation_id: string
   target: AiEvaluationParty
   judge: AiEvaluationParty
   lifecycle: EvaluationLifecycle
-  task: { title: string | null; summary: string | null; instruction?: string | null }
+  task: {
+    title: string | null
+    summary: string | null
+    instruction?: string | null
+    checks?: AiEvaluationChecks | null
+  }
   // total_score = judge AI, final_score = human score if reviewed, else total_score.
   total_score: number | null
   final_score: number | null
   human_review: AiHumanReview | null
-  evaluation_set: { set_id: string; name: string | null } | null
+  evaluation_set: { set_id: string; name: string | null; revision: number | null } | null
+  // Evaluation ran on an older revision of its task.
+  stale?: boolean
   review_summary: string | null
   scores: AiEvaluationScore[]
   failure_stage?: string | null
   reason_code?: string | null
+  can_cancel?: boolean
+  target_limit_sec?: number
+  check_run?: AiEvaluationCheckRun | null
+  target_timing?: AiEvaluationTargetTiming | null
+  target_rounds?: AiEvaluationTargetRounds | null
   diagnostic_summary?: string | null
   scratch_ref?: string | null
   target_report?: string | null
@@ -228,12 +297,23 @@ export interface AiEvaluationHistoryResponse {
   next_cursor: string | null
 }
 
+export interface AiEvaluationSampleFile {
+  path: string
+  content: string
+}
+
 // Reusable task: fixes instruction/constraints so several AIs run the same task.
+// sample_files/criteria null = not fixed yet; fixed = both are set.
 export interface AiEvaluationSet {
   set_id: string
   name: string
   instruction: string
   constraints: string[]
+  sample_files: AiEvaluationSampleFile[] | null
+  criteria: Record<string, string> | null
+  checks?: AiEvaluationChecks | null
+  revision: number
+  fixed: boolean
   created_at?: string
   updated_at?: string
 }
@@ -242,6 +322,30 @@ export interface AiEvaluationSetInput {
   name: string
   instruction: string
   constraints: string[]
+  sample_files?: AiEvaluationSampleFile[] | null
+  criteria?: Record<string, string> | null
+  // Not sent by the screen: the server keeps the stored checks when it is left out.
+  checks?: AiEvaluationChecks | null
+  reset_package?: boolean
+}
+
+// kind=set: every evaluation of the task; kind=adhoc: one evaluation without a task.
+export interface AiEvaluationGroup {
+  kind: 'set' | 'adhoc'
+  set: AiEvaluationSet | null
+  title: string | null
+  latest_at: string
+  evaluations: AiEvaluation[]
+}
+
+export interface AiEvaluationGroupsResponse {
+  items: AiEvaluationGroup[]
+  next_cursor: string | null
+}
+
+export interface AiEvaluationBatchResult {
+  started: AiEvaluation[]
+  failed: { target_provider_id: string; code: string }[]
 }
 
 // ── AI Group (team: members + custom roles + mapping, optional Supervisor) ──────
@@ -286,6 +390,10 @@ export type AiGroupType = 'general' | 'role'
 export interface AiGroup {
   ai_group_id: string
   group_type?: AiGroupType
+  // F90-49: system = an administrator's (shared) group everyone sees, user = the viewer's own group. Missing = system.
+  owner_scope?: AiOwnerScope
+  // Whether the viewer may change this group (system: system.settings.manage, user: the owner).
+  can_edit?: boolean
   name: string
   description: string | null
   enabled: boolean
@@ -304,6 +412,11 @@ export interface AiGroupInput {
   group_type?: AiGroupType
   name: string
   description?: string | null
+}
+
+// Creation only: the owner cannot change afterwards (PUT refuses owner_scope).
+export interface AiGroupCreateInput extends AiGroupInput {
+  owner_scope?: AiOwnerScope
 }
 
 export interface AiGroupUpdateInput extends AiGroupInput {
@@ -365,6 +478,8 @@ export interface RoleProfileReviewCount {
 }
 export interface AiRoleProfiles {
   ai_group_id: string
+  owner_scope?: AiOwnerScope
+  can_edit?: boolean
   items: AiRoleProfile[]
   // Keyed like `items[].type_key`, a row each.
   review_counts: Record<string, RoleProfileReviewCount>

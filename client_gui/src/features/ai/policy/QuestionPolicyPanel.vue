@@ -1,11 +1,11 @@
 <template>
-  <section class="question-policy" data-test="question-policy">
+  <section class="question-policy" data-test="question-policy" :data-policy-section="section">
     <div v-if="loading" class="qp-loading">{{ t('loading') }}</div>
     <template v-else>
       <!-- v02test.0096 F96-7 (mockup ⑤): one line on top — the name, 미리보기|편집, a gap, the save state and length,
            [저장] (only while editing) and [AI와 정하기]. -->
       <header class="qp-head">
-        <label id="question-policy-label" for="question-policy-body" class="qp-title">{{ t('title') }}</label>
+        <label :id="labelId" :for="bodyId" class="qp-title">{{ t(key('title')) }}</label>
         <div class="qp-mode" role="group" :aria-label="t('view')">
           <button type="button" class="qp-mode-btn" :class="{ 'is-active': mode === 'preview' }" :aria-pressed="mode === 'preview'"
             data-test="qp-mode-preview" @click="mode = 'preview'">{{ t('preview') }}</button>
@@ -17,8 +17,24 @@
         <Button v-if="mode === 'edit'" variant="primary" size="sm" data-test="qp-save" :disabled="!loaded || saving || busy || !dirty || length > 4000" @click="save">{{ t('save') }}</Button>
         <Button variant="secondary" size="sm" data-test="qp-assist" :disabled="!loaded" @click="open = true">{{ t('assist') }}</Button>
       </header>
-      <textarea v-if="mode === 'edit'" id="question-policy-body" ref="bodyEl" v-model="body" :disabled="!loaded || saving" :placeholder="t('example')" />
-      <div v-else class="qp-preview" data-test="qp-preview" aria-labelledby="question-policy-label" @dblclick="edit">
+      <!-- flowgate.v02test.0057 F57-4: the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
+           soon as they change. The test section has no check yet; a note says so instead. -->
+      <div v-if="section !== 'test'" class="qp-check" data-test="qp-check">
+        <label class="qp-check-toggle">
+          <input v-model="checkEnabled" type="checkbox" data-test="qp-check-enabled" :disabled="!settingsLoaded || settingsSaving">
+          {{ t('check') }}
+        </label>
+        <select v-model="checker" class="ai-base-select qp-check-ai" data-test="qp-check-ai" :aria-label="t('checker')"
+          :title="t('checker')" :disabled="!settingsLoaded || settingsSaving || !settings.enabled">
+          <option value="">{{ t('checkerDefault') }}</option>
+          <option v-if="settings.provider_id && !providers.some(p => p.id === settings.provider_id)" :value="settings.provider_id">{{ settings.provider_id }}</option>
+          <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <span class="qp-check-hint">{{ t(section === 'qa' ? 'checkQa' : 'checkReport') }}</span>
+      </div>
+      <p v-else class="qp-check-hint" data-test="qp-test-note">{{ t('testNote') }}</p>
+      <textarea v-if="mode === 'edit'" :id="bodyId" ref="bodyEl" v-model="body" class="qp-body" :disabled="!loaded || saving" :placeholder="t(key('example'))" />
+      <div v-else class="qp-preview" data-test="qp-preview" :aria-labelledby="labelId" @dblclick="edit">
         <div v-if="body.trim()" class="qp-md qp-doc" v-html="bodyHtml" />
         <p v-else class="qp-preview-empty">{{ t('emptyPreview') }}</p>
       </div>
@@ -87,9 +103,28 @@ import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
 import type { ConversationTurn } from '@/features/conversation/types'
 import { installPolicyMessages } from './messages'
 import '../aiBaseSelect.css'
-import { loadPolicy, savePolicy, loadProviders, startAssistant, assistantResult, type Reply } from './api'
+import { loadPolicy, savePolicy, loadSections, saveSection, loadProviders, startAssistant, assistantResult, type Reply,
+  type PolicySectionKey, type PolicySectionPatch } from './api'
+/**
+ * flowgate.v02test.0057 F57-4: one box per section of the policy layer (질의 = `qa`, 레포트, 테스트). The question policy
+ * still loads and saves its text through its own route (the qa section); the others through the section route. Every
+ * section also keeps its policy-AI check settings (on/off, checking AI), saved as soon as they change.
+ */
+const props = withDefaults(defineProps<{ section?: PolicySectionKey }>(), { section: 'qa' })
+const section = computed(() => props.section)
 const composer = useI18n({ useScope: 'global' }); installPolicyMessages(composer)
-const t = (key: string) => composer.t('gui.questionPolicy.' + key)
+const t = (name: string) => composer.t('gui.questionPolicy.' + name)
+/** The section's own message key: the question policy uses the plain keys, the others `…Report` / `…Test`. */
+const key = (name: string) => (props.section === 'qa' ? name : name + (props.section === 'report' ? 'Report' : 'Test'))
+const bodyId = computed(() => (props.section === 'qa' ? 'question-policy-body' : `${props.section}-policy-body`))
+const labelId = computed(() => (props.section === 'qa' ? 'question-policy-label' : `${props.section}-policy-label`))
+const DEFAULT_ENABLED: Record<PolicySectionKey, boolean> = { qa: true, report: true, test: false }
+const settings = ref<{ enabled: boolean; provider_id: string | null }>({ enabled: DEFAULT_ENABLED[props.section], provider_id: null })
+const settingsLoaded = ref(false), settingsSaving = ref(false)
+// v-model keeps the controls in step with `settings` on every render (a failed save puts them back; the AI list may
+// arrive after the saved choice); setting them saves at once.
+const checkEnabled = computed({ get: () => settings.value.enabled, set: (value: boolean) => { void saveSettings({ enabled: value }) } })
+const checker = computed({ get: () => settings.value.provider_id ?? '', set: (value: string) => { void saveSettings({ provider_id: value || null }) } })
 /** One line of the conversation: `text` is shown, `wire` goes back to the AI (its choices and draft included). */
 interface Entry { role: 'user' | 'assistant'; text: string; wire: string; name: string | null }
 const ERROR_KEYS: Record<string, string> = {
@@ -127,7 +162,7 @@ const renderMarkdown = createMarkdownRenderer({ copyLabel: () => composer.t('gui
 const draftHtml = computed(() => (reply.value?.policy ? renderMarkdown(reply.value.policy) : ''))
 const bodyHtml = computed(() => (body.value.trim() ? renderMarkdown(body.value) : ''))
 /** The foot line with the name the AI receives (`[사용자 질의 방침]`) set apart as code: odd parts are the bracketed name. */
-const deliveredParts = computed(() => t('delivered').split(/(\[[^\]]+\])/))
+const deliveredParts = computed(() => t(key('delivered')).split(/(\[[^\]]+\])/))
 async function edit() {
   mode.value = 'edit'
   await nextTick(); bodyEl.value?.focus({ preventScroll: true })
@@ -166,10 +201,37 @@ function grow() {
 watch(open, value => { if (value && entries.value.length) void reveal(busy.value ? 'end' : 'question', !busy.value) })
 async function load() {
   loading.value = true; error.value = ''
-  try { const policy = await loadPolicy(); body.value = saved.value = policy.body; loaded.value = true; mode.value = policy.body.trim() ? 'preview' : 'edit' }
+  try {
+    const qa = props.section === 'qa'
+    const sections = Promise.resolve().then(() => loadSections())
+    const [policy, rows] = await Promise.all([
+      qa ? loadPolicy() : null,
+      // For 질의 the settings are optional: a failed read keeps the defaults (the controls stay disabled) and the text
+      // still opens. The other sections read their text from the same answer, so a failure is a load failure.
+      qa ? sections.catch(() => undefined) : sections,
+    ])
+    const row = rows?.find(item => item.section === props.section)
+    if (!qa && !row) throw new Error('policy_section_missing')
+    const text = qa ? policy!.body : row!.body
+    body.value = saved.value = text; loaded.value = true; mode.value = text.trim() ? 'preview' : 'edit'
+    if (row) { settings.value = { enabled: row.enabled, provider_id: row.provider_id }; settingsLoaded.value = true }
+  }
   catch { error.value = t('error') }
   finally { loading.value = false }
   await refreshProviders()
+}
+/** One change of the check settings, saved at once; a failed save puts the control back and says so. */
+async function saveSettings(patch: PolicySectionPatch) {
+  const before = { ...settings.value }
+  settings.value = { ...settings.value, ...patch } as typeof before
+  settingsSaving.value = true; error.value = ''
+  // Render the new value first, so putting it back after a failure really changes the control again.
+  await nextTick()
+  try {
+    const row = await saveSection(props.section, patch)
+    settings.value = { enabled: row.enabled, provider_id: row.provider_id }
+  } catch { settings.value = before; error.value = t('error') }
+  finally { settingsSaving.value = false }
 }
 let providerRequest = 0
 useAiProvidersChanged(() => { void refreshProviders() })
@@ -190,7 +252,8 @@ async function save() {
   if (busy.value) return
   saving.value = true; error.value = ''
   try {
-    const result = await savePolicy(body.value); saved.value = result.body; open.value = false
+    const result = props.section === 'qa' ? await savePolicy(body.value) : await saveSection(props.section, { body: body.value })
+    saved.value = result.body; open.value = false
     restart()
   } catch { error.value = t('error') }
   finally { saving.value = false }
@@ -227,7 +290,10 @@ async function converse(): Promise<string | null> {
       try {
         const locale = ['ko', 'ja', 'en'].includes(composer.locale.value) ? composer.locale.value : 'ko'
         const messages = entries.value.map(entry => ({ role: entry.role, content: entry.wire }))
-        pendingId = (await startAssistant(provider.value, body.value, messages, locale)).request_id; misses = 0
+        const started = props.section === 'qa'
+          ? await startAssistant(provider.value, body.value, messages, locale)
+          : await startAssistant(provider.value, body.value, messages, locale, props.section)
+        pendingId = started.request_id; misses = 0
       } catch (caught) {
         const e = normalizeApiError(caught)
         if (!transient(e) || ++misses > QUIET_LIMIT) return e.code ?? 'policy_assistant_failed'
@@ -271,9 +337,9 @@ onMounted(load)
 .qp-status { margin-left: auto; font-size: 11.5px; color: var(--fg2-status-success-fg); white-space: nowrap; }
 .qp-status.is-dirty { color: var(--fg2-status-warning-fg, var(--fg2-muted)); }
 .qp-status.is-over { color: var(--fg2-status-danger-fg); }
-textarea#question-policy-body, .qp-preview { flex: 1 1 auto; width: 100%; box-sizing: border-box; min-height: 96px; color: var(--fg2-text, inherit); }
+textarea.qp-body, .qp-preview { flex: 1 1 auto; width: 100%; box-sizing: border-box; min-height: 96px; color: var(--fg2-text, inherit); }
 /* 편집: the editor as before (a box), now filling the height. */
-textarea#question-policy-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: none;
+textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: none;
   background: var(--fg2-bg, transparent); border: 1px solid var(--fg2-line-strong, #aaa); border-radius: 8px; }
 /* 미리보기: a document, not an input box — no border, the UI font, ## as bold sub-headings and - as • lists. */
 .qp-preview { overflow-y: auto; padding: 2px 2px 4px; font-size: 13px; line-height: 1.6; }
@@ -284,6 +350,11 @@ textarea#question-policy-body { padding: 10px 12px; font: inherit; line-height: 
 .qp-doc :deep(ul > li)::before { content: '•'; position: absolute; left: .2em; color: var(--fg2-muted); }
 .qp-doc :deep(li + li) { margin-top: .1em; }
 .qp-foot { flex: none; margin: 0; font-size: 11.5px; color: var(--fg2-muted); }
+/* F57-4: the check settings, one quiet line under the head. */
+.qp-check { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg2-text); }
+.qp-check-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer; }
+.qp-check-ai { max-width: 240px; padding: 3px 6px; font: inherit; font-size: 12px; }
+.qp-check-hint { flex: none; margin: 0; font-size: 11.5px; color: var(--fg2-muted); }
 .qp-foot code { font-family: var(--fg2-font-mono, ui-monospace, monospace); font-size: 11px; }
 .qp-alert { margin: 0; }
 .policy-dialog { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }

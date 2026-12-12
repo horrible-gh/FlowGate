@@ -81,6 +81,21 @@
       </ul>
     </section>
 
+    <!-- F57-5 (0057 0001-R 3.3): the card record of the report section's policy check — policy rejections of the
+         attempt with their reasons (no card review round) and the "방침 미충족" mark of a report passed after the cap. -->
+    <section v-if="reportPolicy" class="inspector-documents-section" data-test="documents-report-policy" :data-rejections="reportPolicy.rejections" :data-unmet="reportPolicy.unmet">
+      <h4 class="inspector-documents-heading">{{ t(k('policy.title')) }}</h4>
+      <div class="inspector-documents-meta">
+        <InspectorStatusChip v-if="reportPolicy.unmet" :label="t(k('policy.unmet'))" tone="warning" data-test="documents-report-policy-unmet" />
+        <span v-if="reportPolicy.rejections" data-test="documents-report-policy-count">{{ t(k('policy.count'), { n: reportPolicy.rejections }) }}</span>
+      </div>
+      <ul v-if="reportPolicy.reasons.length" class="inspector-documents-list">
+        <li v-for="(item, index) in reportPolicy.reasons" :key="index" data-test="documents-report-policy-reason">
+          <span class="inspector-documents-text">{{ t(k('policy.reason'), { n: item.seq ?? index + 1, reason: item.reason }) }}</span>
+        </li>
+      </ul>
+    </section>
+
     <section v-if="view.previous.length" class="inspector-documents-section" data-test="documents-previous">
       <h4 class="inspector-documents-heading">{{ t(k('previous.title')) }}</h4>
       <ul class="inspector-documents-list">
@@ -107,13 +122,14 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { documentHistoryReasonText } from '@/features/documentWindow'
 import { cardDocumentContext, DocumentIoGroup } from '../../openDocument'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
-import InspectorPaneState from '../../parts/InspectorPaneState.vue'
-import InspectorReason from '../../parts/InspectorReason.vue'
-import InspectorStatusChip from '../../parts/InspectorStatusChip.vue'
+import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
+import InspectorReason from '../../../../../components/inspector/InspectorReason.vue'
+import InspectorStatusChip from '../../../../../components/inspector/InspectorStatusChip.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { useDocuments } from './useDocuments'
 
@@ -126,6 +142,12 @@ const { t, te } = useI18n()
 const k = (key: string) => `gui.inspector.documents.${key}`
 
 const { view, availability, status, stale, errorKey, reload, open } = useDocuments(() => props.target)
+
+/** F57-5: the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
+const reportPolicy = computed(() => {
+  const record = props.target.nodeRun?.reportPolicy
+  return record && (record.rejections > 0 || record.unmet) ? record : null
+})
 
 /** A rejection reason as shown: a known server code is translated, a person's own reason stays as written. */
 function reasonText(value: string | null): string {

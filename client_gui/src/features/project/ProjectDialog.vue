@@ -43,6 +43,7 @@
           :error="store.error"
           :has-any-projects="store.projects.length > 0"
           :selected-id="selectedId"
+          :open-ids="store.openProjectIds"
           @retry="store.fetchProjects()"
           @select="selectProject"
           @open="openProject"
@@ -93,6 +94,7 @@
           :error="store.error"
           :has-any-projects="store.projects.length > 0"
           :selected-id="selectedId"
+          :open-ids="store.openProjectIds"
           @retry="store.fetchProjects()"
           @select="selectProject"
           @open="openProject"
@@ -275,8 +277,10 @@ function selectProject(project: Project): void {
 
 // The only place this component calls into the store's current-Project mutation --
 // picking a row alone (selectProject above) never does.
+// F148-5: 열기 adds the Project to the open ones (a root in the Explorer) and closes no tab; an open one is only
+// shown (the explicit-open signal moves the Explorer to its root) and the active Project stays.
 function openProject(project: Project): void {
-  store.setCurrentProject(project)
+  if (!store.openProjectIds.includes(project.id) || store.currentProjectId === null) store.setCurrentProject(project)
   store.requestExplicitOpen(project.id)
   store.closeDialog()
   emit('opened', project)

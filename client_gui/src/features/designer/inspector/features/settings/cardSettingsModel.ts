@@ -25,6 +25,10 @@ import { settingsReviewCountKey, type SettingsOption } from './settingsModel'
 /** One field of the card settings read (the `@/features/document` SettingsNodeField). */
 export interface CardSettingsFieldFacts {
   readonly value: unknown
+  /** Whether the card keeps its own value (the server's `stored`: a boolean, or the stored value itself; null = none). */
+  readonly stored?: unknown
+  /** The value the card takes without its own: for a time setting, the reader's own effective value (F123-2). */
+  readonly default?: unknown
   readonly choices: readonly unknown[] | null
 }
 
@@ -51,7 +55,6 @@ export type CardSettingsField =
   | 'time_limit_sec'
   | 'verify_max_runs'
   | 'verify_run_sec'
-  | 'auto_case_timeout_sec'
   | 'ai_judge_mode'
   | 'ai_judge_run_sec'
   | 'ai_judge_runs'
@@ -64,7 +67,7 @@ export type CardSettingsField =
 /** The fields of each kind, in v7 order. */
 export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test' | 'plan', readonly CardSettingsField[]>> = {
   run: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'],
-  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
+  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
   plan: ['pre_instruction_auto', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'review_basis', 'after_review_exhausted'],
 }
 
@@ -79,25 +82,68 @@ const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count',
 /**
  * flowgate.v02test.0081 (0029-T common contract): the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
- * (60..1800, default 60); a test card's test run: one automatic case's time and one AI judgement's time (60..1800,
- * default 120 each). A value outside the range is moved to the nearest edge before it is sent (the server does the same
+ * (60..1800, default 300 since flowgate.v02test.0123); a test card's test run: one AI judgement's time (60..1800,
+ * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
-export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'auto_case_timeout_sec' | 'ai_judge_run_sec'
-export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec']
+export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec'
+export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'ai_judge_run_sec']
 /** [lowest, highest] seconds of each time setting. */
 export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly [number, number]>> = {
   time_limit_sec: [1800, 14400],
   verify_run_sec: [60, 1800],
-  auto_case_timeout_sec: [60, 1800],
   ai_judge_run_sec: [60, 1800],
 }
-/** The contract's defaults (the server's `default` wins when it sends one). */
+/**
+ * The contract's defaults, used only when the server sends no `default` (flowgate.v02test.0123: the system values are
+ * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — 내 설정 ›
+ * 카드 실행 시간, else the system's — so a card without its own value shows what will run for this person.
+ */
 export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number>> = {
   time_limit_sec: 14400,
-  verify_run_sec: 60,
-  auto_case_timeout_sec: 120,
-  ai_judge_run_sec: 120,
+  verify_run_sec: 300,
+  ai_judge_run_sec: 300,
+}
+
+/**
+ * flowgate.v02test.0123 F123-3: the card keeps its own value for a time setting (`● 이 카드만` and [↺] on its row). A value
+ * sent and not answered yet counts as the card's own unless it is null (the [↺] that clears it).
+ */
+export function cardSettingsDurationStored(
+  node: CardSettingsFacts | null,
+  pending: Readonly<Record<string, unknown>>,
+  field: CardSettingsDurationField,
+): boolean {
+  if (field in pending) return pending[field] !== null && pending[field] !== undefined
+  // the server answers `stored` as a boolean; a stored value itself (an older answer shape) counts the same
+  const stored = node?.fields[field]?.stored
+  return stored !== null && stored !== undefined && stored !== false
+}
+
+/** The seconds the card takes without its own value: the server's `default` (the reader's effective value), else the contract's. */
+export function cardSettingsDurationDefault(node: CardSettingsFacts | null, field: CardSettingsDurationField): number {
+  return cardSettingsDurationSeconds(node?.fields[field]?.default) ?? DURATION_DEFAULT[field]
+}
+
+/**
+ * A time setting's shown seconds: the value sent and not answered yet, else the card's own stored value, else its default
+ * (the server's `value` may stay null for a card without its own value, F123-2).
+ */
+export function cardSettingsDurationShown(
+  node: CardSettingsFacts | null,
+  pending: Readonly<Record<string, unknown>>,
+  field: CardSettingsDurationField,
+): number {
+  if (field in pending) {
+    const sent = cardSettingsDurationSeconds(pending[field])
+    if (sent !== null) return sent
+    return cardSettingsDurationDefault(node, field)
+  }
+  if (cardSettingsDurationStored(node, pending, field)) {
+    const own = cardSettingsDurationSeconds(node?.fields[field]?.value)
+    if (own !== null) return own
+  }
+  return cardSettingsDurationDefault(node, field)
 }
 
 export function cardSettingsIsDurationField(field: string): field is CardSettingsDurationField {
@@ -166,11 +212,7 @@ export function cardSettingsVerifyCustomValue(field: CardSettingsVerifyField, te
   return Number.isSafeInteger(number) && number >= low && (high === null || number <= high) ? number : undefined
 }
 
-/**
- * The combo of a verification option: the presets (the default 10 runs / 1 minute among them; there is no blank system
- * defaults entry), the stored value when it is none of them (so the shown value stays the stored one), then the custom
- * entry. A preset or stored value is labelled with the `count.times` message.
- */
+/** The combo of a verification option: the presets, the stored value when it is none of them, then the custom entry. */
 export function cardSettingsVerifyOptions(field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
   const key = 'count.times'
   const given = integers(choices)

@@ -31,8 +31,8 @@ import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../graph/flowGraphSource'
 import { checkConnection, type ConnectionCheck } from './connectionRules'
 import { createDraftActions } from './draftActions'
-import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel } from './draftModel'
-import { createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
+import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel, type DraftNode } from './draftModel'
+import { PLACEMENT_REFUSALS, createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
 import type { NodeMove, NodePlacement } from './editHistory'
 import type { EditCommand } from './graphEditCommands'
 
@@ -47,14 +47,17 @@ export interface DraftEditState {
   action: DraftAction | null
   /** The last validation (or refused confirmation) of the draft; cleared by the next edit. */
   check: FlowDraftCheck | null
-  /** Outcome of the last action: a confirmed revision, or a refusal code. */
-  notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string } | null
+  /**
+   * Outcome of the last action: a confirmed revision, or a refusal code. F116-5: a placement rule's refusal of a save
+   * (and a refused line change) carries the server's words (`message`), told as they are.
+   */
+  notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string; message?: string } | null
 }
 
 export interface DraftHost {
   readonly source: FlowGraphSource
   canWrite?(flowId: string): boolean
-  projectId(): string | null
+  projectId(flowId: string): string | null
   /** The ready Graph of an open Flow, else null. */
   graph(flowId: string): FlowGraph | null
   /** Shows an edited Graph (the Graph stays the session's; its Selection keeps only Nodes it holds). */
@@ -68,6 +71,8 @@ export interface DraftHost {
   keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
+  /** F116-5: a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
+  refreshLines?(flowId: string): void
   /** The Flow's draft has nothing waiting or running any more (a deferred read may go now). */
   settled?(flowId: string): void
   /** The definition a Graph Flow shows from now on: 'draft' | 'revision' | null (server default). */
@@ -103,6 +108,14 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     state.errorCode = editor?.errorCode() ?? null
     state.canUndo = historyOf(flowId)?.canUndo() ?? false
     state.canRedo = historyOf(flowId)?.canRedo() ?? false
+    // F116-5: a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
+    // "put a join card in") while the refused edit stays on screen; gone once a later save is stored or the edit is undone.
+    if (state.status === 'error' && state.errorCode !== null && PLACEMENT_REFUSALS.has(state.errorCode)) {
+      const message = editor?.errorMessage?.() ?? null
+      state.notice = { kind: 'error', code: state.errorCode, ...(message ? { message } : {}) }
+    } else if (state.notice?.kind === 'error' && PLACEMENT_REFUSALS.has(state.notice.code) && state.status !== 'error') {
+      state.notice = null
+    }
     // Unacknowledged edits stay visible; the editor retries and rebases version conflicts (no read again).
     // a refusal the server answered also keeps the editor model, so a read shown before the
     // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored (v02.0135).
@@ -186,6 +199,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
         carriedOnce.delete(flowId)
         if (editors.get(flowId) === editor) {
           if (result.cardDocuments) showLines(flowId, result.cardDocuments)
+          host.refreshLines?.(flowId)
         }
       },
       onMove: (placements) => editors.get(flowId) === editor && host.placeNodes(flowId, placements),
@@ -228,7 +242,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   /** A Graph read was shown: (re)start the Flow's editor from it, or drop it. */
   function graphLoaded(flowId: string, graph: FlowGraph) {
-    const pid = host.projectId()
+    const pid = host.projectId(flowId)
     const editable = graph.draft?.editable === true && !!host.source.saveDraft && pid !== null
     const existing = editors.get(flowId)
     const kept = carried.get(flowId)
@@ -268,6 +282,50 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     show(flowId, editor)
     mirror(flowId)
     return true
+  }
+
+  /** F154-7: several commands as one edit (one undo entry). */
+  function runAll(flowId: string, commands: readonly EditCommand[]): boolean {
+    if (host.canWrite?.(flowId) === false) return false
+    const editor = editors.get(flowId)
+    if (!editor || !editor.applyAll(commands)) return false
+    const state = stateOf(flowId)
+    state.check = null
+    state.notice = null
+    show(flowId, editor)
+    mirror(flowId)
+    return true
+  }
+
+  /** F154-7: removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
+  function removeNodes(flowId: string, nodeIds: readonly string[]): string[] {
+    const keys = new Set(editors.get(flowId)?.model().nodes.map((n) => n.key) ?? [])
+    const removed = [...new Set(nodeIds)].filter((id) => keys.has(id))
+    return removed.length && runAll(flowId, removed.map((key): EditCommand => ({ type: 'remove_node', key }))) ? removed : []
+  }
+
+  /**
+   * F154-7: copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
+   * were copied from; the answer maps it to the new key, or null when nothing was placed.
+   */
+  function paste(
+    flowId: string,
+    nodes: ReadonlyArray<{ readonly from: string; readonly node: Omit<DraftNode, 'key' | 'isNew'> }>,
+    edges: ReadonlyArray<{ readonly source: string; readonly target: string }>,
+  ): Record<string, string> | null {
+    const editor = editors.get(flowId)
+    if (!editor || !nodes.length) return null
+    const keys: Record<string, string> = {}
+    const commands: EditCommand[] = nodes.map(({ from, node }) => {
+      keys[from] = editor.newKey()
+      return { type: 'add_node', node: { ...node, key: keys[from], isNew: true } }
+    })
+    for (const edge of edges) {
+      if (keys[edge.source] && keys[edge.target] && edge.source !== edge.target) {
+        commands.push({ type: 'connect', edge: { key: editor.newKey(), isNew: true, source: keys[edge.source], target: keys[edge.target] } })
+      }
+    }
+    return runAll(flowId, commands) ? keys : null
   }
 
   function addNode(flowId: string, spec: CanvasNodeSpec, x: number, y: number, undoable = true): boolean {
@@ -335,9 +393,9 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     check,
     connect,
     removeNode: (flowId: string, nodeId: string) => run(flowId, { type: 'remove_node', key: nodeId }),
+    removeNodes,
+    paste,
     removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
-    /** a new Flow's default node at , not offered to undo. */
-    seed: (flowId: string, spec: CanvasNodeSpec) => addNode(flowId, spec, 0, 0, false),
     /** TR0020 rev2: the Flow's editor has something saved or being saved (실행 confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),

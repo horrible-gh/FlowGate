@@ -94,6 +94,7 @@ import GitMergeResultPush from './GitMergeResultPush.vue'
 import { useGitWorktree } from './gitWorktreeSession'
 import type { ManualMergeTarget } from './types'
 import { mergeTargetChoices, reasonMessage, type WorktreeButton } from './worktreeReasons'
+import { nothingToMerge } from './mergeNeed'
 
 const { t } = useI18n()
 const { worktree: wt, confirm } = useGitWorktree()
@@ -119,7 +120,7 @@ const ahead = computed(() => {
   if (checking.value) return null
   const merge = wt.state.merge
   if (!merge || !wt.state.mergeTarget) return null
-  return merge.aheadOfTarget
+  return nothingToMerge(merge) ? 0 : merge.aheadOfTarget
 })
 
 // "(기본)" on the work base.

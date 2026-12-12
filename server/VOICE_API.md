@@ -8,7 +8,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`.
 | --- | --- | --- |
 | GET `/voice/status` | — | `enabled`, `state`, `default`, `error`, `can_manage`, `retired` (administrators only) |
 | GET `/voice/catalog` | — | `services[].models[]`; ordinary users see installed models only |
-| POST `/voice/installs` | JSON `service`, `model` (other fields are rejected with 422) | 202, `install_id`; continues after browser closes |
+| POST `/voice/installs` | JSON `service`, `model`, optional `reinstall` (bool, default false; other fields are rejected with 422) | 202, `install_id`; continues after browser closes. Without `reinstall` an installed model is 409 `voice_already_installed`. With `reinstall: true` the installed model (404 `voice_not_installed` otherwise) is fetched again with its engine and tools, SHA-256 verified and self-tested, then overwritten; other models of the service stay. On failure or cancel the previous files, default model and on/off switch stay; voice that was on is switched on again after success |
 | GET `/voice/installs/{id}` | — | `step`, `received_bytes`, `total_bytes`, `done`, `error` |
 | DELETE `/voice/installs/{id}` | — | Request cancellation; poll until `done` |
 | DELETE `/voice/services/{service}/models/{model}` | — | `service_removed`, `voice_disabled` |
@@ -62,8 +62,19 @@ input requires PCM from AudioWorklet. No external speech API is used.
 manager used by the API. Options include `--service`, `--model`, `--from-dir`, `--list`, `--export-bundle`,
 `--prepare-model`, `--prepared-output` and `--ffmpeg-from-dir`.
 Defaults are `whisper.cpp` / `base`. The Windows main setup asks whether to install
-voice after database initialization. The catalog currently supports Windows x64;
-other platforms receive `available:false` with a reason.
+voice after database initialization. Each catalog engine lists one build per
+platform (`builds[].platforms`, e.g. `Linux-x86_64`), each with its own version, official
+upstream files, hashes and notices; Windows x64 and Linux x86_64 are registered. The
+catalog response contains only engines with a build for the server's OS and CPU, and
+installing any other engine is refused with `voice_platform_unsupported`. Another
+platform is supported by adding a build with its official upstream files. A sherpa-onnx
+or Vosk build may name the native library that hosts its worker (`worker_library`);
+without it the OS convention applies (`.dll` on Windows, `.dylib` on macOS, `.so`
+elsewhere). An offline install on a server without a build is refused with
+`voice_platform_unsupported` before the local files are checked. Archives may
+be zip, tar, tar.gz, tar.bz2 or tar.xz; execute bits are kept and links are accepted
+only when they point to a file inside the same archive (they are installed as copies
+whose sizes count toward the archive expansion limit).
 
 Runtime files live at `FLOWGATE_VOICE_DIR`, or the system storage root's `voice/`
 directory. Project storage overrides are not consulted. Runtime archives, models,
@@ -116,7 +127,7 @@ were removed with it. If an older installation left its files on disk or stored 
 the default, voice input stays off for it and `GET /voice/status` lists it under
 `retired` for administrators, who see it as "no longer supported". The server never
 deletes those user files automatically. `SherpaOnnxOfflineSenseVoiceModelConfig`
-remains in `voice_sherpa_abi.py` only because it is part of the sherpa-onnx C struct
+remains in `sherpa_abi.py` only because it is part of the sherpa-onnx C struct
 layout. Model terms are never inferred from an engine's license label.
 
 Deleting the default switches voice off; deleting a service's last model removes
@@ -131,15 +142,9 @@ through the normal server migration mechanism before using these endpoints.
 
 ## Validation
 
-Regression files: `test_voice_0058.py`, `test_voice_streams_0058.py`,
-`test_message_audio_0058.py`, `test_voice_local_bundle_0058.py` under
-`server/tests/regression/`. The local bundle smoke test copies the operator's
-`C:/tmp/stt-test` assets to a temporary directory and never executes in the source
-bundle. Override with `FLOWGATE_VOICE_TEST_DIR`.
-
-Full isolated download/install tests are opt-in:
-`python -m pytest -q tests/regression/voice_integration --voice-downloads`
-from `server/`. They use temporary voice storage and in-memory system settings.
+Tests: `server/tests/workspace/voice/` (status, transcription, streams, models,
+downloads and installs) and the audio message cases in
+`server/tests/workspace/conversation/test_conversation_units.py`.
 
 Upstream contracts: [whisper server](https://github.com/ggml-org/whisper.cpp/tree/v1.8.2/examples/server),
 [sherpa C API](https://github.com/k2-fsa/sherpa-onnx/blob/v1.12.20/sherpa-onnx/c-api/c-api.h),
@@ -169,7 +174,7 @@ original instead. This restores local administrator installation, not permission
 to redistribute the sherpa engine/model bundle.
 
 For a local Korean install, put the pinned sherpa engine archive and the clean
-model tar in `/offline/korean`. Obtain Gyan FFmpeg 8.0 independently on a connected
+model tar in `/offline/korean`. Obtain the catalog FFmpeg build for that server independently on a connected
 machine, keep its exact catalog archive in `/independently-acquired/ffmpeg`, and
 carry it to the offline machine. The following does not access upstream:
 
@@ -180,7 +185,9 @@ python server/setup_voice.py --service sherpa-onnx --model zipformer-ko --from-d
 FFmpeg is verified, copied and executed locally (`-version`) before installation
 succeeds. It is not included in our export. Windows x64 must already have the
 Microsoft VC++ x64 and OpenMP runtime required by these binaries; those Microsoft
-DLLs are system prerequisites and are not copied by this exporter. A missing
+DLLs are system prerequisites and are not copied by this exporter. Linux x86_64
+likewise relies on the system libstdc++/libgcc_s (and glibc 2.34 or later for the
+whisper.cpp build); nothing is installed through the OS package manager. A missing
 prerequisite causes installation to fail rather than silently downloading it.
 Offline installation checks model loading without downloading or packaging a
 sample. Use your own recording for the subsequent transcription test.

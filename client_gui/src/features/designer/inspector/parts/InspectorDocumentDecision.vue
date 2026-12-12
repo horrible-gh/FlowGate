@@ -16,11 +16,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../../../components/ui/IconButton.vue'
 import { documentDecisionMessages } from './documentDecisionMessages'
-const props = defineProps<{ name: string; action: 'approve' | 'reject'; disabled: boolean; reason: string | null }>()
+const props = defineProps<{ name: string; action: 'approve' | 'reject'; disabled: boolean; reason: string | null; approveText?: string }>()
 const emit = defineEmits<{ click: [] }>()
 const { t, te } = useI18n({ useScope: 'local', messages: documentDecisionMessages })
 const label = computed(() => {
-  const action = `${props.name} ${t(`decision.${props.action}`)}`
+  const action = props.approveText && props.action === 'approve' ? props.approveText : `${props.name} ${t(`decision.${props.action}`)}`
   if (!props.reason) return action
   const key = `decision.${props.reason}`
   return `${action} · ${te(key) ? t(key) : t('decision.blocked') + ' (' + props.reason + ')'}`

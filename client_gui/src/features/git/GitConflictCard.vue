@@ -7,8 +7,10 @@
          card; [카드로 이동] opens that card's '병합 · 충돌' tab. No resolve action is offered in this panel. -->
     <div v-if="unsupported && graphMerge" class="gx-card-handled" data-test="git-conflict-card-handled">
       <b>{{ t('gui.git.conflict.card_handled') }}</b>
-      <span>{{ t('gui.git.conflict.card_handled_desc') }}</span>
-      <div class="gx-card-handled-btns">
+      <!-- F91: a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
+      <span v-if="isDesktop">{{ t('gui.git.conflict.card_handled_desc') }}</span>
+      <span v-else data-test="git-conflict-card-handled-mobile">{{ mobileText('card_handled_mobile') }}</span>
+      <div v-if="isDesktop" class="gx-card-handled-btns">
         <button type="button" class="gx-card-handled-go" data-test="git-conflict-open-card" @click="openCard">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{{ t('gui.git.conflict.open_card') }}
         </button>
@@ -87,14 +89,14 @@
               <button type="button" class="gx-btn primary" :disabled="!actionable || (providers.length > 0 && !picked)" data-test="git-conflict-ai-start" @click="start">
                 {{ t('gui.git.conflict.ai_start') }}
               </button>
-              <button type="button" class="gx-btn ghost" @click="pickerOpen = false">{{ t('gui.git.conflict.ai_close') }}</button>
+              <button type="button" class="gx-btn ghost" @click="closePicker">{{ t('gui.git.conflict.ai_close') }}</button>
             </div>
           </div>
         </div>
-        <button type="button" class="gx-btn" :disabled="!actionable" :title="t('gui.git.conflict.manual')" :aria-label="t('gui.git.conflict.manual')" data-test="git-conflict-manual" @click="openResolver(null)">
-          {{ t('gui.git.conflict.manual') }}
+        <button type="button" class="gx-btn" :disabled="!actionable" :title="manualLabel" :aria-label="manualLabel" data-test="git-conflict-manual" @click="openResolver(null)">
+          {{ manualLabel }}
         </button>
-        <button type="button" class="gx-btn ghost" :disabled="!actionable" :title="t('gui.git.conflict.abort_hint')" :aria-label="t('gui.git.conflict.abort')" data-test="git-conflict-abort" @click="askAbort">
+        <button v-if="isDesktop" type="button" class="gx-btn ghost" :disabled="!actionable" :title="t('gui.git.conflict.abort_hint')" :aria-label="t('gui.git.conflict.abort')" data-test="git-conflict-abort" @click="askAbort">
           {{ t('gui.git.conflict.abort_short') }}
         </button>
         <button v-if="canRebuild" type="button" class="gx-btn" :disabled="!actionable || !!worktree?.state.busy" :title="rebuildLabel" :aria-label="rebuildLabel" data-test="git-conflict-reconstruct" @click="rebuild">⟳</button>
@@ -111,11 +113,15 @@
         <span data-test="git-conflict-abort-next">{{ t(isAdmin ? 'gui.git.conflict.abort_failure_admin' : 'gui.git.conflict.abort_failure_user') }}</span>
       </div>
       <p v-if="blockedText" class="gx-reason" data-test="git-conflict-blocked">{{ blockedText }}</p>
-      <GitReapproveBlock :blocked-text="blockedText" />
+      <GitReapproveBlock v-if="isDesktop" :blocked-text="blockedText" />
     </template>
     <p v-if="noticeText && noticeText !== blockedText" class="gx-notice" data-test="git-notice">{{ noticeText }}</p>
   </section>
 </template>
+
+<script lang="ts">
+const dismissedPickers = new Set<string>()
+</script>
 
 <script setup lang="ts">
 // merge conflict card. `unsupported` is the TR-revert (or
@@ -127,10 +133,13 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
+import { zoomOf } from '@/core/display/fontScale'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
 import { FILE_PREVIEW, useGitPanel } from './gitSession'
+import { isResolving, lastProvider, priorProvider } from './gitSessionModel'
 
 defineProps<{ unsupported?: boolean }>()
 const { t } = useI18n()
@@ -138,7 +147,12 @@ const ctx = useGitPanel()
 const session = ctx.session
 const worktree = inject(GIT_WORKTREE_CONTEXT, null)?.worktree
 const rebuildLabel = computed(() => t('gui.git.header.reconstruct'))
-const canRebuild = computed(() => !!worktree && !session.pendingRow.value?.finalApprovalBound && !graphMerge.value)
+// A phone or tablet only reads the conflict ([내용 보기]) and hands it to the AI; fixing it by hand, aborting the merge,
+// rebuilding the work tree, the administrator's forced clean-up, re-approval and the card's merge tab stay on the PC screen.
+const { isDesktop } = useDevice()
+const manualLabel = computed(() => t(isDesktop.value ? 'gui.git.conflict.manual' : 'gui.mobile.git.view_content'))
+const mobileText = (key: string) => t(`gui.mobile.git.${key}`)
+const canRebuild = computed(() => isDesktop.value && !!worktree && !session.pendingRow.value?.finalApprovalBound && !graphMerge.value)
 function rebuild(): void {
   const held = worktree?.ticket()
   const mergeId = session.pendingRow.value?.mergeId
@@ -172,8 +186,9 @@ const companions = computed(() => session.state.conflict?.companionFiles ?? [])
 const abortFailure = computed(() => session.state.conflict?.abortFailure ?? null)
 const isAdmin = computed(() => ctx.isAdmin?.() === true)
 const abortNotice = computed(() => session.state.notices.conflict?.code === 'abort_failed')
-const failureShown = computed(() => !!abortFailure.value?.reason && !abortNotice.value)
-const canForce = computed(() => isAdmin.value && (!!abortFailure.value || abortNotice.value))
+// Abort, force clean-up, rebuild and re-approval are PC-screen actions; their notes are not shown where the buttons are not.
+const failureShown = computed(() => isDesktop.value && !!abortFailure.value?.reason && !abortNotice.value)
+const canForce = computed(() => isDesktop.value && isAdmin.value && (!!abortFailure.value || abortNotice.value))
 const target = computed(() => {
   const conflict = session.state.conflict
   return conflict?.targetBranch ?? conflict?.baseBranch ?? session.state.status?.baseBranch ?? t('gui.git.header.base_unset')
@@ -230,9 +245,34 @@ const noticeText = computed(() => {
   return notice ? t(`gui.git.notice.${notice.code}`, { ...(notice.params ?? {}) }) : null
 })
 
+const execution = computed(() => worktree?.state.execution ?? null)
+const aiFailed = computed(() => !!failedAttempt.value || execution.value?.conflictAi?.state === 'failed')
+const autoPickKey = computed(() => {
+  const run = execution.value
+  if (!run || run.status !== 'running' || run.mergeId == null || run.conflictAi?.state === 'running' || isResolving(session.state.ai)) return null
+  if (!aiFailed.value && run.steps[run.cursor] !== 'update') return null
+  const attemptRun = failedAttempt.value?.runId ?? (run.conflictAi?.state === 'failed' ? run.conflictAi.runId : null)
+  return `${run.mergeId}:${attemptRun ?? (aiFailed.value ? 'failed' : '')}`
+})
+const failedProviderId = computed(() => {
+  if (!aiFailed.value) return null
+  const named = failedAttempt.value?.provider ?? execution.value?.conflictAi?.provider ?? null
+  const hit = named ? providers.value.find((p) => p.id === named || p.name === named)?.id : null
+  return hit ?? session.state.aiProviderId ?? lastProvider(session.state.projectId)
+})
+const initialPick = computed(() => {
+  const preferred = session.preferredProviderId.value
+  const failed = failedProviderId.value
+  if (!failed || preferred !== failed) return preferred
+  // The failed AI was just saved as the last choice; the one that was in force right before this merge's latest run comes back first.
+  const prior = priorProvider(session.state.projectId, session.pendingRow.value?.mergeId ?? null)
+  if (prior && prior !== failed && providers.value.some((p) => p.id === prior)) return prior
+  const fallback = session.defaultProviderId.value
+  return (fallback && fallback !== failed ? fallback : providers.value.find((p) => p.id !== failed)?.id) ?? preferred
+})
 const providerSearch = ref('')
 const filteredProviders = computed(() => [...providers.value]
-  .sort((a, b) => Number(b.id === session.preferredProviderId.value) - Number(a.id === session.preferredProviderId.value))
+  .sort((a, b) => Number(b.id === initialPick.value) - Number(a.id === initialPick.value))
   .filter(p => p.name.toLowerCase().includes(providerSearch.value.toLowerCase())))
 const pickerOpen = ref(false)
 // Pulled left (arrow kept on the button) only when the panel edge would cut the popover.
@@ -242,34 +282,48 @@ function fitPicker(): void {
   if (!node) return
   const box = node.getBoundingClientRect()
   const edge = (node.closest('.designer-right-pane') ?? document.documentElement).getBoundingClientRect().right - 8
-  const shift = Math.max(0, Math.round(box.right - edge))
+  // F160-3: measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
+  const shift = Math.max(0, Math.round((box.right - edge) / zoomOf(node)))
   pickerShift.value = shift ? { transform: `translateX(-${shift}px)`, '--gx-arrow-x': `${16 + shift}px` } : {}
 }
 const picked = ref<string | null>(null)
 const picker = ref<HTMLElement | null>(null)
 const pickButton = ref<HTMLElement | null>(null)
 
-function togglePicker(): void {
-  if (pickerOpen.value) {
-    pickerOpen.value = false
-    return
-  }
+function openPicker(): void {
   session.ensureProviders()
-  picked.value = session.preferredProviderId.value
+  picked.value = initialPick.value
   pickerOpen.value = true
 }
+function closePicker(): void {
+  if (!pickerOpen.value) return
+  pickerOpen.value = false
+  if (autoPickKey.value) dismissedPickers.add(autoPickKey.value)
+}
+function togglePicker(): void {
+  if (pickerOpen.value) closePicker()
+  else openPicker()
+}
 
-// The list may answer after the popover opened: start on the preferred AI then.
 watch(
-  () => session.preferredProviderId.value,
+  () => initialPick.value,
   (id) => {
     if (pickerOpen.value && !picked.value) picked.value = id
   },
 )
+watch(
+  [autoPickKey, actionable],
+  ([key, ok], [prevKey]) => {
+    if (!key || !ok || dismissedPickers.has(key)) return
+    if (!pickerOpen.value) openPicker()
+    else if (key !== prevKey) picked.value = initialPick.value
+  },
+  { immediate: true },
+)
 
 function start(): void {
   const providerId = providers.value.length ? picked.value : null
-  pickerOpen.value = false
+  closePicker()
   void session.startAi('conflict', providerId)
 }
 
@@ -277,10 +331,10 @@ function start(): void {
 function onDocumentDown(event: MouseEvent): void {
   const node = event.target as Node | null
   if (!node || picker.value?.contains(node) || pickButton.value?.contains(node)) return
-  pickerOpen.value = false
+  closePicker()
 }
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') pickerOpen.value = false
+  if (event.key === 'Escape') closePicker()
 }
 watch(pickerOpen, (open) => {
   if (open) {
@@ -294,7 +348,7 @@ watch(pickerOpen, (open) => {
     document.removeEventListener('mousedown', onDocumentDown)
     document.removeEventListener('keydown', onKey)
   }
-})
+}, { immediate: true })
 watch(actionable, (value) => {
   if (!value) pickerOpen.value = false
 })

@@ -51,6 +51,7 @@
       :confirm-label="pendingConfirm?.confirmLabel ?? t('gui.git.confirm.ok')"
       :cancel-label="t('gui.git.confirm.cancel')"
       :danger="pendingConfirm?.danger ?? false"
+      touch-targets
       @confirm="onConfirm"
       @cancel="closeConfirm"
     />
@@ -87,6 +88,10 @@ import { systemCan, useCapabilities } from '@shared/permissions/capabilities'
 import { denialLines } from '@shared/permissions/denial'
 import ConfirmDialog from '../../components/ui/ConfirmDialog.vue'
 import './gitPanel.css'
+import './gitPanelConnect.css'
+import './gitPanelWorktree.css'
+import './gitPanelApply.css'
+import './gitPanelDiff.css'
 import type { FlowRef } from '@/features/project'
 import GitAbortFailures from './GitAbortFailures.vue'
 import GitConflictWindow from './GitConflictWindow.vue'
@@ -104,7 +109,7 @@ import { createGitCenterDiff } from './gitCenterDiff'
 import { createHttpGitSource, type GitSource } from './gitSource'
 import { createGitSession, GIT_PANEL_CONTEXT, type GitConfirmRequest } from './gitSession'
 import { createGitWorktreeSession, GIT_WORKTREE_CONTEXT, WORKTREE_REFRESH_EVENTS, type WorktreeTicket } from './gitWorktreeSession'
-import { useInspectorEvents } from '../designer/inspector/useInspectorResource'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
 import type { GitExecutionStep, GitTabActivity } from './gitExecution'
 import type {
   GitBadge,
@@ -388,6 +393,26 @@ function tabActivity(flowId: string, activity: GitTabActivity | null): void {
   emit('git-activity', flowId, activity)
 }
 onBeforeUnmount(() => { if (runningTab) emit('git-activity', runningTab, null) })
+
+// F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — open this Flow's parked conflict session window as soon as
+// the panel's status names it (the panel may just have been shown).
+const conflictRequest = ref<{ groupId: string; mergeId: number } | null>(null)
+function onOpenGitConflict(event: Event): void {
+  const detail = (event as CustomEvent<{ groupId?: unknown; mergeId?: unknown }>).detail ?? {}
+  if (typeof detail.groupId !== 'string' || typeof detail.mergeId !== 'number') return
+  conflictRequest.value = { groupId: detail.groupId, mergeId: detail.mergeId }
+  void session.refresh()
+}
+watch(
+  () => [conflictRequest.value, props.flow?.groupId ?? null, session.pendingRow.value?.status, session.pendingRow.value?.mergeId] as const,
+  ([request, groupId, status, mergeId]) => {
+    if (!request || request.groupId !== groupId || status !== 'conflict' || mergeId !== request.mergeId) return
+    conflictRequest.value = null
+    session.openConflictWindow(t('gui.git.window.conflict_title'))
+  },
+)
+window.addEventListener('fg:open_git_conflict', onOpenGitConflict)
+onBeforeUnmount(() => window.removeEventListener('fg:open_git_conflict', onOpenGitConflict))
 
 // Another project or Flow group closes the open diff (it opens only intents of the current one).
 watch(

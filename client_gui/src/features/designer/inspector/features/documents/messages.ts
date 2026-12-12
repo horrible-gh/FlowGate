@@ -19,6 +19,13 @@ export default {
       title: '반려 이력',
       ai_response: 'AI 응답: {text}',
     },
+    // F57-5: the report section's policy rejections of the card's attempt (not card review rejections)
+    policy: {
+      title: '폴리시 반려',
+      count: '폴리시 반려 {n}회',
+      unmet: '방침 미충족',
+      reason: '{n}회: {reason}',
+    },
     previous: {
       title: '이전 문서',
       missing: '불러오지 못한 문서',
@@ -64,6 +71,12 @@ export default {
       title: 'Rejection history',
       ai_response: 'AI response: {text}',
     },
+    policy: {
+      title: 'Policy rejections',
+      count: 'Rejected by the policy {n} time(s)',
+      unmet: 'Policy not met',
+      reason: 'No. {n}: {reason}',
+    },
     previous: {
       title: 'Previous documents',
       missing: 'Could not load this document',
@@ -108,6 +121,12 @@ export default {
     rejections: {
       title: '差し戻し履歴',
       ai_response: 'AI の対応: {text}',
+    },
+    policy: {
+      title: 'ポリシー差し戻し',
+      count: 'ポリシー差し戻し {n}回',
+      unmet: '方針未充足',
+      reason: '{n}回目: {reason}',
     },
     previous: {
       title: '以前の文書',

@@ -58,6 +58,13 @@ export interface SettingsRequirement {
   system: readonly string[]
   project?: string | readonly string[]
   workspace?: readonly string[]
+  /**
+   * Also open to a system administrator, judged by the `is_admin` flag /auth/me sends (`isAdmin`) rather than by a
+   * system action. For the one screen whose server check is `is_admin` itself (Manage › Teams: GET /teams); the
+   * `system` actions stay empty there, because holding an action such as `system.settings.manage` is not what
+   * the server asks for.
+   */
+  systemAdmin?: boolean
 }
 
 export type SettingsRequirementState = 'allowed' | 'denied' | 'pending'
@@ -75,16 +82,30 @@ const SETTINGS_PATH = /^\/settings(\/|$)/i
 const RETIRED_PATHS = [/^\/settings\/system\/security(\/|$)/i]
 const WORKSPACE_PATH = /^\/settings\/workspaces(\/|$)/i
 // Screens that need the new server API (teams, workspace changes, project members): an older server has none.
-const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
+// Manage › Users is the exception: it reads the existing /system/users API, so an older server keeps it
+// (administrators) exactly as before the move; every other screen under /settings/manage needs the new API.
+const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage(?!\/users(\/|$))(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
 
 // Which screens need which permission (first match). A route record marked `meta.settingsAccess: 'admin'`
 // that no row names needs `system.settings.manage`. Cards that add screens add their own rows here.
 const PROJECT_ACTIONS = ['project.settings.read', 'project.member.read'] as const
 const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
-  [/^\/settings\/system\/users(\/|$)/i, { system: ['system.user.read'] }],
-  [/^\/settings\/system\/(agents|voice)(\/|$)/i, { system: ['system.settings.manage'] }],
+  // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
+  [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
+  // F127-2: every System screen except 일반 changes settings, so it needs system.settings.manage at its URL exactly as in
+  // its menu entry (settingsMenu SYSTEM_MANAGE). The former run / startup addresses are listed too, although they
+  // redirect (to work / connection) before the guard judges them.
+  [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
+  // 환경변수 · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
+  // so those tabs stay with a system administrator (the view reads `isAdmin`). F127-2 also put the AI CLI
+  // environment passthrough (a start-time value, system.settings.manage) on this screen, so it opens for that action too.
+  [/^\/settings\/system\/env(\/|$)/i, { system: ['system.settings.manage'], systemAdmin: true }],
   [/^\/settings\/system(\/|$)/i, { system: ['system.settings.read'] }],
-  [/^\/settings\/manage\/teams(\/|$)/i, { system: [], workspace: ['workspace.team.manage'] }],
+  // Teams belong to no workspace. GET /teams answers only `is_admin` or someone who has workspace.member.manage in
+  // some workspace (anything else is a 403), so the screen asks exactly that: `systemAdmin` (the /auth/me `is_admin`
+  // flag) or the workspace action. A system action such as system.settings.manage does not open it. Changing teams is
+  // for system administrators only (the screen reads `can_manage`)
+  [/^\/settings\/manage\/teams(\/|$)/i, { system: [], systemAdmin: true, workspace: ['workspace.member.manage'] }],
   [WORKSPACE_PATH, { system: [], workspace: ['workspace.view'] }],
   [/^\/settings\/project(\/|$)/i, { system: ['system.settings.read'], project: PROJECT_ACTIONS }],
 ]
@@ -146,6 +167,7 @@ function evaluateSettingsRequirement(
   if (!serverReportsCapabilities(user)) return user?.isAdmin ? 'allowed' : 'denied'
   // The system block of /auth/me, as the shared store and as the person's own `capabilities` (the same answer).
   if (requirement.system.some((action) => systemCan(action) || allows(user?.capabilities, action))) return 'allowed'
+  if (requirement.systemAdmin && user?.isAdmin === true) return 'allowed'
   const states: SettingsRequirementState[] = []
   if (requirement.project) states.push(sources.project(asList(requirement.project)))
   if (requirement.workspace?.length) states.push(sources.workspace(requirement.workspace))

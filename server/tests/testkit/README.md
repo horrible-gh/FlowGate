@@ -1,0 +1,75 @@
+# testkit
+
+Shared test support for `server/tests`. Tests import `testkit` and the server only, never another
+test file. `tests/conftest.py` registers `testkit` by its location; no test folder is on the import path.
+
+## Running
+
+    python tools/test_run.py server/tests/flow/graph            # named files or folders
+    python tools/test_run.py --changed=flowgate/flow/graph/x.py  # the folder covering a server path
+    python tools/test_run.py --all [--db=postgres|mysql]        # everything, split by file
+
+Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files). Run tests through this tool: it puts the server root on the import path (plain `pytest` does not).
+
+## Fixtures
+
+| Fixture | Scope | What it gives |
+| --- | --- | --- |
+| `store` | test | Real `FlowGateStore` on this test's copy of the migrated database; `get_store()` returns it |
+| `db_path` | test | Path of that copy (SQLite runs only; the test is skipped under `--db=postgres\|mysql`) |
+| `sqlite_template` / `server_database` | session | The migrated original: SQLite file / scratch database on the `--db` server |
+| `app` | session | The assembled app (`routers.main.app`) |
+| `api_client` | test | Factory: `api_client()` anonymous, `api_client(user)` signed in, `api_client(token=raw)` worker token |
+| `admin_user` / `client` | test | A system admin / an `ApiClient` signed in as that admin |
+| `storage_root` | test | Empty storage folder; `FLOWGATE_STORAGE_DIR` points at it |
+| `git_remote` | test | Factory: `git_remote("main")` -> real bare repo + clone: `.url`, `.bare`, `.seed`, `.git(...)`, `.branches()` |
+| `git_repositories` | session | Originals behind `git_remote` (shapes: `main`, `release-branches`, `feature-branch`) |
+| `clock` | test | `FakeClock` behind `now_iso`: `clock.now()`, `clock.advance(minutes=5)`, `clock.set(moment)` |
+| `event_sink` | test | Real publisher subscriber: `.subscribe(user_id)`, `.drain()`, `.types()` |
+| `ai_executor` | test | Replaces the provider CLI/API executors: `.answer(...)`, `.hold()` / `.release()` (keeps a run live), `.calls`, `.prompts`, `.installed()` |
+
+`ApiClient` paths omit the context prefix (`client.get("/api/v1/projects")`); methods `get`, `post`, `put`, `patch`,
+`delete`, `request`, `login(user)`, `logout()`. Server errors come back as 500.
+
+## Builders (`from testkit import seed`; real service calls, they need `store`)
+
+| Builder | Returns |
+| --- | --- |
+| `seed.users.create_user(username=None, role_id=..., password=...)` | user dict with `password` |
+| `seed.users.create_admin()` | system admin user dict |
+| `seed.projects.create_project(owner, name=None)` | project dict |
+| `seed.flows.create_flow(project, title=None, module=...)` | Flow (group) dict |
+| `seed.cards.add_cards(flow, user, labels)` | saved first draft with those cards |
+| `seed.documents.create_document(flow, owner, type_code="N")` | document dict |
+| `seed.conversations.create_conversation(flow, owner, title=None)` | conversation (CH) create response |
+| `seed.tokens.issue_worker_token(document, user, ai_run_id=None)` | worker edit token (`raw_token`, `token_id`) |
+| `seed.providers.register_provider(name=None, kind="custom")` | enabled system CLI provider view row (`id`, `name`); runs reach `ai_executor` only |
+| `seed.workspace_document_requests.create_request(flow, data=..., filename=..., note=None, requested_by=None, node_key=None, target=None, run_id=None)` | stored attachment-request row staged for the Flow |
+| `seed.workspace_document_requests.drop_staged_file(row)` / `tamper_staged_file(row, data)` / `link_staged_dir(row, elsewhere)` | damage the staged copy of a pending request from outside the server |
+| `seed.workspace_document_requests.close_flow(flow, "archived"\|"deleted")` | archive or soft-delete the Flow row |
+| `seed.ai_invoke_activity.graph_run(flow, status)` | a Graph run of the Flow stored with any status (`stopping`, legacy `stopped` / `completed` included), holding its Flow |
+
+## Other helpers
+
+- `testkit.questions`: question service steps for the question package tests (`ask`, `person_answers`, `claim`,
+  `responder_answers`, `fail`, `escalate`, `container_status`, `responder`).
+- `testkit.fakes.command_queue`: `command_controller` runs the command queue's controller thread for one test, as on a started server, so a queued command is admitted and run (card_commands, delivery/verify, interaction/chat and workspace/document tests use it). `scripted_command_queue` instead ends each test-line command with a scripted row (`ends(...)`) or holds it until its waiter cancels (`holds_until_cancelled()`), for the ends a real run cannot reach in a test (time limit, wait limit, cancel); other lines go to the real queue (ai/evaluation check-run tests use it).
+- `testkit.fakes.workspace_document_url`: `web` fixture, a fake web for URL import: `web.serve(url, text, status=, content_type=, headers=, broken=)`, `web.resolve(host, address)`, `web.requested`.
+- `testkit.seed.flow_graph_release`: run states a Graph run cannot be driven into by the tests (`ran`, `started`, `set_status`, `merging`, `attempt`), written into the run rows.
+- `testkit.fakes.flow_workflow_requirement`: `failing_requirement_card` fixture, `.refuse(status, code)` / `.crash()` make the requirement card of a Flow create fail; `.flow_ids` lists the Flows it was placed on.
+- `testkit.fakes.workspace_document_requests`: `failing_copy(error)` makes the next attachment-request approvals fail while copying; `broken_bulk_lookup()` makes a bulk approval's same-name lookup raise.
+- `testkit.fakes.ai_provider_probe`: `unreadable_own_rows` fixture, reading a user's own AI row raises (`.reads` lists the asked ids); `testkit.seed.ai_provider_probe.clear_own_target_agent(user, provider_id)` drops the target Agent of a user's saved remote row.
+- `testkit.fakes.account_settings`: `unreadable_designer_view` fixture, reading a user's Designer view row raises; `testkit.seed.account_settings.store_right_tabs(user, order=, floating=)` writes the right-hand tab values of that row as given, valid or not.
+- `testkit.seed.flow_workflow_ownership`: `own_branch(flow, branch)` records a ledger branch for a Flow, `set_project_base_branch(project, branch)` / `disable_git(project)` change the stored Git config (work base ownership tests).
+- `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
+  `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.
+- `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time; `testkit.ports.connect()`
+  makes the start-up port registrations (`store` calls it); `testkit.rules` holds the tree rules.
+
+## Rules for test files
+
+- No `monkeypatch.setattr`, `mock` or assignment on server modules; add a stand-in to `testkit/fakes`.
+- No `time.sleep`, `sqlite3.connect` (under any import name) or SQL row writes; use `wait`, `store` and `seed`.
+- At most 400 lines and 30 tests per file; no numbers or `_part` in names; no `__init__.py`; no tier or area markers.
+- A route is covered when a test requests it on `client` / `api_client()` / `*_client` and asserts on the response.
+- Known gaps (no test folder, uncovered route) are in `architecture/allowlist/<package>.txt`; a list only shrinks: an entry that git `HEAD` (or `FLOWGATE_ALLOWLIST_BASE`) does not have fails.

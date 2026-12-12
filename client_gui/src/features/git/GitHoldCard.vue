@@ -12,7 +12,7 @@
       >
         {{ t('gui.git.hold.apply') }}
       </button>
-      <button type="button" class="gx-btn ghost" :disabled="!canOpenSettings" data-test="git-hold-settings" @click="ctx.openSettings()">
+      <button v-if="isDesktop" type="button" class="gx-btn ghost" :disabled="!canOpenSettings" data-test="git-hold-settings" @click="ctx.openSettings()">
         {{ t('gui.git.hold.settings') }}
       </button>
     </div>
@@ -28,9 +28,12 @@
 // `설정` only raises the open-confirm-settings intent (C4).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import { useGitPanel } from './gitSession'
 
 const { t } = useI18n()
+// `설정` raises open-confirm-settings, which only the Designer centre answers: not drawn on a phone / tablet.
+const { isDesktop } = useDevice()
 const ctx = useGitPanel()
 const session = ctx.session
 

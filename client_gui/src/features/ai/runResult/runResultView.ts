@@ -1,4 +1,4 @@
-import type { FlowCommandMessage, FlowCommandNode, FlowCommandResult, FlowCommandRoleUse } from '@/features/project'
+import type { FlowCommandMessage, FlowCommandNode, FlowCommandRefusalCause, FlowCommandResult, FlowCommandRoleUse } from '@/features/project'
 
 // what the run result windows say, built from the server's command result in the current
 // language (`t`, `te`: vue-i18n). No fixed sentence: every line is the command's own state, scope, cards and counts.
@@ -60,12 +60,40 @@ export function countsLabel(result: FlowCommandResult): string {
   return `${result.counts.done} / ${result.counts.failed}`
 }
 
+/**
+ * F138 v3 (C1/C2/C7): a stage failure that was the AI start refused at its gate (`start_refused:*`) is worded as
+ * "AI를 시작하지 못했습니다" (`failure.start_failed`) wherever it is shown; any other stage failure keeps its own words.
+ */
+export function isStartRefusal(code: string | null | undefined, detail: string | null | undefined): boolean {
+  return code === 'stage_failed' && !!detail && detail.startsWith('start_refused:')
+}
+
+const failureCode = (code: string, detail: string | null | undefined) => (isStartRefusal(code, detail) ? 'start_failed' : code)
+
+/**
+ * F138 v3 (C1/C10): the failure as its one line tells it — a refused AI start worded as `start_failed`, and a refused
+ * start or an unusable card AI without its detail: their codes are in the cause box and [상세], never on that line (a
+ * record with no reason told neither).
+ */
+function lineFailure(failure: FlowCommandResult['failure']): FlowCommandResult['failure'] {
+  if (!failure) return failure
+  const quiet = isStartRefusal(failure.code, failure.detail) || failure.code === 'ai_unavailable'
+  return { ...failure, code: failureCode(failure.code, failure.detail), detail: quiet ? null : failure.detail }
+}
+
+/** F138 v3 (C7): an event's failure as [상세] tells it — a refused AI start worded as `start_failed`, its detail (the code) kept. */
+function eventFailure(message: FlowCommandMessage): FlowCommandMessage {
+  return message.error && message.code ? { ...message, code: failureCode(message.code, message.detail) } : message
+}
+
 /** One card of the command in a short line: its title and outcome (with why it waits or failed). */
 export function nodeLine(t: Translate, te: HasKey, node: FlowCommandNode): string {
   if (isHeldNode(node)) return `${node.title ?? node.nodeKey} · ${t(k('review_hold'))}`
   const outcome = word(t, te, `outcome.${node.outcome}`, node.outcome)
   const why = node.reason
-    ? (node.outcome === 'failed' ? word(t, te, `failure.${node.reason}`, node.reason) : word(t, te, `wait.${node.reason}`, node.reason))
+    ? (node.outcome === 'failed'
+      ? word(t, te, `failure.${failureCode(node.reason, node.detail)}`, node.reason)
+      : word(t, te, `wait.${node.reason}`, node.reason))
     : ''
   return `${node.title ?? node.nodeKey} · ${outcome}${why ? ` (${why})` : ''}`
 }
@@ -76,13 +104,79 @@ export function stepLines(t: Translate, te: HasKey, result: FlowCommandResult, l
   return { lines: lines.slice(0, limit), more: Math.max(0, lines.length - limit) }
 }
 
-/** The failure in one line: its card and why (the detail the server gave in brackets). */
+/** F134: a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
+ * alone) by its catalog sentence (`failure_detail.*`); any other detail (a code this screen does not know) as sent. */
+export function failureDetail(t: Translate, te: HasKey, detail: string | null | undefined): string {
+  const raw = detail?.trim() ?? ''
+  if (!raw) return ''
+  const stop = raw.startsWith('review_not_passed:') ? raw.slice('review_not_passed:'.length) : raw
+  return /^[a-z_]+$/.test(stop) && te(k(`failure_detail.${stop}`)) ? t(k(`failure_detail.${stop}`)) : raw
+}
+
+/** The failure in one line: its card and why (the detail the server gave in brackets, in words when known). */
 export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult): string {
-  const failure = result.failure
+  const failure = lineFailure(result.failure)
   if (!failure) return ''
   const reason = te(k(`failure.${failure.code}`)) ? t(k(`failure.${failure.code}`)) : t(k('failure.other'))
   const where = failure.title ? `${failure.title}: ` : ''
-  return `${where}${reason}${failure.detail ? ` (${failure.detail})` : ''}`
+  const detail = failureDetail(t, te, failure.detail)
+  return `${where}${reason}${detail ? ` (${detail})` : ''}`
+}
+
+/**
+ * F138 TC4: the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
+ * F138 v3 §2: the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
+ * ai_check_unreadable).
+ */
+export const REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
+  'system_ai_disabled', 'ai_deleted', 'ai_not_allowed', 'ai_check_unreadable'] as const
+
+/** The failure's refused card AI in words: what was blocked, which AI (and whose), what to do, and the reason code. */
+export interface RefusalCauseView {
+  readonly title: string
+  readonly ai: string | null
+  readonly action: string | null
+  readonly code: string
+}
+
+/**
+ * F138 TC4: the run result window's cause box — the real reason a card's AI was refused at its start
+ * (`failure.cause`, told by the server), instead of the bare "AI를 시작하지 못했습니다". Null when the server told none.
+ */
+export function refusalCause(t: Translate, te: HasKey, result: FlowCommandResult | null): RefusalCauseView | null {
+  const cause = result?.failure?.cause
+  return cause ? causeView(t, te, cause, result?.failure?.role ?? null) : null
+}
+
+function causeView(t: Translate, te: HasKey, cause: FlowCommandRefusalCause, role: string | null): RefusalCauseView {
+  const known = (REFUSAL_REASONS as readonly string[]).includes(cause.reason)
+  const roleAi = role && te(k(`ai.${role}`)) ? t(k(`ai.${role}`)) : t(k('ai.execution'))
+  const name = cause.providerName ?? cause.providerId
+  const ai = name
+    ? (cause.ownerName ? t(k('refusal.ai_owner'), { role: roleAi, name, owner: cause.ownerName }) : t(k('refusal.ai_only'), { role: roleAi, name }))
+    : null
+  return {
+    title: known ? t(k(`refusal.title.${cause.reason}`)) : t(k('refusal.title_other')),
+    ai,
+    action: known ? t(k(`refusal.action.${cause.reason}`)) : null,
+    code: cause.reason,
+  }
+}
+
+/**
+ * F138 v3 (C6): a message's full error as [상세] shows (and copies) it — a refused start told its cause by the server
+ * (`message.cause`; the server's text then carries `reason: <code>`) gains the cause box's words as its `detail:` line:
+ * `detail: <what was blocked> (<which AI · whose>)`. Any other message: the server's text as it is.
+ */
+export function messageErrorText(t: Translate, te: HasKey, message: FlowCommandMessage): string | null {
+  if (!message.errorText || !message.cause) return message.errorText
+  const view = causeView(t, te, message.cause, ROLE_OF_INVOCATION[message.role ?? ''] ?? message.role)
+  return `${message.errorText}\ndetail: ${view.title}${view.ai ? ` (${view.ai})` : ''}`
+}
+
+/** a record's role (`inv_role`) as the role whose AI it ran (`gui.runResult.ai.*`). */
+const ROLE_OF_INVOCATION: Readonly<Record<string, string>> = {
+  instruction: 'instruction', execution: 'execution', review: 'review', instruction_review: 'review', rework: 'execution',
 }
 
 /** The details window's head line: state · steps · scope. */
@@ -118,11 +212,13 @@ export function timeLabel(at: string | null, locale: string): string {
   return Number.isNaN(date.getTime()) ? at : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-/** An event message's own line (a node moving, or a failure with its detail). */
-export function eventLine(t: Translate, te: HasKey, message: FlowCommandMessage): string {
+/** An event message's own line (a node moving, or a failure with its detail — [상세] keeps the code, F138 v3 C7). */
+export function eventLine(t: Translate, te: HasKey, event: FlowCommandMessage): string {
+  const message = eventFailure(event)
   if (message.error) {
     const reason = message.code && te(k(`failure.${message.code}`)) ? t(k(`failure.${message.code}`)) : (message.code ?? '')
-    return `${reason}${message.detail ? ` (${message.detail})` : ''}`
+    const detail = failureDetail(t, te, message.detail)
+    return `${reason}${detail ? ` (${detail})` : ''}`
   }
   const from = message.from ? word(t, te, `status.${message.from}`, message.from) : '—'
   const to = message.to ? word(t, te, `status.${message.to}`, message.to) : '—'
@@ -145,7 +241,8 @@ export function copyText(t: Translate, te: HasKey, result: FlowCommandResult, lo
       .filter(Boolean)
     const body = message.kind === 'invocation' ? message.body : eventLine(t, te, message)
     const note = bodyNote(t, message)
-    return [`[${parts.join(' · ')}]`, note ? `(${note})` : '', body, message.errorText ? `${t(k('error_head'))}:\n${message.errorText}` : '']
+    const error = messageErrorText(t, te, message)
+    return [`[${parts.join(' · ')}]`, note ? `(${note})` : '', body, error ? `${t(k('error_head'))}:\n${error}` : '']
       .filter(Boolean)
       .join('\n')
   })

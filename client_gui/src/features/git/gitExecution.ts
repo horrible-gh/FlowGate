@@ -1,6 +1,7 @@
 import type { GitWorktreeSource } from './gitSource'
 import type { WorktreeSelection, WorktreeStatus } from './types'
 import { worktreeErrorOf } from './api'
+import { nothingToMerge } from './mergeNeed'
 
 export interface GitExecutionRequest {
   scope: GitExecutionScope
@@ -32,9 +33,20 @@ export interface GitExecution {
   detail?: string | null
   // A step passed over without stopping the run (only 받아오기), with the server's code.
   skipped?: Partial<Record<GitExecutionStep, string>>
+  // flowgate.v02test.0128: why that step was passed over, when the server said (the git_error's cause).
+  skippedDetail?: Partial<Record<GitExecutionStep, string>>
   // flowgate.v02test.0068: the AI resolver of the conflict session this run waits on (`mergeId`): running, or
   // failed (it ended with conflicts left) with the server's refusal code and the lines it lost. null = none.
   conflictAi?: GitConflictAi | null
+  pushReject?: GitPushReject | null
+}
+/** `pushReject` of the server's execution view; absent on an older server. */
+export interface GitPushReject {
+  kind: 'remote_ahead' | 'network' | 'auth' | 'workflow' | 'protected_branch' | 'rule' | 'large_file' | 'other'
+  retryable?: boolean
+  lines?: readonly string[]
+  links?: readonly string[]
+  localAhead?: number | null
 }
 export interface GitConflictAi {
   state: 'running' | 'failed'
@@ -123,7 +135,9 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
         const state = await status()
         if (state.counts.changed === null || state.counts.changed > 0) throw new Stopped('uncommitted_changes')
         delete plan.skipped?.update
+        delete plan.skippedDetail?.update
         let code: string | null = null
+        let cause: string | null = null
         if (!api.updateFromBase) code = 'update_unavailable'
         else {
           try {
@@ -135,14 +149,16 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
             const failure = worktreeErrorOf(error)
             if (!failure.code || !UPDATE_SKIP_CODES.includes(failure.code)) throw error
             code = failure.code
+            cause = failure.code === 'git_error' ? failure.details.cause : null
           }
         }
         if (code) plan.skipped = { ...plan.skipped, update: code }
+        if (cause) plan.skippedDetail = { ...plan.skippedDetail, update: cause }
       } else if (step === 'merge') {
         const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
         if (!plan.target) plan.target = view.defaultTarget
         if (!plan.target || view.aheadOfTarget === null) throw new Stopped('status_unavailable')
-        if (view.aheadOfTarget > 0) {
+        if (!nothingToMerge(view)) {
           if (!view.canMerge) throw new Stopped(view.blocked[0]?.code ?? 'merge_blocked')
           const result = await request(() => api.manualMerge(input.groupId, plan.target, false))
           if (result.status === 'conflict') throw new Stopped('merge_conflict')
@@ -162,7 +178,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
           // Never merged into the target: nothing ahead means nothing to push (the server run does the same).
           const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
           if (view.aheadOfTarget === null) throw new Stopped('status_unavailable')
-          if (view.aheadOfTarget > 0) throw new Stopped('merge_result_missing')
+          if (!nothingToMerge(view)) throw new Stopped('merge_result_missing')
         } else if (!row.remote.measured) {
           throw new Stopped('status_unavailable')
         } else if (row.remote.containsMergeCommit !== true || (row.remote.localAheadCount ?? 0) > 0) {
@@ -180,7 +196,7 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
     if (plan.scope !== 'commit') {
       const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
       // A passed-over 받아오기 leaves the Flow behind its base by design; that alone is not left work.
-      remains ||= view.aheadOfTarget !== 0 || (!plan.skipped?.update && view.workBaseBehind !== 0)
+      remains ||= !nothingToMerge(view) || (!plan.skipped?.update && view.workBaseBehind !== 0)
     }
     if (plan.scope === 'push') {
       await request(() => api.fetchRefs(input.projectId, input.groupId))

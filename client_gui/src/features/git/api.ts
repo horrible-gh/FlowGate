@@ -29,8 +29,46 @@
 // Errors are thrown as GitRequestError carrying `normalizeGitError`'s code / status — the
 // server `message` is never surfaced (0033-D §4.5).
 import { getRequest, postRequest, putRequest } from '@shared/api'
-import { normalizeGitError, type NormalizedGitError } from '@shared/gitErrors'
+import { normalizeGitError } from '@shared/gitErrors'
 import type { GitExecution, GitExecutionRequest } from './gitExecution'
+import {
+  abortFailureOf,
+  API,
+  call,
+  flag,
+  GitRequestError,
+  groupGit,
+  idOrNull,
+  int,
+  isRecord,
+  mergePath,
+  num,
+  pathOrNull,
+  projectGit,
+  records,
+  resolverAttemptOf,
+  str,
+  strList,
+  strOrNull,
+  toConfigView,
+  toProvisionView,
+  toSlashes,
+  type Envelope,
+  type RawConfigAnswer,
+  type RawConflicts,
+  type RawProvisionView,
+} from './apiWire'
+import {
+  executionOf,
+  resultOf,
+  selectionBody,
+  statusAfter,
+  toManualMergeView,
+  toMergeResultsView,
+  toRefsFetchGroup,
+  toWorktreeStatus,
+  type ResultEnvelope,
+} from './worktreeWire'
 import type {
   GitApproveResult,
   GitBaseCommitResult,
@@ -39,9 +77,7 @@ import type {
   GitBaseRevertResult,
   GitConfigSave,
   GitConfigView,
-  GitAbortFailure,
   GitAbortFailureSession,
-  GitResolverAttempt,
   GitConflictSession,
   GitConnectionTest,
   GitForceCleanupPreview,
@@ -55,62 +91,24 @@ import type {
   GitResolveResult,
   GitReview,
   GitChunkResolution,
-  ManualMergeBlock,
-  ManualMergePreview,
   ManualMergeResult,
-  ManualMergeTarget,
   ManualMergeView,
   MergeResultPushResult,
-  MergeResultRemote,
-  MergeResultRow,
-  MergeResultTarget,
+  MergeRollbackResult,
+  MergeRollbackView,
   MergeResultsView,
-  RefsFetchBranchState,
-  RefsFetchGroup,
-  RefsFetchGroupResult,
   RefsFetchResult,
-  WorktreeBlocker,
-  WorktreeBodyError,
   WorktreeCommitResult,
   WorktreeCommitSuggestion,
-  WorktreeErrorDetails,
-  WorktreeFile,
   WorktreeFileResult,
   WorktreeFilesResult,
-  WorktreeRequestFailure,
   WorktreeSelection,
-  WorktreeStageLetter,
   WorktreeStageResult,
   WorktreeStatus,
-  WorktreeStatusAfter,
-  WorktreeWorkLetter,
 } from './types'
 
-const API = '/api/v1'
-const groupGit = (groupId: string) => `${API}/groups/${encodeURIComponent(groupId)}/git`
-const mergePath = (groupId: string, mergeId: number) =>
-  `${groupGit(groupId)}/merge/${encodeURIComponent(String(mergeId))}`
-const projectGit = (projectId: string) => `${API}/projects/${encodeURIComponent(projectId)}/git`
-
-const toSlashes = (path: string) => path.replace(/\\/g, '/')
-
-/** A failed Git request: the normalized server code / HTTP status (no message text). */
-export class GitRequestError extends Error {
-  constructor(readonly error: NormalizedGitError) {
-    super(error.code ?? (error.network ? 'network' : `http_${error.status ?? 'unknown'}`))
-    this.name = 'GitRequestError'
-  }
-}
-
-/**
- * The normalized Git error of anything a Git call (or a features/project loader, which keeps
- * the transport error as `cause`) threw.
- */
-export function gitErrorOf(error: unknown): NormalizedGitError {
-  if (error instanceof GitRequestError) return error.error
-  const cause = (error as { cause?: unknown } | null)?.cause
-  return normalizeGitError(cause ?? error)
-}
+export { abortFailureOf, gitErrorOf, gitReasonOf, GitRequestError, resolverAttemptOf } from './apiWire'
+export { worktreeErrorDetails, worktreeErrorOf } from './worktreeWire'
 
 export interface StationBranch {
   name: string
@@ -132,73 +130,7 @@ export async function importStationBranch(projectId: string, name: string): Prom
   await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches/import`, { name }))
 }
 
-interface Envelope {
-  ok?: boolean
-  error?: unknown
-}
-
-// Both failure shapes count: a 4xx/5xx and an HTTP 200 `{ ok: false, error }` (§4.5).
-async function call<T extends Envelope>(request: () => Promise<{ data: T; status?: number }>): Promise<T> {
-  let response
-  try {
-    response = await request()
-  } catch (error) {
-    throw new GitRequestError(normalizeGitError(error))
-  }
-  const data = (response.data ?? {}) as T
-  if (data.ok === false && data.error) {
-    throw new GitRequestError(normalizeGitError({ response: { status: response.status ?? 200, data } }))
-  }
-  return data
-}
-
-const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
-const strList = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v).map(toSlashes) : []
-
 // ── Conflict session ───────────────────────────────────────────────────────────────────
-
-interface RawConflicts extends Envelope {
-  merge_id?: number
-  branch?: string | null
-  base_branch?: string | null
-  target_branch?: string | null
-  kind?: string | null
-  tr_conflict?: Record<string, unknown> | null
-  files?: Array<{ path?: string; conflict_count?: number; content?: string | null }> | null
-  resolved_paths?: string[] | null
-  // the last failed abort / cleanup and the files resolved along with the session's own.
-  abort_failure?: Record<string, unknown> | null
-  resolver_attempt?: Record<string, unknown> | null
-  companion_files?: Array<{ path?: unknown; source_path?: unknown }> | null
-}
-
-/** `abort_failure` of the server: {trigger, reason (git's line), returncode, at}; null when absent or not an object. */
-export function abortFailureOf(raw: unknown): GitAbortFailure | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const row = raw as Record<string, unknown>
-  return { trigger: str(row.trigger), reason: str(row.reason), returncode: num(row.returncode), at: str(row.at) }
-}
-
-/** `resolver_attempt` of the server; null when absent, not an object, or of an unknown state. */
-export function resolverAttemptOf(raw: unknown): GitResolverAttempt | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const row = raw as Record<string, unknown>
-  if (row.state !== 'rejected' && row.state !== 'failed') return null
-  const lines = Array.isArray(row.lines) ? row.lines.filter((v): v is string => typeof v === 'string' && !!v) : []
-  return {
-    runId: str(row.run_id), state: row.state, code: str(row.code), path: str(row.path), lines,
-    lineCount: typeof row.line_count === 'number' ? row.line_count : lines.length, provider: str(row.provider),
-  }
-}
-
-/** git's own reason line of a refused request (`error.details.reason`, also `error.params.reason`), or null. */
-export function gitReasonOf(error: NormalizedGitError): string | null {
-  const fromDetails = error.details?.reason
-  if (typeof fromDetails === 'string' && fromDetails.trim()) return fromDetails.trim()
-  const fromParams = error.params?.reason
-  return typeof fromParams === 'string' && fromParams.trim() ? fromParams.trim() : null
-}
 
 // Session kinds of a TR rewind's revert / a forward restore's reapply (db/git_integration.py).
 const TR_SESSION_KINDS: readonly string[] = ['tr_revert', 'tr_reapply']
@@ -240,8 +172,6 @@ export async function abortMerge(groupId: string, mergeId: number): Promise<void
 interface RawForceCleanup extends Envelope {
   result?: Record<string, unknown> | null
 }
-
-const strOrNull = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 
 /** GET …/merge/{id}/force-cleanup — read only: what the cleanup would reset. 403 for anyone but an administrator. */
 export async function fetchForceCleanupPreview(groupId: string, mergeId: number): Promise<GitForceCleanupPreview> {
@@ -525,30 +455,6 @@ export async function baseRemove(projectId: string, files: string[]): Promise<Gi
 
 // ── Project Git settings ───────────────────────────────────────────
 
-interface RawConfig {
-  repo_url?: string | null
-  provider?: string | null
-  username?: string | null
-  base_branch?: string | null
-  enabled?: boolean
-  has_secret?: boolean
-}
-
-type RawConfigAnswer = Envelope & { configured?: boolean; config?: RawConfig | null }
-
-// The masked token the server also sends is not kept.
-function toConfigView(data: RawConfigAnswer): GitConfigView {
-  const raw = data.config ?? null
-  return {
-    configured: data.configured === true && !!raw,
-    repoUrl: str(raw?.repo_url) ?? '',
-    provider: str(raw?.provider) ?? 'generic',
-    username: str(raw?.username),
-    baseBranch: str(raw?.base_branch) ?? 'main',
-    enabled: raw?.enabled === true,
-    hasSecret: raw?.has_secret === true,
-  }
-}
 
 /** GET git/config. */
 export async function fetchGitConfig(projectId: string): Promise<GitConfigView> {
@@ -606,23 +512,6 @@ export async function testGitConnection(projectId: string, input: GitConfigSave)
   }
 }
 
-interface RawProvisionView {
-  configured?: boolean
-  enabled?: boolean
-  base_checkout_exists?: boolean
-  last_attempt?: { result?: string | null } | null
-}
-
-const toProvisionView = (raw: RawProvisionView | null | undefined): GitProvisionView | null =>
-  raw && typeof raw === 'object'
-    ? {
-        configured: raw.configured === true,
-        enabled: raw.enabled === true,
-        baseCheckoutExists: raw.base_checkout_exists === true,
-        lastAttemptResult: str(raw.last_attempt?.result),
-      }
-    : null
-
 /** GET git/provision. */
 export async function fetchGitProvision(projectId: string): Promise<GitProvisionView | null> {
   const data = await call(() => getRequest<Envelope & { provision?: RawProvisionView | null }>(`${projectGit(projectId)}/provision`))
@@ -671,81 +560,7 @@ export async function provisionGit(projectId: string): Promise<GitProvisionResul
 // Server `message` and diagnostic text never enter a model; an error detail keeps only the
 // keys the screen reads (worktreeErrorDetails).
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value)
-const flag = (value: unknown): boolean => value === true
-const flagOrNull = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
-const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
-const int = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null)
-const idOrNull = (value: unknown): string | null =>
-  typeof value === 'number' && Number.isFinite(value) ? String(value) : str(value)
-const pathOrNull = (value: unknown): string | null => (typeof value === 'string' && value ? toSlashes(value) : null)
-const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : [])
-const strings = (value: unknown): string[] =>
-  Array.isArray(value) ? value.map(str).filter((v): v is string => v !== null) : []
-
-function countMap(value: unknown): Record<string, number> {
-  const out: Record<string, number> = {}
-  if (!isRecord(value)) return out
-  for (const [key, count] of Object.entries(value)) {
-    const n = num(count)
-    if (n !== null) out[key] = n
-  }
-  return out
-}
-
-/** Only the detail keys the screen reads (0066 D#2 §5-1); paths and texts are dropped. */
-export function worktreeErrorDetails(value: unknown): WorktreeErrorDetails {
-  const raw = isRecord(value) ? value : {}
-  return {
-    reason: str(raw.reason),
-    jobId: idOrNull(raw.job_id),
-    mergeId: int(raw.merge_id),
-    latestMergeId: int(raw.latest_merge_id),
-    sessionKind: str(raw.session_kind),
-    targetFastForwarded: flagOrNull(raw.target_fast_forwarded),
-    pushVia: str(raw.push_via),
-    count: num(raw.count),
-    counts: countMap(raw.counts),
-    protectedUncommitted: num(raw.protected_uncommitted),
-  }
-}
-
-/** The code and the allowed details of what a Group worktree call threw. */
-export function worktreeErrorOf(error: unknown): WorktreeRequestFailure {
-  const normalized = gitErrorOf(error)
-  return {
-    code: normalized.code,
-    httpStatus: normalized.status,
-    network: normalized.network,
-    details: worktreeErrorDetails(normalized.details),
-  }
-}
-
-// An error the server put inside an answer body ({ code, message, details }).
-function bodyError(value: unknown): WorktreeBodyError | null {
-  if (!isRecord(value)) return null
-  const code = str(value.code)
-  return code ? { code, details: worktreeErrorDetails(value.details) } : null
-}
-
 const worktreePath = (groupId: string) => `${groupGit(groupId)}/worktree`
-
-type ResultEnvelope = Envelope & { result?: unknown }
-
-async function resultOf(request: () => Promise<{ data: ResultEnvelope; status?: number }>): Promise<Record<string, unknown>> {
-  const data = await call(request)
-  return isRecord(data.result) ? data.result : {}
-}
-
-function executionOf(raw: Record<string, unknown>): GitExecution | null {
-  const value = raw.execution
-  if (!isRecord(value) || typeof value.jobId !== 'string' || !Array.isArray(value.steps)
-    || !Array.isArray(value.completed) || typeof value.cursor !== 'number'
-    || !['commit', 'merge', 'push'].includes(String(value.scope))
-    || !['running', 'stopped', 'remaining', 'complete'].includes(String(value.status))) return null
-  return value as unknown as GitExecution
-}
 
 export async function fetchGitExecution(groupId: string): Promise<GitExecution | null> {
   return executionOf(await resultOf(() => getRequest<ResultEnvelope>(`${groupGit(groupId)}/execution`)))
@@ -755,94 +570,6 @@ export async function startGitExecution(groupId: string, input: GitExecutionRequ
   const result = executionOf(await resultOf(() => postRequest<ResultEnvelope>(`${groupGit(groupId)}/execution`, input)))
   if (!result) throw new Error('Invalid Git execution response')
   return result
-}
-
-const STAGE_LETTERS: readonly string[] = ['A', 'M', 'D', 'T', 'U']
-const WORK_LETTERS: readonly string[] = ['M', 'D', 'T']
-
-function toWorktreeFile(raw: Record<string, unknown>): WorktreeFile | null {
-  const path = pathOrNull(raw.path)
-  if (!path) return null
-  const staged = str(raw.staged)
-  const unstaged = str(raw.unstaged)
-  return {
-    path,
-    inHead: flag(raw.in_head),
-    staged: staged && STAGE_LETTERS.includes(staged) ? (staged as WorktreeStageLetter) : null,
-    unstaged: unstaged && WORK_LETTERS.includes(unstaged) ? (unstaged as WorktreeWorkLetter) : null,
-    untracked: flag(raw.untracked),
-    fileClass: str(raw.class),
-    protectedReason: str(raw.protected_reason),
-    unsupported: str(raw.unsupported),
-    canStage: flag(raw.can_stage),
-    canUnstage: flag(raw.can_unstage),
-    canRevert: flag(raw.can_revert),
-    canRemove: flag(raw.can_remove),
-    insertions: num(raw.insertions),
-    deletions: num(raw.deletions),
-  }
-}
-
-function toWorktreeStatus(raw: Record<string, unknown>, groupId: string): WorktreeStatus {
-  const state = isRecord(raw.git_state) ? raw.git_state : {}
-  const floor = isRecord(raw.floor) ? raw.floor : {}
-  const committed = isRecord(raw.committed) ? raw.committed : null
-  const counts = isRecord(raw.counts) ? raw.counts : {}
-  const ownership = isRecord(raw.ownership) ? raw.ownership : {}
-  return {
-    groupId: str(raw.group_id) ?? groupId,
-    branch: str(raw.branch),
-    head: str(raw.head),
-    worktreeAvailable: flag(raw.worktree_available),
-    worktreeToken: str(raw.worktree_token),
-    indexToken: str(raw.index_token),
-    gitState: {
-      status: str(state.status),
-      rootWfDone: flag(state.root_wf_done),
-      finalApprovalBound: flag(state.final_approval_bound),
-    },
-    floor: {
-      workBaseRef: str(floor.work_base_ref),
-      scopeBaseSha: str(floor.scope_base_sha),
-      workBaseSha: str(floor.work_base_sha),
-      workBaseSyncSha: str(floor.work_base_sync_sha),
-      workBaseState: str(floor.work_base_state),
-      error: bodyError(floor.error),
-    },
-    committed: committed
-      ? { commitCount: num(committed.commit_count), changedFileCount: num(committed.changed_file_count) }
-      : null,
-    files: records(raw.files)
-      .map(toWorktreeFile)
-      .filter((f): f is WorktreeFile => f !== null),
-    // Exactly the server values: not filled with 0, not recounted from `files`.
-    counts: {
-      changed: num(counts.changed),
-      staged: num(counts.staged),
-      unstaged: num(counts.unstaged),
-      untracked: num(counts.untracked),
-      excludedNewUntracked: num(counts.excluded_new_untracked),
-      hidden: num(counts.hidden),
-      managedDirty: num(counts.managed_dirty),
-      unsupported: num(counts.unsupported),
-    },
-    ownership: { available: flag(ownership.available), reason: str(ownership.reason) },
-    blockers: records(raw.blockers)
-      .map((b) => ({
-        code: str(b.code),
-        operations: strings(b.operations),
-        // session_open (flowgate.v02test.0068): carried only when the server names the session.
-        ...(str(b.session_kind) !== null ? { sessionKind: str(b.session_kind) } : {}),
-        ...(num(b.merge_id) !== null ? { mergeId: num(b.merge_id) } : {}),
-      }))
-      .filter((b): b is WorktreeBlocker => b.code !== null),
-  }
-}
-
-// The refreshed E1 status of an E2–E6 answer; null with the server's code when it failed.
-function statusAfter(raw: Record<string, unknown>, groupId: string): WorktreeStatusAfter {
-  const status = isRecord(raw.status) ? toWorktreeStatus(raw.status, groupId) : null
-  return { status, statusError: status ? null : str(raw.status_error) ?? 'status_unavailable' }
 }
 
 /** E1 — the worktree files split into Stage / working changes, tokens, floor and blockers. */
@@ -864,13 +591,6 @@ export async function reconstructWorktree(groupId: string): Promise<{ status: st
 export async function fetchWorktreeStatus(groupId: string): Promise<WorktreeStatus> {
   const raw = await resultOf(() => getRequest<ResultEnvelope>(`${worktreePath(groupId)}/status`))
   return toWorktreeStatus(raw, groupId)
-}
-
-// `paths` and `all` never go out together (the server refuses that with 422).
-function selectionBody(selection: WorktreeSelection, worktreeToken: string | null): Record<string, unknown> {
-  const body: Record<string, unknown> = 'all' in selection ? { all: true } : { paths: selection.paths.map(toSlashes) }
-  if (worktreeToken) body.worktree_token = worktreeToken
-  return body
 }
 
 async function changeIndex(
@@ -977,20 +697,6 @@ export async function suggestWorktreeCommitMessage(groupId: string, providerId: 
 
 // ── Manual merge (E8 / E9) ──
 
-function toManualMergePreview(value: unknown): ManualMergePreview | null {
-  if (!isRecord(value)) return null
-  return {
-    targetBranch: str(value.target_branch),
-    workBaseRef: str(value.work_base_ref),
-    projectBaseBranch: str(value.project_base_branch),
-    isWorkBase: flag(value.is_work_base),
-    isProjectBase: flag(value.is_project_base),
-    incomingWorkBaseCommits: num(value.incoming_work_base_commits),
-    warnings: strings(value.warnings),
-    error: bodyError(value.error),
-  }
-}
-
 /** E8 — whether a merge would be admitted now, into which targets, and what it would carry. */
 export async function fetchManualMerge(groupId: string, target: string | null): Promise<ManualMergeView> {
   const raw = await resultOf(() =>
@@ -998,52 +704,7 @@ export async function fetchManualMerge(groupId: string, target: string | null): 
       ? getRequest<ResultEnvelope>(`${groupGit(groupId)}/manual-merge`, { target })
       : getRequest<ResultEnvelope>(`${groupGit(groupId)}/manual-merge`),
   )
-  const approval = isRecord(raw.approval) ? raw.approval : {}
-  const uncommitted = isRecord(raw.uncommitted) ? raw.uncommitted : null
-  const graph = isRecord(raw.graph) ? raw.graph : null
-  return {
-    canMerge: flag(raw.can_merge),
-    blocked: records(raw.blocked)
-      .map((b) => {
-        const error = bodyError(b)
-        return error ? { code: error.code, reason: error.details.reason, details: error.details } : null
-      })
-      .filter((b): b is ManualMergeBlock => b !== null),
-    admissionBasis: str(raw.admission_basis),
-    approval: {
-      acDocId: str(approval.ac_doc_id),
-      status: str(approval.status),
-      finalApprovalBound: flag(approval.final_approval_bound),
-    },
-    defaultTarget: str(raw.default_target),
-    targets: records(raw.targets)
-      .map((t) => ({
-        name: str(t.name),
-        kind: str(t.kind),
-        eligible: flag(t.eligible),
-        blockedReason: str(t.blocked_reason),
-        isWorkBase: flag(t.is_work_base),
-      }))
-      .filter((t): t is ManualMergeTarget => t.name !== null),
-    preview: toManualMergePreview(raw.preview),
-    commitCount: num(raw.commit_count),
-    floorError: bodyError(raw.floor_error),
-    ...('work_base_behind' in raw ? { workBaseBehind: num(raw.work_base_behind) } : {}),
-    aheadOfTarget: num(raw.ahead_of_target),
-    mergeNeeded: flag(raw.merge_needed),
-    recovery: flag(raw.recovery),
-    uncommitted: uncommitted
-      ? {
-          blocking: num(uncommitted.blocking),
-          counts: countMap(uncommitted.counts),
-          protectedUncommitted: num(uncommitted.protected_uncommitted),
-          reason: str(uncommitted.reason),
-        }
-      : null,
-    graph: graph
-      ? { runPresent: flagOrNull(graph.run_present), blocker: str(graph.blocker), gateOpen: flagOrNull(graph.gate_open) }
-      : null,
-  }
+  return toManualMergeView(raw)
 }
 
 /**
@@ -1075,48 +736,10 @@ export async function requestManualMerge(groupId: string, target: string | null,
 
 // ── Merge results and follow-up push (E10 / E11) ──
 
-function toMergeResultTarget(value: unknown): MergeResultTarget | null {
-  if (!isRecord(value)) return null
-  const targetBranch = str(value.target_branch)
-  return targetBranch ? { targetBranch, isProjectBase: flag(value.is_project_base) } : null
-}
-
-function toMergeResultRemote(value: unknown): MergeResultRemote {
-  const raw = isRecord(value) ? value : {}
-  return {
-    measured: flag(raw.measured),
-    remoteBranchMissing: flagOrNull(raw.remote_branch_missing),
-    localAheadCount: num(raw.local_ahead_count),
-    containsMergeCommit: flagOrNull(raw.contains_merge_commit),
-  }
-}
-
 /** E10 — the latest completed manual merge of each target, and which can still be pushed. */
 export async function fetchMergeResults(groupId: string): Promise<MergeResultsView> {
   const raw = await resultOf(() => getRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result`))
-  return {
-    groupStatus: str(raw.group_status),
-    results: records(raw.results)
-      .map((r): MergeResultRow | null => {
-        const mergeId = int(r.merge_id)
-        const target = toMergeResultTarget(r.target)
-        if (mergeId === null || !target) return null
-        return {
-          mergeId,
-          target,
-          mergeCommit: str(r.merge_commit),
-          pushed: flag(r.pushed),
-          recovered: flag(r.recovered),
-          completedAt: str(r.completed_at),
-          remote: toMergeResultRemote(r.remote),
-          pushAvailable: flag(r.push_available),
-          pushBlockedReason: str(r.push_blocked_reason),
-        }
-      })
-      .filter((r): r is MergeResultRow => r !== null),
-    pushCandidates: num(raw.push_candidates) ?? 0,
-    groupBlocker: str(raw.group_blocker),
-  }
+  return toMergeResultsView(raw)
 }
 
 /**
@@ -1140,44 +763,33 @@ export async function pushMergeResult(groupId: string, mergeId: number, mergeCom
   }
 }
 
+/** Rollback of the local merges origin did not take: preview, then run with the tip the preview showed. */
+export async function fetchMergeRollback(groupId: string, target: string | null): Promise<MergeRollbackView> {
+  const raw = await resultOf(() => target
+    ? getRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`, { target })
+    : getRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`))
+  return {
+    targetBranch: str(raw.target_branch) ?? target ?? '',
+    available: flag(raw.available),
+    reason: str(raw.reason),
+    localTip: str(raw.local_tip),
+    commitsTruncated: flag(raw.commits_truncated),
+    aheadCount: num(raw.local_ahead_count),
+    commits: records(raw.commits).map(c => ({
+      sha: str(c.sha) ?? '', subject: strOrNull(c.subject) ?? '', merge: flag(c.merge), groupId: str(c.group_id), commitCount: num(c.commit_count),
+    })),
+    otherFlows: records(raw.other_flows).map(f => ({ groupId: str(f.group_id) ?? '', commitCount: num(f.commit_count) ?? 0 })),
+  }
+}
+
+export async function rollbackMergeResult(groupId: string, target: string | null, expectedLocalTip: string): Promise<MergeRollbackResult> {
+  const body: Record<string, unknown> = { expected_local_tip: expectedLocalTip }
+  if (target) body.target_branch = target
+  const raw = await resultOf(() => postRequest<ResultEnvelope>(`${groupGit(groupId)}/merge-result/rollback`, body))
+  return { targetBranch: str(raw.target_branch) ?? target ?? '', removedCount: num(raw.removed_count) ?? 0 }
+}
+
 // ── Fetch-only refresh (E12) ──
-
-function toBranchState(raw: Record<string, unknown>): RefsFetchBranchState {
-  return {
-    branch: str(raw.branch),
-    remoteBranchMissing: flagOrNull(raw.remote_branch_missing),
-    aheadCount: num(raw.ahead_count),
-    behindCount: num(raw.behind_count),
-  }
-}
-
-function toRefsFetchGroup(value: unknown): RefsFetchGroup | null {
-  if (!isRecord(value)) return null
-  const groupId = str(value.group_id)
-  if (!groupId) return null
-  const workBase = isRecord(value.work_base) ? value.work_base : {}
-  return {
-    groupId,
-    workBaseRef: str(workBase.work_base_ref),
-    workBase: toBranchState(workBase),
-    results: records(value.results)
-      .map((r): RefsFetchGroupResult | null => {
-        const mergeId = int(r.merge_id)
-        const target = toMergeResultTarget(r.target)
-        if (mergeId === null || !target) return null
-        return {
-          mergeId,
-          target,
-          remote: toMergeResultRemote(r.remote),
-          pushAvailable: flag(r.push_available),
-          pushBlockedReason: str(r.push_blocked_reason),
-        }
-      })
-      .filter((r): r is RefsFetchGroupResult => r !== null),
-    pushCandidates: num(value.push_candidates) ?? 0,
-    groupBlocker: str(value.group_blocker),
-  }
-}
 
 /**
  * E12 — refresh the remote-tracking refs only (no local branch, Base checkout or worktree

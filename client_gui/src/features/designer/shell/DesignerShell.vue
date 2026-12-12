@@ -17,7 +17,8 @@
        the one Designer context menu (contextMenu/) is installed here — its host and view, and the
        connectors the five areas reach through inject; a chosen command runs through the paths below.
        (2-B): the windows of its 11 existing server commands are mounted here too (the connector's). -->
-  <div class="designer-shell" data-test="designer-shell" @keydown.esc="selectedPalette = null">
+  <!-- F160-3: 전체 (the Designer font size) zooms everything in here; the Canvas area undoes it (DesignerCenter). -->
+  <div class="designer-shell" data-test="designer-shell" :style="shellZoomStyle" @keydown.esc="selectedPalette = null">
     <FlowAttachmentHost ref="attachmentHost" :key="projectStore.designerSessionOwner ?? ''"
       :flow-id="center.state.activeFlowId" :project-id="projectId"
       :title="center.state.tabs.find(tab => tab.flowId === center.state.activeFlowId)?.name ?? ''"
@@ -29,11 +30,12 @@
       :notifications-open="notificationsOpen"
       :notification-project-id="projectId"
       :notification-project="notificationProject"
+      :flow-activity="flowActivity"
       @close-notifications="notificationsOpen = false"
       :run-phase="runPhase"
       :density="top.density"
       :zoom="zoom"
-      :window-state="windowState"
+      :window-state="menuWindowState"
       :targets="menuTargets"
       :recent="recent"
       :can-validate="center.activeCanValidate.value"
@@ -47,7 +49,7 @@
       :run-refused-reason="runRefusalText"
       @command="onTopCommand"
       @toggle-panel="onTogglePanel"
-      @show-tab="onShowTab"
+      @show-tab="onShowWindowTab"
       @update:density="onDensity"
       @update:zoom="onZoomSelect"
       @open-recent="onOpenRecent"
@@ -66,8 +68,8 @@
       :class="{ 'is-awaiting-sizes': !sizesReady }"
       :left-width="leftColumnWidth(layout)"
       :right-width="rightColumnWidth(layout)"
-      :left-resizable="!layout.leftCollapsed"
-      :right-resizable="!layout.rightCollapsed"
+      :left-resizable="!leftFolded(layout)"
+      :right-resizable="!rightFolded(layout)"
       :fit-keep="fitKeep"
       @resize-left="onResizeLeft"
       @resize-right="onResizeRight"
@@ -77,12 +79,13 @@
         <DesignerLeftDock
           :project-id="projectId"
           :active-flow="activeFlowRef"
-          :mode="layout.activeLeftMode"
-          :collapsed="layout.leftCollapsed"
+          :mode="shownLeft"
+          :modes="leftModes"
+          :collapsed="leftFolded(layout)"
           :unselected="!hasWorkTarget"
           :explorer-request="explorerRequest"
+          :explorer-root-refresh="explorerRootRefresh"
           :refresh-token="explorerRefreshToken"
-          :file-refresh-token="fileRefreshToken"
           :restore-error="restoreError"
           @update:mode="layout.activeLeftMode = $event"
           @collapse="layout.leftCollapsed = true"
@@ -103,20 +106,24 @@
           :unselected="!hasWorkTarget"
           @resize-bottom="onResizeBottom"
           @resize-end="saveSizes"
-          @show-tool="onShowTab"
+          @show-tool="onShowWindowTab"
         />
       </template>
       <template #right>
         <DesignerRightDock
           :project-id="projectId"
           :active-flow="activeFlowRef"
-          :tool="layout.activeRightTool"
-          :collapsed="layout.rightCollapsed"
+          :tool="shownRight"
+          :tools="rightTools"
+          :collapsed="rightFolded(layout)"
           :unselected="!hasWorkTarget"
           :selected-palette-id="selectedPalette?.itemId ?? null"
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
+          :kind-choice="chatKindChoice"
+          :file-refresh-token="fileRefreshToken"
           @update:tool="layout.activeRightTool = $event"
+          @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
           @palette-drag-start="selectedPalette = null"
         />
@@ -124,30 +131,38 @@
     </DesignerBody>
     <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
+    <!-- F150 작업 C: the four dialogs are on dialogProject (their 「프로젝트」 field), not only the active tab's. -->
     <DesignerOpenDialog
       :open="dialog === 'group-open'"
       kind="group"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-group="onGroupChosen"
     />
     <DesignerOpenDialog
       :open="dialog === 'flow-open'"
       kind="flow"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @open-flow="onFlowChosen"
     />
-    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="projectId" @close="dialog = null" @created="onGroupCreated" />
+    <DesignerGroupCreateDialog :open="dialog === 'group-new'" :project-id="dialogProject ?? projectId"
+      @update:project-id="onDialogProject" @close="dialog = null" @created="onGroupCreated" />
     <DesignerFlowCreateDialog
       :open="dialog === 'flow-new'"
-      :project-id="projectId"
+      :project-id="dialogProject ?? projectId"
       :group-id="flowCreateGroup ?? flowCreateGroupId"
+      with-requirement
+      @update:project-id="onDialogProject"
       @close="dialog = null"
       @created="onFlowCreated"
     />
-    <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="projectId"
-      :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="explorerRefreshToken += 1" />
+    <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
+      :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
+    <!-- F160-3: File › 환경설정… (and the taskbar card, F160-4) open this one window. -->
+    <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -160,6 +175,10 @@
       :message="t('gui.designer.archive.confirm_incomplete')" :confirm-label="t('gui.designer.archive.action')"
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
+    <ConfirmDialog :open="discardConfirmOpen" :title="t('gui.designer.top.run_command_recovery.discard')"
+      :message="t('gui.designer.top.run_command_recovery.discard_warning')" :confirm-label="t('gui.designer.top.run_command_recovery.discard')"
+      :cancel-label="t('gui.common.cancel')" danger
+      @confirm="confirmDiscardCorrupt" @cancel="cancelDiscardCorrupt" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
   </div>
 </template>
@@ -201,29 +220,7 @@
 // store. The Project Explorer takes it on entry; whatever it did not take is dropped once this
 // Shell is mounted, so the signal never outlives the entry it was raised for.
 //
-// the File menu. Every item reaches the product function that
-// already exists, nothing is a separate behaviour of the menu:
-//   · New Project / Project Open… / Recent Project — the Project Dialog and its "열기" (0040): the store
-//     opens the Dialog (with the create child for New Project) or opens the recent Project the way
-//     "열기" does; the Explorer selects the opened Project through the same explicit-open signal.
-//   · Project Close — the store clears the current Project; Explorers and Center follow (0042).
-//   · New Group / Group Open… / Recent Group — the Group is selected and opened (its Flow list unfolded)
-//     in the Project Explorer; a new Group is created through the store and the tree re-read.
-//   · Group Close — the Group chosen in the Explorer is folded and the selection cleared. The
-//     Explorer selection is listened to for this alone; it still does not activate anything.
-//   · New Flow / Flow Open… / Recent Flow — the same opening as the Explorer's double click (select +
-//     open in the Center); a new Flow is created through the store and the tree re-read.
-//   · Flow Close — closes the active Flow tab, as the tab's own close does.
-//   · Designer 닫기 — this Shell is router-free; it emits `close-designer` and the App Shell
-//     moves to the Dashboard.
-// Availability follows each command's precondition (designerTop.ts DesignerMenuTargets). Recent
-// Project / Group / Flow entries are recorded in the store when a Project is opened and when
-// this Shell opens a Group or Flow; the Group / Flow lists show the current Project's entries.
-//
-// flowgate.v02.0053 T#9 — the run buttons run the Flow on the server. 다음 단계 / 전체 실행 / 중지 go to
-// the Center session (center/run/flowRunControl.ts: start or resume, one step, stop); the buttons' state
-// (`top.runMode`) and the Toolbar's run dot follow the run the session read back, never the click alone.
-// A refused run shows one short toast (its reason in plain words, no code); nothing else is written.
+// the File menu (useDesignerFileMenu.ts): every item reaches the product function that already exists.
 //
 // (CH contracts C / D) — alignment / layout acts on the open Flow's cards through the
 // Center session: the six alignment / two equal distribution commands arrange its selected cards and auto-layout lays every
@@ -231,26 +228,7 @@
 // of the Flow's undo / redo, as a card drag is.
 // direction commands and a notice when candidate validation rejects a layout.
 //
-// the density (wide / normal / narrow / freeform) is how finely a card drag moves: the
-// Toolbar radios and the View menu set the one value (`top.density`, screen state only), and its move step
-// (DENSITY_MOVE_STEP) goes to the Canvas, which applies it to the drags that follow — one card or the dragged
-// selection alike. Choosing a density moves no card, saves nothing, adds no undo entry, changes no zoom and
-// neither starts nor stops auto-layout.
-//
-// flowgate.v02.0056 F2-1: a refused Canvas [승인] is a toast as well (its code's sentence and the server's message;
-// a refused document is named with why and the documents approved before it, and that toast stays until closed);
-// a stopped run with cards approved meanwhile shows "멈춤 · 다음 카드 N개 대기" in the band.
-//
-// the run buttons follow the open Flow's run phase (idle / running / paused / stopping) and
-// each sends one command to the Center session — 다음 단계 / 전체 실행 (step / full), 일시정지, 재개, 중지; 재실행 is never
-// available. The band shows the run's status, command, idle reason and executions. The 0061 refusals whose wording is
-// the server's (graph_run_locked, graph_git_required, …) show the server's message in the same toast. While the Flow's
-// run locks it, the Conversation's AI source access mode cannot change (`sourceLocked`, WP answer 2) — its messages
-// and read use stay as they are; the Canvas / Inspector lock is the Center session's, a separate rule.
-//
-// a card's Hold is written through the card settings (features/document) the Center source is
-// given (it is read with the Graph); a refused Hold 설정 / 해제 is a toast as well (with the server's message: graph_run_locked,
-// graph_hold_done_node, …).
+// the run buttons, the band, the zoom / density and the Window menu state: useDesignerTopBand.ts.
 //
 // the Center Diff the Shell owned and the Workspace drew over the Flow
 // tabs and Canvas. the earlier change the earlier implementation moved it into the Git part's own modeless (`Diff` tab, the earlier implementation): the Shell
@@ -271,65 +249,41 @@
 // through the Center's open path (the active tab stays), a disposed Flow's tab closes through the Center's close, and
 // the File Explorer re-reads (its refreshToken). A refusal changes nothing; the window shows it.
 //
-// (NR the earlier change, Q #510 E-1) — an F5 brings the working screen back. See
-// "F5 restore" below.
+// (NR the earlier change, Q #510 E-1) — an F5 brings the working screen back: useDesignerRestore.ts.
 import PermissionNote from '@/components/ui/PermissionNote.vue'
 import { useCapabilities } from '@shared/permissions/capabilities'
 import { denialLines } from '@shared/permissions/denial'
-import { createRunFailurePublisher, resolveSessionStorage, runErrorText as requestErrorText } from './runFailureToast'
 import { isCompletedNoop, type AckRun } from '../center/run/completedCommandAck'
 import { AiRoleSetupModeless } from '@/features/ai'
-import { createFirstRunAiSetup } from '@/features/ai'
-import { RunResultDetailWindow, RunResultWindow, attachmentPendingLine, createRunResultWatch, runWaitText } from '@/features/ai'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { RunResultDetailWindow, RunResultWindow } from '@/features/ai'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DesignerTaskbar from './DesignerTaskbar.vue'
 import type { TaskbarPin } from './taskbarIcons'
-import { documentRead, reviewActivityRead, reviewDocumentRead, reviewErrorOf, reviewRunRead, reviewRunStart, settingsNodeHoldWrite } from '@/features/document'
-import { useProjectStore, type CreatedGroup, type DesignerSessionSnapshot, type DesignerSessionTab, type GroupTreeNode } from '@/features/project'
-import type { FlowArchiveState } from '@/features/project'
-import { flowArchiveReason } from '../archive/flowArchiveReason'
-import ToastHost, { type ToastHostItem } from '../../../components/ui/ToastHost.vue'
+import { useProjectStore } from '@/features/project'
+import ToastHost from '../../../components/ui/ToastHost.vue'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.vue'
 import { copyToClipboard } from '@/core/interaction/clipboard'
-import { createDesignerCenterSession, type ArrangeKind, type CanvasNodeSpec, type FlowRunFailure } from '../center/designerCenterSession'
-import { createServerFlowGraphSource } from '../center/graph/serverFlowGraphSource'
-import type { V01RunOutcome } from '../center/run/v01RunControl'
-import DesignerFlowCreateDialog, { type DesignerCreatedFlow } from '../fileMenu/DesignerFlowCreateDialog.vue'
+import type { ArrangeKind } from '../center/designerCenterSession'
+import DesignerFlowCreateDialog from '../fileMenu/DesignerFlowCreateDialog.vue'
 import FlowBaseBranchDialog from '../fileMenu/FlowBaseBranchDialog.vue'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
-import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData, PALETTE_DRAG_MIME, type PaletteItemDefinition } from '../palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
+import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
-  buildExplorerProject,
-  projectNodeId,
-  type ExplorerFlow,
-  type ExplorerGroup,
-  type ExplorerSelection,
-  type ExplorerStateRequest,
-  type ProjectExplorerFlowEvent,
-} from '../projectExplorer/projectExplorerTree'
-import {
-  DENSITY_MOVE_STEP,
   DESIGNER_ARRANGE_GROUPS,
   arrangeSelectionMinimum,
   autoLayoutDirectionOf,
   createDesignerTopState,
+  densityFromStart,
+  type DesignerDensity,
   isMenuCommandEnabled,
   nextRunPhase,
-  runBandView,
-  runCommandHold,
-  runPhaseOf,
-  zoomPercent,
   type DesignerArrangeCommand,
-  type DesignerDensity,
-  type DesignerMenuTargets,
-  type DesignerRecentLists,
-  type DesignerRecentRequest,
   type DesignerTopCommand,
-  type DesignerWindowPanel,
   type DesignerWindowState,
   type DesignerWindowTab,
 } from '../top/designerTop'
@@ -338,28 +292,29 @@ import DesignerCenterColumn from './DesignerCenterColumn.vue'
 import DesignerLeftDock from './DesignerLeftDock.vue'
 import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
-import FlowAttachmentHost from '../flowAttachments/FlowAttachmentHost.vue'
+import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import {
-  DESIGNER_LAYOUT_DEFAULTS,
-  DESIGNER_LEFT_MODES,
-  DESIGNER_RIGHT_TOOLS,
-  clampBottomHeight,
-  clampLeftWidth,
-  clampRightWidth,
-  createDesignerLayout,
-  dockSizesFromStored,
-  dockSizesOf,
-  fitBottomHeight,
-  fitDockWidths,
-  leftColumnWidth,
-  rightColumnWidth,
-  sameDockSizes,
-  type DesignerDockSizes,
-  type DesignerFitKeep,
-  type DesignerLeftMode,
-  type DesignerRightTool,
+  createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
+  shownLeftMode, visibleLeftModes,
 } from './designerLayout'
+import { dockedTools, focusFloatingTool, openFile, shownDockTab, shownDockTool } from './rightDockTools'
+import { useDockSizes } from './useDockSizes'
+import { useShellCenter } from './useShellCenter'
+import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
+import { useDesignerTopBand } from './useDesignerTopBand'
+import { useShellToasts, v01RunErrorKey } from './useShellToasts'
+import { useRunResults } from './useRunResults'
+import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
+import { useDesignerRestore } from './useDesignerRestore'
+import { useFlowArchive } from './useFlowArchive'
+import { useTargetProject } from './useTargetProject'
+import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow.vue'
+import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
+import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
+import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
+import { loadRightDockSettings, reloadRightDockSettings } from '@/features/settings/preferences/rightDockSettings'
+import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
   /** File › Designer 닫기: the App Shell leaves the Designer (this Shell owns no router). */
@@ -367,112 +322,57 @@ const emit = defineEmits<{
 }>()
 
 const projectStore = useProjectStore()
-const { t, te } = useI18n()
+const { t } = useI18n()
 
 const layout = reactive(createDesignerLayout())
 
-// --- Dock sizes: saved per person -----------------------------------------------------------------------------------
-// `layout.leftWidth / rightWidth / bottomHeight` are the sizes the person chose. They are read from the server when
-// the Designer opens, and saved when a resize handle is let go and on Window › Reset window layout. A window too small for them
-// only draws them smaller (DesignerBody / DesignerCenterColumn) — nothing here changes, so nothing is saved.
-const SIZES_WAIT_MS = 1500
-/** False only while the first read is on its way: the Body is kept unseen so the default sizes never flash. */
-const sizesReady = ref(false)
-/** The Dock dragged last keeps its width when the Body is too narrow for both (the other gives way first). */
-const fitKeep = ref<DesignerFitKeep>(null)
-/** What the server holds, as far as this screen knows; null = unknown, so the next save is always sent. */
-let savedSizes: DesignerDockSizes | null = null
-/** A size was changed here since the read started — a late answer must not undo it. */
-let sizesTouched = false
-let sizesReadSeq = 0
-let sizesWaitTimer: ReturnType<typeof setTimeout> | null = null
-let sizesSaveChain: Promise<void> = Promise.resolve()
-let shellGone = false
+// F160-3: the Designer font size. 전체 counts only while a Designer is on screen; the saved values are read on entry.
+const leaveFontScale = enterDesignerFontScale()
+const shellZoomStyle = computed(() => zoomStyle(uiZoom.value))
+onMounted(() => { void loadFontScale() })
+onBeforeUnmount(leaveFontScale)
 
-function readSizes(): void {
-  const seq = ++sizesReadSeq
-  sizesTouched = false
-  void projectStore.loadDesignerDockSizes().then((stored) => {
-    if (shellGone || seq !== sizesReadSeq) return
-    if (stored) {
-      const sizes = dockSizesFromStored(stored)
-      savedSizes = sizes
-      if (!sizesTouched) Object.assign(layout, sizes)
-    }
-    showBody()
-  }, showBody)
-}
+// F160-4: the tabs turned off in Preferences › 탭 보이기. A Dock draws only its tabs still on; with every tab of a Dock off the
+// Dock is folded (layout.leftTabsOff / rightTabsOff) — `layout.leftCollapsed` / `activeLeftMode` etc. keep the person's own
+// choice, so turning a tab on again puts it back in its place.
+// F163-4: the right Dock's tabs are the open tools not out in a window, in the person's tab order (rightDockTools.ts); the
+// tab shown is the chosen one, or the first tab left when that one is closed or out in a window.
+const leftModes = computed(() => visibleLeftModes(hiddenTabs))
+const rightTools = computed(() => dockedTools())
+const shownLeft = computed(() => shownLeftMode(layout.activeLeftMode, hiddenTabs))
+const shownRight = computed(() => shownDockTool(layout.activeRightTool))
+watchEffect(() => {
+  layout.leftTabsOff = leftModes.value.length === 0
+  layout.rightTabsOff = rightTools.value.length === 0
+})
+const { sizesReady, fitKeep, saveSizes, onResizeLeft, onResizeRight, onResizeBottom, resetWindowLayout } = useDockSizes(layout)
 
-function showBody(): void {
-  if (sizesWaitTimer !== null) clearTimeout(sizesWaitTimer)
-  sizesWaitTimer = null
-  sizesReady.value = true
-}
-
-// The saves go one after another, each sending the sizes of its moment; equal to what the server holds = no request.
-// A failed save changes nothing on screen and shows nothing: the next let-go sends the sizes again (R §2.2).
-function saveSizes(): void {
-  sizesSaveChain = sizesSaveChain.then(async () => {
-    const sizes = dockSizesOf(layout)
-    if (savedSizes && sameDockSizes(savedSizes, sizes)) return
-    const saved = await projectStore.saveDesignerDockSizes(sizes).catch(() => false)
-    savedSizes = saved ? sizes : null
-  })
-}
-
-// A drag starts from the size on screen, which a small window may be drawing smaller than the chosen one — the
-// bounds are therefore judged against what is drawn, and the dragged size becomes the chosen one.
-function shownWidths(bodyWidth: number): { left: number; right: number } {
-  return fitDockWidths(leftColumnWidth(layout), rightColumnWidth(layout), !layout.leftCollapsed, !layout.rightCollapsed, bodyWidth, fitKeep.value)
-}
-
-function onResizeLeft(width: number, bodyWidth: number): void {
-  const shown = shownWidths(bodyWidth)
-  sizesTouched = true
-  fitKeep.value = 'left'
-  layout.leftWidth = clampLeftWidth({ ...layout, leftWidth: shown.left, rightWidth: layout.rightCollapsed ? layout.rightWidth : shown.right }, width, bodyWidth)
-}
-
-function onResizeRight(width: number, bodyWidth: number): void {
-  const shown = shownWidths(bodyWidth)
-  sizesTouched = true
-  fitKeep.value = 'right'
-  layout.rightWidth = clampRightWidth({ ...layout, rightWidth: shown.right, leftWidth: layout.leftCollapsed ? layout.leftWidth : shown.left }, width, bodyWidth)
-}
-
-function onResizeBottom(height: number, columnHeight: number): void {
-  sizesTouched = true
-  layout.bottomHeight = clampBottomHeight({ ...layout, bottomHeight: fitBottomHeight(layout.bottomHeight, columnHeight) }, height, columnHeight)
-}
-
-// Window › Reset window layout: the three sizes, both Docks expanded, the Project / Palette tabs — at once, with no
-// confirmation. The default sizes are saved too. Nothing else (Canvas view, Flow tabs, windows) is touched; already
-// at the defaults, nothing happens.
-function resetWindowLayout(): void {
-  sizesTouched = true
-  fitKeep.value = null
-  Object.assign(layout, DESIGNER_LAYOUT_DEFAULTS)
-  saveSizes()
-}
-
-readSizes()
-sizesWaitTimer = setTimeout(showBody, SIZES_WAIT_MS)
-// Another person logging in on this screen (the session owner changes) gets their own sizes.
+// F160-4: the Designer starts in the density saved in Preferences › 배치 밀도 (normal until chosen). The saved value is read
+// on entry. The first successful read after the Shell opened — the opening read, or a later retry when that one failed —
+// puts the density it found on the screen, once, and only when the person has not picked a density (View menu, Toolbar)
+// meanwhile: a pick is told by the pick itself (`onDensity`), not by comparing values, so picking the opening density
+// again counts. A change of the start density in Preferences waits for the next opening: once the person has made one
+// since the Shell opened, the read answer is not used at all — checked when the answer is applied, not when the read was
+// sent, because a read sent earlier can still be answered after the server took that change and then holds it (the
+// answer alone cannot tell the stored choice from the new pick). The value on the Preferences screen is never copied
+// here. The current density (View menu, Toolbar) is still never saved.
+const top = reactive(createDesignerTopState(densityFromStart(startDensity.value)))
+const startChangesAtOpening = startDensityChangeCount()
+let densityPicked = false
+const stopStartRead = watch(() => startDensityRead.reads, () => {
+  const read = startDensityRead.value
+  if (read === null) return
+  stopStartRead()
+  if (!densityPicked && startDensityChangeCount() === startChangesAtOpening) top.density = densityFromStart(read)
+})
+onMounted(() => { void loadDesignerView() })
+// F163-5: the right Dock's tab order and floating tools are read on entry (rightDockSettings.ts saves every change); another
+// person logging in on this screen gets their own (the same moment as the Dock sizes, useDockSizes).
+onMounted(() => { void loadRightDockSettings() })
 watch(() => projectStore.designerSessionOwner, (owner, before) => {
-  if (owner && before && owner !== before) {
-    savedSizes = null
-    readSizes()
-  }
+  if (owner && before && owner !== before) void reloadRightDockSettings()
 })
-onBeforeUnmount(() => {
-  shellGone = true
-  if (sizesWaitTimer !== null) clearTimeout(sizesWaitTimer)
-  sizesWaitTimer = null
-})
-
-const top = reactive(createDesignerTopState())
-
-const projectId = computed<string | null>(() => projectStore.currentProjectId)
+const { aiSetup, center, projectId } = useShellCenter()
 // The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
 const projectCaps = useCapabilities(projectId)
@@ -484,48 +384,6 @@ const PERMISSION_NOTE_ACTIONS = ['project.document.update', 'project.run', 'proj
 const notificationsOpen = ref(false)
 const notificationProject = computed(() => projectId.value ? explorerProject(projectId.value) : null)
 watch([projectId, () => projectStore.designerSessionOwner], () => { notificationsOpen.value = false }, { flush: 'sync' })
-
-// S1: real Flow Graphs through the project store's Canvas loaders (the sample
-// source stays the session default for tests and previews only).
-// flowgate.v02.0045 S3 (D0004 §2.3 "Palette 연결"): a Palette card dropped on the Canvas becomes a
-// node of the Flow's Graph draft. The Shell is the only part that knows both: it tells the Center
-// session which node a drop means, so the Palette and the Canvas never know each other.
-const aiSetup: ReturnType<typeof createFirstRunAiSetup> = createFirstRunAiSetup({
-  context: (): string | null => projectStore.designerSessionOwner && projectId.value && center.state.activeFlowId
-    ? `${projectStore.designerSessionOwner}\n${projectId.value}\n${center.state.activeFlowId}` : null,
-})
-const center = createDesignerCenterSession({
-  readArchive: (flowId) => projectStore.readFlowArchive(flowId),
-  // the first AI setup is applied to the Flow whose command waits for it.
-  beforeRunPrepare: (flowId) => aiSetup.request(flowId),
-  runSetupCurrent: () => aiSetup.current(),
-  // flowgate.v02test.0001 B0001 §2: a v0.1 Flow's 다음 단계 / 전체 실행 are its work documents' existing v0.1 single run.
-  v01Run: {
-    start: async (flowId, docId, scope) => (await reviewRunStart({ groupId: flowId, docId, scope })).runId,
-    // The started run's own final record: /ai-invoke/active drops a run once it ended (no status), so failure is read here.
-    readRun: async (runId) => {
-      const run = await reviewRunRead(runId)
-      return { finished: run.finished, succeeded: run.succeeded }
-    },
-    readDocument: async (docId) => {
-      const read = await reviewDocumentRead(docId)
-      return { reviewStatus: read.record.docReviewStatus ?? null, disposed: read.groupDisposed }
-    },
-    readActivity: async (flowId) => {
-      const activity = await reviewActivityRead(flowId)
-      return { active: activity.active, status: activity.status }
-    },
-  },
-  // the document read lets auto-layout follow a v0.1 sequence root's supersede chain.
-  // the card Hold of the card context menu goes through the card settings.
-  source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite }),
-  // every placement (click, drag, context menu) passes here, so a default
-  // card's label is made in the language of the placing moment, not of the selection.
-  readDrop: (transfer) => {
-    const definition = readPaletteDragData(transfer)
-    return definition ? paletteNodeSpec(placedPaletteDefinition(definition, (key) => t(key))) : null
-  },
-})
 
 // The Project Explorer's Flow id is the v0.1 group id, which is exactly FlowRef.groupId of
 // the File Explorer — no lookup or conversion needed.
@@ -545,6 +403,18 @@ provide(Symbol.for('flowgate.designer.terminalFill'), {
 
 const hasWorkTarget = computed(() => activeFlowRef.value !== null)
 
+// flowgate.v02test.0157 F157-4: the chat's card kind choice row (📄요구사항 · 🐞버그 · 그대로) is decided by the Inspector
+// badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
+// part that knows both the Center session and the Conversation.
+const chatKindChoice = useChatKindChoice({
+  flow: (flowId) => {
+    const load = center.state.graphs[flowId]
+    if (load?.status !== 'ready') return null
+    return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
+  },
+  refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
+})
+
 const selectedPalette = ref<PaletteItemDefinition | null>(null)
 
 function onCanvasPlace(flowId: string, x: number, y: number) {
@@ -556,230 +426,10 @@ function onCanvasPlace(flowId: string, x: number, y: number) {
 
 watch(() => center.state.activeFlowId, () => { selectedPalette.value = null })
 
-// flowgate.v02.0113 T#5 (0030-M §5, 7-1): the run result windows. A 다음 단계 / 전체 실행 command the server took is watched
-// each time its Flow's run is idle again; only a completed or failed command opens the 1st window, once (a step boundary,
-// a manual write wait or a branch waiting shows on the Canvas only, and a waiting command that may still go on with a
-// person's save stays watched until its real end). Another Project or session drops the watches and the windows.
-// flowgate.v02.0117 T#4: a command that ended waiting for a person (T#1 TR §5: Human writing·승인 대기, also the manual write
-// wait of a role set to 사용하지 않음) is told once per run and reason in the existing toast below (`tellRunWait`).
-const runResult = createRunResultWatch({
-  load: (runId, commandSeq) => projectStore.loadFlowCommandResult(runId, commandSeq),
-  tell: (result) => tellRunWait(result),
-})
-// every run observation of a watched Flow goes to its watch (running too: the watch keeps the
-// latest), and a Flow whose tab closed drops its watch (`forget`).
-const isOpenTab = (flowId: string) => center.state.tabs.some((tab) => tab.flowId === flowId)
-// the name of the Flow the shown result is of, for the windows' titles. A result is only watched
-// while its Flow's tab is open, so the name is taken from that tab when the result shows (seq) and kept: the window
-// still names it after the tab is closed. While the tab stays open its current name (a rename) wins; the flow id is
-// the last resort.
-const runResultFlowSnapshot = ref<{ flowId: string; name: string } | null>(null)
-watch(() => runResult.state.seq, () => {
-  const flowId = runResult.state.result?.flowId
-  const name = flowId ? center.state.tabs.find((tab) => tab.flowId === flowId)?.name : undefined
-  runResultFlowSnapshot.value = flowId && name ? { flowId, name } : null
-}, { flush: 'sync', immediate: true })
-const runResultFlowName = computed(() => {
-  const flowId = runResult.state.result?.flowId
-  if (!flowId) return null
-  const live = center.state.tabs.find((tab) => tab.flowId === flowId)?.name
-  const kept = runResultFlowSnapshot.value?.flowId === flowId ? runResultFlowSnapshot.value.name : null
-  return live || kept || flowId
-})
-// The recovery signal has a server-provided sequence; observations never create it.
-watch(() => center.state.tabs.map(tab => [tab.flowId, center.state.runs[tab.flowId]?.confirmedCommand] as const), (entries, previous) => {
-  for (const [flowId, command] of entries) {
-    if (command && previous?.find(([id]) => id === flowId)?.[1] !== command) {
-      runResult.armCommand(flowId, command)
-      toasts.value = toasts.value.filter(item => item.commandRequestId !== command.commandRequestId)
-    }
-  }
-}, { flush: 'sync' })
-function discardCorruptRunCommand() {
-  const recovery = center.activeRun.value?.commandRecovery
-  if (recovery?.discardCorrupt && window.confirm(t('gui.designer.top.run_command_recovery.discard_warning'))) void recovery.discardCorrupt()
-}
-watch(
-  () => Object.keys(runResult.pending).map((flowId) => {
-    const run = center.runStatus(flowId).run
-    return [flowId, isOpenTab(flowId), run?.runId ?? '', run?.status ?? '', run?.lastEventSeq ?? ''].join('|')
-  }).join('\n'),
-  () => {
-    for (const flowId of Object.keys(runResult.pending)) {
-      if (isOpenTab(flowId)) runResult.observe(flowId, center.runStatus(flowId).run)
-      else runResult.forget(flowId)
-    }
-  },
-)
-// a watch whose reads ran out of retries (`stalled`) reads again when its run is read again — a
-// reconnect's resync reads every open Canvas and run (projectEvents → flowCanvasEvents), even when nothing changed — and
-// when this browser tab is shown again.
-function recheckRunResults() {
-  for (const flowId of Object.keys(runResult.pending)) {
-    if (runResult.pending[flowId]?.stalled) runResult.recheck(flowId, center.runStatus(flowId).run)
-  }
-}
-watch(() => Object.keys(runResult.pending).map((flowId) => center.runStatus(flowId).run), recheckRunResults)
-function onVisibilityRecheck() {
-  if (document.visibilityState === 'visible') recheckRunResults()
-}
-document.addEventListener('visibilitychange', onVisibilityRecheck)
-onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', onVisibilityRecheck)
-  runResult.dispose()
-})
-watch([projectId, () => projectStore.designerSessionOwner], () => runResult.clear())
+const { toasts, shownToasts, dismissToast, tellRunWait, menuToast, pushToast } = useShellToasts(center, projectId)
+const { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt } = useRunResults({ center, projectId, toasts, tellRunWait })
 watch([() => center.state.activeFlowId, projectId, () => projectStore.designerSessionOwner], () => aiSetup.cancel(), { flush: 'sync' })
 onBeforeUnmount(() => aiSetup.cancel())
-
-// the run buttons follow the server run of the open Flow (the Center
-// session's): its phase decides which two show; while a command is answered every run button waits (`runBusy`).
-// the phase and the band follow the session's confirmed run status (the run read, else the Canvas read's);
-// until it is confirmed no run command is available (`runUnknown`).
-const runPhase = computed(() => {
-  if (!center.canRun) return top.runPhase
-  // Show the pending Stop immediately; the existing action guard prevents duplicate requests.
-  if (center.activeRun.value?.action === 'stop') return 'stopping'
-  return runPhaseOf(center.activeRunStatus.value.run?.status)
-})
-// The band: status, command, idle reason, executions and the cards waiting for the next command (O1 §4-2's place).
-const runBand = computed(() => (hasWorkTarget.value ? runBandView(center.activeRunStatus.value.run) : null))
-// WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — the earlier implementation: and while
-// its run status is not confirmed (the session's `unknown` lock). Messages, viewing, panning and zooming go on.
-const sourceLocked = computed(() => hasWorkTarget.value && center.activeRunMarks.value.lock !== null)
-// Archive and unknown locks restrict editing but do not indicate an active Flow run.
-const flowRunning = computed(() => hasWorkTarget.value && center.activeRunMarks.value.lock === 'run')
-
-// a toast keeps what it says as meaning — the refusal, the notice, the menu's own words —
-// and its sentence is built in the current language each time it renders, so a toast still on screen (a refused
-// document's stays until it is closed) follows a language switch. The server's message and the document ids it
-// names stay as they were sent.
-interface ShellToast {
-  readonly commandRequestId?: string | null
-  readonly id: string
-  readonly tone: NonNullable<ToastHostItem['tone']>
-  readonly duration: number | null
-  readonly text: () => string
-}
-const toasts = ref<ShellToast[]>([])
-const shownToasts = computed<ToastHostItem[]>(() =>
-  toasts.value.map((item) => ({ id: item.id, tone: item.tone, duration: item.duration, message: item.text() })),
-)
-let toastSeq = 0
-
-function dismissToast(id: string | number) {
-  toasts.value = toasts.value.filter((item) => item.id !== id)
-}
-
-/** the one short sentence of a v0.1 command that did not go (null: nothing to tell). */
-function v01RunErrorKey(outcome: V01RunOutcome): string | null {
-  if (outcome.kind === 'busy') return 'gui.designer.top.run_errors.run_already_active'
-  if (outcome.kind !== 'failed') return null
-  const kind = reviewErrorOf(outcome.error).kind
-  if (kind === 'running') return 'gui.designer.top.run_errors.run_already_active'
-  if (kind === 'disposed') return 'gui.designer.top.run_errors.flow_disposed'
-  if (kind === 'forbidden') return 'gui.designer.top.run_errors.flow_access_denied'
-  return 'gui.designer.top.run_errors.other'
-}
-
-function runErrorText(error: FlowRunFailure): string {
-  return requestErrorText(error, (key, values) => values ? t(key, values) : t(key), te, (key) => {
-    const load = error.flowId ? center.state.graphs[error.flowId] : null
-    return load?.status === 'ready' ? load.graph.nodes.find((node) => node.id === key)?.title ?? null : null
-  })
-}
-
-/**
- * flowgate.v02.0056 F2-1: a refused Canvas [승인] — the code's sentence (cardStateView grouping), then the
- * server's own message as it sent it (x-locale) when it says more, then what the refusal names: the refused
- * document, why, and the documents approved before it (document_approval_refused, O1 4-1).
- */
-function approvalErrorText(error: FlowRunFailure): string {
-  const head = t(error.approval?.labelKey ?? 'gui.designer.center.approval.failure.other')
-  const message = error.message.trim()
-  const parts = [message && message !== error.code && message !== head ? `${head} — ${message}` : head]
-  const refusal = error.refusal
-  if (refusal?.docId) parts.push(t('gui.designer.center.approval.refused_document', { doc: refusal.docId }))
-  if (refusal?.reason) parts.push(t('gui.designer.center.approval.refused_reason', { reason: refusal.reason }))
-  if (refusal?.approvedDocIds.length) parts.push(t('gui.designer.center.approval.approved_documents_named', { docs: refusal.approvedDocIds.join(', ') }))
-  return parts.join(' · ')
-}
-
-/** flowgate.v02.0061 T#15: a refused Hold 설정 / 해제 — the common sentence and the server's own message when it says more. */
-function holdErrorText(error: FlowRunFailure): string {
-  const head = t('gui.designer.center.card_menu.hold_failed')
-  const message = error.message.trim()
-  if (message && message !== error.code) return `${head} — ${message}`
-  const key = error.code ? `gui.designer.top.run_errors.${error.code}` : ''
-  return key && te(key) ? `${head} — ${t(key)}` : head
-}
-
-// 0156 T5 (E1): clear() resets only the observation dedupe on target/session change; the consumed record (a failure
-// already shown, closed or not) survives it, so a Flow round trip never brings the same toast back. A new failure has
-// a new publicationId and is shown. Reloads are covered by the owner-scoped sessionStorage record for recovered commands.
-const runFailurePublisher = createRunFailurePublisher({
-  storage: resolveSessionStorage(),
-  owner: () => projectStore.designerSessionOwner,
-})
-watch([projectId, () => center.state.activeFlowId, () => projectStore.designerSessionOwner], () => runFailurePublisher.clear(), { flush: 'sync' })
-watch(
-  () => center.activeRun.value?.error,
-  () => {
-    const error = center.activeRun.value?.error
-    if (!error || !runFailurePublisher.accept(error)) return
-    toastSeq += 1
-    const text = () => (error.kind === 'approval' ? approvalErrorText(error) : error.kind === 'hold' ? holdErrorText(error) : runErrorText(error))
-    const tone = error.kind === 'approval' && error.approval?.keepButton ? 'warning' : 'danger'
-    // A refused document is read, not glanced at: that toast stays until it is closed.
-    const duration = error.kind === 'approval' && error.approval?.kind === 'refused' ? null : 4000
-    toasts.value = [...toasts.value.slice(-2), { id: `run-${toastSeq}`, text, tone, duration, commandRequestId: error.outcome === 'unconfirmed' ? error.commandRequestId : null }]
-  },
-)
-
-/**
- * (the discussion ): a run left waiting for a person says why once, in the same toasts — the
- * run's idle reason and the waiting card's state in their existing words (runWaitText). No band, panel or new display.
- */
-function tellRunWait(result: Parameters<typeof runWaitText>[0]) {
-  toastSeq += 1
-  toasts.value = [
-    ...toasts.value.slice(-2),
-    {
-      id: `wait-${toastSeq}`,
-      // a command that ended waiting for a person opens no result window, so the toast also
-      // tells the AI attachment requests still waiting for a decision.
-      text: () => {
-        const translate = (key: string, values?: Record<string, unknown>) => (values ? t(key, values) : t(key))
-        const pending = attachmentPendingLine(translate, result)
-        const wait = runWaitText(result, translate, (key) => te(key))
-        return pending ? `${wait} ${pending}` : wait
-      },
-      tone: 'info',
-      duration: 6000,
-    },
-  ]
-}
-
-// A rejected candidate does not move cards; show its reason once.
-watch(
-  () => center.layoutNotice.value?.seq ?? 0,
-  (seq) => {
-    const notice = center.layoutNotice.value
-    if (!seq || !notice) return
-    const base = 'gui.designer.top.layout_notices'
-    const reason = notice.reason
-    toastSeq += 1
-    toasts.value = [
-      ...toasts.value.slice(-2),
-      {
-        id: `layout-${toastSeq}`,
-        text: () => `${t(`${base}.invalid`)} ${t(`${base}.invalid_reasons.${reason}`)}`,
-        tone: 'warning',
-        duration: 6000,
-      },
-    ]
-  },
-)
 
 // The run buttons' UI state belongs to a target; it does not outlive it.
 watch(hasWorkTarget, (has) => {
@@ -789,60 +439,42 @@ watch(hasWorkTarget, (has) => {
   }
 })
 
-// A Flow of the previous Project is never carried over: a new Project clears the Center.
-watch(
-  projectId,
-  (id) => {
-    center.setProject(id)
-  },
-  { immediate: true },
-)
+// F148-2: opening another Project keeps every tab; the store's active Project follows the active tab.
+const followActiveTab = (id: string | null): boolean => {
+  const active = center.activeProjectId.value
+  if (active === null || active === id || !projectStore.openProjectIds.includes(active)) return false
+  projectStore.activateProject(active)
+  return true
+}
+watch(() => projectStore.currentProjectId, (id) => {
+  if (!followActiveTab(id)) center.setProject(id)
+}, { immediate: true })
+watch(center.activeProjectId, () => { followActiveTab(projectStore.currentProjectId) })
+// F148-2: a newly opened tab's Project joins the open list.
+watch(() => [...new Set(center.state.tabs.map((tab) => tab.projectId))], (pids, previous) => {
+  for (const pid of pids) if (!previous?.includes(pid)) projectStore.addOpenProject(pid)
+}, { flush: 'sync', immediate: true })
+// F148-2: a Project taken out of the open list closes its tabs.
+watch(() => projectStore.openProjectIds, (ids) => {
+  for (const pid of new Set(center.state.tabs.map((tab) => tab.projectId))) {
+    if (!ids.includes(pid)) center.closeProjectTabs(pid)
+  }
+})
 
 onMounted(() => {
   projectStore.takeExplicitOpen()
   // the F5 restore, else the screen is saved from here on.
-  startRestore()
-  if (!restoring) {
-    saving = true
-    save()
-  }
+  restore.begin()
 })
 
 // send pending Canvas saves and close the Canvas change stream with the Shell.
 // a waiting restore ends with the Shell; the snapshot stays for the next entry.
 onBeforeUnmount(() => {
-  endRestore()
+  restore.endRestore()
   center.dispose()
 })
 
-// The Toolbar shows the zoom the active Canvas last reported (100% before it reports one).
-const zoom = computed(() => zoomPercent(center.activeView.value?.viewport?.zoom))
-
-// Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
-const windowState = computed<DesignerWindowState>(() => ({
-  panels: { left: !layout.leftCollapsed, right: !layout.rightCollapsed, inspector: true, minimap: true },
-  activeTabs: [layout.activeLeftMode, layout.activeRightTool],
-}))
-
-function onTogglePanel(panel: DesignerWindowPanel) {
-  if (panel === 'left') layout.leftCollapsed = !layout.leftCollapsed
-  else if (panel === 'right') layout.rightCollapsed = !layout.rightCollapsed
-}
-
-// A tab move opens its panel when hidden, then switches to that tab (0001-R §3.5).
-function onShowTab(tab: DesignerWindowTab) {
-  if (tab === 'project' || tab === 'file') {
-    layout.leftCollapsed = false
-    layout.activeLeftMode = tab
-  } else {
-    layout.rightCollapsed = false
-    layout.activeRightTool = tab
-  }
-}
-
 // --- File menu ---------------------------------------------------------------
-
-type FileMenuDialog = 'group-open' | 'flow-open' | 'group-new' | 'flow-new' | null
 
 const dialog = ref<FileMenuDialog>(null)
 const flowBaseTarget = ref<{ projectId: string; flowId: string } | null>(null)
@@ -851,51 +483,40 @@ watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
 // The Project Explorer's current selection, kept for Group Close (which Group to fold) and for the
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
 const explorerSelection = ref<ExplorerSelection>(null)
+// F150: the target Project rule (row → Explorer selection → active tab), one function for every menu.
+const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerSelection })
+// The open Groups the Project Explorer reports (update:expanded); the F5 restore keeps them.
+const explorerExpanded = ref<readonly string[]>([])
 
-const menuTargets = computed<DesignerMenuTargets>(() => ({
-  project: projectId.value !== null,
-  group: explorerSelection.value?.kind === 'group',
-  flow: hasWorkTarget.value,
-  readOnly: !!center.state.activeFlowId && center.isFlowReadOnly(center.state.activeFlowId),
-  // the open Flow's structure edit history (Toolbar buttons and Edit menu); the earlier change
-  // it waits while the Flow's run locks the structure.
-  canUndo: center.activeEdit.value?.canUndo === true && center.activeRunMarks.value.lock === null,
-  canRedo: center.activeEdit.value?.canRedo === true && center.activeRunMarks.value.lock === null,
-  // a run command of the open Flow is being answered.
-  runBusy: !!center.activeRun.value?.action,
-  runStopping: center.activeRun.value?.action === 'stop',
-  runStopRetry: center.activeRun.value?.error?.action === 'stop'
-    && center.activeRun.value.error.targetRunId === center.activeRun.value.run?.runId
-    && (center.activeRun.value.error.status === null || center.activeRun.value.error.status >= 500),
-  // the open Flow's run status is not confirmed yet (being read, or the read failed).
-  runUnknown: center.canRun && !center.activeRunStatus.value.known,
-  // 0090: the server refused this person `project.run` in this project (Run menu and Toolbar buttons off, Stop stays).
-  runRefused: runRefusal.value !== null,
-  // flowgate.v02.0143 T#1: an automatic Q&A responder answers the open Flow's idle run — 다음 단계 / 전체 실행 wait.
-  runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
-  // alignment (2+) / equal distribution (3+) need that many selected cards.
-  selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
-}))
+const {
+  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
+} = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
 
-// The recent lists the Menu Bar shows: every opened Project; the Groups / Flows of the current
-// Project only (a Flow of another Project could not be opened in this Center anyway).
-const recent = computed<DesignerRecentLists>(() => {
-  const pid = projectId.value
-  return {
-    project: projectStore.recentProjects.map(({ id, name }) => ({ id, name })),
-    group: pid ? projectStore.recentGroups.filter((g) => g.projectId === pid).map(({ id, name }) => ({ id, name })) : [],
-    flow: pid ? projectStore.recentFlows.filter((f) => f.projectId === pid).map(({ id, name }) => ({ id, name })) : [],
-  }
+// F163-4: the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
+// window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
+// mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
+// shows the File tab when it is one (DesignerRightDock `shownTool`).
+// F163-5: the menu's 파일 row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
+// last place like the [파일] button, or brings it forward. Its row is never unavailable — the File tool is not in
+// 「탭 보이기」 (`designer_tab_hidden_file` is not used on screen) — and its mark is on while the File tool is the tab shown.
+function onShowWindowTab(tab: DesignerWindowTab) {
+  if (tab === 'file') { openFile(); return }
+  if (tab !== 'project' && focusFloatingTool(tab)) return
+  onShowTab(tab)
+}
+const menuWindowState = computed<DesignerWindowState>(() => {
+  const right = !hasWorkTarget.value && rightTools.value.includes('file') ? 'file' : shownDockTab(layout.activeRightTool)
+  const activeTabs: DesignerWindowTab[] = []
+  if (!hiddenTabs[shownLeft.value] && shownLeft.value !== 'file') activeTabs.push(shownLeft.value)
+  if (right) activeTabs.push(right)
+  return { ...windowState.value, activeTabs, hiddenTabs: (windowState.value.hiddenTabs ?? []).filter((tab) => tab !== 'file') }
 })
 
-// What the Shell asks the Project Explorer to show; each request is applied once (seq).
-const explorerRequest = ref<ExplorerStateRequest | null>(null)
-let explorerRequestSeq = 0
-
-function requestExplorer(request: Omit<ExplorerStateRequest, 'seq'>) {
-  explorerRequest.value = { ...request, seq: ++explorerRequestSeq }
-  // The result is in the Project Explorer: bring that Explorer to the front of the left Dock.
-  layout.activeLeftMode = 'project'
+// F160-4: a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
+function onDensity(level: DesignerDensity) {
+  densityPicked = true
+  stopStartRead()
+  pickDensity(level)
 }
 
 // Bumped after a Group / Flow was created so the Explorer re-reads the tree it shows.
@@ -903,141 +524,16 @@ const explorerRefreshToken = ref(0)
 // bumped after a context menu command changed the open Flow's worktree (the File Explorer re-reads).
 const fileRefreshToken = ref(0)
 
-// The display tree of the current Project as the Explorer derives it, from the store's cache
-// (the Explorer has read it by the time a Group / Flow can be opened). Null before that.
-function explorerProject(pid: string) {
-  const nodes = projectStore.getCachedGroupTree(pid)
-  return nodes ? buildExplorerProject(nodes, projectNodeId(pid)) : null
-}
-
-// The Group's display name for the recent list. `known` is the name the caller already holds
-// (the create dialog's Group select); otherwise the cached tree, and when that cache is empty
-// (a create has just invalidated it, or the tree is not read yet) the name recorded before,
-// so a recent entry is never overwritten with the raw `module:<project>:<key>` id.
-function groupNameOf(pid: string, groupId: string, known?: string): string {
-  if (known) return known
-  return (
-    explorerProject(pid)?.groups.find((group) => group.id === groupId)?.name ??
-    projectStore.recentGroups.find((group) => group.id === groupId && group.projectId === pid)?.name ??
-    groupId
-  )
-}
-
-// Default Group for New Flow: the Group chosen in the Explorer, else the active Flow's Group.
-const flowCreateGroupId = computed<string | null>(() => {
-  const pid = projectId.value
-  if (!pid) return null
-  const selected = explorerSelection.value
-  if (selected?.kind === 'group') return selected.id
-  const flowId = activeFlowRef.value?.groupId ?? null
-  if (flowId === null) return null
-  return explorerProject(pid)?.groups.find((group) => group.flows.some((flow) => flow.id === flowId))?.id ?? null
-})
-
-// Every way of opening a Flow ends here — the Explorer's double click / Enter (`reveal` false:
-// the Explorer already shows that selection), Flow Open…, Recent Flow and a new Flow (`groupName`:
-// the name the create dialog showed, since the tree cache is being re-read at that moment). The
-// Center session ignores an activation for another Project.
-function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string, seedNode?: CanvasNodeSpec) {
-  center.openFlow(payload, seedNode ? { seedNode } : undefined)
-  projectStore.recordRecentFlow({ id: payload.flowId, name: payload.flowName, projectId: payload.projectId, groupId: payload.groupId })
-  projectStore.recordRecentGroup({ id: payload.groupId, name: groupNameOf(payload.projectId, payload.groupId, groupName), projectId: payload.projectId })
-  if (reveal) requestExplorer({ select: { kind: 'flow', id: payload.flowId }, expand: [payload.groupId] })
-}
-
-function onActivateFlow(payload: ProjectExplorerFlowEvent) {
-  openFlow(payload, false)
-}
-
-// Opening a Group: it is selected in the Project Explorer and its Flow list unfolded.
-function openGroup(group: { id: string; name: string }, pid: string) {
-  projectStore.recordRecentGroup({ id: group.id, name: group.name, projectId: pid })
-  requestExplorer({ select: { kind: 'group', id: group.id }, expand: [group.id] })
-}
-
-function onGroupChosen(group: ExplorerGroup) {
-  dialog.value = null
-  const pid = projectId.value
-  if (pid) openGroup(group, pid)
-}
-
-function onFlowChosen(flow: ExplorerFlow) {
-  dialog.value = null
-  const pid = projectId.value
-  if (pid) openFlow({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.name }, true)
-}
-
-function onGroupCreated(created: CreatedGroup) {
-  dialog.value = null
-  const pid = projectId.value
-  if (!pid) return
-  explorerRefreshToken.value += 1
-  openGroup({ id: created.id, name: created.title }, pid)
-}
-
-function onFlowCreated(created: DesignerCreatedFlow) {
-  dialog.value = null
-  const pid = projectId.value
-  if (!pid) return
-  explorerRefreshToken.value += 1
-  openFlow(
-    { projectId: pid, groupId: created.groupId, flowId: created.id, flowName: created.title },
-    true,
-    created.groupName,
-    defaultFlowNode(),
-  )
-}
-
-// flowgate.v02.0045 T0019: a new Flow starts with one 요구사항 node on its Canvas (a document node of
-// the root type R, L0009 §2.5.1), added to its Graph draft by the Center session.
-function defaultFlowNode(): CanvasNodeSpec {
-  return {
-    nodeType: 'document',
-    docType: 'R',
-    paletteItemId: null,
-    label: t('gui.designer.center.node_kinds.requirement'),
-    kind: 'requirement',
-  }
-}
-
-// flowgate.v02.0060 T#2: the Group a context menu's 새 플로우 named, for that dialog only (null = the default above).
-const flowCreateGroup = ref<string | null>(null)
-watch(dialog, (next) => {
-  if (next !== 'flow-new') flowCreateGroup.value = null
-})
-
-function onOpenRecent(request: DesignerRecentRequest) {
-  if (request.kind === 'project') {
-    const entry = projectStore.recentProjects.find((p) => p.id === request.id)
-    if (entry) projectStore.openRecentProject(entry)
-    return
-  }
-  const pid = projectId.value
-  if (!pid) return
-  if (request.kind === 'group') {
-    const entry = projectStore.recentGroups.find((g) => g.id === request.id && g.projectId === pid)
-    if (entry) openGroup(entry, pid)
-    return
-  }
-  const entry = projectStore.recentFlows.find((f) => f.id === request.id && f.projectId === pid)
-  if (entry) openFlow({ projectId: pid, groupId: entry.groupId, flowId: entry.id, flowName: entry.name }, true)
-}
-
-/** Toolbar zoom preset (percent) for the open Flow's Canvas. */
-function onZoomSelect(percent: number) {
-  const flowId = center.state.activeFlowId
-  if (flowId === null || !isMenuCommandEnabled('view.zoom-reset', runPhase.value, menuTargets.value)) return
-  center.requestView(flowId, { kind: 'zoom-to', zoom: percent / 100 })
-}
-
-// the Toolbar radios and the View menu choose the one density. It only sets the step
-// later card drags move in; nothing on the Canvas changes when it is chosen.
-function onDensity(level: DesignerDensity) {
-  top.density = level
-}
-
-/** the step a card drag moves in at the chosen density (null = freeform, none). */
-const moveStep = computed(() => DENSITY_MOVE_STEP[top.density])
+const {
+  recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer, explorerProject,
+  flowCreateGroupId, flowCreateGroup, dialogProject, openFileDialog, onDialogProject,
+  onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
+  explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
+} = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
+// F150 작업 C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
+watch(explorerRequest, (request) => {
+  if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
+}, { flush: 'sync' })
 
 // The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
@@ -1045,11 +541,15 @@ function onTaskbarPin(pin: TaskbarPin) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
+  else if (pin === 'files') onTopCommand('view.files')
 }
 
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
   if (command === 'view.terminal') { void terminalHost.value?.open(); return }
+  // F163-5: [파일] — anyone's while a Flow is open. Already open: its window is restored and raised, or its tab is chosen
+  // and the right Dock unfolded (rightDockTools `focusTool` → DesignerRightDock → `reveal`).
+  if (command === 'view.files') { if (hasWorkTarget.value) openFile(); return }
   if (command === 'header.notifications') {
     notificationsOpen.value = !notificationsOpen.value
     return
@@ -1069,15 +569,21 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'project.open':
       projectStore.openDialog()
       return
-    case 'project.close':
-      projectStore.closeCurrentProject()
+    case 'project.close': {
+      // F150: the Project of the row selected in the Explorer, else the active tab's.
+      const tabProjectIds = center.state.tabs.map((tab) => tab.projectId)
+      const target = targetProjectId()
+      if (target) projectStore.closeProject(target, tabProjectIds)
+      else projectStore.closeCurrentProject(tabProjectIds)
       projectStore.clearDesignerSession()
       return
+    }
+    // F150 작업 C: the dialogs open on the target Project (Explorer selection → active tab).
     case 'group.new':
-      dialog.value = 'group-new'
+      openFileDialog('group-new', targetProjectId())
       return
     case 'group.open':
-      dialog.value = 'group-open'
+      openFileDialog('group-open', targetProjectId())
       return
     case 'group.close': {
       const selected = explorerSelection.value
@@ -1085,10 +591,10 @@ function onTopCommand(command: DesignerTopCommand) {
       return
     }
     case 'flow.new':
-      dialog.value = 'flow-new'
+      openFileDialog('flow-new', targetProjectId())
       return
     case 'flow.open':
-      dialog.value = 'flow-open'
+      openFileDialog('flow-open', targetProjectId())
       return
     case 'flow.close': {
       const flowId = center.state.activeFlowId
@@ -1098,11 +604,13 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'window.reset-layout':
       resetWindowLayout()
       return
+    case 'designer.preferences':
+      openPreferencesWindow()
+      return
     case 'designer.close':
       // an explicit close is not an F5 — the snapshot goes, and neither a waiting restore nor
       // a later change of this Shell writes it again.
-      endRestore()
-      closing = true
+      restore.close()
       projectStore.clearDesignerSession()
       emit('close-designer')
       return
@@ -1117,6 +625,23 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'edit.redo': {
       const flowId = center.state.activeFlowId
       if (flowId !== null) center.redoEdit(flowId)
+      return
+    }
+    // F154-7: 잘라내기 / 복사 / 삭제 on the open Flow's selected cards, 붙여넣기 of the copied ones (the Canvas menu's paths).
+    case 'edit.cut':
+    case 'edit.copy':
+    case 'edit.delete': {
+      const flowId = center.state.activeFlowId
+      const ids = center.activeView.value?.selectedNodeIds ?? []
+      if (flowId === null || !ids.length) return
+      if (command === 'edit.copy') center.copyNodes(flowId, ids)
+      else if (command === 'edit.cut') center.cutNodes(flowId, ids)
+      else center.removeNodes(flowId, ids)
+      return
+    }
+    case 'edit.paste': {
+      const flowId = center.state.activeFlowId
+      if (flowId !== null) center.pasteNodes(flowId)
       return
     }
     // flowgate.v02.0059 T#1 (0011-CH contract A): [선택] toggles the Center session's selection mode;
@@ -1179,8 +704,7 @@ function onTopCommand(command: DesignerTopCommand) {
           // (D7): a command a completed run only acknowledged says so, once, in this command's answer.
           const after = center.runStatus(flowId).run
           if (isCompletedNoop(beforeAck, after ? { runId: after.runId, status: after.status, idleReason: after.idleReason ?? null, revisionNo: after.revisionNo ?? null } : null, taken)) {
-            toastSeq += 1
-            toasts.value = [...toasts.value.slice(-2), { id: `done-ack-${toastSeq}`, text: () => t('gui.designer.top.run_completed_ack'), tone: 'info', duration: 6000 }]
+            pushToast('done-ack', () => t('gui.designer.top.run_completed_ack'), 'info', 6000)
           }
           if (!taken || center.state.runs[flowId]?.run?.command) return
           runResult.arm(flowId, before)
@@ -1213,484 +737,13 @@ function onTopCommand(command: DesignerTopCommand) {
   }
 }
 
-// --- F5 restore (NR the earlier change) -------------------------------------------
-// The working screen of this browser tab — the Project, its Explorer Group context (the selected row and the open
-// Groups), the Flow tabs in order, the active Flow and the left / right panel tabs — is the store's Designer snapshot.
-// The next entry of this tab (an F5, or the Dashboard and back) brings it back while no other Project is current.
-// The selected card, Inspector, run state and drafts are not part of it; a Canvas Viewport comes back from the
-// server already.
-//   · The restore reads the Project's complete tree (final-approved / discarded Groups included) before it opens
-//     anything; a Flow or Group not in it (deleted, or another Project's) is left out. A tree read refused with
-//     403 / 404 drops the snapshot and leaves the Designer without the Project it set; a passing failure (network,
-//     5xx) keeps the Project and the snapshot as they are and is shown over the Explorer's tree with its retry; the
-//     restore reads again once the Explorer has read the tree again (that retry, or its refresh).
-//   · Flows open as the Explorer's activation opens them, without a default node or a recent entry. A restored tab
-//     whose Graph read is refused with 403 / 404 closes (and so leaves the snapshot); a passing failure stays as an
-//     error tab with its retry. The saved selection is set without unfolding its Group: the open Groups are as saved.
-//   · Every step after an await checks that the restore is still the current one (`restoreSeq`, its Project, its
-//     user): Project Close, Designer 닫기, another Project, a logout and leaving the Designer end it, so a late answer
-//     neither changes the screen nor writes or drops a snapshot.
-//   · What the user changed while it waited stays, even when changed back: an item the user touched (the tabs, the
-//     active Flow, the Explorer selection / open Groups, a panel tab) is the user's until the restore ends, a Flow the
-//     user closed is not opened again, and restored tabs go after the tabs the user opened.
-//   · Saving starts when the restore ends, or at the user's first change while it waits; the saved items it has not
-//     confirmed and the user has not changed are kept as `pending`, so the entry state never replaces them.
+const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
+const restoreError = restore.restoreError
 
-// The open Groups the Project Explorer reports (update:expanded), next to its selection above.
-const explorerExpanded = ref<readonly string[]>([])
-
-/** The restorable items of the screen, each as one comparable value. */
-interface ScreenItems {
-  readonly tabs: string
-  readonly active: string | null
-  readonly selection: string
-  readonly expanded: string
-  readonly left: DesignerLeftMode
-  readonly right: DesignerRightTool
-}
-
-type ScreenItem = keyof ScreenItems
-
-function screenItems(): ScreenItems {
-  return {
-    tabs: center.state.tabs.map((tab) => tab.flowId).join('\n'),
-    active: center.state.activeFlowId,
-    selection: JSON.stringify(explorerSelection.value),
-    expanded: [...explorerExpanded.value].sort().join('\n'),
-    left: layout.activeLeftMode,
-    right: layout.activeRightTool,
-  }
-}
-
-/** What a snapshot asks to bring back: its fields, with what an earlier restore had not confirmed taken over. */
-interface RestoreTarget {
-  readonly tabs: DesignerSessionTab[]
-  readonly activeFlowId: string | null
-  readonly selection: DesignerSessionSnapshot['explorer']['selection']
-  readonly expandedGroupIds: string[]
-  readonly leftMode: string
-  readonly rightTool: string
-  /** the run result watches and the results shown, armed again for the Flows it restores. */
-  readonly runWatches: NonNullable<DesignerSessionSnapshot['runWatches']>
-  readonly runSeen: NonNullable<DesignerSessionSnapshot['runSeen']>
-}
-
-function restoreTarget(saved: DesignerSessionSnapshot): RestoreTarget {
-  const pending = saved.pending
-  return {
-    tabs: uniqueTabs([...saved.tabs, ...(pending?.tabs ?? [])]),
-    activeFlowId: pending?.activeFlowId !== undefined ? pending.activeFlowId : saved.activeFlowId,
-    selection: pending?.explorer.selection ?? saved.explorer.selection,
-    expandedGroupIds: [...new Set([...saved.explorer.expandedGroupIds, ...(pending?.explorer.expandedGroupIds ?? [])])],
-    leftMode: pending?.leftMode ?? saved.leftMode,
-    rightTool: pending?.rightTool ?? saved.rightTool,
-    runWatches: saved.runWatches ?? [],
-    runSeen: saved.runSeen ?? [],
-  }
-}
-
-interface RestoreRun {
-  readonly seq: number
-  readonly pid: string
-  readonly owner: string | null
-  readonly target: RestoreTarget
-  /** True when the restore made the Project current (a refused tree takes it back). */
-  readonly setProject: boolean
-  /** The screen as last seen while the restore runs (the restore itself changes nothing before it ends). */
-  seen: ScreenItems
-  /** The items the user changed since the restore began — the user's even when changed back. */
-  readonly touched: Set<ScreenItem>
-  /** The Flows the user closed meanwhile (and did not open again): neither restored nor kept as pending. */
-  readonly closed: Set<string>
-  phase: 'reading' | 'pending'
-  /** The Explorer's tree when the read failed; a newer one is the retry. */
-  failedTree?: readonly GroupTreeNode[]
-}
-
-let restoreSeq = 0
-let restoring: RestoreRun | null = null
-let saving = false
-let closing = false
-
-// The failed tree read of a waiting restore ('' = no server message), shown by the Project Explorer with its retry.
-const restoreError = ref<string | null>(null)
-
-function endRestore() {
-  restoreSeq += 1
-  restoring = null
-  restoreError.value = null
-}
-
-function restoreAlive(run: RestoreRun): boolean {
-  return (
-    !closing &&
-    run === restoring &&
-    run.seq === restoreSeq &&
-    run.pid === projectStore.currentProjectId &&
-    run.owner === projectStore.designerSessionOwner
-  )
-}
-
-const tabIdsOf = (items: ScreenItems) => (items.tabs ? items.tabs.split('\n') : [])
-
-// Every change seen while a restore runs is the user's, and stays the user's per item until the restore ends.
-function noteUserChanges(run: RestoreRun) {
-  const now = screenItems()
-  for (const item of Object.keys(now) as ScreenItem[]) if (now[item] !== run.seen[item]) run.touched.add(item)
-  const open = tabIdsOf(now)
-  for (const flowId of tabIdsOf(run.seen)) if (!open.includes(flowId)) run.closed.add(flowId)
-  for (const flowId of open) run.closed.delete(flowId)
-  run.seen = now
-}
-
-function startRestore() {
-  const saved = projectStore.readDesignerSession()
-  const current = projectStore.currentProjectId
-  if (!saved || (current !== null && current !== saved.projectId)) return
-  if (current === null) projectStore.restoreCurrentProject(saved.projectId)
-  // Directly, before the Project watch would: its setProject would clear tabs this restore has opened by then.
-  center.setProject(saved.projectId)
-  restoring = {
-    seq: ++restoreSeq,
-    pid: saved.projectId,
-    owner: projectStore.designerSessionOwner,
-    target: restoreTarget(saved),
-    setProject: current === null,
-    seen: screenItems(),
-    touched: new Set(),
-    closed: new Set(),
-    phase: 'reading',
-  }
-  void readRestoreTree(restoring)
-}
-
-async function readRestoreTree(run: RestoreRun) {
-  run.phase = 'reading'
-  restoreError.value = null
-  let nodes: GroupTreeNode[]
-  try {
-    nodes = await projectStore.fetchGroupTree(run.pid, { includeTerminal: true, includeArchived: true, force: true })
-  } catch (error) {
-    if (!restoreAlive(run)) return
-    const { status } = projectStore.readFailureOf(error)
-    if (status === 403 || status === 404) refuseRestore(run)
-    else {
-      run.phase = 'pending'
-      run.failedTree = projectStore.getCachedGroupTree(run.pid)
-      restoreError.value = error instanceof Error ? error.message.trim() : ''
-    }
-    return
-  }
-  // The Explorer takes the new Project (which clears its Group context) before that context is asked for.
-  await nextTick()
-  if (restoreAlive(run)) applyRestore(run, nodes)
-}
-
-// The Project itself is refused: its snapshot goes, and the Project this restore set with it.
-function refuseRestore(run: RestoreRun) {
-  endRestore()
-  saving = true
-  projectStore.clearDesignerSession()
-  if (!run.setProject) return
-  projectStore.closeCurrentProject()
-  menuToast(() => t('gui.designer.project_explorer.load_failed'), 'warning')
-}
-
-// A passing failure: the Explorer's next successful tree read (its retry / refresh) is the restore's retry.
-watch(
-  () => projectStore.getCachedGroupTree(restoring?.pid ?? ''),
-  (tree) => {
-    const run = restoring
-    if (run && run.phase === 'pending' && tree && tree !== run.failedTree && restoreAlive(run)) void readRestoreTree(run)
-  },
-)
-
-function uniqueTabs(tabs: readonly DesignerSessionTab[]): DesignerSessionTab[] {
-  const seen = new Set<string>()
-  return tabs.filter((tab) => !seen.has(tab.flowId) && !!seen.add(tab.flowId))
-}
-
-function sameSelection(a: ExplorerSelection, b: ExplorerSelection): boolean {
-  return a === b || (!!a && !!b && a.kind === b.kind && a.id === b.id)
-}
-
-function applyRestore(run: RestoreRun, nodes: GroupTreeNode[]) {
-  noteUserChanges(run)
-  const { target, touched, closed, pid } = run
-  // Ended first, so nothing the restore changes below is taken for the user's.
-  endRestore()
-  const groups = buildExplorerProject(nodes, projectNodeId(pid))?.groups ?? []
-  const flows = new Map(groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow] as const)))
-  const groupIds = new Set(groups.map((group) => group.id))
-  const userActive = center.state.activeFlowId
-  const userLeft = layout.activeLeftMode
-
-  // Flow tabs in their saved order, after the ones the user opened meanwhile; a Flow the user closed stays closed.
-  const tabs = target.tabs.filter((tab) => flows.has(tab.flowId) && !closed.has(tab.flowId))
-  for (const tab of tabs) {
-    if (center.state.tabs.some((open) => open.flowId === tab.flowId)) continue
-    center.openFlow({ projectId: pid, flowId: tab.flowId, flowName: flows.get(tab.flowId)!.name })
-    graphChecks.value = [...graphChecks.value, { flowId: tab.flowId, pid }]
-  }
-  const userTabs = touched.has('tabs') || touched.has('active')
-  const savedActive = tabs.some((tab) => tab.flowId === target.activeFlowId) ? target.activeFlowId : (center.state.tabs[0]?.flowId ?? null)
-  const active = userTabs && userActive !== null ? userActive : savedActive
-  if (active !== null) center.activateFlow(active)
-
-  // The Group context, through the request the File menu uses (openGroup would record a recent Group). The selection
-  // and the open Groups are each as saved, so a Group folded over its selected Flow stays folded.
-  const selected = target.selection
-  const inTree =
-    selected === null
-      ? false
-      : selected.kind === 'project'
-        ? selected.id === projectNodeId(pid)
-        : selected.kind === 'group'
-          ? groupIds.has(selected.id)
-          : flows.has(selected.id)
-  const select = touched.has('selection') ? explorerSelection.value : inTree ? selected : null
-  const expand = touched.has('expanded') ? [] : target.expandedGroupIds.filter((id) => groupIds.has(id))
-  if (expand.length > 0 || !sameSelection(select, explorerSelection.value)) requestExplorer({ select, expand, reveal: false })
-
-  // The panel tabs after that request, which brings the Project Explorer to the front.
-  const savedLeft = DESIGNER_LEFT_MODES.find((mode) => mode === target.leftMode)
-  const savedRight = DESIGNER_RIGHT_TOOLS.find((tool) => tool === target.rightTool)
-  layout.activeLeftMode = touched.has('left') ? userLeft : (savedLeft ?? userLeft)
-  if (!touched.has('right') && savedRight) layout.activeRightTool = savedRight
-
-  // the run result watches of the Flows restored here (the same Project's tree only; a Flow whose
-  // Graph read is refused closes, and its watch goes with the tab) — a result shown before the F5 is not shown again.
-  const restored = new Set(tabs.map((tab) => tab.flowId))
-  runResult.restore(target.runWatches.filter((entry) => restored.has(entry.flowId)),
-    target.runSeen.filter((entry) => restored.has(entry.flowId)))
-
-  saving = true
-  save()
-}
-
-// Restored tabs whose first Graph read has not answered yet. A refused one (403 / 404: no access any more, or removed
-// after the tree read) closes; a passing failure stays with its retry. Only for the Project it was opened in.
-const graphChecks = ref<{ flowId: string; pid: string }[]>([])
-
-watch(
-  () => graphChecks.value.map(({ flowId }) => center.state.graphs[flowId]?.status ?? null),
-  () => {
-    const waiting: { flowId: string; pid: string }[] = []
-    for (const check of graphChecks.value) {
-      const load = center.state.graphs[check.flowId]
-      if (!load || center.state.projectId !== check.pid) continue
-      if (load.status === 'loading') waiting.push(check)
-      else if (load.status === 'error' && (load.httpStatus === 403 || load.httpStatus === 404)) center.closeFlow(check.flowId)
-    }
-    if (waiting.length !== graphChecks.value.length) graphChecks.value = waiting
-  },
-)
-
-// Another Project, or none (Project Close): a waiting restore ends there, and what is shown from then on is saved.
-watch(projectId, (id) => {
-  graphChecks.value = graphChecks.value.filter((check) => check.pid === id)
-  if (!restoring || restoring.pid === id) return
-  endRestore()
-  saving = true
-  save()
-})
-
-// A logout (or another user) ends a waiting restore; nothing is kept while nobody is signed in.
-watch(
-  () => projectStore.designerSessionOwner,
-  () => {
-    if (restoring) endRestore()
-  },
-)
-
-/** The Group of each Flow, from the trees of the Project read so far. */
-function flowGroupIds(pid: string): Map<string, string> {
-  const ids = new Map<string, string>()
-  for (const includeTerminal of [true, false]) {
-    const nodes = projectStore.getCachedGroupTree(pid, includeTerminal)
-    for (const group of (nodes && buildExplorerProject(nodes, projectNodeId(pid))?.groups) || []) {
-      for (const flow of group.flows) ids.set(flow.id, group.id)
-    }
-  }
-  return ids
-}
-
-function save() {
-  if (!saving || closing) return
-  const pid = projectId.value
-  if (pid === null) {
-    projectStore.clearDesignerSession()
-    return
-  }
-  const groupOf = flowGroupIds(pid)
-  const selection = explorerSelection.value
-  const snapshot: DesignerSessionSnapshot = {
-    v: 1,
-    projectId: pid,
-    explorer: { selection: selection ? { kind: selection.kind, id: selection.id } : null, expandedGroupIds: [...explorerExpanded.value] },
-    tabs: center.state.tabs.map((tab) => ({ flowId: tab.flowId, name: tab.name, groupId: groupOf.get(tab.flowId) ?? null })),
-    activeFlowId: center.state.activeFlowId,
-    leftMode: layout.activeLeftMode,
-    rightTool: layout.activeRightTool,
-  }
-  // the run result watches of the open Flows and the results shown in them (only when any); a
-  // restore still waiting keeps the saved ones of the Flows it has not brought back yet.
-  const open = new Set(snapshot.tabs.map((tab) => tab.flowId))
-  const results = runResult.persisted()
-  let runWatches = results.watches.filter((entry) => open.has(entry.flowId))
-  let runSeen = results.seen.filter((entry) => open.has(entry.flowId))
-  if (restoring && restoring.pid === pid) {
-    runWatches = [...runWatches, ...restoring.target.runWatches.filter((entry) => !runWatches.some((w) => w.flowId === entry.flowId))]
-    runSeen = [...runSeen, ...restoring.target.runSeen.filter((entry) => !runSeen.some((w) => w.flowId === entry.flowId))]
-  }
-  if (runWatches.length > 0) snapshot.runWatches = runWatches.map((entry) => ({ ...entry }))
-  if (runSeen.length > 0) snapshot.runSeen = runSeen.map((entry) => ({ flowId: entry.flowId, keys: [...entry.keys] }))
-  // A restore still waiting: what it has not confirmed stays for the next entry, except what the user changed.
-  const run = restoring
-  if (run && run.pid === pid) {
-    noteUserChanges(run)
-    const { target, touched, closed } = run
-    const pending: NonNullable<DesignerSessionSnapshot['pending']> = {
-      tabs: target.tabs.filter((tab) => !closed.has(tab.flowId)),
-      explorer: {
-        selection: touched.has('selection') ? null : target.selection,
-        expandedGroupIds: touched.has('expanded') ? [] : target.expandedGroupIds,
-      },
-    }
-    if (!touched.has('tabs') && !touched.has('active')) pending.activeFlowId = target.activeFlowId
-    if (!touched.has('left')) pending.leftMode = target.leftMode
-    if (!touched.has('right')) pending.rightTool = target.rightTool
-    snapshot.pending = pending
-  }
-  projectStore.writeDesignerSession(snapshot)
-}
-
-// Every change of a restorable item (tab names included) is saved; while a restore waits, only from the user's first
-// change on.
-watch(
-  () => JSON.stringify([projectId.value, screenItems(), center.state.tabs.map((tab) => tab.name), runResult.persisted()]),
-  () => {
-    const run = restoring
-    if (run && run.pid === projectId.value) {
-      noteUserChanges(run)
-      if (!saving && run.touched.size === 0) return
-      saving = true
-    }
-    save()
-  },
-)
-
-// Display archive: toolbar and clicked-row menu share this action. Server rechecks under its Flow guard.
-const archiveState = ref<FlowArchiveState | null>(null)
-let archiveReadSeq = 0
-// v02test.0083: only a Flow actually running (or stopping) keeps the toolbar's Archive off on the client; a paused,
-// stopped or never-run Flow follows the server's `eligible` alone.
-function archiveRunActiveFor(flowId: string): boolean {
-  const phase = center.state.activeFlowId === flowId
-    ? runPhase.value : runPhaseOf(center.runStatus(flowId).run?.status)
-  return phase === 'running' || phase === 'stopping' || center.state.runs[flowId]?.action === 'stop'
-}
-const archiveRunActive = computed(() => {
-  const flowId = center.state.activeFlowId
-  return flowId !== null && archiveRunActiveFor(flowId)
-})
-// F83-5: the same text the project tree's right-click Archive item shows (one shared rule).
-const archiveReason = computed(() => flowArchiveReason(archiveState.value, archiveRunActive.value, t, te))
-async function refreshArchiveState() {
-  const flowId = center.state.activeFlowId
-  const seq = ++archiveReadSeq
-  archiveState.value = null
-  if (!flowId) return
-  try {
-    const state = await projectStore.readFlowArchive(flowId)
-    if (seq === archiveReadSeq && center.state.activeFlowId === flowId) archiveState.value = state
-  } catch { /* Fail closed; a run change, tree event or reopening retries. */ }
-}
-watch(() => [center.state.activeFlowId, center.activeRunStatus.value.run?.runId,
-  center.activeRunStatus.value.run?.status, center.activeRunStatus.value.run?.idleReason,
-  center.activeRunStatus.value.run?.lastEventSeq], () => { void refreshArchiveState() }, { immediate: true })
-
-async function changeArchive(flowId: string, archived: boolean) {
-  const pid = projectId.value
-  if (!pid || projectStore.archiveBusy[flowId]) return
-  try {
-    if (archived && archiveRunActiveFor(flowId)) return
-    const result = await projectStore.setFlowArchived(pid, flowId, archived)
-    if (projectId.value !== pid) return
-    center.setFlowArchived(flowId, result.archived)
-    // Supersede any tree read started before this change; it must not unlock the archived Flow.
-    await refreshArchiveTree(pid)
-  } catch {
-    menuToast(() => t('gui.designer.archive.failed'), 'warning')
-    void refreshArchiveState()
-  }
-}
-// v02test.0083: a Flow that is not completed (`completed === false`, or absent) is archived only after one confirmation.
-const archiveConfirmFlowId = ref<string | null>(null)
-async function archiveCompleted(flowId: string): Promise<boolean> {
-  if (center.state.activeFlowId === flowId && archiveState.value) return archiveState.value.completed
-  return (await projectStore.readFlowArchive(flowId)).completed
-}
-async function archiveFlow(flowId: string) {
-  if (archiveRunActiveFor(flowId)) return
-  let completed: boolean
-  try { completed = await archiveCompleted(flowId) } catch {
-    menuToast(() => t('gui.designer.archive.failed'), 'warning')
-    return
-  }
-  if (completed) await changeArchive(flowId, true)
-  else archiveConfirmFlowId.value = flowId
-}
-function confirmArchive() {
-  const flowId = archiveConfirmFlowId.value
-  archiveConfirmFlowId.value = null
-  if (flowId) void changeArchive(flowId, true)
-}
-function archiveActiveFlow() {
-  const flowId = center.state.activeFlowId
-  if (flowId && archiveState.value?.eligible && !archiveRunActive.value) void archiveFlow(flowId)
-}
-
-let archiveEvents: (() => void) | null = null
-let archiveTreeSeq = 0
-async function refreshArchiveTree(pid: string) {
-  const seq = ++archiveTreeSeq
-  // Lock immediately on another session's event, before the authoritative tree read.
-  for (const tab of center.state.tabs) center.setFlowArchived(tab.flowId, null)
-  projectStore.invalidateGroupTree(pid)
-  explorerRefreshToken.value += 1
-  try {
-    const nodes = await projectStore.fetchGroupTree(pid, { includeTerminal: true, includeArchived: true, force: true })
-    if (seq !== archiveTreeSeq || projectId.value !== pid) return
-    const flows = new Map(nodes.filter((n) => n.kind === 'group').map((n) => [n.id, n]))
-    for (const tab of [...center.state.tabs]) {
-      const flow = flows.get(tab.flowId)
-      if (flow) {
-        center.setFlowArchived(tab.flowId, !!flow.archivedAt)
-        renameFlowTab(pid, tab.flowId, flow.title || flow.label)
-      }
-      else {
-        center.closeFlow(tab.flowId)
-        projectStore.forgetRecentFlow(tab.flowId)
-      }
-    }
-  } catch { /* A failed read cannot remove tabs or recent entries. */ }
-  void refreshArchiveState()
-}
-watch(projectId, (pid) => {
-  archiveEvents?.()
-  archiveEvents = null
-  archiveTreeSeq += 1
-  if (pid) {
-    if (projectStore.recentFlows.some((flow) => flow.projectId === pid)) void refreshArchiveTree(pid)
-    archiveEvents = projectStore.subscribeProjectEvents(pid, {
-      events: ['group_view_refresh'],
-      event: () => { void refreshArchiveTree(pid) },
-      resync: () => { void refreshArchiveTree(pid) },
-    })
-  }
-}, { immediate: true })
-onBeforeUnmount(() => { archiveEvents?.(); archiveReadSeq += 1; archiveTreeSeq += 1 })
+const {
+  archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,
+  changeArchive, archiveFlow, confirmArchive, archiveActiveFlow,
+} = useFlowArchive({ center, projectId, runPhase, explorerRefreshToken, refreshExplorerRoot, menuToast, renameFlowTab })
 
 // the Designer context menu and what its commands run through (see the head comment).
 // its alignment · layout / alignment are this Edit menu's alignment / layout — the same commands, rule and path.
@@ -1703,53 +756,6 @@ async function attempt<T>(work: () => Promise<T>): Promise<MenuActionResult<T>> 
   }
 }
 
-function explorerGroup(pid: string, groupId: string) {
-  const shown = explorerProject(pid)?.groups.find((group) => group.id === groupId)
-  if (shown) return shown
-  // v02gui.0027: an archived Group is only in the "아카이브 포함" tree the Explorer may be showing.
-  const withArchived = projectStore.getCachedGroupTree(pid, false, true)
-  return (withArchived ? buildExplorerProject(withArchived, projectNodeId(pid))?.groups.find((group) => group.id === groupId) : null) ?? null
-}
-
-/**
- * v02gui.0012: Flows whose id changed with a Group identifier change. Each open tab closes under its old id (that id
- * no longer exists on the server) and opens under the new one with the same name, in the same order; the tab that
- * was active stays active.
- */
-function followRenamedFlowTabs(pid: string, renamed: Record<string, string>) {
-  const moved = center.state.tabs.filter((tab) => renamed[tab.flowId])
-  if (!moved.length) return
-  const active = center.state.activeFlowId
-  for (const tab of moved) {
-    center.closeFlow(tab.flowId)
-    center.openFlow({ projectId: pid, flowId: renamed[tab.flowId], flowName: tab.name })
-  }
-  const nextActive = active !== null ? (renamed[active] ?? active) : null
-  if (nextActive !== null && center.state.tabs.some((tab) => tab.flowId === nextActive)) center.activateFlow(nextActive)
-}
-
-/** A renamed Flow's open tab takes the new name through the Center's open path; the active tab stays the active one. */
-function renameFlowTab(pid: string, flowId: string, name: string) {
-  if (!center.state.tabs.some((tab) => tab.flowId === flowId)) return
-  const active = center.state.activeFlowId
-  center.openFlow({ projectId: pid, flowId, flowName: name })
-  if (active !== null && active !== flowId) center.activateFlow(active)
-}
-
-function menuToast(message: string | (() => string), tone: 'success' | 'warning' | 'danger') {
-  toastSeq += 1
-  const text = typeof message === 'function' ? message : () => message
-  toasts.value = [...toasts.value.slice(-2), { id: `menu-${toastSeq}`, text, tone, duration: 4000 }]
-}
-
-/** v02gui.0027: the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
-function groupModuleName(pid: string, groupId: string): string | null {
-  const known = explorerGroup(pid, groupId)?.moduleName
-  if (known) return known
-  const prefix = `module:${pid}:`
-  return groupId.startsWith(prefix) && groupId.length > prefix.length ? groupId.slice(prefix.length) : null
-}
-
 /**
  * v02gui.0027: a Group's display-only archive / restore through the store (which drops the Project's cached trees); the
  * Explorer re-reads at once, other screens follow the server's group_view_refresh.
@@ -1759,7 +765,7 @@ async function changeGroupArchive(pid: string, groupId: string, archived: boolea
   if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
   const result = await attempt(() => projectStore.setGroupArchived(pid, moduleName, archived))
   if (!result.ok) return result
-  explorerRefreshToken.value += 1
+  refreshExplorerFor(pid)
   return { ok: true, value: undefined }
 }
 
@@ -1774,9 +780,10 @@ const menuServer: DesignerMenuServerDeps = {
   },
   flow: (pid, flowId) => explorerProject(pid)?.groups.flatMap((group) => group.flows).find((flow) => flow.id === flowId)?.name ?? null,
   renameGroup: async (pid, groupId, title, identifier) => {
-    const group = explorerGroup(pid, groupId)
-    if (!group) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
-    const result = await attempt(() => projectStore.renameGroup(pid, group.moduleName, title, identifier))
+    // F150-2: the cached tree, else the row id's key — a change in another Project may have dropped its cached tree.
+    const moduleName = groupModuleName(pid, groupId)
+    if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
+    const result = await attempt(() => projectStore.renameGroup(pid, moduleName, title, identifier))
     if (result.ok) {
       projectStore.renameRecent('group', groupId, title)
       // v02gui.0012: an identifier change renamed the module key on the server — the Group node id
@@ -1789,7 +796,7 @@ const menuServer: DesignerMenuServerDeps = {
         projectStore.rekeyRecents(newGroupId !== groupId ? { [groupId]: newGroupId } : {}, renamed)
         followRenamedFlowTabs(pid, renamed)
       }
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result.ok ? { ok: true, value: undefined } : result
   },
@@ -1808,7 +815,7 @@ const menuServer: DesignerMenuServerDeps = {
     const result = await attempt(() => projectStore.deleteGroup(pid, moduleName))
     if (!result.ok) return result
     projectStore.forgetRecentGroup(groupId)
-    explorerRefreshToken.value += 1
+    refreshExplorerFor(pid)
     return { ok: true, value: undefined }
   },
   renameFlow: async (pid, _groupId, flowId, title) => {
@@ -1816,7 +823,7 @@ const menuServer: DesignerMenuServerDeps = {
     if (result.ok) {
       projectStore.renameRecent('flow', flowId, title)
       renameFlowTab(pid, flowId, title)
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result
   },
@@ -1826,7 +833,7 @@ const menuServer: DesignerMenuServerDeps = {
       projectStore.forgetRecentFlow(flowId)
       // The disposed Flow's open tab and Canvas close through the Center's own close (its pending saves included).
       center.closeFlow(flowId)
-      explorerRefreshToken.value += 1
+      refreshExplorerFor(pid)
     }
     return result
   },
@@ -1885,19 +892,23 @@ const contextMenu = useDesignerContextMenu({
     read: (flowId) => projectStore.readFlowArchive(flowId),
     busy: (flowId) => !!projectStore.archiveBusy[flowId],
     running: archiveRunActiveFor,
-    archiveFlow,
-    restoreFlow: (flowId) => changeArchive(flowId, false),
+    // F150-2: the row's Project, not the active tab's.
+    archiveFlow: (pid, flowId) => archiveFlow(flowId, pid),
+    restoreFlow: (pid, flowId) => changeArchive(flowId, false, pid),
   },
   projectGitEnabled: (pid) => projectStore.knownGitEnabled?.[pid],
   copyDocumentId: (docId) => { void copyToClipboard(docId) },
+  // F150-2: the window opens on the row's Project, whichever tab is active.
   openFlowBaseBranch: (pid, flowId) => {
-    if (projectId.value === pid) flowBaseTarget.value = { projectId: pid, flowId }
+    flowBaseTarget.value = { projectId: pid, flowId }
   },
-  openGroupCreate: () => onTopCommand('group.new'),
-  openFlowCreate: (groupId) => {
-    if (!projectId.value) return
+  // F150 작업 C: a row's menu opens the dialog on that row's Project.
+  openGroupCreate: (pid) => {
+    if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)
+  },
+  openFlowCreate: (pid, groupId) => {
     flowCreateGroup.value = groupId
-    dialog.value = 'flow-new'
+    openFileDialog('flow-new', pid)
   },
   selectPalette: (definition) => {
     selectedPalette.value = definition

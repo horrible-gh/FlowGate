@@ -313,7 +313,7 @@
 // 「지시 생략」 (「설계 지시 생략」 on a design row): the editor writes the fixed text, saves once and deploys
 // (useWorkPlanEditor.omitStep). Its tooltip names it and, when it is off, why in a word (Has content · Save first · Cannot deploy · the
 // window's lock); after a saved but failed deploy it is 「전개 재시도」. The row's last column holds the two icons.
-// (card-owned stages, server/flowgate/work_plan_deploy/CARD_STAGES.md): a D / P / L / DB card is
+// (card-owned stages, server/flowgate/flow/workplan/deploy/CARD_STAGES.md): a D / P / L / DB card is
 // two Steps like an N / T card — its 「설계 지시」 (type DS, pair_role instruction) above its 「설계서」 (pair_role result).
 // Each row has its own AI, review, note and ✎; the 설계 지시 row also has 「설계 지시 생략」 (✓✓). Every card with an
 // instruction has the header's 「지시서 생략」 check: on, its instruction row and summary entry go and are not counted;
@@ -329,7 +329,7 @@ import { workPlanQuantityNameKey } from '@/features/documentWindow/specialDocume
 import type { WorkPlanCapabilityFinding } from '@/features/document'
 import WorkPlanReviewPopover from './WorkPlanReviewPopover.vue'
 import WorkPlanTypeIcon from './WorkPlanTypeIcon.vue'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { workPlanDocumentNameKey } from './workPlanPresentation'
 import { workPlanWindowMessages } from './messages'
 import type { WorkPlanEditor } from './useWorkPlanEditor'

@@ -10,12 +10,18 @@ export interface RunBlockage {
   readonly nodeKeys: readonly string[]
   readonly blockers: readonly { readonly nodeKey: string; readonly rowStatus: string | null; readonly activeAttempt: boolean }[]
   readonly total: number | null
+  /** F116: the cards a refused placement may follow instead (`graph_anchor_closed` params.attachable_cards refs). */
+  readonly attachable?: readonly string[]
 }
+
+// F116: a draft that breaks the card attach rule (requirement 3.5) or feeds a plain card from two lines (3.4) is refused
+// at confirmation / adoption as it is at save; the run toast names the blocked cards and where a card may go instead.
+const PLACEMENT_CODES = ['graph_anchor_closed', 'graph_join_card_required']
 
 const shortIdentifier = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)
 
 export function runBlockageOf(code: string | null, params: unknown): RunBlockage | null {
-  if (!['graph_revision_migration_blocked', 'graph_node_protected', 'graph_node_key_reused'].includes(code ?? '')
+  if (!['graph_revision_migration_blocked', 'graph_node_protected', 'graph_node_key_reused', ...PLACEMENT_CODES].includes(code ?? '')
       || !params || typeof params !== 'object' || Array.isArray(params)) return null
   const p = params as Record<string, unknown>
   const nodeKeys = [...new Set(Array.isArray(p.node_keys) ? p.node_keys.filter((k): k is string => diagnosticId(k) !== null) : [])].slice(0, 50)
@@ -29,11 +35,16 @@ export function runBlockageOf(code: string | null, params: unknown): RunBlockage
     seen.add(b.node_key)
     blockers.push(Object.freeze({nodeKey: b.node_key, rowStatus: b.row_status as string | null, activeAttempt: b.active_attempt}))
   }
+  const attachable = Array.isArray(p.attachable_cards)
+    ? [...new Set(p.attachable_cards.map((c) => (c && typeof c === 'object' ? (c as Record<string, unknown>).ref : null))
+      .filter((ref): ref is string => typeof ref === 'string' && /^#\d{1,6}$/.test(ref)))].slice(0, 20)
+    : []
   return Object.freeze({
     reason: shortIdentifier(p.reason) ? p.reason : null,
     nodeKeys: Object.freeze(nodeKeys), blockers: Object.freeze(blockers),
     total: typeof p.node_keys_total === 'number' && Number.isSafeInteger(p.node_keys_total)
       && p.node_keys_total >= nodeKeys.length ? p.node_keys_total : null,
+    ...(attachable.length ? { attachable: Object.freeze(attachable) } : {}),
   })
 }
 

@@ -10,6 +10,8 @@
       <!-- flowgate.v02.0068 T#1: a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, docId)" /></template>
     </InspectorSlotList>
+    <!-- F99-3: the card's third line, 반영결과 — 보기 and 다운로드 only (its own part: ReflectionLine). -->
+    <ReflectionLine v-if="reflectionShown" :target="target" :editable="!target.readOnly" :decision-layout="reflectionDecisionLayout" />
   </section>
 </template>
 
@@ -19,8 +21,9 @@ import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { INSPECTOR_HOST } from '../../inspectorHost'
 import { cardDocumentContext, cardLineRow, DocumentIoGroup, openCardLineAction, openDocument, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import InspectorSlotList, { type InspectorSlotView, type SlotActionKey } from '../../parts/InspectorSlotList.vue'
+import ReflectionLine from './ReflectionLine.vue'
 import { taskCardSlots, type TaskSlot } from './taskCardModel'
 import { useTaskCard } from './useTaskCard'
 
@@ -69,6 +72,9 @@ function authorOf(key: string): string | null {
   return props.target.cardDocuments.find((line) => line.slot === key)?.author ?? null
 }
 
+/** F99-3: the 반영결과 line belongs to a stored card (a document Node or a card not saved yet has no commits). */
+const reflectionShown = computed(() => inspectorCardNodeKey(props.target) !== null)
+
 const lines = computed(() => taskCardSlots(props.target, instructionOmitted.value).map(lineOf))
 
 function open(line: InspectorSlotView) {
@@ -94,10 +100,16 @@ function action(line: InspectorSlotView, key: SlotActionKey) {
 }
 
 const documentDecisions = useCardDocumentDecisions(() => props.target)
+
+/** F99-3: the 반영결과 line keeps the button places of the lines above — with the approve / reject place when they carry it. */
+const reflectionDecisionLayout = computed(() => lines.value.some((line) => documentDecisions.row(line.cardSlot ?? line.key ?? '', line.id).visible))
 </script>
 
 <style scoped>
 .inspector-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
 }
 </style>

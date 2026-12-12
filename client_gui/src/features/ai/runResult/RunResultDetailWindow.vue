@@ -55,7 +55,7 @@
           <p v-else-if="message.kind === 'event'" class="run-detail-event">{{ eventLine(tr, has, message) }}</p>
           <div v-if="message.errorText" class="run-detail-error" data-test="run-result-error">
             <span class="run-detail-error-head">{{ t('gui.runResult.error_head') }}</span>
-            <pre>{{ message.errorText }}</pre>
+            <pre>{{ messageErrorText(tr, has, message) }}</pre>
           </div>
         </article>
       </div>
@@ -80,7 +80,7 @@ import { copyToClipboard } from '@/core/interaction/clipboard'
 import { createMarkdownRenderer } from '@/core/markdown/markdownRenderer'
 import type { FlowCommandResult } from '@/features/project'
 import { installRunResultMessages } from './messages'
-import { bodyNote, copyText, eventLine, modelLabel, roleLabel, roleUseLabel, summaryLine, timeLabel, type HasKey, type Translate } from './runResultView'
+import { bodyNote, copyText, eventLine, messageErrorText, modelLabel, roleLabel, roleUseLabel, summaryLine, timeLabel, type HasKey, type Translate } from './runResultView'
 import { useFitModelessHeight, type FittableShell } from './fitModelessHeight'
 
 // `flowName` — the name of the Flow the result is of (the caller's, taken when the result showed).

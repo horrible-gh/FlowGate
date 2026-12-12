@@ -67,13 +67,14 @@ import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
 import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
+import { popupPx, popupZoom, zoomStyle } from '@/core/display/fontScale'
 import { usePopover } from '@/features/conversation/popover'
 import { workPlanQuantityNameKey } from '@/features/documentWindow/specialDocumentModel'
 import { workPlanWindowMessages } from './messages'
 import type { WorkPlanEditor } from './useWorkPlanEditor'
 import { reviewCountOptions, rowOf, unitOf, cardType } from './workPlanEditModel'
 import { reviewPopoverPlace } from './workPlanReviewPopover'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { workPlanDocumentNameKey } from './workPlanPresentation'
 
 const props = defineProps<{ editor: WorkPlanEditor }>()
@@ -134,9 +135,15 @@ function place(): void {
     return
   }
   const bounds = trigger.closest('.ui-modeless-panel')?.getBoundingClientRect() ?? null
-  const size = { width: root.value?.offsetWidth || 286, height: root.value?.offsetHeight || 220 }
+  // F160-3: it carries the Designer's 전체 font size zoom; the place is worked out in viewport px (its drawn size) and
+  // divided by that zoom when drawn.
+  const zoom = popupZoom()
+  const drawn = zoom === 1 || !root.value ? null : root.value.getBoundingClientRect()
+  const size = drawn
+    ? { width: drawn.width || 286 * zoom, height: drawn.height || 220 * zoom }
+    : { width: root.value?.offsetWidth || 286, height: root.value?.offsetHeight || 220 }
   const at = reviewPopoverPlace(trigger.getBoundingClientRect(), size, { width: window.innerWidth, height: window.innerHeight }, bounds)
-  style.value = { left: `${at.left}px`, top: `${at.top}px`, zIndex: String(zIndex) }
+  style.value = { left: popupPx(at.left, zoom), top: popupPx(at.top, zoom), zIndex: String(zIndex), ...zoomStyle(zoom) }
 }
 
 /** Closes it; `focus`: the focus goes back to the review button ([완료], Esc). */

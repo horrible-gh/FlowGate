@@ -21,7 +21,11 @@
 // description exists. This component owns that connection itself: it stamps its own stable
 // id onto the bubble and sets/clears `aria-describedby` on the trigger's first element in
 // lockstep with show()/hide(), so the caller never has to wire it by hand.
+//
+// Opened from the Designer, the bubble follows its overall font size zoom (`popupZoom`, 1 elsewhere) and
+// its viewport-px place is divided by that zoom (`popupPx`), so it still points at the trigger.
 import { ref } from 'vue'
+import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 let uidCounter = 0
 const tooltipId = `ui-tooltip-${++uidCounter}`
@@ -37,12 +41,14 @@ function updatePosition() {
   if (!target) return
   const rect = target.getBoundingClientRect()
   const placement = props.placement ?? 'top'
-  const top = placement === 'top' ? rect.top - 8 : rect.bottom + 8
+  const zoom = popupZoom()
+  const top = placement === 'top' ? rect.top - 8 * zoom : rect.bottom + 8 * zoom
   bubbleStyle.value = {
     position: 'fixed',
-    left: `${rect.left + rect.width / 2}px`,
-    top: `${top}px`,
+    left: popupPx(rect.left + rect.width / 2, zoom),
+    top: popupPx(top, zoom),
     transform: placement === 'top' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+    ...zoomStyle(zoom),
   }
 }
 

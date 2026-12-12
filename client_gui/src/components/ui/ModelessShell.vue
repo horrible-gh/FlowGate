@@ -6,13 +6,13 @@
       ref="panelRef"
       :data-taskbar-style="modelessTaskbarHeight > 0 ? modelessStyle : undefined"
       class="ui-modeless-panel"
-      :class="{ 'is-minimized': isMinimized }"
+      :class="{ 'is-minimized': isMinimized, 'is-fullscreen': fullscreen }"
       :style="panelStyle"
       tabindex="-1"
       @mousedown="bringToFront"
       @keydown.esc="onEscape"
     >
-      <div class="ui-modeless-titlebar" @mousedown="onTitlebarMouseDown">
+      <div class="ui-modeless-titlebar" :style="titleZoomStyle" @mousedown="onTitlebarMouseDown">
         <span class="ui-modeless-title">
           <slot name="header">{{ title }}</slot>
         </span>
@@ -33,11 +33,11 @@
           </IconButton>
         </span>
       </div>
-      <div v-show="!isMinimized" class="ui-modeless-body">
+      <div v-show="!isMinimized" class="ui-modeless-body" :style="bodyZoomStyle">
         <slot />
       </div>
       <div
-        v-if="resizable && !isMinimized"
+        v-if="resizable && !isMinimized && !fullscreen"
         class="ui-modeless-resize-handle"
         @mousedown.stop="onResizeMouseDown"
       />
@@ -56,6 +56,8 @@ import IconButton from './IconButton.vue'
 import { modelessStyle, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
+import { useDevice } from '../../core/device'
+import { areaZoom, uiZoom, zoomStyle, type FontScaleRegion } from '../../core/display/fontScale'
 
 const props = withDefaults(
   defineProps<{
@@ -84,6 +86,10 @@ const props = withDefaults(
     minimizeLabel?: string
     restoreLabel?: string
     closeLabel?: string
+    // The Designer font size area the window's content belongs to (documents, code). The title bar and the body
+    // follow the overall font scale while a Designer is on screen; the body also follows this area's value. The panel itself is never
+    // zoomed, so its place and size stay in viewport px and dragging / resizing are unchanged.
+    fontArea?: FontScaleRegion
   }>(),
   {
     title: '',
@@ -103,10 +109,14 @@ const props = withDefaults(
     minimizeLabel: undefined,
     restoreLabel: undefined,
     closeLabel: undefined,
+    fontArea: undefined,
   },
 )
 
 const emit = defineEmits<{ close: []; 'update:minimized': [value: boolean] }>()
+
+// On a phone every window takes the whole screen; nothing is dragged or resized there.
+const fullscreen = useDevice().isPhone
 
 // the default accessible names read the shared i18n instance directly
 // (this shell is domain-free and is mounted with or without the app's i18n plugin), so they
@@ -118,6 +128,9 @@ function controlName(key: string, last: string): string {
 const minimizeName = computed(() => props.minimizeLabel ?? controlName('gui.common.minimize', 'Minimize'))
 const restoreName = computed(() => props.restoreLabel ?? controlName('gui.common.restore', 'Restore'))
 const closeName = computed(() => props.closeLabel ?? controlName('gui.common.close', 'Close'))
+
+const titleZoomStyle = computed(() => zoomStyle(uiZoom.value))
+const bodyZoomStyle = computed(() => zoomStyle(uiZoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
 
 const panelRef = ref<HTMLElement | null>(null)
 const registryId = Symbol('modeless')
@@ -184,7 +197,7 @@ function clampPosition(): void {
   y.value = clamp(y.value, 0, Math.max(0, viewportHeight - MIN_VISIBLE))
 }
 
-const panelStyle = computed(() => ({
+const panelStyle = computed(() => fullscreen.value ? { '--modeless-kind-color': props.kindColor, zIndex: zIndex.value } : ({
   '--modeless-kind-color': props.kindColor,
   maxHeight: modelessTaskbarHeight.value > 0 ? `calc(100vh - ${y.value + modelessTaskbarHeight.value}px)` : undefined,
   left: `${x.value}px`,
@@ -208,7 +221,7 @@ let originY = 0
 
 function onTitlebarMouseDown(event: MouseEvent): void {
   bringToFront()
-  if (!props.draggable) return
+  if (!props.draggable || fullscreen.value) return
   dragging = true
   dragStartX = event.clientX
   dragStartY = event.clientY
@@ -516,6 +529,21 @@ defineExpose({ bringToFront, geometry, setGeometry })
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
+}
+
+.ui-modeless-panel.is-fullscreen {
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) var(--fg2-safe-left);
+}
+
+.ui-modeless-panel.is-fullscreen.is-minimized {
+  top: auto;
+}
+
+.is-fullscreen .ui-modeless-titlebar {
+  cursor: default;
 }
 </style>
 

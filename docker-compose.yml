@@ -5,6 +5,8 @@
 #   docker compose up -d --build
 #   # → http://localhost:8089/flowgate   (DB + document storage live in the
 #   #   `flowgate-data` volume; secrets are generated once and kept there too)
+#   # Without ALLOWED_ORIGIN and SECRET_KEY the first start is the install screen;
+#   # `docker compose logs flowgate` prints its address and token.
 #
 # Seed the first admin (idempotent) either by setting FLOWGATE_ADMIN_* below, or:
 #   docker compose exec flowgate python create_dev_user.py \
@@ -31,7 +33,14 @@ services:
     environment:
       CONTEXT: ${CONTEXT:-/flowgate}
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-}
+      # With ALLOWED_ORIGIN and SECRET_KEY set (CONTEXT and DB_TYPE have defaults here) the
+      # container skips the install screen. Left blank: the install screen until it is done,
+      # then the settings it saved on the data volume apply.
+      SECRET_KEY: ${SECRET_KEY:-}
       FLOWGATE_STORAGE_DIR: /data
+      # Tells the first-run checklist the restart policy above (a process in a container cannot
+      # read it). Keep it equal to `restart:` of this service.
+      FLOWGATE_RESTART_POLICY: unless-stopped
       # DB selection — default sqlite3 (no external server). For a bundled DB,
       # set DB_TYPE=postgres or mysql and start with the matching --profile.
       DB_TYPE: ${DB_TYPE:-sqlite3}

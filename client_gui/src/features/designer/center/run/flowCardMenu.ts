@@ -5,17 +5,23 @@
 // - Hold 설정 / Hold 해제 (T#11, R's Hold): every stored Graph card (a `tmp_` card not saved yet has no settings) of a
 //   Flow the Graph engine may run (not one v0.1 owns, nor an ownership conflict: Hold means nothing there). The one that
 //   changes the card's current Hold is offered; an unknown Hold uses the new-card default (OFF) for this menu.
-//   The item waits while the Flow's run is running / paused / stopping, or its status is not confirmed
-//   (WP answer 1: the server refuses a change during a run, 409 graph_run_locked); 설정 is never offered enabled on a done
-//   card (Q8, 409 graph_hold_done_node). A release only changes the setting: nothing runs before the next command.
+//   F154-6: the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);
+//   running / paused take it. 설정 is never offered enabled on a done card (Q8, 409 graph_hold_done_node). A release
+//   settles the run, so a running run opens the card at once.
 // - 되돌리기 (Graph Time Machine, WP answer 3): only on a done card of a Graph-owned Flow, for the card and every card
 //   below it — the server finds those by the run's execution history (never the shown Graph or its draft). It waits
 //   unless the Flow's run is confirmed idle (the server's the earlier implementation assessment decides the rest).
 // - While another card action of the Flow is answered (a command, a Hold, an approval, a Time Machine) every item waits.
+// - F137 폐기… / 폐기 취소: every stored card of a Flow the Graph engine may run, whatever its run state — also while it
+//   runs or waits for review (the server asks its AI to end). 폐기… waits on a done card (409 graph_discard_done_node:
+//   되돌리기 takes a done card back) and while another action is answered; it opens the confirmation (once, reason
+//   optional). A discarded card offers only 폐기 취소 and 삭제 (no Hold: it is never opened anyway). F154-6: 삭제 is the
+//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). F154-8: a
+//   running / paused run does not lock 삭제 (`deleteLock`).
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'
 
-export type FlowCardMenuKey = 'hold_set' | 'hold_release' | 'time_machine'
+export type FlowCardMenuKey = 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel' | 'delete'
 
 /** Why an item waits: the run locks it, its status is not confirmed, the card is done, the run is not idle, busy. */
 export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy'
@@ -25,7 +31,7 @@ export interface FlowCardMenuItem {
   readonly disabled: boolean
   /** Why it is disabled, or null. */
   readonly reason: FlowCardMenuReason | null
-  /** A change the user should read twice (되돌리기). */
+  /** A change the user should read twice (되돌리기, 폐기…). */
   readonly danger: boolean
 }
 
@@ -50,6 +56,14 @@ export interface FlowCardMenuInput {
   /** The source can hold cards / has the Time Machine. */
   readonly canHold: boolean
   readonly canTimeMachine: boolean
+  /** F137: the card is discarded (null / absent: not known, read as not discarded). */
+  readonly discarded?: boolean | null
+  /** F137: the source can discard cards. */
+  readonly canDiscard?: boolean
+  /** F154-6: the Canvas card delete takes the card now (absent: it does not). */
+  readonly deletable?: boolean
+  /** F154-8: the lock 삭제 waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
+  readonly deleteLock?: FlowEditLock
 }
 
 export const DONE_NODE_STATUS = 'done'
@@ -61,9 +75,9 @@ const item = (key: FlowCardMenuKey, reason: FlowCardMenuReason | null, danger = 
   danger,
 })
 
-function lockReason(lock: FlowEditLock): FlowCardMenuReason | null {
-  if (lock === 'run') return 'run_locked'
-  return lock === 'unknown' ? 'run_unknown' : null
+function holdLockReason(input: FlowCardMenuInput): FlowCardMenuReason | null {
+  if (input.run?.status === 'stopping') return 'run_locked'
+  return input.lock === 'unknown' ? 'run_unknown' : null
 }
 
 /** The card's menu items in their order (empty: the card has no menu). */
@@ -71,8 +85,14 @@ export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
   const items: FlowCardMenuItem[] = []
   const done = input.nodeStatus === DONE_NODE_STATUS
   const busy = input.busy ? 'busy' : null
+  const graphCard = input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict'
+  if (input.discarded === true) {
+    if (!input.canDiscard || !graphCard) return []
+    const lock = input.deleteLock !== undefined ? input.deleteLock : input.lock
+    return [item('discard_cancel', busy), { key: 'delete', disabled: lock !== null || input.deletable !== true, reason: null, danger: true }]
+  }
   if (input.canHold && input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict') {
-    const locked = lockReason(input.lock) ?? busy
+    const locked = holdLockReason(input) ?? busy
     if (input.hold === true) items.push(item('hold_release', locked))
     else items.push(item('hold_set', (done ? 'done_node' : null) ?? locked))
   }
@@ -83,5 +103,6 @@ export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
     else if (input.run?.status !== 'idle') reason = 'run_not_idle'
     items.push(item('time_machine', reason ?? busy, true))
   }
+  if (input.canDiscard && graphCard) items.push(item('discard', (done ? 'done_node' : null) ?? busy, true))
   return items
 }

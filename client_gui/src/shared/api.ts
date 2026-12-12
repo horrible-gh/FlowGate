@@ -27,6 +27,32 @@ import { connectionLost, setConnectionLost } from './connectionStatus'
 import { createConnectionGate } from './connectionGate'
 import { SUPPRESS_FORBIDDEN_FLAG, isQuietForbiddenPath, reportForbidden } from './permissions/forbidden'
 import { reportRequestLeaving } from './permissions/requestSignal'
+import {
+  SHARED_REFRESH_KEY,
+  publishSharedRefresh,
+  readSharedRefresh,
+  refreshIsShared,
+  shouldReuseSiblingRefresh,
+  sleep,
+  withRefreshLock,
+} from './apiRefreshLock'
+import { DEFAULT_TIMEOUT_MS, slowRequestTimeout } from './apiTimeouts'
+
+// The cross-tab refresh coordination (Finding C, B6) lives in shared/apiRefreshLock.ts and the per-path timeouts in
+// shared/apiTimeouts.ts; both are re-exported here so callers and tests keep importing from '@shared/api'.
+export {
+  REFRESH_LOCK_NAME,
+  REFRESH_MUTEX_KEY,
+  SHARED_REFRESH_KEY,
+  publishSharedRefresh,
+  readSharedRefresh,
+  refreshIsShared,
+  shouldReuseSiblingRefresh,
+  withRefreshLock,
+  withStorageRefreshMutex,
+} from './apiRefreshLock'
+export type { SharedRefreshResult } from './apiRefreshLock'
+export { GIT_APPROVAL_TIMEOUT_MS } from './apiTimeouts'
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean
@@ -34,6 +60,24 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _getRetryCount?: number
   /** This call shows its own refusal: the common "no permission" box is not raised for its 403. */
   fgSuppressForbidden?: boolean
+  /** 401 answers that are this call's own refusal, not a session end: every 401 (`true`) or those whose `detail` is listed. */
+  fgBusinessUnauthorized?: BusinessUnauthorized
+}
+
+export type BusinessUnauthorized = true | readonly string[]
+
+/** Request config declaring which 401 answers the caller handles itself; they are handed back without a refresh. */
+export const businessUnauthorized = (codes: BusinessUnauthorized): AxiosRequestConfig => {
+  const config: AxiosRequestConfig & Pick<RetryableRequestConfig, 'fgBusinessUnauthorized'> = { fgBusinessUnauthorized: codes }
+  return config
+}
+
+const isBusinessUnauthorized = (config: RetryableRequestConfig, data: unknown): boolean => {
+  const declared = config.fgBusinessUnauthorized
+  if (declared === true) return true
+  if (!declared) return false
+  const detail = data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined
+  return typeof detail === 'string' && declared.includes(detail)
 }
 
 export const getBaseUrl = (): string =>
@@ -59,10 +103,6 @@ const storeRefreshToken = (token: string) => {
   storage.setItem('fg_refresh_token', token)
 }
 
-// Finding C: shared with the cross-tab refresh coordination block below.
-export const REFRESH_LOCK_NAME = 'fg_token_refresh'
-export const SHARED_REFRESH_KEY = 'fg_refresh_result'
-
 const clearStoredAuth = () => {
   // the session's unsent work (Flow attachment deletes) goes with the tokens.
   announceAuthSessionEnded()
@@ -72,168 +112,6 @@ const clearStoredAuth = () => {
   localStorage.removeItem('fg_refresh_token')
   sessionStorage.removeItem('fg_refresh_token')
   localStorage.removeItem(SHARED_REFRESH_KEY)
-}
-
-// --- the earlier change / the review Finding C: cross-tab refresh coordination -----------------
-// Symptom: "occasionally" every session is force-logged-out. Root cause: with "remember me" the
-// refresh token lives in shared localStorage, so two tabs that both hit 401 after an idle
-// period read the SAME refresh token and each POST /auth/refresh. The server rotates the
-// token on the first call and treats the second (now-retired jti) as token reuse, which
-// revokes EVERY session (auth_api.py reuse detection) -> both tabs bounce to login. The
-// in-tab `isRefreshing` mutex further down only serializes within a single tab.
-//
-// Fix: serialize the refresh across tabs with the Web Locks API. The lock holder performs
-// the single network rotation and publishes the result (shared cache + BroadcastChannel)
-// so sibling tabs adopt the fresh access token instead of calling /auth/refresh again with
-// a token the server has already retired. The lock and channel degrade gracefully (older
-// browsers / jsdom): without them we fall back to the prior in-tab behaviour, which is no
-// worse than before. The shared cache is written only for the remember-me (localStorage)
-// case, so session-only logins never get their access token widened into localStorage.
-
-interface SharedRefreshResult {
-  access: string
-  refresh: string
-  ts: number
-}
-
-type LockGrantedCallback = () => Promise<unknown>
-interface MinimalLockManager {
-  request: (name: string, cb: LockGrantedCallback) => Promise<unknown>
-}
-
-// @internal — exported for the Finding C cross-tab coordination tests.
-export const refreshIsShared = (): boolean =>
-  localStorage.getItem('fg_refresh_token') !== null
-
-const getLockManager = (): MinimalLockManager | null => {
-  const nav = navigator as unknown as { locks?: MinimalLockManager }
-  return nav?.locks && typeof nav.locks.request === 'function' ? nav.locks : null
-}
-
-// --- the earlier change B6: cross-tab refresh without Web Locks ---------------------
-// `navigator.locks` exists only in a secure context (HTTPS, localhost). Opened over plain HTTP
-// on a LAN address, the Web Lock above is missing and two remember-me tabs whose proactive
-// timers fire together (they adopted the same access token, so the same expiry) both POST the
-// same refresh token; the server rotates on the first and treats the second as reuse, revoking
-// every session. Without Web Locks we therefore take a small localStorage mutex: claim the key
-// with this tab's id, wait a moment, and only proceed if the claim is still ours (the last
-// writer wins, so of two near-simultaneous claims exactly one survives the re-read). The
-// waiting tab polls until the holder releases (or its claim expires), then runs the critical
-// section, which finds the sibling's published rotation and reuses it instead of POSTing.
-// Only used for the remember-me (shared localStorage) case; session-only logins keep their own
-// refresh token per tab and need no coordination.
-export const REFRESH_MUTEX_KEY = 'fg_refresh_mutex'
-// The holder's POST /auth/refresh times out at DEFAULT_TIMEOUT_MS; a claim older than that plus
-// a margin belongs to a tab that died mid-refresh and may be taken over.
-const REFRESH_MUTEX_TTL_MS = 35_000
-const REFRESH_MUTEX_SETTLE_MS = 75
-const REFRESH_MUTEX_POLL_MS = 100
-const REFRESH_MUTEX_WAIT_MAX_MS = REFRESH_MUTEX_TTL_MS + 5_000
-
-const TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-
-interface RefreshMutexRecord {
-  owner: string
-  exp: number
-}
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-const readRefreshMutex = (): RefreshMutexRecord | null => {
-  try {
-    const raw = localStorage.getItem(REFRESH_MUTEX_KEY)
-    const parsed = raw ? (JSON.parse(raw) as RefreshMutexRecord) : null
-    return parsed && typeof parsed.owner === 'string' && typeof parsed.exp === 'number' ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-const tryClaimRefreshMutex = async (owner: string): Promise<boolean> => {
-  const held = readRefreshMutex()
-  if (held && held.owner !== owner && held.exp > Date.now()) return false
-  try {
-    localStorage.setItem(
-      REFRESH_MUTEX_KEY,
-      JSON.stringify({ owner, exp: Date.now() + REFRESH_MUTEX_TTL_MS } satisfies RefreshMutexRecord),
-    )
-  } catch {
-    return true // storage unavailable: no coordination possible, behave as before
-  }
-  await sleep(REFRESH_MUTEX_SETTLE_MS)
-  return readRefreshMutex()?.owner === owner
-}
-
-const releaseRefreshMutex = (owner: string) => {
-  try {
-    if (readRefreshMutex()?.owner === owner) localStorage.removeItem(REFRESH_MUTEX_KEY)
-  } catch {
-    // nothing to release
-  }
-}
-
-// @internal — exported for the B6 tests; `owner` defaults to this tab.
-export const withStorageRefreshMutex = async <T>(fn: () => Promise<T>, owner: string = TAB_ID): Promise<T> => {
-  const deadline = Date.now() + REFRESH_MUTEX_WAIT_MAX_MS
-  while (!(await tryClaimRefreshMutex(owner))) {
-    // A claim always expires, so this ends; the deadline only guards against a clock jump.
-    if (Date.now() > deadline) break
-    await sleep(REFRESH_MUTEX_POLL_MS + Math.floor(Math.random() * 50))
-  }
-  try {
-    return await fn()
-  } finally {
-    releaseRefreshMutex(owner)
-  }
-}
-
-// @internal — runs `fn` under a cross-tab Web Lock when available; without Web Locks a shared
-// (remember-me) session falls back to the localStorage mutex (B6); otherwise inline.
-export const withRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> => {
-  const locks = getLockManager()
-  if (locks) {
-    return locks.request(REFRESH_LOCK_NAME, fn as LockGrantedCallback) as Promise<T>
-  }
-  if (refreshIsShared()) {
-    return withStorageRefreshMutex(fn)
-  }
-  return fn()
-}
-
-// @internal — whether a sibling tab's published rotation can be reused instead of POSTing
-// our (now possibly retired) refresh token again. True only when a result was published
-// after we began this refresh AND it matches the refresh token currently in storage.
-export const shouldReuseSiblingRefresh = (
-  shared: SharedRefreshResult | null,
-  currentRefreshToken: string | null,
-  refreshStartedAt: number,
-): boolean =>
-  !!shared &&
-  !!shared.access &&
-  shared.ts >= refreshStartedAt &&
-  shared.refresh === currentRefreshToken
-
-// @internal
-export const readSharedRefresh = (): SharedRefreshResult | null => {
-  try {
-    const raw = localStorage.getItem(SHARED_REFRESH_KEY)
-    return raw ? (JSON.parse(raw) as SharedRefreshResult) : null
-  } catch {
-    return null
-  }
-}
-
-// @internal
-export const publishSharedRefresh = (access: string, refresh: string) => {
-  if (!refreshIsShared()) return
-  try {
-    localStorage.setItem(
-      SHARED_REFRESH_KEY,
-      JSON.stringify({ access, refresh, ts: Date.now() } satisfies SharedRefreshResult),
-    )
-  } catch {
-    // localStorage may be unavailable/full; the lock alone still prevents the race.
-  }
 }
 
 const tokenChannel: BroadcastChannel | null =
@@ -259,71 +137,6 @@ tokenChannel?.addEventListener('message', (event: MessageEvent) => {
     clearStoredAuth()
   }
 })
-
-// this instance had no `timeout`, so axios defaulted to
-// `timeout: 0` — wait forever. When a request stalled, its promise never settled, the
-// `finally { loading.value = false }` never ran, and no rejection reached the existing
-// error+retry UI. The screen therefore froze on "loading" rather than showing an error,
-// with no self-recovery path short of a page reload. A finite default converts that
-// permanent freeze into an ordinary, retryable ECONNABORTED.
-const DEFAULT_TIMEOUT_MS = 30_000
-
-// Endpoints that are legitimately slow, so the 30s default would abort healthy work.
-// Matched on the request path, which keeps the policy in one place — a per-call
-// override would have to be repeated at every call site and silently forgotten at new
-// ones. Ceiling is 130s: just above the server's GIT_NET_TIMEOUT_SEC = 120 (git_service),
-// so the server's own timeout is what surfaces, not ours.
-const LONG_TIMEOUT_MS = 130_000
-const LONG_RUNNING_PATHS = [
-  /\/git\//,
-  /\/files\/upload/,
-  /\/files\/download/,
-  /\/search\//,
-  // (root cause): the base file-tree and group-tree GETs do a
-  // synchronous recursive directory walk of the storage root. On remote/UNC storage
-  // that walk intermittently exceeds the 30s default and axios aborts it, surfacing
-  // "트리를 불러오지 못했습니다." Give these reads the same 130s ceiling the other
-  // legitimately-slow endpoints get. (git group-branch tree /git/.../tree already
-  // matches /\/git\// above.)
-  /\/files\/tree/,
-  /\/groups\/tree/,
-  // the AI title of a new chat waits for one model answer, which the
-  // server allows up to 90s (auto_title.TIMEOUT_SEC); a CLI model often needs more than
-  // the 30s default, and the title was then dropped although the server still wrote it.
-  /\/conversations\/[^/]+\/auto-title/,
-  // an AI start answers only after admission — worktree check, the group's
-  // first source sync (git commands of up to 120s each), lease, token, scratch. The 30s default
-  // gave up on healthy starts the server went on to run, and the chat said "AI를 호출하지 못했습니다"
-  // for its first call. The chat resends the same press (client_request_id) when even
-  // this ceiling passes, so a slower admission is still recovered rather than started twice.
-  /\/ai-invoke\/start(?:$|\?)/,
-  // Voice input: transcription, a voice message upload (transcribed before it answers), a live chunk, and the
-  // administrator calls that start or restart the local voice module all wait for that module.
-  /\/voice\/(?:transcriptions|test|streams|enabled|default|restart)(?:$|[/?])/,
-  /\/message-audio(?:$|\?)/,
-]
-
-// a final approval that carries a
-// `git_action` runs the whole Git finalize inside the request — fetch (≤120s),
-// ff-only + merge (≤30s each), push (≤120s) — before it answers, so the 30s default
-// abandoned healthy merges mid-flight. Only that request gets this ceiling; a plain
-// approve on the same path keeps the default. Decided on path + body here so a new
-// call site cannot forget it.
-export const GIT_APPROVAL_TIMEOUT_MS = 330_000
-const GIT_APPROVAL_PATH = /\/documents\/review_transitions\/approve(?:$|\?)/
-// flowgate.v02.0096 CH: the merge-review [승인] (`POST …/git/merge/{id}/approve`, group and
-// project routes) also publishes inside the request — every changed path validated, then
-// commit, push (≤120s), the AC approval and the slot cleanup — before it answers. It matched
-// `/\/git\//` and got 130s, so the 0079 approval of 2026-10-26 (577 changed paths) was
-// abandoned at 130s while the server went on to merge, push and approve; the screen said
-// "서버에 연결할 수 없습니다". This route always publishes, so there is no body test.
-const GIT_MERGE_APPROVE_PATH = /\/git\/merge\/[^/]+\/approve(?:$|\?)/
-
-function carriesGitAction(data: unknown): boolean {
-  if (!data || typeof data !== 'object') return false
-  const action = (data as Record<string, unknown>).git_action
-  return typeof action === 'string' && action.length > 0
-}
 
 const api: AxiosInstance = axios.create({
   baseURL: getBaseUrl(),
@@ -378,7 +191,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 })
 
 /**
- * 0090 (F90-28): a read the person did not start — a timer or a pushed event refreshing something already on show
+ * A read the person did not start — a timer or a pushed event refreshing something already on show
  * (the designer bell's 5-second poll). It goes out like any other GET but is not reported as a request leaving, so it
  * does not start a permission round: the round is for "whatever the person does first after a change"
  * (shared/permissions/requestSignal.ts), and a timer firing is not something the person did. Without this, every poll
@@ -403,18 +216,10 @@ function prepareRequest(config: InternalAxiosRequestConfig): InternalAxiosReques
   if (window.__accessToken__) {
     config.headers.Authorization = `Bearer ${window.__accessToken__}`
   }
-  // Raise the ceiling for known-slow endpoints unless the caller set its own timeout.
+  // Raise the ceiling for known-slow endpoints unless the caller set its own timeout (shared/apiTimeouts.ts).
   if (config.timeout === DEFAULT_TIMEOUT_MS) {
-    const path = config.url || ''
-    if (
-      (GIT_APPROVAL_PATH.test(path) && carriesGitAction(config.data))
-      || GIT_MERGE_APPROVE_PATH.test(path)
-    ) {
-      config.timeout = GIT_APPROVAL_TIMEOUT_MS
-    } else if ((config.method?.toUpperCase() === 'POST' && /^\/api\/v1\/flows\/[^/?]+\/runs(?:$|\?)/.test(path))
-      || LONG_RUNNING_PATHS.some((re) => re.test(path))) {
-      config.timeout = LONG_TIMEOUT_MS
-    }
+    const raised = slowRequestTimeout(config.method, config.url || '', config.data)
+    if (raised !== null) config.timeout = raised
   }
   // Forward the locale currently rendered by the UI. The i18n instance already
   // normalizes stored/browser values and also changes immediately on a runtime switch.
@@ -694,8 +499,10 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
   const record = data && typeof data === 'object' ? data as Record<string, any> : null
   const code = record?.error?.code ?? record?.code ?? record?.detail?.error?.code
   if (error.response?.status !== 423 && code !== 'GROUP_AI_RUN_LOCKED') return error
+  // An account lock is not a run lock: the sign-in page reads its unlock time from detail.
+  if (record?.detail?.code === 'account_locked') return error
 
-  // 0401 NR0003 SS3 cause 3 / T0004 task 4: "진행 중" is only true when the lease's OWN run
+  // The in-progress message is only true when the lease's OWN run
   // is still live. A lease left behind by a dead process gets a sentence that tells the
   // user what to do about it instead of asking them to wait for something that will never
   // finish. run_live is absent on any 423 this build doesn't recognize -- default to the
@@ -745,10 +552,9 @@ export const isAuthRejection = (error: unknown): boolean => {
   return status === 401 || status === 403
 }
 
-// --- the earlier change B4: bounded retry of idempotent GETs ------------------------------
-// A dropped connection, a server restart or a gateway error used to surface at once as a failed
-// list ("채팅 목록을 불러오지 못했습니다", "새로고침에 실패했습니다") that stayed until the user
-// pressed [다시 시도]. GETs are re-sent a few times with a short exponential backoff. Only GET:
+// --- Bounded retry of idempotent GETs ------------------------------
+// A dropped connection, a server restart or a gateway error used to surface at once as a
+// list or refresh error that stayed until the user pressed retry. GETs are re-sent a few times with a short exponential backoff. Only GET:
 // writes are never re-sent here (a POST may have been applied; POST /auth/refresh in particular
 // would be reuse) — callers that need it resend with their own idempotency key. A timeout is
 // re-sent once only, since each attempt already waited the full path timeout. The re-sent request
@@ -832,10 +638,12 @@ const isRecoveryFailure = (error: AxiosError): boolean => {
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     if (response.config.method?.toLowerCase() === 'get') connectionRecovery.success()
+    else forgetInflightGets()
     if (treeTimings.has(response.config)) void flushPendingTreeReports()
     return response
   },
   async (error: AxiosError) => {
+    if (error.config && error.config.method?.toLowerCase() !== 'get') forgetInflightGets()
     const timing = error.config && treeTimings.get(error.config)
     if (timing) {
       void reportTreeFailure(timing.owner, { id: newTreeReportId(), project_id: timing.project, screen: timing.screen,
@@ -870,7 +678,11 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    // T376-3: skip refresh during active logout to prevent token re-issue
+    if (isBusinessUnauthorized(originalRequest, error.response?.data)) {
+      return Promise.reject(error)
+    }
+
+    // Skip refresh during active logout to prevent token re-issue
     if (sessionStorage.getItem('fg_logout_in_progress')) {
       return Promise.reject(error)
     }
@@ -919,7 +731,17 @@ export const postRequest = async <T>(path: string, data: unknown, config?: Axios
 // a finalize POST) always hit the server.
 // `reported`: whether this network call has already been reported as a request leaving (prepareRequest). A call
 // started by a background read is not; see getRequest for the person's request that joins it.
-const inflightGets = new Map<string, { request: Promise<AxiosResponse<unknown>>; reported: boolean }>()
+type InflightGet = { request: Promise<AxiosResponse<unknown>>; reported: boolean }
+const inflightGets = new Map<string, InflightGet>()
+
+// A write (POST/PUT/PATCH/DELETE) that has settled may have changed what any GET still on the wire will
+// answer. Such a GET can have been read by the server before the write committed — e.g. the workspace list the
+// permission round re-reads in the same tick as a DELETE — so a caller that re-reads after the write must not join
+// it. Called from the response interceptor for every settled non-GET call, success or failure. GETs already waiting
+// still answer their own callers; only later callers start a fresh call.
+function forgetInflightGets(): void {
+  inflightGets.clear()
+}
 
 const getRequestKey = (path: string, params: Record<string, unknown>): string => {
   const keys = Object.keys(params).sort()
@@ -940,7 +762,7 @@ export const getRequest = async <T>(
   const background = config.background === true
   const inflight = inflightGets.get(key)
   if (inflight) {
-    // 0090 (F90-28): the person asks for a GET whose twin a background read (the bell's poll) already has on the
+    // The person asks for a GET whose twin a background read (the bell's poll) already has on the
     // wire. The answer is still shared, but the person's request must give the same signal it gives when it goes
     // out itself — prepareRequest never runs for it — so the permission round starts as it always did.
     if (!background && !inflight.reported) {
@@ -949,18 +771,19 @@ export const getRequest = async <T>(
     }
     return inflight.request as Promise<AxiosResponse<T>>
   }
-  const request = api.get<T>(path, { ...config, params }).finally(() => {
-    inflightGets.delete(key)
+  const request: Promise<AxiosResponse<T>> = api.get<T>(path, { ...config, params }).finally(() => {
+    // Only drop our own entry: after a write cleared the map, a newer call for the same key may own it.
+    if (inflightGets.get(key)?.request === request) inflightGets.delete(key)
   })
   inflightGets.set(key, { request: request as Promise<AxiosResponse<unknown>>, reported: !background })
   return request
 }
 
 /**
- * T376: Server logout API call.
+ * Server logout API call.
  * Calls POST /auth/logout with refresh_token in the request body.
  * Returns regardless of server response success/failure; on failure, handled with console.warn.
- * T376-3: Sets the fg_logout_in_progress flag to suppress automatic 401 refresh.
+ * Sets the fg_logout_in_progress flag to suppress automatic 401 refresh.
  */
 export const serverLogout = async (): Promise<void> => {
   sessionStorage.setItem('fg_logout_in_progress', '1')

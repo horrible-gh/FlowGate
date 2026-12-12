@@ -40,6 +40,8 @@ export interface TestCardWindowState {
   minimized: boolean
   zIndex: number
   caseId: string | null
+  /** F172-16: the case window was opened from a list row's 📎 — it opens the case's evidence windows once they are read. */
+  evidence?: boolean
   /** Consumers retain shell geometry and unsaved drafts here, keyed by window/case. */
   geometry: Record<string, number>
 }
@@ -137,7 +139,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   const settingsDenied = ref(false)
   const drafts = reactive<Record<string, unknown>>({})
   const windows = reactive(Object.fromEntries(windowKinds.map((kind) => [kind, {
-    open: false, minimized: false, zIndex: 0, caseId: null, geometry: {},
+    open: false, minimized: false, zIndex: 0, caseId: null, evidence: false, geometry: {},
   }])) as Record<TestCardWindowKind, TestCardWindowState>)
   let front = 0
   let settlingWriting = false
@@ -256,8 +258,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
-      // F81: no working folder — a case's ▶ is off too (results and evidence stay possible).
-      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.worktree_missing')
+      // F81: a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
+      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.git_disabled')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
     if (['caseSave', 'caseDelete'].includes(operation) && !presentation.value.hasScenario
@@ -280,14 +282,10 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
   }
   function canOpen(kind: TestCardWindowKind): boolean { return openReason(kind, true) === null }
-  function openWindow(kind: TestCardWindowKind, caseId: string | null = null): boolean {
+  function openWindow(kind: TestCardWindowKind, caseId: string | null = null, options: { evidence?: boolean } = {}): boolean {
     if (!canOpen(kind)) return false
-    if (kind === 'report' && reportDocId.value) {
-      test.open(reportDocId.value)
-      return true
-    }
     const window = windows[kind]
-    window.open = true; window.minimized = false; window.caseId = caseId; window.zIndex = ++front
+    window.open = true; window.minimized = false; window.caseId = caseId; window.evidence = !!options.evidence; window.zIndex = ++front
     // the Frame's window host draws the card's windows from now on, whatever is selected.
     const current = target()
     if (current) pinTestCardWindows(current)
@@ -444,6 +442,13 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   }
 }
 export type TestCardContext = ReturnType<typeof createTestCardSession>
+/** The scenario window's `caseId` when it opens for result entry ([결과 기록 ↗]): focus the first case without a result. */
+export const SCENARIO_RESULT_FOCUS = '__results__'
+/** F81-30: the card's `instruction` setting (its 지시서) as read now: true omitted, false used, null while unread. */
+export function testBriefSettingOmitted(card: TestCardContext | null | undefined): boolean | null {
+  const field = card?.settings?.node?.value?.fields?.instruction
+  return field ? field.value === 'omit' : null
+}
 
 interface SessionEntry {
   context: TestCardContext
@@ -478,9 +483,13 @@ export function releaseTestCardWindows(key: string): void { testCardWindowCards.
  * scenario, never as a 지시서 document window). The Canvas selects the card; the Frame's window host opens the window
  * once the selected target is that card and its scenario can open. Another card selected drops the request.
  */
-export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string }
+export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'report' | 'brief' }
 export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null>(null)
 export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
+/** The Canvas card's 레포트 button: the card's report window (the result list), never a document window. */
+export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
+/** F81-30: the Canvas card's 지시서 button: the 지시서 as the Inspector's line opens it (written: view, else ✎'s window). */
+export function requestTestCardBrief(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'brief' } }
 /** Whether `target` is the card a scenario request names. */
 export function testCardScenarioRequested(request: TestCardScenarioRequest | null, target: InspectorTarget | null): boolean {
   return !!request && !!target && target.projectId === request.projectId && target.flowId === request.flowId && target.nodeId === request.nodeKey
