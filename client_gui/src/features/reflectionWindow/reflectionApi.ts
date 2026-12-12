@@ -1,5 +1,5 @@
-// the 반영결과 (commit reflection) reads of one card — read-only, user JWT, the server's Graph envelope.
-// Server: F99 "반영결과 만들기·저장·조회" (flowgate.delivery.report.reflection.routes). Nothing here writes: the server
+// the Commit reflection (commit reflection) reads of one card — read-only, user JWT, the server's Graph envelope.
+// Server: F99 "Create commit reflection·Save·Lookup" (flowgate.delivery.report.reflection.routes). Nothing here writes: the server
 // has no POST / PUT / PATCH / DELETE for reflections, and neither does this file.
 //
 //   summary    GET …/flows/{flow_id}/nodes/{node_key}/reflections/summary
@@ -21,13 +21,13 @@ export const REFLECTION_CHANGE_TYPES = ['M', 'A', 'D'] as const
 export type ReflectionChangeType = (typeof REFLECTION_CHANGE_TYPES)[number]
 export interface ReflectionCounts { readonly M: number; readonly A: number; readonly D: number }
 
-/** The card's summary numbers: "작업 1 · 5파일 M4 A1". */
+/** The card's summary numbers: "Work 1 · 5Files M4 A1". */
 export interface ReflectionSummary {
   /** Every listed commit, merges included (0: the card has no commit). */
   readonly commitCount: number
   /** The commits but the merges and the reverts: the "작업" number the summary shows. */
   readonly workCount: number
-  /** The Time Machine's revert commits, shown apart ("작업 1 · 되돌림 1"); 0 when none (or an older server). */
+  /** The Time Machine's revert commits, shown apart ("Work 1 · Revert 1"); 0 when none (or an older server). */
   readonly revertCount: number
   /** Each path once over the whole card. */
   readonly fileCount: number

@@ -7,7 +7,7 @@
 //   starts a run of the latest revision or lets the Flow's idle run go on; a step opens the run candidates of the
 //   moment and the run settles by itself — nothing is stopped from here afterwards. Only an idle Flow (or one with no
 //   run) takes a command, and only then is the edited draft confirmed first (`prepare`, the earlier implementation).
-// - 일시정지 (`pause`): `/pause` (running -> paused). 재개 (`resume`): `/resume`, the paused run's own command.
+// - Pause (`pause`): `/pause` (running -> paused). Resume (`resume`): `/resume`, the paused run's own command.
 // - Stop (`stop`, `/stop`): the run is stopping at once and idle (stopped) once its AI processes ended.
 // One action per Flow at a time (`action`); the buttons are off meanwhile, so nothing is queued behind it. After every
 // answer the Flow's Canvas is read again (`refresh`): the cards' colour dots and the band are the server's. A refusal
@@ -16,7 +16,7 @@
 //
 // a card's [승인] on the Canvas (O1 0005-TR §4-1) goes through here too: it approves
 // the card of the Flow's run (read first when this tab does not know it), keeps the run it answers (the band's
-// "멈춤 · 다음 카드 N개 대기" follows it) and reads the Canvas again. One approval per Flow at a time
+// "Stopped · N next cards waiting" follows it) and reads the Canvas again. One approval per Flow at a time
 // (`approving`, the card's key); it never touches `action`, so the run buttons stay as they are. A refusal is
 // kept as `error` with kind `approval` (the Shell words it by cardStateView's grouping, with the server's own
 // message) and the run is read again. What the refusal names in its params (the refused document, why, the
@@ -586,7 +586,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
             if (record.mode !== requestedMode && applied === 'pending') { request.lookupOnly = true; return false }
           }
         }
-        // A locked run takes no command (its buttons are 일시정지 / 재개 / 중지); the draft is confirmed on an idle Flow only.
+        // A locked run takes no command (its buttons are Pause / Resume / Stop); the draft is confirmed on an idle Flow only.
         if (isRunLocked(state.run)) return false
         request.stage = 'before_prepare'
         if (deps.beforePrepare) {

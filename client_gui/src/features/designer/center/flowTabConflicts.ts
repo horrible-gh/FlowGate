@@ -3,15 +3,15 @@
 //
 //   git/status `pending` row   one read for the whole Project (never one per tab). A group's row with status
 //                              `conflict` decides its tab the way the panel's card does (gitSession `groupCard`):
-//                              a resolver run → AI 해결 중, a merge review state (해결 끝 · 승인 대기) → no mark,
-//                              anything else → 병합 충돌.
+//                              a resolver run → AI resolving, a merge review state (Resolution complete · Waiting for approval) → no mark,
+//                              anything else → Merge conflict.
 //   ai-invoke/active           read only for tabs whose row is a conflict with a merge id, with `conflict_progress`
 //                              (done / total files, counted by the server) so the tooltip needs no file list.
 //   the Graph's card facts     (`graphConflicts`, what the tab showed before) still decide a tab that has no conflict
 //                              row — Git off, status unreadable or not read yet — so a conflict shows as fast as before.
 //
 // Reads happen on the Git ledger events of an open tab's group, when a tab is opened, when the Graph's answer changes
-// and on a stream resync. Only while a tab is AI 해결 중 is it polled (TAB_CONFLICT_POLL_MS), one request per such tab.
+// and on a stream resync. Only while a tab is AI resolving is it polled (TAB_CONFLICT_POLL_MS), one request per such tab.
 import { computed, getCurrentInstance, onScopeDispose, reactive, ref, watch, type ComputedRef } from 'vue'
 import { useProjectStore, type FlowAiActivity, type ProjectGitStatus } from '@/features/project'
 import type { ProjectEventSubscription } from '@/features/project/projectEvents'
@@ -19,7 +19,7 @@ import type { ProjectEventSubscription } from '@/features/project/projectEvents'
 /** The merge review states of a conflict row — the Designer's own copy of the Git panel's (gitSession.ts REVIEW_STATES):
  *  the Designer reaches the Git part only through the right Dock. A row in one of them shows no conflict mark. */
 export const TAB_REVIEW_STATES: readonly string[] = ['resolved_pending_review', 're_review', 'applying', 'reconciling']
-/** A resolver run owns the conflict (the panel's AI 해결 중 card). */
+/** A resolver run owns the conflict (the panel's AI resolving card). */
 const isResolving = (ai: FlowAiActivity | null): boolean => !!ai?.active && ai.actionScope === 'resolve_conflict'
 
 /** A tab's conflict mark; a tab with none is left out. `done` / `total` are null while the server gave no count. */
@@ -38,7 +38,7 @@ export const TAB_CONFLICT_EVENTS: readonly string[] = [
 
 /** raised by the Git panel when the shown Flow's conflict appeared, changed or went. */
 const panelChanges = ref(0)
-/** The Git panel saw a Flow's conflict change (a resolve, an abort, 세션 중단): the tabs read git/status again now, so a
+/** The Git panel saw a Flow's conflict change (a resolve, an abort, Abort session): the tabs read git/status again now, so a
  *  mark never outlives its conflict for want of a server event. */
 export function refreshFlowTabConflicts(_flowId?: string): void {
   panelChanges.value += 1
@@ -114,7 +114,7 @@ export function useFlowTabConflicts(options: FlowTabConflictOptions): ComputedRe
       }
       for (const id of Object.keys(rows)) if (!next[id]) delete rows[id]
       for (const [id, row] of Object.entries(next)) rows[id] = row
-      // The panel shows AI 해결 중 only for a conflict row that has its merge id; so does the tab.
+      // The panel shows AI resolving only for a conflict row that has its merge id; so does the tab.
       for (const id of Object.keys(resolving)) if (!rows[id] || rows[id].mergeId === null) delete resolving[id]
       for (const [id, row] of Object.entries(next)) if (row.mergeId !== null) void readAi(id)
     } catch {

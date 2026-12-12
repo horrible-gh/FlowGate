@@ -1,6 +1,6 @@
 // What a command card (Graph node type `exec`) shows on the Canvas: an ✎ edit button in its footer (dashed while the
 // card holds no command) and, at the right end of its head row, an icon for how its last run ended — a state, never
-// pressed; the words ("실행 #2 · 2/3에서 멈춤") are its hover. Pure: the i18n keys live under gui.designer.center.command_card.
+// pressed; the words ("Run #2 · Stopped at 2/3") are its hover. Pure: the i18n keys live under gui.designer.center.command_card.
 import type { FlowCardCommandsSummary } from '@/features/project/types'
 
 export const COMMAND_NODE_TYPE = 'exec'
@@ -33,7 +33,7 @@ const BASE = 'gui.designer.center.command_card'
 
 const GLYPHS: Readonly<Record<CommandCardTone, CommandRunGlyph>> = { info: 'running', success: 'check', warning: 'warning', danger: 'error', neutral: 'error' }
 
-/** The last run's line: 실행 중 1/3 · 성공 3/3 · 일부 실패 2/3 · 1/2에서 멈춤 · 중단됨. */
+/** The last run's line: Running 1/3 · Success 3/3 · Partial failure 2/3 · Stopped at 1/2 · Aborted. */
 export function commandRunLine(run: { status: string; total: number; succeeded: number; stoppedAt: number | null; current: number | null }): CommandCardLine {
   const params = { total: run.total, succeeded: run.succeeded, stopped: run.stoppedAt ?? 0, current: run.current ?? Math.min(run.succeeded + 1, Math.max(run.total, 1)) }
   if (run.status === 'running') return { key: `${BASE}.running`, params, tone: 'info' }

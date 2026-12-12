@@ -92,7 +92,7 @@
 <script setup lang="ts">
 // conflict modeless on the non-blocking ModelessShell.
 // this is now the direct resolver, opened over the
-// centre from the Git tab's conflict card (a file, [직접 해결], `외 N개 보기`). The duplicate
+// centre from the Git tab's conflict card (a file, [Resolve manually], `Show N more`). The duplicate
 // AI / "직접 해결" buttons and the technical block are gone: the card is the one entry point.
 // A file's chunks are shown side by side (current = the branch the merge lands on, incoming = the
 // group branch); each chunk takes "현재" / incoming side / "둘 다" or a typed result, and [저장] sends the

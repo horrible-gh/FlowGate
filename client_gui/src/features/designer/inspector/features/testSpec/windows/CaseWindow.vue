@@ -37,7 +37,7 @@
           <InspectorSegment :model-value="skipping ? 'skip' : shownResult" :options="resultOptions" :disabled="!resultEnabled" :aria-label="t(k('result'))" data-test="case-result" @update:model-value="pickResult" />
           <span v-if="resultBy" class="hint" data-test="case-result-by">{{ resultBy }}</span>
           <!-- F81: whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
-               read, that it is being checked) — with the output row's ＋ 추가 as a link. -->
+               read, that it is being checked) — with the output row's ＋ Add as a link. -->
           <span v-if="passBlock && !adding" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock">{{ passWords }}
             <label v-if="passAddsOutput" class="pass-add" :class="{ 'pass-add--off': evidence.busy.value || !evidence.ready.value }" data-test="case-pass-add-output"><input type="file" multiple :disabled="evidence.busy.value || !evidence.ready.value" data-test="case-pass-add-output-input" @change="addOutput" />{{ outputAddWords }}</label></span>
           <span v-if="!skipping && row?.result === 'skip' && row.skipReason" class="hint" data-test="case-skip-shown">{{ t(k('skip_reason')) }}: {{ row.skipReason }}</span>
@@ -205,7 +205,7 @@ function commandProblem(d: CaseDraft): string | null {
   return d.run_command.trim() ? null : 'command_missing'
 }
 // The two checks. An earlier case's mode is already read as one of them (automated -> code, the rest -> manual).
-// F172-17: shown as stored — 코드 실행 / AI 확인 / 사람 확인 (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
+// F172-17: shown as stored — Run code / AI check / Human confirmation (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
 type CaseMode = 'code' | 'ai' | 'human' | 'external'
 const shownMode = computed<CaseMode>(() => draft.value?.check === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
 const checkOptions = computed(() => [
@@ -240,9 +240,9 @@ const passWords = computed(() => {
 const savedCheck = computed(() => card.value?.cases.value.find(item => item.caseId === state.value?.caseId)?.check ?? row.value?.check ?? null)
 const passBlock = computed(() => savedCheck.value === 'manual' ? null : passReason.value)
 /**
- * The reason line's link does what the output row's ＋ 추가 does: it picks files and adds them as output evidence. It is
+ * The reason line's link does what the output row's ＋ Add does: it picks files and adds them as output evidence. It is
  * on the line for every reason a code case cannot pass (output evidence, exit code 0, evidence state); like the output
- * row's ＋ 추가 it is off while the evidence is being read or uploaded.
+ * row's ＋ Add it is off while the evidence is being read or uploaded.
  */
 const passAddsOutput = computed(() => !!passBlock.value && !!evidenceSource.value)
 function addOutput(event: Event) { const input = event.target as HTMLInputElement; void evidence.upload(Array.from(input.files ?? []), 'output'); input.value = '' }
@@ -255,7 +255,7 @@ const resultReason = computed(() => { const key = resultAvailability.value.reaso
 // looked up from the project's members; an id that cannot be resolved is left out — the id itself is never shown.
 watch(() => props.target.projectId, (projectId) => { void loadUserNames(projectId) }, { immediate: true })
 /**
- * Who pressed the result, as recorded (F81): "사람 · 이름 · 시각" with `result_by.name`, else "사람 · 시각".
+ * Who pressed the result, as recorded (F81): "Human · Name · Timestamp" with `result_by.name`, else "Human · Timestamp".
  * An internal id is shown as the person's name (F172-17).
  */
 const resultBy = computed(() => {
@@ -354,7 +354,7 @@ function toggleKind(kind: TestEvidenceKind) {
 }
 /**
  * F172-16: opened from a list row's 📎 — once this case's evidence is read, every kind with files opens in its
- * evidence window (as its [전체 N] does). Post flush: a new case's listing has already been reset by then.
+ * evidence window (as its [All N] does). Post flush: a new case's listing has already been reset by then.
  */
 watch(() => [state.value?.evidence, state.value?.caseId, evidenceSource.value?.caseId, evidence.ready.value, evidence.failure.value] as const, () => {
   const s = state.value, byKind = evidence.byKind.value
@@ -399,7 +399,7 @@ function resetDraft() { if (card.value && draft.value) { delete card.value.draft
 .case { display: flex; flex-direction: column; gap: 12px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
 .control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
-/* F81: the pass reason line and its link (the output row's ＋ 추가). */
+/* F81: the pass reason line and its link (the output row's ＋ Add). */
 .pass-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pass-add { color: #7fb0ff; white-space: nowrap; cursor: pointer; } .pass-add input { display: none; } .pass-add--off { opacity: 0.5; cursor: default; }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }

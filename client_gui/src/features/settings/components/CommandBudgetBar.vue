@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-// 명령 RAM 예산 (F127-4, R3): the limit total (RAM × concurrency of every line) against the server's
+// Command RAM Budget (F127-4, R3): the limit total (RAM × concurrency of every line) against the server's
 // command RAM budget on one bar, with what is held right now. A total over the budget shows past the
 // budget mark in amber; saving is never blocked for it -- commands wait for the budget instead.
 // Two cases the server treats differently are told apart (command_limits.acquire):

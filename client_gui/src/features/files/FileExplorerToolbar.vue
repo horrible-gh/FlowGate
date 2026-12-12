@@ -53,7 +53,7 @@
 // Dashboard explorer's branch/group selector and Git update row are deliberately absent.
 // "찾기" filters the tree already loaded for the Flow (name match), so it needs no API.
 // No title text (the Dock tab already says File); the default slot holds
-// the container's 전체 / 변경됨 filter on the left of the actions.
+// the container's All / Changed filter on the left of the actions.
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../components/ui/IconButton.vue'

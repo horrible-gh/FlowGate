@@ -4,13 +4,13 @@
 // (value · default · choices of each field), the values sent and not answered yet, and the AI choices.
 //
 // Fields (`fields._FIELDS`, in v7 order): run — instruction use / omit, instruction_ai (the earlier change
-// O2 0007-TR §4-1: the 지시 AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
-// and under 고급 time_limit_sec and review_basis; test — instruction and the 시나리오 작성 block's run_ai (작성 AI),
+// O2 0007-TR §4-1: the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
+// and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
 // change while it runs (`locked`). the earlier change F2-1: the progress-after-review choice is no setting any
 // more (O1 0005-TR §1-1, §4-3 — the server always goes on as the run mode says).
 //
-// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the 지시 AI the
+// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the Instruction AI the
 // run AI then the assignee AI, sent as null);
 // restart and review count are the server's repeat choices (-1 until done / until it passes, 0 none, n);
 // the time limit is seconds (`time_limit_sec`, shown as [number][unit]); the review basis is type / last.
@@ -96,8 +96,8 @@ export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly
 }
 /**
  * The contract's defaults, used only when the server sends no `default` (the system values are
- * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — 내 설정 ›
- * 카드 실행 시간, else the system's — so a card without its own value shows what will run for this person.
+ * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — My settings ›
+ * Card run duration, else the system's — so a card without its own value shows what will run for this person.
  */
 export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number>> = {
   time_limit_sec: 14400,
@@ -181,7 +181,7 @@ export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
 }
 
 /**
- * The count options with a 사용자 정의 entry, managed per card only (there is no system setting): a work card's verification
+ * The count options with a Custom entry, managed per card only (there is no system setting): a work card's verification
  * count (default 10) and a test card's fixed AI judgement count (default 5; its choices are the verification count's). A
  * card with no stored value shows the server's default; the server's `choices` are the combo's presets (the common presets
  * below for the judgement count when it sends none) and any whole number inside the range below is a value too (the combo's custom entry, the
@@ -189,7 +189,7 @@ export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
  */
 export type CardSettingsVerifyField = 'verify_max_runs' | 'ai_judge_runs'
 export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs', 'ai_judge_runs']
-/** The value of the combo's 사용자 정의 entry: it opens the number box, it is never sent. */
+/** The value of the combo's Custom entry: it opens the number box, it is never sent. */
 export const VERIFY_CUSTOM = '__custom'
 /** The common count presets (1 · 2 · 3 · 5 · 10 times). */
 export const COUNT_PRESETS: readonly number[] = [1, 2, 3, 5, 10]

@@ -1,4 +1,4 @@
-// F130: the API services the AI 연결 window offers. Each one is only a way to fill the stored
+// F130: the API services the AI connection window offers. Each one is only a way to fill the stored
 // fields (kind, base URL, model); the server knows nothing about "presets". Gemini and any other
 // OpenAI-compatible endpoint are saved as kind `custom`, which the engine calls as
 // `{base_url}/chat/completions` with a Bearer key; kind `claude` is called as `{base_url}/v1/messages`.
@@ -42,7 +42,7 @@ const sameUrl = (a: string | null | undefined, b: string) =>
   (a ?? '').trim().replace(/\/+$/, '').toLowerCase() === b.toLowerCase()
 
 // Which service a saved API connection opens as. A custom kind pointing at Google's
-// OpenAI-compatible endpoint is Gemini; any other custom one is 직접 입력.
+// OpenAI-compatible endpoint is Gemini; any other custom one is Manual entry.
 export function detectApiService(kind: string, baseUrl: string | null | undefined): ApiServiceId {
   if (kind === 'claude') return 'claude'
   if (kind === 'openai') return 'openai'

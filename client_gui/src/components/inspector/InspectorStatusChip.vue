@@ -2,7 +2,7 @@
   <!-- Inspector status chip (parts): one short state label with a
        tone. The feature maps its own value to the label and tone; this part only shows them.
        Seven tones (including `running` in purple and `hold` in steel), an optional leading ● dot, an optional
-       sub text after the label ("· 자동", "2/4") and a hover title (the reason behind the state). -->
+       sub text after the label ("· Automatic", "2/4") and a hover title (the reason behind the state). -->
   <span
     class="inspector-status-chip"
     :class="[`inspector-status-chip--${tone}`, { 'inspector-status-chip--dot': dot }]"
@@ -23,7 +23,7 @@ withDefaults(
     sub?: string | null
     /** Leading ● dot (the header state pill). */
     dot?: boolean
-    /** Hover text: the reason behind the state (a rejection reason, "자동 승인 — 전체 실행"). */
+    /** Hover text: the reason behind the state (a rejection reason, "Automatic approval — Run All"). */
     title?: string
   }>(),
   { tone: 'neutral', sub: null, dot: false, title: undefined },

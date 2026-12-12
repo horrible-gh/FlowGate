@@ -1,9 +1,9 @@
 // State of the chat quick message row: the project's buttons, which ones are on, and
 // the text a send carries. The composer owns one instance; the row component only renders it.
 //
-// - 'sticky' (계속) buttons stay on until pressed again. Their on-state lives in the browser (localStorage), per user
+// - 'sticky' (Continuous) buttons stay on until pressed again. Their on-state lives in the browser (localStorage), per user
 //   and project — never on the server — so it survives F5, and a failed load does not clear it.
-// - 'once' (1회) buttons are on for the next send only; the composer calls `consume` after the server accepted it.
+// - 'once' (Once) buttons are on for the next send only; the composer calls `consume` after the server accepted it.
 // - A failed load (403 without project.settings.read included) hides the row: nothing is appended then.
 // - Card 3: with project.settings.edit the same row adds / edits / deletes / reorders its buttons. While editing, the
 //   buttons do not turn on or off. A deleted sticky button is also dropped from the stored on-state; a reorder that
@@ -101,7 +101,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   let generation = 0
 
   const visible = computed(() => status.value === 'ready')
-  /** ＋ 추가 / ✎ 편집 / right-click edit are shown only when the row is shown and the user may edit. */
+  /** ＋ Add / ✎ Edit / right-click edit are shown only when the row is shown and the user may edit. */
   const canEdit = computed(() => visible.value && canEditRow.value)
 
   function isOn(item: QuickMessage): boolean {
@@ -182,7 +182,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     onceOn.value = next
   }
 
-  /** ✎ 편집 / ✓ 완료. Only with edit permission. */
+  /** ✎ Edit / ✓ Done. Only with edit permission. */
   function setEditing(value: boolean): void {
     editing.value = value && canEdit.value
   }
@@ -193,7 +193,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     return { projectId: scope.projectId, gen: generation }
   }
 
-  /** ＋ 추가: the new button goes to the end of the row. Resolves true when it was saved. */
+  /** ＋ Add: the new button goes to the end of the row. Resolves true when it was saved. */
   async function create(input: QuickMessageInput): Promise<boolean> {
     const ctx = begin()
     if (!ctx) return false

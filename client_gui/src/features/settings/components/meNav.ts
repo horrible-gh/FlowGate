@@ -4,7 +4,7 @@ import { useSettingsMenu } from '../settingsMenu'
 import type { SubnavItem } from './SettingsSubnav.vue'
 
 /** My Settings sub-navigation: Account · Display and Security · Sessions, taken from
- *  the shared settings menu (../settingsMenu) like the 시스템 one, so both follow the routes. */
+ *  the shared settings menu (../settingsMenu) like the System one, so both follow the routes. */
 export function useMeNav() {
   const { t } = useI18n()
   const menu = useSettingsMenu()

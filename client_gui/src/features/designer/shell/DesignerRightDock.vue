@@ -20,12 +20,12 @@
        the Conversation gets the project event stream (`subscribe-events`) and whether it is the
        part shown (`active`, as the Git part already did), so it follows the server's chat events and catches up when
        its tab is shown again.
-       F163-4: four tools (대화 · 팔레트 · Git · 파일; state in rightDockTools.ts). A tab is dragged along the row to change
+       F163-4: four tools (Conversation · Palette · Git · Files; state in rightDockTools.ts). A tab is dragged along the row to change
        the order, or dropped outside the row to put the tool out in a floating window (ModelessShell) where it was
        dropped; its small × closes it. A window's 「오른쪽 탭으로」 puts the tool back in its place in the order, ✕ closes it.
        Each part is made once: its content moves between its Dock pane and its window by a Teleport (the same DOM and
        component, so the chat stream, the text being typed and the scroll positions stay). The File tool is the File
-       Explorer of the active Flow under one line `프로젝트 이름 › F번호(Flow 이름)` with 「창으로」 (as a window that line is
+       Explorer of the active Flow under one line `Project name › FNumber(Flow Name)` with 「To window」 (as a window that line is
        the window title). With no work target the File tool alone is still shown, with only its "open a Flow" line (as a
        tab it is then the tab shown, whichever tab was chosen).
        From the keyboard the focused tab closes with Delete (the × is the pointer's). -->
@@ -108,8 +108,8 @@
       <span :id="closeHintId" class="designer-right-sr-only" data-test="designer-right-close-hint">{{ t('gui.designer.shell.tool_close_hint') }}</span>
     </header>
 
-    <!-- F160-3: each pane is its Designer font size area — Palette and Git 패널, the Conversation 대화 (the tab row
-         above follows 전체 only). F163-4: a tool out in a window takes its content with it (the Teleport), and the window
+    <!-- F160-3: each pane is its Designer font size area — Palette and Git Panel, the Conversation Conversation (the tab row
+         above follows All only). F163-4: a tool out in a window takes its content with it (the Teleport), and the window
          gives it the same area (`font-area`). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
       <div v-if="mountedTools.palette" v-show="!unselected && shownTool === 'palette' && !inWindow('palette')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
@@ -386,7 +386,7 @@ const toolRefs = perTool((tool) => (el: unknown) => {
 /** The tool's content is in its window now (the window is up and has given its element). */
 const teleported = (tool: DesignerRightDockTool) => inWindow(tool) && windowTargets[tool] !== null
 
-/** The words that name the open Flow: `프로젝트 이름 › F번호(Flow 이름)` (the File tool's line and window title). */
+/** The words that name the open Flow: `Project name › FNumber(Flow Name)` (the File tool's line and window title). */
 const fileTitle = computed(() => {
   const flow = partFlow.value
   if (!flow) return toolLabel('file')

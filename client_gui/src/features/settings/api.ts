@@ -105,7 +105,7 @@ function detailedMessage(code: string | null, details: Readonly<Record<string, u
     const fields = (['projects', 'members', 'teams'] as const).filter((field) => countOf(details[field]) > 0)
     if (!fields.length) return null
     const list = fields.map((field) => t(`gui.settings.workspaces.not_empty_${field}`, { n: countOf(details[field]) })).join(', ')
-    // Korean picks the particle by the last item (…명이 / …개가): a list ending in members has its own wording.
+    // Korean picks the subject particle by the last item: a list ending in members has its own wording rather than the item-counter wording.
     return t(fields[fields.length - 1] === 'members' ? 'gui.settings.workspaces.not_empty_counts_members' : 'gui.settings.workspaces.not_empty_counts', { list })
   }
   if (code === 'workspace_owner') {
@@ -198,7 +198,7 @@ export const setProjectAccess = (id: string, projectId: string, userId: string, 
     'save_failed',
   )
 
-// ── Teams (설정 › 팀) ─────────────────────────────────────────────────────────────
+// ── Teams (Settings › Team) ─────────────────────────────────────────────────────────────
 // A team belongs to no workspace: /api/v1/teams. Changing one is for system administrators only.
 const teams = `${API}/teams`
 const team = (teamId: string) => `${teams}/${encodeURIComponent(teamId)}`
@@ -250,7 +250,7 @@ export const setWorkspaceTeam = (workspaceId: string, teamId: string, role: Work
 export const removeWorkspaceTeam = (workspaceId: string, teamId: string): ChangeRequest<WorkspaceTeamLink> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode)), 'save_failed')
 
-// ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
+// ── Project members (Settings › Project › Members): the /rbac routes ───────────────────────
 const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
 
 export const listProjectMembers = (projectId: string) =>

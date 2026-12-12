@@ -74,7 +74,7 @@ const emit = defineEmits<{
 const bodyRef = ref<HTMLElement | null>(null)
 
 // F160-6: the Body's own width in whole px, rounded down. clientWidth rounds the layout width to the nearest px — at
-// 전체 150% a 1600px window lays the Body out about 1066.67 px wide, read as 1067 — and Docks fitted to that ran past the
+// All 150% a 1600px window lays the Body out about 1066.67 px wide, read as 1067 — and Docks fitted to that ran past the
 // Body by under a px, which still drew a sideways scrollbar. The layout width (viewport px ÷ the zoom it is drawn at,
 // as zoomOf documents) rounded down is what the grid's columns really fit in; the drag clamp gets the same width.
 // Without a layout box (0 wide) clientWidth stands as before.
@@ -103,9 +103,9 @@ onMounted(() => {
   }
 })
 
-// F160-6: 전체 (the Designer font size) zooms the Designer root, so the Body's own px — the px its columns and the
+// F160-6: All (the Designer font size) zooms the Designer root, so the Body's own px — the px its columns and the
 // Center minimum are laid out in — change with it (1600 → about 1067 at 150% in a 1600px window) while its width on
-// screen stays the same, which a ResizeObserver need not report. The saved 전체 can also arrive after the first measure
+// screen stays the same, which a ResizeObserver need not report. The saved All can also arrive after the first measure
 // (it is read when the Designer opens). Without measuring again here the docks stayed fitted to the 100% width and,
 // wider than the defaults, overran the Body (a sideways scrollbar under the toolbar).
 watch(uiZoom, measure, { flush: 'post' })

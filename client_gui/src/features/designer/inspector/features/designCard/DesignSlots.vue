@@ -3,7 +3,7 @@
        decides the lines; the document icon (or the name) opens a document in its document window, ✎ straight
        in its editor. No server call of its own.
        shaped like investigation · work: instruction document · report, without the "Awaiting explanation" note;
-       the 지시서 line is hidden when the card's settings omit the instruction (useDesignCard). -->
+       the Instruction line is hidden when the card's settings omit the instruction (useDesignCard). -->
   <section class="inspector-design-card" data-test="inspector-design-card" :data-doc-type="target.docType ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
       <!-- a document line's [업로드][다운로드]. -->

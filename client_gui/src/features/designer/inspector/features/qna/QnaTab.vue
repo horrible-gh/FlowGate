@@ -5,15 +5,15 @@
        container: useQna reads and answers, qnaModel decides the order, the sides and availability.
        drawn in the v7 shape (0035 insp.js qaRow / qaPane / openQA):
        one line per question — [state chip] Q# · title, a small line with who asked and `↳ answer ·
-       답: side` — a ↗ button that opens the question in a modeless window (the full body, every
-       answer, the full answer form), and a short inline answer line (field + 보내기, the options)
-       under each question that still has no answer. Answered questions fold into a "완료 n" group,
+       Answer: side` — a ↗ button that opens the question in a modeless window (the full body, every
+       answer, the full answer form), and a short inline answer line (field + Send, the options)
+       under each question that still has no answer. Answered questions fold into a "Done n" group,
        open when nothing is pending. Who waits for whom is not in the response (no "AI answering" /
-       "handed to the user" / reviewer field), so every unanswered question is 미답변 whoever asked
+       "handed to the user" / reviewer field), so every unanswered question is Unanswered whoever asked
        it and an answered one Complete — the asker kind is never read as a hand-off.
        The window's title line keeps its badge and buttons in view: the title shrinks with an
-       ellipsis, the badge does not. Answering is not editing the question, so there is no 편집
-       badge; 읽기 전용 shows only when the Flow is read only (ownership conflict).
+       ellipsis, the badge does not. Answering is not editing the question, so there is no Edit
+       badge; Read-only shows only when the Flow is read only (ownership conflict).
        (CH) — the question line at the top: a person writes a question
        and [+] (or Enter) registers it. The line is always there, and a document without questions
        shows only the line — no "no questions" sentence. Why [+] is closed is its tooltip. A refusal is a
@@ -30,12 +30,12 @@
        the window's answer adds the answer time and the run id when there is one.
        (B4) — `history`: the questions of a document read as history (the document an R↔B
        succession came from, in its exact document window): the same list and ↗ windows, read only — no question
-       line, answer form or AI line, and the ↗ window says 읽기 전용.
+       line, answer form or AI line, and the ↗ window says Read-only.
        (B5) — the list is for looking over and opening: each line keeps the question (one line,
        ellipsis), its state, who asked and [열기] — no options, answer field, send or AI line. The ↗ window is where a
        question is answered: the document id (full), who asked and when, the full question, the answers, then the
        stored options, the answer field, send and the AI line. While the body cannot be checked (unreadable, not known,
-       history) the window shows one line instead of them (history: the 읽기 전용 badge); reading stays.
+       history) the window shows one line instead of them (history: the Read-only badge); reading stays.
        the ↗ windows moved to QnaWindows (drawn by the Frame's QnaWindowHost): a window keeps its
        document whatever is selected and closes only by its own ×. -->
   <div class="inspector-qna" data-test="inspector-qna" :data-status="status">

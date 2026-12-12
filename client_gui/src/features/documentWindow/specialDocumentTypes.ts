@@ -1,7 +1,7 @@
 // Types of the special document model (specialDocumentModel.ts re-exports the public ones).
 import type { TestSpecDocument, TestSpecEvidence, TestSpecResultRow } from '@/features/document'
 
-/** The Step's place among its type: `n/total장`, `n장` or `n세트` (the v0.1 stepDocParts). */
+/** The Step's place among its type: `n/total cards`, `n cards` or `n sets` (the v0.1 stepDocParts). */
 export type WorkPlanStepPlace =
   | { readonly key: 'work_plan.sheet_of'; readonly n: number; readonly total: number }
   | { readonly key: 'work_plan.sheet' | 'work_plan.set'; readonly n: number }

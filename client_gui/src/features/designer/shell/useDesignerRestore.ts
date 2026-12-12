@@ -13,7 +13,7 @@
 //     whose Graph read is refused with 403 / 404 closes (and so leaves the snapshot); a passing failure stays as an
 //     error tab with its retry. The saved selection is set without unfolding its Group: the open Groups are as saved.
 //   · Every step after an await checks that the restore is still the current one (`restoreSeq`, its Project, its
-//     user): Project Close, Designer 닫기, another Project, a logout and leaving the Designer end it, so a late answer
+//     user): Project Close, Designer Close, another Project, a logout and leaving the Designer end it, so a late answer
 //     neither changes the screen nor writes or drops a snapshot.
 //   · F148-6: every open Project and its tabs come back; each Project's tree is read as the active one's is (a refused
 //     one, the active one too, is left out with its tabs). F150: no notice says so (the restore notice is gone).
@@ -543,7 +543,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
         save()
       }
     },
-    /** Designer 닫기: an explicit close is not an F5 — neither a waiting restore nor a later change writes the snapshot again. */
+    /** Designer Close: an explicit close is not an F5 — neither a waiting restore nor a later change writes the snapshot again. */
     close() {
       endRestore()
       closing = true

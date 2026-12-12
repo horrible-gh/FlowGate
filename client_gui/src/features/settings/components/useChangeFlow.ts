@@ -6,13 +6,13 @@ import type { ChangeImpactRow, ChangeRequest } from '../types'
 // apply with the revision the preview gave. The screens never send an access change without it.
 //
 // - run() reads the preview. When nobody's access would change (and `confirmEmpty` is off) it applies
-//   at once; otherwise it opens the impact dialog and waits for 적용 / 취소.
-// - 적용 sends the revision of the preview the person has just looked at. If the server answers 409
+//   at once; otherwise it opens the impact dialog and waits for Apply / Cancel.
+// - Apply sends the revision of the preview the person has just looked at. If the server answers 409
 //   revision_conflict (someone changed access in between) the preview is read again, the dialog shows
-//   the new effect with a "다른 사람이 먼저 바꿨습니다" line, and nothing is applied until the person
+//   the new effect with a "Someone else changed it first" line, and nothing is applied until the person
 //   confirms that new preview.
 // - Any other refusal (last project administrator, no permission …) stays in the dialog as its own
-//   message; 취소 closes without a write.
+//   message; Cancel closes without a write.
 
 export interface ChangeSpec<T = unknown> {
   /** One line naming the change; the dialog title. */
@@ -20,7 +20,7 @@ export interface ChangeSpec<T = unknown> {
   request: ChangeRequest<T>
   /** Open the dialog even when no one's access changes (default: apply straight away). */
   confirmEmpty?: boolean
-  /** The apply button's label (default 적용). */
+  /** The apply button's label (default Apply). */
   label?: string
 }
 

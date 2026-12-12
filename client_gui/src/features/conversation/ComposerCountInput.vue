@@ -1,7 +1,7 @@
 <template>
-  <!-- F95 카드 후속 처리: the ⚙ 대화 tab's [숫자][회까지 ▾ / 안 함], drawn like ComposerDurationInput. The value is a count,
-       or null for 안 함 (the number box is then disabled and shows —). A typed number saves on Enter / blur, Esc puts the
-       shown value back; only whole numbers in min~max are kept (pulled to the nearest end). Picking 회까지 from 안 함
+  <!-- F95 Card follow-up: the ⚙ Conversation tab's [Number][up to ▾ / Off], drawn like ComposerDurationInput. The value is a count,
+       or null for Off (the number box is then disabled and shows —). A typed number saves on Enter / blur, Esc puts the
+       shown value back; only whole numbers in min~max are kept (pulled to the nearest end). Picking up to from Off
        starts at `fallback`. -->
   <span class="cci" :data-test="dataTest">
     <input
@@ -38,11 +38,11 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(defineProps<{
-  /** The count, or null for 안 함. */
+  /** The count, or null for Off. */
   modelValue: number | null
   min: number
   max: number
-  /** The count 회까지 starts at when picked from 안 함. */
+  /** The count up to starts at when picked from Off. */
   fallback: number
   disabled?: boolean
   label?: string

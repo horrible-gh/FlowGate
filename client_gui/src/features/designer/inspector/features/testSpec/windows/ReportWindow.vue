@@ -54,7 +54,7 @@ const k = (key: string) => `gui.inspector.testSpec.window.report.${key}`
 /** The scenario list's words (result names, column titles): the report uses the same ones. */
 const s = (key: string) => `gui.document_window.test.scenario.${key}`
 const { card, shell, state, close, geometry } = useScenarioWindow(() => props.target, 'report')
-/** 합격 · 불합격 · 미실시 · 스킵, in this order. */
+/** Pass · Fail · Not run · Skip, in this order. */
 const TALLY: readonly TestCaseResult[] = ['pass', 'fail', 'not_run', 'skip']
 const rows = computed(() => card.value?.scenarioRows.value ?? [])
 const tally = computed(() => reportTally(rows.value))

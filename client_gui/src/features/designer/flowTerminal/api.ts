@@ -1,4 +1,4 @@
-// The terminal server contract shared with the "터미널 서버" card (0005-T: 서버·화면 공통 약속). The screen never puts
+// The terminal server contract shared with the "Terminal server" card (0005-T: Server·Shared screen conventions). The screen never puts
 // the login token in a URL: POST /sessions returns a one-time ticket and only that goes into the WebSocket address.
 import { deleteRequest, getBaseUrl, getRequest, postRequest } from '@shared/api'
 import { normalizeApiError } from '@shared/apiErrors'
@@ -49,7 +49,7 @@ export function openFailureOf(error: unknown): OpenFailure {
   if (code === 'terminal_session_limit') return 'limit'
   if (code === 'terminal_flow_session_exists') return 'exists'
   if (code === 'terminal_not_admin') return 'not_admin'
-  // 0011-T 할 일 4: no worktree and no branch checkout on the server — retrying will not help, so say so.
+  // 0011-T To-do 4: no worktree and no branch checkout on the server — retrying will not help, so say so.
   if (code === 'terminal_cwd_unavailable') return 'no_cwd'
   return 'failed'
 }

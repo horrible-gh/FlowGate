@@ -23,7 +23,7 @@ export function useVerifyCustom(
   const verifyCustomText = (field: CardSettingsField) => verifyCustom.value[field] ?? ''
   const verifyCustomRange = (field: CardSettingsField): readonly [number, number | null] => (cardSettingsIsVerifyField(field) ? VERIFY_RANGE[field] : [0, 0])
   const verifyCustomInvalid = (field: CardSettingsField) => cardSettingsIsVerifyField(field) && verifyCustomText(field) !== '' && cardSettingsVerifyCustomValue(field, verifyCustomText(field)) === undefined
-  /** The combo shows 사용자 정의 while its box is open, else the field's value. */
+  /** The combo shows Custom while its box is open, else the field's value. */
   const selectValue = (field: CardSettingsField) => (verifyCustomShown(field) ? VERIFY_CUSTOM : views.value[field].value)
   function closeVerifyCustom(field: CardSettingsField) {
     const next = { ...verifyCustom.value }

@@ -82,7 +82,7 @@ export async function fetchNotificationFeed(projectId: string, options: Notifica
  * (`GET /api/v1/ai-invoke/flow-activity?project_id=`, the project's read permission), not only who started it:
  * - `flows`: each Flow with a live AI run of any kind and how many (`group_id`, `ai_runs`) — the bell's progress mark;
  * - `responders`: each live automatic Q&A responder with the card whose question it answers — the run tab's
- *   "<card name> · Q 답변" rows (state `answering`: a live responder run).
+ *   "<card name> · Q Answer" rows (state `answering`: a live responder run).
  */
 export interface ProjectFlowActivityFlow { readonly flowId: string; readonly aiRuns: number }
 export interface ProjectQaResponder {
@@ -99,7 +99,7 @@ export interface ProjectQaResponder {
 }
 export interface ProjectFlowActivity { readonly flows: readonly ProjectFlowActivityFlow[]; readonly responders: readonly ProjectQaResponder[] }
 const int = (v: unknown): number | null => typeof v === 'number' && Number.isInteger(v) ? v : null
-/** the run tab's label of a Q-answer AI, as the server's run read words it ("<card name> · Q 답변"). */
+/** the run tab's label of a Q-answer AI, as the server's run read words it ("<card name> · Q Answer"). */
 export const qaResponderLabel = (cardName: string): string => `${cardName} · Q 답변`
 
 export function normalizeFlowActivity(payload: unknown): ProjectFlowActivity {

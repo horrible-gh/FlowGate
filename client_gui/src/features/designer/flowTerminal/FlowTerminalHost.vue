@@ -8,14 +8,14 @@
 </template>
 
 <script setup lang="ts">
-// The Flow terminal windows (0078 · 0001-R §3.1, 0005-T 할 일 2·3): one window = one server session per Flow, opened by
+// The Flow terminal windows (0078 · 0001-R §3.1, 0005-T To-do 2·3): one window = one server session per Flow, opened by
 // the toolbar's [터미널] button. Only the open Flow's window is shown; moving to another Flow tab hides it and its
 // shell keeps running, opening that Flow again shows it. Closing a Flow tab closes its terminal (the user could no
 // longer reach it, and it would hold one of the three sessions until the idle timeout).
 // The button is decided by GET /terminal/status of the open Flow. A login token that is not an admin's never asks
 // (the server answers not_admin anyway): the button is not drawn. There is no on/off setting (F85): an administrator
 // always gets the button.
-// 0015-T A: 모달리스 ↔ 디자이너. A terminal can fill the whole Designer area under the Flow tab strip (`fillTarget`,
+// 0015-T A: Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (`fillTarget`,
 // given by the Center column) and go back to its floating window, without ending the shell. Which Flow's terminal fills
 // the Designer is kept here per Flow (dock.ts); the Center column asks `designerActive` to show the fill place.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -35,7 +35,7 @@ const FIRST_ROWS = 28
 
 const props = defineProps<{
   flowId: string | null; tabs: readonly { flowId: string; name: string }[]
-  /** The Designer area under the Flow tab strip (0015-T A); null / absent = 디자이너 mode is unavailable. */
+  /** The Designer area under the Flow tab strip (0015-T A); null / absent = Designer mode is unavailable. */
   fillTarget?: HTMLElement | null
 }>()
 const { locale } = useI18n()
@@ -56,7 +56,7 @@ function focus(id: string) {
   win.z = allocateOverlayZIndex()
 }
 
-/* ── 모달리스 ↔ 디자이너 (0015-T A) ── */
+/* ── Modeless ↔ Designer (0015-T A) ── */
 const place = createTerminalPlaceState()
 const hasWindow = (id: string) => windows.value.some(x => x.id === id)
 const designerNow = (id: string) => isDesignerNow(place, id, hasWindow(id), !!props.fillTarget)
@@ -65,7 +65,7 @@ const designerNow = (id: string) => isDesignerNow(place, id, hasWindow(id), !!pr
 function designerActive(flowId: string | null): boolean {
   return !!flowId && designerNow(flowId)
 }
-/** [⇲ 디자이너로] (true) / [⇱ 모달리스로] (false) of a Flow's terminal. */
+/** [⇲ To Designer] (true) / [⇱ To modeless window] (false) of a Flow's terminal. */
 async function setDesigner(id: string, on: boolean) {
   if (on && !props.fillTarget) return
   if (on) toDesigner(place, id); else toModeless(place, id)

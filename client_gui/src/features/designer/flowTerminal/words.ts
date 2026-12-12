@@ -15,7 +15,7 @@ const ko = {
   exitCode: (code: number) => `종료 코드 ${code}`,
   confirmTitle: '실행 중인 명령이 있습니다', confirmBody: '창을 닫으면 실행 중인 명령도 함께 끝납니다.',
   confirmClose: '닫기', cancel: '취소', dismiss: '알림 닫기',
-  // 0015-T A: 모달리스 ↔ 디자이너 (filling the Designer area under the Flow tabs).
+  // 0015-T A: Modeless ↔ Designer (filling the Designer area under the Flow tabs).
   toDesigner: '디자이너로', toModeless: '모달리스로', endShell: '닫기 (셸 끝내기)',
 }
 type Words = typeof ko

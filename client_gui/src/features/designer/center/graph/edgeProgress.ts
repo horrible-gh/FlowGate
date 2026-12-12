@@ -7,7 +7,7 @@
 // taken and can never be removed. Pure: no Vue, no transport.
 //
 // an execution Edge leaving a requirement Node is progressed as soon
-// as its target has been reached. The 요구사항 is the workflow root: its document stays
+// as its target has been reached. The Requirement is the workflow root: its document stays
 // `wf_in_progress` (Canvas `in_progress`) until the whole workflow ends, so "source done" never
 // held for it while the work had already gone past it.
 import type { FlowGraph, FlowGraphEdge } from './flowGraph'

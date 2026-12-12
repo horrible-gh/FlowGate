@@ -147,7 +147,7 @@ export interface FlowRunInfo {
   readonly lastEventSeq?: number
   /**
    * cards approved while the run was stopped whose successors wait
-   * ("멈춤 · 다음 카드 N개 대기"), and their node keys. Absent = none (a source that does not know them).
+   * ("Stopped · N next cards waiting"), and their node keys. Absent = none (a source that does not know them).
    */
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
@@ -162,7 +162,7 @@ export interface FlowRunInfo {
    */
   readonly qaResponding?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q 답변") — the bell's run
+   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q Answer") — the bell's run
    * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
    */
   readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]
@@ -277,7 +277,7 @@ export interface FlowGraphSource {
    */
   writeCardHold?(projectId: string, flowId: string, nodeKey: string, on: boolean): Promise<boolean>
   /**
-   * F137: discards (`on`) a card / takes its discard back (폐기 취소); answers whether it is discarded now. A refusal
+   * F137: discards (`on`) a card / takes its discard back (Undo discard); answers whether it is discarded now. A refusal
    * rejects with the server's Error (`code`, `status`). Absent = the Canvas discards nothing.
    */
   discardCard?(projectId: string, flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>

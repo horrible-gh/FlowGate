@@ -49,7 +49,7 @@
 // uncommitted Base changes card. tracked rows get
 // their A/D/M letter only from the Base diff answer, asked for the rows actually drawn, once
 // per git/status generation; until then (or on any failure) they show "status unknown".
-// New files are `?`. Stage 1 with a cut new-file list shows "N + 200개 이상" and keeps commit /
+// New files are `?`. Stage 1 with a cut new-file list shows "N + 200or more" and keeps commit /
 // revert off: the received part is never sent as if it were everything.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

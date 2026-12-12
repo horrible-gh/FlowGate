@@ -101,7 +101,7 @@
               @click="pickMyDefault(row)"
             />
 
-            <!-- v02test.0096: 📌 pins this AI to 자주 쓰는 AI at the top of the AI picker. A personal display choice of
+            <!-- v02test.0096: 📌 pins this AI to Frequently used AI at the top of the AI picker. A personal display choice of
                  its own (useAiFavorites); the radio (my default) and the star (system default) keep their meaning. -->
             <button
               type="button"
@@ -220,7 +220,7 @@
         </div>
       </section>
 
-      <!-- v02test.0096 F96-3: the repeat limit and title AI cards that sat here moved to the 기타 설정 tab
+      <!-- v02test.0096 F96-3: the repeat limit and title AI cards that sat here moved to the Other settings tab
            (settings/AiOtherSettingsPanel.vue); this tab is the list only. The administrator-only system cards
            (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept (F96-11). -->
     </template>
@@ -310,8 +310,8 @@ import { getAvatarClass, getInitials, getKindToneClass, isModeSupported, modeKey
 // Emitted after a successful save so screens listing usable AI can reload.
 const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
-// the AI 관리 screen keeps the full list.
-// `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
+// the AI management screen keeps the full list.
+// `basicOnly` (the phone's My AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
 const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
 const { t, te } = useI18n()
@@ -374,7 +374,7 @@ function canEdit(owner: AiOwnerScope): boolean {
   return owner === 'user' || canManageSystem.value
 }
 
-// F90-48: on the AI 관리 list, someone who cannot change system AI is not shown what they cannot change: no owner
+// F90-48: on the AI management list, someone who cannot change system AI is not shown what they cannot change: no owner
 // filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
 // the Designer's mine-only window stay as they were.
 const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
@@ -703,7 +703,7 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   // F155: a remote CLI failure names its Agent-side cause; a local one falls back to probe_failed.
   // F143-4: login_required (no / expired CLI login) is shown as the same failure as before.
   if (result.status === 'command_failed' || result.status === 'login_required') return { tone: 'danger', label: probeReasonLabel(result.reason) }
-  // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
+  // F130: an API failure names its cause on the badge (API key error, Model name error, ...).
   if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
 }

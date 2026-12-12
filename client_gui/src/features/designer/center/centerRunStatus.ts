@@ -1,7 +1,7 @@
 // The run status the Center session acts on: the run read, else (that read pending or failed) the Flow's Canvas read.
 //
 // while the Flow's run is running, paused or stopping its structure is locked
-// (run/flowRunLock.ts): no Palette drop, connection, removal, undo / redo or 검증 — only viewing, panning, zooming and
+// (run/flowRunLock.ts): no Palette drop, connection, removal, undo / redo or Verification — only viewing, panning, zooming and
 // moving cards. Whatever the run's status, a done / open / review node and the execution lines into it are never
 // removed and get no new line (the server's the earlier implementation judgement). The Canvas gets the same marks to draw (`runMarks`).
 //
@@ -25,8 +25,8 @@ export const KNOWN_NO_RUN: FlowRunStatus = Object.freeze({ run: null, known: tru
  *
  * a Canvas read newer than the run read (by event sequence) tells the run as of itself —
  * status and the band's facts it sent (command, idle reason, executions, waiting cards) — and nothing of the older run
- * read is shown as now: its idle reason, executions or waiting cards were another moment's (a Human writing·승인 대기 or
- * 실행 1/4 beside a completed run). Of its node runs only those of nodes the Canvas sends none of (`graph`: a draft
+ * read is shown as now: its idle reason, executions or waiting cards were another moment's (a Human writing·Waiting for approval or
+ * Run 1/4 beside a completed run). Of its node runs only those of nodes the Canvas sends none of (`graph`: a draft
  * view) stay, until the run read answers. Without both sequences (an older server) nothing tells which is newer: the
  * Canvas status over the run read, as before.
  */

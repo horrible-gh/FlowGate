@@ -224,7 +224,7 @@ export default {
     },
     ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
-    // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
+    // Working (two kinds while it runs) · Waiting for approval · Approved, and the rest.
     card_states: {
       canceled: 'Canceled',
       needs_intervention: 'Intervention needed',

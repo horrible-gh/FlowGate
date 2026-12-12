@@ -1,13 +1,13 @@
 <template>
   <!-- the windows of the context menu's existing server commands, in the
-       look of the v0.2 dialogs (ModalShell, the File menu dialogs' layout): name input for 이름 변경 / 새 폴더 / 새 파일,
-       the Flow 삭제 (dispose, DC) confirmation with its required reason and danger look, the delete confirmation that
+       look of the v0.2 dialogs (ModalShell, the File menu dialogs' layout): name input for Rename / New folder / New file,
+       the Flow Delete (dispose, DC) confirmation with its required reason and danger look, the delete confirmation that
        names the target and its scope, the upload with its overwrite check and result, the folder download notice, and
-       the 수정 확인 diff against the project Base. A window only names what the menu saw; right before it runs it asks
+       the Confirm changes diff against the project Base. A window only names what the menu saw; right before it runs it asks
        the menu to build the item again from now, and a refusal of the server stays in the window (nothing changes).
-       v02gui.0029 (0003-CH, 시안 tfi2zm20): every window but 수정 확인 takes the Group archive's look. The confirms (그룹
-       아카이브 / 삭제, 플로우 삭제, 파일 삭제, 폴더 삭제) lead with the large badge above the title; the input windows (이름
-       변경, 새 폴더, 새 파일, 업로드, 폴더 다운로드) carry a small badge beside the title. Both name their target in one box
+       v02gui.0029 (0003-CH, Mockup tfi2zm20): every window but Confirm changes takes the Group archive's look. The confirms (Group
+       Archive / Delete, Delete flow, Delete file, Delete folder) lead with the large badge above the title; the input windows (Name
+       Change, New folder, New file, Upload, Download folder) carry a small badge beside the title. Both name their target in one box
        and end in two wide buttons; what is sent, the required reason and a refusal kept in the window are unchanged. -->
   <ModalShell
     :open="!!shown"
@@ -19,7 +19,7 @@
   >
     <template #header="{ titleId }">
       <!-- 0016-CH (mockup basodrr4 option B): a confirm leads with a large icon badge above the title; v02gui.0029: an input
-           window has a small badge beside its title; 수정 확인 keeps the plain title row. The close button is the shared
+           window has a small badge beside its title; Confirm changes keeps the plain title row. The close button is the shared
            line icon either way. -->
       <div class="dma-head" :class="{ 'is-hero': look !== 'plain', 'is-compact': look === 'compact', 'is-danger': look !== 'plain' && danger }" :data-look="look">
         <span v-if="badgeIcon" class="dma-badge" aria-hidden="true" data-test="dma-badge" :data-icon="badgeIcon"><LineIcon :name="badgeIcon" /></span>
@@ -92,7 +92,7 @@
         </template>
 
         <!-- Delete Group (v02gui.0027 0008-T): an empty Group only. With Flows (archived and discarded count) nothing is deleted:
-             the window says why and offers 대신 아카이브. Only the Group's record goes; no history is erased. -->
+             the window says why and offers Archive instead. Only the Group's record goes; no history is erased. -->
         <template v-else-if="shown.kind === 'group.delete'">
           <Alert v-if="deleteBlockedShown" tone="danger" class="dma-alert" data-test="dma-group-delete-blocked"
             :data-count="deleteBlockedCount ?? undefined">{{ deleteBlockedText }}</Alert>
@@ -185,7 +185,7 @@
           </ul>
         </template>
 
-        <!-- 삭제 (파일 / 폴더). v02gui.0029: titled Delete file / Delete folder; the name large in a red-edged box, its folder faint;
+        <!-- Delete (Files / Folder). v02gui.0029: titled Delete file / Delete folder; the name large in a red-edged box, its folder faint;
              what goes with it and that it cannot be undone as red points. -->
         <template v-else-if="shown.kind === 'folder.delete' || shown.kind === 'file.delete'">
           <ul class="dma-points is-warn" data-test="dma-remove-points">
@@ -286,7 +286,7 @@ const { t } = useI18n({ useScope: 'local', messages: menuActionMessages, inherit
 const refusalId = 'designer-menu-action-refusal'
 /** The server's limit of a Group display name (module_routes.patch_module). */
 const GROUP_TITLE_MAX = 100
-/** Rows of the Review changes diff shown at first and added by each 더 보기. */
+/** Rows of the Review changes diff shown at first and added by each More. */
 const DIFF_PAGE_ROWS = 2000
 
 const pending = computed(() => props.actions.pending.value)
@@ -419,7 +419,7 @@ const heroName = computed(() => {
   const target = shown.value
   return target?.kind === 'group.archive' || target?.kind === 'group.delete' ? currentName.value || target.groupId : ''
 })
-/** The target box's side note: the Group's Flow count when the tree read gave one (e.g. "플로우 0"). */
+/** The target box's side note: the Group's Flow count when the tree read gave one (e.g. "Flow 0"). */
 const heroMeta = computed(() => {
   const total = serverFlowCount.value ?? groupNow.value?.flowTotal
   return typeof total === 'number' ? `${t('flow')} ${total}` : ''

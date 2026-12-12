@@ -1,7 +1,7 @@
 <template>
-  <!-- the 반영결과 window of one card (modeless, view only; 시안 v2 ②): the title says "보기 전용" and holds [전체 다운로드 (zip)];
+  <!-- the Commit reflection window of one card (modeless, view only; Mockup v2 ②): the title says "View only" and holds [Download all (zip)];
        its commits newest first, each with a kind badge, its short id, subject, time and file count, and its files with a
-       coloured M / A / D badge and "보기 ›"; a file opens the 파일 비교 window. A commit whose reflection could not be
+       coloured M / A / D badge and "View ›"; a file opens the Compare files window. A commit whose reflection could not be
        made says so ("기록 안 됨") and lists no files. A merge lists only the files it changed beyond the work commit
        (the same ones are counted in its line, not listed again). Nothing here changes a reflection. -->
   <ModelessShell
@@ -129,8 +129,8 @@ const summaryText = computed(() => {
 /** The M / A / D numbers of the summary, for the coloured badges. */
 const kinds = computed(() => (list.value ? reflectionKindCounts(list.value.summary) : []))
 
-/** "11-26 20:58 · 4파일": the commit's time and its listed files; a merge adds the files its work commit already lists
- *  ("작업 커밋과 같은 5파일"), which are not listed again (a merge that changed nothing else is one line). */
+/** "11-26 20:58 · 4Files": the commit's time and its listed files; a merge adds the files its work commit already lists
+ *  ("Same as work commit 5Files"), which are not listed again (a merge that changed nothing else is one line). */
 function commitMeta(commit: ReflectionCommit): string {
   const listed = commit.files.length || !commit.repeatedFileCount ? t(k('files_count'), { n: commit.files.length }) : null
   const same = commit.repeatedFileCount ? t(k('files_same_as_work'), { n: commit.repeatedFileCount }) : null
@@ -188,7 +188,7 @@ async function downloadZip(): Promise<void> {
 .reflection-file-view { flex: 0 0 auto; margin-left: auto; color: var(--fg2-muted); font-size: 11.5px; }
 .reflection-path { flex: 0 1 auto; min-width: 0; overflow: hidden; font-family: ui-monospace, monospace; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .reflection-badge { flex: 0 0 auto; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-pill, 999px); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-/* the kind of a commit (시안 v2 ②): work blue, merge violet, conflict resolution orange, revert teal */
+/* the kind of a commit (Mockup v2 ②): work blue, merge violet, conflict resolution orange, revert teal */
 .reflection-badge--kind { border-radius: 4px; }
 .reflection-badge--kind[data-kind='work'] { border-color: #4c6fae; color: #9ec1ff; }
 .reflection-badge--kind[data-kind='merge'] { border-color: #7a5bb5; color: #c5a3ff; }

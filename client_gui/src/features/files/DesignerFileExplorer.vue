@@ -101,7 +101,7 @@
 // state, and forwards select / open / open-diff / context intents to its host.
 // Opening a file (double click / Enter, or `openPath` from the host) shows it in a read-only
 // viewer window (FileViewerWindow); a changed file (M / A / D) opens the Designer's existing
-// Git › 수정 확인 diff instead, through the context menu the Designer provides (none elsewhere).
+// Git › Confirm changes diff instead, through the context menu the Designer provides (none elsewhere).
 // Which of the two a file needs is known only once the project Base comparison has answered, so
 // an open asked before that waits for it, and one whose comparison failed opens nothing.
 //
@@ -116,7 +116,7 @@
 //
 // inside the Designer a right click on a folder / file row, or on the blank tree area (the
 // root folder), also goes to the Designer context menu with that node's real path and type and what this explorer
-// knows of it now (expansion, canMutate, read permission, a virtual deleted node). Its 열기 unfolds the folder through
+// knows of it now (expansion, canMutate, read permission, a virtual deleted node). Its Open unfolds the folder through
 // the same expansion a click uses — open only, never closing. The rows keep the browser menu blocked as before.
 import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -271,7 +271,7 @@ function onContext(node: FlowFileNode, event: MouseEvent) {
   openContextMenu(event, node)
 }
 
-/** A file the tree shows now (the 변경됨 view's virtual deleted rows included), by path. */
+/** A file the tree shows now (the Changed view's virtual deleted rows included), by path. */
 function shownFile(path: string): FlowFileNode | null {
   const match = (node: FlowFileNode) => node.type === 'file' && normalizePath(node.path) === path
   return visible.value.nodes.find(match) ?? nodes.value.find(match) ?? null
@@ -286,7 +286,7 @@ function openPath(path: string): boolean {
 // ── opening waits for the Base comparison ─────────────────────────────────────────────────────
 // The rows appear as soon as the tree answers, before the change list does, and a row without a
 // badge then only means "not known yet". So a double click / Enter / openPath decides between the
-// viewer and 수정 확인 only once the comparison has answered: asked earlier, the open waits for it;
+// viewer and Confirm changes only once the comparison has answered: asked earlier, the open waits for it;
 // when the comparison fails (or names no usable Base) nothing opens, and a notice offers to read it
 // again. Without a configured Base there is nothing to compare against, so the viewer opens.
 interface OpenRequest { scope: string; path: string }
@@ -304,7 +304,7 @@ function openDecision(): 'go' | 'wait' | 'blocked' | 'drop' {
   return 'blocked'
 }
 
-/** Opens a shown file whose change status is known: 수정 확인 when it differs from the Base, else the viewer. */
+/** Opens a shown file whose change status is known: Confirm changes when it differs from the Base, else the viewer. */
 function openKnown(path: string): boolean {
   const node = shownFile(path)
   if (!node) return false
@@ -398,7 +398,7 @@ interface FileContextMenu {
     expand?: () => boolean
     fallback?: HTMLElement | null
   }): boolean
-  /** Git › 수정 확인 of one file against the project Base; `alive` is asked again right before the read. */
+  /** Git › Confirm changes of one file against the project Base; `alive` is asked again right before the read. */
   fileChanges?(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
 }
 const contextMenu = inject<FileContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
@@ -460,7 +460,7 @@ function openContextMenu(event: MouseEvent, node: FlowFileNode) {
   })
 }
 
-/** The blank tree area is the root folder (no 열기 / 이름 변경 / 삭제 there). */
+/** The blank tree area is the root folder (no Open / Rename / Delete there). */
 function onBlankContext(event: MouseEvent) {
   const projectId = resolvedProjectId.value
   const flowId = props.flow?.groupId

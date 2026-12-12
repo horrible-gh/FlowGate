@@ -329,7 +329,7 @@ export default {
       conflicts: '重複した結果{n}件',
     },
   },
-  // F99-3: the 반영결과 line of a 작업 card, its window and the 파일 비교 window (features/reflectionWindow).
+  // F99-3: the Commit reflection line of a Work card, its window and the Compare files window (features/reflectionWindow).
   reflection_window: {
     title: '反映結果',
     diff_title: 'ファイル比較',

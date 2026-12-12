@@ -1,5 +1,5 @@
-// F81-30: the test card's 지시서 (slot `brief`). Omitted in the card's settings, it has no line and no Canvas button;
-// used, it is 비어 있음 until it has text. ✎ and the Canvas 지시서 button open the same write window.
+// F81-30: the test card's Instruction (slot `brief`). Omitted in the card's settings, it has no line and no Canvas button;
+// used, it is Empty until it has text. ✎ and the Canvas Instruction button open the same write window.
 import { TEST_BRIEF_SLOT, testBriefSettingNoted, testBriefUsed, testBriefWritten } from '../../../center/graph/testCardLines'
 import type { InspectorHost } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'

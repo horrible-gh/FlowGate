@@ -53,10 +53,10 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › 서버 › 로그 · 진단 (F127-2). The per-request query log and the request cache apply at once
+// System › Server › Log · Diagnostics (F127-2). The per-request query log and the request cache apply at once
 // (/system/runtime-settings). The SQL log (one line now — it used to show on two screens) and the DB
 // driver version check are read when the server starts (/system/startup-settings), so they are tagged
-// 재시작 필요 (StartupSettingRows).
+// Restart required (StartupSettingRows).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'

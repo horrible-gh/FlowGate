@@ -2,7 +2,7 @@
   <!-- the check section of the documents tab (row): the AC's check
        state and the Flow's Git reflection state (status, branch, ahead / behind, merge commit, a final
        approval Git finished without its approval, the final approval job still running), with
-       "Git 패널 열기" (Host intent `show-tool: git`) for Git in detail and ↗ 열기 for the AC in its document window (✎ in its editor).
+       "Git Open panel" (Host intent `show-tool: git`) for Git in detail and ↗ Open for the AC in its document window (✎ in its editor).
        The final approval itself is the header action (CheckAction). A thin container: useCheck reads,
        checkModel decides the wording.
        the v7 check card (0035 cmid.* / cend.*): the single check-result line

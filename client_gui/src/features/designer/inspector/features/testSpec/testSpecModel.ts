@@ -5,9 +5,9 @@
 //
 // Form: a specification TS (contract 2) — or a TSR assembled from one — runs here: [▶ 실행] starts a server
 // run of every automated Case, [■ 취소] cancels the live run. A legacy executable TS (contract 1) and any
-// other answer keep their run in the v0.1 screen (↗ 열기); this section then shows no run operation.
+// other answer keep their run in the v0.1 screen (↗ Open); this section then shows no run operation.
 //
-// Operations (D#1 §8.3 rule 0): reading and ↗ 열기 are queries, always possible; starting and cancelling a
+// Operations (D#1 §8.3 rule 0): reading and ↗ Open are queries, always possible; starting and cancelling a
 // run are changes. Starting is disabled with one reason, in the order of rule 6-1: ownership conflict,
 // revision view, disposed group, AI running, then this feature's own — the server refused the user
 // (403: admin or perm_test_run — the server owns permissions), an already approved report,
@@ -198,8 +198,8 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   const latest = view.latest
   const last = view.lastExecution
   // F81: a project that cannot run code (`run_available=false`) shows no "준비 실패": the line shows the result state
-  // (실행 대기) instead. A run the server gave up preparing its working folder for (`worktree_prepare_failed`) is a
-  // prepare failure like any other: it ends `failed` with no result, so the line says 준비 실패 and ▶ runs it again.
+  // (Waiting to run) instead. A run the server gave up preparing its working folder for (`worktree_prepare_failed`) is a
+  // prepare failure like any other: it ends `failed` with no result, so the line says Preparation failed and ▶ runs it again.
   const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
   if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
@@ -394,7 +394,7 @@ export function testSpecCancelDisabledReason(input: TestSpecInput): string | nul
 }
 
 /**
- * Reading and ↗ 열기 are always possible. On a specification view, [▶ 실행] shows while no run is live and
+ * Reading and ↗ Open are always possible. On a specification view, [▶ Run] shows while no run is live and
  * [■ 취소] while one is; each is disabled with the first reason that holds. A legacy or unknown view shows
  * neither (its run is in the v0.1 screen). Every ownership (a document feature, D#1 §8.3 rules 2-4).
  */
@@ -513,8 +513,8 @@ function emptyLine(key: TestSpecSlot['key'], emptyKey: string | null): TestSpecS
 }
 
 /**
- * F81-9: the two lines (시나리오 · 레포트) from the card's documents, the test view and the target — a test card has
- * no instruction line, even when the server still sends one (its TS document is the 시나리오). A document's state is the
+ * F81-9: the two lines (Scenario · Report) from the card's documents, the test view and the target — a test card has
+ * no instruction line, even when the server still sends one (its TS document is the Scenario). A document's state is the
  * test view's review status when the view read that document, else the card line's (or the bound document's) state;
  * the report line shows a live or finished run's state and progress first.
  */
@@ -533,7 +533,7 @@ export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLi
     return id === target.docId ? testSpecDocumentState(target.docReviewStatus, target.docStatus) : null
   }
 
-  // The TS document: the 시나리오 line's, else the one an instruction line still carries (server data only), else the view's.
+  // The TS document: the Scenario line's, else the one an instruction line still carries (server data only), else the view's.
   const ownScenario = own('scenario') ?? own('instruction')
   const scenarioId = ownScenario ? ownScenario.docId : (viewTs ?? bound('TS'))
   const scenario: TestSpecSlot = scenarioId

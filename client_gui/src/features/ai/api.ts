@@ -209,7 +209,7 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
   )
 }
 
-// F130: 실행 확인 of one of my own saved API connections (its saved settings and key on the server).
+// F130: Check execution of one of my own saved API connections (its saved settings and key on the server).
 export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> {
   return call(
     // F155: the row this screen shows; the server runs nothing if the saved connection changed since.

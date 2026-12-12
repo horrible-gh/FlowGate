@@ -46,7 +46,7 @@ export const INSPECTOR_OWNERSHIPS = ['unassigned', 'v01', 'graph', 'conflict'] a
 export type InspectorCardDocument = FlowGraphCardDocument
 
 /**
- * v02gui.0029: a card before a 확인 card that came through with its review count spent — approved without passing a
+ * v02gui.0029: a card before a Confirm card that came through with its review count spent — approved without passing a
  * review (the node run's `review_exhaustion_approval`, as the server sends it).
  */
 export interface InspectorExhaustedCard {
@@ -98,7 +98,7 @@ export interface InspectorTarget {
   readonly commands?: import('@/features/project/types').FlowCardCommandsSummary | null
   /**
    * the Graph card's own document type (its definition), whatever document its run bound
-   * (a 조사 card stays N with its NR result); null on a Node without a definition.
+   * (a Investigation card stays N with its NR result); null on a Node without a definition.
    */
   readonly cardDocType: string | null
   readonly rootBound: boolean
@@ -128,7 +128,7 @@ export interface InspectorTarget {
   /** why it may not — the card runs (an open edit then closes with the lock note). */
   readonly titleLock?: 'running' | null
   /**
-   * v02gui.0029: on a 확인 card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
+   * v02gui.0029: on a Confirm card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
    * approved after their review count ran out; empty / absent on any other card or when there is none.
    */
   readonly exhaustedUpstream?: readonly InspectorExhaustedCard[]
@@ -304,7 +304,7 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
 
 /**
  * the card state of a Graph card with a run (Working · Awaiting approval · Approved …), decided by the
- * one rule the Canvas card uses too (center/graph/cardStateView.ts); null on a gate (✓ 확인 · ✕ 반려 is its own),
+ * one rule the Canvas card uses too (center/graph/cardStateView.ts); null on a gate (✓ Confirm · ✕ Reject is its own),
  * a card not saved yet, a Node without a definition or without a run.
  */
 export function inspectorCardState(target: Pick<InspectorTarget, 'nodeType' | 'nodeId' | 'nodeRun'> & Partial<Pick<InspectorTarget, 'docReviewStatus' | 'cardDocuments'>> | null): CardStateView | null {

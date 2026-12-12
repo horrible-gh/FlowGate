@@ -46,15 +46,15 @@
 // state letter, what is compared, read again, close) and the body — line diff, or one line saying
 // why there is none. The server message is never shown; an error code is a tooltip only.
 // the detail of the Git modeless `Diff` tab (the earlier implementation–, v27
-// `workDiff()`): `‹ 목록으로` (the tab decides where back is), then `파일 경로` with the full path
-// once — no separate file name — and `비교 기준`, each a label of its own; then the body. The code
+// `workDiff()`): `‹ Back to list` (the tab decides where back is), then `File path` with the full path
+// once — no separate file name — and `Comparison base`, each a label of its own; then the body. The code
 // keeps its columns: every line is as wide as its text and the code area scrolls sideways inside
-// itself, never the window. No difference (`차이 없음`) and a failed read are different lines.
+// itself, never the window. No difference (`No differences`) and a failed read are different lines.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { diffLines } from '@/features/conversation'
 import type { GitCenterDiffSession } from './gitCenterDiff'
-// F160-3: the Git diff is the 코드 area of the Designer font size.
+// F160-3: the Git diff is the Code area of the Designer font size.
 import { areaZoomStyle } from '@/core/display/fontScale'
 
 /** Lines drawn at most; the rest is counted (the Conversation diff's bound). */

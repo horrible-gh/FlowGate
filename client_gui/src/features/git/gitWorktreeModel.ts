@@ -26,7 +26,7 @@ export const WORKTREE_MESSAGE_MAX = 200
  * server events after which the worktree area reads again (refresh:
  * E1 / E8 / E10). An AI run of the Flow (a card worker or a chat run) changes working files with no
  * Git action of this panel, so without them the area kept the E1 answer read before the run — e.g.
- * "변경 파일 0" over 16 uncommitted files. `ai_invoke_finished` is any run of the group ending;
+ * "Changed files 0" over 16 uncommitted files. `ai_invoke_finished` is any run of the group ending;
  * `chat_run_changes` is a chat run's changed-file record stored (finalize). The subscriber also
  * reads again on a stream reconnect, when events may have been missed.
  */
@@ -40,7 +40,7 @@ export type Load = 'idle' | 'loading' | 'ready' | 'error'
  */
 export type WorktreeNoticeArea = 'files' | 'commit' | 'apply' | 'push'
 
-/** The inline pane of the Base apply body (`상태` / `Diff`); one at a time. */
+/** The inline pane of the Base apply body (`Status` / `Diff`); one at a time. */
 export type WorktreeInfoPane = 'status' | 'diff'
 
 // Refusals after which the list on screen may be wrong: E1 is read again (never the request).
@@ -95,7 +95,7 @@ export interface WorktreeState {
   notices: Partial<Record<WorktreeNoticeArea, WorktreeNotice>>
   // ── Base apply ──
   applyOpen: boolean
-  // `머지 후 Push`: unchecked at first, kept while the Flow stays (§3-4(3)).
+  // `After merge Push`: unchecked at first, kept while the Flow stays (§3-4(3)).
   pushAfterMerge: boolean
   infoPane: WorktreeInfoPane | null
   // The E8 / E10 numbers of the answers on screen: a confirm dialog fixes them (⑥).
@@ -187,7 +187,7 @@ export interface GitWorktreeSession {
   /** E10 rows a follow-up push may send (newest first) and the one it would send now. */
   readonly pushCandidates: ComputedRef<DeepReadonly<MergeResultRow>[]>
   readonly pushRow: ComputedRef<DeepReadonly<MergeResultRow> | null>
-  /** The 0033 session's git/status (Base remote state for the `상태` pane and the push dialog). */
+  /** The 0033 session's git/status (Base remote state for the `Status` pane and the push dialog). */
   readonly projectGit: ComputedRef<DeepReadonly<ProjectGitStatus> | null>
 
   clearExecution(): void

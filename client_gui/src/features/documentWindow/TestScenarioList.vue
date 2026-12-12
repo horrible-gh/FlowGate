@@ -51,7 +51,7 @@ const props = withDefaults(defineProps<{
   pendingCaseIds?: readonly string[]
   /** A case can be opened and its remarks shown (the inspector); the document window only reads. */
   interactive?: boolean
-  /** F81: code case id -> its time limit as words ("2분"), drawn beside the title so it shows without opening the case. */
+  /** F81: code case id -> its time limit as words ("2 min"), drawn beside the title so it shows without opening the case. */
   timeoutLabels?: Readonly<Record<string, string>> | null
 }>(), { counts: null, overallComment: null, pendingCaseIds: () => [], interactive: false, timeoutLabels: null })
 const emit = defineEmits<{ open: [caseId: string]; remarks: [caseId: string]; evidence: [caseId: string] }>()
@@ -87,7 +87,7 @@ function resultTip(row: TestScenarioRow): string {
 .tsl-scroll { overflow: auto; min-width: 0; }
 table { width: 100%; border-collapse: collapse; }
 /* F81-25: a column title stays on one line. The title column takes the spare width (width: 100%), so a column whose
-   cells are all empty (지적 with no open remark) shrank to its title's narrowest width and broke it letter by letter. */
+   cells are all empty (Finding with no open remark) shrank to its title's narrowest width and broke it letter by letter. */
 th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space: nowrap; }
 th, td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }
 .tsl-id { color: var(--fg2-muted); white-space: nowrap; }

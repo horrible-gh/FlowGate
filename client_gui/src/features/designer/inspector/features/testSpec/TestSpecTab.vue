@@ -20,7 +20,7 @@
         <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-hidden="line.key === 'report'" /></template>
         <template v-if="line.key === 'scenario'">
           <!-- the scenario's AI writing is the line's [AI 호출], as on the other cards' lines: it opens
-               the document's AI call window (nothing is written until it runs); the 지시서 window only saves. -->
+               the document's AI call window (nothing is written until it runs); the Instruction window only saves. -->
           <InspectorAiButton v-if="form !== 'legacy' && line.id" :label="t(aiKey)" :title="refusals.update.value ?? aiReason ?? t(aiKey)" :state="writing ? 'running' : 'enabled'" :disabled="refusals.update.value !== null || (!writing && !card?.can('rewriteAll').enabled)" data-test="test-card-scenario-ai" @click="writeScenario" />
           <InspectorHistoryButton v-if="stage.hasScenario && line.id" :count="reviewCount" data-test="test-card-review-history" @click="openDocumentHistory(line.id)" />
         </template>
@@ -85,10 +85,10 @@ const stage = computed(() => card.value?.presentation.value ?? testCardPresentat
 const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
 // The inspector draws its section cards only, no sentence outside them: a run that failed to prepare / execute is
-// the report line's red 준비 실패 chip, with ▶ still on to run it again.
+// the report line's red Preparation failed chip, with ▶ still on to run it again.
 /** The newest run failed to prepare. */
 const prepareFailed = computed(() => runState.value.key === 'prepare_failed')
-/** The report line's chip says 준비 실패 (red) whatever the report document's review state is: the newest run made no result. */
+/** The report line's chip says Preparation failed (red) whatever the report document's review state is: the newest run made no result. */
 const reportPrepareFailed = computed(() => prepareFailed.value && stage.value.stage > 2)
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 /** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
@@ -116,7 +116,7 @@ function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
 }
-// F81-30: the short 지시서 (slot `brief`) above the scenario: no line when omitted in settings; used, 비어 있음 until it
+// F81-30: the short Instruction (slot `brief`) above the scenario: no line when omitted in settings; used, Empty until it
 // has text. ✎ writes it (no approval, no review).
 // F81-27: ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
 // the button's tooltip, and a press opens no window (editTestBrief returns early while `editable` is false).
@@ -126,7 +126,7 @@ const brief = computed(() => {
 })
 function openBrief() { openTestBrief(props.target, brief.value) }
 function editBrief() { editTestBrief(props.target, brief.value, t(k('slot.brief')), host) }
-// F81: the scenario and the report lines, under the 지시서.
+// F81: the scenario and the report lines, under the Instruction.
 interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: string | null; blank: boolean; label: string; tone: TestSpecSlotTone }
 /**
  * The card's document decision slot of a line — where the server keeps the line's document, not a screen name. The

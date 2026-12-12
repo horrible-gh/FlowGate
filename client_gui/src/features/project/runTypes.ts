@@ -80,7 +80,7 @@ export interface FlowRun {
   lastEventSeq: number
   /**
    * cards approved while the run was stopped whose successors wait for
-   * the run to go on ("멈춤 · 다음 카드 N개 대기"), and their node keys (sorted). 0 / [] when not sent.
+   * the run to go on ("Stopped · N next cards waiting"), and their node keys (sorted). 0 / [] when not sent.
    */
   pendingPropagationCount: number
   pendingNodeKeys: string[]
@@ -96,7 +96,7 @@ export interface FlowRun {
   qaResponding?: boolean
   /**
    * F57-3 (0057 0001-R 4.3.2, Q-9): the run's Q-answer AIs (`qa_responders`), one per question an AI holds — shown to
-   * whoever reads the run as "<card name> · Q 답변". Absent when not sent (an older server).
+   * whoever reads the run as "<card name> · Q Answer". Absent when not sent (an older server).
    */
   qaResponders?: FlowQaResponder[]
 }
@@ -192,7 +192,7 @@ export type FlowQuestionState = 'ai_answering' | 'awaiting_human'
 
 /**
  * F57-3 (0057 0001-R 4.3.2, Q-9): one Q-answer AI of a run read (`qa_responders[]`): the server's label
- * ("<card name> · Q 답변"), the card, the question and its responder. `state`: `answering` (a responder run works),
+ * ("<card name> · Q Answer"), the card, the question and its responder. `state`: `answering` (a responder run works),
  * `starting` (none claimed it yet / between retries) or `retry_wait` (fast retries spent, the next try waits) — all the
  * AI's turn (open key, as sent).
  */

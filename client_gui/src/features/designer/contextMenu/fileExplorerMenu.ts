@@ -1,7 +1,7 @@
 // ② file explorer menu: folder (root = the explorer's blank area) / file
 // (0006-D rev2 §5.3 ②). The root folder has no open / rename / delete. Git link state comes from a
 // real status read, and read failure / no worktree / no permission stay distinct from "not linked".
-// Git › 되돌리기 is judged only from group-HEAD facts (uncommitted change, tracked in HEAD); the
+// Git › Rewind is judged only from group-HEAD facts (uncommitted change, tracked in HEAD); the
 // Base-relative change badge is never used for it.
 
 import { action as a, makeMenu, separator as s, submenu } from './model'

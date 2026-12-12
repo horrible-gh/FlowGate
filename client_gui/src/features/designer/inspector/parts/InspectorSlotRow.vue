@@ -1,7 +1,7 @@
 <template>
   <!-- one v7 slot line (insp-v4 `.slot`): the document tab shows every card as
-       slot lines — a document slot (지시서 · 레포트 · 요구사항 · 작업계획 · 시나리오) or a result slot (확인 결과 ·
-       전개 · AI 위임). Display only: the feature decides the values and puts its buttons in the default slot.
+       slot lines — a document slot (Instruction · Report · Requirement · Work plan · Scenario) or a result slot (Confirmation result ·
+       Expand · AI Delegate). Display only: the feature decides the values and puts its buttons in the default slot.
        `focus` marks the line the user should look at (amber bar); `danger` the failed one (red bar).
        A feature may hand its own test ids for the state and the summary (`testIds`) and may render the
        summary itself through the `summary` slot. The name opens the document (`openable`: underlined on
@@ -25,10 +25,10 @@
        frame and "문서 없음"; a document without a body (`blank`) — a solid frame, a dim name and "본문 비어 있음" in the
        same muted words; an unreadable body — the small ⚠ below.
        (B2) — an unreadable body is no longer words before the state: it is a small ⚠ at the
-       head of the buttons (before 이력 · 열기), no bigger than the state badge; its words are the tooltip and the
+       head of the buttons (before History · Open), no bigger than the state badge; its words are the tooltip and the
        aria-label. The line reads `name · [state badge] · ⚠ · buttons`, and only the name ellipsises: on a narrow
        list such a line (`is-state-first`) keeps its badge, ⚠ and buttons whole; its summary gives way first, then
-       the name (264px: the start of the name and … stay beside ⚠ · AI 호출 · 이력 · 열기 · ✎).
+       the name (264px: the start of the name and … stay beside ⚠ · Invoke AI · History · Open · ✎).
        the ⚠ belongs to the document's state, not to the buttons: it sits right after
        the state badge (right after the name when the line draws no badge), and the buttons column holds only the
        buttons. The line reads `name · [state badge] ⚠ · summary · buttons`; on a narrow list the badge and ⚠ stay

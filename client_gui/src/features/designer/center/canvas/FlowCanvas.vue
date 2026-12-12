@@ -17,11 +17,11 @@
        the wheel zooms (as outside the mode), the MiniMap pans, and dragging a selected card moves the selection together.
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
-       `move-step` (the density's) while it is dragged and where it is dropped; none = 자율형.
+       `move-step` (the density's) while it is dragged and where it is dropped; none = Autonomous.
        0018-TR rework: the dot grid is that step's lattice (a dot on every whole-step Graph point, following
-       pan / zoom), and a dragged card lands on one of its dots; 자율형 has no lattice and shows no grid.
+       pan / zoom), and a dragged card lands on one of its dots; Autonomous has no lattice and shows no grid.
        a right click on a card opens its context menu (the shared ContextMenu, `card-menu` gives
-       the items) — Hold 설정 / 해제 and, on a done card, 되돌리기; the chosen item goes up as `node-menu`.
+       the items) — Hold Settings / Release and, on a done card, Rewind; the chosen item goes up as `node-menu`.
        with `save-title` a card's title opens for inline editing (FlowNodeCard) — never while a
        connection is dragged; keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
@@ -326,7 +326,7 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n()
 
-/** The first display and 화면 맞춤 fit the same way: never above 1x. */
+/** The first display and Fit to view fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
 // The Graph origin bounds direct Canvas pan on the top/left; right and bottom stay open.
 /** how near a handle a dragged connection snaps to it (Vue Flow: 20). */
@@ -794,7 +794,7 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// A Node selected from anywhere (Canvas, Inspector, 전체 선택, ...) ends the Edge selection — one
+// A Node selected from anywhere (Canvas, Inspector, Select all, ...) ends the Edge selection — one
 // Node or several (Vue Flow never clears it, its Edges are not selectable).
 watch(selection, (nodeIds) => {
   if (nodeIds.length > 0) selectedEdgeId.value = null

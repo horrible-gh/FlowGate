@@ -1,13 +1,13 @@
 // the menu's Next Step / Run All on a v0.1 (sequence) Flow.
 //
 // A v0.1 Flow has no Graph run (the server refuses it with 409 flow_owned_by_v01), so its work documents run through
-// the existing v0.1 single AI run (`ai-invoke/start`, scope `edit` / `rework`) — the path the header's ▶ 실행 / ↻ rework
+// the existing v0.1 single AI run (`ai-invoke/start`, scope `edit` / `rework`) — the path the header's ▶ Run / ↻ rework
 // buttons used to be the only entry of. Those buttons are gone; this is the same call behind the two menu commands
 // (Q535 answer o1): no new server contract, no approval bypass, no automatic retry.
 //
-// - 다음 단계 (`next`): the first work document of the sequence (document order) that is not approved / wf_done runs
+// - Next Step (`next`): the first work document of the sequence (document order) that is not approved / wf_done runs
 //   once: rework when its latest status is `rejected`, edit otherwise.
-// - 전체 실행 (`all`): the same pick and call, serial in document order. The start answer is not the end of a run: the
+// - Run All (`all`): the same pick and call, serial in document order. The start answer is not the end of a run: the
 //   next target goes only after the group's AI run ended and the document's latest status is read. A document that
 //   waits for its approval is waited for (never approved from here); a rejected document, a failed run (judged by the
 //   run's own record, GET /ai-invoke/{run_id} — /active has no status once a run ended) or a refused start stops it — nothing repeats by itself, the menu runs it again.
@@ -85,8 +85,8 @@ export function v01RunDocs(graph: FlowGraph | null): V01RunDoc[] {
 }
 
 export type V01RunOutcome =
-  | { readonly kind: 'started' } // 다음 단계: one run was started
-  | { readonly kind: 'completed'; readonly started: number } // 전체 실행: nothing is left to run
+  | { readonly kind: 'started' } // Next Step: one run was started
+  | { readonly kind: 'completed'; readonly started: number } // Run All: nothing is left to run
   | { readonly kind: 'none' } // nothing to run (every work document is approved, or there is none)
   | { readonly kind: 'busy' } // an AI run owns the group
   | { readonly kind: 'stopped'; readonly started: number; readonly reason: 'rejected' | 'failed' | 'closed' }
@@ -138,7 +138,7 @@ export async function runV01Flow(args: V01RunArgs): Promise<V01RunOutcome> {
       args.progressed?.()
       if (mode === 'next') return { kind: 'started' }
 
-      // 전체 실행: the next one goes after this run ended and its document is read.
+      // Run All: the next one goes after this run ended and its document is read.
       let activity: V01Activity
       do {
         await sleep(pollMs)

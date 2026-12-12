@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 // one folder of a section: fold / unfold, its matching file count, the rows up
-// to the display limit and `N개 더 있음 · 더 보기` adding one page (0066 D#2 §3-6(2)).
+// to the display limit and `N more available · More` adding one page (0066 D#2 §3-6(2)).
 // plus the folder checkbox: checked when every selectable
 // file of the folder is, mixed when some are; a press checks them all, or clears them when all
 // were. Managed / protected files are never among them (isSelectable). It only selects: Stage and

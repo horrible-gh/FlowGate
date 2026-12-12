@@ -34,7 +34,7 @@ export interface DocumentsState {
   /** Message key of the failed read, or null. */
   readonly errorKey: ComputedRef<string | null>
   reload(): Promise<void>
-  /** ↗ 열기: the document's window in this tab. */
+  /** ↗ Open: the document's window in this tab. */
   open(docId: string): void
 }
 

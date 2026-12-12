@@ -66,7 +66,7 @@ export function slotStateTitle(state: SlotStateInput): string {
  * (CH) — and no words either: the row shows it by its shape (dashed frame, dim name, hollow
  * document icon); "비어 있음" is only the hover text.
  * (B4): a dashed line without words could not be told from a line without a document, so the
- * blank line now says "본문 비어 있음" where the badge would be (muted words, like 문서 없음); unreadable stays the ⚠.
+ * blank line now says "Body is empty" where the badge would be (muted words, like No document); unreadable stays the ⚠.
  */
 export function slotStateView(
   state: SlotStateInput | null | undefined,
@@ -132,7 +132,7 @@ export function slotFill(line: SlotCardLine | null | undefined): SlotFill {
 }
 
 /**
- * Card line slots [작성] writes (O3 §4-2 `slot`). The test card's 시나리오 line shares its instruction's document
+ * Card line slots [Create] writes (O3 §4-2 `slot`). The test card's Scenario line shares its instruction's document
  * (422 slot_shares_a_document), so it is written through the instruction line.
  */
 export const SLOT_WRITABLE_SLOTS: readonly string[] = ['requirement', 'delegation', 'plan', 'deploy', 'instruction', 'report']

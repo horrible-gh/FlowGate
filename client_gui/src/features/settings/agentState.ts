@@ -23,7 +23,7 @@ export const AGENT_STATE_TONE: Record<AgentState, AgentTone> = {
   offline: 'warn',
 }
 
-/** One state per Agent, in the order the server's detail decides it (local first, then 사용 중지,
+/** One state per Agent, in the order the server's detail decides it (local first, then Disable,
  *  registration, protocol and the heartbeat). Online means a recent compatible heartbeat only. */
 export function agentState(a: SystemAgent): AgentState {
   if (a.location === 'local') return a.enabled ? 'local' : 'local_disabled'

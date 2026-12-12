@@ -28,7 +28,7 @@ export function useRunResults(deps: RunResultDeps): {
   // person's save stays watched until its real end). Another session drops the watches and the windows (F148-3: a tab of
   // another Project keeps them; a closed tab drops its own).
   // a command that ended waiting for a person (Human writing·Awaiting approval, also the manual write
-  // wait of a role set to 사용하지 않음) is told once per run and reason in the existing toast below (`tellRunWait`).
+  // wait of a role set to Disabled) is told once per run and reason in the existing toast below (`tellRunWait`).
   // F148-3: every open tab's Flow stays watched, but its result windows and its wait toast show only while its Project is
   // the active tab's (`present` / `tell` below); another Project's are kept per Project until it is active again.
   const runResult = createRunResultWatch({

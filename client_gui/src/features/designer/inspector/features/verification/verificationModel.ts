@@ -6,7 +6,7 @@ import type { SlotStateTone } from '../../parts/slotStateView'
 /** The window event that asks the Designer to show one card (its Flow opened or activated, the card selected). */
 export const OPEN_CARD_EVENT = 'fg:open_card'
 
-/** How long a finished action's badge (`종료됨` / `취소됨`) stays before the line is read again (ms). */
+/** How long a finished action's badge (`Stopped` / `Cancelled`) stays before the line is read again (ms). */
 export const VERIFICATION_FEEDBACK_MS = 3000
 /** How often a shown line is read again (ms). */
 export const VERIFICATION_SHOWN_POLL_MS = 5000
@@ -19,7 +19,7 @@ export type VerificationButton = 'force_stop' | 'retry_stop' | 'mark_ended' | 'g
 export const VERIFICATION_STOP_REASONS = ['host_changed', 'processes_remain', 'owner_alive', 'release_unconfirmed'] as const
 export type VerificationStopReason = (typeof VERIFICATION_STOP_REASONS)[number] | 'unknown'
 
-/** The `종료 실패` line's reason key, or null (another state, or a server that sends no reason). */
+/** The `Stop failed` line's reason key, or null (another state, or a server that sends no reason). */
 export function verificationStopReason(verification: CardVerification | null): VerificationStopReason | null {
   if (!verification || verification.state !== 'stop_failed' || !verification.stopReason) return null
   return VERIFICATION_STOP_REASONS.find((reason) => reason === verification.stopReason) ?? 'unknown'
@@ -34,7 +34,7 @@ export interface VerificationRowView {
   readonly focus: boolean
   /** The buttons in order before a confirmation is asked. */
   readonly buttons: readonly VerificationButton[]
-  /** `종료 실패` only: why the stop could not be confirmed, shown as one short phrase beside the badge. */
+  /** `Stop failed` only: why the stop could not be confirmed, shown as one short phrase beside the badge. */
   readonly reason: VerificationStopReason | null
 }
 

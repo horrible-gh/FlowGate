@@ -6,7 +6,7 @@
 // message text exactly as it was written, and the server stores it as is (it only does NFC, CRLF -> LF, trims line
 // ends and the whole body; it never strips HTML comments).
 //
-//   요약해 줘
+//   Summarize this
 //
 //   <!--fg-quick kind="sticky" title="Dev2확인"-->
 //   (the quick message text, unchanged)
@@ -17,7 +17,7 @@
 //   <!--/fg-quick-->
 //
 // Rules (build and parse live here together so the two never drift apart):
-// - kind is "sticky" (계속) or "once" (1회). The blocks follow the typed text in row order, separated by a blank line;
+// - kind is "sticky" (Continuous) or "once" (Once). The blocks follow the typed text in row order, separated by a blank line;
 //   with nothing typed the body starts with the first block.
 // - The title is escaped as HTML character references: & " < > and line breaks become &amp; &quot; &lt; &gt; &#10;
 //   (&#13;), so a title can never close the attribute or the comment ("-->" becomes "--&gt;").

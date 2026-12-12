@@ -1,7 +1,7 @@
 import { Position } from '@vue-flow/core'
 import { edgeAnchors, facingSide, sideMiddle, type EdgeAnchors, type NodeRect } from './edgeGeometry'
 
-// 0076 routing v2 (the approved prototype "직선 → ㄴ자 → 두 번 꺾기 → 돌아가기"): every line still
+// 0076 routing v2 (the approved prototype "Straight → L-shaped → Two bends → Back"): every line still
 // leaves and enters at a side centre, any of the four sides. Per line the first candidate that does
 // not pass through another card wins, in this order:
 //   1. straight, when the facing sides line up;

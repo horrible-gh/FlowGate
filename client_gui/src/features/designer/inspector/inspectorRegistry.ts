@@ -96,7 +96,7 @@ export interface InspectorRegistration {
   readonly headerStateApplies?: (target: InspectorTarget) => boolean
   /**
    * ⋯ menu part: the card's own items after the common Copy ID (run history · ■ Interrupted ·
-   * ↻ 재실행 …). Its inputs are `target` and `close` (closes the menu).
+   * ↻ Rerun …). Its inputs are `target` and `close` (closes the menu).
    */
   readonly headerMenu?: Component
   /**

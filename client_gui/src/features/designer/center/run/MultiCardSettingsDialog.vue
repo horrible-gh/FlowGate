@@ -1,5 +1,5 @@
 <template>
-  <!-- F154-7: 공통설정 편집 of a multi-selection — 실행 · 검수 · 지시서 AI, 시간 제한, 재시작 · 검수 횟수. A field left at — keeps
+  <!-- F154-7: Edit common settings of a multi-selection — Run · Review · Instruction AI, Time limit, Restart · Review count. A field left at — keeps
        each card's own value; [적용] writes the others to every selected card. Labels, values and buttons only. -->
   <ModalShell
     :open="dialog !== null"
@@ -64,7 +64,7 @@ const { t } = useI18n()
 const KEEP = '__keep'
 const DEFAULT = '__default'
 const S = 'gui.inspector.settings'
-/** 시간 제한 choices in minutes (the card setting's 30 min to 4 h). */
+/** Time limit choices in minutes (the card setting's 30 min to 4 h). */
 const MINUTES = [30, 60, 120, 180, 240]
 const AI_DEFAULT_KEYS: Readonly<Record<string, string>> = {
   run_ai: `${S}.option.run_default`, review_ai: `${S}.option.review_default`, instruction_ai: `${S}.option.instruction_default`,

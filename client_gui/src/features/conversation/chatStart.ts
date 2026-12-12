@@ -153,7 +153,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
   async function rename(title: string): Promise<boolean> {
     if (!isDraft.value) return session.renameActiveChat(title)
     const next = title.trim()
-    // A default title in any language (새 대화 / New conversation / 新しい会話) is not a typed one: it owes the AI title.
+    // A default localized title (New conversation) is not a typed one: it owes the AI title.
     draftTitle.value = next && next !== defaultTitle() && !isDefaultChatTitle(next) ? next : null
     return true
   }

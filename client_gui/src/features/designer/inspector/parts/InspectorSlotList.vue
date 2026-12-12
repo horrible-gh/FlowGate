@@ -10,9 +10,9 @@
        (openDocument). With `editable`, a line that opens also has ✎, which opens the same window straight
        in its editor (an `edit` event).
        (CH) — `name · state · [document icon] · ✎`: the document icon
-       (tooltip 열기) replaces ↗, and the line's name opens the document as well (both an `open` event).
+       (tooltip Open) replaces ↗, and the line's name opens the document as well (both an `open` event).
        (CH) — a line that opens also has the history button (a clock, before
-       the document icon): the document's 검수·반려 이력 window (a `history` event). A line may leave it out
+       the document icon): the document's Review·Rejection history window (a `history` event). A line may leave it out
        (`history: false`) or hand the number of entries it knows (`historyCount`).
        a line may carry its `author` (the row names the instruction line's).
        the three states of a card line: no document ("문서 없음" with

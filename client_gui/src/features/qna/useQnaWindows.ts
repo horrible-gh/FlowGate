@@ -54,7 +54,7 @@ export function openQnaWindow(target: QnaTarget, itemId: number): void {
     : [...documents, { key, target, windows: [win] }]
 }
 
-/** Closes one window (its × / 닫기); the document's group goes with its last window. */
+/** Closes one window (its × / Close); the document's group goes with its last window. */
 export function closeQnaWindow(key: string, itemId: number): void {
   qnaWindowDocuments.value = qnaWindowDocuments.value.flatMap((entry) => {
     if (entry.key !== key) return [entry]

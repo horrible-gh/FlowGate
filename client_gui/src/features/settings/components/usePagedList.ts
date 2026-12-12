@@ -1,4 +1,4 @@
-// v02test.0090 (F90-12): long settings lists (사용자 · 워크스페이스 멤버 · 프로젝트 멤버) show 20 rows
+// v02test.0090 (F90-12): long settings lists (Users · Workspace members · Project members) show 20 rows
 // at a time. The list is split on screen — the server still returns the whole list. The footer reads
 // "1–20 / 34" (the range shown / the rows that pass the current search and filters) with only a
 // previous / next button next to it; both are off when everything fits on one page.

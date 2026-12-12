@@ -1,4 +1,4 @@
-// the card's 반영결과 summary for the documents tab's third line: read when the card is selected and again when
+// the card's Commit reflection summary for the documents tab's third line: read when the card is selected and again when
 // the card's run moves (a commit is made while it runs, merges when it ends). No polling of its own; a failed read
 // keeps the last summary and says so.
 import { ref, watch, type Ref } from 'vue'

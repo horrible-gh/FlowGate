@@ -1,11 +1,11 @@
 <template>
   <!-- Designer Palette part (the requirement, MirageGlass 03-designer-shell right
        Palette). It owns only its own content: the category sections, the cards and the add
-       dialog. The surrounding Tool Panel (팔레트 / 대화 / Git tabs, header, collapse, width) mounts
+       dialog. The surrounding Tool Panel (Palette / Conversation / Git tabs, header, collapse, width) mounts
        it and owns all of that chrome. It never drops, places or creates a Node: it
        hands the Designer a select intent and a drag intent.
        inside the Designer a right click on a card goes to the Designer context menu with that
-       card's definition (its 카드 추가 selects it only when chosen); the blank Palette is no menu target. -->
+       card's definition (its Add card selects it only when chosen); the blank Palette is no menu target. -->
   <section class="designer-palette" data-test="designer-palette" :aria-label="t('gui.designer.palette.label')">
     <div
       v-for="(section, index) in sections"
@@ -98,7 +98,7 @@ const { t } = useI18n()
 
 const localCustomItems = ref<CustomPaletteItem[]>([])
 const customList = computed<readonly CustomPaletteItem[]>(() => props.customItems ?? localCustomItems.value)
-// F116: the join card (합류) sits in the 제어 section after the default items, so it can be dragged or clicked like
+// F116: the join card (Join) sits in the Control section after the default items, so it can be dragged or clicked like
 // any other card. It is not one of DEFAULT_PALETTE_ITEMS (their list and names are checked against the server).
 const joinItems = computed<BuiltinPaletteItem[]>(() =>
   props.items.some((item) => item.id === JOIN_PALETTE_ITEM.id) ? [] : [JOIN_PALETTE_ITEM],
@@ -136,7 +136,7 @@ interface PaletteContextMenu {
 }
 const contextMenu = inject<PaletteContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
-/** A right click on a card: the menu only — nothing is selected until its 카드 추가 is chosen. */
+/** A right click on a card: the menu only — nothing is selected until its Add card is chosen. */
 function onContext(item: PaletteItem, event: MouseEvent) {
   if (!contextMenu) return
   contextMenu.palette(event, {

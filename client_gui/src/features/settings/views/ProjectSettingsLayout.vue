@@ -89,7 +89,7 @@
 // while the person moves between projects and sections.
 //
 // - Screen: the picker and Reload sit in the navigation above
-//   the project's sections; the 프로젝트 선택 panel is shown only while no listed project is open
+//   the project's sections; the Select project panel is shown only while no listed project is open
 //   (hint, loading, failure, Not found), so a section is no longer stacked under a second panel.
 //   The picker names projects by their name; the ID stays in the URL.
 // - The picker shows active projects by default; include inactive adds the inactive ones. This filter is
@@ -103,13 +103,13 @@
 //   permission check — the server's checks stay what they are.
 // - Only a listed project mounts its section view, keyed by the project: switching project unmounts
 //   the previous view, so its answers still out are dropped and nothing of it is shown for the next.
-// - 다시 불러오기 repeats the list GET only. When the selected project is gone from the new list, the
+// - Reload repeats the list GET only. When the selected project is gone from the new list, the
 //   selection and its section view are cleared (replaced onto /settings/project with a notice).
 // - A failed list (401 / 403 / 500 …) is shown as such — never as an empty list. Leaving, signing
 //   out or losing the administrator role drops the list and every answer still out.
 // - A token gone while this screen stays (found by any project view, before a request, on an answer
 //   or on the periodic check) drops the list, the picker and the section view together, with a
-//   notice; 다시 불러오기 / 다시 시도 / choosing a project then sends nothing (useLiveRequests).
+//   notice; Reload / Retry / choosing a project then sends nothing (useLiveRequests).
 import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -169,8 +169,8 @@ const options = computed(() =>
   (projects.value ?? []).filter((p) => includeInactive.value || p.is_active || p.project_id === selected.value?.project_id))
 
 // v02test.0090: the sections a project offers follow the capabilities the server sent for it — the
-// three settings pages need project.settings.read, 멤버 needs project.member.read. A server that sends
-// none (older) offers the three settings pages and no 멤버, as before.
+// three settings pages need project.settings.read, Members needs project.member.read. A server that sends
+// none (older) offers the three settings pages and no Members, as before.
 function sectionShown(projectId: string, key: Section): boolean {
   if (!reportsCapabilities(user.value)) return key !== 'members'
   const caps = accessLists.projects.value.find((p) => p.project_id === projectId)?.capabilities
