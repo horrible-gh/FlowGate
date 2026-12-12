@@ -10,7 +10,7 @@ even a name-based ``merge-base(HEAD, v0.2)`` breaks once update-from-base absorb
 So the floor is never a branch NAME.  It is a commit this module recorded:
 
 * ``work_base_sha``      — the exact start point the worktree forked from (new fork,
-                           terminal reopen fork, the 0511 initial-sync reset, a
+                           terminal reopen fork, the initial-sync reset, a
                            verified backfill or an administrator confirmation).
 * ``work_base_sync_sha`` — the exact source commit the last successful
                            update-from-base merged.
@@ -403,7 +403,7 @@ def record_fork(
 
 def record_reset(project_id: str, group_id: str, repo: Path, *, sha: str,
                  work_base_ref: str) -> None:
-    """The 0511 initial sync reset the worktree to ``sha``: that IS the fork point now."""
+    """The initial sync reset the worktree to ``sha``: that IS the fork point now."""
     from flowgate.delivery.gate.merge import review as _gs
     state = _gs.db_git.get_state(group_id) or {}
     if state.get("work_base_sha") == sha and state.get("work_base_state") in USABLE_STATES:
@@ -549,7 +549,7 @@ def _ref_has(cwd: Path, ref: str, sha: str) -> Optional[bool]:
 
 
 def _recover_fork(cwd: Path, group_id: str, work_base_ref: str, rows: list[dict]) -> tuple[Optional[str], str, dict]:
-    """§7.2 4-3: fork from the parent of the first group commit, against W local/origin."""
+    """Recover the fork from the parent of the first group commit, against W local/origin."""
     from flowgate.delivery.gate.merge import review as _gs
     head = rev_commit(cwd, "HEAD")
     # The anchor sits below the EARLIEST group commit in the history, not the lowest
@@ -771,7 +771,7 @@ def confirm_work_base(
     sync = (work_base_sync_sha or "").strip() or None
     if sync and sync.lower() == "none":
         sync = None
-    # unit 9b: the Group's G (the floor check reads only its worktree) through the
+    # Take the Group's G (the floor check reads only its worktree) through the
     # freeze guard, instead of the project mutex.
     from flowgate.infra.git.worktree.service import _slot_lock, _slot_unlock
     lock_ctx, held, refused = _slot_lock(project_id, group_id, holder_kind="work_base_confirm")

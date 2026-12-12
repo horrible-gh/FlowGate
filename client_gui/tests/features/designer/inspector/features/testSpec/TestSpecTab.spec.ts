@@ -3,6 +3,7 @@
 // until the server's finish event, the refusals of the cancel).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import TestSpecTab from '@/features/designer/inspector/features/testSpec/TestSpecTab.vue'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
@@ -20,6 +21,7 @@ import {
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecTabServer'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 installInspectorFeatureMessages()
@@ -121,6 +123,7 @@ describe('test section — reading', () => {
   ])('a failed read (%s) shows why with a retry that reads again', async (_label, refusal, text) => {
     // the refusal is given for every read until the test changes it; a network failure is retried by the transport
     apiFake.on(VIEW_ROUTE, refusal())
+    if (_label === 'network') apiFake.on('GET /auth/connection-check', networkError())
     const w = await mountTab(tabTarget())
     for (let i = 0; i < 30 && (!el(w, 'inspector-pane-state').exists() || el(w, 'inspector-pane-state').attributes('data-state') !== 'error'); i += 1) {
       await clock.advance(1000)
@@ -134,7 +137,8 @@ describe('test section — reading', () => {
     if (_label === 'network') {
       // Connection recovery automatically rereads the document; the retry button goes away.
       await restoreConnection(clock)
-      expect(el(w, 'inspector-pane-state').exists()).toBe(false)
+      await clock.advance(INSPECTOR_REFRESH_COALESCE_MS)
+      await waitUntil(() => expect(el(w, 'inspector-pane-state').exists()).toBe(false))
     } else await click(w, 'inspector-pane-retry')
     expect(reads().length).toBeGreaterThan(failed)
     expect(stateOfPage(w)).toBe('done')

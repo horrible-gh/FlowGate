@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
@@ -7,7 +8,10 @@ import { registerAppMessages } from './i18n'
 import './styles/theme.css'
 import App from './App.vue'
 import StartupLoadingView from './views/StartupLoadingView.vue'
-import { ensureValidAccessToken, isAuthRejection, startTokenAutoRefresh, flushPendingTreeReports } from '@shared/api'
+import { ensureValidAccessToken, getBaseUrl, getRequest, isAuthRejection, startTokenAutoRefresh, flushPendingTreeReports } from '@shared/api'
+import { resolveSafeReturnPath } from '@shared/auth'
+import { connectionLost } from '@shared/connectionStatus'
+import { onForbidden } from '@shared/permissions/forbidden'
 import { loadCurrentUser, setCurrentUser } from '@/core/auth/currentUser'
 import { installDevice } from '@/core/device'
 import { startFlowAttachmentOperations } from '@/features/flowAttachments/operations'
@@ -26,12 +30,80 @@ const CURRENT_USER_RETRY_MAX = 6
 const CURRENT_USER_RETRY_BASE_MS = 2_000
 const CURRENT_USER_RETRY_MAX_DELAY_MS = 30_000
 
+// A session still on an issued password goes back to the sign-in page's change step, keeping the whole address (query
+// and hash, e.g. Manage > Users' `#2fa=none` filter) as `next`, through the same allow-list as every other return path.
+function passwordChangeUrl(): string {
+  const { pathname, search, hash } = window.location
+  const next = resolveSafeReturnPath(`${pathname}${search}${hash}`)
+  return `/login?password_change=required${next ? `&next=${encodeURIComponent(next)}` : ''}`
+}
+
+// The server's refusal for such a session on every route but the change, /auth/me and logout (its access boundary).
+const PASSWORD_CHANGE_REQUIRED = 'password_change_required'
+
+// Bootstrap, re-ask and refusal listener may each find it: the page leaves once.
+let leavingForPasswordChange = false
+function leaveForPasswordChange(): void {
+  if (leavingForPasswordChange) return
+  leavingForPasswordChange = true
+  window.location.replace(passwordChangeUrl())
+}
+
+// One GET /auth/me: loadCurrentUser() keeps who is signed in, and the twin getRequest joins that in-flight call to read
+// first_login_required, which the current user state does not keep. Rejects as loadCurrentUser() does.
+async function askCurrentUser(): Promise<boolean> {
+  const signedIn = loadCurrentUser()
+  const firstLogin = getRequest<{ first_login_required?: boolean }>('/auth/me').then(
+    (response) => response.data?.first_login_required === true,
+    () => false,
+  )
+  await signedIn
+  return firstLogin
+}
+
+// The connection gate opens only on /auth/connection-check, which the server refuses for a session on an issued
+// password; /auth/me, which it still answers, is read past the gate.
+type PastGateAnswer = 'first_login' | 'signed_in' | 'no_answer'
+async function askPastConnectionGate(): Promise<PastGateAnswer> {
+  try {
+    const { data } = await axios.get<{ first_login_required?: boolean }>(`${getBaseUrl()}/auth/me`, {
+      timeout: 5000,
+      headers: { Authorization: `Bearer ${getStoredAccessToken() ?? ''}` },
+    })
+    return data?.first_login_required === true ? 'first_login' : 'signed_in'
+  } catch {
+    return 'no_answer'
+  }
+}
+
+async function reaskCurrentUser(): Promise<boolean> {
+  if (connectionLost.value && (await askPastConnectionGate()) === 'first_login') return true
+  return askCurrentUser()
+}
+
+// Once the re-asks ran out nothing else asks /auth/me, so it is read here until the server answers it.
+function watchPastConnectionGate(): void {
+  setTimeout(() => {
+    void askPastConnectionGate().then((answer) => {
+      if (answer === 'first_login') leaveForPasswordChange()
+      else if (answer === 'no_answer') watchPastConnectionGate()
+    })
+  }, CURRENT_USER_RETRY_MAX_DELAY_MS)
+}
+
 function retryCurrentUser(attempt: number): void {
   const delay = Math.min(CURRENT_USER_RETRY_BASE_MS * 2 ** attempt, CURRENT_USER_RETRY_MAX_DELAY_MS)
   setTimeout(() => {
-    loadCurrentUser().catch((error) => {
-      if (!isAuthRejection(error) && attempt + 1 < CURRENT_USER_RETRY_MAX) retryCurrentUser(attempt + 1)
-    })
+    reaskCurrentUser().then(
+      (firstLogin) => {
+        if (firstLogin) leaveForPasswordChange()
+      },
+      (error) => {
+        if (isAuthRejection(error)) return
+        if (attempt + 1 < CURRENT_USER_RETRY_MAX) retryCurrentUser(attempt + 1)
+        else watchPastConnectionGate()
+      },
+    )
   }, delay)
 }
 
@@ -50,6 +122,11 @@ async function initializeApp() {
     window.__accessToken__ = token
     sessionStorage.setItem('fg_access_token', token)
 
+    // Backstop: any request refused with password_change_required also sends the page to the change step.
+    onForbidden((event) => {
+      if (event.detail === PASSWORD_CHANGE_REQUIRED) leaveForPasswordChange()
+    })
+
     startup = createApp(StartupLoadingView, { label: i18n.global.t('gui.common.loading') })
     startup.mount('#app')
 
@@ -57,7 +134,10 @@ async function initializeApp() {
 
     try {
       // The /auth/me validation request also tells the Topbar who is signed in.
-      await loadCurrentUser()
+      if (await askCurrentUser()) {
+        leaveForPasswordChange()
+        return
+      }
       void flushPendingTreeReports()
       startTokenAutoRefresh()
     } catch (error) {

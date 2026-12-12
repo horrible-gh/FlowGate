@@ -1,3 +1,4 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import {
@@ -36,8 +37,9 @@ describe('registering and editing a system agent', () => {
   })
 
   it('registration saves capacity, workdir and cleanup in the same dialog', async () => {
-    const w = await open(AGENTS)
-    await click(w, '[data-testid="agent-new"]')
+    const host = await open(AGENTS, true)
+    await click(host, '[data-testid="agent-new"]')
+    const w = new DOMWrapper(document.body)
     expect(w.find('[data-location], [data-cap], [data-testid="agent-enabled"]').exists()).toBe(false)
     const dialog = w.get('.agent-settings-dialog').element
     await typeInto(w, '[data-testid="agent-name"]', 'new-machine')
@@ -50,7 +52,7 @@ describe('registering and editing a system agent', () => {
     expect(w.get('.agent-settings-dialog').element).toBe(dialog)
     expect(server.find('agt_new1')).toMatchObject({ enabled: true, location: 'remote', maxJobs: 8, hours: 48, remote_workdir: '/jobs/${AGENT_JOB_ID}' })
     await click(w, '[data-testid="edit-cancel"]')
-    await pick(w, 'agt_new1')
+    await pick(host, 'agt_new1')
     expect(w.find('[data-testid="enrollment-token"]').exists()).toBe(false)
     await click(w, '[data-testid="enrollment-retry"]')
     expect(server.tokens).toBe(2)

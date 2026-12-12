@@ -3,7 +3,7 @@
 // connection test still runs under a project.
 
 import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from '@shared/api'
-import { normalizeApiError } from '@shared/apiErrors'
+import { isRecord, normalizeApiError } from '@shared/apiErrors'
 import i18n from '@shared/i18n'
 import { serverDetailOf } from '../../core/i18n/serverDetail'
 import { PROVIDERS_MAX } from './limits'
@@ -80,13 +80,22 @@ function fieldErrorsOf(source: Readonly<Record<string, unknown>>): AiFieldError[
   })
 }
 
+// A flat body ({"code": ...}) carries its code at the top level; only a code with a dictionary entry counts.
+function flatCodeOf(error: unknown): string | null {
+  const response = isRecord(error) ? error.response : null
+  const body = isRecord(response) ? response.data : null
+  const code = isRecord(body) && typeof body.code === 'string' ? body.code.trim() : ''
+  return code && i18n.global.te(`gui.ai.errors.${code}`) ? code : null
+}
+
 // The AI routes answer {"error": {"code"}}; show the localized reason for a known code
 // (gui.ai.errors.<code>) instead of one generic "failed" line, and keep an unknown code visible.
 // every call names its operation's localized fallback by key, used for a
 // network failure, an empty body or an unknown code without the server's own words; the server's
 // own diagnostic is kept as it came, and an axios transport line never stands in for it.
 function aiErrorMessage(error: unknown, fallbackKey: string, fieldErrors: AiFieldError[], providers: ProviderItem[]): string {
-  const { code, network, status } = normalizeApiError(error)
+  const { code: nestedCode, network, status } = normalizeApiError(error)
+  const code = nestedCode ?? flatCodeOf(error)
   if (network) return String(i18n.global.t('error.network'))
   if (status === 401) return String(i18n.global.t('error.unauthorized'))
   // An AI group refusal names its reason (e.g. ai_group_edit_forbidden); any other 403 stays generic.
@@ -136,7 +145,7 @@ async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string,
   } catch (error) {
     const { code, source } = normalizeApiError(error)
     const fieldErrors = fieldErrorsOf(source)
-    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code, fieldErrors)
+    throw new AiRequestError(aiErrorMessage(error, fallbackKey, fieldErrors, providers), code ?? flatCodeOf(error), fieldErrors)
   }
 }
 

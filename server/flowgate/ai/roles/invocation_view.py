@@ -1,4 +1,4 @@
-"""P-1 §8 read model. Explicit allowlist; no private columns in the response."""
+"""Invocation read model. Explicit allowlist; no private columns in the response."""
 import json
 import logging
 import re

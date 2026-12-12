@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import { CANVAS_CLIENT_ID } from '@/features/project/flowCanvasApi'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
+import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 import { runDueSaves } from '@testkit/seed/features/designer/center/canvasSelectionFixtures'
 import {
   LOST_WRITE_FLOW,
@@ -37,17 +39,27 @@ describe('cards stay on screen after Canvas writes that lost their answer', () =
     server.draftModes.push('lost')
     expect(center.dropOnCanvas(FLOW, dataTransfer('task', '구현'), 0, 0)).toBe(true)
     await runDueSaves(clock)
-    // the re-read after the failed save: not committed yet, so the card is gone from the screen
-    expect(screenOf(center).cards).toEqual([])
+    // The retry keeps the local card visible even though the server has not committed it.
+    const [local] = screenOf(center).cards
+    expect(local).toMatchObject({ title: '구현', x: 0, y: 0 })
+    expect(local.id).toMatch(/^tmp_[0-9a-f]{32}$/)
+    expect(storedOf(server).cards).toEqual([])
     expect(server.pendingCount()).toBe(1)
 
     // an own event of something else comes first and must not use up the recovery
     expect(deliver({ flow_id: FLOW, reason: 'title', node_keys: ['gn_x'], draft_version: null, origin_client_id: CANVAS_CLIENT_ID })).toBeNull()
-    // the late commit is read again
+    // The late commit is read after the outstanding retry/rebase, and the client key recovers the stored card.
     expect(deliver(server.commit())).toBe(FLOW)
+    // The transport gate holds the conflict's read until its connection probe succeeds.
+    await clock.advance(5000)
+    await settle(6)
+    await clock.advance(2000)
+    await settle(6)
     await runDueSaves(clock)
+    await waitUntil(() => expect(center.state.edits[FLOW]?.status).toBe('idle'))
+    await settle(4)
     expect(screenOf(center)).toEqual(storedOf(server))
-    expect(screenOf(center).cards.map((card) => [card.id, card.title])).toEqual([['gn_1', '구현']])
+    expect(screenOf(center).cards.map((card) => [card.id, card.title])).toEqual([['gn_' + local.id.slice(4), '구현']])
   })
 
   it('existing Flow: a lost move and a lost card add, the move commit arrives first, then the draft commit', async () => {
@@ -66,25 +78,37 @@ describe('cards stay on screen after Canvas writes that lost their answer', () =
     expect(center.dropOnCanvas(FLOW, dataTransfer('task', '구현'), 600, 320)).toBe(true)
     await runDueSaves(clock)
     expect(server.pendingCount()).toBe(2)
-    // what the screen shows after the failed saves: the server state before either write
-    expect(screenOf(center).cards).toEqual([{ id: 'gn_r', title: '요구사항', x: 0, y: 0 }])
+    // Both unsaved changes remain visible, and nothing has been stored yet.
+    const local = screenOf(center).cards.find((card) => card.id.startsWith('tmp_'))!
+    expect(local).toMatchObject({ title: '구현' })
+    expect(screenOf(center).cards.find((card) => card.id === 'gn_r')).toMatchObject({ x: 300, y: 200 })
+    expect(storedOf(server).cards).toEqual([{ id: 'gn_r', title: '요구사항', x: 0, y: 0 }])
 
-    // the layout commit first: read again, while the draft is still not stored
+    // The first commit does not discard the still-pending card.
     expect(deliver(server.commit())).toBe(FLOW)
     await runDueSaves(clock)
-    expect(screenOf(center).cards).toEqual([{ id: 'gn_r', title: '요구사항', x: 300, y: 200 }])
+    expect(screenOf(center).cards).toContainEqual(local)
+    expect(storedOf(server).cards).toEqual([{ id: 'gn_r', title: '요구사항', x: 300, y: 200 }])
 
-    // the draft commit after it is still read
+    // The second commit is recovered through the retry without creating the card twice.
     expect(deliver(server.commit())).toBe(FLOW)
+    // The transport gate holds the conflict's read until its connection probe succeeds.
+    await clock.advance(5000)
+    await settle(6)
+    await clock.advance(2000)
+    await settle(6)
     await runDueSaves(clock)
+    await waitUntil(() => expect(center.state.edits[FLOW]?.status).toBe('idle'))
+    await settle(4)
     expect(screenOf(center)).toEqual(storedOf(server))
+    const storedKey = 'gn_' + local.id.slice(4)
     expect(screenOf(center).cards).toEqual([
-      { id: 'gn_1', title: '구현', x: 260, y: 0 },
+      { id: storedKey, title: '구현', x: local.x, y: local.y },
       { id: 'gn_r', title: '요구사항', x: 300, y: 200 },
     ])
 
     // nothing is left waiting: a later answered save's own event is dropped again (applied from its answer)
-    center.moveNode(FLOW, 'gn_1', 500, 40)
+    center.moveNode(FLOW, storedKey, 500, 40)
     await runDueSaves(clock)
     expect(deliver(server.events.at(-1)!)).toBeNull()
     expect(screenOf(center)).toEqual(storedOf(server))

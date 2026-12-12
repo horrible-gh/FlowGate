@@ -4,7 +4,7 @@ export function stripFrontmatter(md: string): string {
   return m ? md.slice(m[0].length) : md
 }
 
-// task 2.4 (the earlier change) — the leading "next-document header".
+// Strip the leading "next-document header".
 //
 // A FlowGate document body can open with a plain 7-line
 // "next_type -> ... -> target_id" block (not YAML frontmatter -- no ---

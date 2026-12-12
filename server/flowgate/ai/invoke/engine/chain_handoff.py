@@ -47,8 +47,8 @@ def _carry_work_executor_provider_id(pending: dict, run: dict) -> Optional[str]:
     Re-deriving from `run` in either case reaches into the CURRENT hop's own run, which —
     once the chain has moved on to its review/rework hop — is the reviewer's own run, not
     the work hop's; that reviewer would then be captured as the work executor and a
-    following rework would wrongly land on the reviewer instead of the original author
-    (human rejection 2026-09-21, rej_01M31D24MZB58B80). Only a truly absent key — the plain
+    following rework would wrongly land on the reviewer instead of the original author.
+    Only a truly absent key — the plain
     inbox handoff payload, which carries no gate fields at all — means "not yet captured".
     """
     if "work_executor_provider_id" in pending:
@@ -103,7 +103,7 @@ def _handoff_bundle(pending: dict, run: Optional[dict]) -> dict:
         # DOES populate run["provider_id"] (with the reviewer's own provider, once that hop
         # itself executes), so the guard here is the `pending` value taking precedence, not
         # the run's value being absent.
-        # rev4 (human rejection 2026-09-21, rej_01M31D24MZB58B80): "captured" is decided by
+        # "captured" is decided by
         # KEY PRESENCE, not `is not None` — see _carry_work_executor_provider_id.
         "work_executor_provider_id": _carry_work_executor_provider_id(pending, run),
         "provider_pinned": _carry(pending, "provider_pinned",
@@ -113,12 +113,12 @@ def _handoff_bundle(pending: dict, run: Optional[dict]) -> dict:
         "default_note": _carry(pending, "default_note", run, "continuation_default_note"),
         "step_timeout_sec": _carry(pending, "step_timeout_sec",
                                    run, "continuation_step_timeout_sec"),
-        # flowgate.default.0443 T0002 (R0001): the "재시작 횟수" pick carries forward
+        # The restart-count selection carries forward
         # the same way the budget pick above does — dropped here, a re-spawned hop
         # silently falls back to RESTART_MAX_ATTEMPTS_DEFAULT.
         "restart_max_attempts": _carry(pending, "restart_max_attempts",
                                        run, "continuation_restart_max_attempts"),
-        # 0414 P0007 handoff point 3·4: the two [검수] maps join the durable bundle. DB0009 §5-3
+        # The two review maps join the durable bundle. The paused-chain contract
         # calls omitting them the worst of the I3 violations — a lost provider means a
         # pricier resume, a lost review selection means "approved with nobody reviewing it".
         "review_count_overrides": _carry(pending, "review_count_overrides",
@@ -272,8 +272,7 @@ def _park_handoff(run: dict, pending: dict, stop_code: str) -> None:
          `REVIEW_NO_VERDICT_STOP_CODE`, fire the failure signal (the earlier implementation — that
          section is entirely about review_no_verdict; nothing in the earlier implementation asks for the other
          six REVIEW_STOP_CODES to speak here). `_finalize_run` could only tag this hop
-         `hop_handoff` — a gate bundle was already queued before it even spawned (the earlier implementation
-         §2.4 "queue first, then launch"), so `respawn_pending` was true and the real
+         `hop_handoff` — a gate bundle was already queued before it even spawned (the queue-first launch order), so `respawn_pending` was true and the real
          reason (e.g. `review_no_verdict`) was not knowable yet. `_notify_chain_failure_
          if_needed` re-reads `run["stop_code"]` to decide whether to speak at all, so
          without this correction a review hop that exhausts its retries here writes a

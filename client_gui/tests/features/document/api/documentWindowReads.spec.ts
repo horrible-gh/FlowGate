@@ -119,11 +119,13 @@ describe('testSpecDocumentRead / toTestSpecDocument', () => {
       caseId: 'C-1',
       title: '케이스 C-1',
       executionMode: 'automated',
+      check: 'code',
+      checker: null,
       required: true,
       category: 'normal',
-      fields: { requirement: '요구 1', precondition: null, input: '입력값', procedure: '1. 연다', expected: '열린다', checkPoints: null, automationRef: 'tests/x.spec.ts', runCommand: null, runCwd: null, testAssets: null },
+      fields: { content: '요구 1', requirement: '요구 1', precondition: null, input: '입력값', procedure: '1. 연다', expected: '열린다', checkPoints: null, automationRef: 'tests/x.spec.ts', runCommand: null, runCwd: null, timeoutSec: null, testAssets: null },
     })
-    expect(read.cases[1]).toMatchObject({ caseId: 'C-2', category: 'boundary', executionMode: 'manual', required: false })
+    expect(read.cases[1]).toMatchObject({ caseId: 'C-2', category: 'boundary', executionMode: 'manual', check: 'manual', checker: 'human', required: false })
     expect(read.rows).toEqual([
       {
         caseId: 'C-1',

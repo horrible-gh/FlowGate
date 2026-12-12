@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'シナリオ',
     card_document_brief: '指示書',
     card_document_brief_blank: '{kind} · 空 — 押して書く',
-    latest_definition_notice: '最新定義 {latest} を表示中。実行はリビジョン {revision} を維持します。保護されたカードと入力は変更できません。',
-    pinned_revision_notice: '実行に固定されたリビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
-    past_revision_notice: 'リビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
     tabs_label: '開いているフロー',
     close_tab: '{name} を閉じる',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'グラフを読み込めませんでした',
     document_storage_unwritable: '保存失敗: 文書ストレージエラー。編集内容は保持されています。',
     retry: '再試行',
-    sample_data: 'サンプルデータ',
     canvas_label: '{name} キャンバス',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {

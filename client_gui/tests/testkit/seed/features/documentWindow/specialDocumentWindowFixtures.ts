@@ -298,3 +298,26 @@ export const escapedRecord = {
   unmapped: [],
   conflicts: [],
 }
+
+/** F81's server scenario_report, shared by TS and TSR. The rows, not the report Markdown, are authoritative. */
+export function scenarioReport(
+  first: 'pass' | 'fail' | 'not_run' = 'pass',
+  second: 'pass' | 'fail' | 'not_run' = 'fail',
+  overallComment: string | null = '두 케이스를 확인했습니다.',
+): Record<string, unknown> {
+  const results = [first, second]
+  return {
+    run_id: 'run-1',
+    counts: { total: 2, pass: results.filter(r => r === 'pass').length, fail: results.filter(r => r === 'fail').length,
+      skip: 0, not_run: results.filter(r => r === 'not_run').length },
+    overall_comment: overallComment,
+    cases: [
+      { case_id: 'C-1', title: '올바른 비밀번호', check: 'code', checker: null, result: first,
+        result_by: first === 'not_run' ? null : { kind: 'ai', name: 'runner' }, open_remarks: 0, resolved_remarks: 0,
+        evidence: { input: 0, log: 2, output: 0, total: 2 } },
+      { case_id: 'C-2', title: '잠긴 계정', check: 'manual', checker: 'human', result: second,
+        result_by: second === 'not_run' ? null : { kind: 'human', name: 'worker' }, open_remarks: 1, resolved_remarks: 0,
+        evidence: { input: 0, log: 0, output: 0, total: 0 } },
+    ],
+  }
+}

@@ -1,4 +1,4 @@
-"""The command run queue rows (F127-5, migration 221 ``command_runs``).
+"""The command run queue rows (migration 221, ``command_runs``).
 
 One row per command request of the AI, card and test lines and of TR approval validation
 (``selfcheck``; Self-check runs keep their own rows in ``tr_self_check_runs``). Status: queued -> running -> completed | failed | cancelled.
@@ -180,8 +180,8 @@ def finish(run_id: str, owner: str | None, status: str, *, exit_code: int | None
            duration_ms: int | None = None, stdout_raw: bytes | None = None,
            stderr_raw: bytes | None = None) -> dict | None:
     """End a running row, fenced to the claim ``owner`` (the worker's). ``duration_ms``: how long the
-    command's process ran from its start to its exit (F172-12), None when no process ran.
-    ``stdout_raw`` / ``stderr_raw``: each stream's last lines as the bytes written (F172-12,
+    command's process ran from its start to its exit; None when no process ran.
+    ``stdout_raw`` / ``stderr_raw``: each stream's last lines as the bytes written (see
     ``executor.output_lines``), kept apart from the row's columns (``output_raw``)."""
     now = now_iso()
     affected = get_store()._execute_affected(
@@ -196,7 +196,7 @@ def finish(run_id: str, owner: str | None, status: str, *, exit_code: int | None
 
 
 def output_raw(run_id: str) -> tuple[bytes | None, bytes | None]:
-    """F172-12: ``(stdout, stderr)`` of a finished run as the bytes the command wrote (each stream's last
+    """``(stdout, stderr)`` of a finished run as the bytes the command wrote (each stream's last
     ``executor.OUTPUT_LINES`` lines). Not in ``_COLUMNS``: the rows the queue polls and lists stay small.
     None where the run kept none (no process, a recovered end, a row from before migration 232)."""
     row = get_store()._fetch_one(
@@ -231,7 +231,8 @@ FORCE_ENDED_PREFIX = "force_ended:"
 
 
 def force_end(run_id: str, error_code: str) -> dict | None:
-    """명령 실행 screen [강제종료]: end a running row now, whoever holds its claim. The claim moves
+    """Force-end a running row from the command execution screen, whoever holds its claim.
+    The claim moves
     to ``force_ended:<claim>`` so a worker still alive can renew, record or end nothing more; its
     RAM goes back to the budget. None = the row is not running."""
     now = now_iso()
@@ -317,7 +318,7 @@ def lapsed(host: str) -> list[dict]:
 
 
 def by_source(source_ref: str) -> list[dict]:
-    """Queued and running rows of one ``source_ref`` (F127-8: a card run's requests)."""
+    """Queued and running rows of one ``source_ref`` (a card run's requests)."""
     rows = get_store()._fetch_all(
         f"SELECT {_COLUMNS} FROM command_runs WHERE source_ref = ? AND status IN ('queued', 'running')"
         " ORDER BY queue_order, run_id", [source_ref]) or []

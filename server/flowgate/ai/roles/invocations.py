@@ -1,4 +1,4 @@
-"""L-3 launch journal. Evidence failures never change admission or execution."""
+"""AI launch journal. Evidence failures never change admission or execution."""
 from copy import deepcopy
 from datetime import datetime, timezone
 from functools import wraps
@@ -276,7 +276,7 @@ def flush(run, final=False):
         for record in sorted(run.get("invocations", []), key=lambda r: r["create_seq"]):
             if not store.write_record(record):
                 log.warning("role invocation prefix not stored at %s", record["inv_id"])
-                break  # S-1: no later insert may overtake this record.
+                break  # No later insert may overtake this record.
             saved.append(record)
             if record["inv_id"] in outputs and store.write_output(outputs[record["inv_id"]]):
                 outputs.pop(record["inv_id"], None)  # this launch's own output, stored once
@@ -291,8 +291,8 @@ def flush(run, final=False):
                     log.warning("role invocation root not filled for %s", record["inv_id"])
     finally:
         if final:
-            run["invocations"] = saved  # S-2: dropped suffix cannot become a later Q&A target.
-            run["_invocations_closed"] = True  # S-2: never write after final handoff.
+            run["invocations"] = saved  # Dropped suffix cannot become a later Q&A target.
+            run["_invocations_closed"] = True  # Never write after final handoff.
 
 
 @guarded
@@ -454,7 +454,7 @@ def refused(origin, exc, graph_exec_id=None):
         return
     run = {"invocation_origin": origin, "graph_exec_id": graph_exec_id}
     record = _new(run, refusal=code)
-    if store.write_record(record):  # S-4: one attempt, no late save.
+    if store.write_record(record):  # One attempt, no late save.
         message = detail.get("message") if isinstance(detail.get("message"), str) else None
         store.write_output({"inv_id": record["inv_id"], "ai_run_id": None, "launch_no": None, "body": None,
                             "stderr_tail": None, "stdout_tail": None, "register_errors_json": None,

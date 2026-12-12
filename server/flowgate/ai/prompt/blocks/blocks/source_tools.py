@@ -45,7 +45,7 @@ def remote_source_crud_lines(
     names = tool_registry.tool_names(kind, action_scope)
     if not names:
         # kind=none: sequence-edit / test-run tokens get no tools at all, and there is
-        # nothing to advertise. Matches the empty list /help/tools returns them (P0005 normal-3).
+        # nothing to advertise. Matches the empty list /help/tools returns them.
         return []
     text = tool_registry.MENTION_LINES[loc]
     return [

@@ -42,10 +42,10 @@ export interface PlanServer {
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
 /** The server's save: the body as sent, new cards named, the revision bumped. */
-export function savedAnswer(payload: { base_revision_no: number; body: Record<string, any> }): Record<string, unknown> {
+export function savedAnswer(payload: { base_revision_no: number; body: Record<string, any> }, reviewStatus: unknown): Record<string, unknown> {
   const body = clone(payload.body)
   for (const step of body.steps) if (!step.card_id) step.card_id = `c_new_${step.pair_role === 'result' ? step.pair_key : step.key}`
-  return { ok: true, doc_id: PLAN_DOC, revision_no: payload.base_revision_no + 1, title: '작업계획 (저장됨)', doc_review_status: 'pending_review', body, warnings: [] }
+  return { ok: true, doc_id: PLAN_DOC, revision_no: payload.base_revision_no + 1, title: '작업계획 (저장됨)', doc_review_status: reviewStatus, body, warnings: [] }
 }
 
 export const DEPLOY_STATUS_ROUTE = 'GET /api/v1/documents/:doc/work-plan/deploy'
@@ -85,7 +85,7 @@ export function servePlan(): PlanServer {
   }
   const readReply = (): Reply => server.readReply ?? apiFake.ok(clone(server.answer))
   const saveReply = (request: RecordedRequest): Reply => {
-    const saved = savedAnswer(request.body as SavedPlan)
+    const saved = savedAnswer(request.body as SavedPlan, server.answer.doc_review_status)
     if (server.persist) server.answer = { ...server.answer, ...clone(saved) }
     return apiFake.ok(saved)
   }

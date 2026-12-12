@@ -36,7 +36,7 @@
 // selected `key` to whatever Designer/Git/Project action it means via the `select` event;
 // this component never hardcodes an action name.
 //
-// F160-3: opened from the Designer, the menu carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere). Its
+// Opened from the Designer, the menu follows its overall font size zoom (`popupZoom`, 1 elsewhere). Its
 // place stays in viewport px (the pointer, kept inside the window by its measured rect) and is divided by that zoom
 // only when drawn (`popupPx`).
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'

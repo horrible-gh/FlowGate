@@ -484,6 +484,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           editable,
           structureEditable: node.structureEditable === true && !marks.protectedNodeIds.has(node.id),
           definitionExists: !!node.definition,
+          orphanDeletable: center.orphanDeletable(entry.flowId, node.id),
           hasCardId: cardCopyId(node.cardRef, node.document?.docId) !== null,
           writable: !center.isFlowReadOnly(entry.flowId),
         },
@@ -532,7 +533,9 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       } else if (request.command === 'canvas.selectAll') {
         deps.selectAll(scope.flowId)
       } else if (request.command === 'node.delete' && scope.kind === 'node') {
-        center.removeNode(scope.flowId, scope.nodeId)
+        // F178-4: an orphan empty document card deletes its document (not a draft edit); the other cards as before.
+        if (center.orphanDeletable(scope.flowId, scope.nodeId)) void center.deleteOrphanDocument(scope.flowId, scope.nodeId)
+        else center.removeNode(scope.flowId, scope.nodeId)
       } else if (request.command === 'edge.disconnect' && scope.kind === 'edge') {
         center.removeEdge(scope.flowId, scope.edgeId)
       } else if (request.command === 'edge.continueLine' && scope.kind === 'edge') {

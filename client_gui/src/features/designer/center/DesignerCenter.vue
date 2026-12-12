@@ -73,7 +73,6 @@
           :selected-node-ids="view?.selectedNodeIds ?? []"
           :select-mode="center.selectMode.value"
           :view-request="center.viewRequest.value?.flowId === activeTab.flowId ? center.viewRequest.value : null"
-          :sample="center.isSampleSource"
           :placing="placing"
           :move-step="moveStep"
           @select-node="center.selectNode(activeTab.flowId, $event)"
@@ -107,7 +106,6 @@
           :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -151,7 +149,6 @@ import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGi
 import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
-import RevisionNotice from './RevisionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
@@ -342,20 +339,6 @@ const timeMachineNumbers = computed(() => {
 </script>
 
 <style scoped>
-.designer-storage-error {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: var(--fg2-bg);
-  color: var(--fg2-danger, #c43b3b);
-}
-
 .designer-center {
   display: flex;
   flex: 1 1 auto;

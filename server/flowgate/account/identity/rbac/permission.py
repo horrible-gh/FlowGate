@@ -1,4 +1,4 @@
-"""Project role calculator and permission lookup (design 0004-D §2.2, §2.4, §3.3).
+"""Project role calculator and permission lookup.
 
 The final permission of a person on a project:
 

@@ -153,7 +153,7 @@ def notifications(
 ):
     """🔔 notification center feed: persistent document-inflow history + unread count.
 
-    R0001 (group 0045) / NR0003 option A. Reads the same workflow_events the dashboard does, but adds the
+    Reads the same workflow_events the dashboard does, but adds the
     per-user unread watermark so the header bell can show "unread N" without entering the dashboard.
     """
     del request
@@ -189,7 +189,7 @@ def notifications_seen(
     project_id: str,
     current_user: dict = Depends(_dashboard_current_user),
 ):
-    """Mark the 🔔 feed as read up to now (clears the unread badge). R0001 group 0045 / NR0003 option A."""
+    """Mark the 🔔 feed as read up to now (clears the unread badge)."""
     del request
     user_id, failure = _authorize_project(project_id, current_user)
     if failure is not None:

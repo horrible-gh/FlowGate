@@ -173,7 +173,7 @@ def fence_job(svc, row: dict) -> bool:
 
 
 def _fence_run(svc, run_id: str) -> bool:
-    """Revoke every token the run's Jobs carried (restart: §3-4 step 1)."""
+    """Revoke every token the run's Jobs carried on restart."""
     rows = _store()._fetch_all(
         "SELECT DISTINCT ai_token_id FROM agent_jobs WHERE ai_run_id = ? AND ai_token_id IS NOT NULL",
         [run_id])
@@ -268,7 +268,7 @@ def _graph_lease_deadline() -> str:
 
 
 def _heartbeat_hold(hold: dict) -> None:
-    """Keep a held run's leases from the expiry-based reclaim (§3-4 step 3)."""
+    """Keep a held run's leases from the expiry-based reclaim."""
     from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
     run_id = hold["run_id"]
     lease = db_group_ai_leases.get_by_run_id(run_id)

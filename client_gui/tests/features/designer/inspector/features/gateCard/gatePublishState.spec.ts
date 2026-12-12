@@ -22,9 +22,15 @@ describe('the publish state of a gate', () => {
     expect(gateResult({ status: 'open', gate }).archived).toBe(false)
   })
 
-  it('waits for confirmation without a decision and keeps the display of an old rejection', () => {
+  it('waits for confirmation without a current receipt and displays a current successful rejection', () => {
     expect(gateResult({ status: 'open' }).key).toBe('before')
-    expect(gateResult({ status: 'rejected' }).key).toBe('rejected')
+    expect(gateResult({ status: 'rejected' }).key).toBe('before')
+    const attemptId = 'attempt_1'
+    const rejectedGate = (receiptAttempt: string) => toRunGateState(gateBody({
+      decision: { ...gateReceipt(receiptAttempt, false), result: 'rejected' },
+    }))!
+    expect(gateResult({ status: 'rejected', attemptId, gate: rejectedGate(attemptId) }).key).toBe('rejected')
+    expect(gateResult({ status: 'rejected', attemptId, gate: rejectedGate('previous') }).key).toBe('before')
   })
 
   it('lights the archive chip only for the current successful receipt, also after a Time Machine', () => {

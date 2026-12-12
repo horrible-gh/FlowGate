@@ -1,4 +1,4 @@
-"""L-1 §2.5/2.6/2.9: read-only role resolution and legacy truth tables."""
+"""Read-only role resolution and legacy truth tables."""
 from dataclasses import dataclass, field
 import logging
 from flowgate.ai.roles import availability, assignment_store, role_store
@@ -82,42 +82,42 @@ def resolve_legacy(kind, role, inputs, ctx=None, *, project_id=None):
     if role == "review":
         count = stored.get("review_count")
         if count is None:
-            return result("no_review")                          # R-1
+            return result("no_review")
         if type(count) is not int:
-            return result("needs_setup", "store_error")         # R-2
+            return result("needs_setup", "store_error")
         if count == 0:
-            return result("no_review")                          # R-3
+            return result("no_review")
         value = stored.get("review_ai")
         state = _id_state(value)
         if state == "broken":
-            return result("needs_setup", "store_error")         # R-4
-        return ai(value) if state == "present" else result("needs_setup")  # R-5/6
+            return result("needs_setup", "store_error")
+        return ai(value) if state == "present" else result("needs_setup")
     if node is None:
-        return result("needs_setup", "store_error")             # C-2
+        return result("needs_setup", "store_error")
     actor = node.get("assignee_kind")
     if actor not in (None, "human", "ai"):
-        return result("needs_setup", "store_error")             # I-1/E-1
+        return result("needs_setup", "store_error")
     if actor == "human":
-        return result("person")                                 # I-2/E-2
+        return result("person")
     if role == "instruction" and kind == fields.RUN:
         value = stored.get("instruction_ai")
         state = _id_state(value)
         if state == "broken":
-            return result("needs_setup", "store_error")         # I-3
+            return result("needs_setup", "store_error")
         if state == "present":
-            return ai(value)                                    # I-4
+            return ai(value)
     value = stored.get("run_ai")
     state = _id_state(value)
     if state == "broken":
-        return result("needs_setup", "store_error")             # I-5/E-3
+        return result("needs_setup", "store_error")
     if state == "present":
-        return ai(value)                                        # I-6/E-4
+        return ai(value)
     pid = node.get("assignee_provider_id")
     if actor == "ai":
-        return ai(pid) if _id_state(pid, True) == "present" else result("needs_setup")  # I-7/8,E-5/6
+        return ai(pid) if _id_state(pid, True) == "present" else result("needs_setup")
     if role == "execution" and kind == fields.PLAN:
-        return result("person")                                 # E-7
-    return result("needs_setup")                                # I-9/E-8
+        return result("person")
+    return result("needs_setup")
 
 
 def resolve_role(flow_id, node, role, ctx=None, *, project_id=None, inputs=None):

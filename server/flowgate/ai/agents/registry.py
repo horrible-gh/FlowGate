@@ -211,7 +211,7 @@ class AgentService:
   return self.get(aid)
  @synchronized
  def delete(self,aid):
-  """flowgate.v02test.0019: registration history no longer blocks deleting. The row, its ID and
+  """Registration history does not block deletion. The row, its ID and
   every history row stay (credentials RESTRICT, enrollments CASCADE); deleted_at takes it off the
   list. Its credential and pending token are revoked in the same transaction (as revoke() does),
   so the deleted Agent can no longer connect or take Jobs."""

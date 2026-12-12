@@ -9,7 +9,7 @@ import { settle } from '@testkit/time/settle'
 import { httpError } from '@testkit/network/httpErrors'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { windowsUi, type WindowsUi } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowHarness'
-import { fullCases, savedWith, setView, testCardWindowServer, type WindowServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowServer'
+import { fullCases, fullCasePayloads, savedWith, setView, testCardWindowServer, type WindowServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowServer'
 import { TS_DOC } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import { fakeClock } from '@testkit/time/fakeClock'
 
@@ -28,13 +28,22 @@ afterEach(() => ui.dispose())
 const segmentOn = (w: VueWrapper, name: string) => w.get(`[data-test="${name}"]`).findAll('button').find((b) => b.attributes('aria-checked') === 'true')!.text()
 const pick = (w: VueWrapper, name: string, label: string) => w.get(`[data-test="${name}"]`).findAll('button').find((b) => b.text() === label)!.trigger('click')
 
-/** The fields of a new case (TC-3): the title, requirement, procedure, expected result and the run command. */
+/** The text drafts are opened in their own modeless windows, then saved together by the case. */
+async function fillText(w: VueWrapper, field: string, value: string) {
+  if (!w.find('[data-test="case-' + field + '"]').exists()) {
+    await w.get('[data-test="case-edit-' + field + '"]').trigger('click')
+    await settle(2)
+  }
+  await w.get('[data-test="case-' + field + '"]').setValue(value)
+}
+
+/** The fields of a new case: its title, content, procedure, expected result and command. */
 async function fillNewCase(w: VueWrapper) {
   await w.get('[data-test="case-title"]').setValue('New case')
-  await w.get('[data-test="case-requirement"]').setValue('R new')
-  await w.get('[data-test="case-procedure"]').setValue('Inspect')
-  await w.get('[data-test="case-expected"]').setValue('Visible')
-  await w.get('[data-test="case-command"]').setValue('node --test tests/new.test.mjs')
+  await fillText(w, 'content', 'R new')
+  await fillText(w, 'procedure', 'Inspect')
+  await fillText(w, 'expected', 'Visible')
+  await fillText(w, 'command', 'node --test tests/new.test.mjs')
 }
 
 describe('a new case is saved with its hidden fields and its time limit', () => {
@@ -44,8 +53,8 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
     await fillNewCase(w)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     const body = server.saved('spec')[0]
-    expect(body.cases.slice(0, 2)).toEqual(fullCases())
-    expect(body.cases[2]).toMatchObject({ case_id: 'TC-3', title: 'New case', requirement: 'R new', procedure: 'Inspect', expected: 'Visible', check_points: 'Visible',
+    expect(body.cases.slice(0, 2)).toEqual(fullCasePayloads())
+    expect(body.cases[2]).toMatchObject({ case_id: 'TC-3', title: 'New case', content: 'R new', procedure: 'Inspect', expected: 'Visible', check_points: null, check: 'code',
       automation_ref: null, run_command: 'node --test tests/new.test.mjs' })
     expect(ui.session().windows.case.open).toBe(false)
     ui.session().openWindow('case', 'TC-3'); await settle(3)
@@ -78,73 +87,78 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
 })
 
 describe('verification modes and the case save contract', () => {
-  it.each([['코드 실행', 'automated'], ['AI 확인', 'ai'], ['사람 확인', 'manual']] as const)('selects, saves and reopens %s', async (label, mode) => {
+  it.each([['코드 실행', 'code'], ['수동 확인', 'manual']] as const)('selects, saves and reopens %s', async (label, mode) => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
-    if (mode === 'manual') await pick(w, 'case-mode', 'AI 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    if (mode === 'manual') await pick(w, 'case-mode', '코드 실행')
     await pick(w, 'case-mode', label); await settle(2)
     expect(segmentOn(w, 'case-mode')).toBe(label)
-    expect(w.find('[data-test="case-command"]').exists()).toBe(mode === 'automated')
+    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(mode === 'code')
     expect(w.find('[data-test="case-ai-hint"]').exists()).toBe(false)
-    if (mode === 'automated') await w.get('[data-test="case-command"]').setValue('node --test tests/manual.test.mjs')
+    if (mode === 'code') await fillText(w, 'command', 'node --test tests/manual.test.mjs')
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     const body = server.saved('spec')[0]
-    expect(body.cases[0]).toEqual(fullCases()[0])
-    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', execution_mode: mode, required: false,
-      automation_ref: mode === 'automated' ? null : 'keep/old.py', ...(mode === 'automated' ? { run_command: 'node --test tests/manual.test.mjs' } : {}) })
+    expect(body.cases[0]).toEqual(fullCasePayloads()[0])
+    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', check: mode, checker: mode === 'code' ? null : 'human', required: false,
+      automation_ref: mode === 'code' ? null : 'keep/old.py', ...(mode === 'code' ? { run_command: 'node --test tests/manual.test.mjs' } : {}) })
     expect(ui.session().windows.case.open).toBe(false)
     ui.session().openWindow('case', 'TC-2'); await settle(3)
     expect(segmentOn(w, 'case-mode')).toBe(label)
   })
 
-  // A new case starts on the leftmost choices; a stored case keeps what it has.
-  it('starts a new case on Code execution · Ignore and continue and saves those defaults', async () => {
+  it('retains a saved AI checker when a manual case is edited', async () => {
+    setView(server, { cases: [fullCases()[0], { ...fullCases()[1], execution_mode: 'ai', check: 'manual', checker: 'ai' }] })
+    const w = await ui.render(['case'], 'TC-2')
+    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    await w.get('[data-test="case-title"]').setValue('AI checked')
+    await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
+    expect(server.saved('spec')[0].cases[1]).toMatchObject({ case_id: 'TC-2', title: 'AI checked', check: 'manual', checker: 'ai', required: false })
+    expect(server.saved('spec')[0].cases[0]).toEqual(fullCasePayloads()[0])
+    ui.session().openWindow('case', 'TC-2'); await settle(3)
+    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+  })
+
+  it('starts a new code case and saves the new schema defaults', async () => {
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
-    expect(segmentOn(w, 'case-required')).toBe('무시하고 진행')
-    expect(w.find('[data-test="case-command"]').exists()).toBe(true)
-    await w.get('[data-test="case-title"]').setValue('Defaults')
-    await w.get('[data-test="case-command"]').setValue('node --test tests/defaults.test.mjs')
-    await w.get('[data-test="case-requirement"]').setValue('R new')
-    await w.get('[data-test="case-procedure"]').setValue('Inspect')
-    await w.get('[data-test="case-expected"]').setValue('Visible')
+    expect(w.find('[data-test="case-required"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(true)
+    await fillNewCase(w)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     const body = server.saved('spec')[0]
-    expect(body.cases.slice(0, 2)).toEqual(fullCases())
-    expect(body.cases[2]).toMatchObject({ case_id: 'TC-3', execution_mode: 'automated', required: false, category: 'normal', automation_ref: null })
+    expect(body.cases.slice(0, 2)).toEqual(fullCasePayloads())
+    expect(body.cases[2]).toMatchObject({ case_id: 'TC-3', check: 'code', checker: null, required: true, category: null, automation_ref: null })
   })
 
-  it('opens a stored case on its own choices, not the new-case defaults', async () => {
+  it('opens a stored case on its own check rather than the new-case default', async () => {
     const w = await ui.render(['case'])
-    expect(segmentOn(w, 'case-mode')).toBe('코드 실행'); expect(segmentOn(w, 'case-required')).toBe('다음 단계 중단')
+    expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('사람 확인'); expect(segmentOn(w, 'case-required')).toBe('무시하고 진행')
+    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-required"]').exists()).toBe(false)
   })
 
-  it('saves a new optional case in an all-optional scenario without changing its selection', async () => {
+  it('adds a new case without changing the hidden required flags of an all-optional scenario', async () => {
     setView(server, { cases: fullCases().map((c) => ({ ...c, required: false })) })
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
-    expect(segmentOn(w, 'case-required')).toBe('무시하고 진행')
-    await w.get('[data-test="case-title"]').setValue('Optional by default')
-    await w.get('[data-test="case-command"]').setValue('node --test tests/optional.test.mjs')
-    await w.get('[data-test="case-requirement"]').setValue('R new')
-    await w.get('[data-test="case-procedure"]').setValue('Inspect')
-    await w.get('[data-test="case-expected"]').setValue('Visible')
+    await fillNewCase(w)
     expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')[0].cases[2]).toMatchObject({ case_id: 'TC-3', execution_mode: 'automated', required: false })
+    expect(server.saved('spec')[0].cases.slice(0, 2)).toEqual(fullCasePayloads().map(c => ({ ...c, required: false })))
+    expect(server.saved('spec')[0].cases[2]).toMatchObject({ case_id: 'TC-3', check: 'code', required: true })
   })
 
-  it('saves all cases as optional and reopens the selected failure policy', async () => {
+  it('preserves both legacy required flags while editing and reopening a saved case', async () => {
     const w = await ui.render(['case'])
-    await pick(w, 'case-required', '무시하고 진행'); await settle(2)
-    expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeUndefined()
+    await w.get('[data-test="case-title"]').setValue('Updated title')
+    expect(w.find('[data-test="case-required"]').exists()).toBe(false)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect((server.saved('spec')[0].cases as { required: boolean }[]).every((c) => !c.required)).toBe(true)
+    expect(server.saved('spec')[0].cases).toEqual([{ ...fullCasePayloads()[0], title: 'Updated title' }, fullCasePayloads()[1]])
     ui.session().openWindow('case', 'TC-1'); await settle(3)
-    expect(segmentOn(w, 'case-required')).toBe('무시하고 진행')
+    expect(w.get('[data-test="case-title"]').element).toHaveProperty('value', 'Updated title')
   })
 
   it('deletes the only required case without changing remaining optional cases', async () => {
@@ -153,7 +167,7 @@ describe('verification modes and the case save contract', () => {
     expect(w.get('[data-test="case-delete-submit"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-delete-submit"]').trigger('click'); await settle(3)
     expect(server.saved('spec').at(-1)).toMatchObject({ title: 'Keep H1' })
-    expect(server.saved('spec').at(-1)!.cases).toEqual([fullCases()[1]])
+    expect(server.saved('spec').at(-1)!.cases).toEqual([fullCasePayloads()[1]])
   })
 
   it('deletes the last case and returns to an authorable empty scenario', async () => {
@@ -168,14 +182,14 @@ describe('verification modes and the case save contract', () => {
     expect(ui.session().openWindow('case', '__new__')).toBe(true)
   })
 
-  it('fills the hidden fields the server requires only when the edited case has none', () => {
+  it('retains null hidden fields that the current case contract does not require', () => {
     setView(server, { cases: [{ ...fullCases()[0], category: null, check_points: null }, fullCases()[1]] })
     const cases = toTestSpecView(server.views.get(TS_DOC)!).details!.cases
     const draft = caseDraft(cases[0], cases, 'Keep H1')
     draft.title = 'Edited'
     const payload = mergeCase(cases, draft)
-    expect(payload[0]).toMatchObject({ title: 'Edited', category: 'normal', check_points: 'Sorted' })
-    expect(payload[1]).toEqual(fullCases()[1])
+    expect(payload[0]).toMatchObject({ title: 'Edited', category: null, check_points: null })
+    expect(payload[1]).toEqual(fullCasePayloads()[1])
   })
 })
 
@@ -187,9 +201,9 @@ describe('the first case, the edit after approval, the run and the remark resolu
     ui.session().closeWindow('case'); expect(ui.session().openWindow('case', '__new__')).toBe(true); await settle(3)
     expect(w.find('[data-test="case-conflict"]').exists()).toBe(false)
     await w.get('[data-test="case-title"]').setValue('First')
-    await w.get('[data-test="case-procedure"]').setValue('Run it')
-    await w.get('[data-test="case-expected"]').setValue('Works')
-    await w.get('[data-test="case-command"]').setValue('node --test tests/first.test.mjs')
+    await fillText(w, 'procedure', 'Run it')
+    await fillText(w, 'expected', 'Works')
+    await fillText(w, 'command', 'node --test tests/first.test.mjs')
     expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     expect(server.saved('spec')).toHaveLength(1)
@@ -210,7 +224,7 @@ describe('the first case, the edit after approval, the run and the remark resolu
     expect(w.get('[data-test="case-delete"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-delete"]').trigger('click')
     await w.get('[data-test="case-delete-submit"]').trigger('click'); await settle(3)
-    expect(server.saved('spec').at(-1)!.cases).toEqual([fullCases()[1]])
+    expect(server.saved('spec').at(-1)!.cases).toEqual([fullCasePayloads()[1]])
     expect(ui.session().windows.case.open).toBe(false)
     expect(ui.session().cases.value.map((c) => c.caseId)).toEqual(['TC-2'])
     expect(w.find('[data-case="TC-1"]').exists()).toBe(false)
@@ -242,7 +256,7 @@ describe('the first case, the edit after approval, the run and the remark resolu
     const w = await ui.render(['case'])
     await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
     expect(w.find('[data-test="case-run-failure"]').exists()).toBe(true)
-    await w.get('[data-test="case-command"]').setValue('node --test tests/changed.test.mjs')
+    await fillText(w, 'command', 'node --test tests/changed.test.mjs')
     expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-test="case-run-reason"]').exists()).toBe(true)
   })
@@ -280,7 +294,7 @@ describe('the case pass reasons without a working folder', () => {
     expect(w.get('[data-test="case-pass-reason"]').attributes('data-reason')).toBe(passReason)
     expect(w.get('[data-test="case-pass-reason"]').text()).toContain(passReason === 'exit_zero_required' ? '정상 종료' : '출력 증거 파일')
     await buttons.find((button) => button.text() === '합격')!.trigger('click'); await settle(3)
-    expect(server.requests('POST', '/test-results').at(-1)!.body).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-1', status: 'PASS' }] })
+    expect(server.requests('POST', '/test-results').at(-1)!.body).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-1', result: 'pass' }] })
     expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
   })
 })

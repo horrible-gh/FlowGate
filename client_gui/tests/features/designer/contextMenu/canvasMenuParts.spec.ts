@@ -46,8 +46,11 @@ describe('card run items in the card menu', () => {
       const model = canvasMenu({ target: target as never, available: { ...available, canSelectAll: true, graphReady: true, hasSaveTarget: true }, connected, runItems, definitions })
       expect(actions(model.items).some((item) => item.command.startsWith('node.run.'))).toBe(false)
     }
-    expect(canvasMenu({ target: targets[7] as never, available, connected: firstConnected, runItems }).items.map((item) => item.key))
-      .toEqual(['node.detail', 'node-copy', 'node.copy', 'node-delete', 'node.delete'])
+    const disconnected = canvasMenu({ target: targets[7] as never, available, connected: firstConnected, runItems })
+    // The collapsed separator has no user-visible identity; the action grouping must remain intact.
+    expect(outline(disconnected.items)).toEqual(['node.detail', '|', 'node.copy', '|', 'node.delete'])
+    expect(disconnected.request('node.run.holdSet')).toBeNull()
+    expect(disconnected.request('node.run.timeMachine')).toBeNull()
   })
 })
 
@@ -101,6 +104,21 @@ describe('alignment menus follow the Edit menu alignment submenu', () => {
         available: { editable: true, structureEditable: true, definitionExists: true } })
       expect(actions(model.items).some((item) => item.command.endsWith('.arrange'))).toBe(false)
     }
+  })
+})
+
+// F178-4: an orphan empty document card turns 삭제 on; any other card keeps its rule.
+describe('orphan empty document card delete', () => {
+  const deleteOf = (available: object) =>
+    actions(canvasMenu({ target: targets[7] as never, available: available as never, connected: firstConnected }).items)
+      .find((item) => item.command === 'node.delete')!
+  it('is on for an orphan empty document card although it has no definition and its Flow draft is not editable', () => {
+    expect(deleteOf({ editable: false, structureEditable: false, definitionExists: false, orphanDeletable: true }).disabled).toBe(false)
+  })
+  it('keeps the old rule for every other card', () => {
+    expect(deleteOf({ editable: false, structureEditable: false, definitionExists: false }).disabled).toBe(true)
+    expect(deleteOf({ editable: true, structureEditable: true, definitionExists: false, orphanDeletable: false }).disabled).toBe(true)
+    expect(deleteOf({ editable: true, structureEditable: true, definitionExists: true }).disabled).toBe(false)
   })
 })
 

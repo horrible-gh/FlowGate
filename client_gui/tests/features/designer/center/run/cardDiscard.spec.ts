@@ -27,9 +27,15 @@ describe('the card menu: discard and discard cancel', () => {
     expect(find('discard', { busy: true })).toMatchObject({ disabled: true, reason: 'busy' })
   })
 
-  it('a discarded card offers only discard cancel (no Hold, no rewind)', () => {
-    expect(menu({ discarded: true })).toEqual([{ key: 'discard_cancel', disabled: false, reason: null, danger: false }])
+  it('a discarded card offers discard cancel and deletion but no Hold or rewind', () => {
+    expect(menu({ discarded: true })).toEqual([
+      { key: 'discard_cancel', disabled: false, reason: null, danger: false },
+      { key: 'delete', disabled: true, reason: null, danger: true },
+    ])
     expect(find('discard_cancel', { discarded: true, busy: true })).toMatchObject({ disabled: true, reason: 'busy' })
+    expect(find('delete', { discarded: true, deletable: true, deleteLock: null })?.disabled).toBe(false)
+    expect(find('delete', { discarded: true, deletable: true, deleteLock: 'run' })?.disabled).toBe(true)
+    expect(find('delete', { discarded: true, deletable: false, deleteLock: null })?.disabled).toBe(true)
   })
 
   it('is not offered without the source, on an unsaved card or a v0.1 / conflicting Flow', () => {

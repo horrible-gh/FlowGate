@@ -3,7 +3,7 @@
 Single source of truth for the miniplayer pause/resume state (paused_store).
 One row = one user-paused continuous chain. UNIQUE(group_id) enforces "at most one
 paused row per group" and is the upsert conflict key; pending_q_doc_ids is NEVER
-stored here — it is derived live from the group's open Q documents (DB0010 §4).
+stored here — it is derived live from the group's open Q documents.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 
 def load_json_map(value) -> Optional[dict]:
-    """Read one of the JSON-text selection columns back, defensively (0365 DB0004 §2-2).
+    """Read one of the JSON-text selection columns back, defensively.
 
     Missing, corrupt, or non-object text degrades to None: a single damaged row must never
     block a resume — it only loses that row's per-step selections. Accepts a dict as-is so
@@ -37,11 +37,11 @@ def load_json_map(value) -> Optional[dict]:
 
 
 def dump_json_map(value) -> Optional[str]:
-    """Serialize a selection map for storage (0365 DB0004 §2-2).
+    """Serialize a selection map for storage.
 
     ensure_ascii=False keeps the Korean handoff-note text readable in the column. "No
     selection" has exactly ONE representation — NULL — so an empty or unusable map
-    normalizes to None (invariant I4).
+    normalizes to None.
     """
     parsed = load_json_map(value)
     if parsed is None:
@@ -138,15 +138,14 @@ def upsert(
     # upsert overwrites every column, so a caller that omits it wipes the pick and a resumed
     # hop silently falls back to HOP_TIMEOUT_SEC.
     continuation_step_timeout_sec: Optional[int] = None,
-    # flowgate.default.0443 T0002 (R0001): the "재시작 횟수" pick the chain was started
+    # The restart-count selection the chain was started
     # with. Same "every caller MUST pass it" contract as the column above.
     continuation_restart_max_attempts: Optional[int] = None,
-    # 0414 DB0009 §4-1: the [검수] selections (per-step review count and reviewer) the run
-    # was started with. Same invariant I3 as every column above — this upsert overwrites
+    # The review selections (per-step review count and reviewer) the run
+    # was started with. Same requirement as every column above — this upsert overwrites
     # EVERY column, so a caller that omits them wipes the stored selections and the chain
-    # resumes with no review gate at all. DB0009 §5-3 calls that out as strictly worse than
-    # the 0365 provider loss: losing a provider means "resumed on a pricier provider",
-    # losing these means "approved with nobody reviewing it" (invariant R1).
+    # resumes with no review gate at all. Losing a provider can increase cost;
+    # losing these can approve work without any review.
     continuation_review_count_overrides=None,
     continuation_reviewer_overrides=None,
 ) -> None:
@@ -161,7 +160,7 @@ def upsert(
     mark a chain that a *system* stop (not the user) parked here so the miniplayer
     can surface it with the same [resume] affordance. Existing call sites (user
     pauses) omit these and get stop_kind='user' with the other three NULL, matching
-    how a legacy row (NULL stop_kind) is read back as 'user' (DB0008 §2.3).
+    how a legacy row (NULL stop_kind) is read back as 'user'.
     """
     now = now_iso()
     get_store()._execute(
@@ -206,7 +205,7 @@ def upsert(
         "continuation_auto_approve_item_seqs = excluded.continuation_auto_approve_item_seqs, "
         "continuation_step_timeout_sec = excluded.continuation_step_timeout_sec, "
         "continuation_restart_max_attempts = excluded.continuation_restart_max_attempts, "
-        # DB0009 §4-1: excluded wins, deliberately NOT COALESCE(excluded.x, table.x). A new
+        # The excluded row wins, deliberately NOT COALESCE(excluded.x, table.x). A new
         # run started WITHOUT review selections must clear an older row's — otherwise the
         # user turns review off and the gate keeps firing from a stale row.
         "continuation_review_count_overrides = excluded.continuation_review_count_overrides, "
@@ -229,8 +228,8 @@ def upsert(
          continuation_step_timeout_sec,
          continuation_restart_max_attempts,
          # Both maps ride the existing generic (de)serializers — dump_json_map does not care
-         # whether the values are ints (count map) or strings (reviewer map), so DB0009 §2-2
-         # needs no new helper. Empty maps normalize to NULL (invariant I4).
+         # whether the values are ints (count map) or strings (reviewer map), so no new helper
+         # is needed. Empty maps normalize to NULL.
          dump_json_map(continuation_review_count_overrides),
          dump_json_map(continuation_reviewer_overrides),
          now, now],
@@ -249,12 +248,12 @@ def exists(group_id: str) -> bool:
 
 
 def delete_and_return(group_id: str) -> Optional[dict]:
-    """Atomically consume the paused row (2.4 step 3).
+    """Atomically consume the paused row.
 
     Returns the row when THIS call removed it, None when there was nothing to
     consume (another resume path already took it → resume_conflict). SELECT +
     DELETE run in one transaction; the group lock in ai_invoke_service is the
-    first-line serializer, this is the second line of defense (DB0010 §4).
+    first-line serializer, this is the second line of defense.
     """
     store = get_store()
     with store.transaction():
@@ -306,17 +305,16 @@ def _is_mariadb_snapshot_isolation_checkread(exc: Exception) -> bool:
 
 
 class ReleaseSuperseded:
-    """Sentinel distinct from ``None`` (0459 TR0008 rev2): the group's paused row
+    """Sentinel distinct from ``None``: the group's paused row
     still EXISTS but no longer matches the caller's inspected snapshot -- a newer
     user pause or system stop won the read/delete race, either before the pre-DELETE
     compare ran or strictly between that compare and the DELETE itself. Wraps the
     CURRENT surviving row so a caller can reconcile against it.
 
-    This must never be collapsed into the same outcome as a truly absent row: T0007
-    §5 permits the idempotent ``already_released`` success ONLY when nothing exists
+    This must never be collapsed into the same outcome as a truly absent row: the release contract permits the idempotent ``already_released`` success ONLY when nothing exists
     for the group_id at all. A superseded row is still a live pause somebody else
     owns -- treating it as "already gone" tells the UI to delete a card for a chain
-    that never left the table (the exact rev1 rejection).
+    that never left the table.
     """
     __slots__ = ("row",)
 

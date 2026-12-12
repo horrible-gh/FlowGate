@@ -86,8 +86,8 @@ const props = withDefaults(
     minimizeLabel?: string
     restoreLabel?: string
     closeLabel?: string
-    // F160-3: the Designer font size area the window's content belongs to (documents, code). The title bar and the body
-    // follow 전체 while a Designer is on screen; the body also follows this area's value. The panel itself is never
+    // The Designer font size area the window's content belongs to (documents, code). The title bar and the body
+    // follow the overall font scale while a Designer is on screen; the body also follows this area's value. The panel itself is never
     // zoomed, so its place and size stay in viewport px and dragging / resizing are unchanged.
     fontArea?: FontScaleRegion
   }>(),

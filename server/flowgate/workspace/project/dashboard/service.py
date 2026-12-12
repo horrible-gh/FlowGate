@@ -229,12 +229,12 @@ def _finding_count(findings: Any) -> int:
 
 
 def _attach_review_signals(items: list[dict]) -> None:
-    """Enrich each item's document DTO with its AI verdict + review status (mockup 3 trust colours).
+    """Enrich each item's document DTO with its AI verdict + review status.
 
-    N0008: the live-feed mockup paints every completed row with a trust colour
+    The live feed paints every completed row with a trust colour
     (🟢 pass / 🟡 hold / 🔴 issues) and an AI badge so the user can see "says it is done but needs checking" without
     opening the document. The signals already exist — latest `document_reviews.verdict` + `doc_review_status`
-    (§finding 5, same source as the triage cockpit) — so this is a read-only projection: no new column,
+    (same source as the triage cockpit) — so this is a read-only projection: no new column,
     no migration. Defensive by design: a minimal store without a document_reviews table (or a fresh install
     before the first review) simply yields null verdicts and the rows render neutral.
     """

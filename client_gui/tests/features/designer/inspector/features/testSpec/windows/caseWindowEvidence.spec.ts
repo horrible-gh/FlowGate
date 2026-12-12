@@ -10,6 +10,10 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
+import { getRetryDelayMs } from '@shared/api'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { fixedRandom } from '@testkit/browser/fixedRandom'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 type Kind = 'input' | 'log' | 'output'
 const EVIDENCE = '/api/v1/documents/ts/test-spec/evidence'
@@ -181,24 +185,26 @@ describe('case window evidence rows', () => {
     expect((previous.element as HTMLDetailsElement).open).toBe(false)
     expect(previous.get('[data-test="case-evidence-previous-summary"]').text()).toBe('이전 시도 (2)')
     expect(previous.findAll('[data-test="case-evidence-file"]').map((f: { attributes: (n: string) => string | undefined }) => f.attributes('data-key'))).toEqual(['out-b1', 'out-a1'])
-    const list = wrapper.get('[data-test="case-evidence-list"]')
-    const thisAttempt = () => list.findAll('[data-test="case-evidence-file"]').filter((f: { element: Element }) => !f.element.closest('details'))
+    const thisAttempt = () => wrapper.findAll('[data-test="case-evidence-list"] > ul > [data-test="case-evidence-file"]')
     expect(thisAttempt().map((f: { attributes: (n: string) => string | undefined }) => f.attributes('data-key'))).toEqual(['out-c2'])
     // A search narrows both groups; the earlier attempts stay folded.
-    await wrapper.get('[data-test="case-evidence-search"]').setValue('b1')
+    await wrapper.get('[data-test="case-evidence-search"]').setValue('b1'); await settle(3)
     expect(wrapper.get('[data-test="case-evidence-previous-summary"]').text()).toBe('이전 시도 (1)')
     expect(thisAttempt()).toHaveLength(0)
     wrapper.unmount()
   })
 
-  it('fails closed when the listing cannot be read: no add, pass stays off', async () => {
+  it('fails closed when the listing cannot be read: no add, evidence eligibility unavailable', async () => {
+    const clock = fakeClock()
+    fixedRandom(0)
     apiFake.on(`GET ${EVIDENCE}`, { kind: 'networkError' })
     const { wrapper, eligibility } = await harness()
-    await settle(3)
-    expect(wrapper.get('[data-test="case-evidence-failure"]').exists()).toBe(true)
+    await clock.advance([0, 1, 2, 3, 4].reduce((total, attempt) => total + getRetryDelayMs(attempt), 0))
+    await waitUntil(() => wrapper.find('[data-test="case-evidence-failure"]').exists())
     expect(eligibility.at(-1)).toBe('evidence_unavailable')
     expect(wrapper.findAll('input[type="file"]').every((input: { attributes: (n: string) => string | undefined }) => input.attributes('disabled') !== undefined)).toBe(true)
     wrapper.unmount()
+    await restoreConnection(clock)
   })
 })
 

@@ -1,17 +1,17 @@
 """Stage assignments.
 
-Migration 164: ``graph_stage_assignments`` (one row per ``(attempt_id, stage, seq)``, L-2 ``StageAssignment``) and
+Migration 164: ``graph_stage_assignments`` (one row per ``(attempt_id, stage, seq)``) and
 the ``assignment_stage`` / ``assignment_seq`` columns of the execution ledger ``graph_attempt_runs``.
 
-- First writer wins (W-7): read, else insert under a savepoint; a loser gets the winner's row and writes no
+- First writer wins: read, else insert under a savepoint; a loser gets the winner's row and writes no
   ledger request. Writes run inside the caller's Flow guard, which already serializes a Flow's assignments, so the
-  savepoint is the line of defence for a write that skipped the guard (DB-1 §4.3).
+  savepoint is the line of defence for a write that skipped the guard.
 - After the INSERT only ``stage_state``, ``fail_cause``, ``verdict``, ``intent_kind`` and ``intent_exec_id`` change,
-  through exactly two UPDATE statements (W-8 state CAS, W-9 intent once). A test pins that list (DB-1 I-9).
+  through exactly two UPDATE statements (state CAS and one-time intent). A test pins that list.
 - An invalidated attempt keeps its rows; they go only with the attempt row itself (run / Flow delete: FK cascade,
   and on SQLite the trigger of migration 164).
 - ``seq`` is 0 for the instruction and result stages and 1, 2, … per submission for the review stages.
-  L-2 ``is_legacy_attempt`` = ``not available() or not has_any(attempt_id)``.
+  ``is_legacy_attempt`` = ``not available() or not has_any(attempt_id)``.
 """
 from __future__ import annotations
 
@@ -31,14 +31,14 @@ ACTORS = ("ai", "person", "no_review", "wait_setup", "wait_unavailable")
 STAGE_STATES = ("active", "waiting", "done", "failed")
 INTENT_EXECUTION, INTENT_APPROVAL = "execution", "approval"
 
-# Fixed at the INSERT (L-2 invariant 3) …
+# Fixed at the INSERT …
 IMMUTABLE_COLUMNS = (
     "attempt_id", "stage", "seq", "run_id", "group_id", "node_key", "role", "actor", "actor_reason",
     "provider_id", "provider_name", "role_value_kind", "role_value_provider_id", "source", "cause",
     "plan_instruction_type", "plan_result_type", "reused_doc_id", "review_rounds", "rework_provider_id",
     "author", "author_provider_id", "basis_doc_id", "basis_revision_no", "basis_rejection_count", "decided_at",
 )
-# … and the only columns W-8 / W-9 set (with updated_at).
+# The only columns state and intent updates set (with updated_at).
 MUTABLE_COLUMNS = ("stage_state", "fail_cause", "verdict", "intent_kind", "intent_exec_id")
 COLUMNS = (*IMMUTABLE_COLUMNS, *MUTABLE_COLUMNS, "updated_at")
 
@@ -53,19 +53,19 @@ def _now() -> str:
 
 
 def available() -> bool:
-    """False until migration 164 is applied: every attempt is a pre-feature attempt (L-2 E-02)."""
+    """False until migration 164 is applied: every attempt is a pre-feature attempt."""
     return get_store().table_exists(TABLE)
 
 
 def read(attempt_id: str, stage: str, seq: int = 0) -> Optional[dict]:
-    """R-4 (R-7 = ``read(attempt_id, 'result', 0)``). Read errors propagate (L-2 E-03)."""
+    """Read a specific assignment (the result uses stage 'result' and seq 0). Read errors propagate."""
     return get_store()._fetch_one(
         "SELECT * FROM graph_stage_assignments WHERE attempt_id = ? AND stage = ? AND seq = ?",
         [attempt_id, stage, seq])
 
 
 def _read_committed(attempt_id: str, stage: str, seq: int) -> Optional[dict]:
-    """R-4L: the winner's row after a lost insert. MySQL REPEATABLE READ would replay the first snapshot, so it
+    """The winner's row after a lost insert. MySQL REPEATABLE READ would replay the first snapshot, so it
     takes a locking (current) read; PostgreSQL READ COMMITTED and SQLite see the committed row plainly."""
     store = get_store()
     sql = "SELECT * FROM graph_stage_assignments WHERE attempt_id = ? AND stage = ? AND seq = ?"
@@ -75,20 +75,20 @@ def _read_committed(attempt_id: str, stage: str, seq: int) -> Optional[dict]:
 
 
 def latest(attempt_id: str, stage: str) -> Optional[dict]:
-    """R-5: the stage's assignment with the largest ``seq`` (``current_review_assignment``). None = none."""
+    """The stage's assignment with the largest ``seq`` (``current_review_assignment``). None = none."""
     return get_store()._fetch_one(
         "SELECT * FROM graph_stage_assignments WHERE attempt_id = ? AND stage = ? ORDER BY seq DESC LIMIT 1",
         [attempt_id, stage])
 
 
 def has_any(attempt_id: str) -> bool:
-    """R-6: the attempt has at least one assignment (False = pre-feature attempt, L-2 §2.13)."""
+    """The attempt has at least one assignment (False = pre-feature attempt)."""
     return get_store()._fetch_one(
         "SELECT 1 AS present FROM graph_stage_assignments WHERE attempt_id = ? LIMIT 1", [attempt_id]) is not None
 
 
 def for_node(run_id: str, node_key: str, attempt_id: str) -> list[dict]:
-    """R-8: the node's assignments in one attempt (run read: wait reason, reconcile)."""
+    """The node's assignments in one attempt (run read: wait reason, reconcile)."""
     return list(get_store()._fetch_all(
         "SELECT * FROM graph_stage_assignments WHERE run_id = ? AND node_key = ? AND attempt_id = ? "
         "ORDER BY stage, seq", [run_id, node_key, attempt_id]) or [])
@@ -104,13 +104,13 @@ def asked_for_revision(stage: str, doc_id: str, revision_no: int) -> bool:
 
 
 def ledger_columns_available() -> bool:
-    """The ledger's assignment columns exist (migration 164). Before it W-11 binds nothing and R-9 finds nothing."""
+    """The ledger's assignment columns exist (migration 164). Before it, the ledger stores no assignment binding and the lookup returns none."""
     store = get_store()
     return store.column_exists(LEDGER_TABLE, "assignment_stage") and store.column_exists(LEDGER_TABLE, "assignment_seq")
 
 
 def ledger_exec_for(attempt_id: str, stage: str, seq: int) -> Optional[str]:
-    """R-9: the newest ledger request made for this assignment (L-2 §2.2.2 recovery). None = none."""
+    """The newest ledger request made for this assignment. None = none."""
     if not ledger_columns_available():
         return None
     row = get_store()._fetch_one(
@@ -120,8 +120,8 @@ def ledger_exec_for(attempt_id: str, stage: str, seq: int) -> Optional[str]:
 
 
 def insert_if_absent(row: Mapping) -> tuple[dict, bool]:
-    """W-7 ①②④: record the assignment unless its key already has one. Returns ``(stored row, inserted)``; a
-    loser (``inserted`` False) gets the row that won and must not write a ledger request (W-11).
+    """Record the assignment unless its key already has one. Returns ``(stored row, inserted)``; a
+    loser (``inserted`` False) gets the row that won and must not write a ledger request.
 
     Inside the caller's Flow guard transaction (the savepoint needs it). ``row`` holds the columns by name;
     ``updated_at`` defaults to ``decided_at``. A CHECK violation is an error, never "already there".
@@ -146,8 +146,8 @@ def insert_if_absent(row: Mapping) -> tuple[dict, bool]:
 
 def update_state(attempt_id: str, stage: str, seq: int, expected_state: str, stage_state: str,
                  fail_cause: Optional[str] = None, verdict: Optional[str] = None, now: Optional[str] = None) -> bool:
-    """W-8: move ``stage_state`` (with ``fail_cause`` / ``verdict``) only from ``expected_state`` (CAS). True when
-    the row moved. Which moves are allowed is L-2 §3.2; ``done`` / ``failed`` have no way out."""
+    """Move ``stage_state`` (with ``fail_cause`` / ``verdict``) only from ``expected_state`` (CAS). True when
+    the row moved. The stage transition policy determines permitted moves; ``done`` / ``failed`` have no way out."""
     return get_store()._execute_affected(
         "UPDATE graph_stage_assignments SET stage_state = ?, fail_cause = ?, verdict = ?, updated_at = ? "
         "WHERE attempt_id = ? AND stage = ? AND seq = ? AND stage_state = ?",
@@ -156,7 +156,7 @@ def update_state(attempt_id: str, stage: str, seq: int, expected_state: str, sta
 
 def set_intent(attempt_id: str, stage: str, seq: int, intent_kind: str, intent_exec_id: Optional[str] = None,
                now: Optional[str] = None) -> bool:
-    """W-9: fill the execution intent once (``execution`` + ledger ``exec_id``, or ``approval``). False = it was
+    """Fill the execution intent once (``execution`` + ledger ``exec_id``, or ``approval``). False = it was
     already filled; read it back with ``read``."""
     return get_store()._execute_affected(
         "UPDATE graph_stage_assignments SET intent_kind = ?, intent_exec_id = ?, updated_at = ? "

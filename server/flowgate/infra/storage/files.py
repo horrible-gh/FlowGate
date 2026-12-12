@@ -109,7 +109,7 @@ def document_using_file(abs_path, exclude_doc_ids=()) -> Optional[dict]:
 
 
 class _Target:
-    """``same_file(candidate, target)`` for one target and many candidates (flowgate.v02gui.0012, 0004-CH turn 60).
+    """``same_file(candidate, target)`` for one target and many candidates.
 
     ``same_file`` stats and resolves both sides on every call; with ~50 same-name rows of 1-2 candidates each, the
     target alone was stat-ed and resolved some 100-200 times per check. Its existence and its resolved name are taken

@@ -50,8 +50,6 @@ describe('API window', () => {
     expect(value('provider-base-url')).toBe('https://api.anthropic.com')
     expect(value('provider-model')).toBe('claude-sonnet-5-5')
     expect(value('provider-name')).toBe('Claude API')
-    expect(document.body.textContent).toContain('/v1을 붙이지 마세요')
-    expect(document.body.textContent).toContain('셸 명령을 실행하지 못합니다')
     expect(save().disabled).toBe(true) // no key yet
     await type('provider-api-key', 'fake-key')
     expect(save().disabled).toBe(false)
@@ -77,8 +75,6 @@ describe('API window', () => {
     await type('provider-api-key', 'any')
     await choose('provider-api-service', 'custom')
     expect([value('provider-base-url'), value('provider-model')]).toEqual(['', ''])
-    expect(document.body.textContent).toContain('/chat/completions 앞까지')
-    expect(document.body.textContent).toContain('아무 값이나')
     await type('provider-model', 'llama3')
     expect(save().disabled).toBe(true)
     await type('provider-base-url', 'localhost:11434/v1')
@@ -88,6 +84,26 @@ describe('API window', () => {
     expect(save().disabled).toBe(false)
     save().click()
     expect(saved(w)).toMatchObject({ kind: 'custom', api_base_url: 'http://localhost:11434/v1/', api_model: 'llama3' })
+  })
+
+  it('the Claude API connection shows its base URL placeholder and no extra guidance', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    expect(value('provider-api-service')).toBe('claude')
+    expect($<HTMLInputElement>('#provider-base-url')!.placeholder).toBe('https://api.anthropic.com')
+    expect(document.body.textContent).not.toContain('/v1을 붙이지 마세요')
+    expect(document.body.textContent).not.toContain('셸 명령을 실행하지 못합니다')
+  })
+
+  it('manual API entry shows the bare https:// placeholder and no extra guidance', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    await type('provider-api-key', 'any')
+    await choose('provider-api-service', 'custom')
+    expect(value('provider-api-service')).toBe('custom')
+    expect($<HTMLInputElement>('#provider-base-url')!.placeholder).toBe('https://')
+    expect(document.body.textContent).not.toContain('/chat/completions 앞까지')
+    expect(document.body.textContent).not.toContain('아무 값이나')
   })
 
   it('never overwrites a typed model or URL when the service changes', async () => {

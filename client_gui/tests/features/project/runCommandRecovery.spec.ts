@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { fixedRandom } from '@testkit/browser/fixedRandom'
 import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
+import { deferred } from '@testkit/time/deferred'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 import { clearStoredAuth } from '@/core/auth/logout'
 import { createRunFailurePublisher } from '@/features/designer/shell/runFailureToast'
 import {
@@ -107,13 +109,33 @@ describe('run command recovery after a transport failure', () => {
     expect(t.states.f.readState).toBe('failed'); expect(t.store.read(owner).kind).toBe('pending')
   })
 
-  it('an undelivered start retried in the same mode arrives once with one identity, and a double click sends once', async () => {
+  it('retrying an undelivered start with a double click reuses its command identity', async () => {
     const t = createTab(m); m.state.delivery = false
     await t.click(); m.state.delivery = true
-    const one = t.click(), two = t.click()
-    await Promise.all([one, two])
+    expect(await t.clickTwice()).toEqual([true, false])
     expect(m.generated).toEqual([X]); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
+    expect(m.sent).toEqual([X, X])
     expect(t.store.read(owner).kind).toBe('empty')
+  })
+
+  it('a click while the retry of an undelivered start is in flight is refused, and only a click after it makes a new identity', async () => {
+    const t = createTab(m); m.state.delivery = false
+    await t.click(); m.state.delivery = true
+    const gate = deferred<boolean>()
+    t.prepare.mockImplementationOnce(() => gate.promise)
+    const one = t.click()
+    await waitUntil(() => expect(t.prepare).toHaveBeenCalledTimes(2))
+    expect(await t.click()).toBe(false)
+    expect(t.states.f.action).toBe('next')
+    expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { commandRequestId: X } })
+    expect(m.generated).toEqual([X]); expect(m.sent).toEqual([X]); expect(m.arrived).toEqual([]); expect(m.events).toBe(0)
+    gate.resolve(true)
+    expect(await one).toBe(true)
+    expect(t.states.f.action).toBeNull()
+    expect(m.generated).toEqual([X]); expect(m.sent).toEqual([X, X]); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
+    expect(t.store.read(owner).kind).toBe('empty')
+    expect(await t.click()).toBe(true)
+    expect(m.generated).toEqual([X, Y]); expect(m.arrived).toEqual([X, Y]); expect(m.events).toBe(2)
   })
 
   it.each(['sending', 'unconfirmed'] as const)('a fresh read of a %s record only looks the command up and never starts one', async (pending) => {

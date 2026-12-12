@@ -1,12 +1,11 @@
 """ai_invoke_runs CRUD.
 
 One row = one finished AI-invoke hop, written exactly once at finalize (upsert on
-run_id -- see the earlier implementation 2.10.1 persist_run_record). Live runs never appear here; they
-stay in server memory until they finish (DB0008 1.1). Callers pass native Python
+run_id). Live runs never appear here; they
+stay in server memory until they finish. Callers pass native Python
 values for the array fields (reached_doc_ids / fallback_history / register_errors)
--- this module owns JSON (de)serialization and the write-time value caps from
-DB0008 2.4, so a read always yields back the same shape it was given, or [] on a
-corrupt/legacy value (DB0008 5.1 invariant 10).
+-- this module owns JSON (de)serialization and write-time value caps, so a read
+returns the same shape or [] for a corrupt or legacy value.
 
 (migration 086) adds the exit diagnostics the same way: the timeout kind,
 its one-line human reading, the two output tails and the unfinished-source path list.
@@ -21,19 +20,19 @@ from typing import Any, Optional
 
 from flowgate.infra.db.connection import get_store, iso_days_ago, now_iso
 
-# DB0008 2.4 write-time caps (MySQL TEXT is 65,535 bytes; truncate rather than fail
+# Write-time caps (MySQL TEXT is 65,535 bytes; truncate rather than fail
 # outright, and mark what was dropped instead of silently shrinking the history).
 _REACHED_DOC_IDS_MAX_ITEMS = 200
 _HISTORY_MAX_ITEMS = 20
 _HISTORY_MAX_SERIALIZED_BYTES = 16384
 
-# 2 and 5.2: the write-side floor for the exit diagnostics. The tails arrive
+# The write-side floor for the exit diagnostics. The tails arrive
 # already cut to ai_invoke_service.OUTPUT_TAIL_BYTES and finalize already hands over at
 # most 20 paths -- these are not a second, looser budget but the same one restated where
 # the row is actually built, so no other caller can widen either of them.
 _OUTPUT_TAIL_MAX_CHARS = 8192
 _SOURCE_DIRTY_FILES_MAX_ITEMS = 20
-# ( 3.3): last_tool_error's own write-time cap, separate from
+# last_tool_error's own write-time cap, separate from
 # _OUTPUT_TAIL_MAX_CHARS above -- that one keeps the END of a raw process tail, this one
 # keeps the FRONT of an already-short human-readable summary (do not reuse the name).
 _LAST_TOOL_ERROR_MAX_CHARS = 500
@@ -47,15 +46,15 @@ _LAST_TOOL_ERROR_MAX_CHARS = 500
 # parse back.
 _WRITE_PLAN_MAX_SERIALIZED_BYTES = 65000
 
-# DB0008 3.7: no scheduler exists in this deployment, so retention is swept from the
+# No scheduler exists in this deployment, so retention is swept from the
 # write path -- at most once a day, mirroring the _cleanup_retained_scratches(project_id)
 # precedent.
 _PURGE_INTERVAL_SEC = 24 * 60 * 60
 _RETENTION_DAYS = 90
 _PURGE_BATCH_LIMIT = 1000
 
-# Column order mirrors DB0008 4 Q5, minus `status` (always the literal 'finished',
-# spliced in at _STATUS_INSERT_AT) and `run_id` itself (the upsert conflict key).
+# Status is the literal 'finished', spliced in at _STATUS_INSERT_AT.
+# run_id is the upsert conflict key.
 _BOUND_COLUMNS = (
     "run_id", "group_id", "project_id", "doc_ref", "mode",
     "requested_ai_group_id",
@@ -89,11 +88,11 @@ _BOUND_COLUMNS = (
     # watchdog left no mark at all (a legacy row, or a plain communicate() expiry).
     "timeout_kind", "timeout_diagnosis", "stdout_tail", "stderr_tail",
     "source_dirty_files",
-    # -- the earlier implementation ( 2-3, migration 095) -----------------------------
+    # -- API provider diagnostics (migration 095) -----------------------------
     # API provider server-mediated self-HTTP diagnostics: which internal base a hop
     # used, its last mediated tool call's outcome, and its turn/model-call/tool-call
-    # counters -- 095's ten, plus transport_fallback_kind (migration 101, the earlier implementation
-    # §3.2), which records WHY that transport base was chosen. All eleven are read with
+    # counters -- 095's ten, plus transport_fallback_kind (migration 101), which records
+    # why that transport base was chosen. All eleven are read with
     # .get() at every write site, so a run with none of this (CLI, spawn failure, a row
     # from before the matching migration) stores NULL.
     "operator_api_base", "transport_api_base", "transport_fallback_kind",
@@ -137,7 +136,7 @@ _last_purge_mono: Optional[float] = None
 
 
 def _dump_array(field: str, value: Any) -> Optional[str]:
-    """Serialize an array field, applying its DB0008 2.4 cap. None passes through."""
+    """Serialize an array field, applying its cap. None passes through."""
     if value is None:
         return None
     items = list(value)
@@ -161,7 +160,7 @@ def _dump_array(field: str, value: Any) -> Optional[str]:
 
     # fallback_history / register_errors: item cap, then byte cap, oldest dropped
     # first, with the drop count recorded at the head so a truncated history reads
-    # as truncated instead of "that's all there ever was" (DB0008 2.4).
+    # as truncated instead of "that's all there ever was".
     dropped = max(0, len(items) - _HISTORY_MAX_ITEMS)
     if dropped:
         items = items[dropped:]
@@ -183,7 +182,7 @@ def _clip_tail(value: Any) -> Optional[str]:
 def _clip_reason(value: Any) -> Optional[str]:
     """First `_LAST_TOOL_ERROR_MAX_CHARS` characters of a diagnostic reason, or None.
 
-    Deliberately its own constant, not `_OUTPUT_TAIL_MAX_CHARS` (DB0005 3.3): a tool
+    Deliberately its own constant, not `_OUTPUT_TAIL_MAX_CHARS`: a tool
     error is already a short human-readable summary from `_registration_error_summary`
     (itself capped at 500 chars), not a raw process tail worth keeping the END of.
     """
@@ -244,9 +243,9 @@ def upsert(row: dict[str, Any]) -> None:
     """Persist a finished run -- one call per run_id, ever.
 
     `row` carries native values for the array fields; this function handles JSON
-    encoding and the DB0008 2.4 truncation rules. `created_at` is bound on INSERT
+    encoding and the truncation rules. `created_at` is bound on INSERT
     only and left out of the DO UPDATE SET clause, so a repeat call (there should
-    never be one) cannot move the row's original creation time (DB0008 4 Q5).
+    never be one) cannot move the row's original creation time.
     """
     values = {
         "run_id": row["run_id"],
@@ -440,7 +439,7 @@ def set_write_plan(run_id: str, write_plan: dict) -> bool:
 
 
 def get(run_id: str) -> Optional[dict]:
-    """Detail lookup (DB0008 4 Q1) -- only consulted when the run is not in memory."""
+    """Detail lookup -- only consulted when the run is not in memory."""
     row = get_store()._fetch_one(
         "SELECT * FROM ai_invoke_runs WHERE run_id = ?", [run_id]
     )
@@ -490,11 +489,10 @@ def list_history_page(group_id, project_id, doc_ref, before, limit):
 
 
 def list_by_group(group_id: str, limit: int) -> list[dict]:
-    """Newest-first page for a group (DB0008 4 Q2).
+    """Newest-first page for a group.
 
     The caller pads `limit` with the live-run count before merging with in-memory
-    runs, so a page never shrinks just because some of its slots are still running
-.
+    runs, so a page never shrinks just because some of its slots are still running.
     """
     rows = get_store()._fetch_all(
         "SELECT * FROM ai_invoke_runs WHERE group_id = ? "
@@ -529,7 +527,7 @@ def list_review_loops_by_user(user_id: str, limit: int = 100) -> list[dict]:
 
 
 def list_by_project(project_id: str, limit: int) -> list[dict]:
-    """Newest-first page for a project (DB0008 4 Q3)."""
+    """Newest-first page for a project."""
     rows = get_store()._fetch_all(
         "SELECT * FROM ai_invoke_runs WHERE project_id = ? "
         "ORDER BY started_at DESC, run_id DESC LIMIT ?",
@@ -571,8 +569,7 @@ def count_by_project(project_id: str) -> int:
 
 
 def purge_older_than(cutoff_iso: str, limit: int = _PURGE_BATCH_LIMIT) -> None:
-    """Delete the oldest finished runs past `cutoff_iso`, capped at `limit` per call
-    (DB0008 3.7, 4 Q6).
+    """Delete the oldest finished runs past `cutoff_iso`, capped at `limit` per call.
 
     The victim id list is wrapped in a derived table because MySQL refuses to
     reference the delete target directly inside its own subquery; SQLite and
@@ -591,7 +588,7 @@ def purge_older_than(cutoff_iso: str, limit: int = _PURGE_BATCH_LIMIT) -> None:
 
 def maybe_purge() -> None:
     """Sweep rows past the 90-day retention window, at most once per 24h process-local
-    (DB0008 3.7 -- this deployment has no scheduler, so retention rides the write path).
+    (this deployment has no scheduler, so retention rides the write path).
 
     Call right after `upsert()`. Exceptions are swallowed: a failed sweep must never
     affect the save that triggered it.
