@@ -28,6 +28,7 @@
           :class="{ bad: !!problem }"
           inputmode="numeric"
           autocomplete="off"
+          :placeholder="placeholder"
           :disabled="disabled"
           data-testid="setting-input"
           @keydown.enter.prevent="blurTarget"
@@ -54,6 +55,7 @@
         :class="{ bad: !!problem, wide, 'asr-mid': !wide }"
         autocomplete="off"
         spellcheck="false"
+        :placeholder="placeholder"
         :disabled="disabled"
         data-testid="setting-input"
         @keydown.enter.prevent="blurTarget"
@@ -123,8 +125,21 @@ const props = withDefaults(
      *  and saves nothing; a decimal that is a whole stored value is accepted. Off: the shown number
      *  is committed in the chosen unit at once (F113). */
     keepAmount?: boolean
+    /** Shown in an empty field (number and text kinds), e.g. the value an empty field inherits. */
+    placeholder?: string
+    /** Number kind: an empty field is a value of its own -- a modelValue of '' shows an empty field and
+     *  leaving the field empty commits '' (e.g. "inherit"). Off: an empty field breaks the number rule. */
+    optional?: boolean
+    /** The ↺ button's title in place of "back to the default (…)". */
+    resetLabel?: string
+    /** Whether the value counts as changed from its default (the ↺ button) when comparing modelValue
+     *  with defaultValue cannot tell, e.g. two stored states that show the same empty field. */
+    changed?: boolean | null
   }>(),
-  { hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false, check: undefined, serverProblem: '', keepAmount: false },
+  {
+    hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false,
+    check: undefined, serverProblem: '', keepAmount: false, placeholder: '', optional: false, resetLabel: '', changed: null,
+  },
 )
 
 const emit = defineEmits<{ commit: [value: Value] }>()
@@ -147,8 +162,14 @@ function factor(): number {
   return props.units.find((u) => u.id === unitId.value)?.factor ?? 1
 }
 
+/** Number kind, optional: the "no value of its own" state (an empty field). */
+const isEmpty = (value: Value) => props.kind === 'number' && props.optional && value === ''
+
 function show(value: Value) {
-  if (props.kind === 'number') {
+  if (isEmpty(value)) {
+    unitId.value = unitFor(0)?.id ?? ''
+    text.value = ''
+  } else if (props.kind === 'number') {
     const unit = unitFor(Number(value))
     unitId.value = unit?.id ?? ''
     const shown = Number(value) / (unit?.factor ?? 1)
@@ -166,7 +187,7 @@ watch(text, () => {
 })
 
 function shownValue(): string {
-  if (props.kind !== 'number') return String(props.modelValue ?? '')
+  if (props.kind !== 'number' || isEmpty(props.modelValue)) return String(props.modelValue ?? '')
   const shown = Number(props.modelValue) / factor()
   return String(Number.isInteger(shown) ? shown : Math.round(shown * 100) / 100)
 }
@@ -174,6 +195,7 @@ function shownValue(): string {
 function problemOf(): string {
   const raw = text.value.trim()
   if (props.kind === 'text') return props.check ? props.check(raw) : ''
+  if (props.optional && raw === '') return ''
   const value = typedNumber()
   if (value === null) return t('gui.settings.auto.whole_number')
   if (props.max !== null && value > props.max) return t('gui.settings.auto.at_most', { max: Math.floor(props.max / factor()) })
@@ -211,7 +233,8 @@ function commitText() {
   const found = problemOf()
   localProblem.value = found
   if (found) return
-  const value: Value = props.kind === 'number' ? typedNumber()! : text.value.trim()
+  const raw = text.value.trim()
+  const value: Value = props.kind !== 'number' ? raw : props.optional && raw === '' ? '' : typedNumber()!
   if (value === props.modelValue) return
   emit('commit', value)
 }
@@ -222,10 +245,11 @@ function commitSelect(event: Event) {
   if (option && option.value !== props.modelValue) emit('commit', option.value)
 }
 
-const canReset = computed(() => props.defaultValue !== undefined && props.modelValue !== props.defaultValue)
+const canReset = computed(() => props.defaultValue !== undefined && (props.changed ?? props.modelValue !== props.defaultValue))
 
 function describe(value: Value): string {
   if (props.kind === 'select') return props.options.find((o) => o.value === value)?.label ?? String(value)
+  if (isEmpty(value)) return t('gui.settings.auto.empty')
   if (props.kind === 'number') {
     const unit = unitFor(Number(value))
     return unit ? `${Number(value) / unit.factor}${unit.label}` : String(value)
@@ -234,7 +258,7 @@ function describe(value: Value): string {
 }
 
 const resetTitle = computed(() =>
-  props.defaultValue === undefined ? '' : t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
+  props.defaultValue === undefined ? '' : props.resetLabel || t('gui.settings.auto.reset', { value: describe(props.defaultValue) }))
 
 function reset() {
   if (props.defaultValue !== undefined) emit('commit', props.defaultValue)
