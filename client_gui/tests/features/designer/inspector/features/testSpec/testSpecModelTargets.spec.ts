@@ -130,16 +130,25 @@ describe('run state', () => {
   })
 
   // The server's prepare refusal `{ error, reasons }` (reasons: a string or a list) reaches the reason line as
-  // `error:reason`: a known reason code has its own sentence, an unknown one the generic sentence with the code.
+  // `error:reason`: build_timeout has its own prepare sentence; every other prepare code gets the one generic sentence,
+  // which does not show the code (the code stays in `code` for `data-code`).
   it.each([
-    ['reasons as a string', { error: 'basis_capture_failed', reasons: 'group_worktree_unavailable' }, 'run_error.group_worktree_unavailable', 'basis_capture_failed:group_worktree_unavailable'],
-    ['reasons as a list', { error: 'basis_capture_failed', reasons: ['group_worktree_unavailable'] }, 'run_error.group_worktree_unavailable', 'basis_capture_failed:group_worktree_unavailable'],
+    ['reasons as a string', { error: 'basis_capture_failed', reasons: 'group_worktree_unavailable' }, 'run_error.other', 'basis_capture_failed:group_worktree_unavailable'],
+    ['reasons as a list', { error: 'basis_capture_failed', reasons: ['group_worktree_unavailable'] }, 'run_error.other', 'basis_capture_failed:group_worktree_unavailable'],
+    ['build_timeout', { error: 'basis_capture_failed', reasons: 'build_timeout' }, 'run_error.build_timeout', 'basis_capture_failed:build_timeout'],
+    ['the working folder given up', { error: 'worktree_prepare_failed' }, 'run_error.other', 'worktree_prepare_failed'],
     ['no reasons', { error: 'basis_capture_failed' }, 'run_error.other', 'basis_capture_failed'],
     ['an unknown reason', { error: 'basis_capture_failed', reasons: 'disk_full' }, 'run_error.other', 'basis_capture_failed:disk_full'],
   ])('a prepare refusal, %s -> %s', (_label, refusal, key, code) => {
     const state = testSpecRunState(ts({ last_execution: runRow('r7', { status: 'failed', prepare_refused: refusal, created_at: 'z' }) }))
     expect(state.key).toBe('prepare_failed')
     expect(testSpecRunError(state)).toEqual({ key, code })
+  })
+
+  it('a run the server gave up preparing its working folder is a prepare failure; a project that cannot run code stays quiet', () => {
+    const gaveUp = runRow('r6', { status: 'failed', prepare_refused: { error: 'worktree_prepare_failed' }, ...later })
+    expect(testSpecRunState(ts({ last_execution: gaveUp }))).toMatchObject({ key: 'prepare_failed', active: false, tone: 'danger', error: 'worktree_prepare_failed' })
+    expect(testSpecRunState(ts({ run_available: false, last_execution: gaveUp })).key).toBe('done')
   })
 
   it('the Git working folder sentence is worded in ko / en / ja', () => {

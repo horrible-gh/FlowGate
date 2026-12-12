@@ -163,10 +163,6 @@ export interface TestSpecRunState {
 }
 
 const ACTIVE_PHASES = new Set(['queued', 'preparing_worktree', 'preparing', 'executing', 'finalizing'])
-/** F81-32: a run the server gave up after failing to prepare the working folder: no result, cases stay waiting. */
-export function testSpecWorktreeGaveUp(run: { readonly prepareRefused: string | null } | null | undefined): boolean {
-  return !!run?.prepareRefused?.startsWith('worktree_prepare_failed')
-}
 
 const stamp = (run: TestSpecRunFacts | null): string => run?.createdAt ?? run?.startedAt ?? ''
 
@@ -201,9 +197,10 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  // F81: a project that cannot run code (`run_available=false`) and a run the server gave up preparing its working folder
-  // show no "준비 실패": the line shows the result state (실행 대기) instead.
-  const quietRefusal = !!last?.prepareRefused && (view.runAvailable === false || testSpecWorktreeGaveUp(last))
+  // F81: a project that cannot run code (`run_available=false`) shows no "준비 실패": the line shows the result state
+  // (실행 대기) instead. A run the server gave up preparing its working folder for (`worktree_prepare_failed`) is a
+  // prepare failure like any other: it ends `failed` with no result, so the line says 준비 실패 and ▶ runs it again.
+  const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
   if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
     return {
@@ -294,13 +291,18 @@ export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): Test
   }))
 }
 
-/** Run error codes with their own sentence under `run_error.`; any other code is shown inside the generic sentence. */
+/** Execution-failure codes with their own sentence under `run_error.`; any other code gets the generic sentence with the code. */
 const RUN_ERRORS = new Set(['group_worktree_unavailable'])
+/**
+ * Prepare-failure reason codes with their own sentence. Any other prepare code — `group_worktree_unavailable`,
+ * `worktree_prepare_failed`, an unknown one — gets the one generic sentence, which does not show the code.
+ */
+const PREPARE_ERRORS = new Set(['build_timeout'])
 
 export interface TestSpecRunError {
   /** Message key (under `gui.inspector.testSpec.`). */
   readonly key: string
-  /** The server's raw code, kept for the generic sentence (cause tracing). */
+  /** The server's raw code, kept for cause tracing (`data-code`); no sentence shows it. */
   readonly code: string
 }
 
@@ -313,8 +315,8 @@ export function testSpecRunError(state: TestSpecRunState | null): TestSpecRunErr
   const code = state.error?.trim() ?? ''
   if (!code) return null
   const tail = code.split(':').map((part) => part.trim()).filter(Boolean).pop() ?? ''
-  if (RUN_ERRORS.has(tail)) return { key: `run_error.${tail}`, code }
-  return { key: state.key === 'prepare_failed' ? 'run_error.other' : 'run_error.execution_other', code }
+  if (state.key === 'prepare_failed') return { key: PREPARE_ERRORS.has(tail) ? `run_error.${tail}` : 'run_error.other', code }
+  return { key: RUN_ERRORS.has(tail) ? `run_error.${tail}` : 'run_error.execution_other', code }
 }
 
 export type TestSpecOperation = 'read' | 'open' | 'run' | 'cancel'

@@ -90,7 +90,7 @@ describe('test section — the guard and the TS state', () => {
     expect(el(w, 'test-spec-failure').exists()).toBe(false)
   })
 
-  it('a refused run on ▶ is told under the report and nothing starts', async () => {
+  it('a refused run on ▶ draws no sentence under the report and nothing starts', async () => {
     server.state().review = 'pending_review'
     server.state().history = []
     server.state().last = null
@@ -99,7 +99,7 @@ describe('test section — the guard and the TS state', () => {
     await click(w, 'test-spec-run')
     expect(approvesOf()).toHaveLength(0)
     expect(runsOf()).toHaveLength(1)
-    expect(el(w, 'test-spec-failure').exists()).toBe(true)
+    expect(el(w, 'inspector-test-spec').findAll(':scope > :not([data-test="inspector-slot-list"])')).toHaveLength(0)
   })
 
   it('an approved TS or one that already ran starts its run as before, without an approval', async () => {
