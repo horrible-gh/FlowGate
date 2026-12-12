@@ -87,10 +87,10 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
 })
 
 describe('verification modes and the case save contract', () => {
-  it.each([['코드 실행', 'code'], ['수동 확인', 'manual']] as const)('selects, saves and reopens %s', async (label, mode) => {
+  it.each([['코드 실행', 'code', null], ['AI 확인', 'manual', 'ai'], ['사람 확인', 'manual', 'human']] as const)('selects, saves and reopens %s', async (label, mode, checker) => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
-    if (mode === 'manual') await pick(w, 'case-mode', '코드 실행')
+    expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
+    if (checker === 'human') await pick(w, 'case-mode', 'AI 확인')
     await pick(w, 'case-mode', label); await settle(2)
     expect(segmentOn(w, 'case-mode')).toBe(label)
     expect(w.find('[data-test="case-edit-command"]').exists()).toBe(mode === 'code')
@@ -99,7 +99,7 @@ describe('verification modes and the case save contract', () => {
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     const body = server.saved('spec')[0]
     expect(body.cases[0]).toEqual(fullCasePayloads()[0])
-    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', check: mode, checker: mode === 'code' ? null : 'human', required: false,
+    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', check: mode, checker, required: false,
       automation_ref: mode === 'code' ? null : 'keep/old.py', ...(mode === 'code' ? { run_command: 'node --test tests/manual.test.mjs' } : {}) })
     expect(ui.session().windows.case.open).toBe(false)
     ui.session().openWindow('case', 'TC-2'); await settle(3)
@@ -109,13 +109,13 @@ describe('verification modes and the case save contract', () => {
   it('retains a saved AI checker when a manual case is edited', async () => {
     setView(server, { cases: [fullCases()[0], { ...fullCases()[1], execution_mode: 'ai', check: 'manual', checker: 'ai' }] })
     const w = await ui.render(['case'], 'TC-2')
-    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('AI 확인')
     await w.get('[data-test="case-title"]').setValue('AI checked')
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     expect(server.saved('spec')[0].cases[1]).toMatchObject({ case_id: 'TC-2', title: 'AI checked', check: 'manual', checker: 'ai', required: false })
     expect(server.saved('spec')[0].cases[0]).toEqual(fullCasePayloads()[0])
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('AI 확인')
   })
 
   it('starts a new code case and saves the new schema defaults', async () => {
@@ -135,7 +135,7 @@ describe('verification modes and the case save contract', () => {
     const w = await ui.render(['case'])
     expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('수동 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
     expect(w.find('[data-test="case-edit-command"]').exists()).toBe(false)
     expect(w.find('[data-test="case-required"]').exists()).toBe(false)
   })

@@ -1,4 +1,4 @@
-"""F172-15: a v0.2 test card's FAIL report is approvable. Approval means "the review is done", not "the test passed".
+"""A v0.2 test card's FAIL report is approvable. Approval means "the review is done", not "the test passed".
 
 The v0.2 test gate (``card_completion.gates``) opens on a recorded PASS or FAIL only when every case of that result has
 its result written and that result is the run the report was written from (``test_runs.tsr_doc_id``). Built on stored
@@ -18,22 +18,19 @@ import json
 
 import pytest
 
-from flowgate.ai.roles import assignment_store
 from flowgate.delivery.verify.repository import ts_runs
-from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.delivery.verify.runs.test_gate import _result_recorded
 from flowgate.flow.card.completion import completion, gates, run_records
 from flowgate.flow.card.completion import repository as completion_records
 from flowgate.flow.card.settings import ts_execution
-from flowgate.flow.card.settings.runtime import auto_approval, run_reads
+from flowgate.flow.card.settings.runtime import auto_approval
 from flowgate.flow.card.settings.stages import assignment as sa
-from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-from flowgate.flow.graph.run.execution import store as ledger
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.workflow.pipeline import service as pipeline_service
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.repository import documents
+from testkit.fakes.card_test_report import source, ai_result_stage, fail_tsr_gate, ts_gate_calls  # noqa: F401
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
 from testkit.fakes.flow_graph import ai_starts  # noqa: F401  (fixture)
 from testkit.seed import documents as seed_documents
@@ -66,15 +63,6 @@ OPTIONAL_NOT_RUN = ("PASS", ["PASS", "NOT_RUN"])     # the overall is decided by
 
 
 # ── stored rows ──
-
-@pytest.fixture
-def source(monkeypatch):
-    """The live source the gate measures: ``source["basis_id"]`` is the Basis it has now (``basis.run_live_state``)."""
-    live = {"basis_id": SOURCE_A}
-    monkeypatch.setattr(test_basis, "run_live_state", lambda doc, basis, cases=None, *, memo=False: {
-        "live": {"basis_id": live["basis_id"]}, "state": None, "reasons": [], "no_worktree": False})
-    return live
-
 
 def written_lines(client, flow, card):
     """The card's scenario (approved, as a run admits it) and its report (TSR) with a body, linked to the scenario."""
@@ -327,40 +315,6 @@ def test_an_automatic_approval_without_the_finished_result_stores_nothing(card_f
         running["run_id"], running["node_key"], running["report"]["doc_id"])
 
 
-AI_RUN = "aiv_test_execution_1"
-
-
-def ai_result_stage(flow, run, monkeypatch):
-    """The node open in its result stage with an AI writer whose run (``AI_RUN``) ended while the run works: the
-    attempt's write execution for that stage, acquired by the AI run and ended; returns the run-end record ``finish``
-    reads."""
-    store = get_store()
-    store._execute("UPDATE graph_node_runs SET status = 'open', stage = 'result' WHERE run_id = ? AND node_key = ?",
-                   [run["run_id"], run["node_key"]])
-    row = {"attempt_id": run["attempt_id"], "stage": sa.RESULT, "seq": 0, "run_id": run["run_id"],
-           "group_id": flow["group_id"], "node_key": run["node_key"], "role": "execution", "actor": sa.AI,
-           "provider_id": "prov_exec", "provider_name": "Execution AI", "source": "account_default",
-           "decided_at": "2026-12-12T00:00:00.000+00:00", "stage_state": sa.ACTIVE}
-    with_flow_guard(flow["group_id"], lambda: assignment_store.insert_if_absent(row))
-    store._execute("UPDATE graph_stage_assignments SET actor = ?, stage_state = ?, provider_id = ? "
-                   "WHERE attempt_id = ? AND stage = ? AND seq = 0",
-                   [sa.AI, sa.ACTIVE, "prov_exec", run["attempt_id"], sa.RESULT])
-    store._execute("UPDATE graph_runs SET status = 'running' WHERE run_id = ?", [run["run_id"]])     # the AI works
-    for open_exec in store._fetch_all("SELECT exec_id FROM graph_attempt_runs WHERE attempt_id = ? "
-                                      "AND status IN ('requested', 'running')", [run["attempt_id"]]) or []:
-        store._execute("UPDATE graph_attempt_runs SET status = 'ended' WHERE exec_id = ?", [open_exec["exec_id"]])
-    exec_id = ledger.request(run["attempt_id"], run["run_id"], "write", {"node_key": run["node_key"]},
-                             assignment=(sa.RESULT, 0))
-    ledger.end(exec_id, ledger.acquire(exec_id, AI_RUN))
-    # the AI run's tokens map it to the card (``run_store.nodes_of_ai_runs``): the card's node definition
-    node = run_reads.node_of_key(flow["group_id"], run["node_key"])
-    monkeypatch.setattr(run_reads, "nodes_of_ai_run",
-                        lambda flow_id, ai_run_id: [node] if ai_run_id == AI_RUN else [])
-    return {"mode": "single", "document_review_loop": False, "end_reason": "exited",
-            "stop_code": "report_server_generated", "group_id": flow["group_id"], "run_id": AI_RUN,
-            "graph_exec_id": exec_id, "issued_to": None}
-
-
 def test_finish_takes_a_complete_fail_as_the_written_report_that_goes_to_review_and_is_approved(
         card_flow, admin_user, running, monkeypatch):  # noqa: F811
     work = ai_result_stage(card_flow, running, monkeypatch)
@@ -408,21 +362,14 @@ def test_finish_fails_the_stage_on_a_report_without_its_finished_result(card_flo
 
 # ── the v0.1 rules that stay ──
 
-def test_v01_approval_gate_still_refuses_a_fail(monkeypatch):
-    monkeypatch.setattr(test_run_service, "tsr_gate_state", lambda doc: {
-        "applies": True, "passed": False, "recorded": True, "overall": "FAIL", "run_id": "run-1"})
-
+def test_v01_approval_gate_still_refuses_a_fail(fail_tsr_gate):
     with pytest.raises(pipeline_service.TransitionError):
         pipeline_service._require_test_gate_for_approval({"doc_id": "g.0002-TSR", "type_code": "TSR"}, "ko")
 
 
-def test_a_ts_keeps_the_v01_specification_gate(monkeypatch):
-    asked = []
-    monkeypatch.setattr(run_records, "require_test_gate", lambda doc, locale="ko": asked.append(doc["doc_id"]))
-    monkeypatch.setattr(run_records, "tsr_gate_state", lambda doc: pytest.fail("a TS has no TSR gate"))
-
+def test_a_ts_keeps_the_v01_specification_gate(ts_gate_calls):
     gates.require_test_gate({"doc_id": "g.0001-TS", "type_code": "TS"})
-    assert asked == ["g.0001-TS"]
+    assert ts_gate_calls == ["g.0001-TS"]
 
 
 @pytest.mark.parametrize("run, recorded", [
