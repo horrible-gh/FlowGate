@@ -1,12 +1,12 @@
-"""Design-document template body provision & management (the earlier change).
+"""Design-document template body provision & management.
 
-Single source of truth for the the earlier implementation algorithm contract: locale normalisation,
+Single source of truth for the template resolution algorithm: locale normalisation,
 the 5-rank active-template resolution with ko fallback, type-default skeletons,
 the path-non-exposure predicate, and the provision meta (available_locales).
-Also holds the the plan write-side validation helpers (content size / emptiness /
+Also holds the write-side validation helpers (content size / emptiness /
 locale) shared by the management CRUD router.
 
-DB access goes through flowgate.workspace.document.repository.templates (DB0014 §4 SQL); this module
+DB access goes through flowgate.workspace.document.repository.templates; this module
 owns the language-agnostic algorithm and the application-only checks (usable() /
 contains_path()) that SQL cannot express.
 
@@ -31,7 +31,7 @@ DESIGN_TYPES: frozenset[str] = frozenset({"D", "P", "L", "DB"})  # design-time m
 
 
 def is_design_type(type_code: str) -> bool:
-    """Runtime gate (DB0014 §4-1): True iff type_code is a design-series type.
+    """Runtime gate: True iff type_code is a design-series type.
 
     Single source of truth — delegates to the DB (document_types.series='design').
     DESIGN_TYPES above is only the design-time mirror used for skeleton coverage.
