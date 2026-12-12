@@ -186,7 +186,7 @@ def restore_once_for_run(run: dict, updated_at: str) -> bool:
 
 
 def end_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
-    """F95: the edit-once work is over with no further wake-up (count spent, 안 함): back to ``read_only``.
+    """F95: the edit-once work is over with no further wake-up (count spent, None): back to ``read_only``.
 
     Only an unclaimed ``edit_once`` row changes; a mode the user picked meanwhile (edit, execute, read) stays.
     """

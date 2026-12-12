@@ -419,7 +419,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
     except GitServiceError as exc:
         # Nothing to absorb is never an error: a Flow whose floor is not usable yet
         # answers no_change when its HEAD already contains the source (no merge, no
-        # floor write), so a run's 받아오기 does not stop on a record it does not need.
+        # floor write), so a run's Fetch does not stop on a record it does not need.
         if reconstruct or exc.code not in (scope_base.ERR_UNVERIFIED, scope_base.ERR_DIVERGED):
             raise
         source_sha = scope_base.rev_commit(wt_path, source_ref)

@@ -294,7 +294,7 @@ def _abort_graph_attempt_merge(
         context = _graph_merge_owned(group_id, merge_id, root)
         if _gs._rev_parse(root, "MERGE_HEAD") is not None:
             # task 3(b): audited on the session
-            # (``ref_operations[].stderr_tail``) and, on failure, marked "정리 실패"
+            # (``ref_operations[].stderr_tail``) and, on failure, marked "Cleanup failed"
             # (``context.abort_failure``, trigger ``graph_attempt_abort``) — a person's
             # abort, the sweep's and a Stop's all come through here.
             proc = _gs._abort_merge(

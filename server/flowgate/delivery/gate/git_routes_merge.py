@@ -85,7 +85,7 @@ class ResolveBody(BaseModel):
     # extra="forbid" rejects  any stray
     # auto_apply/write/approve field outright instead of silently ignoring it —
     # this endpoint has exactly two legitimate fields, files and complete, plus
-    # (on the human route's subclass below) the [자동] checkbox itself.
+    # (on the human route's subclass below) the [Automatic] checkbox itself.
     model_config = ConfigDict(extra="forbid")
 
     files: list[ResolveFile] = []
@@ -93,7 +93,7 @@ class ResolveBody(BaseModel):
 
 
 class ResolveBodyHuman(ResolveBody):
-    # The [자동] checkbox, sent ONLY on a human's own direct [해결 제출] (no AI
+    # The [Automatic] checkbox, sent ONLY on a human's own direct [Submit resolution] (no AI
     # call). record_auto_authority — the one function allowed to write
     # session.auto_authority — is called from THIS route, never from
     # git_service.resolve_conflicts itself, so there is no path by which the
@@ -219,7 +219,7 @@ def post_merge_force_cleanup(group_id: str, merge_id: int, user=Depends(get_curr
 
 @router.get("/projects/{project_id}/git/merge-abort-failures")
 def get_merge_abort_failures(project_id: str, user=Depends(get_current_user)):
-    """Open merge sessions of the project marked "정리 실패" (a failed abort or sweep
+    """Open merge sessions of the project marked "Cleanup failed" (a failed abort or sweep
     cleanup) with git's one-line reason — administrator only."""
     if not user.get("is_admin"):
         return _error_response(403, "forbidden", "administrator only")
@@ -237,7 +237,7 @@ def post_tr_conflict_commit(group_id: str, merge_id: int, user=Depends(get_curre
     AI holds, and this press must not be: a revert's two sides are "delete what this TR
     did" and "the work that landed on top of it", so a marker-free file is not by itself
     evidence that the revert is right. A merge conflict already has this seam — the AI
-    clears the markers, a person presses [병합] — and it matters more here, because after
+    clears the markers, a person presses [Merge] — and it matters more here, because after
     this commit the workflow strip will say the step is cancelled and nothing downstream
     re-examines that claim.
     """
@@ -536,7 +536,7 @@ class ReviewMessageBody(BaseModel):
     provider_pinned: bool = False
     apply_requested: bool = False
     # only meaningful with apply_requested=true —
-    # [테스트 편집 포함 재지시]. A propose-only or plain apply turn defaults this
+    # [Reissue instructions including test edits]. A propose-only or plain apply turn defaults this
     # to false, which is also what a missing/omitted value must mean (the server
     # fixes this, never the model's own plan — see _apply_write_plan_locked).
     allow_test_edits: bool = False

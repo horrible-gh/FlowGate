@@ -1641,7 +1641,7 @@ def mark_ended_by_user(row: dict, actor_user_id: str) -> dict | None:
 
 
 def force_end_by_user(run_id: str, actor_user_id: str | None) -> dict | None:
-    """명령 실행 screen [강제종료]: an operator ends a started run now, with no owner-server or
+    """Command execution screen [Force stop]: an operator ends a started run now, with no owner-server or
     tree proof and no prior stop request. Audit and terminal CAS commit together. None = the run
     is not started (or already ended)."""
     from flowgate.flow.workflow.repository import workflow_events

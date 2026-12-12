@@ -347,7 +347,7 @@ def _reopen_in_transaction(
             update_fields: dict[str, Any] = {"doc_review_status": "pending_review"}
             # the reopened TS itself (not sibling steps swept up by the same
             # rewind) carries the classification-specific rework handoff, delivered the same
-            # way a human [반려] carries its reason — rejection_reason/history, read by the
+            # way a human [Reject] carries its reason — rejection_reason/history, read by the
             # worker off this same document. Written in the same transaction as the status
             # flip so a crash never leaves "reopened but no instruction" for the worker to hit.
             if rework_instruction and candidate["doc_id"] == doc["doc_id"]:

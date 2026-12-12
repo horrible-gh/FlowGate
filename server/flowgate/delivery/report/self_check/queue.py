@@ -1023,7 +1023,7 @@ FORCE_ENDED = "selfcheck_force_ended"
 
 
 def force_end(run_id: str, actor_user_id: str | None, wait_sec: float = 5.0) -> dict | None:
-    """명령 실행 screen [강제종료]: end the run now, whatever holds it. Waiting -> cancelled.
+    """Command execution screen [Force stop]: end the run now, whatever holds it. Waiting -> cancelled.
     Started -> its worker here (if any) is told to stop; what is still provably its own on this
     host is killed (best effort); then the row is written cancelled (``selfcheck_force_ended``)
     without the owner-server proof the reaper needs, its G / W are released and its RAM and

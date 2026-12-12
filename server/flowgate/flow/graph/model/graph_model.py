@@ -22,7 +22,7 @@ ROOT_DOC_TYPES = frozenset({"R", "B"})
 # report types (AUTO_REPORT_MAP values).
 REPORT_DOC_TYPES = frozenset({"NR", "TR", "TR2", "TSR"})
 # a Custom card (palette [+], whatever Palette category it was added to) is a plain
-# document card like 조사 · 작업 — its lines are a work instruction and its report (card_documents.slots
+# document card like Investigation · Work — its lines are a work instruction and its report (card_documents.slots
 # CUSTOM_DOC_TYPES T / TR), so its run hands it out and binds its result as the work instruction (T).
 CUSTOM_RUN_DOC_TYPE = "T"
 

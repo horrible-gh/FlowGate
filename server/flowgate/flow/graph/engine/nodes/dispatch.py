@@ -378,7 +378,7 @@ def _start_failure_info(exc: BaseException) -> Optional[dict]:
     if isinstance(run_id, str) and _AI_RUN_ID.match(run_id):
         info["run_id"] = run_id
     # Why a card's AI was refused (``owner_no_project_access``, ``owner_inactive``, ``ai_disabled``,
-    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [상세] tells the real cause.
+    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [Details] tells the real cause.
     for key in ("reason", "requested_provider_id"):
         value = detail.get(key)
         if isinstance(value, str) and _SHORT_CODE.match(value):

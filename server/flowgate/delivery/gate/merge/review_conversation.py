@@ -180,7 +180,7 @@ def _materialize_pending_conversation_run(
     ``held_only`` — i.e. the plan passed the fingerprint/identity checks), any
     ``held_test_operations`` it carried are persisted onto the
     session (``get_merge_review``'s ``held_test_operations``) so they stay
-    visible for the human's second explicit [테스트 편집 포함 재지시] action;
+    visible for the human's second explicit [Reissue instructions including test edits] action;
     a rejected plan (``apply_failed``/``rollback_verification_failed``)
     changes nothing about the session's prior held-operations display.
 

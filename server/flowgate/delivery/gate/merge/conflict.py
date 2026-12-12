@@ -203,7 +203,7 @@ def commit_tr_conflict(
     """Commit a resolved TR conflict — the second press, and the reason there is one.
 
     A merge conflict may finish itself: both sides were written by people, "keep both" is
-    close to the whole question, and a person still presses [병합] at the end. A revert is
+    close to the whole question, and a person still presses [Merge] at the end. A revert is
     not symmetric. One side says "remove what this TR did" and the other is every change
     that landed on top of it, so a resolver in a hurry — or an AI that is confidently
     wrong — can hand back a file with no conflict markers in it that undid half the TR.

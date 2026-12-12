@@ -1,4 +1,4 @@
-"""Read-only HTTP of a card's reflections (반영결과). User JWT, document read permission (as the card merge).
+"""Read-only HTTP of a card's reflections. User JWT, document read permission (as the card merge).
 
     GET /api/v1/flows/{flow_id}/nodes/{node_key}/reflections                                   summary + commits
     GET /api/v1/flows/{flow_id}/nodes/{node_key}/reflections/summary                           summary only

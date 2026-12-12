@@ -305,7 +305,7 @@ def _qa_held(ctx, rows: list[dict]) -> bool:
     """F57 ⓪ (0001-R 4.3.2, Q-5/Q-6/Q-8): an open card of the run whose own AI asked a question an AI holds now — its
     responder answers it, or no responder claimed it yet and the next dispatch puts it to an AI
     (``run_service.qa_responding_nodes``, bounded). The question is part of the run: a running run stays running (the
-    band tells "Q 답변 중", 다음 단계 / 전체 실행 are refused as for any running run, 일시정지 / 중지 are offered, and no
+    band tells "Answering Q", Next Step / Run All are refused as for any running run, Pause / Stop are offered, and no
     "the command ended" notice is shown) instead of going idle as a person's wait. Only for a running / paused run, as
     the other hand-offs above: it never wakes an idle run. Only the open ``rows`` the caller read are judged (none: no
     read); a question handed to a person, failed, answered, or a failed read is not held — the run goes idle as before."""

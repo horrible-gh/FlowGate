@@ -267,7 +267,7 @@ def _report_policy_gate(token_rec: Optional[dict], body: Any, seen: Optional[dic
     """The report section's check of a card work AI's report, before
     the write session (its AI call never holds the Stop gate, the Flow guard or a transaction). None: the submission
     goes on to its handler, which judges everything as before; a 422 ``report_policy_rejected``: the work AI rewrites.
-    A submission let through at the cap leaves its pending "방침 미충족" mark in ``seen``; ``inbox`` writes it only
+    A submission let through at the cap leaves its pending "Policy unmet" mark in ``seen``; ``inbox`` writes it only
     if the handler stored the report (``_record_report_policy_unmet``).
     A dry run, a non-report submission and every doubt go on unchecked (``report_policy_check``)."""
     if not isinstance(body, dict) or not token_rec or _truthy(body.get("dry_run")):

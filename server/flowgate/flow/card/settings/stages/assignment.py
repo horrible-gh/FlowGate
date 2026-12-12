@@ -528,7 +528,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
         a = assignment_from(stage, r, starter)
         if stage == RESULT_REVIEW:
             a = with_result_review_plan(a, attempt_id, author, r, inputs.stored or {})
-    # F134 (반려됨 → 「실행」): a rejected document is reworked by the card's AI whoever wrote it (a person's upload, an
+    # F134 (Rejected → 「Execute」): a rejected document is reworked by the card's AI whoever wrote it (a person's upload, an
     # unknown author included) — its review never stops on "no rework AI" (``review_loop_rework_without_reworker``).
     # A TEST card's scenario someone other than the card's AI wrote (a person, an unknown author) is reworked by
     # the card's AI from its first review too -- a rejection then goes on to the rework, never waits for a person to
@@ -920,7 +920,7 @@ _NOT_WRITTEN_STATES = ("rejected",)                 # judged not to pass: its re
 
 def written_result(flow_id: str, node: dict, plan: dict, attempt_id: Optional[str]) -> Optional[dict]:
     """A (D revision ~ 3): the card's report that satisfies its result stage — the result line's live
-    document of the card with a body ("있음": the saved body, blank is none), whether still a draft, submitted or
+    document of the card with a body ("Present": the saved body, blank is none), whether still a draft, submitted or
     approved, never a cancelled or rejected one, nor the attempt's report baseline (A-2), nor a result an earlier
     attempt of the run had bound (a Stop's or a reopening's history, the earlier implementation) — or None. A plan with an instruction
     whose baseline cannot be read raises ``report_baseline.BaselineUnavailable``: no report is taken on an unknown

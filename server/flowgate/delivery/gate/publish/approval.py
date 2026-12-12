@@ -1,5 +1,5 @@
 """Final approval publish (the earlier change unit 6b; the design, the earlier implementation,
-§4.4, §4.5, 0011-P "최종 승인").
+§4.4, §4.5, final approval).
 
 A final approval with a ``git_action`` is a ``final_approval_publish`` job. The HTTP
 request creates it (``freezing``, lease held by the request), freezes the Group right
@@ -847,7 +847,7 @@ def active_job_of_group(group_id: str) -> Optional[dict]:
 def response_payload(out: Outcome) -> tuple[int, dict]:
     """HTTP shape (0669 seq 50 decision): the existing approval envelope; a job that is
     not finished answers 200 with ``approval.deferred=true`` and ``stage="queued"``
-    (or ``"recovery_required"``), which the screen already shows as "승인 보류"."""
+    (or ``"recovery_required"``), which the screen already shows as "Approval on hold"."""
     view = job_view(out.job)
     pending = {"approved": False, "document_status": "pending_review",
                "root_status": "wf_in_progress", "deferred": False}

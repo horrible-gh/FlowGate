@@ -338,7 +338,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
             tr_commit_result = tr_commit.on_graph_report_approved(flow_id, body["doc_id"])
             if tr_commit_result is not None:
                 # The decision's own canvas event went out before this commit existed; the card's
-                # reflection line (반영결과) reads again on this one.
+                # reflection line reads again on this one.
                 canvas_events.publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id,
                     reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
                 if isinstance(result, dict):

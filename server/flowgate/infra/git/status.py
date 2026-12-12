@@ -436,7 +436,7 @@ def project_git_status(project_id: str) -> dict:
                 # the same badge slot doubles as the general-merge
                 # review gate's entry point — None/absent means "still resolving"
                 # (the resolver dialog), any REVIEW_PENDING_STATES value means
-                # "승인 대기" (the review dialog instead).
+                # "Waiting for approval" (the review dialog instead).
                 if s is not None and _gs.db_git.session_kind(s) == _gs.db_git.SESSION_KIND_MERGE:
                     ctx = _gs.db_git.session_context(s)
                     row["review_state"] = ctx.get("review_state")

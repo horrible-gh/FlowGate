@@ -32,7 +32,7 @@ def cleanup_legacy_samples(root: Path):
 
 
 def validate_local_install(entry, model):
-    """로컬 반입은 재배포 승인을 요구하지 않되 제한 원본은 차단한다."""
+    """Local import does not require redistribution approval, but restricted originals are blocked."""
     components = entry["artifacts"] + [model]
     if model.get("default_eligible") is False or any(c.get("excluded_paths") and not c.get("sanitized") for c in components):
         raise VoiceError("voice_redistribution_pending", "Restricted original excluded from offline installation", 422)
