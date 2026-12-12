@@ -1,6 +1,6 @@
-"""Document CRUD + state-machine service (aligned with D009 r3 / D017 r1).
+"""Document CRUD + state-machine service.
 
-State-machine transition table (based on D017 r1, using DB CHECK values):
+State-machine transition table (using DB CHECK values):
   draft      → open, cancelled
   open       → in_review, cancelled
   in_review  → approved, rejected
@@ -262,7 +262,7 @@ def delete_document(doc_id: str, actor_user_id: str) -> None:
         return
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_report(initial):
-        # F99-5: an existing TR2 is read-only and its data is kept. Every caller (REST, the RPC
+        # An existing TR2 is read-only and its data is kept. Every caller (REST, the RPC
         # alias, card line disposal) is refused here before the lock and before any row change.
         raise retirement.http_exception("document_delete")
 
@@ -465,9 +465,9 @@ def _auto_close_q(q_doc_id: str, actor_user_id: str) -> None:
 # ── Root-type conversion (R ↔ B) ──────────────────────────────────────────────
 #
 # Background: a workflow root's type code is part of its identity —
-# it is embedded in the doc_id ("…the earlier implementation"), the stored filename ("0001-R_*.md")
+# it is embedded in the doc_id, the stored filename ("0001-R_*.md")
 # and every inbound reference. There is no whitelist field that flips it, by
-# design. This implements the the review recommendation: an R↔B converter that is
+# design. The R↔B converter is
 # allowed ONLY on a pristine root (before the workflow decision is taken) and
 # rewrites the identity atomically so referential integrity is preserved.
 

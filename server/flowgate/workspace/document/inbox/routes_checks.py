@@ -140,7 +140,7 @@ _TR_SCOPE_FILE_MANIFEST_MAX = 2000
 
 
 def _tr_scope_meta(result: dict) -> dict:
-    """Trim a tr_scope verdict down to what documents.meta should carry (0299 D0004 §6).
+    """Trim a tr_scope verdict down to what documents.meta should carry.
 
     Keeps the verdict, stage, codes and assignment, plus a bounded slice of each path
     list with its true count so the UI can render "n items" honestly while the stored
@@ -225,7 +225,7 @@ def _resolve_origin_provider_name(run_id: Optional[str]) -> Optional[str]:
 def _prior_tr_declared(group_id: str, exclude_doc_id: Optional[str] = None) -> list[str]:
     """Return the union of paths already reported by earlier mutating-type docs in this group.
 
-    0390 TR0005 rev1: this used to hard-compare ``type_code == "TR"``, so a TS
+    This used to hard-compare ``type_code == "TR"``, so a TS
     document's own declared changed-files were invisible to every other document's
     evaluate() call -- the same file could come back flagged "unconfirmed" for a
     sibling TR/TS submission even though a TS already reported it. Widened to the
@@ -238,8 +238,8 @@ def _prior_tr_declared(group_id: str, exclude_doc_id: Optional[str] = None) -> l
 def _disposed_group_fail(group_id: Optional[str], action: str) -> Optional[JSONResponse]:
     """Return a 409 _fail response when group_id's group has been disposed, else None.
 
-    TR0079.0003 rework: the action-bar hiding (rev1) and the workflow/review/decision
-    409 guards (rev2) left the INBOX ingestion path open, so a document in a disposed
+    Action-bar hiding and the workflow/review/decision
+    409 guards left the INBOX ingestion path open, so a document in a disposed
     group could still be created/edited via a direct inbox submission ("documents in a
     disposed group still get edited fine"). The action bar is UX-only and depends on SSE arriving; a
     stale tab or a worker holding a live token bypasses it entirely. This makes a
@@ -257,16 +257,14 @@ def _disposed_group_fail(group_id: Optional[str], action: str) -> Optional[JSONR
 def _conversation_full_body_edit_fail(doc: Optional[dict]) -> Optional[JSONResponse]:
     """Return a 409 _fail when doc is an already-migrated conversation (CH), else None.
 
-    0344 TR0008 follow-up. Conversations moved to the authoritative ``conversation_turns`` table (0432.0003-NR §3),
-    but the obsolete inbox edit path could still replace the entire body. 0344.0008-TR attempted to finish this,
-    but was rejected because reported and actually changed files differed, with no subsequent follow-up
-    (NR §4·§7-1). The decision and wording follow 0344.0005-L §2-16 exactly, using this API family's existing
-    worker envelope (``_fail``), as explicitly required for each API family by 0344.0004-P §0-5.
+    Once conversations move to the authoritative ``conversation_turns`` table,
+    inbox edits must not replace the entire body. Return the refusal using the existing
+    worker envelope (``_fail``).
 
     Do not apply this to unmigrated conversations (``pending`` / ``in_progress`` / ``failed``): their
     file remains authoritative. The check is read-only, so ``dry_run`` returns the same 409.
     """
-    # Like the existing deferred import at line 3953, avoid circular imports while loading the router.
+    # Avoid circular imports while loading the router.
     from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 
     doc_id = str((doc or {}).get("doc_id") or "")
@@ -310,7 +308,7 @@ def _check_context_binding(
     present, with its own `doc_ref` lookup only for legacy tokens that lack that column.
     Two unresolved values are never equal here; that is what `canonical_context` guarantees.
 
-    flowgate.v02.0061 T#7: a Graph attempt token registers only while its run is running or paused and
+    A Graph attempt token registers only while its run is running or paused and
     its attempt is active (a review verdict: also while its AI run is live and its execution runs with
     the current lease) — else 409 `graph_attempt_inactive` and a run event, before anything is numbered,
     stored or consumed. The judgement is made under the Stop gate's shared hold, kept for the rest of
@@ -388,12 +386,12 @@ def _check_context_binding(
 def _permission_denied(message: str) -> JSONResponse:
     """A 403 that is NOT a binding fault. Same top-level code, different reason, and never
     an axis — an RBAC refusal misfiled as a binding mismatch sends the next reader hunting
-    for a token that was correct all along (L0010 §2.4)."""
+    for a token that was correct all along."""
     return _fail(403, message, error=register_binding.permission_denied_error(message))
 
 
 def _build_change_summary(**kwargs) -> dict:
-    """Change summary attached to the save response (0370 set 4, P0002 scenarios 14-16).
+    """Change summary attached to the save response.
 
     **A failure here must never be raised as an error.** By the time this function is
     called, the save has already finished — the summary is a side dish. Turning a
@@ -432,10 +430,10 @@ def _record_change_summary(doc_id: str, revision_no: int, summary: dict, actor_u
 
 
 def _submitted_review_id(body: dict) -> Optional[Any]:
-    """The `document_reviews` row a rejected resubmission says it is answering (0458 T0007).
+    """The `document_reviews` row a rejected resubmission says it is answering.
 
     Takes the whole body, not the value, because the FIELD'S ABSENCE is itself one of the
-    three answers (§2.2-2/§2.2-6):
+    three answers:
 
       * no `review_id` key → ``None``, the only input that puts record_rejection_response on
         its legacy latest-item policy. That policy exists for one reason — a rework mention
@@ -446,7 +444,7 @@ def _submitted_review_id(body: dict) -> Optional[Any]:
         pipeline_service.rejection_review_key folds the two together.
       * a value that cannot name a row → UNIDENTIFIABLE_REVIEW_ID. A bool (``True`` is not
         row 1), a blank or whitespace-only string, an explicit null, a float, a list, or a
-        non-numeric string (0458 T0008: `document_reviews.id` is a positive integer, so
+        non-numeric string (`document_reviews.id` is a positive integer, so
         "abc" cannot be one — even if some malformed stored history item also spells its
         `review_id` "abc"). The submission made a claim about which rejection it answers
         and the claim is broken; the recorder then records NOTHING. Folding these back to

@@ -113,7 +113,7 @@ def _review_receipt_failure(reason: str, locale: str) -> JSONResponse:
 
 
 def _review_provenance_impl(token_rec: dict, doc_id: str) -> dict[str, Any]:
-    """Server-owned provider evidence for one review submission (0535 T0007 §2).
+    """Server-owned provider evidence for one review submission.
 
     The three states of ``fallback_used`` are decided ONLY from the ai-invoke run
     record this token is bound to — never from the submitted payload, never from the
@@ -151,11 +151,9 @@ def _review_provenance_impl(token_rec: dict, doc_id: str) -> dict[str, Any]:
       admitted under the scope of its FIRST hop, so a loop that ``starts_with_rework``
       - the shape the UI posts for a rejected document (action_scope=rework, folded to
       ``edit``) - is an edit-scope run for its whole life. Gating on that admission scope
-      dropped the provenance of every review those loops ever wrote (0583 NR0003 / T0004
-      section 1): their own verdicts read back as a foreign run's, the hop was judged to
-      have produced no durable progress, and the loop relaunched the SAME review round -
-      the two 08:37/08:38 rev-1 verdicts on 0579.0005-TR. The STAGE, not the admission
-      scope, is the axis here; the submitted token is review-scoped and bound to this run
+      dropped the provenance of reviews those loops wrote: their verdicts read back as a
+      foreign run's, the hop showed no durable progress, and the loop relaunched the same
+      review round. The stage, not the admission scope, is the axis here; the submitted token is review-scoped and bound to this run
       and this document either way (Step 3 above), so no non-review caller reaches here.
 
     For that loop stage the requested provider is the loop's own ``reviewer_provider_id``
@@ -215,7 +213,7 @@ def _review_provenance_impl(token_rec: dict, doc_id: str) -> dict[str, Any]:
 
 
 def _review_provenance(token_rec: dict, doc_id: str) -> dict[str, Any]:
-    """Public entry point for review provenance (0582 T0005 / TR0012).
+    """Public entry point for review provenance.
 
     ``_review_provenance_impl`` above is main's own 0583 review-round-aware body, kept
     byte-for-byte as main has it so this file merges against main without conflict.
@@ -284,13 +282,11 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
 
     # a verdict may now arrive as a FILE. The overall comment is long
     # Korean prose, and squeezing it through a command line is how it gets mangled into the
-    # ???? the encoding guard then rejects. Document registration has had `doc_path` since
-    # D020 §7-5; review is the last submission that did not.
+    # ???? the encoding guard then rejects. Document registration also supports `doc_path`.
     #
     # Deliberate scope note: only the doc_path × content pair is exclusive. Sending NEITHER
     # stays legal and keeps meaning "the verdict is inline in this request" — that is the
-    # shape the [Copy Mention] review path uses, and the earlier implementation puts it out of bounds
-    # (it is still correct today, leave it alone).
+    # shape the [Copy Mention] review path uses and must remain supported.
     # A request with neither a source nor an inline verdict still fails, on the verdict
     # check below.
     review_doc_path: Optional[str] = body.get("doc_path")
@@ -319,10 +315,10 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
 
     # ── Step 3: Context binding (action, project, group, doc — in that order) ──
     # The scope guard is what stops an "edit" token from being replayed as a review (and,
-    # conversely, a review token from editing) — the regression.0001/the review.0003. It is the `action`
+    # conversely, a review token from editing). It is the `action`
     # axis of the shared check now, so it reads the same here as in the other three.
     #
-    # The old third line let ANY token through on an empty doc_ref. the earlier implementation /
+    # The old third line let ANY token through on an empty doc_ref. The shared check
     # narrows that waiver to a human legacy token — one whose row names no AI run
     # and no provider — and writes an audit line when it is used. A provider-run review
     # token must now match its document exactly.
@@ -388,10 +384,8 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
     if disposed is not None:
         return disposed
 
-    # ── Step 5.9: block real registration of corrupted text + body-fingerprint match
-    # (proposal 3+4, the earlier implementation) ──
-    # task 2: unlike new/edit, the review path had no locale variable — normalize
-    # it with the same rule after token verification (Step 2) and pass it through.
+    # ── Step 5.9: block real registration of corrupted text + body-fingerprint match ──
+    # Normalize the locale using the same rule as new/edit after token verification.
     _locale = template_provision.normalize_locale(
         token_rec.get("continuation_locale") or request.headers.get("x-locale")
     )
@@ -475,7 +469,7 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
             fingerprint_bypasses_corruption=False,
         )
         # second, independent fail-closed layer. Step 5.9 above
-        # (§1.1, allow_force_bypass=False) already rejects a corrupted review before
+        # (allow_force_bypass=False) already rejects a corrupted review before
         # this point is ever reached, but this refuses to mint a receipt on the same
         # corruption_detected fact too -- so a future caller of issue() outside this
         # route, or a regression in the Step 5.9 guard, still cannot make it durable.
@@ -510,14 +504,14 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
     # The receipt/token CAS below guarantees "one review per TOKEN". That is a
     # different unit from a review ROUND: the document-review loop reissues a token
     # per stage retry, so a second token for the same (run, document, revision) is
-    # exactly the shape that wrote 0579.0005-TR's 08:37 and 08:38 verdicts. The round
+    # a shape that previously caused duplicate verdicts. The round
     # identity is server-owned -- it comes from _review_provenance above, never from
     # the submitted payload -- and attempt_no / a requested-vs-actual provider
     # difference are movements INSIDE one round, not evidence of a new one.
     #
     # A run id is what makes a round addressable, so a submission without one (a
     # human/legacy/copy-mention review) is left exactly as it was: unclaimed, and
-    # unaffected by this barrier (section 3.3).
+    # unaffected by this barrier.
     #
     # "Already registered" is read from BOTH durable records of the round -- its claim
     # and its document_reviews row -- because the claim table is born empty. Migration
