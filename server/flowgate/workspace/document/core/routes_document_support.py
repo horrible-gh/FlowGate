@@ -21,7 +21,7 @@ from flowgate.workspace.document.core.routes_common import (
 
 
 async def _attachment_permission_refusal(doc_id: str, user: Optional[dict], permission: str):
-    """flowgate.chat.0017 CH0002 (decision 3 at seq 11): the attachment routes' project permission.
+    """Resolve the attachment routes' project permission.
 
     The ``@require_permission`` decorators in this router resolve to the no-op stub (there is no
     top-level ``rbac`` package, see ``# ── RBAC stub``), and the attachment routes carried none
@@ -111,9 +111,9 @@ def _load_ai_reviews(doc_id: str) -> tuple[Optional[dict], list[dict]]:
 
 
 def _load_group_test_run(doc: dict) -> dict:
-    """0441 TR0005 rev2: "a test is running somewhere in this group" for the action bar.
+    """Report whether a test is running somewhere in this group for the action bar.
 
-    0441 TR0005 rev10: on failure this reports ``active=None`` (unconfirmed), not ``False``
+    On failure this reports ``active=None`` (unconfirmed), not ``False``
     (confirmed idle) — see the matching note on ``test_run_service.load_group_test_run``,
     whose own internal except already answers the same way. This except only remains as a
     second, independent fail-closed layer (e.g. if the import itself ever failed) and must
@@ -137,7 +137,7 @@ def _load_test_runs(doc_id: str) -> tuple[Optional[dict], list[dict]]:
 
 
 def _scope_fallback_body(doc: dict) -> Optional[str]:
-    """Body read used only when building an unevaluated verdict (0390 TR0005 rev2).
+    """Body read used only when building an unevaluated verdict.
 
     A document's body lives in a file, not in the documents row (there is no `doc['content']`),
     so it is read directly here. The caller orders things so this runs only for a checked type
@@ -159,7 +159,7 @@ def _scope_fallback_body(doc: dict) -> Optional[str]:
 
 
 def _conversation_compat_block(doc_id: str, projection: bool) -> dict:
-    """P0003 scenario 15 compatibility summary for an old link into a CH document.
+    """Compatibility summary for an old link into a CH document.
 
     ``projection`` is repeated inside this block (as well as at the response's top
     level) because both a legacy client reading the flat field and one reading the
@@ -177,7 +177,7 @@ def _conversation_compat_block(doc_id: str, projection: bool) -> dict:
 
 def stage_body_save(doc: dict, *, relative: str, size: int, actor_user_id: str, source: str,
                     write_file=None, canvas_event: bool = True, after_guard: Optional[list] = None) -> dict:
-    """The rows of a body save, inside the caller's guard transaction (flowgate.v02.0074 T#4, D0006 §2).
+    """The rows of a body save, inside the caller's guard transaction.
 
     The document row points at ``relative``; ``write_file`` (when given) puts the bytes there; the save evidence
     (``record_body_saved`` with ``source``) is written in the same transaction and the document refresh is queued
@@ -252,14 +252,13 @@ def _save_write_checks(doc: dict) -> None:
             status_code=409,
             detail="Use the TR2 document endpoint with expected_revision.",
         )
-    # follow-up: migrated conversations (CH) do not accept full-body replacements
-    # (0432.0003-NR §7-1, 0344.0005-L §2-16). 0344.0008-TR attempted this final step,
-    # but it remained unfinished after rejection. Removing only the UI's [편집] entry point still lets
+    # Migrated conversations (CH) do not accept full-body replacements.
+    # Removing only the UI edit entry point still lets
     # old bookmarks and direct calls perform the same action. A migrated conversation's file is an unused
     # shell (get_document_content above returns a projection of turns), so leaving this entry open
     # would return a successful-save response without changing the conversation at all.
     # Unmigrated conversations (pending/in_progress/failed) still use the file as their source of truth and save normally.
-    # Keep the session-family HTTPException(detail) envelope — 0344.0004-P §0-5.
+    # Keep the session-family HTTPException(detail) envelope.
     if conversation_turn_service.is_full_body_edit_blocked(doc.get("type_code"), doc["doc_id"]):
         raise HTTPException(
             status_code=409,
@@ -275,7 +274,7 @@ def _save_write_checks(doc: dict) -> None:
 
 
 def _recovery_refused_response(refused) -> JSONResponse:
-    """P0006 §2.7: the existing envelopes stay — 404, the disposal 409, the AI run 423 and the TR2 409
+    """Preserve the existing envelopes — 404, the disposal 409, the AI run 423 and the TR2 409
     without ``error``; the new refusals are a flat 409 ``{detail, error, evidence | diagnosis}``."""
     if refused.cause is not None:
         raise refused.cause

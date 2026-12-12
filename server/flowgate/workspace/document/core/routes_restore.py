@@ -31,7 +31,7 @@ def _attach_tr_commit_restore(
 
     Whole key or no key — the rule ``_rearm_git`` already applies to ``tr_commit_cancel``.
     A half-filled object would have the screen announce that the source came back from a
-    call that never ran, and "the restore is final either way" (D0005 K8) only stays true
+    call that never ran, and "the restore is final either way" only stays true
     if the response never overstates what git did.
     """
     from flowgate.delivery.report.commit import commit as _tr_commit
