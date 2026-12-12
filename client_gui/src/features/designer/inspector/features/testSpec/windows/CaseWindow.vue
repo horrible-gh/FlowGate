@@ -100,7 +100,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
-import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
+import { besideSpot, caseDraft, evidenceToOpen, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
@@ -329,6 +329,19 @@ function toggleKind(kind: TestEvidenceKind) {
   if (openKinds.value.includes(kind)) { openKinds.value = openKinds.value.filter(item => item !== kind); return }
   beside(`evidence:${kind}`); openKinds.value = [...openKinds.value, kind]
 }
+/**
+ * F172-16: opened from a list row's 📎 — once this case's evidence is read, every kind with files opens in its
+ * evidence window (as its [전체 N] does). Post flush: a new case's listing has already been reset by then.
+ */
+watch(() => [state.value?.evidence, state.value?.caseId, evidenceSource.value?.caseId, evidence.ready.value, evidence.failure.value] as const, () => {
+  const s = state.value, byKind = evidence.byKind.value
+  const kinds = evidenceToOpen({ requested: !!s?.evidence, caseId: s?.caseId ?? null, sourceCaseId: evidenceSource.value?.caseId ?? null,
+    ready: evidence.ready.value, failed: !!evidence.failure.value, open: openKinds.value,
+    counts: { input: byKind.input.length, log: byKind.log.length, output: byKind.output.length } })
+  if (!s || !kinds) return
+  s.evidence = false
+  for (const kind of kinds) toggleKind(kind)
+}, { immediate: true, flush: 'post' })
 const remarkTally = computed(() => adding.value || !state.value?.caseId ? { open: 0, resolved: 0 } : card.value?.remarkCounts(state.value.caseId) ?? { open: 0, resolved: 0 })
 const remarkLabel = computed(() => remarkTally.value.open || remarkTally.value.resolved ? t(k('remarks_line'), { open: remarkTally.value.open, resolved: remarkTally.value.resolved }) : t(k('remarks_add')))
 function openRemarks() { const id = state.value?.caseId; if (id && !adding.value) card.value?.openWindow('remark', id) }
