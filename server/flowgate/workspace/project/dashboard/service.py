@@ -40,13 +40,12 @@ _ACTIVITY_EVENT_TYPES = (
 # parent cascade) and `doc_edited` (every self/rework edit). `qna_answered` and `group_approved` are kept
 # as meaningful milestones.
 #
-# N0008: `continuous_work_ended` is now ALSO promoted — but ONLY this single terminal
+# `continuous_work_ended` is also promoted — but ONLY this single terminal
 # event. It fires exactly once, when an unmanned continuous (self-chaining) run reaches its target and
-# stops (inbox_routes._continuation_self_chain), so it does NOT reintroduce the 0118 per-step noise: a
+# stops (inbox_routes._continuation_self_chain), so it does NOT reintroduce per-step noise: a
 # 10-step chain still emits ~10 doc_created rows PLUS one terminal "continuous work finished" row that reads
 # differently from the intermediate inflow. Single-mode work has no such event and is unaffected. The
-# present-tense `work_started` and the raw `state_changed` micro-transitions stay OUT (0118 / the earlier change
-# invariant): promoting a per-transition state signal is what caused the notification flood.
+# present-tense `work_started` and the raw `state_changed` micro-transitions stay excluded: promoting a per-transition state signal is what caused the notification flood.
 _NOTIFICATION_EVENT_TYPES = (
     "doc_created",
     "action_taken",
@@ -207,7 +206,7 @@ def _document_dto(doc: dict | None) -> dict | None:
         "doc_id": doc["doc_id"],
         "type_code": doc.get("type_code"),
         "title": doc.get("title"),
-        # N0008 (mockup 3): populated by _attach_review_signals after the item list is
+        # Populated by _attach_review_signals after the item list is
         # built. `verdict` is the latest AI review verdict (pass|issues|hold|null), `finding_count` the
         # number of AI findings, `status` the doc_review_status. The 🔔 feed uses these to paint the
         # trust colour (🟢🟡🔴) and AI badge on each row so "shown as done but needs checking" (AI issues)
@@ -335,12 +334,12 @@ def _normalize_activity(
         if row.get("from_state") is not None or row.get("to_state") is not None:
             transition = _transition(row)
     elif event_type == "continuous_work_ended":
-        # N0008: the ONE terminal signal of an unmanned continuous run,
+        # The single terminal signal of an unmanned continuous run,
         # surfaced as a distinct "continuous work finished" notification so the final completion reads
         # differently from the per-step doc_created inflow. `doc` is the joined terminal
         # document (event carries document_id → joined_doc); navigation points at it so the
         # user lands on the last document of the finished chain. Only this terminal event is
-        # promoted — intermediate state_changed stays excluded (0118 noise invariant).
+        # promoted — intermediate state_changed stays excluded.
         activity_type = "continuous_work_completed"
         if not doc:
             metadata_doc_id = metadata.get("doc_id")
@@ -607,7 +606,7 @@ def get_notification_feed(
     limit: int,
     open_rows: list[dict] | None = None,
 ) -> dict:
-    """Assemble the 🔔 notification center payload for a project (the earlier change, the review option A).
+    """Assemble the 🔔 notification center payload for a project.
 
     Returns the persistent document-inflow feed (newest first) plus the unread count derived from
     last_seen_at, so the header bell can render an unread badge. The watermark itself is owned by the
@@ -858,7 +857,7 @@ def _build_active_workflow_item(row: dict, project_id: str) -> dict:
 def list_active_workflows(project_id: str, limit: int) -> dict:
     """Active-workflow card data, tolerant of individual malformed rows.
 
-    (the earlier change): the dashboard read path used to be all-or-nothing — a single
+    The dashboard read path used to be all-or-nothing — a single
     workflow left in an abnormal state (empty/orphan/zombie sequence, e.g. after the
     user deletes every step) made the whole summary endpoint return HTTP 500, taking
     the unrelated "recent activity" card down with it. We now skip the malformed

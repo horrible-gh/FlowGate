@@ -45,9 +45,9 @@ def insert(
     asker_actual_provider_id: Optional[str] = None,
     asker_actual_provider_name: Optional[str] = None,
 ) -> None:
-    """question_items INSERT (DB0006 §3.3 — title + asker_kind; DB0007 §4 — options).
+    """Insert a question item with title, asker kind and options.
 
-    ``options`` is the serialized [{"id", "label"}] JSON array (DB0007 §2); the caller
+    ``options`` is the serialized [{"id", "label"}] JSON array; the caller
     validates and serializes it.
 
     The three ``asker_*`` columns are the AI run/provider snapshot for an AI-registered
@@ -70,7 +70,7 @@ def increment_answer_count(pk: int) -> bool:
 
     An item the automatic responder has touched (responder_state set) takes ONE answer:
     the write is a CAS on answer_count = 0 there, so a person's answer that arrives just
-    after the responder's committed one changes nothing (review of the earlier implementation).
+    after the responder's committed one changes nothing.
     An item no responder ever touched keeps the old multi-answer behaviour. Returns
     whether the row changed.
     """
@@ -227,13 +227,13 @@ def list_dispatched() -> list[dict]:
 
 
 def list_by_doc(doc_id: str) -> list[dict]:
-    """List question_items for a document's container (seq ASC) — DB0006 §5.2."""
+    """List question_items for a document's container (seq ASC)."""
     store = get_store()
     return store._fetch_all(store._sql("question_items.list_by_doc"), [doc_id])
 
 
 def qa_bundle_by_doc(doc_id: str) -> list[dict]:
-    """Flattened question + answer rows for a document (the mention-assembly data provider, the earlier implementation).
+    """Flattened question + answer rows for a document (the mention-assembly data provider).
 
     Each row: {seq, title, body, asker_kind, options, author_kind, answer_body,
     answer_selected_options}. A question with no answer yields one row with

@@ -1,4 +1,4 @@
-"""CRUD for the document_mention_copies table (the earlier change, the review — option B).
+"""CRUD for the document_mention_copies table.
 
 One row per (user, doc): the last mention block the user copied to hand the document off to an
 AI worker, so the document header can persistently show "<mention name> · copied HH:MM" across reloads,

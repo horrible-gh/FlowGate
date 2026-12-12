@@ -37,11 +37,10 @@ MIGRATION_BATCH_TURNS = 200
 MIGRATION_MAX_TURNS_PER_DOC = 5_000
 CONVERSATION_TYPE_CODES = {"CH"}
 
-# ── Transition guard: reject obsolete full-body submissions (0344.0005-L §2-16) ────────────────────
-# 0344.0008-TR attempted this final step, but it remained unfinished after rejection (0432.0003-NR §4·§7-1).
+# ── Transition guard: reject obsolete full-body submissions ────────────────────
 # Both entry points, worker inbox edit and session PATCH /documents/{doc_id}/content, must return
 # the same sentence, so keep the text in this single location. Envelope shapes differ by API family
-# (0344.0004-P §0-5: sessions use HTTPException(detail), workers use _fail's error_message).
+# (sessions use HTTPException(detail), workers use _fail's error_message).
 FULL_BODY_EDIT_MESSAGE_TEMPLATE = (
     "This conversation no longer accepts a full-body edit. "
     "Append one turn: POST /api/v1/conversation/{doc_id}/turn"
@@ -51,7 +50,7 @@ _log = logging.getLogger(__name__)
 
 
 def full_body_edit_message(doc_id: str) -> str:
-    """L §2-16 guidance text. Fill ``{doc_id}`` with the actual document ID so the worker
+    """Full-body edit refusal text. Fill ``{doc_id}`` with the actual document ID so the worker
     can copy the URL directly from the response and call it."""
     return FULL_BODY_EDIT_MESSAGE_TEMPLATE.format(doc_id=doc_id)
 
@@ -59,7 +58,7 @@ def full_body_edit_message(doc_id: str) -> str:
 def is_full_body_edit_blocked(doc_type_code: Optional[str], doc_id: str) -> bool:
     """Whether this is a migrated conversation (CH) whose full-body replacement must be rejected.
 
-    Exactly as L §2-16 specifies: true only for conversation type with ``migration_state == "migrated"``.
+    True only for conversation type with ``migration_state == "migrated"``.
     Do not apply to unmigrated conversations (``pending`` / ``in_progress`` / ``failed``):
     their file remains authoritative.
 
@@ -125,10 +124,9 @@ def _validate_input(body_raw: str, idempotency_key: str) -> tuple[str, str, str,
     return body, key, _sha256(body), _sha256(key)
 
 
-# ── Corrupted-body guard + body-fingerprint match (proposals 3+4, the earlier implementation) ──
+# ── Corrupted-body guard + body-fingerprint match ──
 # Shared by append_turn (raises) and dry_run_append (reports) so both give the exact
-# same verdict for the same input — the the earlier implementation common rule ("a dry run and a real
-# registration must always reach the same verdict"). Fingerprints are checked against body_raw, i.e.
+# same verdict for the same input. Fingerprints are checked against body_raw, i.e.
 # BEFORE normalize_body() — normalize_body's NFC/newline/trailing-space changes are not
 # something the sender can reliably reproduce client-side, so pinning the contract to
 # the original text is the only version of it that holds.
@@ -465,20 +463,19 @@ def _turn_wire(row: dict, *, images=None) -> dict:
 
 
 def turn_wire(row: dict, *, images=None) -> dict:
-    """Public alias — the turn object of the plan, built in exactly one place.
+    """Public alias for the shared turn serializer.
 
-    Both HTTP families and the SSE payload must serialize a turn identically (the plan
-    §0-1); the query adapter and the event publisher call this rather than each
-    growing their own copy.
+    Both HTTP families and the SSE payload must serialize a turn identically.
+    The query adapter and event publisher use this shared implementation.
     """
     return _turn_wire(row, images=images)
 
 
 def participant_wire(row: dict) -> dict:
-    """The participant object of the plan, built from a stored row alone.
+    """Serialize a participant from its stored row alone.
 
-    `last_viewed_seq` stays out of the wire on purpose: the earlier implementation splits the cursor
-    into two columns but keeps the schema the plan defined.
+    `last_viewed_seq` stays out of the wire on purpose: the cursor is split into two stored
+    columns, but the public schema remains unchanged.
     """
     return {
         "participant_key": row["participant_key"],
@@ -925,7 +922,7 @@ def dry_run_append(
     Runs the same side-effect-free validation steps append_turn does -- input shape and
     document eligibility -- but never inserts a turn, consumes the token, or broadcasts.
     Mirrors inbox_routes._maybe_dry_run: the only side effect allowed is the per-token
-    dry-run counter. the earlier implementation: the encoding/fingerprint verdict is computed with
+    dry-run counter. The encoding/fingerprint verdict is computed with
     the exact same _encoding_violation() append_turn uses, so a dry-run preview and the
     real submission never disagree.
     """

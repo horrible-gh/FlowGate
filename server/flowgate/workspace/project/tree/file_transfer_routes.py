@@ -1,10 +1,10 @@
-"""T534 — File upload endpoint (multipart + directory structure restoration).
+"""File upload endpoint (multipart + directory structure restoration).
 
 Endpoint:
   POST /api/v1/projects/{project_id}/files/upload
 
 Note:
-  T533 download endpoint is implemented in tree_routes.py.
+  Download endpoints are implemented in tree/routes.py.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -35,7 +35,7 @@ def _get_src_root(project_id: str, group_id: str | None = None):
     group_id routes to the group's git worktree when one is registered; the
     group-less call keeps the pre-0115 project-branch behavior unchanged.
 
-    0327 T0004 (B0001): when a group_id IS supplied the resolution is fail-closed.
+    When a group_id IS supplied the resolution is fail-closed.
     The shared resolver falls back to the base checkout whenever a worktree cannot
     be resolved — harmless for the internal callers it was built for, but now that
     the file explorer uploads into a selected group, that fallback would drop the
