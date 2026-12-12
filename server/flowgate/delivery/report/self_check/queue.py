@@ -23,6 +23,12 @@ Test copy (F186-3)
 
 Rules
 - Order: oldest request first, projects alternating (``db.claim_next_queued``).
+- One run per worktree (F186-4): a request whose test copy (``flow``, ``line/NN``: ``copy_of``) a
+  pending or running run is using is skipped and the next request is taken; it is taken once
+  that run ends. ``flow`` and a line, or two lines, run side by side. A copy is its folder with
+  links resolved (``copy_key``); the claim stores it on the run (``copy_key`` column) for every
+  worker until the run ends. A request whose meta names no copy is not held back: it fails on
+  its own when it starts (``selfcheck_snapshot_missing``).
 - Workers: queue threads inside this server, as many as the host cap
   (``tr_self_check_policy.host_capacity``); a run starts only when its processor reservation fits
   under that cap -- otherwise it waits (no 409 ``selfcheck_host_capacity_exhausted``).
@@ -57,6 +63,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -252,11 +259,28 @@ def _attempt_line(root: Path) -> int | None:
     return number if isinstance(number, int) and not isinstance(number, bool) else None
 
 
+#: A copy name a request may record (``_copy_name``): ``flow`` or ``line/<one folder name>``.
+_COPY_NAME = re.compile(r"flow|line/[^/\\\x00]+")
+
+
 def _meta_place(meta: dict) -> CopyPlace:
+    """The test copy a request recorded. Anything else than an object naming an absolute work
+    folder (text) and a copy of the known shape (``flow``, ``line/NN``) names no test copy:
+    ``QueueError(selfcheck_snapshot_missing)``, so the run fails on its own when it starts."""
+    if not isinstance(meta, dict):
+        raise QueueError(SNAPSHOT_MISSING, "the snapshot meta is not an object")
     work, name = meta.get("work"), meta.get("copy")
-    if not work or not name:
+    if (not isinstance(work, str) or not work or "\x00" in work or not os.path.isabs(work)
+            or not isinstance(name, str) or not _COPY_NAME.fullmatch(name) or name.split("/")[-1] in (".", "..")):
         raise QueueError(SNAPSHOT_MISSING, "the snapshot names no test copy")
     return CopyPlace(Path(work), name)
+
+
+def copy_key(place: CopyPlace) -> str:
+    """F186-4: the identity of a test copy -- its folder with every link resolved
+    (``os.path.realpath``: symlinks, junctions) and case folded as the OS does, so two work
+    folder paths that lead to one folder name one copy."""
+    return os.path.normcase(os.path.realpath(place.tree))
 
 
 _copy_locks: dict[str, threading.Lock] = {}
@@ -778,9 +802,12 @@ def _write_meta(base: Path, meta: dict) -> None:
 def read_meta(row: dict) -> dict:
     base = Path(row.get("snapshot_path") or "")
     try:
-        return json.loads((base / META_FILE).read_text(encoding="utf-8"))
+        meta = json.loads((base / META_FILE).read_text(encoding="utf-8"))
     except Exception as exc:
         raise QueueError(SNAPSHOT_MISSING, f"snapshot meta unreadable: {type(exc).__name__}") from exc
+    if not isinstance(meta, dict):
+        raise QueueError(SNAPSHOT_MISSING, "the snapshot meta is not an object")
+    return meta
 
 
 def snapshot_exists(row: dict) -> bool:
@@ -1150,14 +1177,49 @@ def _instance() -> tuple[str, str | None]:
     return instance_id, instance_registry.node_key()
 
 
+_copy_places: dict[str, CopyPlace] = {}
+_copy_places_guard = threading.Lock()
+_COPY_PLACES_MAX = 4096
+
+
+def copy_of(row: dict) -> str | None:
+    """F186-4: the test copy a queue run uses -- ``{work}/test/flow`` or ``{work}/test/line/NN``
+    as its request recorded it (``meta.json``, F186-3), as ``copy_key`` (links resolved) -- the
+    key of "the same worktree" for the one-run-per-worktree rule (``db.claim_next_queued``, which
+    stores the claimed run's key for every worker). None when the run has no readable request of
+    the known shape (not a queue run, its capture is gone, its meta is malformed: it fails on its
+    own when it starts); it never raises, so one request's files never stop a claim. A request's
+    recorded copy never changes, so it is kept by its capture folder; the links are resolved on
+    every call."""
+    base = row.get("snapshot_path")
+    if not base:
+        return None
+    try:
+        with _copy_places_guard:
+            place = _copy_places.get(base)
+        if place is None:
+            place = _meta_place(read_meta(row))
+            with _copy_places_guard:
+                if len(_copy_places) >= _COPY_PLACES_MAX:
+                    _copy_places.clear()
+                _copy_places[base] = place
+        return copy_key(place)
+    except QueueError:
+        return None
+    except Exception:  # noqa: BLE001 -- a claim never fails on one request's files
+        _log.warning("selfcheck %s: reading its test copy failed", row.get("self_check_run_id"), exc_info=True)
+        return None
+
+
 def dispatch_once() -> bool:
     """Claim the next queued run this host has room for and drive it to its end (in this
-    thread). False = nothing was claimed."""
+    thread). False = nothing was claimed. F186-4: a request whose worktree (its test copy) an
+    active run is using is skipped for the next one (``copy_of``)."""
     from flowgate.infra.process import command_limits
     instance_id, node = _instance()
     line = command_limits.limits(command_limits.SELFCHECK)
     row = db_runs.claim_next_queued(instance_id, _stamp(lease_sec()), node, policy.host_capacity(),
-                                    max_runs=line.concurrency, max_share=line.cpu)
+                                    max_runs=line.concurrency, max_share=line.cpu, copy_of=copy_of)
     if row is None:
         return False
     execute(row, instance_id)
