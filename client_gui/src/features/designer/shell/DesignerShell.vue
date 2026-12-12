@@ -216,7 +216,7 @@
 // leaves the Designer unselected. Closing the last tab or changing the Project (which clears the
 // Center) returns the Designer to the unselected state.
 //
-// flowgate.v02.0040 — the Project Dialog's "열기" raises a one-shot explicit-open signal in the
+// the Project Dialog's "열기" raises a one-shot explicit-open signal in the
 // store. The Project Explorer takes it on entry; whatever it did not take is dropped once this
 // Shell is mounted, so the signal never outlives the entry it was raised for.
 //
@@ -644,7 +644,7 @@ function onTopCommand(command: DesignerTopCommand) {
       if (flowId !== null) center.pasteNodes(flowId)
       return
     }
-    // flowgate.v02.0059 T#1 (0011-CH contract A): [선택] toggles the Center session's selection mode;
+    // [선택] toggles the Center session's selection mode;
     // the Edit menu's 전체 선택 selects every card of the open Flow in that mode (same Selection).
     case 'edit.select-mode':
       center.setSelectMode(!center.selectMode.value)

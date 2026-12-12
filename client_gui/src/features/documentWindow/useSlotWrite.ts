@@ -1,4 +1,4 @@
-// flowgate.v02.0056 F2-2 — the state and the one call of a [작성] window (O3 0009-TR §4-2): the text being written,
+// the state and the one call of a [작성] window (O3 0009-TR §4-2): the text being written,
 // whether it may be sent, and [저장] — cardLineWrite with the content slotWriteModel decides. After the 201 the
 // window closes, the answer's line stands for the card's line until the Canvas read shows it, and the opener hears
 // it (`written`). A refusal that means the line has a document now opens that document (at once when the refusal

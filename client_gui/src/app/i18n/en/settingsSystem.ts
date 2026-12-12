@@ -293,7 +293,7 @@ export default {
     work: 'AI work',
     commands: 'Command runs',
   },
-  // flowgate.v02test.0114 F114-5: System › Resources › Environment variables · PATH.
+  // System › Resources › Environment variables · PATH.
   env: {
     title: 'Environment variables · PATH',
     sub: `Applied to every command ${PRODUCT_NAME} runs.`,

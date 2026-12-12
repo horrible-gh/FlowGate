@@ -10,7 +10,7 @@
        common slot list part; the Git notes and the running-job line stay below. -->
   <section class="inspector-check" data-test="inspector-check" :data-review="reviewStatus ?? ''" :data-git="git?.status ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :slots="lines" :editable="!target.readOnly" @open="open" @nav="openGit" @edit="edit" @history="history">
-      <!-- flowgate.v02.0068 T#1: a document line's [업로드][다운로드]. -->
+      <!-- a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, docId)" /></template>
       <template #summary>
         <span v-if="gitLine" class="inspector-check-git" data-test="check-git" :data-status="gitLine.status" :data-tone="gitLine.tone">{{ t(k(gitLine.key), { status: gitLine.status }) }}</span>

@@ -142,7 +142,7 @@ const k = (key: string) => `gui.inspector.cardMemo.${key}`
 
 const card = computed(() => cardMemoCardOf(props.target))
 const lockedReason = computed(() => cardMemoLockedReason(props.target))
-// flowgate.v02test.0090: a memo follows the document permissions — a new memo is a create, a change an update, [삭제] a
+// a memo follows the document permissions — a new memo is a create, a change an update, [삭제] a
 // delete. The server's refusal (its own sentence) locks the window of the selected card's project like a read-only view does.
 const refusals = useDocumentRefusals()
 

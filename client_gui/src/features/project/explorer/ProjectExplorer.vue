@@ -10,7 +10,7 @@
     <!-- No visible title row: the surrounding Dock tab already names this view
          . Search and refresh share one compact row. -->
     <div class="project-explorer-search" :class="{ 'is-unavailable': !hasRoots }">
-      <!-- flowgate.v02test.0077: Enter in the search opens what an id names — the card of `F77-12` (its Flow opened,
+      <!-- Enter in the search opens what an id names — the card of `F77-12` (its Flow opened,
            the card selected), else the one Flow `F77` / `77` names. A name search keeps Enter as it was (nothing). -->
       <div class="project-explorer-search-field" @keydown.enter="onSearchEnter">
         <Input
@@ -54,7 +54,7 @@
       {{ t('gui.designer.archive.include') }}
     </label>
 
-    <!-- flowgate.v02test.0077: the card a card id (`F77-12`, `flowgate.v02test.F77-12`, `#12` in the open Flow) names,
+    <!-- the card a card id (`F77-12`, `flowgate.v02test.F77-12`, `#12` in the open Flow) names,
          above the tree that shows its Flow. The first one is what Enter opens; a click opens any of them. -->
     <div
       v-if="cardSearch && isSearching && cardMatches.length > 0"
@@ -418,7 +418,7 @@ const isSearching = computed(() => query.value.trim().length > 0)
 // The user's own pick, never derived from the Project context (0039 0001-R §4): opening the
 // Designer on a Project shows its tree with nothing selected and no current mark; only a
 // click / key on a row sets this, and a Project change clears it again.
-// flowgate.v02.0040: the one exception is the user's own "열기" in the Project Dialog — that
+// the one exception is the user's own "열기" in the Project Dialog — that
 // is an explicit choice, handed over once through the store (see the Project watch below).
 // the Designer's File menu (Group / Flow Open, recent items, a new Group / Flow,
 // Group Close) sets it too, through the `request` prop — also the user's own choice.
@@ -428,7 +428,7 @@ const selection = ref<ExplorerSelection>(null)
 //. Only changes are reported: entering the Designer emits nothing.
 watch(selection, (next) => emit('update:selection', next))
 
-// flowgate.v02test.0090 F90-33 (Q 659): the no-Project state's button opens the same project window as the taskbar's
+// the no-Project state's button opens the same project window as the taskbar's
 // [프로젝트 열기] (DesignerShell onTaskbarPin). The window reads the list itself; 열기 there sets the current Project.
 function openProjectWindow() {
   projectStore.openDialog({ window: true })
@@ -482,7 +482,7 @@ function shownRoot(pid: string, project: ExplorerProject, filtered: FilteredExpl
   }
 }
 
-// flowgate.v02test.0077: `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
+// `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
 // F148-5: a number search shows the active tab's Project first. A root not read yet stays while no query hides its name.
 const shownRoots = computed<ShownRoot[]>(() => {
   const q = normalizeExplorerQuery(query.value)

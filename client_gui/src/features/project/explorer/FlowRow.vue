@@ -4,7 +4,7 @@
        the Designer's job, so nothing here touches the central workspace.
        The active (Designer-opened) state is row styling only — no badge or text
        ; ExplorerRowFrame draws it and exposes it as aria-current.
-       flowgate.v02test.0077: the Flow's number (`F77`) stands ahead of its name, dimmer, in a column as wide as the
+       the Flow's number (`F77`) stands ahead of its name, dimmer, in a column as wide as the
        Group's widest number, so every name starts at the same place; an archived Flow (only in an "아카이브 포함"
        tree) says 「아카이브」 after its name on top of the dimming. Hiding the number later = dropping the one span. -->
   <ExplorerRowFrame

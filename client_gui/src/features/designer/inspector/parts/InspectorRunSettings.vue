@@ -103,7 +103,7 @@ export interface InspectorRunSettingsValue {
   /** Why the server refused the last change of the field (the tooltip of the ! icon), or null. */
   readonly failure?: string | null
   /**
-   * flowgate.v02test.0081: a time setting — drawn as [number][unit ▾] (InspectorDurationInput) instead of a list; its
+   * a time setting — drawn as [number][unit ▾] (InspectorDurationInput) instead of a list; its
    * `value` is whole seconds as text ('' = none) and a change leaves as seconds text. [min, max] in seconds.
    */
   readonly duration?: { readonly min: number; readonly max: number }

@@ -29,7 +29,7 @@
       </span>
     </template>
     <template #actions>
-      <!-- flowgate.v02.0068 T#1 — [업로드][다운로드] │ before the copy / edit icon; hidden while minimized. -->
+      <!-- [업로드][다운로드] │ before the copy / edit icon; hidden while minimized. -->
       <DocumentIoGroup v-if="!win.minimized" :doc-id="ioDocId" :project-id="record?.projectId ?? chain[0]?.projectId" :group-id="record?.groupId ?? chain[0]?.groupId" :card="ioCard" />
       <span v-if="!editing" ref="copyTarget" class="document-window-copy-action" />
       <IconButton
@@ -106,7 +106,7 @@
             data-test="document-window-save-error"
             :data-key="saveErrorKey"
           >{{ t(saveErrorKey === 'file_exists_unrecorded' ? 'gui.document.bodyState.file_exists_unrecorded' : k(`error.${saveErrorKey}`)) }}</span>
-          <!-- flowgate.v02.0056 F1 — [닫기] closes the window from the editor (the same path as × / Esc: unsaved
+          <!-- [닫기] closes the window from the editor (the same path as × / Esc: unsaved
                text is asked about once). 0017-CH: [취소] · [저장] · [닫기] at the right end, the card memo window's
                buttons (bordered [취소] / [닫기], blue [저장]); [취소] takes a soft amber tone (it drops the edit). -->
           <Button
@@ -135,7 +135,7 @@
       </div>
       <!-- (B3): the view's one action group, by the body's state (documentViewerActions) —
            unreadable: [복구]? [본문 다시 입력] [닫기]; readable or empty: [편집] [닫기]; not editable: [닫기].
-           flowgate.v02.0068 T#1: while an upload guards the document, [복구] · [본문 다시 입력] · [편집] are disabled. -->
+           while an upload guards the document, [복구] · [본문 다시 입력] · [편집] are disabled. -->
       <PermissionNote
         v-if="!editing && updateRefused"
         :project-id="record?.projectId ?? null"
@@ -206,7 +206,7 @@
 // follows the opened document's supersede chain (readDocumentChain) and the window then shows, edits and
 // saves the end of it (`win.shown`) — unless its editor holds unsaved text, which keeps its document until
 // it is saved or dropped. Two windows never show the same document (followDocumentWindow).
-// flowgate.v02.0068 T#1 — the header's [업로드][다운로드] (DocumentIoGroup) act on the document shown, or the one the
+// the header's [업로드][다운로드] (DocumentIoGroup) act on the document shown, or the one the
 // editor edits. The window registers its edit state with the registry (documentEditRegistry, L §2.11 / §2.13):
 // while its document is guarded by an upload, [편집] and [저장] are disabled and an open editor is read only; an
 // editor read pending when the guard starts is a late answer, and an editor read asked for during the guard waits

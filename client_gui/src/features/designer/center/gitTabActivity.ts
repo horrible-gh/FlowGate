@@ -1,4 +1,4 @@
-// flowgate.v02test.0068 — what the Git part is doing for a Flow, for that Flow's tab: a turning Git mark while a run
+// what the Git part is doing for a Flow, for that Flow's tab: a turning Git mark while a run
 // (실행) or an individual 받아오기 / 병합 / 푸시 goes on, then its result — done ✓ (green), 받아오기 passed over or work left
 // ! (yellow), stopped / failed ! (red) — with the step and the reason on hover. The tab strip reads it from here.
 //

@@ -67,9 +67,9 @@ export interface FlowRunFailure extends Partial<FlowRunFailureContext> {
   /** The HTTP status, or null (no answer). */
   readonly status: number | null
   readonly message: string
-  /** flowgate.v02.0056 F2-1: how a refused [승인] is worded and handled (cardStateView), else null. */
+  /** how a refused [승인] is worded and handled (cardStateView), else null. */
   readonly approval: CardApprovalFailureView | null
-  /** flowgate.v02.0056 F2-1: what a refused [승인] names in its params (cardApprovalRefusalOf), else null. */
+  /** what a refused [승인] names in its params (cardApprovalRefusalOf), else null. */
   readonly refusal: CardApprovalRefusal | null
   /** Safe server-named adoption blockers; absent for legacy producers. */
   readonly blocked?: RunBlockage | null
@@ -90,7 +90,7 @@ export interface FlowRunState {
   readState: FlowRunReadState
   /** What this tab is doing to the run now, or null. */
   action: FlowRunAction | null
-  /** flowgate.v02.0056 F2-1: the card whose [승인] is being answered (its node key), or null. */
+  /** the card whose [승인] is being answered (its node key), or null. */
   approving: string | null
   /** flowgate.v02.0061 T#15: the card whose Hold 설정 / 해제 is being answered (its node key), or null. */
   holding: string | null

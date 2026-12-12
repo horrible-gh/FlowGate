@@ -190,7 +190,7 @@ const props = withDefaults(
     /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
     chatListIcon?: 'menu' | 'message'
     /**
-     * flowgate.v02test.0157 F157-4: the card kind choice row's host (whether a card may switch now, and the switch).
+     * the card kind choice row's host (whether a card may switch now, and the switch).
      * Without it an answer's kind marker is still hidden, but no row is drawn (e.g. the mobile screen).
      */
     kindChoice?: KindChoiceHost
@@ -227,7 +227,7 @@ const session = createConversationSession({
   onAutoCopyMention: () => void copyMention(true),
 })
 const state = session.state
-// flowgate.v02test.0157 F157-4: a message's kind choice row asks the container's host; a refused switch shows the
+// a message's kind choice row asks the container's host; a refused switch shows the
 // server's code in the notice.
 provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
@@ -285,7 +285,7 @@ const headerTitle = computed(() => {
   return start.isDraft.value ? (start.draftTitle.value ?? t('gui.conversation.header.new_title')) : ''
 })
 
-// flowgate.v02test.0025: the chat's checkpoint (⋯ menu, divider) exists only under "체크포인트 사용"; another context
+// the chat's checkpoint (⋯ menu, divider) exists only under "체크포인트 사용"; another context
 // setting hides it but keeps it stored, so choosing "체크포인트 사용" again applies it again.
 const checkpointMode = computed(() => (state.settings.contextMode === 'checkpoint' || state.settings.contextMode === 'checkpoint_recent'))
 
@@ -374,7 +374,7 @@ const replyNowView = computed(() => {
   const view = session.followUp.value
   return view && view.reason === 'run' && !inputReadOnly.value ? { stopping: view.stopping, editsFiles: view.editsFiles } : undefined
 })
-// flowgate.v02test.0067 #2: the Designer saw the Flow's run lock go off — a call waiting for the Flow looks again now.
+// the Designer saw the Flow's run lock go off — a call waiting for the Flow looks again now.
 watch(() => props.sourceLocked, (locked, was) => {
   if (was && !locked) session.wakeFlowWait()
 })

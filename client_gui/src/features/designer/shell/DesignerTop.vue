@@ -94,7 +94,7 @@ const props = withDefaults(
     canArchive?: boolean
     archiveBusy?: boolean
     archiveReason?: string
-    /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (the Center session's). */
+    /** the Toolbar's [선택] mode is on (the Center session's). */
     selectMode?: boolean
     /** the open Flow's run band (runBandView), or null. */
     runBand?: DesignerRunBand | null

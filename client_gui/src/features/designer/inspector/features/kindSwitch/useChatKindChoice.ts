@@ -1,4 +1,4 @@
-// flowgate.v02test.0157 F157-4: the kind switch offered from the chat — the host of the chat's kind choice row
+// the kind switch offered from the chat — the host of the chat's kind choice row
 // (📄요구사항 · 🐞버그 · 그대로 under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
 //
 // The row is drawn by the very rule of the Inspector's 「요구사항 ▾」 badge (kindSwitchModel.kindSwitchAvailability):

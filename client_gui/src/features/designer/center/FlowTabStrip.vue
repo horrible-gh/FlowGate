@@ -98,7 +98,7 @@
         <span v-if="conflictOf(tab.flowId)" class="flow-tab-conflict" :class="{ 'is-resolving': conflictOf(tab.flowId)!.state === 'resolving' }" role="img"
           :aria-label="conflictLabel(tab.flowId)" :title="conflictLabel(tab.flowId)" :data-conflict-state="conflictOf(tab.flowId)!.state"
           data-test="designer-flow-tab-conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEADER_GLYPHS.conflict" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-        <!-- flowgate.v02test.0068: the Flow's Git run — the Git glyph in a turning ring while it goes on, then its result
+        <!-- the Flow's Git run — the Git glyph in a turning ring while it goes on, then its result
              (done green / update skipped yellow / stopped red) until the tab is activated again. -->
         <span v-if="gitOf(tab.flowId)" class="flow-tab-git" :class="`is-${gitOf(tab.flowId)!.state}`" role="img"
           :aria-label="gitLabel(tab.flowId)" :title="gitLabel(tab.flowId)" :data-git-state="gitOf(tab.flowId)!.state"
@@ -106,12 +106,12 @@
         <!-- 0078: the Flow has an open terminal (the chat bubble's place; both show when both apply). -->
         <span v-if="terminalStates?.[tab.flowId]" class="flow-tab-terminal" role="img" :aria-label="terminalMark"
           :title="terminalMark" data-test="designer-flow-tab-terminal">&gt;_</span>
-        <!-- flowgate.v02gui.0020: the right dock's '대화' icon itself, at its 14px size, never rotating. -->
+        <!-- the right dock's '대화' icon itself, at its 14px size, never rotating. -->
         <FlowChatMark v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" data-test="designer-flow-tab-chat" />
         <span v-else-if="chatEndOf(tab.flowId)" class="flow-tab-chat" :class="`is-${chatEndOf(tab.flowId)}`" role="img"
           :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" :title="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)"
           data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span><!--
-          flowgate.v02test.0077: the Flow number before the name, dim (`F77 ID`); none for an id without a group number. -->
+          the Flow number before the name, dim (`F77 ID`); none for an id without a group number. -->
         <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><span
           v-if="sharedNumber.has(tab.flowId)" class="flow-tab-project" data-test="designer-flow-tab-project">{{ projectNameOf(tab) }}</span><template
           v-if="!isCompactTab(tab.flowId)">{{ tab.name }}</template><template v-else><!--
@@ -234,7 +234,7 @@ export interface FlowTabStripItem {
   readonly projectId?: string
 }
 
-/** flowgate.v02test.0077: a tab's hover text — `F77 · ID`; F148-3: with its project, `F12(ID) · ToolHub`. */
+/** a tab's hover text — `F77 · ID`; F148-3: with its project, `F12(ID) · ToolHub`. */
 function tabTitle(tab: FlowTabStripItem): string {
   const label = flowLabel(tab.flowId)
   const project = projectNameOf(tab)
@@ -273,7 +273,7 @@ const props = withDefaults(
     runEnds?: Readonly<Record<string, FlowTabRunEnd | undefined>>
     /** a chat answer that ended while its tab was not active (shown while it is not answering). */
     chatEnds?: Readonly<Record<string, FlowTabChatEnd | undefined>>
-    /** flowgate.v02test.0068: the Flow's Git run and its result, by flow id (gitTabActivity). */
+    /** the Flow's Git run and its result, by flow id (gitTabActivity). */
     gitActivity?: Readonly<Record<string, GitTabActivity | undefined>>
   }>(),
   { runStates: () => ({}), archived: () => ({}), runEnds: () => ({}), chatEnds: () => ({}) },
@@ -539,7 +539,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   animation: flow-tab-spin 0.8s linear infinite;
 }
 
-/* flowgate.v02test.0068 — the Flow's Git run: the Git glyph (14px, like the conflict mark). Running: smaller, inside a
+/* the Flow's Git run: the Git glyph (14px, like the conflict mark). Running: smaller, inside a
    blue turning ring (the run mark's keyframes); ended: coloured by the result with a dot of the same colour. */
 .flow-tab-git {
   position: relative;

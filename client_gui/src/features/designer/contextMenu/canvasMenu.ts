@@ -24,7 +24,7 @@ export interface CanvasAvailability {
   readonly orphanDeletable?: boolean
   readonly progressed?: boolean
   /**
-   * flowgate.v02gui.0003 / v02test.0077: the card has an id to copy — its card number (the full display id), else a
+   * the card has an id to copy — its card number (the full display id), else a
    * bound document (its id); without either the ID 복사 item is disabled.
    */
   readonly hasCardId?: boolean

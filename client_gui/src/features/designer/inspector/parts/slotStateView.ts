@@ -61,7 +61,7 @@ export function slotStateTitle(state: SlotStateInput): string {
  * What the line draws for its state. `empty` wins: a line without a document shows `emptyText` (the common
  * wording when the caller gives none) as plain muted text. A state of a shown tone is a badge; `neutral`
  * and no state draw nothing.
- * flowgate.v02.0056 F2-2: a line whose document has no body (`blankText` given: "비어 있음") draws no badge, whatever
+ * a line whose document has no body (`blankText` given: "비어 있음") draws no badge, whatever
  * its state — an empty document asks to be written before anything else.
  * (CH) — and no words either: the row shows it by its shape (dashed frame, dim name, hollow
  * document icon); "비어 있음" is only the hover text.
@@ -86,7 +86,7 @@ export function slotStateView(
 /**
  * who writes a card line, when it is worth saying. Answers the message
  * key (under `gui.designer.inspector.slot.author.`) or null.
- * flowgate.v02.0056 (0017-CH) — no author is drawn: "지시 AI 또는 사람" was words the line does not need.
+ * no author is drawn: "지시 AI 또는 사람" was words the line does not need.
  */
 export const SLOT_AUTHORS_SHOWN: readonly string[] = []
 

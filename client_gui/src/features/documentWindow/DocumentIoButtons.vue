@@ -1,6 +1,6 @@
 <!-- @third-party Phosphor: https://github.com/phosphor-icons/core; MIT. Full text: third_party/licenses/phosphor-LICENSE.txt at repository root. -->
 <template>
-  <!-- flowgate.v02.0068 T#1 — the [업로드][다운로드] group (0068 D §2.1 / §6): display only. It is handed whether each
+  <!-- the [업로드][다운로드] group (0068 D §2.1 / §6): display only. It is handed whether each
        button is usable, why not (the tooltip) and whether it runs (a spinner, no second press), and tells the
        presses. The existing icon button look (IconButton secondary, sm), an accessible name each, and a line that
        parts the group from the buttons after it. A disabled button stays (its reason is the tooltip, on the

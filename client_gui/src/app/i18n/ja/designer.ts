@@ -30,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: '実行中', paused: '一時停止', stopping: '停止中' },
     tab_chat: 'チャットAI応答中',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AIが解決中', resolving_progress: 'AIが解決中 · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'アーカイブ済み',
@@ -261,7 +261,7 @@ export default {
       pending: '準備',
       closed: 'クローズ',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
     approval: {
       approve: '承認',
       hint: 'このカードの指示書と結果を承認します',
@@ -422,7 +422,7 @@ export default {
     project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · ID に使う名前: {key}',
     archived: 'アーカイブ済み',
     cards: 'カード',

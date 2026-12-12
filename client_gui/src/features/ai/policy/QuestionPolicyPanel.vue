@@ -17,7 +17,7 @@
         <Button v-if="mode === 'edit'" variant="primary" size="sm" data-test="qp-save" :disabled="!loaded || saving || busy || !dirty || length > 4000" @click="save">{{ t('save') }}</Button>
         <Button variant="secondary" size="sm" data-test="qp-assist" :disabled="!loaded" @click="open = true">{{ t('assist') }}</Button>
       </header>
-      <!-- flowgate.v02test.0057 F57-4: the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
+      <!-- the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
            soon as they change. The test section has no check yet; a note says so instead. -->
       <div v-if="section !== 'test'" class="qp-check" data-test="qp-check">
         <label class="qp-check-toggle">

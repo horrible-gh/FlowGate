@@ -213,7 +213,7 @@ useMergeAutoOpen({
   open: (flowId, nodeKey) => window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } })),
 })
 
-// flowgate.v02test.0052 (0008 task 1·4·6): the Git tab's [확인 카드로 이동] — show the card's Flow (opened when it is not) and
+// the Git tab's [확인 카드로 이동] — show the card's Flow (opened when it is not) and
 // select its check card, whose Inspector holds [승인]. Same event name as `SELECT_GATE_NODE_EVENT` of the Git part (its gateOperations).
 function onSelectGateNode(event: Event): void {
   const detail = (event as CustomEvent<{ flowId?: unknown; nodeKey?: unknown; flowName?: unknown }>).detail ?? {}

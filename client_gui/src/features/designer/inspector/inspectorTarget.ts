@@ -72,7 +72,7 @@ export interface InspectorTarget {
   /** The live document bound to the Node, or null. */
   readonly docId: string | null
   /**
-   * flowgate.v02test.0077: the card's display ids (`F74-1`, `flowgate.v02test.F74-1`); absent while it has no number
+   * the card's display ids (`F74-1`, `flowgate.v02test.F74-1`); absent while it has no number
    * (an older server, a card not saved yet). The header shows and copies it.
    */
   readonly cardRef?: FlowCardRef
@@ -119,7 +119,7 @@ export interface InspectorTarget {
    * confirmed (being read, or the read failed). Absent / null = not locked.
    */
   readonly editLock?: 'run' | 'unknown' | 'archived' | null
-  /** flowgate.v02.0105 T#2 (B-6): the server confirmed the user may approve the Flow's cards. Absent = no [승인]. */
+  /** the server confirmed the user may approve the Flow's cards. Absent = no [승인]. */
   readonly canApprove?: boolean
   /** the card's own title state as shown (its version), or null / absent (none). */
   readonly titleState?: FlowGraphTitleState | null
@@ -204,7 +204,7 @@ export function inspectorCardNodeKey(target: Pick<InspectorTarget, 'nodeType' | 
 }
 
 /**
- * flowgate.v02.0056 F2-2 — the target with the card lines written from the Inspector ([작성], O3 0009-TR §4-2) that
+ * the target with the card lines written from the Inspector ([작성], O3 0009-TR §4-2) that
  * the Canvas read does not show yet: a written line takes the place of its slot's line while that line has no
  * document (or the card has no line of the slot); a line the read shows with a document stays as read. The same
  * target when nothing changes.
@@ -313,7 +313,7 @@ export function inspectorCardState(target: Pick<InspectorTarget, 'nodeType' | 'n
   return cardStateView(target.nodeRun, target.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? target.docReviewStatus)
 }
 
-/** flowgate.v02.0056 F2-1 — how a refused [승인] is worded and handled (the Canvas' grouping, cardStateView.ts). */
+/** how a refused [승인] is worded and handled (the Canvas' grouping, cardStateView.ts). */
 export function inspectorApprovalFailure(code: string | null, status: number | null, network: boolean): CardApprovalFailureView {
   return cardApprovalFailureView(code, status, network)
 }

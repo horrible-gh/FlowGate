@@ -18,7 +18,7 @@
        (the block was not a drop target; the the earlier implementation placeholder is gone). -->
   <section class="inspector-work-plan" data-test="inspector-work-plan" :data-status="status" :data-has-document="hasDocument ? 'true' : 'false'">
     <InspectorSlotList :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" @open="openLine" @history="historyLine" @action="actionLine">
-      <!-- flowgate.v02.0068 T#1: a document line's [업로드][다운로드]. -->
+      <!-- a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" /></template>
     </InspectorSlotList>
 
@@ -74,7 +74,7 @@ function historyLine(line: InspectorSlotView) {
 }
 
 /**
- * flowgate.v02.0056 F2-2: a row action of a card line — [작성] opens the line's write window (a plan line is made as an
+ * a row action of a card line — [작성] opens the line's write window (a plan line is made as an
  * empty plan), [AI 호출] the document's AI call window (openCardLineAction; the Canvas is read again after them).
  */
 function actionLine(line: InspectorSlotView, key: SlotActionKey) {

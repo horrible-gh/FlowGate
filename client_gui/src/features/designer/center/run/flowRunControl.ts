@@ -14,7 +14,7 @@
 // is kept as `error` (the server's code and message; the Shell turns it into a short toast) and the run is read again,
 // so the buttons always show the server's run. No AI delegation engine here (0053 CH).
 //
-// flowgate.v02.0056 F2-1 — a card's [승인] on the Canvas (O1 0005-TR §4-1) goes through here too: it approves
+// a card's [승인] on the Canvas (O1 0005-TR §4-1) goes through here too: it approves
 // the card of the Flow's run (read first when this tab does not know it), keeps the run it answers (the band's
 // "멈춤 · 다음 카드 N개 대기" follows it) and reads the Canvas again. One approval per Flow at a time
 // (`approving`, the card's key); it never touches `action`, so the run buttons stay as they are. A refusal is

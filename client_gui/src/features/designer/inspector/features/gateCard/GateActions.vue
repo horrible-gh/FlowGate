@@ -41,7 +41,7 @@ function tipOf(reason: string | null): string | undefined {
 <style scoped>
 .inspector-gate-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
 .inspector-gate-actions.is-failed :deep(button:not(:disabled)) { box-shadow: 0 0 0 1px #b4474f; }
-/* flowgate.v02test.0064 #29: [취소] carries a soft red outline so it reads as "stop this run" next to the blue [승인]; it
+/* [취소] carries a soft red outline so it reads as "stop this run" next to the blue [승인]; it
    stays an outline (no fill) so it never outweighs the approve button, and fills lightly only on hover. */
 .inspector-gate-actions .inspector-gate-cancel { border-color: var(--fg2-status-danger-border); background: transparent; color: var(--fg2-status-danger-fg); }
 .inspector-gate-actions .inspector-gate-cancel:hover:not(:disabled) { border-color: var(--fg2-status-danger-fg); background: var(--fg2-status-danger-bg); color: var(--fg2-status-danger-fg); }

@@ -134,7 +134,7 @@ export function loadFlowAiActivity(groupId: string, options?: { conflictProgress
   return fetchFlowAiActivity(groupId, options)
 }
 
-// flowgate.v02test.0068: the Designer's Flow tab reads each open Flow's durable Git run through this.
+// the Designer's Flow tab reads each open Flow's durable Git run through this.
 export function loadFlowGitExecution(groupId: string): Promise<FlowGitExecution | null> {
   return fetchFlowGitExecution(groupId)
 }
@@ -199,7 +199,7 @@ export function loadFlowRun(flowId: string): Promise<FlowRun | null> {
   return fetchCurrentFlowRun(flowId)
 }
 
-// flowgate.v02.0061 T#14: the step / full command ("다음 단계" / "전체 실행") and Pause.
+// the step / full command ("다음 단계" / "전체 실행") and Pause.
 export function startFlowRun(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer> {
   return startFlowRunApi(flowId, mode, commandRequestId)
 }
