@@ -55,7 +55,7 @@ _REQUIRED_PATHS_SHOWN = 20
 
 
 def _commit_message_refusal(token: dict, body: WorkerConversationTurnAppend) -> Optional[JSONResponse]:
-    """flowgate.v02test.0033: an edit-mode chat reply without a commit message is refused
+    """An edit-mode chat reply without a commit message is refused
     while the worktree holds changes the run end would commit. Nothing is registered and
     the token is not consumed, so the AI resends the same turn with commit_message."""
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
@@ -89,9 +89,9 @@ def _authenticate(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional
     """Resolve a chat-scoped worker token bound to this exact conversation.
 
     ``inspect_for_replay`` intentionally does NOT reject an already-consumed token:
-    reads never consume one at all (P0003 §0-1), and on the append path the
+    reads never consume one at all, and on the append path the
     idempotency lookup has to run before the single-use rule so a legitimate retry
-    replays instead of 401ing (P0003 scenario 11).
+    replays instead of 401ing.
     """
     try:
         token = token_service.inspect_for_replay(raw_token)
@@ -286,11 +286,11 @@ async def list_worker_conversation_turns(
     include_head: Optional[int] = Query(default=None),
     through_seq: Optional[int] = Query(default=None),
 ):
-    """Hand a worker the range it has not read yet (P0003 scenarios 9 and 13).
+    """Hand a worker the range it has not read yet.
 
     The server advances this worker's cursor to the last turn actually included in the
     response, so the next call continues rather than repeating — the worker is never
-    asked to compute where it left off (D0002 §3-4).
+    asked to compute where it left off.
     """
     raw_token = _bearer(request)
     if raw_token is None:

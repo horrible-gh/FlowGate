@@ -1,4 +1,4 @@
-"""project_messages CRUD — follows the sqloader.load pattern (DB0008 §7).
+"""project_messages CRUD — follows the sqloader.load pattern.
 
 Inline SQL is prohibited. Only use SQL registered in queries.json (`messages` namespace).
 Mirrors questions.py/answers.py: store._sql("messages.<key>") + _fetch_*/_execute + now_iso().
@@ -11,15 +11,15 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 
 def list_by_project(project: str, usage: str = "document") -> list[dict]:
-    """All messages for the management screen (P0006 §4.1)."""
+    """All messages for the management screen."""
     store = get_store()
     return store._fetch_all(store._sql("messages.list_messages_by_project"), [project, usage])
 
 
 def list_for_dialog(project: str, doc_type: str) -> list[dict]:
-    """Requested type + [all]('*') union for the mention-add dialog (P0006 §4.5).
+    """Requested type + [all]('*') union for the mention-add dialog.
 
-    Returns the wire set as-is; display order/priority/dedup is L0007's concern.
+    Returns the wire set as-is; display ordering, priority and deduplication belong to the consumer.
     """
     store = get_store()
     return store._fetch_all(
@@ -35,10 +35,10 @@ def get_by_id(message_id: int) -> Optional[dict]:
 
 def create(project: str, doc_type: str, message: str, *, usage: str = "document",
            title: str = "", kind: str = "once", sort_order: int = 0) -> dict:
-    """Insert a message and return the created row (P0006 §4.2).
+    """Insert a message and return the created row.
 
     INSERT + last_insert_rowid() recovery must share one connection, so they are wrapped
-    in store.transaction() (DB0008 §7; events.insert_event precedent). Outside a
+    in store.transaction(). Outside a
     transaction every _execute opens a fresh connection, which would misread the rowid.
     """
     store = get_store()
@@ -51,7 +51,7 @@ def create(project: str, doc_type: str, message: str, *, usage: str = "document"
 
 
 def update(message_id: int, updates: dict, project: str | None = None) -> Optional[dict]:
-    """Read-modify-write the row, return the updated row, or None if absent (P0006 §4.3).
+    """Read-modify-write the row, return the updated row, or None if absent.
 
     `updates` may carry a subset of {doc_type, message}; unspecified fields keep their value.
     """

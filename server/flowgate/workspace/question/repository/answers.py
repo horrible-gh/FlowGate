@@ -37,9 +37,9 @@ def insert(
     author_provider_source: Optional[str] = None,
     author_fallback_used: Optional[bool] = None,
 ) -> None:
-    """answers INSERT (DB0006 §4.2 — author_kind/author_id; author_id NULL for AI).
+    """Insert an answer; author_id is NULL for AI authors.
 
-    ``selected_options`` is the serialized JSON array of chosen option ids (DB0007 §2);
+    ``selected_options`` is the serialized JSON array of chosen option ids;
     the caller validates it against the item's options.
 
     The three ``author_*`` columns are the AI run/provider snapshot for an AI answer
