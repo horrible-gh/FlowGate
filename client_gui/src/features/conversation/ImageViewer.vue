@@ -7,6 +7,7 @@
       ref="dialogEl"
       class="tl-imgview"
       :class="{ 'tl-imgview--zoomable': zoomable }"
+      :style="{ zIndex }"
       data-test="tl-image-viewer"
       role="dialog"
       aria-modal="true"
@@ -55,6 +56,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
 
 const props = defineProps<{
   images: readonly { id: string; url: string | null; name: string }[]
@@ -71,6 +73,8 @@ const current = computed(() => props.images[props.index] ?? null)
 const closeEl = ref<HTMLButtonElement | null>(null)
 const dialogEl = ref<HTMLElement | null>(null)
 const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+// Above every window opened before it (the evidence window is a Modeless window at 10000+), like the other overlays.
+const zIndex = allocateOverlayZIndex()
 
 // Zoom (only when `zoomable`): 1 = the picture fitted to the screen, as the viewer always showed it.
 const picEl = ref<HTMLImageElement | null>(null)
@@ -164,7 +168,6 @@ onBeforeUnmount(() => {
 .tl-imgview {
   position: fixed;
   inset: 0;
-  z-index: 2000;
   display: flex;
   align-items: center;
   justify-content: center;
