@@ -1,4 +1,4 @@
-// flowgate.v02test.0067 #46: the messages that wait for the chat's next answer ("이어서 답하기").
+// the messages that wait for the chat's next answer ("Continue answering").
 //
 // A message sent with [AI 호출] while the chat's AI is answering is stored at once, but the AI that answers did not
 // read it: its call waits for that answer to end and then runs once for every waiting message. Which messages wait is

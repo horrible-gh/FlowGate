@@ -33,7 +33,7 @@ export interface SlotStateInput {
 export interface SlotStateView {
   /**
    * badge: a text badge; empty: why the line has no document; blank: the line's document
-   * has no body yet (flowgate.v02.0070 T#4: "본문 비어 있음" in the same muted words as 문서 없음, so the two are told
+   * has no body yet ("Empty body" in the same muted words as "No document", so the two are told
    * apart in the line); none: nothing is drawn.
    */
   readonly kind: 'badge' | 'empty' | 'blank' | 'none'

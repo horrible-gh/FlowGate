@@ -17,10 +17,10 @@
        archive icon before its name. A run that ended while its tab was not active leaves its result mark where the run
        mark was (the run band's tone: success ✓ / warning ! / danger ! / neutral ✓); a chat answer that ended so keeps the
        bubble with a blue dot (orange: failed). The parent clears those marks when the tab is activated; a tab hidden by
-       the overflow that holds one puts a dot on the list button. flowgate.v02test.0066 #36-1: a tab with a merge conflict
+       the overflow that holds one puts a dot on the list button. A tab with a merge conflict
        shows the conflict glyph (병합 충돌), turning inside a ring while an AI resolves it (AI 해결 중 · n/m); a hidden tab
        in either state puts the dot on the list button too, and the list shows the same mark.
-       flowgate.v02test.0088: a double click on a tab (its button, not ×) folds that tab alone to 번호만 보기 and back;
+       a double click on a tab (its button, not ×) folds that tab alone to Numbers only and back;
        the other tabs do not change (folded tabs are kept per flowId in this browser — flowTabCompact). A folded tab shows
        its marks and its number only (a Flow without a number: the first few letters of its name), also while it is the
        active tab (the active underline tells it apart), and × shows on it only while it is active or hovered. The full
@@ -94,7 +94,7 @@
           data-test="designer-flow-tab-run-end"
           :data-tone="runEndOf(tab.flowId)!.tone"
         ><svg v-if="isCheckTone(runEndOf(tab.flowId)!.tone)" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M3.6 6.2l1.6 1.6 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg><svg v-else viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.6" fill="currentColor" /><path d="M6 3.2v3.4" stroke="var(--fg2-panel, #0d1a28)" stroke-width="1.5" stroke-linecap="round" /><circle cx="6" cy="8.7" r="0.85" fill="var(--fg2-panel, #0d1a28)" /></svg></span>
-        <!-- flowgate.v02test.0066 #36-1: 병합 충돌, or AI 해결 중 (the same glyph inside a turning ring, same 14px box). -->
+        <!-- merge conflict, or AI resolving (the same glyph inside a turning ring, same 14px box). -->
         <span v-if="conflictOf(tab.flowId)" class="flow-tab-conflict" :class="{ 'is-resolving': conflictOf(tab.flowId)!.state === 'resolving' }" role="img"
           :aria-label="conflictLabel(tab.flowId)" :title="conflictLabel(tab.flowId)" :data-conflict-state="conflictOf(tab.flowId)!.state"
           data-test="designer-flow-tab-conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEADER_GLYPHS.conflict" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
@@ -115,7 +115,7 @@
         <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><span
           v-if="sharedNumber.has(tab.flowId)" class="flow-tab-project" data-test="designer-flow-tab-project">{{ projectNameOf(tab) }}</span><template
           v-if="!isCompactTab(tab.flowId)">{{ tab.name }}</template><template v-else><!--
-          flowgate.v02test.0088 번호만 보기: no number → the name's first letters on screen; the full name stays for screen readers. -->
+          Numbers-only mode: no number → the name's first letters on screen; the full name stays for screen readers. -->
           <span v-if="!flowLabel(tab.flowId)" class="flow-tab-short" aria-hidden="true" data-test="designer-flow-tab-short">{{ shortTabName(tab.name) }}</span><span
             class="flow-tab-name-hidden" data-test="designer-flow-tab-name-hidden">{{ tab.name }}</span></template>
       </button>
@@ -259,7 +259,7 @@ const props = withDefaults(
     activeFlowId: string | null
     /**
      * a tab's merge conflict by flow id: `true` / `{ state: 'conflict' }` = 병합 충돌, `{ state: 'resolving', done, total }` =
-     * AI 해결 중 (flowgate.v02test.0066 #36-1); absent / false = no mark.
+     * AI resolving; absent / false = no mark.
      */
     conflicts?: Readonly<Record<string, boolean | FlowTabConflict | undefined>>
     chatStates?: Readonly<Record<string, boolean>>
@@ -355,7 +355,7 @@ function onClick(flowId: string) {
   emit('activate', flowId)
 }
 
-/* ─────────── flowgate.v02test.0088: 번호만 보기 per tab (double click folds that tab only, kept per flowId in this browser) ─────────── */
+/* ─────────── Numbers only per tab (double click folds that tab only, kept per flowId in this browser) ─────────── */
 
 /** The flowIds of the tabs folded to their number. A flowId of a closed tab may stay: it folds again when reopened. */
 const compactIds = ref<string[]>(readCompactFlowIds())
@@ -524,7 +524,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 }
 .flow-tab-conflict svg { width: 14px; height: 14px; }
 
-/* flowgate.v02test.0066 #36-1 — AI 해결 중: the same glyph, smaller, inside a ring that turns like the run mark (same
+/* AI resolving: the same glyph, smaller, inside a ring that turns like the run mark (same
    keyframes and speed). The box stays 14px, so the tab name does not move when the state changes; the ring keeps the
    conflict's orange so it is not taken for the blue run mark beside it. */
 .flow-tab-conflict.is-resolving svg { transform: scale(0.62); }
@@ -638,7 +638,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   height: 22px;
 }
 
-/* flowgate.v02test.0088 — 번호만 보기: an inactive tab is its marks and its number (about 40–50px); × only while hovered
+/* Numbers only: an inactive tab is its marks and its number (about 40–50px); × only while hovered
    (or holding focus), so it takes no room otherwise. The active tab keeps its name and ×. */
 .flow-tab-button {
   user-select: none;

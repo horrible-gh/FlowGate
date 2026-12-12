@@ -14,7 +14,7 @@ export function useVerifyCustom(
   onChange: (field: CardSettingsField, text: string) => void,
 ) {
   /**
-   * flowgate.v02test.0053 0003-T (1-A): a 검증 option's 사용자 정의 — picking that entry of the combo opens a number box beside it
+   * a verification option's Custom — picking that entry of the combo opens a number box beside it
    * (the typed text per field, closed once a value is saved or another entry is picked). Only a whole number inside the
    * option's range is sent (count 1 or more, minutes 1..30); anything else keeps the box open, marked, and sends nothing.
    */

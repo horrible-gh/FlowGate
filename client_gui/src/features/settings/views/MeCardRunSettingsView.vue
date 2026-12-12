@@ -1,7 +1,7 @@
 <template>
   <SettingsShell scope="me">
     <template #nav><SettingsSubnav :items="meNav" active="card_run" /></template>
-    <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 내 설정): 작업 카드 (실행 제한 시간 · 검증 1회 시간) and 테스트카드 (AI 판정 1회 시간 ·
+    <!-- work card (execution time limit · time per verification) and test card (time per AI judgment ·
          코드 케이스 시간 제한). Each row: the item, the value ([number][unit ▾], seconds) and `기본 5분` (the system value) only;
          a row with my own value carries a yellow dot and [↺] (PATCH null). A change is saved at once. No list of the cards'
          own values, no description or notice line. -->

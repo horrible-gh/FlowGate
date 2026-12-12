@@ -1,6 +1,6 @@
-// flowgate.v02.0051 stage 2 — the 요구사항 / 버그 card's own lines (0035 v7 req.*): one document slot,
+// the requirement / bug card's own lines (0035 v7 req.*): one document slot,
 // 요구사항 or 버그 by the document type. Pure functions over the target; nothing reads the server.
-// flowgate.v02.0053 T#5 (0053 CH) — 요구사항 · AI delegation (only while AI delegation is on): the lines are the card's
+// requirement · AI delegation (only while AI delegation is on): the lines are the card's
 // documents the server keeps (card lines). The AI delegation engine is not in this range — its line is
 // the empty record document the setting made, opened like any other.
 import type { InspectorTarget } from '../../inspectorTarget'

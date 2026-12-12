@@ -37,7 +37,7 @@ export interface FlowNodeStateDisplay {
 
 // Colors and glyphs follow 03-designer-shell. design / memo / unknown are not on its Canvas:
 // design takes the deck palette's purple, memo the deck's memo palette card, unknown the deck's
-// muted text color. flowgate.v02.0045 T0019: every 설계 card (Canvas and Palette) uses this one
+// muted text color. Every design card (Canvas and Palette) uses this one
 // purple (the theme's --fg2-purple).
 const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
   requirement: { icon: 'M4 5h16v14H4z M7 9h10 M7 13h7', accent: '#3b82f6' },
@@ -93,9 +93,9 @@ const BUG_LABEL_KEY = 'gui.designer.inspector.header.kind_bug'
 const isBugRoot = (key: FlowNodeKindKey, docType?: string | null) => key === 'requirement' && designDocType(docType) === 'B'
 
 /**
- * Display of a Node kind. flowgate.v02.0045 TR0020 rev2: a 설계 Node with a known document type
+ * Display of a Node kind. A design Node with a known document type
  * (D / P / L / DB) takes that type's own glyph, so the four 설계 cards are told apart at a glance
- * while they keep the one 설계 purple. flowgate.v02.0070 T#4: a requirement Node with a B document
+ * while they keep the one design purple. A requirement Node with a B document
  * is drawn as a 버그 (its key stays 'requirement').
  */
 export function flowNodeKindDisplay(kind: string, docType?: string | null): FlowNodeKindDisplay {
@@ -106,7 +106,7 @@ export function flowNodeKindDisplay(kind: string, docType?: string | null): Flow
 }
 
 /**
- * flowgate.v02.0045 T0019: the four 설계 document types share the 'design' kind; on the Canvas
+ * the four design document types share the 'design' kind; on the Canvas
  * each is named like its Palette card (gui.designer.palette.items.<key>), not just "설계".
  */
 export const DESIGN_DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -117,9 +117,9 @@ export const DESIGN_DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
 }
 
 /**
- * flowgate.v02.0045 TR0020 rev2: the glyph of each 설계 document type — the same drawings as its
+ * the glyph of each design document type — the same drawings as its
  * Palette card (palette/paletteIcons.ts monitor / flow / logic / database; the Canvas does not
- * import the Palette, D0004 §4.2). Other 설계 types (DS, none) keep the 'design' glyph.
+ * import the Palette). Other design types (DS, none) keep the 'design' glyph.
  */
 export const DESIGN_DOC_TYPE_ICONS: Readonly<Record<string, string>> = {
   D: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2z M8 21h8M12 17v4',

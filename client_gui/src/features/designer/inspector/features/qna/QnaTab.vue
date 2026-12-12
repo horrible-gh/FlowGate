@@ -3,14 +3,14 @@
        document — waiting for the user first — with who asked and who answered, and an answer form
        on each question without an answer: prose, one of the question's options, or both. A thin
        container: useQna reads and answers, qnaModel decides the order, the sides and availability.
-       flowgate.v02.0052 묶음 A — drawn in the v7 shape (0035 insp.js qaRow / qaPane / openQA):
+       drawn in the v7 shape (0035 insp.js qaRow / qaPane / openQA):
        one line per question — [state chip] Q# · title, a small line with who asked and `↳ answer ·
        답: side` — a ↗ button that opens the question in a modeless window (the full body, every
        answer, the full answer form), and a short inline answer line (field + 보내기, the options)
        under each question that still has no answer. Answered questions fold into a "완료 n" group,
        open when nothing is pending. Who waits for whom is not in the response (no "AI answering" /
        "handed to the user" / reviewer field), so every unanswered question is 미답변 whoever asked
-       it and an answered one 완료 (0052 T#1) — the asker kind is never read as a hand-off.
+       it and an answered one Complete — the asker kind is never read as a hand-off.
        The window's title line keeps its badge and buttons in view: the title shrinks with an
        ellipsis, the badge does not. Answering is not editing the question, so there is no 편집
        badge; 읽기 전용 shows only when the Flow is read only (ownership conflict).
@@ -100,7 +100,7 @@
                   <span data-test="qna-item-asker" :data-side="item.asker.kind">{{ sideText(item.asker) }}</span>
                 </small>
               </div>
-              <!-- flowgate.v02.0053 T#5 (0053 CH): the same document icon as the document lines (tooltip 열기). -->
+              <!-- the same document icon as the document lines (tooltip Open). -->
               <InspectorOpenButton
                 class="inspector-qna-open"
                 :title="t(k('open'))"

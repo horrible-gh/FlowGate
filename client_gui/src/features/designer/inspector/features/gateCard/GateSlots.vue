@@ -73,12 +73,12 @@ function lineOf(slot: GateSlot): InspectorSlotView {
     danger: slot.state?.tone === 'danger',
     open: slot.open,
     author: authorOf(slot.key),
-    // flowgate.v02.0056 F2-2: 문서 없음 [작성] · Empty · the history number · [AI 호출] of the card's own line.
+    // No document [Write] · Empty · the history number · [AI call] of the card's own line.
     ...cardLineRow(props.target, slot, slot.key),
   }
 }
 
-/** flowgate.v02.0056 F2-1: the card line's author (the instruction line: 지시 AI or a person), as the server sent it. */
+/** the card line's author (the instruction line: instruction AI or a person), as the server sent it. */
 function authorOf(key: string): string | null {
   return props.target.cardDocuments.find((line) => line.slot === key)?.author ?? null
 }

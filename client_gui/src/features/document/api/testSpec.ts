@@ -21,7 +21,7 @@
 //   cancel          POST /api/v1/documents/test-run/{run_id}/cancel {} -> { ok, run_id, status:
 //                   cancelled | cancelling } (idempotent on a finished run).
 // A single Case's run (`…/cases/{case_id}/run`), result entry (`POST /documents/test-results`) and the
-// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ 열기, D#1 §10.2 T#11 row); they are not
+// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ Open); they are not
 // wrapped. The legacy executable run (`POST /documents/test-run`) is not a test-spec run and is not
 // wrapped either.
 //

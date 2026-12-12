@@ -103,9 +103,9 @@ const props = defineProps<{
   draft?: boolean
   /** The title shown: the open chat's, or the draft's. */
   title: string
-  /** flowgate.v02test.0067 #2: the Flow's Graph run is running / paused / stopping («플로우 실행 중»). */
+  /** the Flow's Graph run is running / paused / stopping («Flow running»). */
   flowRunning?: boolean
-  /** flowgate.v02test.0067 #2: the open chat's AI call is starting or running («채팅 호출 중»). */
+  /** the open chat's AI call is starting or running («Chat call in progress»). */
   chatRunning?: boolean
   /** F91-18: the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
   listIcon?: 'menu' | 'message'

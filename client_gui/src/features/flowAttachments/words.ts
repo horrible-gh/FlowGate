@@ -4,7 +4,7 @@ type Origin = 'ai' | 'upload' | 'bug' | 'requirement' | 'chat' | 'card'
 type ErrorKind = 'delete' | 'upload' | 'download' | 'read'
 type OriginChip = 'all' | 'ai' | 'upload'
 type SortName = 'newest' | 'oldest' | 'name'
-// 0074 TR0014: why a dragged file cannot be uploaded here (no open Flow, archived Flow, read-only).
+// Why a dragged file cannot be uploaded here (no open Flow, archived Flow, read-only).
 type DropBlock = 'noFlow' | 'archived' | 'readOnly'
 
 const ko = {
@@ -25,7 +25,7 @@ const ko = {
   chips: { all: '전체', ai: 'AI 첨부', upload: '직접 업로드' } as Record<OriginChip, string>, chipsLabel: '출처로 거르기',
   sorts: { newest: '최신 순', oldest: '오래된 순', name: '이름 순' } as Record<SortName, string>, sortLabel: '정렬',
   barLabel: '선택한 파일 동작', clearSelection: '선택 해제',
-  // 0074 TR0014: full-screen drop that cannot take the files, and a drop held while the archive state is being read.
+  // Full-screen drop that cannot take the files, and a drop held while the archive state is being read.
   dropBlocked: (reason: string) => `여기에는 올릴 수 없음: ${reason}`, dropRefused: (reason: string) => `파일을 올리지 않았습니다: ${reason}`,
   dropBlockReason: { noFlow: '열린 플로우가 없습니다', archived: '보관된 플로우입니다', readOnly: '읽기 전용입니다' } as Record<DropBlock, string>,
   dropChecking: '보관 여부를 확인하는 중 · 확인되면 올립니다', dismiss: '알림 닫기',

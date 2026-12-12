@@ -50,7 +50,7 @@ defineProps<{
   flow: ExplorerFlow
   selected: boolean
   active: boolean
-  /** The Group's widest Flow number in characters (flowgate.v02test.0077); 0 / absent = the number's own width. */
+  /** The Group's widest Flow number in characters; 0 / absent = the number's own width. */
   labelWidth?: number
   /** F91-19: the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null

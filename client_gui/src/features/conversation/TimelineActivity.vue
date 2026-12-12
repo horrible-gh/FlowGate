@@ -273,7 +273,7 @@ const props = defineProps<{
   busy?: boolean
   readOnly?: boolean
   /**
-   * flowgate.v02test.0067 card 3: the [지금 멈추고 다시 답하기] of the follow-up line (code `follow_up_waiting`). Given only
+   * the [Stop now and answer again] of the follow-up line (code `follow_up_waiting`). Given only
    * while a message waits; `stopping`: it was pressed and the stop is under way; `editsFiles`: the running call may
    * edit files, so the button warns that a stop can leave an edit half done.
    */
@@ -294,7 +294,7 @@ const summary = computed(() =>
   summarizeChange(props.activity.kind === 'change' ? props.activity : { files: [], filesChanged: 0, insertions: null, deletions: null }),
 )
 
-/** [승인]/[거절] only for a pending request this user was not refused on (D0006 §6.1, §6.2). */
+/** [Approve]/[Reject] only for a pending request this user was not refused on. */
 const decidable = computed(
   () => props.activity.kind === 'command' && props.activity.state === 'pending_approval' && !props.activity.decisionForbidden,
 )

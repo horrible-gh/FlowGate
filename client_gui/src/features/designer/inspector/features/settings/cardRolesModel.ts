@@ -14,8 +14,8 @@ export const TEST_AI_ZONES = {
 export type TestAiZone = keyof typeof TEST_AI_ZONES
 /**
  * The AI tab's role rows, in instruction · 실행 · review order, for the roles the server gives the card (a WP card has no 지시 AI).
- * flowgate.v02.0113 T#4 (D revision §6.3): a card that omits its instruction keeps its 지시 AI row, `held` (off, its value kept).
- * flowgate.v02gui.0032 (decision 7): a card whose instruction already has a body never calls its 지시 AI (the written
+ * a card that omits its instruction keeps its instruction AI row, `held` (off, its value kept).
+ * a card whose instruction already has a body never calls its instruction AI (the written
  * instruction is reused at run time), so the row shows 사용하지 않음, `held` and `written`; the stored value is not
  * changed and comes back once the instruction is empty again.
  */
@@ -38,12 +38,12 @@ export function instructionWritten(lines: readonly { readonly slot: string; read
 }
 export const SETTINGS_FIELDS = { run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'], plan: ['pre_instruction_auto'] } as const
 export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
-/** flowgate.v02.0113 T#4: the AI tab's [고급 ▾] — 실행 설정 (재시작 · 실행 제한 시간 · 검수 기준), then instruction review. */
+/** the AI tab's [Advanced ▾] — Run settings (Restart · execution time limit · review criteria), then instruction review. */
 export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'], instructionReview: ['instruction_review_ai', 'instruction_review_count'] } as const
 /**
  * (CH Coff): the AI tab's ⚙ of each AI row opens that AI's own advanced settings —
- * 지시 AI: instruction review AI · instruction review count, 실행 AI: 재시작 · 실행 제한 시간 · 검증 최대 횟수 · 검증 1per-run time limit (flowgate.v02test.0053
- * 0003-T: the two 검증 options, a work card only), 검수 AI: 검수 기준 · when the review limit is exhausted.
+ * Instruction AI: instruction review AI · instruction review count; Run AI: restart · execution time limit · maximum verification count · time per verification
+ * (the two verification options are for work cards only); Review AI: review criteria · when the review limit is exhausted.
  */
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
@@ -54,7 +54,7 @@ export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruct
  */
 export const TEST_GEAR_FIELDS = ['ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
 /**
- * flowgate.v02.0113 T#4 (0002-D §3.7, 0029-TR mockup) offered 안 함 · 1 time · 2 times · 3 times only. flowgate.v02gui.0007 B: the AI
+ * The old review count choices were None, 1, 2, or 3. The AI
  * tab's review counts are the server's (0 · 1 … the effective maximum, ai_repeat_count_max), so a maximum of 5 offers
  * 4 times and 5 times; only "until it passes" (-1) stays off the tab, as in the mockup.
  */

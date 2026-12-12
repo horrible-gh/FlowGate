@@ -2,7 +2,7 @@
   <!-- the composer's compact AI picker: the selected
        provider's name on a small button, the project's providers in a popover above it.
        The list is the providers call as is; nothing here is a fixed model list.
-       flowgate.v02test.0096 ①: the popover starts with 자주 쓰는 AI (my default AI, 📌 pinned AI, the last 3 used),
+       the popover starts with Frequently used AI (my default AI, 📌 pinned AI, the last 3 used),
        then — after a separator — 내 AI and 시스템 AI under their own headings, each AI once. Opening it scrolls the
        selected AI into view; with more than 8 AI a search field (name, part match, ↑↓ / Enter / Esc) leads it. -->
   <div ref="rootEl" class="cmp-model">

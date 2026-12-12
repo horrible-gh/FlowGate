@@ -58,7 +58,7 @@
           {{ code.toUpperCase() }}
         </button>
       </div>
-      <!-- The account menu is the shared core/auth AccountMenu (flowgate.v02test.0090 F90-40), also used by
+      <!-- The account menu is the shared core/auth AccountMenu, also used by
            the main screen Topbar; this Header only draws its trigger. -->
       <AccountMenu ref="accountMenu" menu-id="designer-account-menu">
         <template #trigger="{ attrs, toggle, openFromKey, initial, user: account }">

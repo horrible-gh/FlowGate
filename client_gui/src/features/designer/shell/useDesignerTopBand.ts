@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — the run buttons run the Flow on the server. 다음 단계 / 전체 실행 / 중지 go to
+// the run buttons run the Flow on the server. Next Step / Run All / Stop go to
 // the Center session (center/run/flowRunControl.ts: start or resume, one step, stop); the buttons' state
 // (`top.runMode`) and the Toolbar's run dot follow the run the session read back, never the click alone.
 // A refused run shows one short toast (its reason in plain words, no code); nothing else is written.
@@ -16,7 +16,7 @@
 // selection alike. Choosing a density moves no card, saves nothing, adds no undo entry, changes no zoom and
 // neither starts nor stops auto-layout.
 //
-// flowgate.v02.0056 F2-1: a stopped run with cards approved meanwhile shows "멈춤 · 다음 카드 N개 대기" in the band.
+// a stopped run with cards approved meanwhile shows "Stopped · Next card: N waiting" in the band.
 // Refused run commands, [승인] and Hold are toasts (useShellToasts.ts).
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -131,7 +131,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runUnknown: center.canRun && !center.activeRunStatus.value.known,
     // 0090: the server refused this person `project.run` in this project (Run menu and Toolbar buttons off, Stop stays).
     runRefused: runRefusal.value !== null,
-    // flowgate.v02.0143 T#1 / F57-3: an AI holds a question of the open Flow's idle / paused run — 다음 단계 / 전체 실행 / 재개 wait.
+    // an AI holds a question of the open Flow's idle / paused run — Next Step / Run All / Resume wait.
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,

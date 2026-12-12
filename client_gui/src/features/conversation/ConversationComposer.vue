@@ -38,7 +38,7 @@
     <!-- Voice input: live partial text, "transcribing…" with 취소, and the last voice notice. -->
     <ComposerVoiceNotice :voice="voice" />
 
-    <!-- flowgate.v02test.0072: quick message buttons right above the input; ＋ 추가 / ✎ 편집 / right-click edit are
+    <!-- quick message buttons right above the input; ＋ Add / ✎ Edit / right-click edit are
          the row's own (only with project.settings.edit). -->
     <ComposerQuickMessages
       :items="quick.items.value"
@@ -406,7 +406,7 @@ function onPaste(event: ClipboardEvent): void {
 
 const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
 
-// 0074 TR0014: a file dragged over the input never goes to the browser — also while sending or when the input is
+// A file dragged over the input never goes to the browser — also while sending or when the input is
 // locked (the browser would open the image and leave the app). Then nothing is taken (dropEffect none). Drags
 // without `Files` (text, quick message order) keep their default.
 function onDragOver(event: DragEvent): void {

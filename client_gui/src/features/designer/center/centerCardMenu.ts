@@ -4,7 +4,7 @@
 // a card's [승인] on the Canvas approves it through the same run control (with the
 // result the shown Graph has for the card); the Canvas is read again after the answer.
 //
-// flowgate.v02.0061 T#15: a card's context menu (run/flowCardMenu.ts) — Hold 설정 / 해제 through the run control's
+// a card's context menu (run/flowCardMenu.ts) — Set / release Hold through the run control's
 // `hold` (the card setting only, never a run command; refused while the run locks the Flow, 설정 refused on a done
 // card) and, on a done card of a Graph-owned Flow whose run is idle, 되돌리기: a confirmation names the card it starts
 // from (`timeMachine`, phase `confirm`) — the cards below it are the server's to find by the run's execution history,

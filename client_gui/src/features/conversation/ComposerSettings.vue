@@ -1,5 +1,5 @@
 <template>
-  <!-- ⚙ and the settings window (flowgate.v02test.0096 ④): a modeless window floating near the composer, so the chat
+  <!-- ⚙ and the settings window: a modeless window floating near the composer, so the chat
        stays readable and usable while it is open. It moves by its title bar, resizes by its corner, never leaves the
        screen and reopens at its last place, size and tab (localStorage). Tabs: 대화 (send action, context, 명령 실행 제한),
        음성 (this person's voice input settings) and AI (📌 pins, 채팅 최대 시간 and title AI) — every

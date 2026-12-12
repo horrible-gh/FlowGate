@@ -3,12 +3,12 @@
 //
 // one run per Flow (`running` | `paused` | `stopping` | `idle`) and one server call per
 // button (R, 0002-CH turn 8 §2.3):
-// - 다음 단계 (`next`) / 전체 실행 (`all`): the T#2 step / full command (`startRun` with `step` / `full`). The server
+// - Next Step (`next`) / Run All (`all`): the step / full command (`startRun` with `step` / `full`). The server
 //   starts a run of the latest revision or lets the Flow's idle run go on; a step opens the run candidates of the
 //   moment and the run settles by itself — nothing is stopped from here afterwards. Only an idle Flow (or one with no
 //   run) takes a command, and only then is the edited draft confirmed first (`prepare`, the earlier implementation).
 // - 일시정지 (`pause`): `/pause` (running -> paused). 재개 (`resume`): `/resume`, the paused run's own command.
-// - 중지 (`stop`): T#7 Stop (`/stop`): the run is stopping at once and idle (stopped) once its AI processes ended.
+// - Stop (`stop`, `/stop`): the run is stopping at once and idle (stopped) once its AI processes ended.
 // One action per Flow at a time (`action`); the buttons are off meanwhile, so nothing is queued behind it. After every
 // answer the Flow's Canvas is read again (`refresh`): the cards' colour dots and the band are the server's. A refusal
 // is kept as `error` (the server's code and message; the Shell turns it into a short toast) and the run is read again,
@@ -23,14 +23,14 @@
 // documents approved before it) is kept with it (`refusal`), so the Shell's toast can say it too.
 //
 // a card's context menu goes through here too:
-// - Hold 설정 / 해제 (`hold`): the card setting `hold` (T#11), one per Flow at a time (`holding`, the card's key). It
+// - Set / release Hold (`hold`): the card setting `hold`, one per Flow at a time (`holding`, the card's key). It
 //   never touches `action` and calls no run command: a released card is opened by the next step / full command only.
 //   The answer's Hold is put on the run's node run of the card at once and told to the caller (`answered`), and only
 //   then are the run and the Canvas read again, so those reads go out after the caller kept the answer. A refusal
 //   (graph_run_locked, graph_hold_done_node, …) is kept as `error` with kind `hold`. An answer that comes after the
 //   Flow's tab was closed (also when it was opened again since) or the project changed belongs to no open tab: it is
 //   dropped — no Hold, no error, no read.
-// - 되돌리기 (`timeMachine`): the Graph Time Machine of a done card (T#13) on the Flow's run — the card and everything
+// - Revert (`timeMachine`): the Graph Time Machine of a done card on the Flow's run — the card and everything
 //   below it. It is an action of the Flow (`action` `time_machine`: the run buttons are off meanwhile). Its outcome is
 //   answered to the caller (the confirmation dialog shows the result, or the server's reasons when it is blocked), not
 //   kept as `error`; the run it answers is kept and the Canvas is read again.
@@ -44,7 +44,7 @@
 // AI start's frame may come before it): while the run read shows a running run with a requested execution, it is read
 // again after REQUESTED_REREAD_MS, so the band's executions and a card's running lock (its WP window) follow it.
 //
-// flowgate.v02gui.0002 A — one 전체 실행 / 다음 단계 click confirms the drawn draft and starts the run. The confirmation
+// one Run All / Next Step click confirms the drawn draft and starts the run. The confirmation
 // re-reads the Canvas, and that re-read asks the archive state again (unknown until it answers) while this action keeps
 // run reads out (`read` returns during an action). A gate asked meanwhile said no for "not answered yet", and the click
 // ended after the confirmation with no run and no word (stg the earlier change: confirmed 16:28:17, run only on a

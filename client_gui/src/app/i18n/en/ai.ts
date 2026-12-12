@@ -138,7 +138,7 @@ export default {
       count_split: 'System {system} · My AI {mine}',
       fallback_order_changed: 'The system fallback order was changed as well.',
       my_default: 'Set as my default AI',
-      // flowgate.v02test.0096 — 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
+      // 📌 pins an AI to the top of the AI picker (Frequently used AI).
       pin: 'Pin to frequent AI',
       unpin: 'Unpin',
       pin_aria: 'Pin {name}',

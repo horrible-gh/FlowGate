@@ -7,7 +7,7 @@ import type { RunCommandIdentity } from '@/features/project/flowRunApi'
 
 export type FlowRunMode = 'next' | 'all'
 
-/** flowgate.v02.0061 T#14: what this tab is doing to the run — a command, Pause, Resume or Stop (T#15: or 되돌리기). */
+/** what this tab is doing to the run — a command, Pause, Resume or Stop or Revert. */
 export type FlowRunAction = FlowRunMode | 'pause' | 'resume' | 'stop' | 'time_machine'
 
 /**
@@ -58,8 +58,8 @@ export interface FlowRunFailureContext {
 
 export interface FlowRunFailure extends Partial<FlowRunFailureContext> {
   /**
-   * What was refused: a run button (`run`), a card's [승인] (`approval`, flowgate.v02.0056 F2-1) or a card's Hold
-   * 설정 / 해제 (`hold`, flowgate.v02.0061 T#15).
+   * What was refused: a run button (`run`), a card's [Approve] (`approval`) or a card's Hold
+   * setting / release (`hold`).
    */
   readonly kind: 'run' | 'approval' | 'hold'
   /** The server's error code, or null (transport / unknown failure). */
@@ -92,7 +92,7 @@ export interface FlowRunState {
   action: FlowRunAction | null
   /** the card whose [승인] is being answered (its node key), or null. */
   approving: string | null
-  /** flowgate.v02.0061 T#15: the card whose Hold 설정 / 해제 is being answered (its node key), or null. */
+  /** the card whose Set / release Hold is being answered (its node key), or null. */
   holding: string | null
   error: FlowRunFailure | null
 }
@@ -137,11 +137,11 @@ export interface FlowRunControl {
   read(flowId: string): void
   /** 다음 단계 / 전체 실행: one step / full command on an idle Flow. Resolves whether the server took it. */
   run(flowId: string, mode: FlowRunMode): Promise<boolean>
-  /** flowgate.v02.0061 T#14 일시정지: running -> paused. Resolves whether it paused. */
+  /** Pause: running -> paused. Resolves whether it paused. */
   pause(flowId: string): Promise<boolean>
-  /** flowgate.v02.0061 T#14 재개: the paused run goes on with its own command. Resolves whether it went on. */
+  /** Resume: the paused run goes on with its own command. Resolves whether it went on. */
   resume(flowId: string): Promise<boolean>
-  /** 중지 (T#7 Stop) of a running or paused run. Resolves whether the server took it (stopping, or idle at once). */
+  /** Stop a running or paused run. Resolves whether the server took it (stopping, or idle at once). */
   stop(flowId: string): Promise<boolean>
   /** the source can hold / release cards. */
   readonly canHold: boolean

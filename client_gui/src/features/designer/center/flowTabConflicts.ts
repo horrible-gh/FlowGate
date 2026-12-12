@@ -1,4 +1,4 @@
-// flowgate.v02test.0066 (#36-1): what each open Flow tab shows about a merge conflict — 병합 충돌, or AI 해결 중 with its
+// what each open Flow tab shows about a merge conflict — merge conflict, or AI resolving with its
 // progress — judged from the same answers as the Git panel, for every open tab (not only the shown Flow).
 //
 //   git/status `pending` row   one read for the whole Project (never one per tab). A group's row with status

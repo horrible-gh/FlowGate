@@ -1,5 +1,5 @@
-// flowgate.v02.0053 T#7 — the settings of a Graph card of the run / test kinds (조사 · 작업 · 설계 · Custom ·
-// 테스트), as the T#2 card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
+// the settings of a Graph card of the run / test kinds (investigation · work · design · Custom ·
+// test), as the card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
 // value per change, saved at once — v7 has no save button). Pure functions over the card's settings read
 // (value · default · choices of each field), the values sent and not answered yet, and the AI choices.
 //
@@ -13,7 +13,7 @@
 // The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the 지시 AI the
 // run AI then the assignee AI, sent as null);
 // restart and review count are the server's repeat choices (-1 until done / until it passes, 0 none, n);
-// the time limit is seconds (flowgate.v02test.0081: `time_limit_sec`, shown as [number][unit]); the review basis is type / last.
+// the time limit is seconds (`time_limit_sec`, shown as [number][unit]); the review basis is type / last.
 //
 // plan: a Graph work plan (WP) card's settings — the AI pre-instruction writing switch
 // (`pre_instruction_auto`, true / false, off by default) and the same run block (run_ai shown as task AI, restart,
@@ -82,7 +82,7 @@ const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count',
 /**
  * the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
- * (60..1800, default 300 since flowgate.v02test.0123); a test card's test run: one AI judgement's time (60..1800,
+ * (60..1800, default 300); a test card's test run: one AI judgement's time (60..1800,
  * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
@@ -95,7 +95,7 @@ export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly
   ai_judge_run_sec: [60, 1800],
 }
 /**
- * The contract's defaults, used only when the server sends no `default` (flowgate.v02test.0123: the system values are
+ * The contract's defaults, used only when the server sends no `default` (the system values are
  * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — 내 설정 ›
  * 카드 실행 시간, else the system's — so a card without its own value shows what will run for this person.
  */
@@ -106,7 +106,7 @@ export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number
 }
 
 /**
- * flowgate.v02test.0123 F123-3: the card keeps its own value for a time setting (`● 이 카드만` and [↺] on its row). A value
+ * the card keeps its own value for a time setting (`● This card only` and [↺] on its row). A value
  * sent and not answered yet counts as the card's own unless it is null (the [↺] that clears it).
  */
 export function cardSettingsDurationStored(
@@ -236,7 +236,7 @@ export function cardSettingsIsAiField(field: CardSettingsField): field is CardSe
 }
 
 /**
- * flowgate.v02.0056 F2-1 (O2 0007-TR §4-1, 0056 CH turn 6 §3): the 지시 AI is a RUN card's, shown only while its
+ * the instruction AI is a RUN card's, shown only while its
  * instruction is used — an omitted instruction has no instruction step, so the server does not read it. Before the
  * card is read (a card just placed, a read on its way) the value is unknown and the row is drawn with the rest of
  * the form (off), as the server default is `use`.

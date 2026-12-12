@@ -88,7 +88,7 @@
 // existing GET /projects?status=all once per entry (../components/useProjectList) and keeps it
 // while the person moves between projects and sections.
 //
-// - Screen (mockup ⑩, flowgate.v02.0077): the picker and 다시 불러오기 sit in the navigation above
+// - Screen: the picker and Reload sit in the navigation above
 //   the project's sections; the 프로젝트 선택 panel is shown only while no listed project is open
 //   (hint, loading, failure, Not found), so a section is no longer stacked under a second panel.
 //   The picker names projects by their name; the ID stays in the URL.

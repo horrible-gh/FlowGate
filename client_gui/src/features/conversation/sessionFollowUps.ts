@@ -31,7 +31,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   })
   const running = computed(() => state.runId !== null)
   /**
-   * flowgate.v02test.0067 #46 — the follow-up ("이어서 답하기"), judged from the chat, not from the screen.
+   * the follow-up ("Continue answering"), judged from the chat, not from the screen.
    *
    * A message sent with [AI 호출] while the chat's AI answers is stored at once; its AI call is not started next to
    * the running one (one run per chat). It is marked instead (followUps.ts: kept in this browser per user and chat, so

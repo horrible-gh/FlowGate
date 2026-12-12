@@ -1,6 +1,6 @@
 // the work plan edit windows of this tab, kept the way the document windows are
 // (documentWindows.ts / slotWriteWindows.ts): module state, one window per work plan document, opening it again brings
-// it back (and, when it was minimized, restores it). flowgate.v02.0072 T#3: the WP card's 「작업계획」 line opens it (the
+// it back (and, when it was minimized, restores it). The WP card's 「Work Plan」 line opens it (the
 // Inspector's openDocument.ts openWorkPlan); the App Shell mounts WorkPlanEditWindows once (through DocumentWindows).
 //
 // The Step window boundary. A Step row's ✎ does not open anything inside this window (no inline drawer): the
@@ -80,7 +80,7 @@ export interface WorkPlanStepEditHandler {
   pending?(docId: string): boolean
   /** The parent window of the document closed: its Step windows close too. */
   parentClosed?(docId: string): void
-  /** A Step window of that row is open (flowgate.v02.0074 T#5: the row's 「지시 생략」 waits for it). */
+  /** A Step window of that row is open (the row's 「Omit instructions」 waits for it). */
   openRow?(docId: string, rowId: string): boolean
 }
 
@@ -158,7 +158,7 @@ export function workPlanEditOpenerOf(docId: string, flowId: string, projectId: s
 /**
  * opens the plan's window asking for [JSON 가져오기]. An open window is reused (its
  * external · saved · title kept, brought back and to the front); else one is opened with the registered opener's part,
- * which carries the server's refusal of `project.document.update` (flowgate.v02test.0090: a view-only person gets the
+ * which carries the server's refusal of `project.document.update` (a view-only person gets the
  * window locked with the reason, as from the card line); an open window keeps the refusal it was opened with (reactive).
  */
 export function openWorkPlanEditImport(docId: string, context: { projectId: string | null; groupId: string | null }): void {

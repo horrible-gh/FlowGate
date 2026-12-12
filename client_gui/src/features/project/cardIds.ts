@@ -19,7 +19,7 @@ export function flowLabelOfNumber(number: string | null | undefined): string | n
   return value >= 1 ? `F${value}` : null
 }
 
-/** `flowgate.v02test.0077` -> `F77`; null for an id without a group number (a client-only Flow, malformed). */
+/** `project.module.0077` -> `F77`; null for an id without a group number (a client-only Flow, malformed). */
 export function flowLabel(groupId: string | null | undefined): string | null {
   const parts = (groupId ?? '').split('.')
   if (parts.length < 3 || parts.slice(0, -1).some((part) => !part)) return null

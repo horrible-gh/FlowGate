@@ -27,7 +27,7 @@ export type DesignerLeftMode = 'project' | 'file'
 
 export const DESIGNER_LEFT_MODES: readonly DesignerLeftMode[] = ['project']
 
-/** flowgate.v02.0037 — the right Tool Panel tabs with a Preferences 「탭 보이기」 switch, in key order (대화 / 팔레트 / Git). */
+/** the right Tool Panel tabs with a Preferences 「Show tab」 switch, in key order (Chat / Palette / Git). */
 export type DesignerRightTool = 'palette' | 'conversation' | 'git'
 
 export const DESIGNER_RIGHT_TOOLS: readonly DesignerRightTool[] = ['conversation', 'palette', 'git']

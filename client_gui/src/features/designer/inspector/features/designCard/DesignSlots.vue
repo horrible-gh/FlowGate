@@ -1,8 +1,8 @@
 <template>
-  <!-- flowgate.v02.0051 stage 2 — the 설계 card's documents tab body. A thin container: designCardModel
+  <!-- the design card's documents tab body. A thin container: designCardModel
        decides the lines; the document icon (or the name) opens a document in its document window, ✎ straight
        in its editor. No server call of its own.
-       flowgate.v02.0053 T#5 (0053 CH) — shaped like 조사 · 작업: 지시서 · 레포트, without the "설명 대기" note;
+       shaped like investigation · work: instruction document · report, without the "Awaiting explanation" note;
        the 지시서 line is hidden when the card's settings omit the instruction (useDesignCard). -->
   <section class="inspector-design-card" data-test="inspector-design-card" :data-doc-type="target.docType ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
@@ -57,12 +57,12 @@ function lineOf(slot: DesignSlot): InspectorSlotView {
     danger: slot.state?.tone === 'danger',
     open: slot.open,
     author: authorOf(slot.key),
-    // flowgate.v02.0056 F2-2: 문서 없음 [작성] · Empty · the history number · [AI 호출] of the card's own line.
+    // No document [Write] · Empty · the history number · [AI call] of the card's own line.
     ...cardLineRow(props.target, slot, slot.key),
   }
 }
 
-/** flowgate.v02.0056 F2-1: the card line's author (the instruction line: 지시 AI or a person), as the server sent it. */
+/** the card line's author (the instruction line: instruction AI or a person), as the server sent it. */
 function authorOf(key: string): string | null {
   return props.target.cardDocuments.find((line) => line.slot === key)?.author ?? null
 }

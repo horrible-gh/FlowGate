@@ -120,7 +120,7 @@ const props = defineProps<{
   /** Changes when another chat opens: the log jumps to its newest entry. */
   chatId: string | null
   readOnly?: boolean
-  /** flowgate.v02test.0067 card 3: the state of the follow-up line's [지금 멈추고 다시 답하기] (none: no waiting message). */
+  /** the state of the follow-up line's [Stop now and answer again] (none: no waiting message). */
   replyNow?: { stopping: boolean; editsFiles: boolean }
   /**
    * the chat's context checkpoint (message seq, kind) and whether it can be changed here. The
@@ -144,7 +144,7 @@ const emit = defineEmits<{
   retry: [localId: string]
   decide: [commandId: string, decision: CommandDecision]
   'reply-now': []
-  /** flowgate.v02test.0067 #2: [중지] of the «카드 실행이 끝나면 이어서 답합니다» line (gives up the wait only). */
+  /** [Stop] of the «Answer continues after the card run» line (gives up the wait only). */
   'cancel-wait': []
   'open-change': [activity: WorkChangeActivity]
   'open-file': [runId: string, path: string]

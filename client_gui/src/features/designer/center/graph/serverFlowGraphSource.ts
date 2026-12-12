@@ -119,7 +119,7 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   runId: run.runId,
   status: run.status,
   openNodeKeys: run.openNodeKeys,
-  // flowgate.v02.0056 F2-1: the run band's "멈춤 · 다음 카드 N개 대기".
+  // the run band's "Stopped · Next card: N waiting".
   pendingPropagationCount: run.pendingPropagationCount ?? 0,
   pendingNodeKeys: run.pendingNodeKeys ?? [],
   // the band's status line and the Canvas lock / running lines.

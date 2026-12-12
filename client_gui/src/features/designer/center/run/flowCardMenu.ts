@@ -2,7 +2,7 @@
 // Pure: no Vue, no transport. The Canvas draws it with the shared ContextMenu (components/ui) and sends the chosen key
 // back; the Center session acts on it.
 //
-// - Hold 설정 / Hold 해제 (T#11, R's Hold): every stored Graph card (a `tmp_` card not saved yet has no settings) of a
+// - Set Hold / Release Hold: every stored Graph card (a `tmp_` card not saved yet has no settings) of a
 //   Flow the Graph engine may run (not one v0.1 owns, nor an ownership conflict: Hold means nothing there). The one that
 //   changes the card's current Hold is offered; an unknown Hold uses the new-card default (OFF) for this menu.
 //   F154-6: the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);

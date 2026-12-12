@@ -238,7 +238,7 @@ export default {
       provider: 'Choose AI',
       provider_loading: 'Loading',
       provider_failed: 'AI list error',
-      // flowgate.v02test.0096 — the AI picker's 자주 쓰는 AI / 내 AI / 시스템 AI sections and its search.
+      // the AI picker's Frequently used AI / My AI / System AI sections and its search.
       provider_frequent: 'Frequent AI',
       provider_mine: 'My AI',
       provider_system: 'System AI',
@@ -337,7 +337,7 @@ export default {
       duration_unit_second: 'seconds',
       context_checkpoint: 'Use checkpoint',
       context_invalid: 'Enter a whole number from {min} to {max}',
-      // flowgate.v02test.0096 ④ — the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
+      // the ⚙ settings window (modeless, tabs Chat / Voice / AI) and its AI tab.
       window_title: 'Settings',
       tab_chat: 'Chat',
       tab_voice: 'Voice',

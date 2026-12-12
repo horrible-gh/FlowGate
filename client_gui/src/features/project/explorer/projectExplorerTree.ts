@@ -209,7 +209,7 @@ function matches(name: string, q: string): boolean {
  * - `card`: the same with a card number — `F77-12`, `F77-012`, `v02test.F77-12`, `flowgate.v02test.F77-12`.
  * - `local`: `#12`, a card of the Flow the Designer has open.
  *
- * Case and leading zeros are ignored. A stored id (`flowgate.v02test.0077`, `…0077.0003-T`) is not a display id.
+ * Case and leading zeros are ignored. A stored id (`project.module.0077`, `…0077.0003-T`) is not a display id.
  */
 export type ExplorerIdQuery =
   | { kind: 'flow'; flowNo: number; project?: string; module?: string; bare?: true }

@@ -84,7 +84,7 @@ function builtin(
 /** The Palette id of the command card (실행); its Graph node type is `exec`. */
 export const COMMAND_PALETTE_ITEM_ID = 'exec'
 
-/** flowgate.v02.0045 T0019: every 설계 card is purple — the Canvas color of the 'design' kind. */
+/** every design card is purple — the Canvas color of the 'design' kind. */
 const DESIGN_ACCENT = flowNodeKindDisplay('design').accent
 
 /** The default Palette of 03-designer-shell, in display order. */

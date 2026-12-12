@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-// 환경 설정 개요 (mockup ⑩ hub, flowgate.v02.0077; cards of 0076 T#1 D §1.1): the settings
+// Settings overview: the settings
 // navigation and one card per settings scope — 내 설정 / 프로젝트 / 시스템 — built from the shared
 // settings menu (../settingsMenu). A card shows only when at least one of its screens is registered
 // and allowed: 프로젝트 and 시스템 for a system administrator once /auth/me has answered. Its tags

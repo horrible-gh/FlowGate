@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#4 — ↗ 열기 (D#1 §9.2). Every Inspector feature opens a document through this
+// ↗ Open (D#1 §9.2). Every Inspector feature opens a document through this
 // one function, so where a document is shown is decided here only.
 // the document opens in this tab, in its own modeless document window (MD
 // Viewer, ✎ editing in the same window; features/documentWindow). The v0.1 new-tab path is gone: no

@@ -1,4 +1,4 @@
-// Chat quick messages API adapter (flowgate.v02test.0072 card 2). It reads the project's existing message API, widened
+// Chat quick messages API adapter. It reads the project's existing message API, widened
 // by card 1 (0004-TR) with a chat usage, a title, a kind and an order — no new server table or route:
 //
 //   list   GET /api/v1/projects/{project_id}/messages?usage=chat -> { data: [{ id, project_id, doc_type: '*',

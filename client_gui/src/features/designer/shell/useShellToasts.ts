@@ -77,7 +77,7 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
     return parts.join(' · ')
   }
 
-  /** flowgate.v02.0061 T#15: a refused Hold 설정 / 해제 — the common sentence and the server's own message when it says more. */
+  /** a refused Set / release Hold — the common sentence and the server's own message when it says more. */
   function holdErrorText(error: FlowRunFailure): string {
     const head = t('gui.designer.center.card_menu.hold_failed')
     const message = error.message.trim()

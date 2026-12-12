@@ -39,7 +39,7 @@ export function useSettingsFieldText(
     return isInstructionReview(field) ? t(`gui.inspector.ai.${field}`) : fieldLabel(field)
   }
 
-  /** flowgate.v02.0083 WP-4 — a WP card's 검수 횟수 says how a person's WP is reviewed (once per submission). */
+  /** a WP card's review count says how a person's WP is reviewed (once per submission). */
   function planHint(name: string): string | null {
     return kind.value === 'plan' && name === 'review_count' ? t(k('plan.review_count_hint')) : null
   }
@@ -57,7 +57,7 @@ export function useSettingsFieldText(
   }
 
   /**
-   * Why the field is off (its label's tooltip), or the WP card's 검수 횟수 tooltip. flowgate.v02gui.0029 (0003-CH): what
+   * Why the field is off (its label's tooltip), or the WP card's review count tooltip. What
    * when the review limit is exhausted does (for the chosen value) and that instruction review follows it are their labels' tooltips — never a line
    * drawn in the ⚙ window.
    */

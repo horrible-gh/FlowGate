@@ -3,9 +3,9 @@
 // in move and select mode) and never changes the selection. The add-card submenu lists the supplied
 // built-in palette definitions (custom items excluded); the blank-canvas snapshot carries the
 // canvas coordinate the card is added at.
-// flowgate.v02.0060 T#2: a single card also lists the card's existing run menu items (0061 T#15 Hold 설정 / 해제,
+// a single card also lists the card's existing run menu items (Set / release Hold,
 // 되돌리기) the caller judged and worded, after a separator. A card of a multi-selection never takes them (§3.6).
-// flowgate.v02gui.0003: a single card also has ID 복사 (node.copyId, outside the mockup's 40: hidden where not connected).
+// a single card also has Copy ID (node.copyId, outside the mockup's 40: hidden where not connected).
 // alignment · layout (blank Canvas) and alignment (multi-selected card) open the Edit menu's
 // alignment / layout commands as a submenu — the groups, order, words and enabled state the caller gives (the top menu's
 // DESIGNER_ARRANGE_GROUPS and isMenuCommandEnabled); a separator between groups. Without them the item keeps the

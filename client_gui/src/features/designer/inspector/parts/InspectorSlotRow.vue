@@ -210,7 +210,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
     grid-template-columns: var(--slot-name-width) minmax(min-content, 1fr) minmax(0, max-content);
   }
 
-  /* flowgate.v02.0070 T#2 (B2): a warning line keeps its badge ⚠ and [AI 호출] · 이력 · 열기 · ✎ whole; the name
+  /* a warning line keeps its badge ⚠ and [AI call] · history · Open · ✎ whole; the name
      ellipsises below 72px. Whatever follows the badge and ⚠ (the summary, its slot, the progress bar) gives way
      first: it takes no room of its own (no gap, zero width), only what is left after the name. */
   .inspector-slot.is-state-first {

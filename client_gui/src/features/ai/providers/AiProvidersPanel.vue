@@ -259,7 +259,7 @@
 </template>
 
 <script setup lang="ts">
-// AI 관리 list (flowgate.v02.0017 CH0006 (2)): system AI and my AI in ONE list, each card marked
+// AI management list: system AI and my AI in ONE list, each card marked
 // with its owner and its 2x2 execution mode. System AI is edited by administrators only and read
 // by everyone; my AI is edited by its owner. Saves stay per owner (each list is a full save).
 // the list is shown in my own order (me/ai-order) and any card can be dragged above any other —

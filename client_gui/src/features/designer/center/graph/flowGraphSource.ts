@@ -117,7 +117,7 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
 
-/** flowgate.v02.0061 T#14: the server's step / full command (다음 단계 / 전체 실행). */
+/** the server's step / full command (Next Step / Run All). */
 export type FlowRunCommand = 'step' | 'full'
 
 /**

@@ -10,8 +10,8 @@ import type { SettingsIconName } from './icons'
 // A page is offered only when its route is registered in the app router (its view exists) and the
 // server's own capabilities allow it (./access → isSettingsRequirementMet): 사용자 and 시스템 follow the
 // system-scope actions of /auth/me, 팀 · 워크스페이스 설정 · 프로젝트 follow the capabilities of the
-// workspaces and projects the person can see (flowgate.v02test.0090: no more "프로젝트·시스템은 시스템
-// 관리자만"). A page whose view is not built yet therefore never shows up as a "준비 중" or disabled
+// workspaces and projects the person can see, not just their system-admin role.
+// A page whose view is not built yet therefore never shows up as "Coming soon" or a disabled
 // entry; it appears by registering its route. An older server that sends no capabilities still gets
 // the administrator-only menu it had.
 // This only narrows what the GUI offers — the server's own permission checks are unchanged.

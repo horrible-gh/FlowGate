@@ -83,7 +83,7 @@
     </div>
 
     <div class="project-explorer-body">
-      <!-- flowgate.v02test.0090 F90-33 (Q 659): before 열기 there is no Project. The panel says so and its button opens
+      <!-- before a project is opened there is no Project. The panel says so and its button opens
            the existing project window (the taskbar's [프로젝트 열기]); nothing is read here until a Project is open. -->
       <EmptyState
         v-if="!hasRoots"
@@ -502,7 +502,7 @@ const shownRoots = computed<ShownRoot[]>(() => {
 
 const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
-// ── Card ids (flowgate.v02test.0077, 0005-T §4) ─────────────────────────────
+// ── Card ids ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only
 // knows Flow numbers. A read starts a moment after the last key so typing `F77-12` does not ask for `F77-1` too, and
 // only the answer to the latest query is kept. F148-5: every open Project is asked; the answers are grouped by Project.
@@ -1026,7 +1026,7 @@ watch(
   },
 )
 
-// flowgate.v02.0043: 열기 of the Project this part already shows (File › Project Open… / Recent
+// Open of the Project this part already shows (File › Project Open… / Recent
 // Project from inside the Designer) changes no Project, so the Project watch above never
 // runs; the one-shot signal is taken here instead and selects the Project root the same way.
 // A signal for another Project is not touched: the Project watch takes it when it switches.

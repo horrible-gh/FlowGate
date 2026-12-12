@@ -426,7 +426,7 @@ async function discard(): Promise<void> {
   await discardRerun()
 }
 
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §2): [병합 취소] of a merge an AI resolved — the Designer's Graph Time Machine
+// [Cancel merge] of a merge an AI resolved — the Designer's Graph Time Machine
 // of this card (props.win.undo): a confirmation names the cards it takes back and the ones it leaves, then it runs and the
 // Designer shows the outcome. Disabled with the reason while the card cannot be rewound (the run not idle, …).
 const undoShown = computed(() => screen.value === 'merged' && aiResolved.value && !!props.win?.undo)

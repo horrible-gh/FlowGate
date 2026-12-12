@@ -1,15 +1,15 @@
 <template>
   <!-- the WP summary of the documents tab (row). A thin container:
        useWorkPlan reads, workPlanModel summarizes.
-       flowgate.v02.0051 stage 2 — the v7 작업계획 card (0035 plan.m.*): the 작업계획 (WP) slot line and the
+       the v7 Work Plan card (0035 plan.m.*): the Work Plan (WP) slot line and the
        전개 result line (empty "전개 전": no deploy API), built from the common slot list part.
-       flowgate.v02.0053 T#5 (0053 CH) — 작업계획 · 전개 are the card's documents (made when it was placed): both
+       Work Plan · Deploy are the card's documents (made when it was placed): both
        open (document icon or name); no type code in a name.
        (CH) — the 0048 details (rev, totals, provider assignment, one row per
        card, "Step 편집은 …") are gone: the plan itself shows them in its document window. Under the lines
        stays what an operator acts on — how many cards the workflow started, and a warning when Steps
        have no AI assigned. The `rev n · Step n` line summary is gone as well.
-       flowgate.v02.0072 T#3 — the documents area is the one 「작업계획」 line (the 전개 document line is gone; the header's
+       the documents area is the one 「Work Plan」 line (the Deploy document line is gone; the header's
        ⇉ 전개 actions stay as they were). Its document icon / name open the plan in the v0.2 work plan edit window
        (features/workPlanWindow through openDocument.ts: quantities, Steps, ✎ → the Step window), not the document
        window; the line's history, [업로드][다운로드], [작성] (no document yet) and [AI 호출] stay the card line's.
@@ -111,7 +111,7 @@ const lines = computed<InspectorSlotView[]>(() => {
           open: 'enabled',
         }
       : { key: 'plan', name: t(k('slot.plan')), nameKey: k('slot.plan'), empty: true }
-  // flowgate.v02.0056 F2-2: 문서 없음 [작성] · the history number · [AI 호출] of the card's own line (a WP / M line is
+  // No document [Write] · the history number · [AI call] of the card's own line (a WP / M line is
   // never "비어 있음" — O3 §4-1 has_body is always true there).
   return [{ ...plan, ...cardLineRow(target, plan, 'plan') }]
 })

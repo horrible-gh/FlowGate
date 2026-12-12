@@ -10,7 +10,7 @@
        v02.0042: until a Flow is open the Designer shows its initial
        unselected state — every area keeps its frame, the work controls are unavailable and
        nothing is unfolded. A plain selection in the Project Explorer does not change that.
-       flowgate.v02.0043: the File menu is connected — its dialogs (Group / Flow 열기, 새 Group /
+       the File menu is connected — its dialogs (Group / Flow Open, New Group /
        Flow) are mounted here and act on the same Project context, Explorer and Center.
        the left / right Dock widths and the bottom Dock height follow the
        Body / CenterColumn resize handles; the Shell clamps each drag into the layout bounds.
@@ -403,7 +403,7 @@ provide(Symbol.for('flowgate.designer.terminalFill'), {
 
 const hasWorkTarget = computed(() => activeFlowRef.value !== null)
 
-// flowgate.v02test.0157 F157-4: the chat's card kind choice row (📄요구사항 · 🐞버그 · 그대로) is decided by the Inspector
+// the chat's card kind choice row (📄requirement · 🐞bug · Keep unchanged) is decided by the Inspector
 // badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
 // part that knows both the Center session and the Conversation.
 const chatKindChoice = useChatKindChoice({
@@ -614,14 +614,14 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.clearDesignerSession()
       emit('close-designer')
       return
-    // flowgate.v02.0045 TR0020 rev2: 되돌리기 / 검증 act on the open Flow's edited structure, and
+    // Revert / verification act on the open Flow's edited structure, and
     // 실행 takes that structure — it is confirmed first and the run starts only if that succeeds.
     case 'edit.undo': {
       const flowId = center.state.activeFlowId
       if (flowId !== null) center.undoEdit(flowId)
       return
     }
-    // flowgate.v02.0059 T#2: 다시 실행 (Redo of an undone edit) — not the Run menu's 재실행 (run.rerun).
+    // Redo (of an undone edit) — not the Run menu's Rerun (run.rerun).
     case 'edit.redo': {
       const flowId = center.state.activeFlowId
       if (flowId !== null) center.redoEdit(flowId)
@@ -655,7 +655,7 @@ function onTopCommand(command: DesignerTopCommand) {
       return
     }
     // auto-layout of the open Flow (one undo entry). the earlier implementation: the density has no part in it.
-    // flowgate.v02.0068 T#2: horizontal / 세로 자동정렬 — the direction goes with the command only (spacing scale 1).
+    // horizontal / Vertical auto-layout — the direction goes with the command only (spacing scale 1).
     case 'edit.auto-layout-horizontal':
     case 'edit.auto-layout-vertical': {
       const flowId = center.state.activeFlowId
@@ -720,7 +720,7 @@ function onTopCommand(command: DesignerTopCommand) {
       else void ready.then(start)
       return
     }
-    // flowgate.v02.0061 T#14: 일시정지 / 재개 / 중지 — one server call each (T#2 /pause, /resume, T#7 /stop).
+    // Pause / Resume / Stop — one server call each (/pause, /resume, /stop).
     case 'run.pause':
     case 'run.resume':
     case 'run.stop': {

@@ -89,7 +89,7 @@ const props = withDefaults(
     targets: DesignerMenuTargets
     /** Recent Project / Group / Flow entries for the File menu (0043). */
     recent?: DesignerRecentLists
-    /** flowgate.v02.0045 TR0020 rev2: the Toolbar's 검증 is available. */
+    /** the Toolbar's verification is available. */
     canValidate?: boolean
     canArchive?: boolean
     archiveBusy?: boolean

@@ -124,7 +124,7 @@ export async function saveChatDocSettings(chatId: string, patch: ChatDocSettings
   return toChatDocSettings(await call(() => patchRequest<RawChatDocSettings>(`${doc(chatId)}/conversation/settings`, patch)))
 }
 
-// ── My AI preferences (flowgate.v02test.0096 ④) ──────────────────────────────────────
+// ── My AI preferences ──────────────────────────────────────
 // The ⚙ AI tab's 제목 짓기 AI (F108-6: its 최대 반복 row is gone; AI 관리 › 기타 설정 keeps it): the existing GET/PATCH /me/ai-preferences (v02test.0089), the same API
 // the AI 관리 screen uses — nothing new on the server.
 export async function fetchMyAiPrefs(): Promise<MyAiPrefs> {

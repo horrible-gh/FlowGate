@@ -110,7 +110,7 @@ const { card, shell, state, close, current, geometry } = useScenarioWindow(() =>
 const confirming = ref(false), checking = ref(false)
 const adding = computed(() => state.value?.caseId === '__new__')
 /**
- * flowgate.v02test.0123 F123-3: a new code case's first time limit is my effective one (내 설정 › 카드 실행 시간), read when a
+ * a new code case's first time limit is my effective one (My Settings › Card run time), read when a
  * new case opens. A new case drawn before the answer takes it too while its time limit is untouched.
  * Until the read ends, the new case's time limit cannot be changed and it cannot be saved ([저장] waits for the read), so a
  * new case is never saved with the system's 5 minutes while my own value is still coming; only a failed read leaves 5 minutes.
