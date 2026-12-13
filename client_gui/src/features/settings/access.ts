@@ -97,8 +97,8 @@ const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // redirect (to work / connection) before the guard judges them.
   [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
   // Environment variables · PATH: the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
-  // so those tabs stay with a system administrator (the view reads `isAdmin`). F127-2 also put the AI CLI
-  // environment passthrough (a start-time value, system.settings.manage) on this screen, so it opens for that action too.
+  // so those tabs stay with a system administrator (the view reads `isAdmin`). The AI CLI
+  // environment passthrough (a start-time value, system.settings.manage) is on this screen, so it opens for that action too.
   [/^\/settings\/system\/env(\/|$)/i, { system: ['system.settings.manage'], systemAdmin: true }],
   [/^\/settings\/system(\/|$)/i, { system: ['system.settings.read'] }],
   // Teams belong to no workspace. GET /teams answers only `is_admin` or someone who has workspace.member.manage in

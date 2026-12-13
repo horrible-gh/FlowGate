@@ -200,7 +200,7 @@ const readTarget = computed(() => toInspectorTarget(props.selection))
 const target = computed(() => withWrittenCardLines(readTarget.value, cardLinesWritten(readTarget.value)))
 // The server's refusals of the card's document permissions, shared with every editing entry point below (documentRefusals.ts).
 provideDocumentRefusals(() => props.selection?.projectId ?? null)
-// T-b (rej_01M6R14HCES8QJJ5): the shown target for the parts, also between their tabs; null once
+// The shown target for the parts, also between their tabs; null once
 // the Frame ends. The Frame still knows no feature: a part decides what the selection means for it.
 const frameAlive = ref(true)
 provide(INSPECTOR_SELECTION, {

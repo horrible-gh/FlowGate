@@ -22,7 +22,7 @@ instances process the same session at once, and records who processed it last.
   and resume records, the TTL ``merge --abort``, the reconcile lock entry / push / reset /
   integration / local restore / completion). A false fence means: write nothing, warn, stop.
 * Every other change made while the claim is held is fenced too, without a call site having
-  to remember it (review rej_01M6ZWFPF1E6JE2M): ``db.git_integration`` runs
+  to remember it: ``db.git_integration`` runs
   :func:`_session_write_guard` before each session-row write (context, context CAS, close)
   and ``git_service._run_session_git`` runs :func:`require` before and after each audited
   Git command (preservation refs, fetch, push, reset, merge). When this thread holds the
@@ -329,7 +329,7 @@ def held(merge_id: int, purpose: str) -> Iterator[Optional[Claim]]:
 
 
 # Every session-row write (context, context CAS, close) of a session this thread processes
-# under its claim passes the fence (review rej_01M6ZWFPF1E6JE2M). Registered once per process.
+# under its claim passes the fence. Registered once per process.
 from flowgate.delivery.gate.repository import git_integration as _db_git  # noqa: E402
 
 _db_git.on_session_write(_session_write_guard)

@@ -102,7 +102,7 @@ STATE_DIR = "state"
 #: Inside a request's capture: what the worktree held (``LIST_FILE``) and the files it took (``FILES_DIR``).
 LIST_FILE = "list.json"
 FILES_DIR = "files"
-#: The folder of the snapshots taken before F186-3 (OS temp); only removed, never written.
+#: The folder of the legacy snapshots taken in OS temp; only removed, never written.
 LEGACY_SNAPSHOT_DIR = "flowgate-selfcheck-queue"
 COPY_LOCK_WAIT_SEC = 600.0
 #: A file whose time is this close to (or after) the capture that recorded it may have been rewritten
@@ -780,7 +780,7 @@ def _link_dir(source: Path, target: Path) -> None:
 
 def remove_snapshot_dir(path: str | Path | None) -> None:
     """Remove a request's capture (``{work}/test/req/<run>``) and its run folder
-    (``{work}/test/run/<run>``); a snapshot taken before F186-3 is removed from its old folder.
+    (``{work}/test/run/<run>``); a legacy snapshot is removed from its old folder.
     Anything else is refused. Raises on failure."""
     if not path:
         return

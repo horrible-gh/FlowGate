@@ -214,7 +214,7 @@ def is_auto_handled_step(
     # server-materialized from that document exactly like the manual [Create approved document]
     # path, so the next worker receives the real T/N.  Legacy/non-WorkPlan rows keep their
     # contract below.
-    # (historical final contract, rej_01M3AVQVHD6PSTBE): a WorkPlan N/T
+    # A WorkPlan N/T
     # with NO instruction document used to stay a real authoring hop under auto_approved
     # too, because copying steps[].note into the canonical body produced a self-referential
     # document ("a work order that says: write a work order"). That was a

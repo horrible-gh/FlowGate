@@ -135,7 +135,7 @@
   color: var(--fg2-muted);
 }
 
-/* F148-5: one root per open Project. */
+/* One root per open Project. */
 .project-explorer-cards-project {
   padding: 3px 8px 0;
   font-size: 11px;

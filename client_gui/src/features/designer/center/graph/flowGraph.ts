@@ -130,7 +130,7 @@ export interface FlowGraphTitleState {
   readonly version: number
 }
 
-/** One document line of a card (the server makes them when the card is placed, the earlier change the earlier implementation). */
+/** One document line of a card (the server makes them when the card is placed). */
 export interface FlowGraphCardDocument {
   /** requirement · delegation · plan · deploy · instruction · scenario · report (open key). */
   readonly slot: string

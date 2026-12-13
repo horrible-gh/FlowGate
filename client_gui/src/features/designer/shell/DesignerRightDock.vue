@@ -15,8 +15,7 @@
        back to the initial state does not read Git / Conversation data for the new Project.
        `sourceLocked` (the open Flow's Graph run is running / paused / stopping) goes to the
        Conversation, whose AI source access mode then cannot change.
-       sent the Git part's `open-diff` and `git-center-diff-refresh` up to the Shell's Center
-       Diff; the earlier change the earlier implementation shows that diff in the Git part's own modeless, so none of its intents goes up.
+       The Git panel displays diffs in its own modeless window, so its diff intents do not go to the Shell.
        the Conversation gets the project event stream (`subscribe-events`) and whether it is the
        part shown (`active`, as the Git part already did), so it follows the server's chat events and catches up when
        its tab is shown again.

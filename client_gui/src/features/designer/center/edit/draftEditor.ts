@@ -13,7 +13,7 @@
 //   so the Center can show the card lines the save made without reading the Flow again.
 // - an undone entry waits in a redo stack (same renames as the undo stack);
 //   a new edit empties it, a fresh read of the Flow empties both.
-// - the earlier change the earlier implementation (CH contract C): card moves go on the same stacks (editHistory.ts
+// - card moves go on the same stacks (editHistory.ts
 //   `move` entries, `record`); stepping one hands its positions to `onMove` (the Center's move path and
 //   layout save) and saves no draft. `place` keeps the draft's own positions where the cards are, so a
 //   removed card comes back where it was. An editor without `save` edits nothing: it keeps the move

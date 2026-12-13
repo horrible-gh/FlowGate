@@ -1,5 +1,5 @@
 """Whether the chat AI may delete a card: the one rule for the context read (``context.py``) and
-the chat's card delete (F164-5, ``interaction.chat.control.delete_tools``), merged here by F164-7.
+the chat's card delete (``interaction.chat.control.delete_tools``).
 
 ``judge`` is pure: each caller reads the facts its own way (the context from its read snapshot, the delete inside its
 Flow guard) and hands them over, so both answer the same ``deletable`` and the same reasons for the same card.

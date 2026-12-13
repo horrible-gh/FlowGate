@@ -241,7 +241,7 @@ export async function pauseFlowRun(runId: string, reason?: string): Promise<Flow
 }
 
 /**
- * POST /api/v1/runs/{runId}/stop — the earlier change the earlier implementation Stop: the run is stopping at once and idle (stopped) once
+ * POST /api/v1/runs/{runId}/stop — Stop: the run is stopping at once and idle (stopped) once
  * its AI processes ended; its unfinished nodes go back to pending.
  */
 export async function stopFlowRun(runId: string, reason?: string): Promise<FlowRun> {

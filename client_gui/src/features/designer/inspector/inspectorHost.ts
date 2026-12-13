@@ -49,7 +49,7 @@ export interface InspectorBody {
 
 export const INSPECTOR_BODY: InjectionKey<InspectorBody> = Symbol('flowgate.inspectorBody')
 
-// T-b (review rej_01M6R14HCES8QJJ5) - the selection: the Frame also provides the target it shows
+// Selection: the Frame also provides the target it shows
 // now, for a part whose state lives with the Inspector's selection of a card rather than with the part itself (a tab
 // change unmounts the part while the card stays selected). Reactive; null while nothing is selected, the Designer has no
 // work target, or the Frame is gone. A part mounted outside the Frame gets none.

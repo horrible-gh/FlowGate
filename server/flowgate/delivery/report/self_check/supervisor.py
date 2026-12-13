@@ -266,7 +266,7 @@ def _cgroup_joiner(path):
     """ The child's step right before exec: move itself into the command's cgroup v2
     (``memory.max`` = its RAM ceiling), so the target and everything under it are inside from
     their first instruction while this supervisor stays outside and survives an out-of-memory end.
-    None = no cgroup. The supervisor's only other thread then is the exit clock's (F172-12,
+    None = no cgroup. The supervisor's only other thread then is the exit clock's (
     ``ExitClock``), blocked in a pipe read and holding no lock the child needs, so the step is safe
     to run there."""
     if not path:

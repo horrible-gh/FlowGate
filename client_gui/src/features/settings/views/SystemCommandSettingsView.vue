@@ -219,8 +219,8 @@
 </template>
 
 <script setup lang="ts">
-// System › AI · Command execution › Command execution (F127-2 screen, F127-4 content). Draws F127-3's
-// /system/command-limits: the command RAM budget bar, the per-command limit table (CPU, RAM,
+// System › AI · Command execution › Command execution.
+// Reads /system/command-limits: the command RAM budget bar, the per-command limit table (CPU, RAM,
 // concurrency per line where the command was started, with the 7-day peak and what runs / waits
 // now), the Self-check wait values (Standby CPU, longest wait) and the Blocked commands. Every value is
 // saved the moment it is committed, like the other System screens. The old "Concurrent self-check runs"

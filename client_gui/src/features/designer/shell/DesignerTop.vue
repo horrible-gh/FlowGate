@@ -2,15 +2,15 @@
   <!-- Final container for the Designer's top band. Stacks the
        real Header / Menu Bar / Toolbar parts and owns only their order and row heights. What
        each part shows comes from the Shell as props, and every part event passes straight up
-       to the Shell — this container handles none of them itself. the earlier change the earlier implementation /
-       the Shell's menu targets go to the Menu Bar (item availability) and the open
+       to the Shell — this container handles none of them itself.
+       The Shell's menu targets go to the Menu Bar (item availability) and the open
        Flow among them to the Toolbar (dimmed and unavailable without one); the recent Project /
        Group / Flow lists go to the Menu Bar's recent submenus. the open Flow's
-       server run status goes to the Toolbar's run dot (F2-1: with its waiting cards).
+       server run status goes to the Toolbar's run dot (with its waiting cards).
        the menu targets also go to
        the Toolbar's Sort / Layout ▾ (the same availability as the Edit menu's Sort / Layout).
        the run phase goes to both (the run commands of each phase) and the run band (status,
-       command, idle reason, executions) to the Toolbar, in place of 0056's waiting cards line. -->
+       command, idle reason, executions) to the Toolbar. -->
   <header class="designer-top" data-test="designer-top">
     <DesignerHeader :project-name="projectName" :notifications-open="notificationsOpen" :notification-project-id="notificationProjectId" :notification-project="notificationProject" :flow-activity="flowActivity" @close-notifications="emit('close-notifications')" @command="emit('command', $event)" @search="emit('search', $event)" />
     <DesignerMenuBar

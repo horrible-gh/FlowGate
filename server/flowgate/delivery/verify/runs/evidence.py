@@ -258,7 +258,7 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_r
     summary file below carry this one value. ``stderr`` is the run's output tail (stderr, else stdout).
     ``output_raw`` is the same output as the bytes written (a code case: the queue worker's
     ``executor.OutputLines``) and fills the output file byte for byte. Without it -- a pytest case, whose
-    evidence F172-12 leaves as it was, or a run that kept no bytes -- the output file is the text tail as
+    existing evidence is left unchanged, or a run that kept no bytes -- the output file is the text tail as
     before (its last 200 lines, stripped, one newline)."""
     rows = test_runs.list_cases(run["run_id"])
     row = next((r for r in rows if spec.case_id_key(r.get("case_no") or "") == spec.case_id_key(case_id)), None)
