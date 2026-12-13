@@ -255,11 +255,93 @@ watch(editing, async (on) => {
 })
 // Opening a deletion puts the focus on 취소 so Esc closes it and a stray Enter does not delete.
 const editBox = ref<HTMLElement | null>(null)
+/** A popup layer that keeps the Esc pressed in it or on its open trigger: a dialog, a modal, a menu, a list. */
+const ESC_LAYER = '[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]'
+/**
+ * This message is on screen: still in the page, and neither it nor a parent is hidden (the Dock pane of a tab not shown
+ * is `display: none` by v-show, so a chat behind the File tab keeps its deletion open but never takes an Esc).
+ */
+function shownOnScreen(element: Element | null): boolean {
+  if (!element?.isConnected || element.closest('[hidden], [inert]')) return false
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false
+  }
+  return true
+}
+/**
+ * The focused element is the trigger of a popup that is open (another message's ⋯, the chat list, a model picker, ⚙):
+ * that popup closes on this Esc. A button that only unfolds content in place (a command's 상세, a file's 미리보기) has
+ * `aria-expanded` too but opens no popup, so it is not one.
+ */
+function opensPopup(element: Element): boolean {
+  if (element.getAttribute('aria-expanded') !== 'true') return false
+  const popup = element.getAttribute('aria-haspopup')
+  if (popup && popup !== 'false') return true
+  const controls = element.getAttribute('aria-controls')
+  const controlled = controls ? document.getElementById(controls) : null
+  if (controlled) return controlled.matches(ESC_LAYER)
+  return !!element.parentElement?.querySelector(ESC_LAYER)
+}
+/** Another layer owns an Esc pressed on `element`: a dialog / menu / list the box is not in, or an open popup's trigger. */
+function escOwnedElsewhere(element: Element): boolean {
+  const layer = element.closest(ESC_LAYER)
+  if (layer && !layer.contains(editBox.value)) return true
+  return opensPopup(element)
+}
+/** An Esc this open deletion may take: not while an IME composes, not one already handled, never while not shown. */
+function deletionEscape(event: KeyboardEvent): boolean {
+  return deleting.value && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && shownOnScreen(rootEl.value)
+}
+function closeDeletionOn(event: KeyboardEvent): void {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  cancelMutation()
+}
+/**
+ * flowgate.v02test.0180 TC-05: with the focus nowhere (BODY, right after the ⋯ menu closed) no element of the chat gets
+ * the press, so the window takes it in the capture phase, before every document Esc (notifications, popovers, the mobile
+ * back): only the deletion closes, and nothing is deleted. A press on a focused element is left to onDeleteEscapeInChat.
+ */
+function onDeleteEscapeUnfocused(event: KeyboardEvent): void {
+  if (!deletionEscape(event)) return
+  const target = event.target
+  if (target instanceof Element && target !== document.body && target !== document.documentElement) return
+  closeDeletionOn(event)
+}
+/**
+ * With the focus elsewhere in the chat (a command's 상세, the composer, another message's button) the press goes to the
+ * focused element first: one that has its own Esc keeps it (another message's edit box cancels its edit, the title input
+ * reverts — they stop the press or mark it handled). Otherwise it reaches the chat panel, where the deletion closes and
+ * the press stops before the panel's window or the document see it. A press outside the chat (the File tool's search,
+ * the canvas) belongs to that screen and never reaches here.
+ */
+function onDeleteEscapeInChat(event: KeyboardEvent): void {
+  if (!deletionEscape(event)) return
+  const target = event.target instanceof Element ? event.target : null
+  if (!target || escOwnedElsewhere(target)) return
+  closeDeletionOn(event)
+}
+/** The chat panel this message is in (a message shown alone: the message itself). */
+let escapeScope: HTMLElement | null = null
+function listenDeleteEscape(on: boolean): void {
+  if (on) {
+    window.addEventListener('keydown', onDeleteEscapeUnfocused, true)
+    escapeScope = rootEl.value?.closest<HTMLElement>('.conv-panel') ?? rootEl.value
+    escapeScope?.addEventListener('keydown', onDeleteEscapeInChat)
+    return
+  }
+  window.removeEventListener('keydown', onDeleteEscapeUnfocused, true)
+  escapeScope?.removeEventListener('keydown', onDeleteEscapeInChat)
+  escapeScope = null
+}
 watch(deleting, async (on) => {
+  listenDeleteEscape(false)
   if (!on) return
+  listenDeleteEscape(true)
   await nextTick()
   editBox.value?.querySelector<HTMLElement>('[data-test="tl-mutate-cancel"]')?.focus()
 })
+onBeforeUnmount(() => listenDeleteEscape(false))
 function saveMutation(): void {
   if (!canMutate.value || mutating.value) return
   mutating.value = true
