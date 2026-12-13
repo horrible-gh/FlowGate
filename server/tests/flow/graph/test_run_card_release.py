@@ -21,6 +21,15 @@ def person_card(alias, user):
             "assignee": flow_graph.human(user)}
 
 
+@pytest.fixture(autouse=True)
+def drafts_kept(monkeypatch):
+    """F187-2: an idle run takes a Canvas save at once (``graph_service._adopt_when_idle``). These cases are about a
+    draft left as saved — one whose adoption was refused at save time, or saved before the run went idle — and what
+    its confirmation and the run command do with it, so here the save keeps its draft."""
+    from flowgate.flow.graph.engine import graph_service
+    monkeypatch.setattr(graph_service, "_adopt_when_idle", lambda *args, **kwargs: None)
+
+
 @pytest.fixture
 def three(flow, admin_user):
     """1 -> 2 -> 3 confirmed and run: 1 and 2 done, 3 not started, the run idle. -> (run_id, {1, 2, 3: node key})"""
