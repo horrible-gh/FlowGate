@@ -443,7 +443,7 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 def public_http_post(url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
-    """F130: the wire of a personal local API connection (a user's own API AI this server
+    """the wire of a personal local API connection (a user's own API AI this server
     calls). Same answer and errors as ``_http_post_json``, but only public addresses are
     connected to, no redirect is followed and no environment proxy is used; a refused
     address ends as ``URLError`` whose reason is ``endpoint_guard.BlockedAddressError``."""

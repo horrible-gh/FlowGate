@@ -668,7 +668,7 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
 
     A specification TS (test_contract_version: 2) must validate. A TS without the marker (legacy
     executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
-    pass here as "legacy" and leave a scenario of zero cases (F134). The refusal names each problem (case and field)
+    pass here as "legacy" and leave a scenario of zero cases. The refusal names each problem (case and field)
     and the TS authoring help, so the writer can fix it and send it again.
 
     ``existing``: the body an edit replaces (None: a new document, or not read). F134: the TS help keeps the legacy

@@ -400,7 +400,7 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
 
 
 def _stopped_attempt_apply(authored: dict):
-    """F132: the ``before_commit`` step for a TR whose authoring attempt was stopped by the user
+    """the ``before_commit`` step for a TR whose authoring attempt was stopped by the user
     (``invalidated`` / ``user_stop``), else None (keep the graph deferral)."""
     attempt_id = (authored or {}).get("attempt_id")
     if not attempt_id:
@@ -413,7 +413,7 @@ def _stopped_attempt_apply(authored: dict):
 
 
 def on_graph_report_approved(group_id: str, doc_id: str) -> Optional[dict]:
-    """F132: the Graph card panel approval (``flow/card/documents/decisions.write``) never ran
+    """the Graph card panel approval (``flow/card/documents/decisions.write``) never ran
     ``on_document_approved``. A TR whose authoring attempt was stopped by the user has no result
     merge left to commit it, so commit its kept changes right at the approval. Every other TR
     stays deferred to its attempt's result merge (returns None). Never raises."""

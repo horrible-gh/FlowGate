@@ -130,7 +130,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
-    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
     ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
@@ -150,7 +150,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
 /** A count the server sent as a whole number of zero or more; null otherwise. */
 const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
 
-/** v02gui.0015 T2: the server's `uncarried_changes` -> UncarriedChanges, or null (none, or not its shape). */
+/** the server's `uncarried_changes` -> UncarriedChanges, or null (none, or not its shape). */
 export function toUncarriedChanges(raw: unknown): UncarriedChanges | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Raw
@@ -618,9 +618,9 @@ export function toQuestionWait(value: unknown) {
     .map(item => ({ seq: item.seq as number, state: str(item.state) ?? 'pending', code: str(item.code), message: str(item.message) }))
 }
 
-/** F57-3 (0057 0001-R 4.3.2, Q-10): a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
+/** a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
 /**
- * F57-5 (0057 0001-R 3.3): a node run's `report_policy` — the report section's policy rejections of its attempt and
+ * a node run's `report_policy` — the report section's policy rejections of its attempt and
  * the "방침 미충족" mark. Null when not an object or it records nothing; a malformed reason row is skipped.
  */
 export function toReportPolicy(value: unknown): ReportPolicyRecord | null {

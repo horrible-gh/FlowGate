@@ -205,7 +205,7 @@ def tr_conflict_review_file_diff(group_id: str, merge_id: int, path: str) -> dic
 
 
 def _line_session_root(session: dict, state: Optional[dict], project_id: str) -> Optional[Path]:
-    """F116-3: the worktree of the Flow line a ``graph_attempt_merge`` session merges into, or None (line 1, a session
+    """the worktree of the Flow line a ``graph_attempt_merge`` session merges into, or None (line 1, a session
     opened before lines: the group worktree). The context's ``line_branch`` must be a line branch of the group branch
     (``line_branch_name``: ``_02`` or ``fg/line/.../02``...); anything else is refused, never resolved in some other
     tree."""

@@ -317,7 +317,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       else if (request.command === 'group.archive' && scope.kind === 'group') {
         openAction({ kind: 'group.archive', projectId: scope.projectId, groupId: scope.groupId }, recheck)
       } else if (request.command === 'group.restore' && scope.kind === 'group' && recheck()) void deps.server?.restoreGroup?.(scope.projectId, scope.groupId)
-      // v02gui.0027 (0008-T): Delete Group opens its window — the confirmation of an empty Group, or the refusal with Archive instead.
+      // Delete Group opens its window — the confirmation of an empty Group, or the refusal with Archive instead.
       else if (request.command === 'group.delete' && scope.kind === 'group') {
         openAction({ kind: 'group.delete', projectId: scope.projectId, groupId: scope.groupId }, recheck)
       }

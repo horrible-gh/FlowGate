@@ -125,7 +125,7 @@ def current_run(flow_id: str) -> Optional[dict]:
 
 
 def project_active_runs(project_id: str) -> list[dict]:
-    """F91-20: ``active_run`` of every Flow of one project in one read."""
+    """``active_run`` of every Flow of one project in one read."""
     if not available():
         return []
     prefix = f"{project_id}."
@@ -206,7 +206,7 @@ def _expected(expected: str) -> tuple[str, list]:
 def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str] = None) -> int:
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
     ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
-    F57-3 (Q-7): an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
+    an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
     reason and no idle time, so both are cleared (a running run's are null already)."""
     now = utc_now_ms()
     cond, stored = _expected(expected)

@@ -18,7 +18,7 @@ export interface CardRunFacts {
   readonly requestedExecutionCount?: number
   /** the card's document holds a question still unanswered. */
   readonly question?: boolean
-  /** F57-3 (Q-10): whose turn the card's question is (`ai_answering` "AI 답변 중" / `awaiting_human` "사람 답 대기"); absent: not told. */
+  /** whose turn the card's question is (`ai_answering` "AI 답변 중" / `awaiting_human` "사람 답 대기"); absent: not told. */
   readonly questionState?: string | null
   /** (B-2): why the result was not approved automatically, or null / absent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
@@ -91,7 +91,7 @@ export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
 }
 
 /**
- * F138 TC4: why a card's AI was refused at its start (the node wire's `dispatch.start_failure.reason`) worded as one
+ * why a card's AI was refused at its start (the node wire's `dispatch.start_failure.reason`) worded as one
  * line by message key (`gui.designer.center.card_refusal_reasons.*`) — the hover of the card's AI Unavailable badge
  * (and the Inspector state pill). An `ai_unavailable` card's reason is then `start_refusal:<reason>`; a reason this
  * screen does not know is shown as its code.
@@ -102,7 +102,7 @@ export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive'
 const REFUSAL_PREFIX = 'start_refusal:'
 
 /**
- * F138 v3 (C4/C5/C9): the cause the AI Unavailable badge's bubble names after "AI Unavailable · " — a refused card AI's
+ * the cause the AI Unavailable badge's bubble names after "AI Unavailable · " — a refused card AI's
  * reason worded (`cardStateReasonText`); null for another state, or a card whose cause is not told (an older record:
  * the bubble then says "AI 사용 불가" alone).
  */
@@ -127,7 +127,7 @@ export const CARD_INTERVENTION_STOP_CAUSES: Readonly<Record<string, string>> = {
 }
 
 /** the shown text of an intervention's cause — a known code (alone, or before `:`) as `<sentence>(<cause>)`,
- * a review loop stop (F134) as its sentence alone, anything else as sent; null when there is none. */
+ * a review loop stop as its sentence alone, anything else as sent; null when there is none. */
 export function cardInterventionCauseText(cause: string | null | undefined, t: (key: string) => string): string | null {
   const raw = cause?.trim()
   if (!raw) return null
@@ -186,7 +186,7 @@ function reasonText(
 }
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-10): a card waiting on its unanswered question, by whose turn the server says it is
+ * a card waiting on its unanswered question, by whose turn the server says it is
  * (`questionState`) — "AI 답변 중" while an AI holds it (the run works on: working, info) and "사람 답 대기" once it is a
  * person's (awaiting, warning: someone must answer). Null when the server did not tell whose turn (an older server):
  * the caller keeps the single "응답 대기" as before.
@@ -216,8 +216,8 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
     if (turn) return turn
     const key = run?.question === true ? 'waiting_answer' : wait.code as CardStateKey
     const tone = key === 'ai_unavailable' ? 'danger' : key === 'ai_setup_required' ? 'warning' : 'neutral'
-    // F138 TC4: a refused card AI tells its real cause (the badge's hover), not the bare start_refused code
-    // F138 v3 (C9): the role assignment stage's cause comes as the wait's detail (`ai_disabled` ...) — the same words
+    // a refused card AI tells its real cause (the badge's hover), not the bare start_refused code
+    // the role assignment stage's cause comes as the wait's detail (`ai_disabled` ...) — the same words
     const told = wait.detail && (CARD_REFUSAL_REASONS as readonly string[]).includes(wait.detail) ? wait.detail : ''
     const refusal = key === 'ai_unavailable' ? run?.startRefusalReason?.trim() || told : ''
     const reason = refusal ? `${REFUSAL_PREFIX}${refusal}` : wait.detail || wait.role || null
@@ -232,7 +232,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
       if (run?.reviewExhaustionApproval) {
         return view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
       }
-      // F57-5 (0057 0001-R 3.3): its report passed the policy check only as "Policy unmet" (the rejection cap) — Approved in the
+      // its report passed the policy check only as "Policy unmet" (the rejection cap) — Approved in the
       // warning tone, the reason naming how many policy rejections came first.
       return run?.reportPolicy?.unmet
         ? view('approved', 'approved', 'warning', `report_policy_unmet:${run.reportPolicy.rejections ?? ''}`)

@@ -80,7 +80,7 @@ def apply(group_id, project_id, root, cfg, state, pinned):
         if merging.returncode == 0:
             _git(root, ["merge", "--abort"])
         restore(root, context)
-        # a failed auto-commit / record (F161-2) has already closed it as aborted
+        # a failed auto-commit / record has already closed it as aborted
         if (gs.db_git.get_session(merge_id) or {}).get("status") == "open":
             gs.db_git.close_session(merge_id, "aborted")
         raise

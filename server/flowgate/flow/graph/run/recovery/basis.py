@@ -53,6 +53,11 @@ def candidate(group, run, node_key, head):
         heads = [sha for sha in shas if not any(other != sha and
                  workspace.git._is_ancestor(Path(root), sha, other) for other in shas)]
         details = {"input_attempt_ids": [i[1] for i in inputs], "predecessors": [list(i) for i in inputs]}
+        # a card after a done join on line 1 starts from the Flow branch HEAD, as its preparation does
+        after = (workspace._after_join(row, inputs, Path(root), head["commit"])
+                 if inputs and head.get("commit") else None)
+        if after:
+            return {"available": True, "commit": after, "ref": head["ref"], "source": "predecessors", **details}
         if len(heads) > 1:
             return {**unknown("join_requires_merge"), **details}
         return {"available": True, "commit": heads[0] if heads else head["commit"],

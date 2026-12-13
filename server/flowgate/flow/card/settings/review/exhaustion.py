@@ -1,4 +1,4 @@
-"""Review exhaustion policy and durable approval evidence (v02gui.0029).
+"""Review exhaustion policy and durable approval evidence.
 
 Keep the loop's non-pass intact. Use the existing automatic approval path, pin its
 revision across retries, and record the exception separately from a review pass.

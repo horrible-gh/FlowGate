@@ -308,7 +308,7 @@ _CONFLICT_KINDS_TEXT = {
 
 
 def _conflict_kinds_section(merge_id: int, locale: Optional[str]) -> str:
-    """F161-2: the open session files' conflict kinds for the resolver; "" when none is known."""
+    """the open session files' conflict kinds for the resolver; "" when none is known."""
     from flowgate.delivery.gate.merge import conflict as conflict_service
     try:
         session = git_service.db_git.get_session(merge_id)

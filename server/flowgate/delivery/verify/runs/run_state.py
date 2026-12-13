@@ -228,7 +228,7 @@ def refuse_server_run_results(cases: list[dict], normalized: list[dict]) -> tupl
 def _kill_process_tree(proc) -> None:
     from flowgate.infra.process import command_requests
     if isinstance(proc, command_requests.QueueHandle):
-        proc.cancel()                        # a queued service (F127-6): its worker ends the tree
+        proc.cancel()                        # a queued service: its worker ends the tree
         return
     process_runner.kill_process_tree(proc)
 

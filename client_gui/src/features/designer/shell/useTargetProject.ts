@@ -13,7 +13,7 @@ export interface TargetProjectDeps {
 export function useTargetProject({ projectId, explorerSelection }: TargetProjectDeps) {
   const projectStore = useProjectStore()
 
-  // F150 Work C: the Project last found for a row. While a tree is re-read (its cache dropped after a rename or a
+  // the Project last found for a row. While a tree is re-read (its cache dropped after a rename or a
   // create) the selected row stays on screen but is in no cache; it keeps this Project, not the active tab's.
   let known: { id: string; projectId: string } | null = null
 

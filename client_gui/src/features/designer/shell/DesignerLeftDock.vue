@@ -9,11 +9,11 @@
        while the Designer has no work target (`unselected`) the
        collapse button and the Explorer refresh are unavailable as the confirmed
        initial-state design draws them, but the Project tree stays shown and clickable — a
-       click there is how the user makes the first selection (0001-R §2). The Explorer search
+       click there is how the user makes the first selection. The Explorer search
        is available whenever a Project is open.
        the Shell's Explorer state request (File menu: Group / Flow Open,
        Group Close) and refresh token (a new Group / Flow) pass through to the Project Explorer.
-       F148-5: the Project Explorer gets the open Projects (one root each).
+       the Project Explorer gets the open Projects (one root each).
        Open of an open Project brings the Project Explorer to the front (the Dock expanded). New group from another
        Project's root opens the create window for that Project here. -->
   <aside

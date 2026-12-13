@@ -154,6 +154,12 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       ...(before?.titleState !== undefined ? { titleState: before.titleState } : {}),
       // the line the server last placed the card on stays shown until the next read of the lines.
       ...(before?.line !== undefined ? { line: before.line } : {}),
+      // the card number (`#20`), its slot, run state and command summary the server sent stay shown
+      // after an edit until the next read; dropping them blanked the card number on every save.
+      ...(before?.cardRef !== undefined ? { cardRef: before.cardRef } : {}),
+      ...(before?.slot !== undefined ? { slot: before.slot } : {}),
+      ...(before?.nodeRun !== undefined ? { nodeRun: before.nodeRun } : {}),
+      ...(before?.commands !== undefined ? { commands: before.commands } : {}),
     }
   })
   // Draft edges are exactly the editable ones; reference edges to a removed node are skipped

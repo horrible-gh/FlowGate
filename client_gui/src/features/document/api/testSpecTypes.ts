@@ -10,7 +10,7 @@ export interface TestSpecCounts {
   readonly notRun: number
 }
 
-/** How a case is checked (F81): the server runs its command, or someone checks it by hand. */
+/** How a case is checked: the server runs its command, or someone checks it by hand. */
 export type TestCaseCheck = 'code' | 'manual'
 
 /** Who checks a manual case. */

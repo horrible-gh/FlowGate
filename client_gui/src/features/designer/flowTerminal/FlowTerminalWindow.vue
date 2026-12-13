@@ -93,7 +93,7 @@
 // toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
 // (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
 // belongs to another Flow tab is not a floating window, so it has no taskbar item.
-// F119 (Last line): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
+// xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
 // another Flow tab, on its way into / out of the Designer area) that height reads 0, so output that arrives meanwhile
 // leaves the area one screen short and its scroll position unset — back on screen, scrolling to the end stopped above
 // the last lines until the window was resized. Every time the screen is shown again it is fitted and `showAgain`

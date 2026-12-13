@@ -671,7 +671,7 @@ export const useProjectStore = defineStore('project', () => {
     return result
   }
 
-  /** v02gui.0027 (0008-T): deletes an empty Group (the server refuses one with Flows). The Project's trees are dropped. */
+  /** deletes an empty Group (the server refuses one with Flows). The Project's trees are dropped. */
   async function deleteGroup(projectId: string, moduleName: string): Promise<void> {
     await deleteGroupApi(projectId, moduleName)
     invalidateGroupTree(projectId)

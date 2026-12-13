@@ -434,7 +434,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
   }
 }
 
-/* Phones and tablets (F91-13): 32px viewer buttons with a 44px-high ::after touch area, like the explorer's. */
+/* Phones and tablets: 32px viewer buttons with a 44px-high ::after touch area, like the explorer's. */
 html[data-device]:not([data-device='desktop']) .fv-more-btn,
 html[data-device]:not([data-device='desktop']) .fv-retry {
   position: relative;

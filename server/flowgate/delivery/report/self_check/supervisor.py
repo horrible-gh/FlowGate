@@ -52,7 +52,7 @@ def _tail(pipe, output: bytearray, progress=None, raw: "executor.OutputLines | N
 
 
 def _exit_waiter(pid: int):
-    """F172-12: a call that blocks until ``pid`` exits and does not reap it (the pinned leader keeps its PID
+    """a call that blocks until ``pid`` exits and does not reap it (the pinned leader keeps its PID
     for the group checks), made ready before the target may run. ``waitid(WNOWAIT)`` (Linux, the BSDs);
     a kqueue exit note (macOS, which has no waitid), registered here so an exit after this cannot be missed.
     None when the platform offers neither."""
@@ -78,7 +78,7 @@ def _exit_waiter(pid: int):
 
 
 class ExitClock:
-    """F172-12: the target's execution time, on the boundaries of its run.
+    """the target's execution time, on the boundaries of its run.
 
     The target's last step before its exec (``preexec``) sends its PID and waits at a gate. This clock's
     thread, already started, makes the exit waiter for that PID ready (``_exit_waiter``), notes ``began``
@@ -263,7 +263,7 @@ def _limit(cpu_limit) -> frozenset | None:
 
 
 def _cgroup_joiner(path):
-    """(F127-3) The child's step right before exec: move itself into the command's cgroup v2
+    """ The child's step right before exec: move itself into the command's cgroup v2
     (``memory.max`` = its RAM ceiling), so the target and everything under it are inside from
     their first instruction while this supervisor stays outside and survives an out-of-memory end.
     None = no cgroup. The supervisor's only other thread then is the exit clock's (F172-12,

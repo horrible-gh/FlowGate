@@ -1,5 +1,5 @@
 <template>
-  <!-- Designer Menu Bar (0001-R §3): file | Edit | Run | View | Window | Help,
+  <!-- Designer Menu Bar: file | Edit | Run | View | Window | Help,
        no AI menu and no Save. A menu opens on click; while one is open, hovering another title
        switches to it. A choice, Escape or a press outside closes it. Arrow keys move between
        menus and items. Items emit commands (or the panel / tab / density / recent events) — the

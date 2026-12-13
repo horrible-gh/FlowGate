@@ -700,7 +700,7 @@ export function testReportVerdicts(doc: Pick<TestSpecDocument, 'rows' | 'storedR
   return verdicts
 }
 
-// --- A report without record rows (F81-23) ---------------------------------------------------------
+// --- A report without record rows ---------------------------------------------------------
 // `/test-document` answers no rows for a contract 1 report or a report whose run is gone; its saved text is then
 // the only place its cases and results are. The server's report form (testReportRows) first, then the table of
 // an earlier run's report (test_run_service _tsr_content: Case, name, result, exit, duration).

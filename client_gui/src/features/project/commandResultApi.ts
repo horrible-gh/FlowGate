@@ -101,7 +101,7 @@ export interface FlowCommandMessage {
   readonly launchNo: number | null
   readonly errorText: string | null
   readonly error: boolean
-  /** F138 v3 (C6): a refused start's card AI cause, when the server told it (its sentence goes into the full error). */
+  /** a refused start's card AI cause, when the server told it (its sentence goes into the full error). */
   readonly cause?: FlowCommandRefusalCause | null
 }
 

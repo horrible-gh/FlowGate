@@ -2,7 +2,7 @@
   <section class="question-policy" data-test="question-policy" :data-policy-section="section">
     <div v-if="loading" class="qp-loading">{{ t('loading') }}</div>
     <template v-else>
-      <!-- v02test.0096 F96-7 (mockup ⑤): one line on top — the name, Preview|Edit, a gap, the save state and length,
+      <!-- one line on top — the name, Preview|Edit, a gap, the save state and length,
            [Save] (only while editing) and [Decide with AI]. -->
       <header class="qp-head">
         <label :id="labelId" :for="bodyId" class="qp-title">{{ t(key('title')) }}</label>
@@ -43,7 +43,7 @@
     <p v-if="error" class="qp-alert" role="alert">{{ error }} <Button v-if="!loaded" size="sm" @click="load">{{ t('retry') }}</Button></p>
     <ModelessShell kind-color="#a78bfa" :open="open" :title="t('assist')" :initial-x="80" :initial-y="100" :initial-width="510" :initial-height="570"
       :min-width="320" :min-height="340" @close="open = false">
-      <!-- 0021 (0004-CH): the conversation looks and moves like the chat panel — the chat's own message bubbles
+      <!-- 0021: the conversation looks and moves like the chat panel — the chat's own message bubbles
            (TimelineMessage), choices only as buttons under the current question, the draft once in its own box with
            [맞음] under it, the new question scrolled into view and the answer box focused. -->
       <section class="policy-dialog" role="dialog" aria-modal="false" :aria-label="t('assist')">
@@ -134,7 +134,7 @@ const ERROR_KEYS: Record<string, string> = {
   reply_invalid: 'errorReply', policy_too_long: 'errorReply', policy_assistant_busy: 'errorBusy', policy_conversation_too_long: 'errorTooLong',
 }
 /**
- * 0026 (0004-CH): failures a button cannot fix — the AI is off or misconfigured, or the conversation is too long —
+ * 0026: failures a button cannot fix — the AI is off or misconfigured, or the conversation is too long —
  * say why and show no [다시 시도]. Everything else the panel and the server first retry on their own.
  */
 const NOT_RETRYABLE = new Set(['provider_unavailable', 'remote_agent_offline', 'remote_agent_unavailable', 'remote_agent_workdir_unset',
@@ -279,7 +279,7 @@ async function send(answer?: string) {
   else if (reply.value) void reveal('question', true)
 }
 /**
- * 0026 (0004-CH): one answer from the AI, or the code of a failure worth showing. A start or result call that does not
+ * 0026: one answer from the AI, or the code of a failure worth showing. A start or result call that does not
  * get through is tried again quietly (growing gaps, up to QUIET_LIMIT in a row); a request the server lost on a restart
  * (404) is sent again with the same conversation. A `failed` result is final: the server already asked the AI again.
  */

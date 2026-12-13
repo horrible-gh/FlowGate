@@ -15,7 +15,7 @@ export interface RoutePoint { x: number; y: number }
 export interface EdgeRoute { anchors: EdgeAnchors; points: RoutePoint[] }
 export type RouteKind = 'straight' | 'l' | 'twoBend' | 'detour'
 /**
- * `shared` (F116): per segment (points[i] -> points[i + 1]), whether another arrow out of the same card or into the same
+ * `shared` : per segment (points[i] -> points[i + 1]), whether another arrow out of the same card or into the same
  * card runs on it too — the trunk under a branching card, the lane into a join card. A line arrow colors only its own
  * segments, so a shared trunk never shows whichever line happened to be drawn last.
  */

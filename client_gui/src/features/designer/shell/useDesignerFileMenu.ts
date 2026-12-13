@@ -4,7 +4,7 @@
 //     opens the Dialog (with the create child for New Project) or opens the recent Project the way
 //     "열기" does; the Explorer selects the opened Project through the same explicit-open signal.
 //   · Project Close — the store clears the current Project; Explorers and Center follow (0042).
-//   F150 Work C: the four Group / Flow dialogs below have a 「Project」 field (dialogProject) and act on that Project.
+//   the four Group / Flow dialogs below have a 「Project」 field (dialogProject) and act on that Project.
 //   · New Group / Group Open… / Recent Group — the Group is selected and opened (its Flow list unfolded)
 //     in the Project Explorer; a new Group is created through the store and the tree re-read.
 //   · Group Close — the Group chosen in the Explorer is folded and the selection cleared. The
@@ -107,7 +107,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     )
   }
 
-  // F150 Work C: the Project the four File menu dialogs are on — set when one opens (the target Project rule),
+  // the Project the four File menu dialogs are on — set when one opens (the target Project rule),
   // changed by their 「프로젝트」 field; their result is created / opened in it. Null = the active tab's.
   const dialogProject = ref<string | null>(null)
   const dialogProjectId = (): string | null => dialogProject.value ?? projectId.value
@@ -172,7 +172,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
   // the new Flow already has its Requirement start card — the Shell's create dialog asks the server for it
   // (`with-requirement`) and the server places it before answering. The tab only opens the Flow; nothing is added here.
   function onFlowCreated(created: DesignerCreatedFlow) {
-    // The dialog's Project; the new tab makes it the active one (F148-2).
+    // The dialog's Project; the new tab makes it the active one.
     const pid = dialogProjectId()
     dialog.value = null
     if (!pid) return

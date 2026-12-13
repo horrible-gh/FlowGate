@@ -133,7 +133,7 @@ def rollback(token_id: str, updated_at: str) -> bool:
 
 
 def hold_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
-    """F95: an edit-once chat started a card run -- keep ``edit_once`` until the work is over.
+    """an edit-once chat started a card run -- keep ``edit_once`` until the work is over.
 
     The claim of the call already turned the mode to ``read_only`` (and its commit cleared the marker). Putting
     ``edit_once`` back lets the call the card run's stop wakes claim it again, so the start, every wake-up and the work
@@ -153,7 +153,7 @@ def hold_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> 
 
 
 def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str, updated_at: str) -> bool:
-    """F175-2: a cancelled edit-once call did not use its one time -- put ``edit_once`` back.
+    """a cancelled edit-once call did not use its one time -- put ``edit_once`` back.
 
     Only the row the call's own commit left (``read_only``, no marker, ``updated_at`` still the commit's) changes.
     The commit stamps microseconds and every other writer whole seconds, so any save, claim or card hold since then
@@ -174,7 +174,7 @@ def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str
 
 
 def restore_once_for_run(run: dict, updated_at: str) -> bool:
-    """F175-2: :func:`restore_once` for the commit a cancelled chat run's admission recorded on it.
+    """:func:`restore_once` for the commit a cancelled chat run's admission recorded on it.
 
     Finalize and the post-process recovery both call this before they release the lease; the record is taken off the
     run, so only the first one restores.
@@ -186,7 +186,7 @@ def restore_once_for_run(run: dict, updated_at: str) -> bool:
 
 
 def end_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
-    """F95: the edit-once work is over with no further wake-up (count spent, None): back to ``read_only``.
+    """the edit-once work is over with no further wake-up (count spent, None): back to ``read_only``.
 
     Only an unclaimed ``edit_once`` row changes; a mode the user picked meanwhile (edit, execute, read) stays.
     """

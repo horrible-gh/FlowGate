@@ -1,6 +1,6 @@
 // which card a card display id opens (`F77-12`, `v02test.F77-12`,
 // `flowgate.v02test.F77-12`, or `#12` read in a context Flow). It reads the exact id match the server puts at the top
-// of GET /api/v1/search/documents (0004-TR §3.4): only items with `match: "card"` and a node key are kept — the
+// of GET /api/v1/search/documents: only items with `match: "card"` and a node key are kept — the
 // title hits of the same answer are not this reader's business. The server resolves the id; nothing is guessed here.
 
 import { getRequest } from '@shared/api'

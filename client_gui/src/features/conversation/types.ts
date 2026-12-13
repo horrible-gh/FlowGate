@@ -1,4 +1,4 @@
-// v02.0032 — Conversation part models. A conversation of record is an existing CH
+// Conversation part models. A conversation of record is an existing CH
 // document whose body is a list of turns (v0.1 ConversationView, P0003 §0-2); the part keeps
 // those turns as they are and adds the frontend shapes it needs to show one timeline.
 

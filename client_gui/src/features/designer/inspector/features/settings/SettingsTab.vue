@@ -97,7 +97,7 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- F81 (0065-T, Mockup aitab.html): a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
+        <!-- a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
              brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
              `review_count`). With `scenario_pre_approval` the old Create cases and Run tests zones are drawn instead of Create · Run.
              One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a

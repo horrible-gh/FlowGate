@@ -113,7 +113,7 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly attemptId?: string | null
   /** the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
   readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
-  /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
+  /** the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
 
@@ -162,7 +162,7 @@ export interface FlowRunInfo {
    */
   readonly qaResponding?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q Answer") — the bell's run
+   * the run read's Q-answer AIs (`qa_responders`, "<card name> · Q Answer") — the bell's run
    * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
    */
   readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]

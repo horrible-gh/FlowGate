@@ -1,4 +1,4 @@
-// flowgate.v02.0060 — display strings of the context menu (0006-D rev2 §2.4): owned by this folder and
+// display strings of the context menu: owned by this folder and
 // used through a local vue-i18n scope that follows the app locale, so the shared catalogs stay as
 // they are. Labels follow the mockup; card labels come with the supplied palette definitions.
 // flowgate.v02.0060 T#1 (Q item 459): a disabled item not connected says why in its tooltip and accessible

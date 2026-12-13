@@ -39,7 +39,7 @@ ANSWER_REWORK_DONE_DETAIL = "answer rework done (the card has no review)"     # 
 
 
 def _answer_rework_only(run: dict) -> bool:
-    """F57 ⓪ rule 1: the loop run's Graph execution was requested as a no-review card's answer rework (the Graph's
+    """the loop run's Graph execution was requested as a no-review card's answer rework (the Graph's
     ``answer_rework_only``). False without a Graph execution or on a failed read (the loop then goes on as a review
     loop: never an approval without its rework)."""
     exec_id = run.get("graph_exec_id")
@@ -135,7 +135,7 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
     # rework forever.
     if bundle.get("answer_rework_only") and bundle.get("last_hop_kind") == REWORK_HOP_KIND \
             and bundle.get("last_hop_outcome") == "succeeded":
-        # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review whose writer's questions were answered — the
+        # a card with no review whose writer's questions were answered — the
         # writer reworked with the answers (its revision moved or not); the card approves next, no review round runs
         return {**common, "current_stage": "stopped", "stop_reason": "review_passed",
                 "stop_detail": ANSWER_REWORK_DONE_DETAIL}
@@ -153,7 +153,7 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
     if rounds_used == 0:
         if (bundle.get("starts_with_rework") and doc.get("doc_review_status") != "rejected"
                 and bundle.get("last_hop_kind") == REWORK_HOP_KIND and bundle.get("last_hop_outcome") == "succeeded"):
-            # F57 ⓪ rule 1: the rework that took a question's answers (a start in rework on a document no review
+            # the rework that took a question's answers (a start in rework on a document no review
             # rejected) ran and changed no revision: it is done — review it, never the same rework again
             return {**common, "current_stage": REVIEW_HOP_KIND, "attempts_used": 0}
         stage = REWORK_HOP_KIND if bundle.get("starts_with_rework") else REVIEW_HOP_KIND

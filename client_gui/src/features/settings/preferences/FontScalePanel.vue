@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-// Font size tab (F160-3): six rows — All / Conversation / Document / Panel / Code / Terminal — each a − value ＋ stepper over the closed
+// Font size tab: six rows — All / Conversation / Document / Panel / Code / Terminal — each a − value ＋ stepper over the closed
 // steps, the size it gives now (「approximately Npx」: base × All × the row) and [Reset] (100%). A click changes the real screen
 // at once and is saved to the account (fontScaleSettings.ts); there is no save button.
 import { onMounted } from 'vue'

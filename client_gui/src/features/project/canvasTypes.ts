@@ -176,7 +176,7 @@ export interface FlowCanvasCardDocument {
 }
 
 /**
- * v02gui.0015 T2: `node_run.uncarried_changes` — the earlier attempts of the card whose uncommitted
+ * `node_run.uncarried_changes` — the earlier attempts of the card whose uncommitted
  * changes its current attempt did not take (they stay kept: the old tree or a Stop snapshot), their changed files and
  * whether a count could not be read.
  */
@@ -187,7 +187,7 @@ export interface UncarriedChanges {
 }
 
 /**
- * F57-5 (0057 0001-R 3.3): the card record of the report section's policy check for the node's current attempt —
+ * the card record of the report section's policy check for the node's current attempt —
  * how many times the policy AI rejected the report and why (no card review round), and whether the report then passed
  * with the "방침 미충족" mark after the rejection cap (`limit`).
  */
@@ -200,7 +200,7 @@ export interface ReportPolicyRecord {
 
 /** P0008 §2.6 `node_run`: what the Inspector shows of a Graph node's run (status kept as the server sends it). */
 export interface FlowCanvasNodeRun extends RoleRunFields {
-  /** v02gui.0015 T2: null when none; absent when not sent. */
+  /** null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
   /** Existing node_run.dispatch.error_code; no result is still an open card. */
   dispatchErrorCode?: string | null
@@ -238,7 +238,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-10): whose turn the card's unanswered question is (`question_state`) — `ai_answering`
+   * whose turn the card's unanswered question is (`question_state`) — `ai_answering`
    * (an AI holds one of them: "AI 답변 중") or `awaiting_human` ("사람 답 대기"); null with no question. Absent when not sent.
    */
   questionState?: FlowQuestionState | null

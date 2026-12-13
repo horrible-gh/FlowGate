@@ -1,4 +1,4 @@
-// F81-9 (0017-T): a test (TS) card has no instruction. Its lines are Scenario · Report only, on the Canvas and in the
+// a test (TS) card has no instruction. Its lines are Scenario · Report only, on the Canvas and in the
 // Inspector alike. The server may still send an instruction line for the TS document (before the parallel server card
 // lands, or on old data): the screen never shows it. The Center imports no Inspector part, so both read this file.
 import { shallowReactive } from 'vue'

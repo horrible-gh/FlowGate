@@ -48,7 +48,7 @@ import { useI18n } from 'vue-i18n'
 import { mergeAutoReason, mergeAutoResultKey, mergeHunkRange, type MergeAuto } from './mergeModel'
 
 // The automatic resolution's detail: the files and conflict parts it could not settle, and what each try did.
-// historyFolded (F84-9): the tries sit in a closed fold whose one line tells how many failed.
+// historyFolded: the tries sit in a closed fold whose one line tells how many failed.
 const props = withDefaults(defineProps<{ auto: MergeAuto; showUnresolved?: boolean; historyFolded?: boolean }>(), { showUnresolved: false, historyFolded: false })
 const { t } = useI18n()
 

@@ -1,6 +1,6 @@
-// flowgate.v02.0051 stage 2 — Graph gate strings, merged under `gui.inspector.gateCard`.
-// flowgate.v02.0053 T#5 — the Custom card's 지시서 · 레포트 lines.
-// flowgate.v02.0053 T#9 — the gate decision: why it waits, why it was refused, the reject reason dialog.
+// Graph gate strings, merged under `gui.inspector.gateCard`.
+// the Custom card's 지시서 · 레포트 lines.
+// the gate decision: why it waits, why it was refused, the reject reason dialog.
 export default {
   ko: {
     cancel: '취소',

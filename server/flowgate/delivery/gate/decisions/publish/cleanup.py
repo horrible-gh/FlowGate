@@ -133,7 +133,7 @@ def activity_blocker(flow_id: str, run_id: Optional[str], *, decisions=None) -> 
 
 
 def _attempts_unfinished(flow_id: str, run_id: str) -> bool:
-    """An active attempt of a card that is not discarded (F137).
+    """An active attempt of a card that is not discarded.
 
     A discarded card's attempt stays active (the card is closed, not done: only done / gate_rejected end it), but the
     discard cancelled its AI executions, so it holds back neither the archive nor the end cleanup. An execution still

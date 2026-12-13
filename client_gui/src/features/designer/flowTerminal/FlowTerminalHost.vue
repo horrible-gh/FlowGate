@@ -13,7 +13,7 @@
 // shell keeps running, opening that Flow again shows it. Closing a Flow tab closes its terminal (the user could no
 // longer reach it, and it would hold one of the three sessions until the idle timeout).
 // The button is decided by GET /terminal/status of the open Flow. A login token that is not an admin's never asks
-// (the server answers not_admin anyway): the button is not drawn. There is no on/off setting (F85): an administrator
+// (the server answers not_admin anyway): the button is not drawn. There is no on/off setting: an administrator
 // always gets the button.
 // 0015-T A: Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (`fillTarget`,
 // given by the Center column) and go back to its floating window, without ending the shell. Which Flow's terminal fills

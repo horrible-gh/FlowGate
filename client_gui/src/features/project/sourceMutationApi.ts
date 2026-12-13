@@ -92,7 +92,7 @@ function refused(error: unknown, fallback: string): Error {
 
 /**
  * PATCH /api/v1/projects/{pid}/modules/{name} — a Group's display name (v0.1 module title) and, when `identifier`
- * is given, its identifier (v02gui.0012). The identifier is the module key itself: changing it renames every Flow
+ * is given, its identifier. The identifier is the module key itself: changing it renames every Flow
  * id, document id/path and branch of the Group on the server, so the answer lists old -> new Flow ids for the screen
  * to follow. The old identifier is free afterwards.
  */
@@ -115,7 +115,7 @@ export async function renameGroup(projectId: string, moduleName: string, title: 
 }
 
 /**
- * POST /api/v1/projects/{pid}/modules/{name}/archive | /restore (v02gui.0027) — a Group's display-only archive: the
+ * POST /api/v1/projects/{pid}/modules/{name}/archive | /restore — a Group's display-only archive: the
  * Group (with its Flows) leaves the default project tree, or comes back. Its Flows, documents, runs and Git are not
  * touched. Already archived / not archived is refused with 409 `already_archived` / `not_archived`.
  */

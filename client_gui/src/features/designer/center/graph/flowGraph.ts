@@ -232,7 +232,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly discarded?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean
-  /** F57-3 (Q-10): whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
+  /** whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
   readonly questionState?: string | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /** the card is running now (the server's card running lock, `node_running`). Absent = not sent. */
@@ -247,7 +247,7 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly approvalWaitReason?: string | null
   /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
-  /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none; absent when not sent. */
+  /** the earlier attempts' uncommitted changes the attempt did not take, null when none; absent when not sent. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
 

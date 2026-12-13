@@ -469,7 +469,7 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
 
 
 def _review_reads_evidence(auth, doc) -> bool:
-    """F134: a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
+    """a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
     whose target is that TS, in the same Flow) it reviews. The report lists its evidence files by key only; its
     reviewer was refused them (``evidence_scope_forbidden``) and rejected the report for evidence it could not open."""
     if auth.get("action_scope") != "review" or auth.get("group_id") != doc.get("group_id"):

@@ -1,9 +1,9 @@
 <template>
   <!-- Designer Toolbar: undo / redo, alignment / layout ▾, the two run
        buttons, fit / zoom out / zoom in, the zoom value and the layout density. No select / add
-       node / connect modes (0001-R §4.2) and no standing stop button: the run button that was
+       node / connect modes and no standing stop button: the run button that was
        used turns into ■ Stop in place and the other one is disabled until the run stops
-       (0001-R §4.1.1). Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
+      . Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
        the same command. the earlier change the earlier implementation: `disabled` (no work target yet) keeps every tool
        on screen but dimmed and unavailable, as the confirmed initial-state design draws it.
        [선택] is back for multi-selection only (no add
@@ -125,7 +125,7 @@
         <svg v-else class="is-run" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z" /></svg>
         <span>{{ t(`gui.designer.top.tools.${run.label}`) }}</span>
       </button>
-      <!-- F57-3 (0057 0001-R 4.3.2, Q-5): the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
+      <!-- the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
            holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
            holds included: its buttons are then Pause / Stop, `runButtonPhase`), so the run reads as working and a locked
            Resume says why. Nothing in any other state (the
@@ -319,7 +319,7 @@ function openFiles() {
   emit('command', 'view.files')
 }
 
-// F57-3 (Q-5): the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
+// the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
 const qaBandTitle = computed(() => {
   const labels = props.runBand?.qaLabels ?? []
   return labels.length ? t('gui.designer.top.run_qa_responders', { cards: labels.join(', ') }) : t('gui.designer.top.run_qa_responding')
@@ -366,7 +366,7 @@ const runButtons = computed(() =>
 
 // alignment / layout ▾ — the Edit menu's alignment / layout commands, then auto-layout. The drop-down
 // is placed under its button in the viewport (fixed), so the Toolbar's own scrolling never clips it.
-// auto-layout is Horizontal auto-layout / Vertical auto-layout (0004-D §6.3), one group after a separator.
+// auto-layout is Horizontal auto-layout / Vertical auto-layout, one group after a separator.
 const ARRANGE_MENU = DESIGNER_LAYOUT_GROUPS
 const arrangeOpen = ref(false)
 const arrangeRoot = ref<HTMLElement | null>(null)
@@ -511,7 +511,7 @@ onBeforeUnmount(() => {
   min-width: 46px;
 }
 
-/* F57-3 (Q-5): "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
+/* "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
 .designer-run-qa {
   display: inline-flex;
   flex: none;

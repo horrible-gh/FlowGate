@@ -5,8 +5,8 @@
 //
 // The parts only emit commands. The DesignerShell handles the ones whose target already exists
 // (left / right panel display, panel tabs, run button state, density choice); every other
-// command is the event boundary a later Feature group wires (0001-R §8). No keyboard shortcut is
-// assigned or shown here — shortcuts are decided in a later step (0001-R §6.7, 0007-T §7).
+// command is the event boundary a later Feature group wires. No keyboard shortcut is
+// assigned or shown here — shortcuts are decided in a later step.
 //
 // (CH contract D): alignment / layout is a submenu of the Edit menu and the Toolbar's
 // alignment / layout ▾ drop-down, both listing the same commands — six alignment and two equal distribution of the selected cards
@@ -176,12 +176,12 @@ export function densityFromStart(value: string): DesignerDensity {
   return DESIGNER_DENSITIES.find((density) => density === value) ?? 'normal'
 }
 
-/** Independent display areas: shown / hidden, drawn as check items (0001-R §3.5). */
+/** Independent display areas: shown / hidden, drawn as check items. */
 export type DesignerWindowPanel = 'left' | 'right' | 'inspector' | 'minimap'
 
 export const DESIGNER_WINDOW_PANELS: readonly DesignerWindowPanel[] = ['left', 'right', 'inspector', 'minimap']
 
-/** Tabs inside the left / right panels: move targets, one active per panel (0001-R §3.5). */
+/** Tabs inside the left / right panels: move targets, one active per panel. */
 export type DesignerWindowTab = 'project' | 'file' | 'palette' | 'conversation' | 'git'
 
 /** Window menu tab groups, one per panel, in display order. */
@@ -198,7 +198,7 @@ export interface DesignerWindowState {
   hiddenTabs?: readonly DesignerWindowTab[]
 }
 
-/** Global search scopes (0001-R §2.2). */
+/** Global search scopes. */
 export type DesignerSearchScope = 'all' | 'flow' | 'node' | 'file' | 'document'
 
 export const DESIGNER_SEARCH_SCOPES: readonly DesignerSearchScope[] = ['all', 'flow', 'node', 'file', 'document']
@@ -242,7 +242,7 @@ export interface DesignerMenu {
 const item = (cmd: DesignerTopCommand, label: string): DesignerMenuEntry => ({ kind: 'command', command: cmd, label })
 const separator: DesignerMenuEntry = { kind: 'separator' }
 
-/** The six menus in display order. No AI menu, no Save / Save As (0001-R §3 / §3.1). */
+/** The six menus in display order. No AI menu, no Save / Save As. */
 export const DESIGNER_MENUS: readonly DesignerMenu[] = [
   {
     key: 'file',
@@ -361,7 +361,7 @@ export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): bo
 }
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-5 / Q-7) — the phase the run buttons and the Run menu follow for a server run: the run's
+ * the phase the run buttons and the Run menu follow for a server run: the run's
  * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it reads
  * "Running · Q Answering" on the band and offers what a running run offers — Pause / Stop, which the server takes for
  * such an idle run too (`pause_run` idle -> paused, `stop_run` stops the answering AI and hands the question to a
@@ -430,7 +430,7 @@ export interface DesignerRunBand {
   readonly pendingCount: number
   readonly pendingNodeKeys: readonly string[]
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-5): an AI holds a card's question of this run now (the server's `qa_responding`) — the
+   * an AI holds a card's question of this run now (the server's `qa_responding`) — the
    * band reads "실행 중 · Q 답변 중", an idle run whose card's question an AI holds included. False when not told and
    * on a stopping run (its stop stops the answering AI too, Q-7).
    */
@@ -497,14 +497,14 @@ const IDLE_REASON_TONES: Readonly<Record<string, DesignerRunBandTone>> = {
 }
 
 export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'> & Partial<Pick<DesignerRunBand, 'qaResponding'>>): DesignerRunBandTone {
-  // F57-3 (Q-5): an AI answering a card's question is the run working — the running colour, whatever the server's status.
+  // an AI answering a card's question is the run working — the running colour, whatever the server's status.
   if (band.phase === 'running' || (band.qaResponding === true && band.phase !== 'stopping')) return 'info'
   if (band.phase === 'paused') return 'warning'
   if (band.phase === 'idle') return IDLE_REASON_TONES[band.idleReason ?? ''] ?? 'neutral'
   return 'neutral'
 }
 
-// --- menu targets (v02.0042 / v02.0043) ---------------------------------
+// --- menu targets ---------------------------------
 
 /**
  * What the Designer holds for the menus to act on. `flow` is the work target of 0042 — an open
@@ -549,7 +549,7 @@ export const NO_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: fal
 
 /**
  * Commands that never wait for a target (0039 confirmed design 15-designer-shell-initial-state-v7):
- * creating / opening a Project, the Preferences window (F160-3), closing the Designer, Help and the Header entries. The Window
+ * creating / opening a Project, the Preferences window, closing the Designer, Help and the Header entries. The Window
  * menu stays available as a whole, its one command (Reset Window Layout) included.
  */
 const ALWAYS_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>([

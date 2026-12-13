@@ -195,8 +195,9 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
     return rows, targets, snapshot
 
 
-def check_draft_adoption(group: dict) -> dict:
-    """Read only: no run reconciliation, policy snapshot write, or draft confirmation."""
+def check_draft_adoption(group: dict, releases=None) -> dict:
+    """Read only: no run reconciliation, policy snapshot write, or draft confirmation.
+    F187-2 ``releases`` (a set): filled with the cards the adoption would put back to pending (``check_revision_adoption``)."""
     flow_id = group["group_id"]
     run = run_store.current_run(flow_id)
     if run is None:
@@ -212,15 +213,42 @@ def check_draft_adoption(group: dict) -> dict:
         record = definition_store.revision(flow_id, latest)
         if record is None:
             raise GraphApiError(404, "revision_not_found", {"flow_id": flow_id, "revision_no": latest})
-        check_revision_adoption(group, run, record, latest)
+        check_revision_adoption(group, run, record, latest, releases)
         return {"adoptable": True, "target": "revision"}
     latest = (definition_store.latest_revision_no(flow_id) or 0) + 1
-    check_revision_adoption(group, run, draft, latest)
+    check_revision_adoption(group, run, draft, latest, releases)
     return {"adoptable": True, "target": "draft"}
 
 
-def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False) -> bool:
-    """F154-8 ``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running)."""
+def draft_adoption_releases(group: dict) -> frozenset:
+    """F187-2 ``graph_execution_hooks`` ``draft_adoption_releases``, inside the Flow guard of an idle run's draft save
+    adoption (``confirm.adopt_saved_draft``): ``check_draft_adoption`` of the Flow's draft, read only, and the cards
+    its adoption would put back to pending (empty: none). A refusal is raised as it is."""
+    releases: set = set()
+    check_draft_adoption(group, releases)
+    return frozenset(releases)
+
+
+def _adopted_idle_reason(group: dict, run: dict, actor) -> None:
+    """in ``adopt_revision`` (``judge_idle``), once the run's revision, node rows and policies are the adopted
+    ones and before the adoption's event is made, an idle run's idle reason follows the new definition, as the Time
+    Machine's rewind judges it again (``settle.idle_reason``; a Stop's ``stopped`` is kept). A ``completed`` run that
+    got new targets is no longer completed, so the next step / full command goes on with them (``run_service._go_on``),
+    and its ``revision_adopted`` event and stored history tell the reason the run then has."""
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.run.execution import settle
+    if run.get("status") != run_store.IDLE or run.get("idle_reason") == settle.IDLE_STOPPED:
+        return
+    ctx = load_context(run, group.get("project_id"), actor)
+    reason = settle.idle_reason(ctx, run_store.node_runs(run["run_id"]), run_apply.read_run_state(ctx))
+    if reason != run.get("idle_reason") and run_store.set_idle_reason(run["run_id"], reason) == 1:
+        run["idle_reason"] = reason
+
+
+def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False,
+                   judge_idle: bool = False) -> bool:
+    """F154-8 ``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running).
+    F187-2 ``judge_idle``: an idle run's reason is judged again on the adopted definition before the event is made."""
     flow_id, run_id = run["group_id"], run["run_id"]
     latest = definition_store.latest_revision_no(flow_id)
     old_no = int(run["revision_no"])
@@ -271,6 +299,12 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
          None if step is None else json.dumps(step), now, run_id, old_no])
     if moved != 1:
         raise AssertionError("revision adoption missed its run")
+    if judge_idle:
+        adopted = {**run, "revision_no": latest, "policy_source": snapshot["source"],
+                   "policy_set_id": snapshot["set_id"], "policy_set_version": snapshot["set_version"],
+                   "policy_digest": snapshot["digest"], "step_node_keys": step}
+        _adopted_idle_reason(group, adopted, actor)
+        run["idle_reason"] = candidate["idle_reason"] = adopted.get("idle_reason")
     seq = int(run["last_event_seq"]) + 1
     payload = run_events.run_status_payload(candidate, seq, run["status"], run["status"],
                                             "revision_adopted", actor, None)

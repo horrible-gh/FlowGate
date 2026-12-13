@@ -96,7 +96,7 @@ const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // its menu entry (settingsMenu SYSTEM_MANAGE). The former run / startup addresses are listed too, although they
   // redirect (to work / connection) before the guard judges them.
   [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
-  // Environment variables · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
+  // Environment variables · PATH: the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
   // so those tabs stay with a system administrator (the view reads `isAdmin`). F127-2 also put the AI CLI
   // environment passthrough (a start-time value, system.settings.manage) on this screen, so it opens for that action too.
   [/^\/settings\/system\/env(\/|$)/i, { system: ['system.settings.manage'], systemAdmin: true }],

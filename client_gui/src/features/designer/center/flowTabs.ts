@@ -10,7 +10,7 @@ export interface FlowTab {
   /**
    * The FlowRef handed to the left Dock while this tab is active. Created once when the tab
    * opens and replaced only on a rename, so the File Explorer (which reloads whenever its
-   * `flow` object changes) does not reload for unrelated tab changes (0003-D §4.1.3).
+   * `flow` object changes) does not reload for unrelated tab changes.
    */
   readonly flowRef: FlowRef
 }

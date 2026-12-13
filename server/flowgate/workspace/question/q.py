@@ -207,7 +207,7 @@ def _assign_option_ids(labels: list[str], requires: Optional[list[Optional[str]]
         option = {"id": f"o{n}", "label": label}
         need = requires[n - 1] if requires and n - 1 < len(requires) else None
         if need:
-            option["requires"] = need              # v02gui.0015 T3: only when set — other options stay byte-identical
+            option["requires"] = need              # only when set — other options stay byte-identical
         out.append(option)
     return out
 
@@ -938,7 +938,7 @@ def escalate_to_user(
 ) -> dict:
     """The assigned AI responder says a HUMAN must decide this question.
 
-    F57 ⓪ rule 3 (0057 0001-R 4.3.1): ``policy_item`` — the question policy's item that makes it a person's — is kept
+    ``policy_item`` — the question policy's item that makes it a person's — is kept
     on the item as the first line of its hand-off message (``question_turn.escalation_message``), so the Q tells why
     (read back as ``handoff_policy_item``).
 

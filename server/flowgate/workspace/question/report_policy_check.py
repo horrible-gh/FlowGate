@@ -1,4 +1,4 @@
-"""The report section's policy check right before a card work AI's report is stored (F57-5 ②).
+"""The report section's policy check right before a card work AI's report is stored.
 
 The report section sits between the
 work and the review: the work AI submits its report (inbox ``new`` / ``edit``), this check reads it against the user's

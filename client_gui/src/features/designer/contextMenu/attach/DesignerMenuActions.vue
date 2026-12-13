@@ -5,7 +5,7 @@
        names the target and its scope, the upload with its overwrite check and result, the folder download notice, and
        the Confirm changes diff against the project Base. A window only names what the menu saw; right before it runs it asks
        the menu to build the item again from now, and a refusal of the server stays in the window (nothing changes).
-       v02gui.0029 (0003-CH, Mockup tfi2zm20): every window but Confirm changes takes the Group archive's look. The confirms (Group
+       every window but Confirm changes takes the Group archive's look. The confirms (Group
        Archive / Delete, Delete flow, Delete file, Delete folder) lead with the large badge above the title; the input windows (Name
        Change, New folder, New file, Upload, Download folder) carry a small badge beside the title. Both name their target in one box
        and end in two wide buttons; what is sent, the required reason and a refusal kept in the window are unchanged. -->
@@ -18,7 +18,7 @@
     @close="close"
   >
     <template #header="{ titleId }">
-      <!-- 0016-CH (mockup basodrr4 option B): a confirm leads with a large icon badge above the title; v02gui.0029: an input
+      <!-- a confirm leads with a large icon badge above the title; v02gui.0029: an input
            window has a small badge beside its title; Confirm changes keeps the plain title row. The close button is the shared
            line icon either way. -->
       <div class="dma-head" :class="{ 'is-hero': look !== 'plain', 'is-compact': look === 'compact', 'is-danger': look !== 'plain' && danger }" :data-look="look">
@@ -55,7 +55,7 @@
 
         <!-- Rename -->
         <template v-if="shown.kind === 'group.rename' || shown.kind === 'flow.rename'">
-          <!-- v02gui.0012 (0004-CH seq 19/20): the Group window is the two inputs only — no facts, note or hint, and
+          <!-- the Group window is the two inputs only — no facts, note or hint, and
                nothing is flagged before the user types; the button stays off until something changed. -->
           <div class="dma-field">
             <label class="dma-label" for="dma-name">{{ shown.kind === 'group.rename' ? t('rename.groupName') : t('rename.name') }}</label>
@@ -75,7 +75,7 @@
           </ul>
         </template>
 
-        <!-- Archive Group (v02gui.0027): display-only; the Group's Flows, documents, runs and Git stay as they are. -->
+        <!-- Archive Group: display-only; the Group's Flows, documents, runs and Git stay as they are. -->
         <!-- 0016-CH option B: title → the one key sentence → the Group in its own box → the supporting points → buttons. -->
         <template v-else-if="shown.kind === 'group.archive'">
           <p class="dma-lead" data-test="dma-group-archive-note">{{ t('archive.note') }}</p>
@@ -294,7 +294,7 @@ const pending = computed(() => props.actions.pending.value)
 const shown = computed<MenuActionTarget | null>(() => (pending.value && pending.value.target.kind !== 'file.download' ? pending.value.target : null))
 
 const text = ref('')
-/** Rename Group: the identifier input (v02gui.0012). */
+/** Rename Group: the identifier input. */
 const identText = ref('')
 const tried = ref(false)
 // The delete reason was typed in and left empty: the only moment its input error shows.
@@ -334,7 +334,7 @@ const flowNow = computed(() => {
 })
 const currentName = computed(() => groupNow.value?.name ?? flowNow.value ?? '')
 /**
- * 0016-CH option B / v02gui.0029 (0003-CH): how a window looks — `hero` = a confirm (the large badge above the title, the target
+ * 0016-CH option B / v02gui.0029: how a window looks — `hero` = a confirm (the large badge above the title, the target
  * box, the point list, wide buttons), `compact` = an input window (a small badge beside the title, the same box and wide
  * buttons), `plain` = Review changes (the title row and its facts).
  */

@@ -113,7 +113,7 @@ export async function fetchRun(runId: string): Promise<ChatRunState> {
   // an execute-mode run keeps `source_access=read` and says `command_access=execute`.
   const sourceAccess = data?.source_access === 'read' && data?.command_access === 'execute' ? 'execute'
     : data?.source_access === 'read' || data?.source_access === 'read_write' ? data.source_access : null
-  // F107-14 (0028-T decision 6): only a remote CLI run (the server marks one that went to a remote Agent,
+  // only a remote CLI run (the server marks one that went to a remote Agent,
   // `remote_cli`) keeps its last message on the run record alone. A server-local CLI run and an API run
   // (api_turns_used set, already a chat turn) never carry one, nor does a server that does not say.
   // Kept as sent; the preview masks its own copy.

@@ -114,7 +114,7 @@ export function buildLayoutInput(graph: FlowGraph, basis: FlowLayoutBasis | unde
   return { direction, projection, nodes, byId, edges, chain, sequenceRoot: root }
 }
 
-// --- stable keys (0005-L §2.2) ------------------------------------------------------------------------------------
+// --- stable keys ------------------------------------------------------------------------------------
 
 export interface KeyBase {
   readonly seq: number

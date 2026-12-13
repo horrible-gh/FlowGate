@@ -1,5 +1,5 @@
 <template>
-  <!-- F81 v8: one evidence kind's modeless window — the whole list, a file-name search, one-by-one delete and add.
+  <!-- one evidence kind's modeless window — the whole list, a file-name search, one-by-one delete and add.
        The list scrolls here only, so the case window keeps its height whatever the count. -->
   <ModelessShell ref="shell" kind-color="#3b82f6" :open="true" :title="title" :initial-x="x" :initial-y="y" :initial-width="width ?? 420" :initial-height="460"
     :close-on-escape="false" @close="emit('close')">

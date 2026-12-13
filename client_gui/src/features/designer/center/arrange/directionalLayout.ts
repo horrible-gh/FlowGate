@@ -18,7 +18,7 @@ import { orderLayout, type LayoutComponent } from './layoutLanes'
 
 export const COORD_LIMIT = 10_000_000
 
-/** Why a candidate was refused (0005-L §2.7). */
+/** Why a candidate was refused. */
 export type LayoutRefusal = 'missing' | 'duplicate' | 'invalid_coordinate' | 'overlap' | 'direction' | 'pierce'
 
 export interface DirectionalLayoutPlan {

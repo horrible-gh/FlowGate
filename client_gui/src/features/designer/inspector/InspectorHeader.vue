@@ -284,7 +284,7 @@ function actionLabel(action: { readonly key: string; readonly reason: string | n
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
-// F138 v3 (C5): an AI Unavailable card's pill shows the same bubble as its Canvas card icon, never a title tooltip
+// an AI Unavailable card's pill shows the same bubble as its Canvas card icon, never a title tooltip
 const aiTip = computed(() => cardState.value?.key === 'ai_unavailable')
 const aiTipLabel = computed(() => (cardState.value ? t(cardState.value.labelKey) : ''))
 const aiTipReason = computed(() => aiUnavailableTipReason(cardState.value, t))

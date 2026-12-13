@@ -312,7 +312,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         taken: dict = {}
 
         def take_status(tree: Path) -> tuple[list[str], list[str]]:
-            # The one worktree query of this run end (F175-4); the run's commands are closed.
+            # The one worktree query of this run end; the run's commands are closed.
             status = read_status(tree)
             if same_tree:
                 # None: the spill is measured there the earlier way.

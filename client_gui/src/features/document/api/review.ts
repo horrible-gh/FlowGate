@@ -152,7 +152,7 @@ export interface ReviewActivity {
   readonly docRef: string | null
   readonly actionScope: string | null
   /**
-   * 0026 (0009-CH): an AI run holds the group's write lease, so the server refuses a person's change. Unlike `active`,
+   * 0026: an AI run holds the group's write lease, so the server refuses a person's change. Unlike `active`,
    * a chat answer or a stopped Flow's leftover run without the lease does not count. False when the server does not say.
    */
   readonly mutationLocked: boolean

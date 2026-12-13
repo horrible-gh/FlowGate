@@ -47,7 +47,7 @@ export interface GroupTreeNode {
   kind: GroupTreeNodeKind
   archivedAt?: string | null
   /**
-   * v02gui.0027 (0008-T): a module node's Flow count on the server — every Flow of the Group, archived or discarded
+   * a module node's Flow count on the server — every Flow of the Group, archived or discarded
    * alike, whatever the tree's own filters. Only what a Group delete may be offered on; the delete itself decides.
    */
   flowTotal?: number
@@ -184,7 +184,7 @@ export interface ProjectGitStatus {
   enabled: boolean
   // The project's configured Base branch exactly as the server reports it, or null when it
   // is not configured — including when the server only reports its own main-branch fallback
-  // (base_branch_configured is not true). Never defaulted on the client (0024-D §12).
+  // (base_branch_configured is not true). Never defaulted on the client.
   baseBranch: string | null
   slots: ProjectGitSlot[]
   // what the Designer Git part reads. Additive only.
@@ -426,7 +426,7 @@ export interface SourceMutationRefusal {
 }
 
 /**
- * The answer of a Group rename (v02gui.0012). An identifier change renames the module key everywhere, so each Flow
+ * The answer of a Group rename. An identifier change renames the module key everywhere, so each Flow
  * of the Group has a new id: `renamedGroups` maps old Flow id -> new Flow id (empty when only the title changed).
  */
 export interface GroupRenameResult {
@@ -435,7 +435,7 @@ export interface GroupRenameResult {
   renamedGroups: Record<string, string>
 }
 
-/** The answer of a Group archive / restore (v02gui.0027): display-only, the Group's Flows are not touched. */
+/** The answer of a Group archive / restore: display-only, the Group's Flows are not touched. */
 export interface GroupArchiveResult {
   archived: boolean
   archivedAt: string | null

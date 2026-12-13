@@ -714,7 +714,7 @@ def post_escalate_to_user(
         return _fail(422, "reason must not be empty")
     policy_item = " ".join((cleaned.get("policy_item") or "").split())
     if not policy_item:
-        # F57 ⓪ rule 3 (0057 0001-R 4.3.1, Q-3): a person's turn only under the question policy, and the Q keeps
+        # a person's turn only under the question policy, and the Q keeps
         # which item — a hand-off naming none is refused before the item is touched (it stays the AI's turn)
         return _fail(422, "policy_item must name the question policy item that makes this a person's decision",
                      {"code": "policy_item_required", "field": "policy_item"})

@@ -40,7 +40,7 @@ counts neither ``graph_attempt_*`` branches nor ``refs/flowgate/attempts/*`` ref
 prepared before keeps its ``graph_attempt_<key>`` branch (its marker names ``branch``) and is checked, committed and
 removed as it was: nothing is migrated or renamed.
 
-v02gui.0015 T2: a new attempt never takes what an earlier attempt of its node left uncommitted (its
+a new attempt never takes what an earlier attempt of its node left uncommitted (its
 input is its predecessors' results or the run base). Its owner marker pins those earlier attempts and their changed
 files (``uncarried``, read under the Git locks from the kept tree or the user_stop snapshot), its preparation records
 them (``prior_changes_not_carried``) and the card's run read counts them (``uncarried_wire``); nothing is carried over.
@@ -344,7 +344,7 @@ _BASE_WINDOW_SQL = (
 
 
 def _utc(value):
-    """v02gui.0015: a stored timestamp (``+00:00`` or ``Z``) as a UTC instant, compared as such and never as text;
+    """a stored timestamp (``+00:00`` or ``Z``) as a UTC instant, compared as such and never as text;
     None when it cannot be read (no value, no zone, not ISO 8601)."""
     if isinstance(value, datetime):
         moment = value
@@ -361,7 +361,7 @@ def _utc(value):
 
 
 def _base_window(run_id):
-    """v02gui.0015: ``(since, since_at)`` -- the event_seq of the run's last base window start and that event's
+    """``(since, since_at)`` -- the event_seq of the run's last base window start and that event's
     ``created_at``; ``(0, None)`` for a run with none (before migration 151, a bare harness): the whole run."""
     found = run_store._one(_BASE_WINDOW_SQL, [run_id])
     since = int(found["seq"]) if found and found.get("seq") is not None else 0
@@ -373,7 +373,7 @@ def _base_window(run_id):
 
 
 def _in_window(data, attempt_row, since, since_at):
-    """v02gui.0015: whether a ``run_base`` workspace event's attempt belongs to the current window. A
+    """whether a ``run_base`` workspace event's attempt belongs to the current window. A
     tagged event by its ``base_since`` (the window its marker pinned the base in, kept by a recovery); an untagged one
     (a marker made before the tag) never by its event_seq, only in a run with no window or when its attempt was
     created at or after the window start. Anything unreadable is not in it: the card then starts from the group HEAD."""
@@ -418,7 +418,7 @@ def _run_base(row, group_root, project_id=None):
     window it belongs to (``since``, pinned in the marker as ``base_since``). v02gui.0015: the
     commit a valid (not invalidated) ``run_base`` attempt recorded first in the window that follows the run's last
     command start (``_base_window``); an attempt done meanwhile in the window and integrated (under the same root) is
-    so not in the input of the window's later start cards. v02gui.0025 (F1): with none recorded yet, the commit such an
+    so not in the input of the window's later start cards. v02gui.0025: with none recorded yet, the commit such an
     attempt already pinned in its owner marker (``_pinned_base``), so the window's start cards share one base whatever
     the order and timing of their preparations. With no such attempt -- the window's first card, a new command on an
     idle run, only invalidated ones left -- the group branch HEAD: a result of the window is integrated only after an
@@ -454,6 +454,24 @@ def _run_base(row, group_root, project_id=None):
     return sha, since
 
 
+def _after_join(row, inputs, group_root, head=None):
+    """the Flow branch HEAD (``head``, else read in ``group_root``) for a card on line 1 whose every
+    predecessor is a join card (a card after a done join), so what reached the Flow branch since the join is in its
+    input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
+    (``recovery.basis.candidate``)."""
+    from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
+    record = definition_store.revision(row["group_id"], int(row["revision_no"])) or {}
+    types = {n["node_key"]: n.get("node_type") for n in record.get("nodes") or []}
+    preds = {e["source"] for e in record.get("edges") or []
+             if e.get("target") == row["node_key"] and e.get("source") in types}
+    if not preds or any(types[p] != JOIN_NODE_TYPE for p in preds) or lines.planned(row)[0] > lines.FIRST_LINE:
+        return None
+    head = head or git._rev_parse(group_root, "HEAD^{commit}")
+    if not head or any(git._is_ancestor(group_root, sha, head) is not True for _key, _attempt_id, sha in inputs):
+        return None
+    return head
+
+
 def _start(row, group_root, project_id=None):
     """The marker's input half, under the Git locks: ``input_commit`` (the worktree's first commit), its source, the
     attempts in it, and the Join's other heads still to merge (``join_inputs``); a ``run_base`` one also its base
@@ -466,6 +484,10 @@ def _start(row, group_root, project_id=None):
     shas = list(dict.fromkeys(sha for _key, _attempt_id, sha in inputs))
     if any(git._rev_parse(group_root, sha + "^{commit}") != sha for sha in shas):
         raise port.GraphSourceError("graph_worktree_unavailable", reason="input_missing")
+    head = _after_join(row, inputs, group_root)
+    if head:
+        return {"input_commit": head, "input_source": "predecessors",
+                "input_attempt_ids": [attempt_id for _key, attempt_id, _sha in inputs]}
     # A result another input already holds adds nothing to the merge.
     heads = [sha for sha in shas if not any(other != sha and git._is_ancestor(group_root, sha, other)
                                             for other in shas)]
@@ -529,7 +551,7 @@ def _join(row, directory, root, branch, marker, group_root):
 # what a failed preparation keeps for its diagnosis (the run event and the log), beyond its reason.
 _FAILURE_DETAILS = ("provision_error", "git_stderr")
 
-# v02gui.0015 T2: an attempt starts from its predecessors' results or the run base
+# an attempt starts from its predecessors' results or the run base
 # (``_start``), never from an earlier attempt of its own node, and an attempt's changes are committed only when its
 # result is integrated -- so what an earlier (invalidated) attempt of the node left uncommitted is not carried into the
 # new one. It is kept (``cleanup``'s D-1a-0 keeps a dirty tree; a user_stop snapshot keeps it under
@@ -603,7 +625,7 @@ def _uncarried(row, project_id, group_root):
 
 
 def uncarried_wire(run_id, attempt_id):
-    """v02gui.0015 T2: ``{"uncarried_changes": {"attempts", "files", "unknown"}}`` -- the earlier attempts of the node
+    """``{"uncarried_changes": {"attempts", "files", "unknown"}}`` -- the earlier attempts of the node
     whose uncommitted changes the attempt did not take (its ``prior_changes_not_carried`` record), their changed files
     and whether a count could not be read; null when there are none. A failed read tells none; the run read goes on."""
     if not run_id or not attempt_id:
@@ -628,7 +650,7 @@ def uncarried_wire(run_id, attempt_id):
 
 
 def _git_error(proc):
-    """v02test.0021: a failed Git command's stderr (credentials scrubbed, bounded) for the failure's details."""
+    """a failed Git command's stderr (credentials scrubbed, bounded) for the failure's details."""
     from flowgate.infra.git.credentials import _scrub
     text = _scrub(((getattr(proc, "stderr", "") or "").strip()))[:500]
     return {"git_stderr": text} if text else {}
@@ -691,7 +713,7 @@ def _materialize(row, project_id):
             line = lines.plan(current)
             if line["line_no"] > lines.FIRST_LINE:
                 marker["line"] = line
-            # v02gui.0015 T2: pinned with the input, so a recovery records the same notice.
+            # pinned with the input, so a recovery records the same notice.
             uncarried = _uncarried(current, project_id, group_root)
             if uncarried:
                 marker["uncarried"] = uncarried
@@ -841,7 +863,7 @@ def prepare(exec_id, project_id, group_id):
                            input_attempt_ids=record["input_attempt_ids"], **record["join_conflict"])
                 uncarried = record.get("uncarried") or []
                 if uncarried:
-                    # v02gui.0015 T2: after the mode record too; the earlier attempts' uncommitted
+                    # after the mode record too; the earlier attempts' uncommitted
                     # changes stay where they are kept and are not in this attempt's input -- told, not silent.
                     _event(current, UNCARRIED, input_commit=sha, input_source=record["input_source"],
                            prior_attempts=uncarried,
@@ -942,7 +964,7 @@ def _unkept_commit(repo, tips):
 
 
 def _snapshot_stopped(row, root, repo, tips):
-    """v02gui.0013: keep HEAD, the index and non-ignored working files without changing any of them.
+    """keep HEAD, the index and non-ignored working files without changing any of them.
 
     Called only for user_stop, after ownership and process checks, under G/W/M. A private index and
     commit-tree avoid hooks, signing and mutations of the real index/HEAD. Content-addressed refs never

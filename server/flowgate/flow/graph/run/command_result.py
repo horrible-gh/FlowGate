@@ -149,7 +149,7 @@ def _start_refusal_cause(data: dict) -> Optional[dict]:
 
 
 def _assignment_refusal_cause(data: dict) -> Optional[dict]:
-    """F138 v3 (C10, Draft §2): a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
+    """a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
     start refusal tells -- its assignment cause (``inactive``, ``deleted`` ...) as the reason code (``ai_disabled``,
     ``ai_deleted`` ...) with the AI and its owner. None for a cause with no reason code."""
     from flowgate.ai.roles import availability
@@ -395,7 +395,7 @@ def _refusal_key(record: dict) -> Optional[tuple]:
 
 
 def _one_refusal_each(records: list[dict]) -> list[dict]:
-    """F138 v3 (C8): a command's refused start of the same card, role and AI for the same code is one "Execute" message --
+    """a command's refused start of the same card, role and AI for the same code is one "Execute" message --
     a second record of the same refusal is left out of the result (message and count); the records stay stored."""
     seen: set[tuple] = set()
     kept = []

@@ -326,7 +326,7 @@ export default {
       command_policy_user_approval: 'ユーザー承認',
       command_policy_always_approve: '常に承認',
       command_policy_reject: 'すべて拒否',
-      // F95 — カード後続処理 (会話タブ): [3][回まで ▾ / しない].
+      // カード後続処理 (会話タブ): [3][回まで ▾ / しない].
       card_followup: 'カード後続処理',
       card_followup_times: '回まで',
       card_followup_none: 'しない',

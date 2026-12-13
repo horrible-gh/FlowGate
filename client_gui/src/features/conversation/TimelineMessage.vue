@@ -91,7 +91,7 @@
           >{{ item.title || item.message.trim().slice(0, 12) }}</span>
         </div>
       </div>
-      <!-- v02test.0074 (Mockup v2 · 6): `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
+      <!-- `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
            person's text as well as in an AI answer. A person's message is still plain text: only the chips are HTML,
            everything else is escaped (attachmentLinks.ts). Without such a link the text is shown exactly as before. -->
       <div v-else-if="isUser && userHtml" class="tl-text" data-test="tl-user-links" @click.capture="onBodyClick" v-html="userHtml" />

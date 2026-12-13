@@ -64,7 +64,7 @@ def _check_commands(doc: dict, spec: dict) -> list[dict]:
 
 def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str) -> tuple[bool, int | None, str]:
     """``(timed out, exit code, combined output)`` of one gate command, as ``run_command`` gave it.
-    F127-6: registered on the command queue (Self-check line) and waited for."""
+    registered on the command queue (Self-check line) and waited for."""
     from flowgate.infra.process import command_limits, command_queue, command_requests
     argv, cwd = command_requests.shell_request(cmd, root)
     result = command_requests.outcome(command_queue.run(

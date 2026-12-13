@@ -226,7 +226,7 @@ def require_test_gate(doc: dict, locale: str = "ko") -> None:
 
 
 def tsr_gate_state(doc: dict) -> dict:
-    """F172-15: a TSR's test gate state as the server records it (``passed`` / ``recorded`` / ``overall`` / ``run_id``
+    """a TSR's test gate state as the server records it (``passed`` / ``recorded`` / ``overall`` / ``run_id``
     ...), measured on the live source as the v0.1 approval measures it."""
     from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415
 
@@ -237,7 +237,7 @@ UNRECORDED_CASE_STATUSES = (None, "NOT_RUN", "PENDING")
 
 
 def case_results_complete(run_id: Optional[str]) -> bool:
-    """F172-15: every case of the result record has its result written (none missing, NOT_RUN or PENDING)."""
+    """every case of the result record has its result written (none missing, NOT_RUN or PENDING)."""
     if not run_id:
         return False
     from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
@@ -247,7 +247,7 @@ def case_results_complete(run_id: Optional[str]) -> bool:
 
 
 def report_run_id(doc: Optional[dict]) -> Optional[str]:
-    """F172-15: the test run that wrote the report last — the newest run linked to it (``test_runs.tsr_doc_id``, as
+    """the test run that wrote the report last — the newest run linked to it (``test_runs.tsr_doc_id``, as
     ``ts_execution`` / ``finalize_spec_results`` link the run they assemble it from) — or None."""
     doc_id = (doc or {}).get("doc_id")
     if not doc_id:

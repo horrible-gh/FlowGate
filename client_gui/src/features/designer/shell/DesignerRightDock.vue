@@ -20,7 +20,7 @@
        the Conversation gets the project event stream (`subscribe-events`) and whether it is the
        part shown (`active`, as the Git part already did), so it follows the server's chat events and catches up when
        its tab is shown again.
-       F163-4: four tools (Conversation · Palette · Git · Files; state in rightDockTools.ts). A tab is dragged along the row to change
+       four tools (Conversation · Palette · Git · Files; state in rightDockTools.ts). A tab is dragged along the row to change
        the order, or dropped outside the row to put the tool out in a floating window (ModelessShell) where it was
        dropped; its small × closes it. A window's 「오른쪽 탭으로」 puts the tool back in its place in the order, ✕ closes it.
        Each part is made once: its content moves between its Dock pane and its window by a Teleport (the same DOM and
@@ -327,7 +327,7 @@ function onSelect(key: string) {
   if (tool) emit('update:tool', tool)
 }
 
-// --- floating windows (F163-4) -------------------------------------------------------------------
+// --- floating windows -------------------------------------------------------------------
 
 /** A new window's size; its place is where the tab was dropped (or beside the right Dock when it opens by itself). */
 const WINDOW_WIDTH = 360
@@ -475,7 +475,7 @@ watch(() => rightDockTools.focus.seq, async () => {
   }
 })
 
-// --- the tab row: × and drag (F163-4) ------------------------------------------------------------
+// --- the tab row: × and drag ------------------------------------------------------------
 
 function onCloseTab(tool: string) {
   const key = props.tools.find((k) => k === tool)

@@ -222,7 +222,7 @@
 
       <!-- the repeat limit and title AI cards that sat here moved to the Other settings tab
            (settings/AiOtherSettingsPanel.vue); this tab is the list only. The administrator-only system cards
-           (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept (F96-11). -->
+           (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept. -->
     </template>
 
     <AiProviderEditDialog
@@ -318,7 +318,7 @@ const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
 const canManageSystem = computed(() => systemCan('system.settings.manage'))
 const { user } = useCurrentUser()
-// 📌 pins (v02test.0096): stored apart from the AI list, per signed-in person; the composer's AI picker reads them.
+// 📌 pins: stored apart from the AI list, per signed-in person; the composer's AI picker reads them.
 const favorites = useAiFavorites(() => user.value?.username)
 
 interface Row {

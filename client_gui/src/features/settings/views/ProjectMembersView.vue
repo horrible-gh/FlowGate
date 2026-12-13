@@ -297,7 +297,7 @@ const rows = computed<Row[]>(() => [
   })),
 ])
 
-// v02test.0090 (F90-12): 20 rows a time; another project goes back to page 1.
+// 20 rows a time; another project goes back to page 1.
 const {
   pageItems: rowsPage,
   rangeLabel: rowsRange,

@@ -61,7 +61,7 @@ export function countsLabel(result: FlowCommandResult): string {
 }
 
 /**
- * F138 v3 (C1/C2/C7): a stage failure that was the AI start refused at its gate (`start_refused:*`) is worded as
+ * a stage failure that was the AI start refused at its gate (`start_refused:*`) is worded as
  * "AI를 시작하지 못했습니다" (`failure.start_failed`) wherever it is shown; any other stage failure keeps its own words.
  */
 export function isStartRefusal(code: string | null | undefined, detail: string | null | undefined): boolean {
@@ -71,7 +71,7 @@ export function isStartRefusal(code: string | null | undefined, detail: string |
 const failureCode = (code: string, detail: string | null | undefined) => (isStartRefusal(code, detail) ? 'start_failed' : code)
 
 /**
- * F138 v3 (C1/C10): the failure as its one line tells it — a refused AI start worded as `start_failed`, and a refused
+ * the failure as its one line tells it — a refused AI start worded as `start_failed`, and a refused
  * start or an unusable card AI without its detail: their codes are in the cause box and [상세], never on that line (a
  * record with no reason told neither).
  */
@@ -81,7 +81,7 @@ function lineFailure(failure: FlowCommandResult['failure']): FlowCommandResult['
   return { ...failure, code: failureCode(failure.code, failure.detail), detail: quiet ? null : failure.detail }
 }
 
-/** F138 v3 (C7): an event's failure as [상세] tells it — a refused AI start worded as `start_failed`, its detail (the code) kept. */
+/** an event's failure as [상세] tells it — a refused AI start worded as `start_failed`, its detail (the code) kept. */
 function eventFailure(message: FlowCommandMessage): FlowCommandMessage {
   return message.error && message.code ? { ...message, code: failureCode(message.code, message.detail) } : message
 }
@@ -124,7 +124,7 @@ export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult)
 }
 
 /**
- * F138 TC4: the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
+ * the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
  * F138 v3 §2: the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
  * ai_check_unreadable).
  */
@@ -140,7 +140,7 @@ export interface RefusalCauseView {
 }
 
 /**
- * F138 TC4: the run result window's cause box — the real reason a card's AI was refused at its start
+ * the run result window's cause box — the real reason a card's AI was refused at its start
  * (`failure.cause`, told by the server), instead of the bare "AI를 시작하지 못했습니다". Null when the server told none.
  */
 export function refusalCause(t: Translate, te: HasKey, result: FlowCommandResult | null): RefusalCauseView | null {
@@ -164,7 +164,7 @@ function causeView(t: Translate, te: HasKey, cause: FlowCommandRefusalCause, rol
 }
 
 /**
- * F138 v3 (C6): a message's full error as [상세] shows (and copies) it — a refused start told its cause by the server
+ * a message's full error as [상세] shows (and copies) it — a refused start told its cause by the server
  * (`message.cause`; the server's text then carries `reason: <code>`) gains the cause box's words as its `detail:` line:
  * `detail: <what was blocked> (<which AI · whose>)`. Any other message: the server's text as it is.
  */

@@ -69,7 +69,7 @@ export default {
     pending_n: '승인 대기 {n}건',
     target: '대상: {title}',
     by_ai: '{name} 요청',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: '첨부파일 창에서 보기: {name}',
     tab_pending: '대기 {n}',
     tab_section: 'AI 첨부 승인 대기 {n}건',
@@ -207,7 +207,7 @@ export default {
     no_role_group: "AI 역할 그룹이 없습니다.",
     create_role_group: "AI 역할 그룹 만들기",
     role_lookup_missing: "AI 역할 그룹을 확인하지 못했습니다. 다시 조회하세요.",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "누구 그룹",
     owner_system: "공용 그룹",
     owner_user: "내 그룹",
@@ -437,7 +437,7 @@ export default {
     panel_empty: '아직 연결되지 않았습니다. 후속 작업에서 실제 데이터로 채워집니다.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in ko/designer.ts).
+  // the join card's name (the `lines` messages are in ko/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,

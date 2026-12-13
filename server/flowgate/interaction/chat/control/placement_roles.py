@@ -179,7 +179,7 @@ def defaults_used(roles_by_card: dict[str, dict]) -> list[dict]:
 # ── AI groups (decision 6: only when the user names the group) ───────────────
 
 def _profile_groups(user_id: Optional[str]) -> list[dict]:
-    """The groups with role profiles the chat's user may see (F90-49): the administrator's and their own."""
+    """The groups with role profiles the chat's user may see: the administrator's and their own."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
     from flowgate.ai.groups.repository import ai_groups
     out = []

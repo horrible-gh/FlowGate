@@ -5,7 +5,7 @@
        card that cannot be rewound now, says so (`notice`) and asks again. After it, the same dialog shows the server's
        answer: the impact and what changed, or — when it was blocked — the server's reasons (nothing changed).
        The run is never started from here: the next step / full command opens the pending cards again.
-       F133-2: drawn like the shared ConfirmDialog — a round badge above a large title, the rounded pop surface and wide
+       drawn like the shared ConfirmDialog — a round badge above a large title, the rounded pop surface and wide
        buttons across the dialog (confirm: red ⚠ / Cancel · Rewind, done: green ✓ / Confirm, conflict: Close · View conflict window). -->
   <ModalShell
     :open="dialog !== null"
@@ -167,7 +167,7 @@ const hiddenConflictFiles = computed(() => conflictFiles.value.length - shownCon
 const tone = computed<'success' | 'danger'>(() => (done.value ? 'success' : 'danger'))
 const badgeIcon = computed<LineIconName>(() => (done.value ? 'check-circle' : 'alert'))
 
-/** F99-4 (mockup 4): each card done so far, newest first, with its revert commit. */
+/** each card done so far, newest first, with its revert commit. */
 const doneSteps = computed(() => (finished.value?.revertSteps ?? []).map((step, i) => ({
   key: `${step.nodeKey}:${i}`,
   nodeKey: step.nodeKey,

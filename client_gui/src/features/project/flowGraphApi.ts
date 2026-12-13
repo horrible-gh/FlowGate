@@ -230,7 +230,7 @@ export async function confirmFlowGraphRevision(
 }
 
 /**
- * PUT /api/v1/flows/{flowId}/graph/lines/mainline (F116-2) — which arrow of a branch card continues its line
+ * PUT /api/v1/flows/{flowId}/graph/lines/mainline — which arrow of a branch card continues its line
  * (`target` null: back to the default, the arrow connected first). The lines not pinned yet are numbered again; a
  * refusal (`graph_line_mainline_invalid`, ...) rejects with FlowGraphApiError.
  */

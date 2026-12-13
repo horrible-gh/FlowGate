@@ -622,7 +622,7 @@ def _automatic_timeout(active) -> int:
 
 
 def _case_timeout(case: dict | None, active) -> int:
-    """F81: the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
+    """the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
     if case and case.get("timeout_sec") not in (None, ""):
         return test_spec_service.case_timeout(case)
     return test_spec_service.case_timeout({}, _automatic_timeout(active))

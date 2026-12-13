@@ -67,7 +67,7 @@ from flowgate.interaction.chat.control import card_role_store, placement, placem
 _log = logging.getLogger(__name__)
 # every work card a person can still drop from the Designer palette: work, test, research and the four design cards.
 # The work plan card (WP) is retired: a draft save refuses a new one (422 ``work_plan_retired``,
-# ``graph_service.write_draft``), so a chat cannot place it either. R and B (F157-3) are placed alone through
+# ``graph_service.write_draft``), so a chat cannot place it either. R and B are placed alone through
 # the start card path (``requirement``). Standalone confirm, [+] custom and apply (T2) are not chat-placeable.
 WORK_TYPES = ("T", "TS", "N", "D", "P", "L", "DB")
 # the start cards a chat places alone on an empty Flow: R requirement, B bug (the same rules).
@@ -171,12 +171,12 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         if chosen_settings:
             card["settings"] = chosen_settings
         cards.append(card)
-    # R and B (F157-3) alike: the start card of an empty Flow, alone, with no roles / settings / topology.
+    # R and B alike: the start card of an empty Flow, alone, with no roles / settings / topology.
     # The refusal reasons keep their requirement names: B takes the same rules.
     if any(c["doc_type"] in ROOT_DOC_TYPES for c in cards):
         if len(cards) != 1:
             raise _invalid("cards", "requirement_must_be_alone")
-        for field in ("roles", "settings"):            # x / y: where the start card is drawn (F164-3)
+        for field in ("roles", "settings"):            # x / y: where the start card is drawn
             if field in raw[0]:
                 raise _invalid(f"cards[0].{field}", "not_applicable_to_requirement")
         for field in ("after", "links", "join"):
@@ -208,7 +208,7 @@ OUTSIDE_NEXT = "Place again with x >= 0 and y >= 0, or omit x and y to let the s
 
 
 def _card_at(item: dict, i: int) -> Optional[tuple[float, float]]:
-    """F164-3: a card's chosen position (``x`` and ``y`` together, Canvas coordinates), else None: the server computes
+    """a card's chosen position (``x`` and ``y`` together, Canvas coordinates), else None: the server computes
     it (``card_layout``). A value below ``MIN_XY``: 422, nothing saved."""
     if "x" not in item and "y" not in item:
         return None
@@ -241,7 +241,7 @@ def parse_layout(body: Any) -> dict:
     lays out this placement only where the account's preference would: after the request direction and the tidy
     Flow's own (``card_layout.resolve``).
 
-    F164-4: ``tidy`` (false: an untidy Flow is not tidied first), ``wrap`` (z / rieul: the line wraps at the viewed
+    ``tidy`` (false: an untidy Flow is not tidied first), ``wrap`` (z / rieul: the line wraps at the viewed
     Canvas width in that shape) and ``undo_id`` (alone, with no card: puts back the positions a tidy moved)."""
     raw = body.get("layout") if isinstance(body, dict) else None
     if raw is None:
@@ -302,7 +302,7 @@ def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[
 
 
 def _memory(name: str, *args, default=None):
-    """F164-4: a read of ``layout_memory`` (the learned moves, the viewed width); unreadable: ``default``, logged."""
+    """a read of ``layout_memory`` (the learned moves, the viewed width); unreadable: ``default``, logged."""
     try:
         return getattr(layout_memory, name)(*args)
     except Exception:  # noqa: BLE001 - the layout then falls back to its defaults, never a failed placement
@@ -316,7 +316,7 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict) -> dict:
     saves, else the stored one; auto: the direction learned from the user's moves, else horizontal). Nothing decides
     it: 409 ``layout_preference_required`` before anything is saved.
 
-    F164-4: ``tidy`` -- an untidy Flow with arrows is tidied first in that direction unless ``layout.tidy`` is false
+    ``tidy`` -- an untidy Flow with arrows is tidied first in that direction unless ``layout.tidy`` is false
     (also when the judgement found no axis of its own, e.g. linked cards drawn on one point);
     ``step`` -- the gap along it (a tidy Flow's own, else the auto mode's learned one); ``wrap`` / ``lane`` -- a Flow
     that already wraps keeps its shape and its longest line, the auto mode (or ``layout.wrap``) wraps at the Canvas
@@ -499,7 +499,7 @@ def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict,
 
 def _wrap_plan(current: dict, edges: list, base: dict, new: list, plan: dict, info: dict,
                gate: Optional[str] = None) -> dict:
-    """F164-4: the points of new cards that continue a chain without branch in the placement's wrap (``plan["wrap"]``):
+    """the points of new cards that continue a chain without branch in the placement's wrap (``plan["wrap"]``):
     only when the new cards are the chain's tail and every card before them is drawn. ``gate``: the existing confirm
     card the new cards were inserted before (the chain's last card, no arrow out, its position saved when it was
     placed): it ends the wrapped tail, one wrap step after the last new card, so the new cards continue the line where
@@ -613,7 +613,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             # saved in the draft save's guard so they never fall to the auto rows. The cards already there keep the
             # place they are drawn at now (a saved position stays; ``save_position_if_absent`` never overwrites a
             # person's). An existing confirm card the chain is inserted before moves to the chain's end only when it
-            # has no saved position, or (F164-4) when the new cards continue a line wrap: it then ends the wrapped tail
+            # has no saved position, or when the new cards continue a line wrap: it then ends the wrapped tail
             # (``_wrap_plan``).
             keys = saved.get("key_map") or {}
             current = definition_store.draft(flow_id) or {"nodes": [], "edges": []}

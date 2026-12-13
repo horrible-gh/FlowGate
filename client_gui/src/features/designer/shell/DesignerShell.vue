@@ -7,7 +7,7 @@
        Minimap placeholder. the earlier change: the Right Dock is the Tool Panel holding the
        real Palette / Conversation / Git parts, fed the same Project and active Flow as the
        left Dock. the earlier change: the Top holds the real Header / Menu Bar / Toolbar.
-       v02.0042: until a Flow is open the Designer shows its initial
+       until a Flow is open the Designer shows its initial
        unselected state — every area keeps its frame, the work controls are unavailable and
        nothing is unfolded. A plain selection in the Project Explorer does not change that.
        the File menu is connected — its dialogs (Group / Flow Open, New Group /
@@ -131,7 +131,7 @@
     </DesignerBody>
     <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
-    <!-- F150 Work C: the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
+    <!-- the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
     <DesignerOpenDialog
       :open="dialog === 'group-open'"
       kind="group"
@@ -184,7 +184,7 @@
 </template>
 
 <script setup lang="ts">
-// State owned here (0003-D §3.8): the layout state (designerLayout.ts) and the Designer Center
+// State owned here: the layout state (designerLayout.ts) and the Designer Center
 // session (center/designerCenterSession.ts), which this Shell only creates
 // and keeps for its own lifetime. Open Flow tabs, the active Flow, Graphs, Selection and
 // Viewport all live in that session; the Shell feeds it the current Project and the Project
@@ -203,7 +203,7 @@
 // target already exists: the Window menu shows / hides the left and right Docks and moves to
 // their tabs through the same layout fields the Docks use, and the run buttons switch to
 // ■ Stop and back. Edit, run execution, Canvas zoom, search, Inspector / Minimap display,
-// help, notifications, AI, settings, user are left to later Feature groups (0001-R §8).
+// help, notifications, AI, settings, user are left to later Feature groups.
 //
 // work target. The Project context (the current Project id) is not a
 // selection (0039 0001-R §4), so entering the Designer leaves it without a work target: the
@@ -530,7 +530,7 @@ const {
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
   explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
 } = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
-// F150 Work C: a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
+// a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
 watch(explorerRequest, (request) => {
   if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
 }, { flush: 'sync' })
@@ -578,7 +578,7 @@ function onTopCommand(command: DesignerTopCommand) {
       projectStore.clearDesignerSession()
       return
     }
-    // F150 Work C: the dialogs open on the target Project (Explorer selection → active tab).
+    // the dialogs open on the target Project (Explorer selection → active tab).
     case 'group.new':
       openFileDialog('group-new', targetProjectId())
       return
@@ -807,7 +807,7 @@ const menuServer: DesignerMenuServerDeps = {
     if (!result.ok) menuToast(() => t('gui.designer.archive.group_restore_failed'), 'warning')
     return result
   },
-  // v02gui.0027 (0008-T): an empty Group's delete. The Explorer re-reads at once and the Group leaves the recent list;
+  // an empty Group's delete. The Explorer re-reads at once and the Group leaves the recent list;
   // other screens follow the server's group_view_refresh (module_deleted). A refusal stays in the window.
   deleteGroup: async (pid, groupId) => {
     const moduleName = groupModuleName(pid, groupId)
@@ -902,7 +902,7 @@ const contextMenu = useDesignerContextMenu({
   openFlowBaseBranch: (pid, flowId) => {
     flowBaseTarget.value = { projectId: pid, flowId }
   },
-  // F150 Work C: a row's menu opens the dialog on that row's Project.
+  // a row's menu opens the dialog on that row's Project.
   openGroupCreate: (pid) => {
     if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)
   },

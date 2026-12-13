@@ -5,7 +5,7 @@
         <h2 :id="titleId" class="dialog-title">
           {{ isEdit ? t('gui.ai.providers.edit_title') : t('gui.ai.providers.add_title') }}
         </h2>
-        <!-- Enabled state lives in the title row (F108-4): the state word, then the switch. -->
+        <!-- Enabled state lives in the title row: the state word, then the switch. -->
         <div class="header-switch">
           <span class="header-switch-state" :class="{ on: form.enabled }">
             {{ form.enabled ? t('gui.ai.providers.connection_on') : t('gui.ai.providers.connection_off') }}
@@ -15,7 +15,7 @@
       </div>
     </template>
 
-    <!-- Body order (F108-4): Name → Execution method → Model configuration → Command. -->
+    <!-- Body order: Name → Execution method → Model configuration → Command. -->
     <div class="dialog-form">
       <div v-if="saveError" class="form-error" role="alert">{{ saveError }}</div>
       <div v-if="validationMessages.length" class="form-error" role="alert">
@@ -218,7 +218,7 @@
         </div>
       </template>
 
-      <!-- API (F130): pick the service, and the base URL and model are filled for it; Manual entry takes
+      <!-- API: pick the service, and the base URL and model are filled for it; Manual entry takes
            any OpenAI-compatible endpoint. Gemini and Manual entry are both stored as kind custom. -->
       <template v-else>
         <section class="model-group" role="group" aria-labelledby="provider-model-group">
@@ -262,7 +262,7 @@
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
-            <!-- A key typed into a new connection clears the "needed" hint (F130). -->
+            <!-- A key typed into a new connection clears the "needed" hint. -->
             <template v-else-if="!form.api_key.trim()"> *</template>
           </label>
           <Input
@@ -401,7 +401,7 @@ const cliKindOptions = computed(() => [
   ...Object.keys(catalog.value).map((value) => ({ value, label: kindLabel(value) })),
   { value: CUSTOM, label: t('gui.ai.providers.kind_custom') },
 ])
-// ── API service (F130): fills kind, base URL and model; the stored row has no "service" field ──
+// ── API service: fills kind, base URL and model; the stored row has no "service" field ──
 const apiServiceId = ref<ApiServiceId>('claude')
 const apiNameAuto = ref(false)
 const currentApiService = computed(() => apiService(apiServiceId.value))
@@ -411,7 +411,7 @@ const apiServiceOptions = computed(() => API_SERVICES.map((service) => ({
 })))
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
-// Manual entry gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
+// Manual entry gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind.
 const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? 'Custom API' : `${apiService(id).label.split(' ')[0]} API`)
 
 // Switching the service replaces only what still holds the previous service's values, so a

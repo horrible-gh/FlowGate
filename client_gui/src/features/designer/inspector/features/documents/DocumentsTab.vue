@@ -81,7 +81,7 @@
       </ul>
     </section>
 
-    <!-- F57-5 (0057 0001-R 3.3): the card record of the report section's policy check — policy rejections of the
+    <!-- the card record of the report section's policy check — policy rejections of the
          attempt with their reasons (no card review round) and the "방침 미충족" mark of a report passed after the cap. -->
     <section v-if="reportPolicy" class="inspector-documents-section" data-test="documents-report-policy" :data-rejections="reportPolicy.rejections" :data-unmet="reportPolicy.unmet">
       <h4 class="inspector-documents-heading">{{ t(k('policy.title')) }}</h4>

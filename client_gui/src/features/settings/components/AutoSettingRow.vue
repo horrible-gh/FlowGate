@@ -79,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-// One line of an auto-saving settings screen (F113): the value, an optional unit, and a ↺ button
+// One line of an auto-saving settings screen: the value, an optional unit, and a ↺ button
 // that is there only while the value differs from its default. Nothing is saved while typing --
 // a number or a text is committed when the field is left or Enter is pressed, a selection at
 // once. A value that breaks a rule is not committed; the rule is shown under the title.
@@ -125,7 +125,7 @@ const props = withDefaults(
     serverProblem?: string
     /** Number kind with units: choosing another unit shows the same amount in it (512 MB → 0.5 GB)
      *  and saves nothing; a decimal that is a whole stored value is accepted. Off: the shown number
-     *  is committed in the chosen unit at once (F113). */
+     *  is committed in the chosen unit at once. */
     keepAmount?: boolean
     /** Number or text kind: every input is accepted and, when committed, first put into the value it stands for
      *  (the field then shows that), e.g. 999 → 100. No rule message is shown on such a line. */

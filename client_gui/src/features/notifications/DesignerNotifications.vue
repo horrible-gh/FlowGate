@@ -1,6 +1,6 @@
 <template>
   <section ref="panel" id="designer-notifications" class="designer-notifications" :style="position" role="dialog" :aria-label="t('gui.designer.top.header.notifications')" @keydown.esc.stop.prevent="close(true)">
-    <!-- 0016-CH (mockup basodrr4 option B): one head row — the three tabs as a segmented control (icon, label, count; the
+    <!-- one head row — the three tabs as a segmented control (icon, label, count; the
          selected one filled), then refresh / close as small icon buttons. -->
     <div class="notification-head">
       <div role="tablist" :aria-label="t('gui.designer.top.header.notifications')" class="notification-tabs" @keydown="tabKey">
@@ -59,7 +59,7 @@ let generation = 0, disposed = false, timer: ReturnType<typeof setInterval> | un
 let unsubscribe: (() => void) | undefined
 const rows = computed(() => {
   const flows = new Map(props.project?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])
-  // F57-3 (Q-9): a Q-answer AI listed below by its card (qaRows) is not listed twice as a plain AI run.
+  // a Q-answer AI listed below by its card (qaRows) is not listed twice as a plain AI run.
   const answering = new Set(props.qaResponders.map((row) => row.responderRunId).filter(Boolean))
   return runs.value.filter((run) => flows.has(run.groupId) && !(run.runId && answering.has(run.runId))).map((run) => ({ ...run, flowName: flows.get(run.groupId)! }))
 })
@@ -70,7 +70,7 @@ const mergeRows = computed(() => {
   const flows = new Map(props.project?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])
   return mergeItems.value.filter((item) => flows.has(item.flowId)).map((item) => ({ ...item, flowName: flows.get(item.flowId)! }))
 })
-// F57-3 (0057 0001-R 4.3.2, Q-9): the Q-answer AIs of the project's Flows (the open Flows' run reads joined with the
+// the Q-answer AIs of the project's Flows (the open Flows' run reads joined with the
 // project-wide read, DesignerHeader `mergeFlowAiActivity` — whoever may read the Flow sees them, not only who started
 // them), "<card name> · Q Answer"; those of this project's Flows only.
 const qaRows = computed(() => {
@@ -186,7 +186,7 @@ onMounted(() => { place(); void focusTab(); window.addEventListener('resize', pl
 onBeforeUnmount(() => { disposed = true; generation++; unsubscribe?.(); clearInterval(timer); window.removeEventListener('resize', place); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) })
 </script>
 <style scoped>
-/* 0016-CH (mockup basodrr4 option B): the raised card popover; type sizes and text colours come from theme.css only. */
+/* the raised card popover; type sizes and text colours come from theme.css only. */
 .designer-notifications { position: fixed; z-index: 100; width: min(480px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow: auto; box-sizing: border-box; padding: 12px 10px 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-pop-radius); background: var(--fg2-pop-surface); color: var(--fg2-text); box-shadow: var(--fg2-pop-shadow); font-size: var(--fg2-fs-body); line-height: 1.45; overflow-wrap: anywhere; }
 .notification-head { display: flex; align-items: center; gap: 6px; margin: 0 2px 10px; }
 .notification-tabs { display: flex; flex: 1; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-inset-radius); background: var(--fg2-inset-bg); }

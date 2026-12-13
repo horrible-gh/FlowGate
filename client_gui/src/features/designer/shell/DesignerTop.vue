@@ -3,7 +3,7 @@
        real Header / Menu Bar / Toolbar parts and owns only their order and row heights. What
        each part shows comes from the Shell as props, and every part event passes straight up
        to the Shell — this container handles none of them itself. the earlier change the earlier implementation /
-       v02.0043: the Shell's menu targets go to the Menu Bar (item availability) and the open
+       the Shell's menu targets go to the Menu Bar (item availability) and the open
        Flow among them to the Toolbar (dimmed and unavailable without one); the recent Project /
        Group / Flow lists go to the Menu Bar's recent submenus. the earlier change the earlier implementation: the open Flow's
        server run status goes to the Toolbar's run dot (F2-1: with its waiting cards).
@@ -78,7 +78,7 @@ const props = withDefaults(
     notificationsOpen?: boolean
     notificationProjectId?: string | null
     notificationProject?: ExplorerProject | null
-    /** F57-3 (Q-9): the AIs working in the open Flows (the bell's progress mark and the run tab's Q-answer rows). */
+    /** the AIs working in the open Flows (the bell's progress mark and the run tab's Q-answer rows). */
     flowActivity?: FlowAiActivity
     runPhase: DesignerRunPhase
     density: DesignerDensity

@@ -92,7 +92,7 @@ const props = withDefaults(
     protectedTarget?: boolean
     /** a line into a node the work is going through now. */
     running?: boolean
-    /** the target card is discarded (F137): never waited for, so the line never flows into it. */
+    /** the target card is discarded: never waited for, so the line never flows into it. */
     targetDiscarded?: boolean
     /**
      * the color of the line the arrow carries (line 2 on), and its number; null for line 1 and no line. The arrow

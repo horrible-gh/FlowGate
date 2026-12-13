@@ -90,7 +90,7 @@ export interface FlowGateNodeData {
    * `pending` | `integrating` (open key); absent otherwise.
    */
   integration?: string
-  /** v02gui.0015 T4: the result failed the integration's syntax check (`failed` / `verification_failed`). */
+  /** the result failed the integration's syntax check (`failed` / `verification_failed`). */
   verificationFailed?: boolean
   /**
    * a waiting (`pending`) merge names the card it waits for (`integration_blocked_by`): that card's
@@ -106,7 +106,7 @@ export interface FlowGateNodeData {
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
-  /** F57-3 (Q-10): whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
+  /** whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
   questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
@@ -116,7 +116,7 @@ export interface FlowGateNodeData {
   cardLocal?: string
   cardShort?: string
   /**
-   * v02gui.0015 T2: the earlier attempts of the card whose uncommitted changes its attempt did not take
+   * the earlier attempts of the card whose uncommitted changes its attempt did not take
    * (kept, never carried over automatically) — the `Not handed off` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
@@ -273,7 +273,7 @@ export function toVueFlowNodes(
       const questionState = runNode && 'questionState' in runNode ? runNode.questionState : node.nodeRun?.questionState
       if (questionState === 'ai_answering' || questionState === 'awaiting_human') data.questionState = questionState
     }
-    // v02gui.0015 T2: from the run read's node run first, as the integration chip.
+    // from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges
     if (uncarried && uncarried.attempts > 0) data.uncarried = { files: uncarried.files, attempts: uncarried.attempts, unknown: uncarried.unknown }
     const band = lineBand(graph, node)

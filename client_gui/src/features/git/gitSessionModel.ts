@@ -19,13 +19,13 @@ import type {
   GitWindowDescriptor,
 } from './types'
 
-// Same short polling cadence as the Conversation part's AI-run polling (0033-D §4.3).
+// Same short polling cadence as the Conversation part's AI-run polling.
 export const GIT_POLL_MS = 2500
 // Files a card lists before "N more items" (v7 mock-up: three).
 export const FILE_PREVIEW = 3
 export const REJECT_REASON_MAX = 4000
 
-/** General merge review states (0033-D §3.7). Anything else on a conflict row is not a review. */
+/** General merge review states. Anything else on a conflict row is not a review. */
 export const REVIEW_STATES: readonly string[] = ['resolved_pending_review', 're_review', 'applying', 'reconciling']
 export const POLLED_REVIEW_STATES: readonly string[] = ['applying', 'reconciling']
 export const APPROVE_TERMINAL: readonly string[] = ['completed', 'merged', 'pushed', 'already_applied']
@@ -92,7 +92,7 @@ export interface GitState {
   fileStatus: Record<string, GitFileLetter | null>
   // The one action in flight (every action button is disabled meanwhile).
   busy: string | null
-  // A 403 on an action: every action stays disabled (0033-D §4.5).
+  // A 403 on an action: every action stays disabled.
   forbidden: boolean
   notices: Partial<Record<GitCardKey, GitNotice>>
   commitMessage: string
@@ -193,7 +193,7 @@ export interface GitSession {
   setCommitMessage(message: string): void
   commit(): Promise<void>
   revertAll(): Promise<void>
-  /** Asks the server for the A/D/M letter of tracked rows actually drawn (0033-D §3.5). */
+  /** Asks the server for the A/D/M letter of tracked rows actually drawn. */
   ensureFileStatus(paths: readonly string[]): void
   loadConflicts(): Promise<void>
 

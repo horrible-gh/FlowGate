@@ -190,7 +190,7 @@ function openCardMerge(flowId: string, nodeKey: string) {
 }
 
 /**
- * F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
+ * the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
  * window (DesignerGitPanel listens for `fg:open_git_conflict`); the dialog closes, the operation goes on once it is resolved.
  */
 function openTimeMachineConflict(mergeId: number) {
@@ -363,7 +363,7 @@ const timeMachineNumbers = computed(() => {
 /* the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
    height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
    inset 0) — here it is a flex item instead, keeping at least 30% of the area.
-   F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
+   no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
 .designer-center-canvas-area > :deep(.flow-canvas) {
   position: relative;
   inset: auto;

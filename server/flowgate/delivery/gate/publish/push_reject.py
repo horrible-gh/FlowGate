@@ -1,4 +1,4 @@
-"""F161-9: why git refused a push, kept in the run record and shown as ``pushReject``."""
+"""why git refused a push, kept in the run record and shown as ``pushReject``."""
 from __future__ import annotations
 
 import re

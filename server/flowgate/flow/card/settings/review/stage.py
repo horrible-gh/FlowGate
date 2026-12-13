@@ -332,7 +332,7 @@ def _after_instruction(flow_id: str, run: dict, node: dict, row: dict) -> None:
     if question_wait.hold(flow_id, run, node, asked_by_instruction=True):
         return                                  # its questions are answered first
     if action_guard.blocks(flow_id, run, key, "instruction"):
-        return                                  # v02gui.0015 T3: answered before its end, the action not taken
+        return                                  # answered before its end, the action not taken
     doc_id = written_instruction(flow_id, node, row)
     if doc_id is None:
         _log.info("card instruction stage failed flow=%s node=%s run=%s: no instruction written",
@@ -379,7 +379,7 @@ def continue_instruction_after_answers(flow_id: str, run: dict, node: dict, row:
                   flow_id, key, asker)
         return
     if action_guard.blocks(flow_id, run, key, "instruction"):
-        return                                  # v02gui.0015 T3: the answers require a new attempt, none was opened
+        return                                  # the answers require a new attempt, none was opened
     doc_id = written_instruction(flow_id, node, row) if ended_cleanly(run) else None
     if doc_id is None:
         _log.info("card instruction stage written again flow=%s node=%s run=%s: answered, %s",
@@ -549,7 +549,7 @@ def _after_work(flow_id: str, run: dict, answered: bool = False) -> None:
     if question_wait.hold(flow_id, run, node):
         return                                  # its questions are answered first
     if action_guard.blocks(flow_id, run, node["node_key"], "work"):
-        return                                  # v02gui.0015 T3: no review, no automatic approval until a new attempt
+        return                                  # no review, no automatic approval until a new attempt
     if assigned:                                # (L-2): the result's review assignment
         from flowgate.flow.card.settings.review import assigned as assigned_review  # noqa: PLC0415
 
@@ -566,7 +566,7 @@ def _after_work(flow_id: str, run: dict, answered: bool = False) -> None:
                              writer_first=answered)
     elif step == fields.APPROVE:
         if answered and fields.answer_rework_active():
-            # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review — the writer that asked works again with the
+            # a card with no review — the writer that asked works again with the
             # answers first (one rework hop, no review round); that loop's end approves (``_after_review``)
             _start_result_review(flow_id, run_id, node, doc_id, stored, run.get("issued_to") or "",
                                  run.get("provider_id"), attempt_id,
@@ -599,7 +599,7 @@ def _start_result_review(flow_id: str, run_id: str, node: dict, doc_id: str, sto
     project_id = run_reads.project_of(flow_id)
     reviewer = stored.get("review_ai") or auto_approval.default_reviewer(project_id)
     if writer_first:
-        # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): after answers the AI that asked reworks — the provider its run
+        # after answers the AI that asked reworks — the provider its run
         # actually ran on (a fallback AI, or the card's AI before a change of assignment), not the card's set-up
         reworker = provider_id or stored.get("run_ai") or node.get("assignee_provider_id")
     else:
@@ -979,7 +979,7 @@ def reconcile(flow_id: str) -> None:
     for row in rows:
         try:
             if action_guard.node_reason(flow_id, row) is not None:
-                continue                        # v02gui.0015 T3: held until a new attempt — no lost step is taken
+                continue                        # held until a new attempt — no lost step is taken
             if _assigned_attempt(run_reads.active_attempt_id(run_row["run_id"], row["node_key"])):
                 from flowgate.flow.card.settings.review import assigned as assigned_review  # noqa: PLC0415
 

@@ -149,7 +149,7 @@ const readFailure = computed(() => {
 })
 
 /**
- * The safety lock (0006-T §3.1): a lock reason, a pending change, or settings / run not read (never read, or the read
+ * The safety lock: a lock reason, a pending change, or settings / run not read (never read, or the read
  * itself failed). A candidate lookup error is never part of it: the server answers it inside a read that succeeded.
  */
 const safetyLock = computed(() => props.view ? !props.view.connected : (shown.value.reason ?? null) !== null || card.status.value === 'idle' || card.status.value === 'error')

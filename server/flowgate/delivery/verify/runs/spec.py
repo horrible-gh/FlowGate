@@ -42,7 +42,7 @@ CATEGORIES = ("normal", "negative", "boundary", "regression")
 EXECUTION_MODES = ("automated", "ai", "manual", "external")
 STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_RUN")
 
-# ── Scenario-case shape (F81) ────────────────────────────────────────────────────
+# ── Scenario-case shape ────────────────────────────────────────────────────
 # A case is checked one of two ways: ``code`` (the server runs its command) or ``manual``
 # (someone checks it by hand and records the result). For a manual case ``checker`` says who
 # checks it. The four execution modes above are still read: a document or a stored result

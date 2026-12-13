@@ -173,7 +173,7 @@ export interface DesignerCenterSession {
   /** True when Graphs come from sample data (the Canvas shows a badge). */
   readonly isSampleSource: boolean
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
-  /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
+  /** Same object for as long as the same tab stays active. */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
   /** the active tab's project (null: no tab). */
   readonly activeProjectId: ComputedRef<string | null>

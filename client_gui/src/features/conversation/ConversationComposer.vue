@@ -239,7 +239,7 @@ const props = withDefaults(defineProps<{
   sourceLocked?: boolean
   providers: readonly ChatProvider[]
   selectedProviderId: string
-  /** my default AI; the AI picker lists it first (v02test.0096). Absent = none. */
+  /** my default AI; the AI picker lists it first. Absent = none. */
   defaultProviderId?: string | null
   providersStatus: string
   /**

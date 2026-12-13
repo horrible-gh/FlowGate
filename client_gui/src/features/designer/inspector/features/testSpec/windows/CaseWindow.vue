@@ -4,7 +4,7 @@
     :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
     <!-- the kind, then — muted, as the write window names its card — which case: its id and title once. -->
     <template #header><span class="heading" data-test="case-heading"><span class="heading-kind">{{ t(k('name')) }}</span><span class="heading-case" :title="caseLabel" data-test="case-window-id">{{ caseLabel }}</span>
-      <!-- Read-only is one badge on the heading line; why is its tooltip (F172-17). -->
+      <!-- Read-only is one badge on the heading line; why is its tooltip. -->
       <span v-if="readOnlyNote" class="lock" :title="readOnlyNote" data-test="case-readonly">🔒 {{ t(k('read_only')) }}</span></span></template>
     <div class="case" data-test="case-window">
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
@@ -255,8 +255,8 @@ const resultReason = computed(() => { const key = resultAvailability.value.reaso
 // looked up from the project's members; an id that cannot be resolved is left out — the id itself is never shown.
 watch(() => props.target.projectId, (projectId) => { void loadUserNames(projectId) }, { immediate: true })
 /**
- * Who pressed the result, as recorded (F81): "Human · Name · Timestamp" with `result_by.name`, else "Human · Timestamp".
- * An internal id is shown as the person's name (F172-17).
+ * Who pressed the result, as recorded: "Human · Name · Timestamp" with `result_by.name`, else "Human · Timestamp".
+ * An internal id is shown as the person's name.
  */
 const resultBy = computed(() => {
   const by = row.value?.resultBy

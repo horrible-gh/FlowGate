@@ -1,4 +1,4 @@
-// Reading and saving the Designer tab visibility and start density (F160-4): the five designer_tab_hidden_* flags and
+// Reading and saving the Designer tab visibility and start density: the five designer_tab_hidden_* flags and
 // designer_start_density of the logged-in person's GET / PATCH /api/v1/me/ui-settings. The server keeps one row per person,
 // so every browser of the account shows the same tabs and starts in the same density. What the screen uses is here:
 // `hiddenTabs` (true = the tab is turned off) and `startDensity`; this file only fills and saves them.
@@ -197,7 +197,7 @@ export function setTabHidden(tab: DesignerTabKey, hidden: boolean): void {
 }
 
 /**
- * Window › Reset window layout turns a tab on (F163-5). Like `setTabHidden(tab, false)`, but a tab already shown on screen
+ * Window › Reset window layout turns a tab on. Like `setTabHidden(tab, false)`, but a tab already shown on screen
  * is saved too while its server value is not known (the read on its way, failed or not sent yet), so a late read answer
  * does not hide it again and the server ends with it shown. Nothing is sent for a tab the server is known to show.
  */

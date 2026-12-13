@@ -59,7 +59,7 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
              source: str) -> tuple[Optional[int], bool, str, Optional[str]]:
     """``(exit code, timed out, output tail, error code)`` of one process.
 
-    F127-6: the command is registered on the command queue (card command line) and waited for;
+    the command is registered on the command queue (card command line) and waited for;
     the queue's controller starts it under the line's limits (``command_queue``). The error code
     is ``command_<reason>`` when it could not start (refused, waited too long) or went over its
     RAM ceiling (``command_memory_exceeded``, output ending with "메모리 초과로 중단")."""
@@ -86,7 +86,7 @@ INTERRUPTED_TEXT = "interrupted: the server stopped while this command ran"
 
 
 def source_ref(command_run_id: str) -> str:
-    """F127-8: the queue requests' ``source_ref`` of one card run (``engine.recover`` cancels them by it)."""
+    """the queue requests' ``source_ref`` of one card run (``engine.recover`` cancels them by it)."""
     return f"card:{command_run_id}"
 
 

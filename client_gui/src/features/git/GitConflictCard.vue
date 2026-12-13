@@ -194,7 +194,7 @@ const target = computed(() => {
   return conflict?.targetBranch ?? conflict?.baseBranch ?? session.state.status?.baseBranch ?? t('gui.git.header.base_unset')
 })
 // No action before the conflicts answer says this is an ordinary merge, not a TR conflict;
-// readOnly / 403 / busy turn all three off, `Resolve manually` included (0033-D §5.1).
+// readOnly / 403 / busy turn all three off, `Resolve manually` included.
 const actionable = computed(() => session.canMerge.value && session.conflictActionable.value && !worktree?.state.busy)
 // Conflict handling is under project.git.merge: the server's sentence when it sent one, else the generic wording.
 const mergeBlockedText = computed(() => session.state.mergeReason ?? t(session.state.readOnly ? 'gui.git.conflict.blocked.read_only' : 'gui.git.conflict.blocked.merge_read_only'))

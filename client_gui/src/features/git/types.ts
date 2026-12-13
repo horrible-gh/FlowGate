@@ -10,7 +10,7 @@
 // Base checkout card (GitBase*): 0066 D#2 §2-1.
 import type { GroupScopeFloor } from '@/features/project'
 
-/** Tool Panel tab badge (0033-D §3.8). One at a time: danger > progress > count. */
+/** Tool Panel tab badge. One at a time: danger > progress > count. */
 export interface GitBadge {
   tone: 'danger' | 'progress' | 'count'
   text: string
@@ -22,7 +22,7 @@ export type GitFileLetter = 'C' | 'A' | 'D' | 'M' | '?'
 // worktree: a Group worktree file, or a file of the target comparison list.
 export type GitFileOrigin = 'conflict' | 'dirty' | 'review' | 'worktree'
 
-/** `open-diff` intent (0033-D §4.7). The Center diff tab is a later group's. */
+/** `open-diff` intent. The Center diff tab is a later group's. */
 export interface GitDiffIntent {
   projectId: string
   // Conflict / AI / review files belong to that group; an uncommitted Base file to none.
@@ -42,7 +42,7 @@ export interface GitDiffIntent {
   compareBase?: string | null
 }
 
-/** `open-confirm-settings` intent (0033-D §4.8). */
+/** `open-confirm-settings` intent. */
 export interface GitConfirmSettingsIntent {
   projectId: string
   groupId: string

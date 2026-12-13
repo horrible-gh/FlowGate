@@ -37,7 +37,7 @@ const props = defineProps<{
   docId: string
   /** The document's title: the server writes a report's title as the first heading of its text. */
   title?: string | null
-  /** The document's type: a TSR never falls back to its Markdown text (F81-23). */
+  /** The document's type: a TSR never falls back to its Markdown text. */
   typeCode?: string | null
 }>()
 

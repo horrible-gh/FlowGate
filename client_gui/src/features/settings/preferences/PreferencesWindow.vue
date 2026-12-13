@@ -27,8 +27,8 @@
 </template>
 
 <script setup lang="ts">
-// Preferences (F160-3): a modeless window — moved by its title bar, the screen behind stays usable — with three tabs:
-// Font size / Show tab (F160-4) / Layout density (F160-4). [Reset all fonts] belongs to the Font size tab, so only that tab shows it.
+// Preferences: a modeless window — moved by its title bar, the screen behind stays usable — with three tabs:
+// Font size / Show tab / Layout density. [Reset all fonts] belongs to the Font size tab, so only that tab shows it.
 // Open / close state is preferencesWindow.ts's, so every place that opens it reaches this one window.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

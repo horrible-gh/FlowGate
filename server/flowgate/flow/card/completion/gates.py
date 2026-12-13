@@ -35,7 +35,7 @@ REPORT_RUN_MISMATCH = "test_report_run_mismatch"
 
 
 def tsr_refusal(doc: dict) -> Optional[str]:
-    """F172-15: why a v0.2 TSR is not a finished result yet, else None. An approval is "the review is done", not "the
+    """why a v0.2 TSR is not a finished result yet, else None. An approval is "the review is done", not "the
     test passed": the gate opens on a recorded result (PASS or FAIL, ``tsr_gate_state``'s ``passed`` / ``recorded``)
     only when every case of that result has its result written — a PASS decided by its required cases with an
     optional case NOT_RUN is no finished result either — and that result is the one the report was written from

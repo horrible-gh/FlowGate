@@ -2,7 +2,7 @@ import { onBeforeUnmount, shallowRef, watch, type ShallowRef } from 'vue'
 import { subscribeProjectEvents } from '@/features/project/projectEvents'
 import { fetchFlowActivity, type ProjectFlowActivity } from './notificationApi'
 
-// F57-3 (0057 0001-R 4.3.2, Q-9) — the AI activity of every Flow of the project the Designer shows, for the bell: read
+// the AI activity of every Flow of the project the Designer shows, for the bell: read
 // from `/ai-invoke/flow-activity` (every viewer of the project gets it, whoever started the AI), so a Flow that is not
 // open in this Designer still turns the bell's progress mark on and lists its "<card name> · Q Answer" rows. Read like the
 // bell's own badge reads: at once, on the project's pushed events (an AI started / finished, a question asked /

@@ -16,8 +16,8 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     accept_chat_call                API worker: accept a received tool call (card document
                                     call ledger, the earlier change L#3 W1)
     on_chat_run_cancel_recovered    post-process recovery of a cancelled run: give its edit-once
-                                    back before the lease goes (F175-2)
-    chat_start_stop_requested       admission: whether the press it admits was stopped (F175-3)
+                                    back before the lease goes
+    chat_start_stop_requested       admission: whether the press it admits was stopped
 
 L#3 W4: cancel and finalize first close the run's card document edit
 gate (``card_document_edit.chat_gate``) and only then do what they did before.
@@ -117,7 +117,7 @@ def _run_was_cancelled(run: dict) -> bool:
 
 
 def _restore_edit_once(run: dict) -> None:
-    """F175-2: a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
+    """a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
     of the conversation (held back with ``start_pending`` until then) is admitted with ``edit_once``. A run the
     post-process recovery ended was handled there, before its lease went (worker_launch). Never raises."""
     if not run.get("chat_edit_once_commit") or run.get("post_process_recovered") or not _run_was_cancelled(run):
@@ -131,7 +131,7 @@ def _restore_edit_once(run: dict) -> None:
 
 
 def on_chat_run_cancel_recovered(run: dict) -> None:
-    """F175-2: the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
+    """the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
     releases the lease (worker_launch), like finalize does. Never raises."""
     if not run.get("chat_edit_once_commit"):
         return
@@ -144,7 +144,7 @@ def on_chat_run_cancel_recovered(run: dict) -> None:
 
 
 def chat_start_stop_requested() -> bool:
-    """F175-3: the chat press the calling admission thread admits was stopped (False outside an admission)."""
+    """the chat press the calling admission thread admits was stopped (False outside an admission)."""
     from flowgate.interaction.chat.runtime import start_requests
 
     return start_requests.stop_requested()

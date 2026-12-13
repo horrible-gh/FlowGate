@@ -290,7 +290,7 @@ def record_spec_results(
 
 
 def overall_comment_author(runner_id: str, *, human: bool, at: str) -> dict:
-    """F172-16: who wrote the report's overall comment and when, kept beside it as ``overall_comment_by``.
+    """who wrote the report's overall comment and when, kept beside it as ``overall_comment_by``.
 
     The same shape as a case's ``result_by`` (``{kind, name, id?, at}``). A person on the screen is resolved from the
     authenticated user; anything else is the AI, shown without an internal ID.
@@ -302,7 +302,7 @@ def overall_comment_author(runner_id: str, *, human: bool, at: str) -> dict:
 
 def save_overall_comment(*, doc_id: str, overall_comment: str, runner_id: str = "",
                          triggered_via: str = "token") -> dict:
-    """F81-24: store only the report's overall comment on the TS's newest result record.
+    """store only the report's overall comment on the TS's newest result record.
 
     The report window sends ``{doc_id, results: [], overall_comment}`` with no result. That is
     not a result submission: no Basis is measured, nothing is mapped, no gate is applied and

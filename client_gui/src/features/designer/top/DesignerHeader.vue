@@ -12,7 +12,7 @@
         <span class="designer-header-product" data-test="designer-header-product">{{ brandName }} <span>Designer</span></span>
       </div>
       <div class="designer-header-actions">
-        <!-- F57-3 (0057 0001-R 4.3.2, Q-9): while an AI works in a Flow of the project (an open Flow's run read: its
+        <!-- while an AI works in a Flow of the project (an open Flow's run read: its
              executions, or an AI holding a card's question; any Flow: the project-wide read every viewer gets) the bell
              carries a progress mark — a spinning arc beside the "New activity" colour, named in its label. -->
         <button
@@ -112,12 +112,12 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
-// F57-3 (Q-9): the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
+// the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
 // not opened still shows its working AI and its "<card name> · Q Answer" rows (whoever may read the project sees them).
 const projectActivity = useProjectFlowActivity(() => props.notificationProjectId)
 const activity = computed(() => mergeFlowAiActivity(props.flowActivity, projectActivity.value,
   new Map(props.notificationProject?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])))
-// F57-3 (Q-9): the bell's name says an AI works in a Flow while the progress mark shows.
+// the bell's name says an AI works in a Flow while the progress mark shows.
 const bellLabel = computed(() => activity.value.active
   ? `${t('gui.designer.top.header.notifications')} · ${t('gui.designer.top.bell_ai_running')}`
   : t('gui.designer.top.header.notifications'))
@@ -239,7 +239,7 @@ function setLocale(code: DesignerLocale) {
 
 .designer-header-btn.has-unseen { color: var(--fg2-orange); }
 
-/* F57-3 (Q-9): an AI works in an open Flow — a small spinning arc at the bell's corner (static with reduced motion). */
+/* an AI works in an open Flow — a small spinning arc at the bell's corner (static with reduced motion). */
 .designer-header-btn.is-ai-running { position: relative; }
 .designer-header-progress {
   position: absolute;

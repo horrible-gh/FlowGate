@@ -1,5 +1,5 @@
 <template>
-  <!-- Horizontal axis of the Designer: Left ↔ Center ↔ Right (0003-D §3.7.2). Left / Right
+  <!-- Horizontal axis of the Designer: Left ↔ Center ↔ Right. Left / Right
        get fixed widths from the layout state; the Center takes everything left over, down to
        its minimum. Narrower than that, only the Body scrolls sideways — columns never
        overlap. the earlier change: a resize handle sits on each Left / Right ↔ Center line

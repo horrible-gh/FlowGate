@@ -222,7 +222,7 @@ def _dispose(flow_id: str, rows: list[dict], user_id: Optional[str]) -> None:
 
 
 def _retired_tr2(doc) -> bool:
-    """F99-5: an existing TR2 is kept (read-only); unlinking its line does not delete it."""
+    """an existing TR2 is kept (read-only); unlinking its line does not delete it."""
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     return retirement.is_retired_report(doc)
 
@@ -348,7 +348,7 @@ def settle_displaced(flow_id: str, node_key: str, stale: Optional[set[str]] = No
 
 
 def orphan_drafts(flow_id: str) -> list[tuple[str, str]]:
-    """F178-2: ``(old, new)`` for each blank report draft a card made (``meta.graph_card``) that a retry / restart
+    """``(old, new)`` for each blank report draft a card made (``meta.graph_card``) that a retry / restart
     before ``retire_replaced_draft`` left alive on no line, while that card's line of its slot and type shows another
     live document (``new``). Roots, a person's document and a document any line holds or shows (the live end of its
     supersede chain, e.g. another card's line whose stored document was superseded by this draft) are never listed.

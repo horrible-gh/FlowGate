@@ -140,7 +140,7 @@ export default {
     },
   },
   // Designer top band (Header / Menu Bar / Toolbar). No shortcut text on
-  // purpose (0007-T §7).
+  // purpose.
   top: {
     menubar_label: 'Menu',
     toolbar_label: 'Toolbar',
@@ -168,7 +168,7 @@ export default {
         catching_up: 'The \'{title}\' card\'s merge is in progress',
         open: 'Open',
       },
-      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },
       qa_open: 'Open the question document',
       empty_ai: 'No AI notifications.',
@@ -336,7 +336,7 @@ export default {
     run_completed_ack: 'The run is already completed, so the command did nothing. Confirm a new definition to run it again.',
     run_requested: 'Requested {n}',
     run_waiting_cards: '{n} next card(s) waiting',
-    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
     run_qa_responding: 'Running · Answering Q',
     run_qa_responders: 'Q answer: {cards}',
     bell_ai_running: 'AI running in a Flow',

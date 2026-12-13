@@ -133,7 +133,7 @@ const canCreateProject = isAdmin
 const menuOpen = ref(false)
 const dialog = ref<'group' | 'flow' | 'project' | null>(null)
 const refreshToken = ref(0)
-// F150 Work C: the create dialogs' 「Project」 field — they create in the Project picked there (null = the current one).
+// the create dialogs' 「Project」 field — they create in the Project picked there (null = the current one).
 const dialogProject = ref<string | null>(null)
 const dialogProjectId = computed(() => dialogProject.value ?? projectId.value)
 

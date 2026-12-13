@@ -1,4 +1,4 @@
-// flowgate.v02test.0057 F57-4: the same box edits every section of the policy layer. The keys without a suffix are the
+// the same box edits every section of the policy layer. The keys without a suffix are the
 // question (qa) section's and the shared ones; `…Report` / `…Test` are those sections' own, and `check*` the
 // section's policy-AI check settings.
 const sectionMessages = {

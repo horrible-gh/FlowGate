@@ -33,7 +33,7 @@ const ko = {
   },
   dispose: {
     title: '플로우 삭제', submit: '삭제', reason: '삭제 사유', reasonRequired: '사유를 입력해야 삭제할 수 있습니다.',
-    // v02gui.0029 (0003-CH): the confirm's sentence, its two points, the input's placeholder and the reason chips.
+    // the confirm's sentence, its two points, the input's placeholder and the reason chips.
     lead: '이 플로우를 목록에서 제거합니다.', placeholder: '왜 삭제하는지 적어 주세요. 기록에 남습니다.',
     points: { kept: '기록은 그대로 남습니다.', hidden: '플로우 목록에서는 더 이상 보이지 않습니다.' },
     chips: { duplicate: '중복', test: '테스트용', unused: '더 이상 안 씀', mistake: '잘못 만듦' },

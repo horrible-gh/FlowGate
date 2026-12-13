@@ -246,7 +246,7 @@ def spec_result_response(run_id: str, outcome: dict) -> dict:
 
 
 def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[dict]) -> dict:
-    """F81: what the report shows -- the recorded case results tallied, and the AI's comment.
+    """what the report shows -- the recorded case results tallied, and the AI's comment.
 
     ``rows`` are result rows (``stored_case_to_row`` / ``map_results``). Nothing is read from
     the report document's text. ``evidence`` counts stay zero until attachments carry the

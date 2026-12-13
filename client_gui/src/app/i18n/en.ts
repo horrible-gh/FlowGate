@@ -439,7 +439,7 @@ export default {
   ...conversation,
   ...git,
   ...documentWindow,
-  // ~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: 'Open project',

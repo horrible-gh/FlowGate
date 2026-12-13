@@ -79,7 +79,7 @@ interface RawGitUnpushedMerge {
   blocked_reason?: string | null
 }
 
-// S1 is detected by the field being there at all, not by its value (0033-D §3.4).
+// S1 is detected by the field being there at all, not by its value.
 function toPendingPlan(raw: RawGitPendingRow): ProjectGitPendingPlan | null {
   if (!('planned_action' in raw) && !('planned_target_branch' in raw)) return null
   return {

@@ -332,7 +332,7 @@ class ProcessControl:
         self.owner = owner
         self._lock = threading.Lock()
         self.progress = None
-        self.slot = None        # command_limits.Slot of the command (F127-3), when it has one
+        self.slot = None        # command_limits.Slot of the command, when it has one
         # F172-12 (Windows): the system time (FILETIME, 100 ns units) taken right before the suspended target
         # was resumed -- it runs no instruction before that moment
         self.began = None
@@ -408,7 +408,7 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     that is no longer the checked one fails the spawn with TargetChanged before any target exists
     (POSIX: the supervisor reports ``target_changed`` and exits; Windows: ``created=False``).
 
-    ``slot`` (F127-3): the command's ``command_limits.Slot``, given by the queue's controller
+    ``slot`` : the command's ``command_limits.Slot``, given by the queue's controller
     (``command_queue``). It puts the command line's RAM ceiling on the whole tree -- the Job's
     JobMemoryLimit (Windows), the command's cgroup v2 the target joins before it runs any code
     (POSIX) -- and, without an explicit ``cpu_limit``, the line's CPU count. A ceiling that cannot
@@ -482,7 +482,7 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
     module = "flowgate.delivery.report.self_check.supervisor"
     ownership = {"process_owner_kind": "posix_supervisor"}
-    # The command's cgroup (F127-3); None = no RAM ceiling can be set here (CPU and concurrency
+    # The command's cgroup; None = no RAM ceiling can be set here (CPU and concurrency
     # still apply). Made before any process exists, removed by the slot's release.
     cgroup = slot.cgroup_path() if slot is not None else None
     try:
@@ -555,7 +555,7 @@ def _windows_unwind(proc, owner: WindowsProcessOwner) -> None:
 
 
 def _measured(control: ProcessControl, result: ExecutionResult) -> ExecutionResult:
-    """The command's memory (F127-3): its last peak sample, and whether it went over its RAM
+    """The command's memory: its last peak sample, and whether it went over its RAM
     ceiling and was ended for it."""
     slot = getattr(control, "slot", None)
     if slot is not None:
@@ -600,14 +600,14 @@ def _windows_exit_time(handle) -> int | None:
 
 
 def filetime_ms(began: int | None, exited: int | None) -> int | None:
-    """F172-12: the ms between two FILETIME values (100 ns units); None without both."""
+    """the ms between two FILETIME values (100 ns units); None without both."""
     if began is None or exited is None:
         return None
     return max(0, (exited - began) // 10_000)
 
 
 def _raw_field(value) -> bytes | None:
-    """F172-12: a stream's raw output lines as the POSIX supervisor sends them (base64), None without them."""
+    """a stream's raw output lines as the POSIX supervisor sends them (base64), None without them."""
     if not isinstance(value, str):
         return None
     try:

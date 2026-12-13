@@ -44,7 +44,7 @@ from flowgate.flow.graph.canvas.canvas import follow_supersede
 from flowgate.flow.graph.ports import card_document_ports, graph_validation_ports, run_state_ports
 from flowgate.flow.graph.engine.engine_router import Ownership, block, confirm_block_reason, read_ownership, require_graph_editable
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.canvas.flow_guard import held_guard, with_flow_guard, with_read_snapshot
+from flowgate.flow.graph.canvas.flow_guard import after_release, held_guard, with_flow_guard, with_read_snapshot
 
 _KEY_ALPHABET = string.digits + string.ascii_lowercase
 _KEY_LENGTH = 12
@@ -353,11 +353,36 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if live_delete:
             from flowgate.flow.graph.engine.nodes.confirm import confirm_discard_deletion
             confirm_discard_deletion(group, user_id, version, latest_no)
+        elif own.state == "graph":
+            # The adoption is this save's only: the version it wrote and the revision its draft is on.
+            _adopt_when_idle(group, user_id, version,
+                             latest_no if req.draft_version == 0 else (current or {}).get("base_revision_no"))
         return {"flow_id": flow_id, "draft_version": version, "key_map": key_map,
                 "removed_node_keys": removed_nodes, "removed_edge_ids": removed_edges,
                 "card_documents": card_documents}
 
     return body()
+
+
+def _adopt_when_idle(group: dict, user_id: Optional[str], draft_version: int,
+                     base_revision_no: Optional[int]) -> None:
+    """a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
+    is taken by that run at once: ``confirm.adopt_saved_draft`` runs once this Flow guard has committed and released
+    (``after_release``), after every write the caller adds in the same guard (new cards' settings, a chat's roles, a
+    deploy's instructions), in a guard of its own that judges it all again. It is bound to this save
+    (``draft_version`` it wrote, ``base_revision_no`` its draft is on): a save committed before it runs moved the draft,
+    and then this one adopts nothing (that save adopts its own). No run: the draft only, as before."""
+    from flowgate.flow.graph.store import run_store
+    flow_id = group["group_id"]
+    run = run_store.current_run(flow_id)
+    if run is None or run["status"] != run_store.IDLE:
+        return
+
+    def adopt() -> None:
+        from flowgate.flow.graph.engine.nodes.confirm import adopt_saved_draft
+        adopt_saved_draft(group, user_id, draft_version, base_revision_no)
+
+    after_release(adopt)
 
 
 def validate_draft(group: dict, user_id: str, draft_version: int) -> dict:

@@ -118,7 +118,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     }
     // Unacknowledged edits stay visible; the editor retries and rebases version conflicts (no read again).
     // a refusal the server answered also keeps the editor model, so a read shown before the
-    // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored (v02.0135).
+    // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored.
     if (editor && refused(state.status) && !refused(before) && !carriedOnce.has(flowId) && state.errorCode !== 'save_failed') {
       carried.set(flowId, editor.model())
     }
@@ -404,8 +404,19 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     placed: (flowId: string, placements: readonly NodePlacement[]) => editors.get(flowId)?.place(placements),
     validate,
     confirm,
-    /** Save the current candidate without confirming or altering its structure. */
-    saveBeforeRunCheck: (flowId: string) => editors.get(flowId)?.settled() ?? Promise.resolve(false),
+    /**
+     * Save the current candidate without confirming or altering its structure. F187-4: a refused save rejects with the
+     * save's refusal (its code, status, params and words), so ▶ tells it as a run refusal instead of ending silently.
+     * A draft refused before is sent again first (`settled`); only the answer of that retry decides.
+     */
+    async saveBeforeRunCheck(flowId: string): Promise<boolean> {
+      const editor = editors.get(flowId)
+      if (!editor) return false
+      if (await editor.settled()) return true
+      const cause = editor.errorCause?.() as { code?: unknown } | null | undefined
+      if (cause && typeof cause === 'object' && typeof cause.code === 'string' && cause.code) throw cause
+      throw Object.assign(new Error(editor.errorMessage?.() ?? ''), { code: editor.errorCode() ?? 'save_failed' })
+    },
     /** Reads the Flow again (after a refused save: the stored draft replaces the local edits). */
     reload: (flowId: string) => host.reread(flowId),
     close,

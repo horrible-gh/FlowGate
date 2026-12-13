@@ -12,7 +12,7 @@
 // Body / CenterColumn draw it smaller (fitDockWidths / fitBottomHeight) and leave these fields
 // alone, so a larger window shows the chosen size again.
 //
-// The sizes are initial proposals to review on the real screen (0025-R §11), not final UX
+// The sizes are initial proposals to review on the real screen, not final UX
 // values. the earlier change: the Body / CenterColumn resize handles change these same fields
 // (leftWidth / rightWidth / bottomHeight) within the bounds below.
 // the bottom Dock grew from 200 to 300px so the Inspector (0035 v7: 72px
@@ -225,12 +225,12 @@ export function fitBottomHeight(height: number, columnHeight: number): number {
   return Math.min(height, Math.max(DESIGNER_BOTTOM_MIN_HEIGHT, Math.round(columnHeight - DESIGNER_WORKSPACE_MIN_HEIGHT)))
 }
 
-/** Whether the left Dock is drawn as its rail: collapsed by the person, or with every tab turned off (F160-4). */
+/** Whether the left Dock is drawn as its rail: collapsed by the person, or with every tab turned off. */
 export function leftFolded(layout: DesignerLayoutState): boolean {
   return layout.leftCollapsed || layout.leftTabsOff === true
 }
 
-/** Whether the right Dock is drawn as its rail: collapsed by the person, or with every tab turned off (F160-4). */
+/** Whether the right Dock is drawn as its rail: collapsed by the person, or with every tab turned off. */
 export function rightFolded(layout: DesignerLayoutState): boolean {
   return layout.rightCollapsed || layout.rightTabsOff === true
 }
@@ -245,7 +245,7 @@ export function rightColumnWidth(layout: DesignerLayoutState): number {
   return rightFolded(layout) ? DESIGNER_RAIL_WIDTH : layout.rightWidth
 }
 
-// --- tab visibility (F160-4) ---------------------------------------------------------------------
+// --- tab visibility ---------------------------------------------------------------------
 // The tabs the person turned off in the Preferences window (true = hidden). A hidden tab is not drawn and cannot be chosen;
 // `activeLeftMode` / `activeRightTool` keep what the person chose, so the tab comes back to its place when turned on again.
 

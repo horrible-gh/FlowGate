@@ -63,7 +63,7 @@ whose automatic completion path failed (kind ``system_error``) is the error fami
 reconciliation, never a person's wait. The order is now ``completed``, ``no_targets``, ``waiting_confirm``,
 ``needs_intervention``, ``gate_publish``, ``merge_conflict``, ``error``, ``blocked_recovery``, ``blocked_rejected``,
 ``hold``, ``step_done``, ``needs_intervention`` for an unowned open review loop, else ``no_targets``.
-F98-6: confirmed questions in the current attempt/stage loop suppress that card's intervention and orphan
+confirmed questions in the current attempt/stage loop suppress that card's intervention and orphan
 classification. With no other wait, the existing step_done/no_targets rules apply; the card retains its Q marker.
 A run that went idle before stores ``waiting_approval``; it is read as
 ``waiting_confirm`` when a gate of the run is open for its decision, else ``needs_intervention`` (``reason_as_read``) and
@@ -191,7 +191,7 @@ def _needs_intervention(ctx, row: dict) -> bool:
         return False                                                      # T-2 rework: its error family first
     if row["status"] == "open":
         if kind == engine.NEEDS_INTERVENTION:
-            return True                                                   # v02gui.0015 T3: answered, the action not taken
+            return True                                                   # answered, the action not taken
         from flowgate.flow.graph.ports import card_settings_ports
         judged = card_settings_ports.stage_waits(ctx.flow_id, row)       # an assigned attempt's stage
         if judged == card_settings_ports.STAGE_UNREADABLE:
@@ -302,7 +302,7 @@ def working(ctx, rows: list[dict]) -> bool:
 
 
 def _qa_held(ctx, rows: list[dict]) -> bool:
-    """F57 ⓪ (0001-R 4.3.2, Q-5/Q-6/Q-8): an open card of the run whose own AI asked a question an AI holds now — its
+    """an open card of the run whose own AI asked a question an AI holds now — its
     responder answers it, or no responder claimed it yet and the next dispatch puts it to an AI
     (``run_service.qa_responding_nodes``, bounded). The question is part of the run: a running run stays running (the
     band tells "Answering Q", Next Step / Run All are refused as for any running run, Pause / Stop are offered, and no
@@ -321,7 +321,7 @@ def _qa_held(ctx, rows: list[dict]) -> bool:
 
 
 def _qa_held_past(ctx, rows: list[dict]) -> bool:
-    """F57 ⓪ rule 4 (0001-R 4.3.1): a card past its step (no longer open) whose own AI's question an AI still holds
+    """a card past its step (no longer open) whose own AI's question an AI still holds
     keeps a running / paused run working, as ``_qa_held`` does for an open card: the run does not end with it."""
     past = [r for r in rows or () if r.get("status") != "open" and r.get("node_key")]
     blocked = question_blocked(ctx, past) if past else frozenset()      # one Flow-wide read first
@@ -355,7 +355,7 @@ QUESTIONS_UNREAD = _QuestionsUnread()
 
 
 def question_blocked(ctx, rows: list[dict]) -> frozenset:
-    """F57 ⓪ rule 4 (0057 0001-R 4.3.1, Q-4): the run's nodes whose own AI's question is still the AI's turn
+    """the run's nodes whose own AI's question is still the AI's turn
     (``question_turn.blocking_nodes``) — their successors are not opened and the run does not complete while one is
     left. A question handed to a person (rule 3, no other AI, or stopped by a person) never blocks; an AI-side failure
     blocks however many retries it took (rule 2). A failed read is ``QUESTIONS_UNREAD`` — never "nothing blocks": no
@@ -429,14 +429,14 @@ def idle_reason(ctx, rows: list[dict], state) -> str:
     complete, reason = _completion(ctx, state)
     blocked = question_blocked(ctx, rows) if complete else frozenset()
     if blocked is QUESTIONS_UNREAD:
-        # F57 ⓪ rule 4: whether a question is still the AI's is unknown — never "completed" on a failed read; the
+        # whether a question is still the AI's is unknown — never "completed" on a failed read; the
         # error family until a later settlement reads the questions (an idle run's reason is judged again then). An
         # idle run keeps the reason it has: a failed read changes nothing that was judged with the questions read.
         _log.info("graph run not completed run=%s: its questions could not be read", ctx.run_id)
         run = getattr(ctx, "run", None) or {}
         return (run.get("idle_reason") if run.get("status") == engine.IDLE else None) or IDLE_ERROR
     if blocked:
-        # F57 ⓪ rule 4: never "completed" with a question still the AI's (no AI holds it now: nothing claimed it in
+        # never "completed" with a question still the AI's (no AI holds it now: nothing claimed it in
         # time) — a person sees the card and its Q (``question_state``) instead of a run that ended without its answer
         _log.info("graph run not completed run=%s: a card's question is still the AI's turn", ctx.run_id)
         return IDLE_NEEDS_INTERVENTION
@@ -478,7 +478,7 @@ def _candidates(ctx, state) -> list[str]:
     found = scheduling.confirmed_inputs_ready(ctx, engine.command_candidates(ctx.revision, state), state)
     waiting = {p.node_key for p in state.pending}
     if found:
-        # F57 ⓪ rule 4 (0057 0001-R 4.3.1, Q-4): the next card waits for the answer its predecessor's AI asked for
+        # the next card waits for the answer its predecessor's AI asked for
         blocked = question_blocked(ctx, engine.node_runs(ctx.run_id))
         if blocked is QUESTIONS_UNREAD:
             return []                                        # unknown which one waits: none is opened until read

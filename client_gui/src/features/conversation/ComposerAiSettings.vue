@@ -3,8 +3,8 @@
        picker and AI management use, card ①'s composable), the Maximum chat duration row the window puts in the default slot
        (F108-6: a per-chat setting saved with the Conversation tab's values) and my own Title generation AI (the existing
        /me/ai-preferences API). Every change here is saved at once.
-       F96-8: the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
-       F96-13: the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
+       the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
+       the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
        AI picker does that) and no Max repeats (AI management › Other settings keeps it). -->
   <div class="cas" data-test="conv-ai-settings">
     <div class="cas-row is-top">

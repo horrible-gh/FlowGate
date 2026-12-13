@@ -1,5 +1,5 @@
 // ④ canvas menu: blank canvas / single card / multi-selected card / edge
-// (0006-D rev2 §3.6, §5.3 ④). The card kind is decided from selectedNodeIds membership alone (same
+//The card kind is decided from selectedNodeIds membership alone (same
 // in move and select mode) and never changes the selection. The add-card submenu lists the supplied
 // built-in palette definitions (custom items excluded); the blank-canvas snapshot carries the
 // canvas coordinate the card is added at.

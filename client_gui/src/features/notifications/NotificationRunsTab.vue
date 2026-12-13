@@ -17,7 +17,7 @@
       </div>
     </li>
   </ul>
-  <!-- F57-3 (0057 0001-R 4.3.2, Q-9): the open Flows' Q-answer AIs, "<card name> · Q Answer" (the server's label) with the Flow and
+  <!-- the open Flows' Q-answer AIs, "<card name> · Q Answer" (the server's label) with the Flow and
        where the answer is (Answering / Answer AI Waiting to start / Waiting to retry). Shown to whoever reads the Flow's run; [Document] opens the
        question's document. No stop here: Stop of the run stops the answering AI and hands the question to a person (Q-7). -->
   <ul v-if="qaRows.length" class="notification-list" data-test="notification-qa-responders">
@@ -77,7 +77,7 @@ function mergeText(item: MergeRow): string {
   if (item.state === 'waiting' && item.blockedBy) return t(`${base}.waiting_for`, { title: item.title, blocked: item.blockedBy.title })
   return t(`${base}.${item.state}`, { title: item.title })
 }
-/** F57-3 (Q-9): where a Q-answer AI is (`answering` / `starting` / `retry_wait`); an unknown state reads as starting. */
+/** where a Q-answer AI is (`answering` / `starting` / `retry_wait`); an unknown state reads as starting. */
 function qaState(state: string): string {
   const key = `gui.designer.top.notifications.qa_states.${state}`
   return te(key) ? t(key) : t('gui.designer.top.notifications.qa_states.starting')

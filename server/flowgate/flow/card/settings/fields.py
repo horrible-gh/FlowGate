@@ -79,7 +79,7 @@ from typing import Any, Callable, Iterable, Optional
 from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
                                                 instruction_and_report)
 
-# F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
+# the review loop a result writer's answered questions start (``question_wait``
 # ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
 # reviews. ``review_loop`` marks the loop it builds inside ``answer_rework()`` (``ANSWER_REWORK_KEY``); the loop request
 # (``execution.request_loop`` / ``request_loop_locked``) and the admission start it in rework, and that first rework is
@@ -510,7 +510,7 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
 
 
 def answer_rework_loop(stored: dict, *, reworker: str, reviewer: Optional[str] = None) -> dict:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the loop of a card with no review whose writer's questions were answered
+    """the loop of a card with no review whose writer's questions were answered
     — one rework hop by ``reworker`` (the writer) with the answers, then it ends passed and the card's own next step
     (its approval) follows. No review hop runs and no review round is counted; the loop row still names a reviewer
     (the card's review AI or the project default, else the writer) and one review because its columns require them."""

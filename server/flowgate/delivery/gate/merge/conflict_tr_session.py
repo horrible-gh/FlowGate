@@ -241,7 +241,7 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
 def _abort_time_machine_conflict(
     group_id: str, merge_id: int, project_id: str, root: Path, context: dict, *, no_wait: bool = False,
 ) -> dict:
-    """F99-4: give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
+    """give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
     the step found them — index and worktree of those paths only (``git_revert.abort_conflict``); never
     ``reset --hard``, never ``git clean``, uncommitted changes elsewhere untouched. The status is put back before the
     close, whose notice lets the operation compensate what it made and end ``blocked``."""

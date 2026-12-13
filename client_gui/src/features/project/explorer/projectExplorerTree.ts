@@ -42,7 +42,7 @@ export interface ExplorerGroup {
   /** the Group is display-archived (only present in an "아카이브 포함" tree). */
   archived?: boolean
   /**
-   * v02gui.0027 (0008-T): every Flow of the Group on the server (archived and discarded included), unlike `flows`,
+   * every Flow of the Group on the server (archived and discarded included), unlike `flows`,
    * which follows the tree's filters. What the Group menu says ahead of a delete; absent when the server did not say.
    */
   flowTotal?: number

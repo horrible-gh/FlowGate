@@ -567,7 +567,7 @@ const filteredMembers = computed(() => {
   )
 })
 
-// v02test.0090 (F90-12): 20 rows a time; a search / filter change goes back to page 1.
+// 20 rows a time; a search / filter change goes back to page 1.
 const {
   pageItems: membersPage,
   rangeLabel: membersRange,

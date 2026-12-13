@@ -27,7 +27,7 @@ export interface CardSettingsFieldFacts {
   readonly value: unknown
   /** Whether the card keeps its own value (the server's `stored`: a boolean, or the stored value itself; null = none). */
   readonly stored?: unknown
-  /** The value the card takes without its own: for a time setting, the reader's own effective value (F123-2). */
+  /** The value the card takes without its own: for a time setting, the reader's own effective value. */
   readonly default?: unknown
   readonly choices: readonly unknown[] | null
 }

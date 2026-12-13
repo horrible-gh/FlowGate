@@ -116,7 +116,7 @@ def _previous_records_at(doc, run, row, cases_of):
 
 
 def _work_starts(doc):
-    """F134: when the card holding the scenario started each of its work executions (the AI runs that write or rework
+    """when the card holding the scenario started each of its work executions (the AI runs that write or rework
     its documents -- a test run is one), newest first. Empty when no card holds the scenario, it never ran, or the
     ledger cannot be read: nothing is then told by a run's start."""
     try:
@@ -152,7 +152,7 @@ def _shown_run_started_at(doc, run, row, starts):
 
 
 def _since_run_start(doc, run, row, files, starts):
-    """F134: the files uploaded since the card run that recorded the shown result began. A run that uploads nothing
+    """the files uploaded since the card run that recorded the shown result began. A run that uploads nothing
     has no file of its own: the report of such a run listed the files of the run before it as its newest set (the
     record before it had no file after it either, so the walk below went back to yesterday's), and its reviewer
     found another run's working directory inside them. A file whose upload time cannot be read stays."""
@@ -168,7 +168,7 @@ def _since_run_start(doc, run, row, files, starts):
 
 
 def current_files(doc, run, row, files, cases_of=None, starts=None):
-    """F134: the evidence files of a case the report lists -- those of the result it shows, not every file ever
+    """the evidence files of a case the report lists -- those of the result it shows, not every file ever
     uploaded for the case. The files of the case's latest attempt (as the scenario list counts them,
     ``spec.evidence_counts``), and of those the newest set: the ones uploaded after the newest earlier recorded result
     that has a file after it. A card that runs its test again records a new result in the same attempt, and the report
@@ -202,7 +202,7 @@ def current_files(doc, run, row, files, cases_of=None, starts=None):
 
 
 def scenario_name(doc, locale):
-    """F134: the scenario as its report names it -- by the card holding it (``F3-2(Checkout)'s scenario``), None when
+    """the scenario as its report names it -- by the card holding it (``F3-2(Checkout)'s scenario``), None when
     no numbered card holds it or the cards cannot be read (the report then names it ``TS <doc_id>`` as before)."""
     try:
         from flowgate.flow.card.identity import document_cards, document_mentions

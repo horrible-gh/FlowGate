@@ -26,7 +26,7 @@ B: the press can be stopped before the browser knows its run id
   left behind, and a /start that arrives later with this id starts nothing;
 * ``pending`` -- the entry is marked; when admission ends, ``complete`` tells the route to
   cancel the run it just admitted (``release`` leaves a ``cancelled`` entry instead).
-  F175-3: admission also checks the mark between its long steps (``stop_requested``) and
+  admission also checks the mark between its long steps (``stop_requested``) and
   ends early with 409 ``start_cancelled``, undoing what it took;
 * ``started`` -- the caller cancels the run id it gets back.
 
@@ -175,7 +175,7 @@ def cancel(user_id: str, doc_ref: str, request_id: str) -> CancelOutcome:
 
 @contextlib.contextmanager
 def admitting(user_id: str, doc_ref: str, request_id: str, token: object):
-    """F175-3: mark the press the calling thread admits, so admission can see a stop between its steps."""
+    """mark the press the calling thread admits, so admission can see a stop between its steps."""
     reset = _admitting.set((_key(user_id, doc_ref, request_id), token))
     try:
         yield
@@ -184,7 +184,7 @@ def admitting(user_id: str, doc_ref: str, request_id: str, token: object):
 
 
 def stop_requested() -> bool:
-    """F175-3: the press this thread is admitting was stopped. False outside ``admitting``."""
+    """the press this thread is admitting was stopped. False outside ``admitting``."""
     current = _admitting.get()
     if current is None:
         return False

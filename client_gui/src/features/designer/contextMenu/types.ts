@@ -43,9 +43,9 @@ export type MenuItemCommand = MenuCommand | CardRunCommand
 export type ConnectedCommands = ReadonlySet<MenuItemCommand> | readonly MenuItemCommand[]
 export interface Point { readonly x: number; readonly y: number }
 export type ProjectTarget =
-  /** `more` (F148-5): opened from the root's ⋯ button. */
+  /** `more` : opened from the root's ⋯ button. */
   | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
-  /** `archived` (v02gui.0027): the Group's archive state as its row shows it; absent = not archived. */
+  /** `archived` : the Group's archive state as its row shows it; absent = not archived. */
   /** `flowTotal` (v02gui.0027 0008-T): every Flow of the Group on the server as its row knows it; absent = unknown. */
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
@@ -90,7 +90,7 @@ interface ItemDisplay {
   readonly disabledReason?: DisabledReason
   /** a ready-to-show text a disabled item gives as its tooltip and accessible description (the Flow Archive's reason, the toolbar's text); a `disabledReason` wins over it. */
   readonly tooltip?: string
-  /** v02gui.0027 (0008-T): a small line under the label (a message key of the menu and its values), e.g. Delete Group's state. */
+  /** a small line under the label (a message key of the menu and its values), e.g. Delete Group's state. */
   readonly hint?: { readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
 }
 export interface MenuAction extends ItemDisplay {

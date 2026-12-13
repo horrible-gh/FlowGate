@@ -44,7 +44,7 @@ class SelfCheckError(Exception):
 
 
 def _cleanup_runtime(runtime: Path, run_id: str, *, tracked: bool = True) -> None:
-    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` (F186-3), inside its
+    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` , inside its
     ``run`` folder only. A failure is recorded as ``cleanup_pending``; the queue's maintenance pass
     removes it with the run's capture (``tr_self_check_queue.cleanup_snapshot``)."""
     from flowgate.delivery.report.self_check import queue as queue
@@ -828,7 +828,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             cpu_limit = _reserved_cpus(run_id)
             limit = {"cpu_limit": cpu_limit} if cpu_limit is not None else {}
             # argv[0] is the found path (a venv link keeps its venv); the process starts from the
-            # real file the request checked, proved the same file at the spawn (F121-3).
+            # real file the request checked, proved the same file at the spawn.
             exec_target = _exec_target(command)
             if exec_target is not None:
                 limit["target"] = exec_target

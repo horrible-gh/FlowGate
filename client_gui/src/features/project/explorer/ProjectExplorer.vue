@@ -746,7 +746,7 @@ function onContext(
     ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
     : row.kind === 'group'
       // the Group's archive state as this row shows it (the menu offers Archive Group or Restore Group).
-      // v02gui.0027 (0008-T): and its server Flow count, which the Delete Group item says ahead of a delete.
+      // and its server Flow count, which the Delete Group item says ahead of a delete.
       ? { kind: 'group', projectId: pid, groupId: row.group.id, archived: !!row.group.archived,
           ...(typeof row.group.flowTotal === 'number' ? { flowTotal: row.group.flowTotal } : {}) }
       : { kind: 'flow', projectId: pid, groupId: row.flow.groupId, flowId: row.flow.id }

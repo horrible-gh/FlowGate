@@ -62,7 +62,7 @@
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
       <!-- the card number right after the kind name (`work #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
-      <!-- F138 v3 (C4): an AI Unavailable card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
+      <!-- an AI Unavailable card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
            title tooltip; its screen reader label is the bubble's first line. -->
       <span v-if="!data.hold && !data.discarded && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="aiTip && aiTipReason ? aiTipLine : headerTitle"
@@ -86,7 +86,7 @@
         </svg>
       </span>
       <span v-if="data.bodyUnreadable" class="flow-node-body-warning" role="img" :aria-label="t('gui.card.bodyUnreadable')" :title="t('gui.card.bodyUnreadable')" data-test="designer-canvas-node-body-warning">⚠</span>
-      <!-- F57-3 (0057 0001-R 4.3.2, Q-10): the [Q] tells whose turn it is — AI answering (blue, a pulsing ring) or Waiting for human answer
+      <!-- the [Q] tells whose turn it is — AI answering (blue, a pulsing ring) or Waiting for human answer
            (orange); without the server's word (an older server) the single mark as before. No new option. -->
       <span
         v-if="data.question"
@@ -115,7 +115,7 @@
         </svg>
         <span class="flow-node-sr">{{ integrationLabel }}</span>
       </span>
-      <!-- v02gui.0015 T2: an earlier attempt's uncommitted changes this attempt did not take (kept, not carried). -->
+      <!-- an earlier attempt's uncommitted changes this attempt did not take (kept, not carried). -->
       <span
         v-if="data.uncarried"
         class="flow-node-mark flow-node-mark--warning"
@@ -274,7 +274,7 @@ const CARD_DOCUMENT_ICONS = {
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
   // the test card's scenario — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
-  // F81-30 (Mockup 2): the test card's Instruction — a pencil.
+  // the test card's Instruction — a pencil.
   brief: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
@@ -294,7 +294,7 @@ const CARD_MARK_ICONS = {
 } as const
 
 const { t } = useI18n()
-// F57-3 (Q-10): whose turn heads the tooltip (the card state's own words), then each question as before.
+// whose turn heads the tooltip (the card state's own words), then each question as before.
 const QUESTION_TURN_LABELS = { ai_answering: 'answering_ai', awaiting_human: 'waiting_human_answer' } as const
 const questionTitle = computed(() => {
   const items = (props.data.questionWait ?? []).map(item => {
@@ -306,7 +306,7 @@ const questionTitle = computed(() => {
 })
 
 function documentLabel(doc: CardDocumentButton): string {
-  // F81-30 (Mockup 2): a blank Instruction opens its write window.
+  // a blank Instruction opens its write window.
   if (doc.brief && doc.empty) return t('gui.designer.center.card_document_brief_blank', { kind: t('gui.designer.center.card_document_brief') })
   const kind = doc.scenario ? t('gui.designer.center.card_document_scenario')
     : doc.brief ? t('gui.designer.center.card_document_brief') : doc.docType ?? t('gui.designer.center.document')
@@ -359,7 +359,7 @@ const headerTitle = computed(() => {
   const reason = cardStateReasonText(shown, t)
   return reason ? `${label} (${reason})` : label
 })
-// F138 v3 (C4): the AI Unavailable card state's bubble — "AI Unavailable · <cause>" and where the cause is seen
+// the AI Unavailable card state's bubble — "AI Unavailable · <cause>" and where the cause is seen
 const aiTip = computed(() => !props.data.gateState && props.data.cardState?.key === 'ai_unavailable')
 const aiTipLabel = computed(() => (headerState.value ? t(headerState.value.labelKey) : ''))
 const aiTipReason = computed(() => aiUnavailableTipReason(headerState.value, t))
@@ -368,7 +368,7 @@ const aiTipId = computed(() => `ai-unavailable-tip-${props.id}`)
 const stateBadge = ref<HTMLElement | null>(null)
 const aiTipOpen = ref(false)
 
-/** v02gui.0015 T2: the Not handed over mark's name and its hover sentence (a count that could not be read is said so). */
+/** the Not handed over mark's name and its hover sentence (a count that could not be read is said so). */
 const uncarriedLabel = computed(() => {
   const value = props.data.uncarried
   if (!value) return ''

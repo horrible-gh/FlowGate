@@ -78,7 +78,7 @@ export interface DesignerMenuServerDeps {
   } | null
   /** The Flow's display name as the Project Explorer shows it now; null once gone. */
   readonly flow: (projectId: string, flowId: string) => string | null
-  /** `identifier` (v02gui.0012) is sent only when it changed; it renames the module key, so the Group's Flow ids change. */
+  /** `identifier`  is sent only when it changed; it renames the module key, so the Group's Flow ids change. */
   readonly renameGroup: (projectId: string, groupId: string, title: string, identifier?: string) => Promise<MenuActionResult>
   /**
    * a Group's display-only archive (the Archive Group window) and restore (Restore Group runs at once). Its
@@ -87,7 +87,7 @@ export interface DesignerMenuServerDeps {
   readonly archiveGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>
   readonly restoreGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>
   /**
-   * v02gui.0027 (0008-T): deletes an empty Group (only its module record). A Group with Flows is refused with 409
+   * deletes an empty Group (only its module record). A Group with Flows is refused with 409
    * `module_not_empty` and the count in the refusal. Absent: the Group menu has no Delete Group.
    */
   readonly deleteGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>

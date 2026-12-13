@@ -59,10 +59,10 @@ export default {
       waiting_for: 'Waiting for the \'{title}\' card\'s conflict to be resolved',
       waiting_behind: 'Waiting for the \'{title}\' card\'s merge to end',
       waiting_turn: 'Waiting for its turn to merge',
-      // v02gui.0015 T4 — the result failed the integration's syntax check.
+      // the result failed the integration's syntax check.
       verification_failed: 'Not merged: a file of the result has a syntax error. To redo the work, stop and run again (a new attempt opens).',
     },
-    // v02gui.0015 T2 — an earlier attempt's uncommitted changes the card's attempt did not take.
+    // an earlier attempt's uncommitted changes the card's attempt did not take.
     uncarried: {
       flag: 'Not carried {files}',
       flag_unknown: 'Not carried ?',
@@ -207,7 +207,7 @@ export default {
       auto_reject_failed: 'Could not reject automatically after the review',
       awaiting_author_revision: 'Waiting for the author to revise',
     },
-    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: "The card AI's owner has no access to this project",
       owner_inactive: "The card AI's owner account is inactive",
@@ -246,7 +246,7 @@ export default {
       incomplete: 'Incomplete',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: 'Waiting for an answer',
-      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      // the card [Q] split by whose turn it is (`question_state`).
       answering_ai: 'AI answering',
       waiting_human_answer: 'Awaiting a person',
       waiting_writer: 'Waiting for its writer',

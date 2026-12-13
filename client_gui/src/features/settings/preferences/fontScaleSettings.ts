@@ -1,4 +1,4 @@
-// Reading and saving the Designer font size (F160-3): the six designer_font_scale_* fields of the logged-in person's
+// Reading and saving the Designer font size: the six designer_font_scale_* fields of the logged-in person's
 // GET / PATCH /api/v1/me/ui-settings. The server keeps one row per person, so every browser of the account shows the
 // same sizes. The values on screen are core/display/fontScale.ts's; this file only fills and saves them.
 //

@@ -168,7 +168,7 @@ def _eol_normalized_merge(root: Path, path: str) -> Optional[tuple[int, bytes]]:
 def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
     """The text a conflict window works on for ``path``: the worktree file — or, for a path the Graph Time Machine
     parked and still unmerged, its three stages merged in memory (ours = the current content, base = the reflection's
-    after, theirs = its before; zdiff3 markers). The worktree file itself is not written (F99-4)."""
+    after, theirs = its before; zdiff3 markers). The worktree file itself is not written."""
     from flowgate.delivery.gate.merge import review as _gs
     try:
         current = (root / path).read_text(encoding="utf-8", errors="replace")
@@ -610,7 +610,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
 
 
 def _delete_session_file(root: Path, path: str, target: Optional[Path]) -> None:
-    """F161-2: ``git rm`` exactly one session file (resolve by deleting it).
+    """``git rm`` exactly one session file (resolve by deleting it).
 
     The session row is turned into the real Git path and handed to Git as a LITERAL
     pathspec (``--literal-pathspecs``, no ``-r``), so ``*``, ``?``, ``[`` or ``:(...)`` in a

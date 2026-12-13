@@ -26,7 +26,7 @@ def _instant(value):
 
 
 def run_of_attempt(run, attempt_id) -> bool:
-    """F172-9: the test run was made during the attempt (created at or after its opening). A test run records its
+    """the test run was made during the attempt (created at or after its opening). A test run records its
     start to the second (``now_iso``) and an attempt its opening to the millisecond (``utc_now_ms``), so the opening is
     compared to the second. Unreadable times are no proof: the run is not the attempt's."""
     from flowgate.infra.db.connection import get_store
