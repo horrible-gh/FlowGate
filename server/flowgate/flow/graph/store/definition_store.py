@@ -112,6 +112,45 @@ def replace_draft_content(flow_id: str, nodes: list[dict], edges: list[dict]) ->
         )
 
 
+def rebase_draft(flow_id: str, draft_version: int, base_revision_no: int) -> int:
+    """F187-2: the draft an idle run's save adoption confirmed (``confirm.adopt_saved_draft``) stays as the Flow's draft,
+    on the revision it became, with its version: a later save still compares its ``draft_version`` with it, so a save
+    made on an older read is refused (``draft_version_conflict``) instead of starting a new draft over the adopted
+    one. ``updated_at`` is left as it was (``settled_draft``). Returns affected rows."""
+    return get_store()._execute_affected(
+        "UPDATE graph_drafts SET base_revision_no = ? WHERE group_id = ? AND draft_version = ?",
+        [base_revision_no, flow_id, draft_version],
+    )
+
+
+def settled_draft(flow_id: str, record: Optional[dict] = None) -> bool:
+    """F187-2: ``record`` (the Flow's draft when omitted) holds nothing to confirm: it is the draft an idle run's save
+    adoption made the latest revision of (``rebase_draft``) — on that revision, the version it was made from, saved no
+    later than it was confirmed, the same nodes and edges."""
+    record = record if record is not None else draft(flow_id)
+    if record is None:
+        return False
+    latest = latest_revision_no(flow_id)
+    if latest is None or record.get("base_revision_no") != latest:
+        return False
+    rev = revision(flow_id, latest)
+    if rev is None or rev.get("source_draft_version") != record.get("draft_version"):
+        return False
+    saved, confirmed = _instant(record.get("updated_at")), _instant(rev.get("confirmed_at"))
+    if saved is None or confirmed is None or saved > confirmed:
+        return False
+    return rev["nodes"] == record["nodes"] and rev["edges"] == record["edges"]
+
+
+def _instant(value: Any) -> Optional[str]:
+    """A stored ``utc_now_ms`` instant (an ISO string, or a driver's datetime) in one comparable form."""
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        value = value.isoformat(timespec="milliseconds")
+    return str(value).replace(" ", "T")
+
+
 def delete_draft(flow_id: str) -> None:
     """Q-W8 ⑦: nodes and edges go with it (CASCADE, and explicitly for FK-off SQLite connections)."""
     store = get_store()
