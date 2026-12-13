@@ -1,7 +1,7 @@
 <template>
   <div class="gw-folder" data-test="git-folder" :data-folder="folder.folder" :data-open="folder.open ? 'true' : 'false'">
     <!-- On a phone or tablet the head is a <label> of its checkbox: its padding and the gap before the fold button press
-         the checkbox; the fold button keeps its own action (F91-17). Its children stay the checkbox and the fold button. -->
+         the checkbox; the fold button keeps its own action. Its children stay the checkbox and the fold button. -->
     <component :is="isDesktop ? 'div' : 'label'" class="gw-folder-head">
       <!-- v27 `gw-dir-select`: its own control, apart from the fold button; all / some / none of the
            folder's selectable files (folded or past the limit included). -->

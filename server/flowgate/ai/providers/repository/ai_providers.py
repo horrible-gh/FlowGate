@@ -19,7 +19,7 @@ Owner scope (migration 131): a row is owned by the system
 owner_user_id). Projects no longer own rows, and since migration 135 keep no usage policy
 either (project_access is stored but no longer read). The "global" scope below means SYSTEM rows only: a
 user's own AI never appears in list_scope(None)/get_row(None, ...)/get_secret(), so the
-server's fallback chains never pick it up. the earlier change the discussion: an owner may select their
+server's fallback chains never pick it up. An owner may select their
 own remote-CLI AI explicitly; such a run reads it through get_runnable_row(id, requester), which
 returns a user row only to that row's owner, and it executes on the owner's Agent.
 The project_id branch stays for pre-131 callers and reads nothing after the migration.
@@ -391,7 +391,7 @@ def get_system_default_provider_id() -> Optional[str]:
 
 def get_project_ai_state(project_id: str) -> Optional[dict]:
     """The project's tri-state columns, or None when no project_settings row exists
-    (row absence = inherit, the earlier implementation)."""
+    (row absence = inherit)."""
     return get_store()._fetch_one(
         "SELECT ai_mode, ai_default_provider_id, updated_at FROM project_settings "
         "WHERE project_id = ?",
@@ -405,7 +405,7 @@ def upsert_project_ai_state(
     ai_default_provider_id: Optional[str],
 ) -> None:
     """Persist the tri-state mode + project default. Mode-only transitions call this
-    directly and never touch ai_providers rows (list preservation, the earlier implementation)."""
+    directly and never touch ai_providers rows (list preservation)."""
     get_store()._execute(
         "INSERT INTO project_settings (project_id, ai_mode, ai_default_provider_id, tr_self_check_enabled, updated_at) "
         "VALUES (?, ?, ?, 1, ?) "

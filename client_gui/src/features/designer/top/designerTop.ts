@@ -5,8 +5,8 @@
 //
 // The parts only emit commands. The DesignerShell handles the ones whose target already exists
 // (left / right panel display, panel tabs, run button state, density choice); every other
-// command is the event boundary a later Feature group wires (0001-R §8). No keyboard shortcut is
-// assigned or shown here — shortcuts are decided in a later step (0001-R §6.7, 0007-T §7).
+// command is the event boundary a later Feature group wires. No keyboard shortcut is
+// assigned or shown here — shortcuts are decided in a later step.
 //
 // (CH contract D): alignment / layout is a submenu of the Edit menu and the Toolbar's
 // alignment / layout ▾ drop-down, both listing the same commands — six alignment and two equal distribution of the selected cards
@@ -34,7 +34,7 @@ export type DesignerTopCommand =
   | 'flow.new'
   | 'flow.open'
   | 'flow.close'
-  /** F160-3: File › Preferences… — opens the Preferences window (always available). */
+  /** File › Preferences… — opens the Preferences window (always available). */
   | 'designer.preferences'
   | 'designer.close'
   | 'edit.undo'
@@ -61,14 +61,14 @@ export type DesignerTopCommand =
   | 'view.attachments'
   /** 0078: the toolbar's [터미널] (admins only) — opens the open Flow's terminal window. */
   | 'view.terminal'
-  /** F163-5: the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
+  /** the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
   | 'view.files'
   | 'view.fit'
   | 'view.zoom-in'
   | 'view.zoom-out'
   | 'view.zoom-reset'
   /**
-   * Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each; F163-5: also the right tools'
+   * Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each; also the right tools'
    * order and places, every closed tab on again, the File tool closed.
    */
   | 'window.reset-layout'
@@ -149,7 +149,7 @@ export const DESIGNER_DENSITIES: readonly DesignerDensity[] = ['wide', 'normal',
 
 /**
  * the step, in Canvas (Graph) units, a card drag moves in at each density — widest
- * first, coarse to fine. 0018-TR rework: the step is a lattice — the dragged card lands on the nearest Graph
+ * first, coarse to fine. The step is a lattice — the dragged card lands on the nearest Graph
  * point whose x and y are whole steps, the other dragged cards keep their offset to it (canvasView.ts
  * stepGroupMove), so a dragged selection keeps its relative layout — and the Canvas dot grid draws exactly that
  * lattice (canvasView.ts canvasDotGrid), so a density shows its own dot spacing. freeform (`null`) forces no step
@@ -168,7 +168,7 @@ export const DENSITY_MOVE_STEP: Readonly<Record<DesignerDensity, number | null>>
 })
 
 /**
- * F160-4: the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
+ * the density a person chose to start in (the server's `designer_start_density`: wide / normal / narrow /
  * freeform) as the Designer's density. `freeform` is the server's name for `free`; anything else unknown is `normal`.
  */
 export function densityFromStart(value: string): DesignerDensity {
@@ -176,12 +176,12 @@ export function densityFromStart(value: string): DesignerDensity {
   return DESIGNER_DENSITIES.find((density) => density === value) ?? 'normal'
 }
 
-/** Independent display areas: shown / hidden, drawn as check items (0001-R §3.5). */
+/** Independent display areas: shown / hidden, drawn as check items. */
 export type DesignerWindowPanel = 'left' | 'right' | 'inspector' | 'minimap'
 
 export const DESIGNER_WINDOW_PANELS: readonly DesignerWindowPanel[] = ['left', 'right', 'inspector', 'minimap']
 
-/** Tabs inside the left / right panels: move targets, one active per panel (0001-R §3.5). */
+/** Tabs inside the left / right panels: move targets, one active per panel. */
 export type DesignerWindowTab = 'project' | 'file' | 'palette' | 'conversation' | 'git'
 
 /** Window menu tab groups, one per panel, in display order. */
@@ -194,11 +194,11 @@ export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])
 export interface DesignerWindowState {
   panels: Readonly<Record<DesignerWindowPanel, boolean>>
   activeTabs: readonly DesignerWindowTab[]
-  /** F160-4: the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
+  /** the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
   hiddenTabs?: readonly DesignerWindowTab[]
 }
 
-/** Global search scopes (0001-R §2.2). */
+/** Global search scopes. */
 export type DesignerSearchScope = 'all' | 'flow' | 'node' | 'file' | 'document'
 
 export const DESIGNER_SEARCH_SCOPES: readonly DesignerSearchScope[] = ['all', 'flow', 'node', 'file', 'document']
@@ -242,7 +242,7 @@ export interface DesignerMenu {
 const item = (cmd: DesignerTopCommand, label: string): DesignerMenuEntry => ({ kind: 'command', command: cmd, label })
 const separator: DesignerMenuEntry = { kind: 'separator' }
 
-/** The six menus in display order. No AI menu, no Save / Save As (0001-R §3 / §3.1). */
+/** The six menus in display order. No AI menu, no Save / Save As. */
 export const DESIGNER_MENUS: readonly DesignerMenu[] = [
   {
     key: 'file',
@@ -361,7 +361,7 @@ export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): bo
 }
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-5 / Q-7) — the phase the run buttons and the Run menu follow for a server run: the run's
+ * the phase the run buttons and the Run menu follow for a server run: the run's
  * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it reads
  * "Running · Q Answering" on the band and offers what a running run offers — Pause / Stop, which the server takes for
  * such an idle run too (`pause_run` idle -> paused, `stop_run` stops the answering AI and hands the question to a
@@ -379,7 +379,7 @@ const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCo
 /**
  * Screen state of the top band, owned by one DesignerShell like its layout. The current density is never persisted (the
  * View menu changes this screen only); a Designer starts at the density the person chose in the Preferences window
- * (F160-4, `designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
+ * (`designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
  */
 export interface DesignerTopState {
   runPhase: DesignerRunPhase
@@ -430,7 +430,7 @@ export interface DesignerRunBand {
   readonly pendingCount: number
   readonly pendingNodeKeys: readonly string[]
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-5): an AI holds a card's question of this run now (the server's `qa_responding`) — the
+   * an AI holds a card's question of this run now (the server's `qa_responding`) — the
    * band reads "실행 중 · Q 답변 중", an idle run whose card's question an AI holds included. False when not told and
    * on a stopping run (its stop stops the answering AI too, Q-7).
    */
@@ -453,9 +453,9 @@ export interface DesignerRunFacts {
   readonly executionLimit?: number | null
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
-  /** F57-3: the server's `qa_responding` (absent: not told). */
+  /** the server's `qa_responding` (absent: not told). */
   readonly qaResponding?: boolean
-  /** F57-3: the run read's `qa_responders` (absent: not told). */
+  /** the run read's `qa_responders` (absent: not told). */
   readonly qaResponders?: readonly DesignerQaResponderLabel[]
 }
 
@@ -497,21 +497,21 @@ const IDLE_REASON_TONES: Readonly<Record<string, DesignerRunBandTone>> = {
 }
 
 export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'> & Partial<Pick<DesignerRunBand, 'qaResponding'>>): DesignerRunBandTone {
-  // F57-3 (Q-5): an AI answering a card's question is the run working — the running colour, whatever the server's status.
+  // an AI answering a card's question is the run working — the running colour, whatever the server's status.
   if (band.phase === 'running' || (band.qaResponding === true && band.phase !== 'stopping')) return 'info'
   if (band.phase === 'paused') return 'warning'
   if (band.phase === 'idle') return IDLE_REASON_TONES[band.idleReason ?? ''] ?? 'neutral'
   return 'neutral'
 }
 
-// --- menu targets (v02.0042 / v02.0043) ---------------------------------
+// --- menu targets ---------------------------------
 
 /**
  * What the Designer holds for the menus to act on. `flow` is the work target of 0042 — an open
  * Flow — behind the Edit / Run / View commands, the layout density and Flow Close. `project` is
  * the Project context (the Project opened with Open, 0040) behind the Group / Flow commands,
  * their recent lists and Project Close. `group` is a Group row chosen in the Project Explorer,
- * behind Group Close. The File menu follows each command's own precondition (0043 0001-R §3),
+ * behind Group Close. The File menu follows each command's own precondition,
  * not the work target alone: without it a first Flow could never be opened from the menu.
  */
 export interface DesignerMenuTargets {
@@ -527,7 +527,7 @@ export interface DesignerMenuTargets {
   canRedo?: boolean
   /** how many cards of the open Flow are selected (alignment 2+, equal distribution 3+). */
   selectedCount?: number
-  /** F154-7: copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
+  /** copied cards can be pasted on the open Flow (left out: the command follows the open Flow alone). */
   canPaste?: boolean
   /** a run command of the open Flow is being answered (every run command waits). */
   runBusy?: boolean
@@ -549,7 +549,7 @@ export const NO_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: fal
 
 /**
  * Commands that never wait for a target (0039 confirmed design 15-designer-shell-initial-state-v7):
- * creating / opening a Project, the Preferences window (F160-3), closing the Designer, Help and the Header entries. The Window
+ * creating / opening a Project, the Preferences window, closing the Designer, Help and the Header entries. The Window
  * menu stays available as a whole, its one command (Reset Window Layout) included.
  */
 const ALWAYS_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>([
@@ -593,7 +593,7 @@ export function isMenuCommandEnabled(
   if (targets.readOnly && (cmd.startsWith('run.') || (cmd.startsWith('edit.') && !['edit.select-all', 'edit.select-mode', 'edit.copy'].includes(cmd)))) return false
   if (cmd === 'edit.undo') return targets.canUndo !== false
   if (cmd === 'edit.redo') return targets.canRedo !== false
-  // F154-7: Cut / Copy / Delete need a selected card, Paste copied cards of this Flow.
+  // Cut / Copy / Delete need a selected card, Paste copied cards of this Flow.
   if (cmd === 'edit.cut' || cmd === 'edit.copy' || cmd === 'edit.delete') return targets.selectedCount === undefined || targets.selectedCount > 0
   if (cmd === 'edit.paste') return targets.canPaste !== false
   const minimum = arrangeSelectionMinimum(cmd)

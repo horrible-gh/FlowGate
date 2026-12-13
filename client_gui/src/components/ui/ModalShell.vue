@@ -89,7 +89,7 @@ const surfaceRef = ref<HTMLElement | null>(null)
 const overlayZIndex = ref(0)
 // A real second counter tick, not `overlayZIndex + 1`: the latter only reserves a value
 // one-above without ever telling the shared counter it was used, so the very next
-// unrelated allocation (e.g. a ContextMenu opened from inside this modal, the earlier implementation)
+// unrelated allocation (e.g. a ContextMenu opened from inside this modal)
 // could land on that same "+1" value and tie with this surface instead of clearing it.
 const surfaceZIndex = ref(0)
 // Opened from the Designer, the dialog follows its overall font size zoom (1 elsewhere). It stays centred

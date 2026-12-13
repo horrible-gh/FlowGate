@@ -171,7 +171,7 @@ def _restore_omitted_execution_metadata(
     """Preserve stored execution metadata for true partial sequence edits.
 
     An explicitly supplied null/0 still clears or disables a field.  Only an absent key is
-    restored. the earlier implementation: an item that names its row (``item_id``) is restored
+    restored. An item that names its row (``item_id``) is restored
     from exactly that row. Only an item without one falls back to the old heuristic — type
     +label identifying one unique, unprotected pending row — so reorder survives while a
     retyped/ambiguous row never inherits another step's policy.

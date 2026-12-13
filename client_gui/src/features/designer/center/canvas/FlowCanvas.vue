@@ -9,7 +9,7 @@
        no empty-Graph text and no ownership badge; an Edge can be selected
        (click) and, when deletable, removed (its remove button or Delete / Backspace).
        while a connection is dragged (`is-connecting`) every
-       connectable card is a drop area as a whole (FlowNodeCard). the earlier implementation: nothing is laid
+       connectable card is a drop area as a whole (FlowNodeCard). Nothing is laid
        over the Canvas (no edit note); an Edge gets its two Nodes so it attaches to the facing
        sides (FlowEdgePath); the last validation's problems only mark their cards / lines.
        in the Toolbar's [선택] mode (`select-mode`) a
@@ -18,7 +18,7 @@
        Out of the mode every Vue Flow setting is the one it had before.
        a dragged card (or the dragged selection) moves in whole steps of
        `move-step` (the density's) while it is dragged and where it is dropped; none = Autonomous.
-       0018-TR rework: the dot grid is that step's lattice (a dot on every whole-step Graph point, following
+       the dot grid is that step's lattice (a dot on every whole-step Graph point, following
        pan / zoom), and a dragged card lands on one of its dots; Autonomous has no lattice and shows no grid.
        a right click on a card opens its context menu (the shared ContextMenu, `card-menu` gives
        the items) — Hold Settings / Release and, on a done card, Rewind; the chosen item goes up as `node-menu`.
@@ -53,7 +53,7 @@
     @keydown="onKeydown"
     @contextmenu="onCanvasContextMenu"
   >
-    <!-- Dot grid drawn here (no extra Vue Flow package); it follows pan / zoom. 0018-TR rework: its dots are
+    <!-- Dot grid drawn here (no extra Vue Flow package); it follows pan / zoom. Its dots are
          the move step's lattice points (canvasView.ts canvasDotGrid). -->
     <div
       v-if="grid"
@@ -160,8 +160,8 @@
 // Input: Flow id / name, FlowGraph, stored Viewport (may be none), selected Node id.
 // Output: `select-node` (Node id or null), `viewport-change`, and
 // `viewport-commit` (a user pan / zoom ended — Vue Flow reports no end for a programmatic fit)
-// and `nodes-move` (movable Nodes were dropped — the earlier change the earlier implementation: one event per drop). Never calls an API, changes the session, edits
-// the Graph or handles tabs. the earlier change: `canvas-resize` — the Canvas area size Vue Flow
+// and `nodes-move` (movable Nodes were dropped — one event per drop). Never calls an API, changes the session, edits
+// the Graph or handles tabs. `canvas-resize` — the Canvas area size Vue Flow
 // measured (it watches the resize itself), when shown and on every change, for the MiniMap.
 // `node-sizes` — the size Vue Flow measured for each card (the size nodeRect gives the
 // Edges), when measured and on every change, for auto-layout and the MiniMap's lines.
@@ -181,7 +181,7 @@
 // Pan bound: the view never goes further up or left than CANVAS_EDGE_MARGIN past the top-most /
 // left-most Node; right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
 //
-// F116 line focus: on a Flow that branches into lines, a click on a card or an arrow keeps that line bright and fades
+// line focus: on a Flow that branches into lines, a click on a card or an arrow keeps that line bright and fades
 // the others (lineBands lineFocus); a second click on the same card / arrow, or a click on the blank Canvas, shows
 // every line again. Not in [선택] mode, and nothing fades on a Flow of one line.
 //
@@ -207,7 +207,7 @@
 // drop reports the stepped positions.
 // No step (freeform) leaves the drag as Vue Flow makes it. A new step moves no card.
 //
-// 0018-TR rework — the step is a lattice: the card under the pointer lands on the whole-step Graph point nearest
+// the step is a lattice: the card under the pointer lands on the whole-step Graph point nearest
 // to the pointer (the others keep their offset to it), a drop pushed back inside the origin moves in whole steps,
 // and the dot grid draws exactly those points (canvasView.ts canvasDotGrid) — a new step redraws the grid only.
 import '@vue-flow/core/dist/style.css'
@@ -286,7 +286,7 @@ const props = withDefaults(
     cardMenu?: ((nodeId: string) => readonly FlowCardMenuItem[]) | null
     /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
     holds?: ReadonlyMap<string, boolean>
-    /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+    /** the discarded cards as the session judges them (by node id); absent = from the node runs. */
     discards?: ReadonlyMap<string, boolean>
   }>(),
   { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null },
@@ -308,9 +308,9 @@ const emit = defineEmits<{
   'cancel-placement': []
   'node-connect': [connection: { source: string; target: string }]
   'node-remove': [nodeId: string]
-  /** F154-7: Delete / Backspace on a multi-selection. */
+  /** Delete / Backspace on a multi-selection. */
   'nodes-remove': [nodeIds: string[]]
-  /** F154-7: Ctrl / Cmd + C · X · V on the selected cards. */
+  /** Ctrl / Cmd + C · X · V on the selected cards. */
   'card-edit': [command: 'copy' | 'cut' | 'paste', nodeIds: string[]]
   'edge-remove': [edgeId: string]
   undo: []
@@ -350,7 +350,7 @@ const issueMap = computed(() => {
 const selection = computed<readonly string[]>(() =>
   props.selectedNodeIds.length > 0 ? props.selectedNodeIds : props.selectedNodeId === null ? [] : [props.selectedNodeId],
 )
-// ── the earlier change: a card held in a drag stays under the pointer ──────────────────────────────────────
+// ── a card held in a drag stays under the pointer ──────────────────────────────────────
 // Vue Flow is handed the whole Graph again whenever it changes — a placed card's draft save answering its key (the
 // `tmp_` card is renamed), another edit, a validation or run mark — and puts every card where the Graph has it. A
 // card the person holds is not put back: it stays where the drag shows it, and a held card the Graph renamed keeps
@@ -378,7 +378,7 @@ function graphIdOf(id: string): string {
   return id
 }
 
-// ── F116: the line focus ─────────────────────────────────────────────────────────────────────────────────────
+// ── the line focus ─────────────────────────────────────────────────────────────────────────────────────
 /** The person clicked the focused card / arrow again: every line is shown until the selection changes. */
 const lineFocusReleased = ref(false)
 /** The focused line's cards and arrows, or null (every line shown). */
@@ -443,7 +443,7 @@ let fitted = props.viewport !== null
 let nodesMeasured = false
 
 /**
- * 0018-TR rework: the move step's dot grid on the Viewport Vue Flow draws the cards with (its own transform, which
+ * the move step's dot grid on the Viewport Vue Flow draws the cards with (its own transform, which
  * also holds a first view it constrained without reporting it); none for freeform.
  */
 const grid = computed(() => canvasDotGrid(flow.value?.viewport.value ?? liveViewport.value, props.moveStep))
@@ -506,7 +506,7 @@ async function applyViewRequest(request: CanvasViewRequest) {
 }
 
 function onNodeClick({ node }: NodeMouseEvent) {
-  // F116: a second click on the card alone selected shows every line again (a third focuses its line once more).
+  // a second click on the card alone selected shows every line again (a third focuses its line once more).
   const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
   lineFocusReleased.value = again ? !lineFocusReleased.value : false
   selectedEdgeId.value = null
@@ -551,7 +551,7 @@ function onPaneClick(event: MouseEvent) {
   emit('select-node', null)
 }
 
-// ── the earlier change the earlier implementation: a card's context menu ───────────────────────────────────────────────
+// ── a card's context menu ───────────────────────────────────────────────
 
 const cardMenuEl = ref<InstanceType<typeof ContextMenu> | null>(null)
 /** The card whose menu is open, or null. */
@@ -589,7 +589,7 @@ function onCardMenuSelect(entry: ContextMenuItem) {
   if (nodeId !== null) emit('node-menu', nodeId, entry.key as FlowCardMenuKey)
 }
 
-// ── the earlier change the earlier implementation: the Designer context menu ─────────────────────────────────────────────
+// ── the Designer context menu ─────────────────────────────────────────────
 
 const contextMenu = inject<CanvasContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 let releaseGuard: (() => void) | null = null
@@ -614,10 +614,10 @@ function onCanvasContextMenu(event: MouseEvent) {
   contextMenu.canvas(event, { flowId: props.flowId, kind: 'canvas', canvas, fallback: canvasEl.value })
 }
 
-// ── the earlier change the earlier implementation: Edge selection and removal ───────────────────────────────────────
+// ── Edge selection and removal ───────────────────────────────────────
 
 function onEdgeClick({ edge }: EdgeMouseEvent) {
-  // F116: a second click on the selected arrow shows every line again.
+  // a second click on the selected arrow shows every line again.
   lineFocusReleased.value = selectedEdgeId.value === edge.id ? !lineFocusReleased.value : false
   selectedEdgeId.value = edge.id
   // The whole Node selection ends, one Node or a [선택] group (selectedNodeId is null for a group).
@@ -771,7 +771,7 @@ function onKeydown(event: KeyboardEvent) {
     emit('undo')
     return
   }
-  // F154-7: copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
+  // copy / cut / paste of the selected cards; text selected on the page keeps the browser's copy.
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
     const key = event.key.toLowerCase()
     const command = key === 'c' || event.code === 'KeyC' ? 'copy' : key === 'x' || event.code === 'KeyX' ? 'cut' : key === 'v' || event.code === 'KeyV' ? 'paste' : null

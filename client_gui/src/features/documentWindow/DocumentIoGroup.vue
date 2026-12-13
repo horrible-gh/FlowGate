@@ -43,16 +43,16 @@ const props = defineProps<{
   projectId?: string | null
   groupId?: string | null
   /**
-   * : the card coordinates of the line this group belongs to. the earlier change: or
+   * : the card coordinates of the line this group belongs to. or
    * the window's standalone edit target; without either the upload targets the document itself (the server decides).
    */
   card?: DocumentEditTarget | null
   /**
-   * F81: the line keeps its [업로드] off and says why (the tooltip), whatever the document allows — a test card's
+   * the line keeps its [업로드] off and says why (the tooltip), whatever the document allows — a test card's
    * report is made again by the server from the case results, so an uploaded file would be overwritten.
    */
   uploadOff?: string | null
-  /** F81: the line draws no [업로드] at all (a test card's report); download stays. Omitted = drawn as before. */
+  /** the line draws no [업로드] at all (a test card's report); download stays. Omitted = drawn as before. */
   uploadHidden?: boolean
 }>()
 

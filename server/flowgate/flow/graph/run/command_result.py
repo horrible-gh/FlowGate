@@ -126,7 +126,7 @@ def _stage_failed_detail(data: dict, event: dict) -> Optional[str]:
     shown = cause
     if cause and isinstance(code, str) and code and code not in str(cause):
         shown = f"{cause}: {code}"
-    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [Details] full text tells it
+    # a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [Details] full text tells it
     reason = extra.get("reason")
     if shown and isinstance(reason, str) and reason and reason not in str(shown):
         shown = f"{shown}: {reason}"
@@ -149,7 +149,7 @@ def _start_refusal_cause(data: dict) -> Optional[dict]:
 
 
 def _assignment_refusal_cause(data: dict) -> Optional[dict]:
-    """F138 v3 (C10, Draft §2): a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
+    """a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
     start refusal tells -- its assignment cause (``inactive``, ``deleted`` ...) as the reason code (``ai_disabled``,
     ``ai_deleted`` ...) with the AI and its owner. None for a cause with no reason code."""
     from flowgate.ai.roles import availability
@@ -395,7 +395,7 @@ def _refusal_key(record: dict) -> Optional[tuple]:
 
 
 def _one_refusal_each(records: list[dict]) -> list[dict]:
-    """F138 v3 (C8): a command's refused start of the same card, role and AI for the same code is one "Execute" message --
+    """a command's refused start of the same card, role and AI for the same code is one "Execute" message --
     a second record of the same refusal is left out of the result (message and count); the records stay stored."""
     seen: set[tuple] = set()
     kept = []
@@ -527,7 +527,7 @@ def _release_of(run_id: str, key: str, found: dict) -> Optional[str]:
     never from the reason text. A system error: None (the automatic retry takes it). ``issuer_lacks_approve``:
     ``issuer_permission`` (before the author, 0083). A person's document (the latest result review's ``author`` is the
     person, an assigned attempt): ``new_submission``. A spent budget of an AI's document with its reviewer and rework AI:
-    None (the next command requests it again, the earlier implementation). Any other: ``memo_rereview``. A failed read: None. A read only."""
+    None (the next command requests it again). Any other: ``memo_rereview``. A failed read: None. A read only."""
     from flowgate.flow.card.intervention import reasons  # noqa: PLC0415
     from flowgate.flow.card.settings.runtime import run_reads  # noqa: PLC0415
     from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415

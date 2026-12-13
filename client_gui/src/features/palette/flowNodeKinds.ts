@@ -83,7 +83,7 @@ function isKnown<T extends string>(list: readonly T[], value: string): value is 
 
 /**
  * v7 (0035 insp.js iconOf / colorOf): a Bug (B) root — a requirement Node whose document is a B — takes the bug
- * glyph and the red accent. the earlier change the earlier implementation (B4): one rule for the Canvas card head and the Inspector header.
+ * glyph and the red accent. One rule for the Canvas card head and the Inspector header.
  */
 const BUG_KIND = { icon: 'M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z M4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2', accent: '#ef4444' }
 
@@ -164,7 +164,7 @@ export const HEADER_GLYPHS = {
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2',
   canceled: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8 8l8 8 M16 8l-8 8',
   check: 'M5 12l4 4L19 6',
-  /** v02gui.0029: approved after the review count ran out - the check with an exclamation mark beside it. */
+  /** approved after the review count ran out - the check with an exclamation mark beside it. */
   checkAlert: 'M3 12.5l4 4L15 8 M20 5v8 M20 17.5h.01',
   error: 'M4 4l16 16 M20 4L4 20 M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20',
   warning: 'M8 3h8l5 5v8l-5 5H8l-5-5V8z M12 7v6 M12 17h.01',

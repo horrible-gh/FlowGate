@@ -334,7 +334,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
 
 /* (B2): the unreadable-body mark — a glyph the size of the state badge's words, in the
    warning colour; it never gives way, so the state badge before it stays the line's main state.
-   0015-T T4: it follows the badge (or the name) in the value, closer than the value's usual gap. */
+   it follows the badge (or the name) in the value, closer than the value's usual gap. */
 .inspector-slot-unreadable {
   flex: 0 0 auto;
   color: var(--fg2-status-warning-fg);
@@ -464,7 +464,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   color: #9cb1c7;
 }
 
-/* a document without a body. the earlier change the earlier implementation (B4): the dashed frame is the line without a document's;
+/* a document without a body. the dashed frame is the line without a document's;
    a blank line keeps the usual frame (the document is there) and says "본문 비어 있음" in the muted words. */
 .inspector-slot.is-blank {
   border-color: #33506e;

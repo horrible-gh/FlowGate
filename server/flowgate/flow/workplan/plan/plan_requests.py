@@ -33,7 +33,7 @@ def auto_plan_body(
     """
     counts = workflow_type_counts(workflow_items)
     ordered = [entry["code"] for entry in list_countable_types(project_id)]
-    # F99-5: a retired T2 (→ TR2) slot of the sequence is not carried into a new plan.
+    # a retired T2 (→ TR2) slot of the sequence is not carried into a new plan.
     quantities = {code: (0 if _is_retired_type(code) else counts.get(code, 0)) for code in ordered}
 
     chain = _effective_chain(project_id)

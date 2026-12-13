@@ -159,7 +159,7 @@ export const deleteWorkspace = (id: string) =>
 export const listMemberCandidates = async (id: string, q: string) =>
   (await call(() => getRequest<{ users: MemberCandidate[] }>(`${ws(id)}/member-candidates`, { q }), 'load_failed')).users
 
-// ── Access changes (v02test.0090): preview first, then apply with the revision ────────────
+// ── Access changes: preview first, then apply with the revision ────────────
 // Every change of who may do what — workspace members and defaults, teams, project roles — goes
 // through the server's common change path. The same method, path and body are sent twice: first with
 // `?preview=true` (nothing is written; the answer is { revision, impact }), then with
@@ -226,7 +226,7 @@ export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unk
 export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
-// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// ── Teams added to a workspace ─────────────────────────────────
 // Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
 // never owner) and its people become members. Adding / changing / taking out goes through the
 // common change path like the other access changes.
@@ -309,13 +309,13 @@ export const revokeResource = (id: string, resourceType: ResourceType, resourceI
 export const listSystemUsers = () =>
   call(() => getRequest<SystemUsersResponse>(`${API}/system/users`), 'load_failed')
 
-/** One person with the teams they are in and the final role on each project (v02test.0090). */
+/** One person with the teams they are in and the final role on each project. */
 export const getSystemUser = (id: string) =>
   call(() => getRequest<SystemUserDetail>(user(id)), 'load_failed')
 
 /**
  * A FlowGate account: only the four fields the server reads; workspace_id is never sent.
- * An OS user (v02test.0090): auth_source 'os' with the OS account name, the name, is_admin and the
+ * An OS user: auth_source 'os' with the OS account name, the name, is_admin and the
  * email only when one was typed (optional); never start or a password.
  */
 export const createSystemUser = (input: CreateUserInput) =>
@@ -354,9 +354,9 @@ export const resetTfa = (id: string) =>
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone, and flow_work_dir alone (v02test.0186 F186-5). Nothing else rides along;
+// attach_upload_max_mb alone, and flow_work_dir alone. Nothing else rides along;
 // storage_root is never in `updates`.
-// (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
+// (ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
   call(() => getRequest<SystemStorageRoot>(`${API}/system/storage-root`), 'load_failed')

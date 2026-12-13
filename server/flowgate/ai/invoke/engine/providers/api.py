@@ -443,7 +443,7 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 def public_http_post(url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
-    """F130: the wire of a personal local API connection (a user's own API AI this server
+    """the wire of a personal local API connection (a user's own API AI this server
     calls). Same answer and errors as ``_http_post_json``, but only public addresses are
     connected to, no redirect is followed and no environment proxy is used; a refused
     address ends as ``URLError`` whose reason is ``endpoint_guard.BlockedAddressError``."""
@@ -510,7 +510,7 @@ def _http_error_body(exc: urllib.error.HTTPError) -> str:
 
 
 def classify_http_error(exc: BaseException) -> Optional[str]:
-    """Map an HTTP error status to a user-facing probe cause (F130 FR-3), or None.
+    """Map an HTTP error status to a user-facing probe cause, or None.
 
     401/403 → the key; 429 → rate limit; 404 → the model when the provider's error names it
     (OpenAI `model_not_found`, Anthropic `model: ...`, Gemini `models/... is not found`),
@@ -636,7 +636,7 @@ def probe_api_completion(
         if isinstance(exc, RemoteApiError):
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
         if is_blocked_address_error(exc):
-            # F130: a personal local API address that is not public; nothing was sent.
+            # a personal local API address that is not public; nothing was sent.
             from flowgate.ai.providers.endpoint_guard import CODE_BLOCKED
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=CODE_BLOCKED)
         if _is_timeout_error(exc):

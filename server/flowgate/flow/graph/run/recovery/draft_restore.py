@@ -3,7 +3,7 @@
 A draft saved while a card was still pending may leave that card out, or change it or its input edges. Once the run
 opens it, finishes it or has it in review (``editing.PROTECTED``, and a confirm gate still unresolved), the protection
 rule (``editing.protect_definition``) refuses every later save and confirmation built on that draft, so the Flow could
-never be edited again and every card a person placed vanished (B bug 1, the earlier change).
+never be edited again and every card a person placed vanished (B bug 1).
 
 Instead the server puts those cards back into the draft the moment their run state changes: each protected card as
 the execution revision has it, its input edges and, when one is missing, the card such an edge comes from — all under
@@ -30,7 +30,7 @@ from flowgate.flow.graph.run.editing import PROTECTED, _unresolved_gates
 
 log = logging.getLogger(__name__)
 
-# The node run states after which a card may be protected (a rejected confirm gate stays protected, the earlier implementation).
+# The node run states after which a card may be protected (a rejected confirm gate stays protected).
 TRIGGER_STATES = frozenset(PROTECTED | {"rejected"})
 
 

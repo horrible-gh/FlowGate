@@ -1,4 +1,4 @@
-// v02test.0096 F96-3: words of the AI 관리 tabs shared by the full screen and the taskbar window (기타 설정, 방침, window
+// words of the AI 관리 tabs shared by the full screen and the taskbar window (기타 설정, 방침, window
 // title, taskbar menu cards). Merged into the global messages like the policy box's own (policy/messages.ts).
 const messages = {
   ko: {

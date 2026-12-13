@@ -312,7 +312,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         taken: dict = {}
 
         def take_status(tree: Path) -> tuple[list[str], list[str]]:
-            # The one worktree query of this run end (F175-4); the run's commands are closed.
+            # The one worktree query of this run end; the run's commands are closed.
             status = read_status(tree)
             if same_tree:
                 # None: the spill is measured there the earlier way.
@@ -355,7 +355,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
             return _finish(run, group_id, _excluded_only(excluded))
         committed = list(outcome.get("committed_paths") or [])
         if outcome.get("committed") and outcome.get("commit_sha"):
-            # F99-2: the chat's commit gets its reflection, under the card its document belongs to ('' if
+            # the chat's commit gets its reflection, under the card its document belongs to ('' if
             # none); never raises.
             from flowgate.delivery.report.reflection import record as reflection
             reflection.record_commit(

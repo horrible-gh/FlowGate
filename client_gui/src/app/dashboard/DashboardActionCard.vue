@@ -1,5 +1,5 @@
 <template>
-  <!-- A card with a destination is a real link (the earlier implementation: clickable vs. informational cards
+  <!-- A card with a destination is a real link (clickable vs. informational cards
        must differ semantically); one without is an inert, aria-disabled article. -->
   <RouterLink v-if="card.to" :to="card.to" custom v-slot="{ href, navigate }">
     <a :href="href" class="dash-card" :class="cardClasses" :data-card-key="card.key" @click="onClick(navigate, $event)">
@@ -47,7 +47,7 @@ function isPlainClick(event: MouseEvent): boolean {
   )
 }
 
-// This card stays a presentational leaf (the earlier implementation: app/dashboard/* pulls in no domain
+// This card stays a presentational leaf (app/dashboard/* pulls in no domain
 // feature/store) -- it only emits; the caller (DashboardView) owns the Project Feature's
 // public open interface.
 function onClick(navigate: (e: MouseEvent) => void, event: MouseEvent): void {

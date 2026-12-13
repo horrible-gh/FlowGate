@@ -138,7 +138,7 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
     """Decide a chat (CH) token's capability.
 
     Returns ``(source_access, claim_deferred)``. ``source_access`` is ``"read"``,
-    ``"read_write"``, or ``"execute"`` (the earlier change: the execute mode -- the caller
+    ``"read_write"``, or ``"execute"`` (the execute mode -- the caller
     stores it as ``source_access="read"`` + ``command_access="execute"``, never as write
     access). ``claim_deferred`` is True only for
     ``edit_once``: the actual CAS claim has to run inside the same transaction as the
@@ -633,7 +633,7 @@ def _link_self_check_drafts(token_rec: dict, doc_id: Optional[str]) -> None:
 
 
 def increment_dry_run(token_id: str) -> None:
-    """Bump the per-token dry-run attempt counter (dry-run, the earlier change).
+    """Bump the per-token dry-run attempt counter (dry-run).
 
     Thin wrapper that preserves inbox_routes' dependency boundary: the endpoint goes
     through token_service (like verify/consume) and never imports db.tokens directly

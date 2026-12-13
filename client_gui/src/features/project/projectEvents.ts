@@ -39,7 +39,7 @@ export interface ProjectEventSubscription {
   /** The stream (re)connected after a drop: events may be missing, read again what is shown. */
   resync?(): void
   /**
-   * F91-19: the stream now carries this subscription — the server hears its events from here on. Called once, on the
+   * the stream now carries this subscription — the server hears its events from here on. Called once, on the
    * first open after subscribing that does not resync it (a resync covers the same gap). Not called when the stream was
    * already open at subscribe time: a read started after subscribing then sees everything the stream will not deliver.
    * A subscriber that reads before the stream opens uses it to close the gap between that read and the server's start.
@@ -243,7 +243,7 @@ function close(projectId: string, hub: Hub) {
 }
 
 /**
- * F91-19: whether the project's stream is open now and nothing waits to replace it — the state in which a connection
+ * whether the project's stream is open now and nothing waits to replace it — the state in which a connection
  * signal (online, focus, a shown tab) resyncs the subscribers at once instead of reconnecting. False without a hub.
  */
 export function isProjectStreamOpen(projectId: string): boolean {

@@ -142,14 +142,14 @@ export interface GitSource {
 
   /**
    * S2 "tracked + every new file" commit with the new-file total the screen showed
-   * (0033-D §4.6). The server contract is not fixed yet, so the HTTP source leaves this out
+   *The server contract is not fixed yet, so the HTTP source leaves this out
    * and the part stays on the stage-1 rule until a source provides it.
    */
   baseCommitAll?(projectId: string, message: string, expectedUntrackedTotal: number): Promise<GitBaseCommitResult>
   /**
    * S2 "revert everything" as one request: revert the named tracked files and delete every
    * new file. The server checks the expected new-file total before touching anything and, on a
-   * mismatch, refuses with nothing changed (0033-D §3.5, §4.6) — tracked files included, which
+   * mismatch, refuses with nothing changed — tracked files included, which
    * a revert-then-delete pair of requests could not promise. Absent until the contract exists.
    */
   baseRevertAll?(projectId: string, trackedFiles: string[], expectedUntrackedTotal: number): Promise<GitBaseRevertAllResult>

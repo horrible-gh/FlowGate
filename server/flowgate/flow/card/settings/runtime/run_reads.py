@@ -51,7 +51,7 @@ def node_running(flow_id: str, node_key: str) -> bool:
 
 def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:
     """Read-only running judgement, in priority order: handoff, graph_exec:<id>,
-    group_lease:<id>, question_wait:<id> (v02test.0051 the earlier implementation: a loop parked for its questions),
+    group_lease:<id>, question_wait:<id> (a loop parked for its questions),
     review_loop:<id>, or None. Unknown ids use 'unknown'.
 
     R4 counts the document's latest loop on the current attempt (unknown attempts
@@ -77,7 +77,7 @@ def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:
             from flowgate.flow.card.settings.wait import question_loop as question_loop_wait  # noqa: PLC0415
 
             if loop.get("run_id") and question_loop_wait.owns(loop["run_id"]):
-                # v02test.0051 the earlier implementation: parked for its questions — still locked, told apart from a working loop
+                # parked for its questions — still locked, told apart from a working loop
                 return "question_wait:" + loop["run_id"]
             return "review_loop:" + (loop.get("run_id") or "unknown")
     return None
@@ -415,7 +415,7 @@ def invalidated_documents(flow_id: str, node_key: str) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, tokens)}
     live = run_store.token_ids(run_row["run_id"], node_key)
     stale = old - {d["doc_id"] for d in registered_documents(flow_id, live)} if live and old else old
-    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, tokens, stale)      # F134
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, tokens, stale)
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
     return without_carried(flow_id, node_key, stale)
 

@@ -255,7 +255,7 @@ def _unreadable_response(doc: dict, exc: wp.WorkPlanUnreadable, locale: str) -> 
 # Same mechanism and same reason as document-number reservation (numbering_service._get_lock):
 # every invariant of the form "two concurrent requests, only one wins" rests on this
 # in-process lock. The lock is per document, so requests saving different plans never wait
-# on each other. the earlier change the earlier implementation: the lock lives in work_plan_locks, so
+# on each other. the lock lives in work_plan_locks, so
 # the v0.2 work plan deploy takes the very same lock object as the save and the restore here.
 from flowgate.flow.workplan.plan.locks import plan_save_lock as _plan_save_lock  # noqa: E402
 

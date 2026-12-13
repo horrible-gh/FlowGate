@@ -389,7 +389,7 @@ def _resume_chain_locked(
                               "Could not read the workflow sequence to resume. Retry later.")
         if next_seq is None or target_seq is None or int(next_seq) > int(target_seq):
             # Every step at or below the stored target is already complete; the consumed
-            # row stays deleted on purpose (self-cleaning, the earlier implementation).
+            # row stays deleted on purpose (self-cleaning).
             raise _http_error(409, "nothing_to_resume",
                               "No remaining workflow step to resume.", group_id=group_id)
 

@@ -498,7 +498,7 @@ def conflict_response(ctx: merge_target.MergeTargetContext, files: list[str]) ->
     }
 
 
-# ── AI resolver — explicit invoke only (the earlier implementation: auto-start removed) ────────
+# ── AI resolver — explicit invoke only (auto-start removed) ────────
 
 def resolve_provider(project_id: str, requested: Optional[str], session: Optional[dict] = None) -> Optional[str]:
     """Provider priority: 1) the Branch Merge request's explicit provider, 2) a

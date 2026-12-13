@@ -3,7 +3,7 @@
 One screen load re-read the same ``projects`` row 11 times and the same
 ``project_git_config`` row 3 times: nearly every service entry point calls
 ``db_projects.get_by_id`` / ``db_git.get_config`` on its own. This module reuses
-the the earlier implementation auth_cache pattern (tiny TTL map + explicit invalidation from the
+the earlier implementation auth_cache pattern (tiny TTL map + explicit invalidation from the
 few write paths) for those two tables.
 
 Policy:

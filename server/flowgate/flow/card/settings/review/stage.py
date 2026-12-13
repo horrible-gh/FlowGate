@@ -43,7 +43,7 @@ instruction stage (``node_dispatch``). When the AI run of that stage ends (``_af
   ``question_pending`` end, or nothing written by a clean end that asked: they wait, see below.)
 
 ``approve_instruction`` is that automatic approval (also the Graph's ``card_settings_ports.approve_instruction``
-handler, for an instruction found written when the stage starts). the earlier change the earlier implementation (T-3): it is the v0.2
+handler, for an instruction found written when the stage starts). It is the v0.2
 completion's own instruction approval (``card_completion.instruction``: the body gate, then the approved display written by
 the system, a written never submitted instruction opened — no v0.1 review transition, no TR approval hook, no Graph
 contact), the run issuer as ``requested_by`` only, binding nothing. A refusal is a system error of the instruction stage
@@ -292,7 +292,7 @@ def on_run_ended(run: dict) -> None:
 
             if not question_loop_wait.parked(run):
                 _after_review(flow_id, run)
-            # v02test.0051 the earlier implementation: parked at its hop boundary for its questions — the loop has not ended, nothing is
+            # parked at its hop boundary for its questions — the loop has not ended, nothing is
             # judged; ``question_wait.follow`` below puts the questions to the card's responder
         elif run.get("mode") == "single" and run.get("action_scope") in ("new", "edit"):
             stage = run_reads.instruction_node_of_ai_run(flow_id, run["run_id"])
@@ -305,7 +305,7 @@ def on_run_ended(run: dict) -> None:
             run_reads.settle_graph_run(flow_id)    # running while its review works, else the approval wait
         question_wait.follow(run)               # a responder's end, a question waiting for its responder
         if run.get("document_review_loop"):
-            # v02test.0051 the earlier implementation: answers given while this parked run was still finishing go on now that it ended
+            # answers given while this parked run was still finishing go on now that it ended
             question_wait.follow_parked_end(run)
 
 
@@ -332,7 +332,7 @@ def _after_instruction(flow_id: str, run: dict, node: dict, row: dict) -> None:
     if question_wait.hold(flow_id, run, node, asked_by_instruction=True):
         return                                  # its questions are answered first
     if action_guard.blocks(flow_id, run, key, "instruction"):
-        return                                  # v02gui.0015 T3: answered before its end, the action not taken
+        return                                  # answered before its end, the action not taken
     doc_id = written_instruction(flow_id, node, row)
     if doc_id is None:
         _log.info("card instruction stage failed flow=%s node=%s run=%s: no instruction written",
@@ -379,7 +379,7 @@ def continue_instruction_after_answers(flow_id: str, run: dict, node: dict, row:
                   flow_id, key, asker)
         return
     if action_guard.blocks(flow_id, run, key, "instruction"):
-        return                                  # v02gui.0015 T3: the answers require a new attempt, none was opened
+        return                                  # the answers require a new attempt, none was opened
     doc_id = written_instruction(flow_id, node, row) if ended_cleanly(run) else None
     if doc_id is None:
         _log.info("card instruction stage written again flow=%s node=%s run=%s: answered, %s",
@@ -468,7 +468,7 @@ def approve_instruction(flow_id: str, node: dict, doc_id: str, actor_user_id: st
     actor. With no issuer (``issuer_missing``), or on any refusal (``approval_refused``), nothing is approved (False) and
     why is recorded (B-1). the earlier change the earlier implementation (T-2 rework): no card approval takes it any more — a system error of
     the instruction stage; the callers start the result stage only after an approval (True) and the reconciliation
-    retries it. the earlier change the earlier implementation (K-6): ``expected_revision`` (the revision an assigned review
+    retries it. ``expected_revision`` (the revision an assigned review
     passed) is the revision approved or none; a revision moved meanwhile approves and records nothing
     (``auto_approval.REVISION_MOVED``: the caller hands the newer submission to its own review)."""
     key = node.get("node_key")
@@ -549,7 +549,7 @@ def _after_work(flow_id: str, run: dict, answered: bool = False) -> None:
     if question_wait.hold(flow_id, run, node):
         return                                  # its questions are answered first
     if action_guard.blocks(flow_id, run, node["node_key"], "work"):
-        return                                  # v02gui.0015 T3: no review, no automatic approval until a new attempt
+        return                                  # no review, no automatic approval until a new attempt
     if assigned:                                # (L-2): the result's review assignment
         from flowgate.flow.card.settings.review import assigned as assigned_review  # noqa: PLC0415
 
@@ -566,7 +566,7 @@ def _after_work(flow_id: str, run: dict, answered: bool = False) -> None:
                              writer_first=answered)
     elif step == fields.APPROVE:
         if answered and fields.answer_rework_active():
-            # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review — the writer that asked works again with the
+            # a card with no review — the writer that asked works again with the
             # answers first (one rework hop, no review round); that loop's end approves (``_after_review``)
             _start_result_review(flow_id, run_id, node, doc_id, stored, run.get("issued_to") or "",
                                  run.get("provider_id"), attempt_id,
@@ -591,15 +591,15 @@ def _start_result_review(flow_id: str, run_id: str, node: dict, doc_id: str, sto
                          writer_first: bool = False) -> None:
     """The card's review loop of its AI result, for ``attempt_id``. With no reviewer or rework AI, or a refused start,
     nothing reviews it and ``review_not_started`` is recorded (B-1). ``hold``: the context the start is judged in (the
-    B-3 reconciliation's), else ``attempt_owns``. ``rework_only`` (F57 ⓪ rule 1): a card with no review — the writer's answer
+    B-3 reconciliation's), else ``attempt_owns``. ``rework_only``: a card with no review — the writer's answer
     rework loop (``fields.answer_rework_loop``), no review hop; the reviewer column falls back to the writer.
-    ``writer_first`` (F57 ⓪ rule 1, after answers): the rework AI is ``provider_id`` — the AI the asking run actually ran
+    ``writer_first`` (after answers): the rework AI is ``provider_id`` — the AI the asking run actually ran
     on — before the card's ``run_ai`` / assignee, so the AI that asked is the one that reworks with the answers."""
     key = node["node_key"]
     project_id = run_reads.project_of(flow_id)
     reviewer = stored.get("review_ai") or auto_approval.default_reviewer(project_id)
     if writer_first:
-        # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): after answers the AI that asked reworks — the provider its run
+        # after answers the AI that asked reworks — the provider its run
         # actually ran on (a fallback AI, or the card's AI before a change of assignment), not the card's set-up
         reworker = provider_id or stored.get("run_ai") or node.get("assignee_provider_id")
     else:
@@ -979,7 +979,7 @@ def reconcile(flow_id: str) -> None:
     for row in rows:
         try:
             if action_guard.node_reason(flow_id, row) is not None:
-                continue                        # v02gui.0015 T3: held until a new attempt — no lost step is taken
+                continue                        # held until a new attempt — no lost step is taken
             if _assigned_attempt(run_reads.active_attempt_id(run_row["run_id"], row["node_key"])):
                 from flowgate.flow.card.settings.review import assigned as assigned_review  # noqa: PLC0415
 

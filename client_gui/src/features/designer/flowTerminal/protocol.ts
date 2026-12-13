@@ -1,4 +1,4 @@
-// The WebSocket frames of the terminal (0005-T): JSON text frames both ways.
+// The WebSocket frames of the terminal: JSON text frames both ways.
 export type ExitReason = 'closed' | 'idle_timeout' | 'shell_exit' | 'error'
 export type ServerMessage =
   | { type: 'output'; data: string }

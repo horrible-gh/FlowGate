@@ -101,7 +101,7 @@ def layered_depths(keys: Sequence[str], edges: Iterable[tuple[str, str]]) -> dic
 
 def _layered(placer: "_Placer", keys: Sequence[str], edges, origin_x: float, origin_y: float,
              lines: Optional[Mapping[str, Optional[int]]] = None) -> None:
-    """``lines`` (F116-2, requirement 3.4): ``node_key -> line number`` computed by the server from the arrows. A card
+    """``lines``: ``node_key -> line number`` computed by the server from the arrows. A card
     on a line is drawn on its line's row (``(line - 1) * AUTO_STACK_DY``) at its depth, so a card a chat places with
     only ``after`` and arrows lands on the line the server computed; a card on no line keeps the stacked order."""
     depth = layered_depths(keys, edges)

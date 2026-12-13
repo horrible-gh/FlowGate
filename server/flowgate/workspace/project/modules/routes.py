@@ -6,9 +6,9 @@ Endpoints:
   GET  /flowgate/api/v1/modules/{module}/groups                      Group list
   GET  /flowgate/api/v1/modules/{module}/groups/{group_id}/documents Document list
   POST /flowgate/api/v1/projects/{project_id}/modules                Module creation
-  POST /flowgate/api/v1/projects/{project_id}/modules/{name}/archive Group archive (v02gui.0027)
-  POST /flowgate/api/v1/projects/{project_id}/modules/{name}/restore Group restore (v02gui.0027)
-  DELETE /flowgate/api/v1/projects/{project_id}/modules/{name}       Empty Group delete (v02gui.0027)
+  POST /flowgate/api/v1/projects/{project_id}/modules/{name}/archive Group archive
+  POST /flowgate/api/v1/projects/{project_id}/modules/{name}/restore Group restore
+  DELETE /flowgate/api/v1/projects/{project_id}/modules/{name}       Empty Group delete
 
 Document identifier format: {module}/{group_code}/{seq}/{doc_code}
   e.g.) server/0001/1/the requirement
@@ -610,7 +610,7 @@ def _actor_id(auth) -> Optional[str]:
     return getattr(auth, "user_id", None)
 
 
-# ── POST /projects/{project_id}/modules/{module_name}/archive | /restore (v02gui.0027) ─────────
+# ── POST /projects/{project_id}/modules/{module_name}/archive | /restore ─────────
 
 def _module_archive_view(row: dict, project_id: str, module_name: str) -> dict:
     return {

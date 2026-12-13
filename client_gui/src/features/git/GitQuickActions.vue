@@ -699,7 +699,7 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-notice b { color:#b9c9db; font-weight:600 }
 .gq-notice.is-warn b { color:#ffc072 }
 .gq-notice.is-error b { color:#ff96a6 }
-/* F91 / F91-17 (phones, tablets): 44px only on inputs; buttons 32px (segments 30px) with a 44px ::after; file rows 34px. */
+/* (phones, tablets): 44px only on inputs; buttons 32px (segments 30px) with a 44px ::after; file rows 34px. */
 html[data-device]:not([data-device='desktop']) .inp,
 html[data-device]:not([data-device='desktop']) .pick { min-height:44px; font-size:16px }
 html[data-device]:not([data-device='desktop']) .li { min-height:34px }

@@ -1,4 +1,4 @@
-// What the toolbar and the Flow tabs need to know about the terminal windows (0078 · 0001-R §3.1·§3.3):
+// What the toolbar and the Flow tabs need to know about the terminal windows:
 // - status: GET /terminal/status of the open Flow (null = not known / not asked: the button is not drawn);
 // - openFlows: the Flows that have a terminal window now (their tabs show `>_`);
 // - currentOpen: the open Flow has one (the toolbar button is lit with a dot).
@@ -13,7 +13,7 @@ export const flowTerminalUi = reactive<{
   open: (() => void) | null
 }>({ status: null, openFlows: {}, currentOpen: false, open: null })
 
-/** hidden = not an admin or not known (no button and no gap). There is no on/off setting (F85): an administrator
+/** hidden = not an admin or not known (no button and no gap). There is no on/off setting: an administrator
  *  always gets the button. ready = can open; on = the open Flow's terminal is open (floating or filling the Designer). */
 export type TerminalButtonState = 'hidden' | 'ready' | 'on'
 export function terminalButtonState(status: TerminalStatus | null, currentOpen: boolean): TerminalButtonState {

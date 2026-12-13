@@ -1,4 +1,4 @@
-// F81-9 (0017-T): a test (TS) card has no instruction. Its lines are Scenario · Report only, on the Canvas and in the
+// a test (TS) card has no instruction. Its lines are Scenario · Report only, on the Canvas and in the
 // Inspector alike. The server may still send an instruction line for the TS document (before the parallel server card
 // lands, or on old data): the screen never shows it. The Center imports no Inspector part, so both read this file.
 import { shallowReactive } from 'vue'
@@ -11,7 +11,7 @@ export interface TestCardLineFacts {
   readonly instructionOmitted?: boolean
 }
 
-/** The TS card's Instruction line (slot `brief`, F81-22); never the old instruction line, which carries the Scenario. */
+/** The TS card's Instruction line (slot `brief`); never the old instruction line, which carries the Scenario. */
 export const TEST_BRIEF_SLOT = 'brief'
 
 /** The card's settings use the Instruction: the server's brief line says it is not omitted (no line: omitted). */
@@ -19,7 +19,7 @@ export function testBriefUsed(line: TestCardLineFacts | null | undefined): boole
   return !!line && line.instructionOmitted === false
 }
 
-/** F81-30: each card's `instruction` setting (omitted or not) as the Inspector last read or saved it, by flow and node
+/** each card's `instruction` setting (omitted or not) as the Inspector last read or saved it, by flow and node
  * key. The Inspector line, its window and the Canvas button read it before the server's brief line. */
 const briefSettings = shallowReactive(new Map<string, boolean>())
 const briefSettingKey = (flowId: string, nodeKey: string) => `${flowId}\n${nodeKey}`

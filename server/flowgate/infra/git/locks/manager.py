@@ -450,7 +450,7 @@ def _selfcheck_w_rows(project_id: str, run_id: str) -> list:
 
 
 def selfcheck_release_recovered(project_id: str, group_id: str, run_id: str) -> None:
-    """unprotect_and_release: the run's process is proved gone. the earlier implementation: its attempt W
+    """unprotect_and_release: the run's process is proved gone. Its attempt W
     goes with its G (before it: a failure here leaves G, which the reaper retries)."""
     holder = selfcheck_ctx_id(run_id)
     for row in _selfcheck_w_rows(project_id, run_id):
@@ -566,9 +566,9 @@ SELFCHECK_PROTECTED_PAGE = 100
 
 
 def selfcheck_protected_locks() -> list:
-    """Every protected Self-check G row (the the earlier implementation reaper re-proves those of ended runs), read
+    """Every protected Self-check G row (the earlier implementation reaper re-proves those of ended runs), read
     page by page: rows that stay unprovable at the head never hide the ones after them.
-    There is at most one G row per Group. the earlier implementation: a Graph attempt run's protected W rows
+    There is at most one G row per Group. a Graph attempt run's protected W rows
     (holder_kind selfcheck) are listed too; the reaper frees them with their run's G."""
     rows, after = [], None
     while True:

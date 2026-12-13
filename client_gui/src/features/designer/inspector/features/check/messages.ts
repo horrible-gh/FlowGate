@@ -1,8 +1,8 @@
-// flowgate.v02.0048 T#12 — check card strings, merged under `gui.inspector.check` (D#1 §5.5). The three
+// check card strings, merged under `gui.inspector.check` (D#1 §5.5). The three
 // locales keep the same keys (structure.0048 B12). Reason keys follow D#1 §8.3 rule 6-2.
 export default {
   ko: {
-    // flowgate.v02.0051 stage 2 — the v7 확인 결과 line.
+    // the v7 확인 결과 line.
     slot: {
       result: '확인 결과',
       git_panel: 'Git 패널',

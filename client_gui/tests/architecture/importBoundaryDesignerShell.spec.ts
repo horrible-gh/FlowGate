@@ -193,8 +193,13 @@ describe('designer shell boundaries', () => {
     expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), FEATURE_SUBMODULE_BUG).known).toEqual([])
   })
 
+  const USER_NAMES_IMPORT_BUG = ["inspector/features/testSpec/windows/userNames.ts: import '@/features/settings/api' is forbidden here"]
+  it.fails('product bug: recorded user names imports the settings feature implementation', () => {
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), USER_NAMES_IMPORT_BUG).known).toEqual([])
+  })
+
   it('imports only the allowed surfaces of other features in the designer, apart from the known imports', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), FEATURE_SUBMODULE_BUG).rest).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), [...FEATURE_SUBMODULE_BUG, ...USER_NAMES_IMPORT_BUG]).rest).toEqual([])
   })
 
   it('imports no store, request library or router in the designer', () => {

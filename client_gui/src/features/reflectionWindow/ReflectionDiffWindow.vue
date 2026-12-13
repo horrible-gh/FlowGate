@@ -5,7 +5,7 @@
        the lines that belong together are level and scroll together. A new file has an empty Before apply, a deleted file an
        empty After apply. A binary file shows no text (download only); a long text is shown from its start only. Nothing
        here changes the file.
-       F99-7: the window opens at the first change; ▲▼ and the marks beside the scrollbar move both sides to a change
+       the window opens at the first change; ▲▼ and the marks beside the scrollbar move both sides to a change
        (also sideways, to the changed part of a long line); long unchanged stretches fold into one row that opens on click.
        Marks that would overlap beside the scrollbar are drawn as one mark, and each click on it goes to its next change. -->
   <ModelessShell

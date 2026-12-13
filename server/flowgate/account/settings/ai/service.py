@@ -447,7 +447,7 @@ def _insert_after_program(cmd: str, token: str) -> str:
     and a working command usually ends in a bare `-` meaning "prompt on stdin" — appending
     there would hand the flag to the wrong parsing stage.
 
-    Every 0519 preset now leads with `--model` (the earlier implementation: the human rejection wanted the
+    Every 0519 preset now leads with `--model` (the human rejection wanted the
     model name to be the first thing visible on the line), so "right after the program name"
     has to mean "right after that pair too" — otherwise toggling permission-skip on a
     preset-shaped command would silently knock the model name out of the leftmost slot, and
@@ -1025,7 +1025,7 @@ def get_user_settings(owner_user_id: str, include_catalog: bool = True) -> dict:
         "ok": True,
         "providers": [_to_view(r) for r in rows],
         # The caller's default AI (None = follow the system default) and the system default it
-        # falls back to (the earlier change the discussion ).
+        # falls back to.
         "default_provider_id": _user_default_db.get(owner_user_id),
         "system_default_provider_id": _ai_db.get_system_default_provider_id(),
         "updated_at": max(stamps) if stamps else None,
@@ -1291,7 +1291,7 @@ def _effective_view(user_id: Optional[str] = None) -> dict:
     rows = _ai_db.list_scope(None)
 
     chain = [_chain_entry(r) for r in rows if r["enabled"]]
-    # Default (the earlier change the discussion ): the user's pick when the chain has it, otherwise
+    # Default: the user's pick when the chain has it, otherwise
     # the system default, otherwise the chain head (_pick_default).
     default_id = _user_default_db.get(user_id) if user_id else None
     if default_id not in {p["id"] for p in chain}:

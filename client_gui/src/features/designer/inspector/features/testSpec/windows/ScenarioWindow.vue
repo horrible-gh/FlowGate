@@ -23,7 +23,7 @@
       <h3>{{ t(k('cases')) }}</h3>
       <template v-if="card.formatErrors.value.length"><p class="errors">{{ t(k('errors'), { n: card.formatErrors.value.length }) }}</p><ul class="errors" data-test="scenario-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul></template>
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
-      <!-- F81: the list is case id · title · result · remarks (+ evidence count); the pass / fail tally is shown here only. -->
+      <!-- the list is case id · title · result · remarks (+ evidence count); the pass / fail tally is shown here only. -->
       <p v-if="card.writing.value" class="placeholder" data-test="scenario-writing">{{ t(k('writing')) }}</p>
       <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" interactive
         @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
@@ -89,7 +89,7 @@ const pending = computed(() => {
   return c.cases.value.filter(item => item.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(c.view.value?.caseCapabilities[item.caseId] ?? '')
     && (c.presentation.value.runScope === 'all' || c.presentation.value.retryCaseId === item.caseId)).map(item => item.caseId)
 })
-/** F81: each code case's time limit as words ("⏱ 2 min" beside its title): its own limit, else the one the server runs it with. */
+/** each code case's time limit as words ("⏱ 2 min" beside its title): its own limit, else the one the server runs it with. */
 const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(Object.entries(card.value?.view.value?.caseTimeouts ?? {})
   .map(([id, seconds]) => [id, durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')])))
 const reason = (op: TestCardCommand) => { const key = card.value?.can(op).reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' }

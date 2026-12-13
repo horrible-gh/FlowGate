@@ -34,7 +34,7 @@ export function useFlowTabMarks(props: FlowTabMarkProps) {
       : t('gui.designer.center.tab_conflict.resolving')
   }
 
-  /* ───────────── the earlier change: archived tabs, ended run / chat marks ───────────── */
+  /* ───────────── archived tabs, ended run / chat marks ───────────── */
 
   function isArchived(flowId: string): boolean {
     return props.archived[flowId] === true

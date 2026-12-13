@@ -292,7 +292,7 @@ export default {
     work: 'AI 작업',
     commands: '명령 실행',
   },
-  // flowgate.v02test.0114 F114-5: 시스템 › 실행 자원 › 환경변수 · PATH.
+  // 시스템 › 실행 자원 › 환경변수 · PATH.
   env: {
     title: '환경변수 · PATH',
     sub: 'FlowGate가 실행하는 모든 명령에 적용됩니다.',

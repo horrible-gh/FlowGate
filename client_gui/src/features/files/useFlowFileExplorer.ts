@@ -18,7 +18,7 @@ import { toStatusMap, type ChangeState } from './fileExplorerModel'
 //                                      the project Base passed as `base`)
 //   AI        -> loadFlowAiActivity   (an AI run owns the Flow's group)
 //
-// Base branch contract (0024-D §5.2/§12): the comparison base is read from the project's
+// Base branch contract: the comparison base is read from the project's
 // Git status, never assumed — there is no default branch name anywhere in this feature.
 // The change set is requested against that Base explicitly, so a Flow whose group is pinned
 // to another work base is still listed against the project Base. When the Base cannot be

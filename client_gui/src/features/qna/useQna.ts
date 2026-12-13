@@ -237,7 +237,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): Qn
   const availability = computed(() =>
     qnaAvailability({
       readOnly: target()?.readOnly ?? null,
-      // An unanswered guard read does not block here: the server refuses on the same facts (the earlier implementation: the document
+      // An unanswered guard read does not block here: the server refuses on the same facts (the document
       // read not back closes answering through the body context).
       groupDisposed: documentGuard.data.value?.groupDisposed === true,
       aiRunning: activityGuard.data.value?.aiRunning === true,

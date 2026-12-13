@@ -1,7 +1,7 @@
 <template>
   <!-- Final container for the bottom Dock. Lives inside the CenterColumn, so it is only ever
        as wide as the Center. the earlier change (v7): the Inspector on the left and the
-       Minimap on the right, 7: 3. the earlier change: the real Minimap of the active Flow.
+       Minimap on the right, 7: 3. the real Minimap of the active Flow.
        with no work target the Inspector keeps only its frame and the
        Minimap stays on screen dimmed and unavailable (confirmed initial-state design).
        the Inspector gets the selection context and its
@@ -14,7 +14,7 @@
     data-test="designer-bottom-dock"
     :style="{ height: `${height}px`, gridTemplateColumns: DESIGNER_BOTTOM_DOCK_COLUMNS }"
   >
-    <!-- F160-3: the Inspector (card properties and its tabs) is the Panel area of the Designer font size. -->
+    <!-- the Inspector (card properties and its tabs) is the Panel area of the Designer font size. -->
     <div class="designer-bottom-main" :style="areaZoomStyle('panel')" data-test="designer-bottom-main">
       <DesignerInspector
         :selection="inspector?.selection() ?? null"
@@ -101,7 +101,7 @@ interface BottomDockInspector {
         readonly lineDocId: string | null
       } | null)
     | null
-  /** F137: the card's Discard… / Undo discard items (the Canvas card menu's), and choosing one. */
+  /** the card's Discard… / Undo discard items (the Canvas card menu's), and choosing one. */
   readonly cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[]) | null
   readonly chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
 }

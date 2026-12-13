@@ -228,7 +228,7 @@ export interface ReportDraft {
   rerunFor?: string | null
 }
 
-// ── F172-16 (2 · 6): the report window — the tally, the failed / skipped lines and who wrote the comment ──────────
+// ── the report window — the tally, the failed / skipped lines and who wrote the comment ──────────
 /** How many cases have each result (Pass · Fail · Not run · Skip), counted from the scenario rows. */
 export function reportTally(rows: readonly TestScenarioRow[]): Record<TestCaseResult, number> {
   const tally: Record<TestCaseResult, number> = { pass: 0, fail: 0, not_run: 0, skip: 0 }

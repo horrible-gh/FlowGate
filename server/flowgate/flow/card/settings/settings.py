@@ -6,7 +6,7 @@ answer what a node's AI start takes from its card.
   kind (``fields.card_kind``) follows the draft node, else the latest revision node.
 - One request changes one value, saved at once (no save button): ``value`` null takes the default
   back. The write runs inside the Flow guard, so it orders with draft saves and run steps.
-- the earlier implementation: running/paused flows lock every card setting (409 ``graph_run_locked``).
+- running/paused flows lock every card setting (409 ``graph_run_locked``).
   Done/open/review nodes remain protected while idle (409 ``graph_node_protected``), including
   instruction use and AI settings. The earlier node_settings_locked check remains as a fallback.
   replaces both for card settings: a card is locked only while
@@ -14,14 +14,14 @@ answer what a node's AI start takes from its card.
   result; 409 ``node_settings_locked``). Waiting (ready, a person's writing, AI setup needed / unavailable, a question,
   an approval), done and error cards take their settings whatever the run's status — all three roles ``not_used``
   too. An unfinished Time Machine operation still refuses (``editing.require_settings_editable``).
-- the earlier implementation: Hold (``hold``: true / false or null) is written through the same PATCH for every card, with the Graph
+- Hold (``hold``: true / false or null) is written through the same PATCH for every card, with the Graph
   run's rules instead of the lock above (``flowgate.flow.graph.run.hold``): refused while a run is stopping or a gate's
   Git work is live (409 ``graph_run_locked``), setting refused on a node done in the Flow's run (409 ``graph_hold_done_node``),
-  allowed on an open / in-review node (it bounds the opening only). F154-6: a release with a run settles it in the same
+  allowed on an open / in-review node (it bounds the opening only). a release with a run settles it in the same
   guard (a running run opens the card; its AI / command start after the commit). Every change is a
   ``graph_canvas_changed`` (reason ``hold``) after the commit, with or without a run, and a
   ``graph_node_state_changed`` too when the Flow's run has the node.
-- the earlier change the earlier implementation: a confirm gate (check card) is the exception to that lock. Its settings change
+- a confirm gate (check card) is the exception to that lock. Its settings change
   while the gate is pending or open in a running or idle run (or in a Flow with no run) and nothing holds it - no
   reserved decision, no finished gate, no Time Machine operation, no open merge conflict, no pending round split
   (``flowgate.delivery.gate.decisions.intake.settings_lock``); anything else is 409 ``gate_settings_locked`` with a reason. Every card
@@ -30,9 +30,9 @@ answer what a node's AI start takes from its card.
   written. The structure lock of the definition is not touched.
 - The requirement card's AI delegation on / off adds / removes the card's AI delegation document
   line (``card_documents.lines.set_delegation``), in the same guard.
-- the earlier change the earlier implementation: a work plan card (WP) reads and writes its plan settings (``fields.PLAN``: the AI
+- a work plan card (WP) reads and writes its plan settings (``fields.PLAN``: the AI
   pre-instruction writing switch and the run block) by the same GET / PATCH, locks and failures. Nothing here touches
-  the plan document (its Steps' AI, review AI, pre-instructions and attachments). the earlier change the earlier implementation — the earlier implementation revision
+  the plan document (its Steps' AI, review AI, pre-instructions and attachments). the earlier implementation revision
   (revised): the run block is read by a run now. ``uses_ai`` judges the plan card's writer (an explicit person assignee,
   else the card's work AI, else an explicit AI assignee, else a person) and ``run_settings`` hands an AI writer its
   work AI, time limit and restarts (``fields.run_plan``).
@@ -41,16 +41,16 @@ answer what a node's AI start takes from its card.
   ``result_type`` handler: the type an AI node's result is bound as (the dispatch told the AI the same).
 - ``token_step_type`` is the source tools' ``worker_step_type_hooks`` handler: the token of an open AI
   node whose card changes what it writes is judged by that type (an omitted instruction's report),
-  so the source access of the token follows what the AI was told to write. the earlier change the earlier implementation: a card
+  so the source access of the token follows what the AI was told to write. a card
   that changes nothing (a WP / TS card, an omitted D / P / L / DB / T2 instruction, a card run opened before
   migration 148, a person's node) answers its node's own type, as the result binder binds it
   (``result_binder.result_type``) — never None, which the source tools read as the Flow root's type.
-- the earlier change the earlier implementation: ``instruction_document`` is the Graph's ``card_settings_ports.instruction_document``
+- ``instruction_document`` is the Graph's ``card_settings_ports.instruction_document``
   handler — an AI card that runs an instruction stage (instruction use) names its instruction type and its
   instruction line's document, and whether that document is written (``card_documents.lines.has_body``: its
   body, not its existence, decides whether the instruction AI runs). While a node is in that stage its
   tokens write the instruction, so ``token_step_type`` judges them by the instruction type.
-- the earlier change the earlier implementation: a check card's ``merge_target_branch`` (an exact local branch, null:
+- a check card's ``merge_target_branch`` (an exact local branch, null:
   the group's work base) is saved only after the Git merge target judgement of the authenticated group's project passes
   (``flow_access.judge_merge_target``, in the same Flow guard, after the lock and version checks, in every merge mode); a
   refusal changes neither the value nor the version and keeps its own code (``_merge_target_refusal``). Null is removed
@@ -457,7 +457,7 @@ def result_type(flow_id: str, node: dict) -> Optional[str]:
 def instruction_document(flow_id: str, node: dict) -> dict:
     """``{doc_type, doc_id, written}`` of an AI card's instruction when the card runs an instruction stage
     (``node``: the run's node row), else ``{}``: its instruction type, its instruction line's live document
-    (None when the line has none) and whether that document has a body. the earlier change the earlier implementation: an assigned attempt's
+    (None when the line has none) and whether that document has a body. An assigned attempt's
     plan names the type (TEST: TS), whoever writes it."""
     assigned = _assigned(flow_id, node)
     if assigned is not None:
@@ -497,7 +497,7 @@ def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     approved — the card uses an instruction — whoever writes it, else None. An assigned attempt: its plan names it (a test
     card's TS only in its two-stage run; a plan card none). No assigned attempt: the card's stored instruction use — a run
     card's instruction stage type (``fields.instruction_stage``: none when omitted), a test card's TS only with
-    ``scenario_pre_approval`` (F172-2, ``card_slots.scenario_stage``). A card with no instruction (requirement, plan,
+    ``scenario_pre_approval`` (``card_slots.scenario_stage``). A card with no instruction (requirement, plan,
     gate) has none."""
     if not node.get("node_key") or node.get("node_type") == "gate":
         return None

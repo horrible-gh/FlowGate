@@ -129,7 +129,7 @@ export interface DocumentIoView {
   readonly download: DocumentIoButtonView
 }
 
-/** Documents the server writes itself: no text edit or upload (F81-23: the test report too). */
+/** Documents the server writes itself: no text edit or upload (the test report too). */
 export const documentLockedType = (typeCode: string | null | undefined): boolean => ['TR2', 'TSR'].includes((typeCode ?? '').trim().toUpperCase())
 
 const editable = (record: DocumentInfo | null): boolean =>

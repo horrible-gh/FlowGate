@@ -72,7 +72,7 @@ def create_next_approved_document(
         return create_next_approved_core(
             project_id=body.project_id,
             group_id=body.group_id,
-            # v02gui.0012: the group's permanent module key wins over the request's module.
+            # the group's permanent module key wins over the request's module.
             module=_canonical_doc_module(body.project_id, body.group_id, body.module),
             prev_doc_id=body.prev_doc_id,
             type_code=body.type_code,

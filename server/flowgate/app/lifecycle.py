@@ -202,7 +202,7 @@ def recover_git_sessions():
     try:
         from flowgate.card_commands import engine as command_cards
 
-        command_cards.cancel_left_requests()    # F127-8: before the queue starts, so none starts again
+        command_cards.cancel_left_requests()    # before the queue starts, so none starts again
     except Exception as exc:
         logger.warning(f"[startup] command card request cancel failed: {exc}")
     try:
@@ -210,7 +210,7 @@ def recover_git_sessions():
         from flowgate.infra.process import command_queue
 
         if tr_self_check_queue.autostart_enabled():
-            command_queue.start()           # F127-5: requests queued across the restart run again
+            command_queue.start()           # requests queued across the restart run again
     except Exception as exc:
         logger.warning(f"[startup] command queue start failed: {exc}")
 
@@ -535,8 +535,8 @@ def _repair_graph_drafts_in_background():
     1. A draft that lost a card the run has opened since (``draft_restore.restore_all``: the card goes back into the
        draft, e.g. the earlier change, whose every save was refused).
     2. A bug / requirement Flow without its start card (``root_start.ensure_all``: e.g. the earlier change,
-       flowgate.tr-update.0001, the earlier change); the cards already placed stay, no edge is made.
-    3. F178-2: a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
+       flowgate.tr-update.0001); the cards already placed stay, no edge is made.
+    3. a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
        superseded by the report its line shows.
     All are idempotent: a later boot finds nothing to do."""
     try:
@@ -588,7 +588,7 @@ def _recover_report_reruns_in_background():
 
 
 def recover_report_reruns():
-    """F172-9, after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
+    """after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
     before the process ended runs its test again (``report_rerun.recover``) on its own daemon thread, since each card
     takes its Flow's exclusive Stop gate (never holds the lifespan)."""
     try:
@@ -653,7 +653,7 @@ def run_all():
         recover_graph_executions()
     except Exception as exc:
         logger.warning(f"[startup] graph execution recovery failed: {exc}")
-    recover_report_reruns()          # F172-9: after the Graph recovery, off the lifespan
+    recover_report_reruns()          # after the Graph recovery, off the lifespan
     repair_graph_drafts()            # after the Graph recovery, off the lifespan
     start_remote_ai_supervisor()     # after the Graph recovery it may resume
     encrypt_ai_provider_keys()

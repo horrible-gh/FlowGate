@@ -1,7 +1,7 @@
 """Run API request checks — pure, no I/O.
 
 Each returns ``(value, errors)``; ``errors`` uses the the plan ``{"field", "reason"}`` shape.
-A missing or empty body is allowed where every field is optional. the earlier change the earlier implementation: a gate decision's
+A missing or empty body is allowed where every field is optional. a gate decision's
 request key and expected round / settings version (``parse_gate_intent``).
 """
 from __future__ import annotations

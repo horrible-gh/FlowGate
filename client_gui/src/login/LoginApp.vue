@@ -135,7 +135,7 @@ onMounted(() => {
   syncDocumentLanguage()
   const token = new URLSearchParams(window.location.search).get('invite')
   if (token) void auth.openInvite(token)
-  // v02test.0090: whether the "OS 로그인" button can be used (GET /auth/login-options, no sign-in).
+  // whether the "OS 로그인" button can be used (GET /auth/login-options, no sign-in).
   void auth.loadLoginOptions()
 })
 

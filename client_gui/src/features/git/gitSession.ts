@@ -1,5 +1,5 @@
 // Git session: the single owner of the Designer Git part's state
-// (0033-D §4.2). Not a Pinia store: DesignerGitPanel creates one and it lives and dies with the
+//Not a Pinia store: DesignerGitPanel creates one and it lives and dies with the
 // panel, like the Conversation / Designer Center sessions. Cards read `state` and the derived
 // views and change them only through the actions; every server call goes through GitSource.
 //
@@ -9,7 +9,7 @@
 // reject reason and commit message being typed, the remote-apply failure record (G1) and the
 // modeless windows.
 //
-// Two stages (0033-D §3.4, §3.5, §8): S1 / S2 fields missing from git/status = stage 1, the
+// Two stages: S1 / S2 fields missing from git/status = stage 1, the
 // interim behaviour on the existing contract; present = stage 2. The choice is made per answer,
 // from the fields alone — there is no version negotiation.
 import { subscribeAiProvidersChanged } from '@shared/aiProvidersChanged'

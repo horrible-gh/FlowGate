@@ -1,4 +1,4 @@
-"""Remarks on scenario cases (F81): storage and the API shapes.
+"""Remarks on scenario cases: storage and the API shapes.
 
 A remark belongs to one case of one TS. People and AIs write them into the same list; the
 AI answers a remark in one line and resolves it, and anyone can open a resolved one again.

@@ -46,7 +46,7 @@ export function useShellCenter() {
     // the document read lets auto-layout follow a v0.1 sequence root's supersede chain.
     // the card Hold of the card context menu goes through the card settings.
     source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite },
-      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),  // F137
+      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),
     // every placement (click, drag, context menu) passes here, so a default
     // card's label is made in the language of the placing moment, not of the selection.
     readDrop: (transfer) => {
@@ -54,7 +54,7 @@ export function useShellCenter() {
       return definition ? paletteNodeSpec(placedPaletteDefinition(definition, (key) => t(key))) : null
     },
   })
-  // F148-2: the active tab's project; with no tab, the store's active project.
+  // the active tab's project; with no tab, the store's active project.
   const projectId = computed<string | null>(() => center.activeProjectId.value ?? projectStore.currentProjectId)
 
   return { aiSetup, center, projectId }

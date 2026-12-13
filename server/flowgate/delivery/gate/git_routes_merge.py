@@ -77,7 +77,7 @@ class ResolveFile(BaseModel):
     # `supersede` would be dropped silently before reaching resolve_conflicts.
     supersede: Optional[ResolveSupersede] = None
     companion_files: Optional[list[ResolveCompanion]] = None
-    # F161-2: resolve by `git rm` (only a conflict one side deleted); alone, never with content.
+    # resolve by `git rm` (only a conflict one side deleted); alone, never with content.
     delete: Optional[bool] = None
 
 
@@ -189,7 +189,7 @@ def post_merge_abort(group_id: str, merge_id: int, user=Depends(get_current_user
         return _guard(exc)
 
 
-# ── the earlier change the earlier implementation: abort failure visibility + administrator force cleanup ──
+# ── abort failure visibility + administrator force cleanup ──
 
 @router.get("/groups/{group_id}/git/merge/{merge_id}/force-cleanup")
 def get_merge_force_cleanup(group_id: str, merge_id: int, user=Depends(get_current_user)):
@@ -308,7 +308,7 @@ _CONFLICT_KINDS_TEXT = {
 
 
 def _conflict_kinds_section(merge_id: int, locale: Optional[str]) -> str:
-    """F161-2: the open session files' conflict kinds for the resolver; "" when none is known."""
+    """the open session files' conflict kinds for the resolver; "" when none is known."""
     from flowgate.delivery.gate.merge import conflict as conflict_service
     try:
         session = git_service.db_git.get_session(merge_id)
@@ -624,7 +624,7 @@ def post_merge_write_plan_token(
     action_scope=resolve_conflict to "read"). Same worker-token shape as
     /resolve-token: bound to exactly this group_id/merge_id, never a human JWT.
 
-    0009-TR rev3 (AI review finding 1): action_scope/group_id/merge_id alone
+    action_scope/group_id/merge_id alone
     bind a token to the MERGE, not to the specific pending write TURN — any
     still-valid resolve_conflict token issued for this merge (a stale/earlier
     run's token included) would otherwise be able to inject or overwrite the

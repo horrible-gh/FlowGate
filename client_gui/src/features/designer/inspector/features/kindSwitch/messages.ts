@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#10 — kind switch strings, merged under `gui.inspector.kindSwitch` (D#1 §5.5).
+// kind switch strings, merged under `gui.inspector.kindSwitch` (D#1 §5.5).
 // The three locales keep the same keys (structure.0048 B12). Reason keys follow D#1 §8.3 rule 6-2.
 export default {
   ko: {
@@ -9,11 +9,11 @@ export default {
     },
     switch: '⇄ {to}(으)로 전환',
     switch_hint: '{from} 문서를 {to} 문서로 바꿉니다. 문서 번호가 바뀝니다.',
-    // flowgate.v02.0051 — the v7 종류 배지 ▾ and its menu.
+    // the v7 종류 배지 ▾ and its menu.
     badge_hint: '종류 전환: 그룹의 첫 실행 전까지',
     menu_title: '종류 (그룹 첫 실행 전까지)',
-    // flowgate.v02.0070 (0015-T T2): a pick switches at once — no confirmation strings (number swap or succession).
-    // flowgate.v02gui.0012: no finished-switch line either — the badge already shows the new kind.
+    // a pick switches at once — no confirmation strings (number swap or succession).
+    // no finished-switch line either — the badge already shows the new kind.
     reason: {
       read_only_conflict: '소유 충돌 플로우라 바꿀 수 없습니다.',
       read_only_archived: '읽기 전용입니다. 보관 상태를 확인하거나 복원한 뒤 변경하세요.',

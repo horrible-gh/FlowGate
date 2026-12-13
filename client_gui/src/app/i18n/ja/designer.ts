@@ -59,10 +59,10 @@ export default {
       waiting_for: '「{title}」カードの競合解決を待っています',
       waiting_behind: '「{title}」カードのマージが終わるのを待っています',
       waiting_turn: 'マージの順番を待っています',
-      // v02gui.0015 T4 — the result failed the integration's syntax check.
+      // the result failed the integration's syntax check.
       verification_failed: '結果に構文エラーのあるファイルがあるため、マージしませんでした。やり直すには停止してから実行してください（新しい試行で開きます）。',
     },
-    // v02gui.0015 T2 — an earlier attempt's uncommitted changes the card's attempt did not take.
+    // an earlier attempt's uncommitted changes the card's attempt did not take.
     uncarried: {
       flag: '未引継 {files}',
       flag_unknown: '未引継 ?',
@@ -72,7 +72,7 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ 破棄済み',
     discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
     discard: {
@@ -112,7 +112,7 @@ export default {
         busy: '別の要求を処理中',
       },
       hold_failed: 'Hold を変更できませんでした',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: '削除 {done} · 除外 {skipped}',
         apply: '適用 {done} · 除外 {skipped}',
@@ -207,7 +207,7 @@ export default {
       auto_reject_failed: 'レビュー結果で自動差し戻しできず',
       awaiting_author_revision: '作成者の修正待ち',
     },
-    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: 'カードAIの所有者にプロジェクト権限なし',
       owner_inactive: 'カードAIの所有者アカウントが無効',
@@ -246,7 +246,7 @@ export default {
       incomplete: '実行未完了',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '回答待ち',
-      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      // the card [Q] split by whose turn it is (`question_state`).
       answering_ai: 'AI回答中',
       waiting_human_answer: '人の回答待ち',
       waiting_writer: '作成待ち',
@@ -261,7 +261,7 @@ export default {
       pending: '準備',
       closed: 'クローズ',
     },
-    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: '承認',
       hint: 'このカードの指示書と結果を承認します',
@@ -307,7 +307,7 @@ export default {
       flow_disposed: '破棄されたフローは変更できません。',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: '合流',
   },
@@ -491,7 +491,7 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: 'ファイル',
     tool_close: '{tool}を閉じる',
     tool_to_tab: '右のタブへ',

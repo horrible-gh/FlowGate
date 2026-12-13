@@ -5,7 +5,7 @@ changed: the v0.1 document rows, numbering (``reserve_document``), the document 
 (``create_document`` / ``delete_document``, with their ``doc_created`` / ``doc_deleted`` events),
 the document file path, the empty work plan body, the Graph's document liveness / supersede
 rules (so a card shows a document exactly as the Canvas does) and the empty body rule (``approvable_body``, the one
-judgement behind ``lines.has_body``, the earlier change the earlier implementation). the earlier change the earlier implementation (T-3): that rule is the v0.2
+judgement behind ``lines.has_body``, the earlier change the earlier implementation). That rule is the v0.2
 completion's body gate (``card_completion.gates``), no longer the v0.1 approval's own judgement asked here.
 
 the review history counts of a line's document as the v0.1 document read carries the

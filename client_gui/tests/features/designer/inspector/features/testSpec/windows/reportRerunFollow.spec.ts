@@ -50,8 +50,8 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
 
   async function rerunTc2() {
     server.next('retry', startRun('TC-2'))
-    const w = await ui.render(['report'], null); frames.open()
-    await caseRow(w, 'TC-2').get('[data-test="test-scenario-open"]').trigger('click'); await settle(3)
+    const w = await ui.render(['scenario', 'report'], null); frames.open()
+    await w.get('[data-test="report-case"][data-case="TC-2"] [data-test="report-case-title"]').trigger('click'); await settle(3)
     expect(ui.session().windows.case.caseId).toBe('TC-2')
     await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
     expect(server.requests('POST', '/cases/TC-2/run')).toHaveLength(1)
@@ -78,6 +78,7 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     await finish('passed', 'PASS')
     expect(ui.session().presentation.value.stage).toBe(5)
     expect(result(w, 'TC-2')).toBe('합격')
+    expect(w.find('[data-test="report-case"][data-case="TC-2"]').exists()).toBe(false)
     expect(result(w, 'TC-1')).toBe('불합격')
     expect(result(w, 'TC-3')).toBe('미실시')
     expect(ui.session().windows.case.caseId).toBe('TC-2')
@@ -91,6 +92,8 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
     expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 1')
     expect(w.get('[data-test="test-scenario-tally-fail"]').text()).toBe('불합격 1')
+    expect(w.get('[data-test="report-tally-pass"]').text()).toBe('합격 1')
+    expect(w.get('[data-test="report-tally-fail"]').text()).toBe('불합격 1')
     expect(server.requests('POST', '/test-results')).toHaveLength(0)
   })
 
@@ -116,7 +119,7 @@ describe('the follow-up window', () => {
   it('opens after report confirmation and shows the result line and scope', async () => {
     server.views.set(TS_DOC, completeView())
     const w = await ui.render(['report'], null)
-    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 3')
+    expect(w.get('[data-test="report-tally-pass"]').text()).toBe('합격 3')
     expect(ui.session().presentation.value.canFollow).toBe(true)
     expect(ui.session().openWindow('follow')).toBe(true); await settle(3)
     expect(ui.session().windows.follow.open).toBe(true)

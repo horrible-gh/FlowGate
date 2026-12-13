@@ -572,7 +572,7 @@ def _hand_off_conflict(slot: Slot, attempt, root: Path, target_branch: str, file
         "gate_decision_id": decision_id})
 
 
-# ── the earlier implementation: the push phase's remote sync (NR) ───────────────────
+# ── the push phase's remote sync (NR) ───────────────────
 
 def target_checkout(slot: Slot, branch: str, is_base: bool):
     """``C`` of NR §4.2: the checkout(s) of the local target branch, read under its B / W. READ_ERROR when Git cannot

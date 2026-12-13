@@ -130,7 +130,7 @@ const props = withDefaults(
     locked?: boolean
     advancedOpen?: boolean
     layout?: 'run' | 'scenario'
-    /** The block's own title (F81: a test card's zone — case writing / test run); absent = the layout's. */
+    /** The block's own title (a test card's zone — case writing / test run); absent = the layout's. */
     title?: string
     /** Item names given by the caller instead of the common ones (absent = the common name). */
     labels?: Partial<Readonly<Record<InspectorRunSettingsField, string>>>

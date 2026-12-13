@@ -1,5 +1,5 @@
 <template>
-  <!-- Left Dock header: a one-line 「프로젝트」 title with the collapse button on its right (F163-6).
+  <!-- Left Dock header: a one-line 「프로젝트」 title with the collapse button on its right.
        The title is plain text, not a tab: nothing here can be chosen. `disabled` (no work target
        yet) keeps the row on screen but makes the collapse button unavailable and dims the row, as
        the confirmed initial-state design draws the left navigation. -->

@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-// all / Changed filter (0024-D §5). A count is only ever shown for a
+// all / Changed filter. A count is only ever shown for a
 // confirmed Base. In the normal case the Base is only the Changed tooltip; a
 // visible warning label appears only when the Base is unresolved or the comparison failed.
 import { computed } from 'vue'
@@ -87,7 +87,7 @@ const baseText = computed(() =>
   cursor: pointer;
 }
 
-/* Phones and tablets (F91-13): 32px tabs; the touch area grows 6px up and down (44px), not sideways (the tabs touch). */
+/* Phones and tablets: 32px tabs; the touch area grows 6px up and down (44px), not sideways (the tabs touch). */
 html[data-device]:not([data-device='desktop']) .dfx-filter-tab {
   position: relative;
   min-height: 32px;

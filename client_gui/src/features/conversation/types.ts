@@ -1,4 +1,4 @@
-// v02.0032 — Conversation part models. A conversation of record is an existing CH
+// Conversation part models. A conversation of record is an existing CH
 // document whose body is a list of turns (v0.1 ConversationView, P0003 §0-2); the part keeps
 // those turns as they are and adds the frontend shapes it needs to show one timeline.
 
@@ -59,7 +59,7 @@ export interface ConversationTurn {
    */
   observedDuringCardRun?: boolean
   /**
-   * v02test.0074: the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
+   * the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
    * `attachment_links`, one entry per key in first-seen order). Missing = the server did not say (a message not
    * stored yet).
    */
@@ -349,7 +349,7 @@ export const ATTACHMENT_REQUEST_BULK = 'fg.conversation.attachmentRequestBulk'
 export const ATTACHMENT_REQUEST_REFRESH = 'fg.conversation.attachmentRequestRefresh'
 
 /**
- * v02test.0074: what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
+ * what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
  * belongs to (downloads go to that Flow's attachment API) and the container's "show this file in the attachment window"
  * (`focusAttachment` prop; resolves false when the file or the window is not there). Without it a chip still draws;
  * its buttons report that the file could not be reached.
@@ -432,7 +432,7 @@ export interface ChatDocSettingsPatch {
 export type SendAction = 'copy_mention' | 'invoke_ai' | 'none'
 /** 'checkpoint' = the chat's checkpoint decides what is sent (the last 5 turns without one). */
 export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
-/** AI source access mode (the earlier change/0568, the earlier change): read / execute (commands only) / edit / edit once. */
+/** AI source access mode (the earlier change/0568): read / execute (commands only) / edit / edit once. */
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
 /** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
 export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
@@ -461,7 +461,7 @@ export interface ChatSettings {
 
 /**
  * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
- * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI management). title_provider: 'auto' (the system rule), 'off',
+ * GET/PATCH /me/ai-preferences (the same API as AI management). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */
 export interface MyAiPrefs {
@@ -525,7 +525,7 @@ export interface AiRunState {
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
   /**
-   * F107-14: the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
+   * the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
    * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
    * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
    */

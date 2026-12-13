@@ -1,5 +1,5 @@
 // Chat quick messages API adapter. It reads the project's existing message API, widened
-// by card 1 (0004-TR) with a chat usage, a title, a kind and an order — no new server table or route:
+// by card 1 with a chat usage, a title, a kind and an order — no new server table or route:
 //
 //   list   GET /api/v1/projects/{project_id}/messages?usage=chat -> { data: [{ id, project_id, doc_type: '*',
 //          message, updated_at, usage: 'chat', title, kind: 'sticky' | 'once', sort_order }] }

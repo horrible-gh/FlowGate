@@ -2,8 +2,8 @@
 
 The registry maps a node type to its executor: ``document``, ``custom`` and ``gate``. A gate node hands
 no work out — no token, no mention, ``dispatch = null``; a person decides
-it through the gate decision API (``gate_service``, the plan S6-1). F116-4: a ``join`` node (a join card) hands no work out
-either; opening it requests the merge of its incoming lines (``dispatch_join``). the earlier change the earlier implementation: a ``custom`` node
+it through the gate decision API (``gate_service``, the plan S6-1). a ``join`` node (a join card) hands no work out
+either; opening it requests the merge of its incoming lines (``dispatch_join``). a ``custom`` node
 (a Custom card) is a plain document card — handed out by the document executor as the document type its
 run writes (``graph_model.run_doc_type``: the work instruction T), whatever Palette category made it.
 The document executor hands the work out through the existing token service — called,
@@ -21,7 +21,7 @@ binder's evidence) and, for an AI assignee, queues the AI start after the commit
   ``mention_id`` stays null.
 - The AI start is ``ai_node_starter.start_ai_invoke`` (the existing AI invoke service, single mode,
   once per node — the design). ``set_ai_starter`` swaps it (tests; ``None`` = not wired).
-- the earlier change the earlier implementation: an AI node reads its card's run settings here, inside the run step's guard
+- an AI node reads its card's run settings here, inside the run step's guard
   (``card_settings_ports.run_settings``): the card's run AI replaces the assignee provider (token and
   start), its time limit / restarts ride the job to the start, and with the instruction omitted the
   AI writes the card's report instead of the node's own type (``result_doc_type``; the result binder
@@ -265,7 +265,7 @@ def dispatch_gate(_ctx, _row: dict) -> None:
 
 
 def dispatch_join(ctx, row: dict) -> None:
-    """F116-4 join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
+    """join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
     requests its merge -- the incoming line branches into its own line, or, without git, its end at once -- through
     the run's execution port (``graph_execution_hooks`` ``join_open``: ``run.result.join.open_join``, in this guard;
     the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged."""
@@ -460,7 +460,7 @@ def attempt_hold(run_id: str, node_key: str, attempt_id: Optional[str], operatio
 
 
 def _open_row(run_id: str, node_key: str) -> Optional[dict]:
-    """The node run, while its run goes on and the node is open (re-read inside the guard, the earlier implementation)."""
+    """The node run, while its run goes on and the node is open (re-read inside the guard)."""
     run = run_store.run_by_id(run_id)
     if run is None or run_store.completed(run):
         return None

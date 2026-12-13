@@ -7,7 +7,7 @@ the verdict says.
 
 A session that carries evidence of a human-approved resolution (a merge/publish commit,
 preservation refs, reconcile history or a reconcile hand-off) is never closed as an orphan
-merely because its base checkout has no MERGE_HEAD: it is resumed into the the earlier implementation reconcile
+merely because its base checkout has no MERGE_HEAD: it is resumed into the earlier implementation reconcile
 state machine when every resume condition holds, and otherwise parked in an explicit
 recovery hold (``recovery_hold``) for a person. Only a session with no evidence keeps
 the old orphan close (``_close_orphan`` → ``orphan_recovered``).

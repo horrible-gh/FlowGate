@@ -70,7 +70,7 @@ def build_document_review_loop_history(loop: dict, doc_ref: str | None = None) -
 
       * document_reviews rows newer than review_baseline_id -- this run's review rounds,
         carrying the server-counted finding count screen 6 prints beside the stage name
-        (the earlier implementation: no new Korean literals in server modules, so the words themselves
+        (no new Korean literals in server modules, so the words themselves
         live in the client i18n bundles);
       * answered documents.rejection_history entries past baseline_revision_no -- its
         rework rounds, with document_revisions as the backstop for an edit that recorded

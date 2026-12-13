@@ -61,7 +61,7 @@ export function countsLabel(result: FlowCommandResult): string {
 }
 
 /**
- * F138 v3 (C1/C2/C7): a stage failure that was the AI start refused at its gate (`start_refused:*`) is worded as
+ * a stage failure that was the AI start refused at its gate (`start_refused:*`) is worded as
  * "AI를 시작하지 못했습니다" (`failure.start_failed`) wherever it is shown; any other stage failure keeps its own words.
  */
 export function isStartRefusal(code: string | null | undefined, detail: string | null | undefined): boolean {
@@ -71,7 +71,7 @@ export function isStartRefusal(code: string | null | undefined, detail: string |
 const failureCode = (code: string, detail: string | null | undefined) => (isStartRefusal(code, detail) ? 'start_failed' : code)
 
 /**
- * F138 v3 (C1/C10): the failure as its one line tells it — a refused AI start worded as `start_failed`, and a refused
+ * the failure as its one line tells it — a refused AI start worded as `start_failed`, and a refused
  * start or an unusable card AI without its detail: their codes are in the cause box and [상세], never on that line (a
  * record with no reason told neither).
  */
@@ -81,7 +81,7 @@ function lineFailure(failure: FlowCommandResult['failure']): FlowCommandResult['
   return { ...failure, code: failureCode(failure.code, failure.detail), detail: quiet ? null : failure.detail }
 }
 
-/** F138 v3 (C7): an event's failure as [상세] tells it — a refused AI start worded as `start_failed`, its detail (the code) kept. */
+/** an event's failure as [상세] tells it — a refused AI start worded as `start_failed`, its detail (the code) kept. */
 function eventFailure(message: FlowCommandMessage): FlowCommandMessage {
   return message.error && message.code ? { ...message, code: failureCode(message.code, message.detail) } : message
 }
@@ -104,7 +104,7 @@ export function stepLines(t: Translate, te: HasKey, result: FlowCommandResult, l
   return { lines: lines.slice(0, limit), more: Math.max(0, lines.length - limit) }
 }
 
-/** F134: a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
+/** a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
  * alone) by its catalog sentence (`failure_detail.*`); any other detail (a code this screen does not know) as sent. */
 export function failureDetail(t: Translate, te: HasKey, detail: string | null | undefined): string {
   const raw = detail?.trim() ?? ''
@@ -124,8 +124,8 @@ export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult)
 }
 
 /**
- * F138 TC4: the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
- * F138 v3 §2: the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
+ * the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
+ * the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
  * ai_check_unreadable).
  */
 export const REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
@@ -140,7 +140,7 @@ export interface RefusalCauseView {
 }
 
 /**
- * F138 TC4: the run result window's cause box — the real reason a card's AI was refused at its start
+ * the run result window's cause box — the real reason a card's AI was refused at its start
  * (`failure.cause`, told by the server), instead of the bare "AI를 시작하지 못했습니다". Null when the server told none.
  */
 export function refusalCause(t: Translate, te: HasKey, result: FlowCommandResult | null): RefusalCauseView | null {
@@ -164,7 +164,7 @@ function causeView(t: Translate, te: HasKey, cause: FlowCommandRefusalCause, rol
 }
 
 /**
- * F138 v3 (C6): a message's full error as [상세] shows (and copies) it — a refused start told its cause by the server
+ * a message's full error as [상세] shows (and copies) it — a refused start told its cause by the server
  * (`message.cause`; the server's text then carries `reason: <code>`) gains the cause box's words as its `detail:` line:
  * `detail: <what was blocked> (<which AI · whose>)`. Any other message: the server's text as it is.
  */
@@ -212,7 +212,7 @@ export function timeLabel(at: string | null, locale: string): string {
   return Number.isNaN(date.getTime()) ? at : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-/** An event message's own line (a node moving, or a failure with its detail — [상세] keeps the code, F138 v3 C7). */
+/** An event message's own line (a node moving, or a failure with its detail — [상세] keeps the code). */
 export function eventLine(t: Translate, te: HasKey, event: FlowCommandMessage): string {
   const message = eventFailure(event)
   if (message.error) {

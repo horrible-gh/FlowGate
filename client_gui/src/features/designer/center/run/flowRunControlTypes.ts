@@ -117,7 +117,10 @@ export interface FlowRunControlDeps {
   /** Confirms the edited draft first (an idle Flow only); whether the command may go (FlowCenter `prepareRun`). */
   readonly prepare: (flowId: string) => boolean | Promise<boolean>
   readonly hasDraftToConfirm?: (flowId: string) => boolean
-  /** Finish pending draft saves before the server reads the candidate; never confirms. */
+  /**
+   * Finish pending draft saves before the server reads the candidate; never confirms. A refused save rejects with the
+   * save's refusal, so the ▶ failure notice tells it; false only when there is nothing to save with.
+   */
   readonly saveDraftBeforeCheck?: (flowId: string) => Promise<boolean>
   /** Reads the Flow's Canvas again in the background. */
   readonly refresh: (flowId: string) => void

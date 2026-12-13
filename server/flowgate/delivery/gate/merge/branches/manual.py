@@ -60,7 +60,7 @@ def _public_error(exc: GitServiceError) -> dict:
     return out
 
 
-# ── Graph execution (the earlier implementation) ─────────────────────────────────────────────
+# ── Graph execution ─────────────────────────────────────────────
 
 def graph_state(group_id: str) -> dict:
     """``run_present``, ``blocker`` (None or a §3-6(3) reason) and ``gate_open`` (info only)."""
@@ -86,7 +86,7 @@ def graph_state(group_id: str) -> dict:
     return {"run_present": True, "blocker": reason, "gate_open": gate_open}
 
 
-# ── Uncommitted files (the earlier implementation) ───────────────────────────────────────────
+# ── Uncommitted files ───────────────────────────────────────────
 
 def _excluded_new_untracked(row: dict) -> bool:
     """A new artifact outside the index under an exclusion rule whose policy class is not
@@ -241,7 +241,7 @@ def merge_need(project_id: str, group_id: str, cfg: dict, state: dict, base_root
     return 0, recovery
 
 
-# ── Admission (the earlier implementation) ────────────────────────────────────────────────
+# ── Admission ────────────────────────────────────────────────
 
 @dataclass
 class Admission:
@@ -457,7 +457,7 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
 
 def _run_job(project_id: str, group_id: str, req: dict, payload: dict) -> dict:
     """base_publish's request run; a queued answer also names the job phase and, for a
-    Group an approval froze, the the earlier implementation reason ``group_frozen_for_approval``."""
+    Group an approval froze, the earlier implementation reason ``group_frozen_for_approval``."""
     try:
         return base_publish._run_request(project_id, group_id, req, payload)
     except GitServiceError as exc:

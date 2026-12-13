@@ -79,7 +79,7 @@
 // dialog also closes when the merge target changes (0066 D#2 §3-2-2 ⑤ ⑦).
 //
 // the worktree diff no longer goes up: the panel owns the Center Diff
-// session and its intents open it as the detail of the Git modeless `Diff` tab (0067-R §6); the
+// session and its intents open it as the detail of the Git modeless `Diff` tab; the
 // session's `git-center-diff-refresh` goes straight to it. Only the 0033 intents (conflict / AI /
 // review / uncommitted Base file) still raise `open-diff`, as before.
 import { computed, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue'
@@ -394,7 +394,7 @@ function tabActivity(flowId: string, activity: GitTabActivity | null): void {
 }
 onBeforeUnmount(() => { if (runningTab) emit('git-activity', runningTab, null) })
 
-// F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — open this Flow's parked conflict session window as soon as
+// the Time Machine dialog's [충돌 창 보기] — open this Flow's parked conflict session window as soon as
 // the panel's status names it (the panel may just have been shown).
 const conflictRequest = ref<{ groupId: string; mergeId: number } | null>(null)
 function onOpenGitConflict(event: Event): void {
@@ -485,7 +485,7 @@ watch(
   },
 )
 
-// "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
+// "Git 미연동" / read failure / "Git 연결". One branch shows
 // either the read-failure card, the "Not linked" card (a status the server answered with Git off) or
 // the 0033 exception area — a failed re-read never leaves an earlier exception card (and its
 // actions) up beside it. "Not linked" also hides the header, as v12 does; it stays in the DOM.
@@ -524,7 +524,7 @@ const connectRetryProvision = ref(false)
 
 // `Git Connection` runs the existing project Git settings contracts (v0.1 GitSettingsView) through the
 // same GitSource as the session — a test hands in its own. Order: test-connection → settings save
-// with Git on → provision → session refresh (0065-R §3.3). The token typed in the window goes
+// with Git on → provision → session refresh. The token typed in the window goes
 // only into those request bodies: it is never kept in this state, an emit or a message.
 let connectSource: GitSource | null = props.source ?? null
 const connectSrc = (): GitSource => (connectSource ??= createHttpGitSource())
@@ -685,7 +685,7 @@ async function runConnect(projectId: string, gen: number, input: GitConfigSave):
     return stopConnect({ tone: 'error', messageKey: requestFailureKey(error, 'gui.git.connect.result.test_failed') })
   }
 
-  // 2. Save with Git on — `Connection` is the Git use switch (0065-R §3.3).
+  // 2. Save with Git on — `Connection` is the Git use switch.
   try {
     await connectSrc().saveGitConfig(projectId, input)
   } catch (error) {

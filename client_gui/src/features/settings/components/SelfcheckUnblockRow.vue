@@ -79,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-// System › AI execution › Self-check › Unblock (F119). Self-check (and a Case's execution command) refuses 96 program
+// System › AI execution › Self-check › Unblock. Self-check (and a Case's execution command) refuses 96 program
 // names; this line unblocks some of them for this deployment without touching the server source. The line itself is
 // one button whatever the number unblocked ("32unblocked · Run on demand 2 · Pick ▸"); the dialog lists the 96 names by
 // group — press a name to unblock it, press again to block it, [모두 풀기] for a whole group. Shells, privilege tools

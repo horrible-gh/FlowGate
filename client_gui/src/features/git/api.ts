@@ -1,6 +1,6 @@
 // Git action adapter of the Designer Git part. Every endpoint here is an
 // existing server contract the v0.1 GitStatusPanel / GitMergeReviewDialog already use
-// (0033-D §2.3, §4.4); this file only adds the request shapes and the snake_case-to-model
+//this file only adds the request shapes and the snake_case-to-model
 // boundary. The status / AI activity / file diff reads live in features/project.
 //
 //   conflicts   GET   /api/v1/groups/{gid}/git/merge/{merge_id}/conflicts
@@ -27,7 +27,7 @@
 // area, in their own section at the end ("Group worktree"); none of the functions above changes.
 //
 // Errors are thrown as GitRequestError carrying `normalizeGitError`'s code / status — the
-// server `message` is never surfaced (0033-D §4.5).
+// server `message` is never surfaced.
 import { getRequest, postRequest, putRequest } from '@shared/api'
 import { normalizeGitError } from '@shared/gitErrors'
 import type { GitExecution, GitExecutionRequest } from './gitExecution'
@@ -255,7 +255,7 @@ export async function resolveConflictFile(
 
 /**
  * POST /ai-invoke/start for a group conflict (not the branch-merge `ai-resolve`). No `auto`
- * authority. the earlier change: the AI the person picked goes out pinned; none = the server's
+ * authority. the AI the person picked goes out pinned; none = the server's
  * default chain (the endpoint already takes provider_id / provider_pinned for resolve_conflict).
  */
 export async function startConflictAi(groupId: string, mergeId: number, providerId: string | null = null): Promise<string | null> {

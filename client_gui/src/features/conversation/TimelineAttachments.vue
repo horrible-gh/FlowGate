@@ -136,7 +136,7 @@ function onBulkDecided(summary: { results?: readonly { id: string; request: Conv
   font-size: 13px;
   font-weight: 600;
 }
-/* v02test.0074 0011-T: the paperclip line icon (was the 📎 emoji), the size of the chat input's attachments button icon. */
+/* the paperclip line icon (was the 📎 emoji), the size of the chat input's attachments button icon. */
 .tl-ar-icon {
   width: 14px;
   height: 14px;

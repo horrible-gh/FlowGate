@@ -18,7 +18,7 @@
 // one section of the changed-files list: "변경 사항" (working changes and new
 // files) or Stagedone (index changes, plus the pathless line for a Stage the list does not show).
 // the full Stage / full unstage live once, in the selection bar above the
-// list (0067-R §4-4), so the section head carries only its title and count.
+// list, so the section head carries only its title and count.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitChangeFolder from './GitChangeFolder.vue'

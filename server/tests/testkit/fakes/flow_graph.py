@@ -106,3 +106,32 @@ def unreadable_start_document(monkeypatch):
         raise RuntimeError("store down")
 
     monkeypatch.setattr(ai_node_starter.db_documents, "get_by_id", broken)
+
+
+@pytest.fixture
+def keep_saved_draft(monkeypatch):
+    """Keep the saved draft rather than automatically adopting it for an idle run."""
+    from flowgate.flow.graph.engine import graph_service
+
+    monkeypatch.setattr(graph_service, "_adopt_when_idle", lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def queued_draft_adoptions(monkeypatch):
+    """Collect post-save adoption callbacks so tests can run them in a chosen order."""
+    from flowgate.flow.graph.engine import graph_service
+
+    queued = []
+    monkeypatch.setattr(graph_service, "after_release", queued.append)
+    return queued
+
+
+@pytest.fixture
+def draft_adoption_releases(monkeypatch):
+    """Set the card keys whose pending release would prevent idle draft adoption."""
+    from flowgate.flow.graph.run import revision
+
+    def set_keys(keys):
+        monkeypatch.setattr(revision, "draft_adoption_releases", lambda group: frozenset(keys))
+
+    return set_keys

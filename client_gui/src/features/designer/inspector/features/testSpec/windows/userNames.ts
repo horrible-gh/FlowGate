@@ -1,4 +1,4 @@
-// F172-17: a person recorded by internal id (a `usr_…` id, or a UUID, stored where a name belongs) is shown by name.
+// a person recorded by internal id (a `usr_…` id, or a UUID, stored where a name belongs) is shown by name.
 // The name is looked up from the project's member list (the same read the project members screen makes), once per
 // project; an id that cannot be resolved (no such member, or the list may not be read) shows no name — never the id.
 import { reactive } from 'vue'

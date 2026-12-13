@@ -1,4 +1,4 @@
-"""Append-only approval continuity for the F81 TS/TSR edit matrix."""
+"""Append-only approval continuity for the TS/TSR edit matrix."""
 import json
 import uuid
 from flowgate.infra.db.connection import get_store, now_iso

@@ -1,4 +1,4 @@
-// Command execution screen (F127-4): the arithmetic of the RAM budget bar and the limit table, kept out of the
+// Command execution screen: the arithmetic of the RAM budget bar and the limit table, kept out of the
 // components so it can be checked on its own. Values are MiB as the server sends them.
 
 import type { CommandQueue, CommandQueueItem } from '../systemRuntimeApi'

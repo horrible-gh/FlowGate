@@ -7,13 +7,13 @@
   end at the Graph node. With a run (revision view) a node
   carries its ``node_run`` and run state, and its live result document is absorbed the same way.
 - ``add_draft`` (unassigned): the documents projection plus the draft's nodes and edges.
-- the earlier change the earlier implementation: every Graph / draft node carries its card lines (``card_documents``); a node
+- every Graph / draft node carries its card lines (``card_documents``); a node
   showing no document otherwise shows its first line's document (title and state stay the node's).
   The canvas service hands each view the lines of the kind that view gives the node (a retyped draft
   node and its confirmed revision each show their own; ``card_document_ports.card_view``).
   The documents a card made and the live documents of this view's card lines are never free document nodes
   (``hidden_doc_ids``, the earlier implementation / NR). Reference edges use the card that shows each such line.
-- the earlier change the earlier implementation: a Custom card (``custom`` node) is titled with the name a person gave it (its
+- a Custom card (``custom`` node) is titled with the name a person gave it (its
   label), also once a run bound a result document to it — that name is all that tells one apart.
 - the earlier change T-B4b: every Graph / draft node carries its card's title
   state (``title_state``: title, source, version; version 0 without a row) and shows that title first; with

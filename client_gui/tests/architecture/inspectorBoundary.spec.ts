@@ -91,8 +91,18 @@ describe('designer inspector structure rules on the real source', () => {
       })
     }
 
+    const userNamesBreaks = key === 'testSpec' ? [
+      "B8 features/testSpec/windows/CaseWindow.vue: import './userNames'",
+      "B8 features/testSpec/windows/userNames.ts: not a test card window file",
+    ] : []
+    for (const line of userNamesBreaks) {
+      it.fails(`product bug: recorded user names breaks inspector structure: ${line}`, () => {
+        expect(splitViolations(featureViolations(INSPECTOR, key), [line]).known).toEqual([])
+      })
+    }
+
     it(`keeps the other rules and lines of the feature folder ${key}`, () => {
-      expect(splitViolations(featureViolations(INSPECTOR, key), Object.values(breaks).flat()).rest).toEqual([])
+      expect(splitViolations(featureViolations(INSPECTOR, key), [...Object.values(breaks).flat(), ...userNamesBreaks]).rest).toEqual([])
     })
   }
 

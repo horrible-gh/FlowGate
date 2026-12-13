@@ -1,4 +1,4 @@
-"""Flow-owned temporary images and atomic conversation links (v02test.0029)."""
+"""Flow-owned temporary images and atomic conversation links."""
 from __future__ import annotations
 
 import hashlib

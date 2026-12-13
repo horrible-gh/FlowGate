@@ -402,7 +402,7 @@ def host_capacity(host: dict[str, str] | None = None) -> tuple[int, int]:
     is the processor count (D 3.5 (1)); the reserve stays inside the cap."""
     processors = len(processor_ids()) or 1
     if host is None:
-        # F127-3: the cap is the Self-check command line's concurrency x CPU (System > Command
+        # the cap is the Self-check command line's concurrency x CPU (System > Command
         # execution), within the processors; an old selfcheck_host_limit / FLOWGATE_SELFCHECK_HOST_LIMIT
         # only stands in for the line's concurrency while none is saved (command_limits.limits).
         from flowgate.infra.process import command_limits

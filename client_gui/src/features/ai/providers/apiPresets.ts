@@ -1,4 +1,4 @@
-// F130: the API services the AI connection window offers. Each one is only a way to fill the stored
+// the API services the AI connection window offers. Each one is only a way to fill the stored
 // fields (kind, base URL, model); the server knows nothing about "presets". Gemini and any other
 // OpenAI-compatible endpoint are saved as kind `custom`, which the engine calls as
 // `{base_url}/chat/completions` with a Bearer key; kind `claude` is called as `{base_url}/v1/messages`.

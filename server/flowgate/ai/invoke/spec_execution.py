@@ -44,7 +44,7 @@ ADMISSION_REQUEST = "request"
 
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
-# F81: admitted while the Group has no worktree; held off the worker until it is made.
+# admitted while the Group has no worktree; held off the worker until it is made.
 PHASE_WORKTREE = "preparing_worktree"
 PHASE_PREPARING = "preparing"
 PHASE_EXECUTING = "executing"
@@ -622,7 +622,7 @@ def _automatic_timeout(active) -> int:
 
 
 def _case_timeout(case: dict | None, active) -> int:
-    """F81: the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
+    """the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
     if case and case.get("timeout_sec") not in (None, ""):
         return test_spec_service.case_timeout(case)
     return test_spec_service.case_timeout({}, _automatic_timeout(active))
@@ -642,7 +642,7 @@ class ExistingRunnerAdapter:
         from flowgate.delivery.verify.runs import service as runner
         from flowgate.infra.process import command_requests
         junit_path = scratch / ("junit_" + str(abs(hash(nodeid))) + ".xml")
-        # Server secrets filtered out, project variables kept (v02.0089 the earlier implementation). The
+        # Server secrets filtered out, project variables kept. The
         # same env is built again where the command starts (``testrun`` env builder).
         port = runner._allocate_port()
         env = process_runner.child_env(runner._execution_env(port, scratch),

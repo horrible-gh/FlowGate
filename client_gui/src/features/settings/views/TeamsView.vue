@@ -166,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-// Settings › Management › Team (v02test.0090, design 0004-D §6.1 · Q2-A): a team is a group of people that belongs to no
+// Settings › Management › Team: a team is a group of people that belongs to no
 // workspace (/api/v1/teams). Make a team, rename it, turn it off, put people in (any active user) and take
 // them out. The workspaces the team was added to and the project roles it holds are shown read only;
 // a workspace adds or takes out its teams, and project roles are given in Settings › Project › Members.

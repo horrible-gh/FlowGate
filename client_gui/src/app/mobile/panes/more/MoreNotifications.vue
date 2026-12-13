@@ -423,7 +423,7 @@ function typeLabel(code: string): string {
   background: var(--fg2-control-surface-flat);
 }
 
-/* F91-13: PC-like sizes with 44px ::after touch areas; the touching tabs grow up and down only. */
+/* PC-like sizes with 44px ::after touch areas; the touching tabs grow up and down only. */
 .mnoti-tab {
   position: relative;
   flex: 1 1 0;

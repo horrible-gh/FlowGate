@@ -668,15 +668,15 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
 
     A specification TS (test_contract_version: 2) must validate. A TS without the marker (legacy
     executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
-    pass here as "legacy" and leave a scenario of zero cases (F134). The refusal names each problem (case and field)
+    pass here as "legacy" and leave a scenario of zero cases. The refusal names each problem (case and field)
     and the TS authoring help, so the writer can fix it and send it again.
 
-    ``existing``: the body an edit replaces (None: a new document, or not read). F134: the TS help keeps the legacy
+    ``existing``: the body an edit replaces (None: a new document, or not read). The TS help keeps the legacy
     grammar "only when revising an existing legacy executable TS"; a description or an empty body has no marker either,
     so a writer took it for a legacy TS and wrote legacy cases a card's approval and test run never take. A legacy
     body now replaces only a legacy body that holds cases; anything else is written as a specification.
 
-    ``card_scenario``: the document is a TEST card's scenario line. F134: the card's approval and its test run take a
+    ``card_scenario``: the document is a TEST card's scenario line. The card's approval and its test run take a
     specification only, so a legacy body is refused there whatever it replaces -- a legacy scenario with cases was
     saved again as legacy, passed its review and was then refused by the approval on every run."""
     from flowgate.delivery.verify.runs import spec as test_spec_service

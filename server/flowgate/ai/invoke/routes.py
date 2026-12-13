@@ -108,7 +108,7 @@ class AiInvokeStartRequest(BaseModel):
     # keys) -> note overrides for individual hops. Session-scoped, same as the provider map.
     continuation_default_note: Optional[str] = None
     continuation_note_overrides: Optional[dict[str, str]] = None
-    # + the earlier implementation: this run's wall-clock budget in seconds.
+    # + this run's wall-clock budget in seconds.
     # The name says `continuation_` but the field is mode-independent and always was: the
     # range check below never looked at `mode`, and the start_run call at the bottom of this
     # module forwards it unconditionally. ContinuousWorkDialog sends it for a continuous hop;
@@ -138,7 +138,7 @@ class AiInvokeStartRequest(BaseModel):
     # One-request acknowledgement; never persisted or accepted for continuous runs.
     capability_warning_ack: Optional[bool] = None
     merge_id: Optional[int] = None
-    # Parallel-invoke extras (the earlier change): context the matching copy-mention flow
+    # Parallel-invoke extras: context the matching copy-mention flow
     # assembled in the browser, so the invoke prompt can stay byte-identical.
     selected_docs: Optional[list[str]] = None      # next_step_message reference docs
     messages: Optional[list[str]] = None           # next_step_message / resolve_conflict / edit user messages
@@ -198,7 +198,7 @@ _TOKEN_SCOPE = {
 # workflow_sequence_edit and test_run were the last two token scopes with a
 # [copy mention] entrance but no in-app AI invoke — their surfaces (WorkflowDecisionModal,
 # TestRunStrip) sit outside MainPanel's invoke wiring, so the parallel-invoke pass
-# (the earlier change) never reached them and this allowlist kept the gap structural.
+# never reached them and this allowlist kept the gap structural.
 _ALLOWED_SCOPES = (
     *_TOKEN_SCOPE.keys(),
     "review",
@@ -1372,7 +1372,7 @@ def get_active_all_ai_invoke(request: Request):
 
 @router.get("/flow-activity")
 def get_flow_ai_activity(project_id: str, request: Request):
-    """F57 ⓪ (Q-9): the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
+    """the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
     the automatic Q&A responders with the card whose question each answers (``flow_activity``). ``/active-all``
     stays the requesting user's own runs. Needs the project's read permission (the Flow read permission)."""
     auth = _require_user(request)

@@ -4,7 +4,7 @@ idle(blocked_recovery) also accepts Stop via the same stopping path; an
 unfinished Time Machine refuses it with 409 ``graph_time_machine_in_progress``. Stop preserves the
 ``recovery_reset_required`` round-split marker.
 
-Pause (``POST /runs/{run_id}/pause``, the earlier implementation) keeps the run's work going; Stop ends it, in this order:
+Pause (``POST /runs/{run_id}/pause``) keeps the run's work going; Stop ends it, in this order:
 
 (a) one Flow guard transaction, under the exclusive hold of the Flow's Stop gate (``fencing.exclusive``: every
     attempt token side effect in flight - a source write, a document registration or verdict, a chat command's
@@ -22,13 +22,13 @@ Pause (``POST /runs/{run_id}/pause``, the earlier implementation) keeps the run'
     the attempts this Stop invalidated are removed (``workspace.cleanup``: Git locks are never taken inside a Flow
     guard);
 (e) once each workspace is removed or retained safely, in a last guard the run becomes ``idle`` with
-    the reason ``stopped`` and the Flow is unlocked. Done nodes keep their state. v02gui.0013: stopped work is
+    the reason ``stopped`` and the Flow is unlocked. Done nodes keep their state. Stopped work is
     automatically snapshotted to lasting refs before removal; a snapshot/cleanup failure retains the original
     workspace but does not keep the run locked. Requested/running processes still block completion.
 
 A process whose end is not confirmed within the wait keeps the run ``stopping`` (a ``stop_pending`` run event names
 the reason) and nothing of (c)~(e) happens; the fence goes on refusing. Worktree disposal failures instead
-record ``cleanup_preserved`` and keep the source for startup cleanup; they no longer block Stop. the earlier implementation: the run's merge sessions (``graph_attempt_merge``) are aborted before (c) (the abort under the
+record ``cleanup_preserved`` and keep the source for startup cleanup; they no longer block Stop. the run's merge sessions (``graph_attempt_merge``) are aborted before (c) (the abort under the
 group's G, ``result_merge.abort_for_stop``); while one of them is still open (G busy, the Git abort failed) nothing of
 (c)~(e) happens — no attempt is invalidated, no token revoked, no worktree removed, no node reset — and the run stays
 stopping (``stop_pending``, ``merge_session_abort_pending``) until a repeated Stop or the server start aborts it. An
@@ -158,7 +158,7 @@ def _kill(run_id: str, launchers=()) -> None:
 
 def _process_ended(row: dict) -> bool:
     """The execution's AI process is confirmed ended: its run finished, or its own Graph end (after the provider
-    stopped) was taken; with no live run in this process, its durable end record (the the earlier implementation recovery's rule)."""
+    stopped) was taken; with no live run in this process, its durable end record (the earlier implementation recovery's rule)."""
     from flowgate.ai.invoke import service as ai_invoke_service
     ai_run_id = row.get("ai_run_id")
     if not ai_run_id:

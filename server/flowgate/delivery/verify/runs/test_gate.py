@@ -125,7 +125,7 @@ def tsr_gate_state(tsr_doc: Optional[dict], *, memo: bool = False) -> dict:
 
 
 def _result_recorded(run: Optional[dict]) -> bool:
-    """F172-15: the result record is a recorded verdict -- PASS or FAIL, its record written (``passed`` / ``failed``)
+    """the result record is a recorded verdict -- PASS or FAIL, its record written (``passed`` / ``failed``)
     and its report assembled. Not ``passed``: a FAIL is recorded and still does not pass the gate. Whether every
     case result is written is the caller's to check (a required FAIL decides the overall before a NOT_RUN does)."""
     run = run or {}
@@ -484,7 +484,7 @@ def _register_tsr_workflow_result(
 
 
 def _maybe_chain_auto_approve_tsr(doc: dict, tsr_doc_id: str) -> None:
-    """Unmanned-chain gate passage for an auto-assembled TSR (the earlier change).
+    """Unmanned-chain gate passage for an auto-assembled TSR.
 
      deliberately left the TSR gate to "a human or an unmanned-chain approval procedure"; this is
     the latter. Chain detection is the consumed test_run token for this TS: only the

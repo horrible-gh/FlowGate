@@ -1,4 +1,4 @@
-"""Flow lines computed from the execution edges (F116-2, requirement 3.1 / 3.4 / 3.7). Pure: no storage, no guard.
+"""Flow lines computed from the execution edges. Pure: no storage, no guard.
 
 A line is the run of cards one branch keeps. The server computes it from the arrows; nobody sets a line number.
 
@@ -14,13 +14,16 @@ A line is the run of cards one branch keeps. The server computes it from the arr
 - The order lines come into being follows the arrows, never the stored order of the cards: the cards are visited in a
   breadth-first topological order whose queue is fed through each card's outgoing arrows in connection order.
 - A card is on the line its incoming arrow carries; a join card is on the nearest line its incoming lines branched
-  from; other cards continue the lowest.
+  from (fed by one line only: the line that one branched from, so the join brings it back); other cards continue the
+  lowest.
 - A card with arrows of two or more lines is a join. Only a join card (``JOIN_NODE_TYPE``) may take them
   (requirement 3.4); any other card (a confirm card included) is a violation the Canvas marks "use a join card".
 - A pinned line (``pins``: line number -> the line's first card) keeps its number: while the card is in the definition
   it is on that line whatever the arrows say (also with no arrow left), an arrow other than the "continue the line"
   one that reaches it carries that number, and the number is never handed to another line, also after the card is
-  removed. A line gets pinned when its branch is created (F116-3 calls ``line_service.pin_line``).
+  removed. A join card, and a card that only join cards' "continue the line" arrows reach (the card after a join),
+  follow their arrows, never a pin. A line gets pinned when its branch is created (F116-3 calls
+  ``line_service.pin_line``).
 - A card with no arrow at all (an isolated card, which no run takes) has no line, unless it is the only card or pinned.
 - Screen positions and git do not take part: the same arrows give the same lines with or without a repository.
 
@@ -115,7 +118,8 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
         key=lambda pair: pair[0])]
     mainlines = dict(mainlines or {})
     pins = {int(k): v for k, v in (pins or {}).items()}
-    pinned_line_of = {head: number for number, head in pins.items() if head in key_set}
+    pinned_line_of = {head: number for number, head in pins.items()
+                      if head in key_set and types.get(head) != JOIN_NODE_TYPE}
     out_edges: dict[str, list] = {k: [] for k in keys}
     in_edges: dict[str, list] = {k: [] for k in keys}
     for edge_id, source, target in live:
@@ -137,10 +141,12 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
     line_of: dict[str, Optional[int]] = {}
     fed: dict[str, list] = {k: [] for k in keys}        # the lines the arrows reaching a card carry
     parent: dict[int, int] = {}
+    after_join: dict[str, int] = {k: 0 for k in keys}   # arrows reaching a card that continue a join card's line
 
-    def settle(key: str, number) -> None:
-        """``number``: an int, or a callable that draws a new line (not drawn for a pinned card)."""
-        if key in pinned_line_of:
+    def settle(key: str, number, follows: bool = False) -> None:
+        """``number``: an int, or a callable that draws a new line (not drawn for a pinned card); ``follows``: the
+        card after a join takes ``number`` whatever its pin says."""
+        if key in pinned_line_of and not follows:
             number = pinned_line_of[key]
         elif callable(number):
             number = number()
@@ -158,6 +164,9 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
         if not fed[key]:
             return new_line
         numbers = set(fed[key])
+        if types.get(key) == JOIN_NODE_TYPE and len(numbers) == 1:
+            chain = ancestors(next(iter(numbers)))
+            return chain[1] if len(chain) > 1 else chain[0]
         if types.get(key) == JOIN_NODE_TYPE and len(numbers) >= 2:
             chains = [ancestors(n) for n in sorted(numbers)]
             common = set(chains[0]).intersection(*chains[1:])
@@ -202,6 +211,10 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
             if target == main and not main_used:
                 main_used = True
                 carried = line_of[key]
+                if types.get(key) == JOIN_NODE_TYPE:
+                    after_join[target] += 1
+                if pinned_line_of.get(target, carried) != carried:
+                    parent.setdefault(pinned_line_of[target], carried)
             elif target in pinned_line_of:
                 carried = pinned_line_of[target]
                 parent.setdefault(carried, line_of[key])
@@ -213,7 +226,7 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
             remaining[target] -= 1
             if remaining[target] == 0 and target not in processed and target not in queued:
                 if target not in line_of:
-                    settle(target, fed_line(target))
+                    settle(target, fed_line(target), after_join[target] == len(in_edges[target]))
                 queue.append(target)
                 queued.add(target)
 

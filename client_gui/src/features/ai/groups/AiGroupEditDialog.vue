@@ -22,7 +22,7 @@
         />
       </div>
 
-      <!-- F90-50: only a manager picks whose group a new one is; everyone else makes their own (no field). -->
+      <!-- only a manager picks whose group a new one is; everyone else makes their own (no field). -->
       <div v-if="kind === 'group' && ownerChoice && !isEdit" class="form-group">
         <span id="ai-group-edit-owner-label" class="form-label">{{ t('gui.role_profiles.owner_scope') }}</span>
         <div class="owner-choice" role="radiogroup" aria-labelledby="ai-group-edit-owner-label">

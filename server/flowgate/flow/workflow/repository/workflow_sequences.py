@@ -638,7 +638,7 @@ def get_predecessor_result_doc_ids(
     Returns ``[]`` when no prior item has produced a document yet.
 
     Used by advance_workflow to seed Section 3 'Reference documents' with the immediate
-    predecessor and the one before it (the requirement / the earlier implementation: the worker should receive
+    predecessor and the one before it (the requirement / the worker should receive
     "previous document + the one before it + R" = 3 reference documents). Pure Python
     over get_sequence_items() — no new SQL.
     """

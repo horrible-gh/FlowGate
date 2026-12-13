@@ -107,7 +107,7 @@
             :data-key="saveErrorKey"
           >{{ t(saveErrorKey === 'file_exists_unrecorded' ? 'gui.document.bodyState.file_exists_unrecorded' : k(`error.${saveErrorKey}`)) }}</span>
           <!-- [닫기] closes the window from the editor (the same path as × / Esc: unsaved
-               text is asked about once). 0017-CH: [취소] · [저장] · [닫기] at the right end, the card memo window's
+               text is asked about once). [취소] · [저장] · [닫기] at the right end, the card memo window's
                buttons (bordered [취소] / [닫기], blue [저장]); [취소] takes a soft amber tone (it drops the edit). -->
           <Button
             class="document-window-cancel"
@@ -191,7 +191,7 @@
 <script setup lang="ts">
 // one document's modeless window (ModelessShell, the Q&A window's look): the
 // title line is name · state dot · copy · minimize · close, the body is the document's view
-// (DocumentWindowBody → MD Viewer; the earlier implementation: a work plan / test scenario / test report its own view). The viewer
+// (DocumentWindowBody → MD Viewer; a work plan / test scenario / test report its own view). The viewer
 // footer's edit button turns the same window to a text editor of the body (the
 // frontmatter is kept aside and put back, as the v0.1 editor does); "저장" writes it with the v0.1
 // content save and goes back to the view, "취소" drops it. Unsaved text is asked about once — on "취소",
@@ -337,7 +337,7 @@ const updateRefused = computed(() => {
 })
 const liveDocId = computed(() => chain.value[chain.value.length - 1]?.docId ?? null)
 
-// F81-9: a TS document never shows a stored 「지시서」 role in its title (documentTitleShown), whoever opened it.
+// a TS document never shows a stored 「지시서」 role in its title (documentTitleShown), whoever opened it.
 const shownTitle = computed(() => documentTitleShown(record.value?.title, record.value?.typeCode, t(k('scenario_title'))))
 const title = computed(() => shownTitle.value || t(k('untitled')))
 const dot = computed(() => documentDot(record.value))

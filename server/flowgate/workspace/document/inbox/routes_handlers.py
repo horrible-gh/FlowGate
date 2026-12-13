@@ -134,7 +134,7 @@ def _handle_test_run(request: Request, raw_token: str, body: dict) -> JSONRespon
         return binding_failure
     # Same semantics as the UI routes (is_admin bypass OR RBAC): a raw has_permission
     # here re-created the 0086 trap — live RBAC tables are unpopulated, so the admin
-    # issuer's chain token 403'd at the very entrance it was minted for (the earlier change).
+    # issuer's chain token 403'd at the very entrance it was minted for.
     if not test_run_service.token_can_run_tests(token_rec["issued_to"], project):
         return _permission_denied("Permission denied: project.run required")
 
@@ -197,7 +197,7 @@ def _handle_test_run(request: Request, raw_token: str, body: dict) -> JSONRespon
     )
     if is_chain:
         _park_chain_on_test_gate(token_rec, str(doc_id), result.get("run_id"), chain_context)
-    # Unmanned-chain hand-off (the earlier change): a continuation-carrying test_run token was
+    # Unmanned-chain hand-off: a continuation-carrying test_run token was
     # minted by advance_workflow's TSR-head wiring, not the manned test-run-request path.
     # The run is async, so no next token can ride on this 202 — the worker's part of the
     # chain ends at this POST. Server side takes over: all-green auto-assembles the TSR

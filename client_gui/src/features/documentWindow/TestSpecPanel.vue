@@ -8,7 +8,7 @@
 </template>
 
 <script setup lang="ts">
-// F81: the scenario in the document window is the scenario list — the same component the inspector's scenario
+// the scenario in the document window is the scenario list — the same component the inspector's scenario
 // window draws (TestScenarioList), read only here. A stale / unchecked result, a live run and format errors
 // stay marks with their words in the tooltips.
 import { computed } from 'vue'

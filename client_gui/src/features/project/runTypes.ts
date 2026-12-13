@@ -18,25 +18,25 @@ export interface FlowRunNode extends RoleRunFields {
   stage?: string | null
   /** the node attempt's result integration status (open key) or null; absent when not sent. */
   integrationStatus?: string | null
-  /** v02gui.0015 T4: the integration's reason (open key, e.g. `verification_failed`) or null; absent when not sent. */
+  /** the integration's reason (open key, e.g. `verification_failed`) or null; absent when not sent. */
   integrationReason?: string | null
   /** the card (node key) whose merge this card's merge waits for, or null; absent when not sent. */
   integrationBlockedBy?: string | null
   /** the card is held; absent when not sent. */
   hold?: boolean
-  /** F137: the card is discarded; absent when not sent. */
+  /** the card is discarded; absent when not sent. */
   discarded?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-10): whose turn the card's unanswered question is (`question_state`) — `ai_answering`
+   * whose turn the card's unanswered question is (`question_state`) — `ai_answering`
    * (an AI holds one of them: "AI 답변 중") or `awaiting_human` ("사람 답 대기"); null with no question. Absent when not sent.
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
-   * (`node_running`; the earlier change the earlier implementation: actually running — an AI execution of it requested / running, or its AI
+   * (`node_running`; actually running — an AI execution of it requested / running, or its AI
    * review — never merely open); absent when not sent.
    */
   nodeRunning?: boolean
@@ -48,9 +48,9 @@ export interface FlowRunNode extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
-  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   reportPolicy?: ReportPolicyRecord | null
-  /** v02gui.0015 T2: the earlier attempts' uncommitted changes not carried over, null when none; absent when not sent. */
+  /** the earlier attempts' uncommitted changes not carried over, null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
   /** abandoned gate recovery waits for the existing Time Machine. */
   gateRecoveryResetRequired?: boolean
@@ -95,7 +95,7 @@ export interface FlowRun {
    */
   qaResponding?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-9): the run's Q-answer AIs (`qa_responders`), one per question an AI holds — shown to
+   * the run's Q-answer AIs (`qa_responders`), one per question an AI holds — shown to
    * whoever reads the run as "<card name> · Q Answer". Absent when not sent (an older server).
    */
   qaResponders?: FlowQaResponder[]
@@ -123,19 +123,19 @@ export interface FlowRunTimeMachine {
   revokedTokenCount: number
   /** The run's idle reason after it, or null. */
   idleReason: string | null
-  /** F99-4: `operationStatus` `conflict` — the files that differ from "after", parked in the conflict window ([] otherwise). */
+  /** `operationStatus` `conflict` — the files that differ from "after", parked in the conflict window ([] otherwise). */
   conflictFiles?: string[]
   /** The parked conflict session's merge id, or null. */
   conflictMergeId?: number | null
-  /** F99-4: the card whose files are in the conflict window, or null. */
+  /** the card whose files are in the conflict window, or null. */
   conflictNodeKey?: string | null
-  /** F99-4: the cards done so far, newest first (`outcome` `reverted` / `empty`). */
+  /** the cards done so far, newest first (`outcome` `reverted` / `empty`). */
   revertSteps?: FlowRunTimeMachineStep[]
-  /** F99-4: the cards still waiting behind the conflict, in order. */
+  /** the cards still waiting behind the conflict, in order. */
   waitingNodeKeys?: string[]
 }
 
-/** F99-4: one card of a Graph Time Machine done (its revert commit, or none when nothing of it was left). */
+/** one card of a Graph Time Machine done (its revert commit, or none when nothing of it was left). */
 export interface FlowRunTimeMachineStep {
   nodeKey: string
   revertCommit: string | null
@@ -187,11 +187,11 @@ export interface RoleRunFields {
   approvalWaitSubmission?: RoleSubmission | null
 }
 
-/** F57-3 (0057 0001-R 4.3.2, Q-10): whose turn a card's unanswered question is (`node_runs[].question_state`). */
+/** whose turn a card's unanswered question is (`node_runs[].question_state`). */
 export type FlowQuestionState = 'ai_answering' | 'awaiting_human'
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-9): one Q-answer AI of a run read (`qa_responders[]`): the server's label
+ * one Q-answer AI of a run read (`qa_responders[]`): the server's label
  * ("<card name> · Q Answer"), the card, the question and its responder. `state`: `answering` (a responder run works),
  * `starting` (none claimed it yet / between retries) or `retry_wait` (fast retries spent, the next try waits) — all the
  * AI's turn (open key, as sent).

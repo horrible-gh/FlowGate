@@ -2,7 +2,7 @@
 import { PRODUCT_NAME } from '../../../shared/productName.ts'
 
 export default {
-  // flowgate.v02.0031 — Conversation part (Designer right tool area).
+  // Conversation part (Designer right tool area).
   conversation: {
     label: '대화',
     retry: '다시 시도',
@@ -23,7 +23,7 @@ export default {
       list_loading: '채팅 목록을 불러오는 중...',
       list_failed: '채팅 목록을 불러오지 못했습니다.',
       list_empty: '이 플로우에 채팅이 없습니다.',
-      // flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart.
+      // the Flow's card run and the chat's own AI call, told apart.
       flow_running: '플로우 실행 중',
       chat_running: '채팅 호출 중',
     },
@@ -36,7 +36,7 @@ export default {
       empty: '아직 메시지가 없습니다. 아래에서 대화를 시작하세요.',
       no_flow: '플로우를 열면 그 플로우의 대화가 여기에 표시됩니다.',
     },
-    // flowgate.v02test.0025: the message ⋯ menu and the divider (context setting 체크포인트 사용).
+    // the message ⋯ menu and the divider (context setting 체크포인트 사용).
     checkpoint: {
       menu: '메시지 메뉴',
       from_here: '이 채팅부터 전송 (포함)',
@@ -54,11 +54,11 @@ export default {
       change_failed: '변경하지 못했습니다. 다시 확인해 주세요.',
       user: '나',
       ai: 'AI',
-      // flowgate.v02test.0023: FlowGate's own turn (e.g. the chat commit result).
+      // FlowGate's own turn (e.g. the chat commit result).
       system: `${PRODUCT_NAME}`,
       sending: '보내는 중',
       failed: '전송하지 못했습니다.',
-      // flowgate.v02gui.0007 A: the failed bubble's short reason.
+      // the failed bubble's short reason.
       failure: {
         rejected: '서버가 메시지를 거부했습니다',
         forbidden: '권한이 없습니다',
@@ -68,16 +68,16 @@ export default {
         network: '서버에 연결하지 못했습니다',
       },
       stale: '#{seq} 메시지를 보기 전에 작성된 답변입니다.',
-      // flowgate.v02test.0029: a message sent while the AI answered.
+      // a message sent while the AI answered.
       waiting: '대기',
       waiting_title: '지금 답변이 끝나면 AI가 이 메시지까지 읽고 이어서 답합니다.',
-      // flowgate.v02test.0067 #2: a read chat's answer written while a card of the flow ran.
+      // a read chat's answer written while a card of the flow ran.
       seen_during_card_run: '카드 실행 중 조회',
       seen_during_card_run_title: '카드가 실행되는 동안 읽은 내용입니다. 카드가 고치는 중인 파일은 바뀌었을 수 있습니다.',
       copy: '원문 복사',
       copied: '복사했습니다',
       copy_failed: '복사하지 못했습니다',
-      // v02test.0074: a message's linked Flow attachments (file chips, the linked file list).
+      // a message's linked Flow attachments (file chips, the linked file list).
       file: {
         deleted: '삭제됨',
         replaced: '변경됨',
@@ -93,7 +93,7 @@ export default {
         preview_failed: '미리보기를 불러오지 못했습니다.',
         preview_none: '미리 볼 수 없는 파일입니다. 다운로드해서 확인해 주세요.',
       },
-      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      // the card kind choice row at the end of the latest AI answer.
       kind_choice: {
         group: '카드 종류 선택',
         requirement: '요구사항',
@@ -134,7 +134,7 @@ export default {
         chat_command_internal_error: '실행 중 서버 오류가 발생했습니다.',
       },
       exit_code: '종료 코드 {code}',
-      // flowgate.v02.0150 — the in-card detail of a command request.
+      // the in-card detail of a command request.
       detail: {
         show: '상세 보기',
         hide: '상세 닫기',
@@ -172,7 +172,7 @@ export default {
       too_large: '파일이 커서 내용을 비교하지 않습니다.',
       empty: '내용 차이가 없습니다.',
       more_lines: '{n}줄 더 있음',
-      // flowgate.v02test.0031 B/C: change window view mode, full text basis and context projection wording.
+      // change window view mode, full text basis and context projection wording.
       mode_label: '보기 방식',
       mode_changes: '변경',
       mode_full: '전체',
@@ -185,14 +185,14 @@ export default {
     },
     status: {
       run_running: 'AI가 답하는 중…',
-      // flowgate.v02test.0067 #46: messages sent while the AI answered wait for the answer after it.
+      // messages sent while the AI answered wait for the answer after it.
       follow_up_waiting: '이어 답변 대기',
       follow_up_waiting_count: '{n}개',
-      // flowgate.v02test.0067 card 3: stop the running answer now and answer again.
+      // stop the running answer now and answer again.
       follow_up_reply_now: '멈추고 재답변',
       follow_up_reply_now_stopping: '멈추는 중…',
       follow_up_reply_now_edit_warning: '하던 수정이 중간까지 남을 수 있음',
-      // flowgate.v02test.0067 #2: an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
+      // an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
       follow_up_flow_waiting: '카드 종료 후 답변',
       follow_up_flow_cancel: '중지',
       follow_up_flow_cancel_title: '기다림만 취소합니다. 카드 실행은 계속됩니다.',
@@ -210,7 +210,7 @@ export default {
       remote_path_invalid: '에이전트가 작업 디렉터리 경로를 사용할 수 없습니다. 원격 작업 디렉터리를 확인하세요',
       remote_agent_rejected: '에이전트가 실행을 거절했습니다',
       remote_agent_failed: '에이전트가 실행을 시작하지 못했습니다',
-      // F107-14: the last message of a run that ended without a reply turn (preview box under run_no_reply).
+      // the last message of a run that ended without a reply turn (preview box under run_no_reply).
       dying_title: '마지막 메세지 · 대화에 등록되지 않음',
       dying_more: '… 외 {n}줄',
       dying_open: '전체 보기',
@@ -238,7 +238,7 @@ export default {
       provider: 'AI 선택',
       provider_loading: '불러오는 중',
       provider_failed: 'AI 목록 오류',
-      // flowgate.v02test.0096 — the AI picker's 자주 쓰는 AI / 내 AI / 시스템 AI sections and its search.
+      // the AI picker's 자주 쓰는 AI / 내 AI / 시스템 AI sections and its search.
       provider_frequent: '자주 쓰는 AI',
       provider_mine: '내 AI',
       provider_system: '시스템 AI',
@@ -246,7 +246,7 @@ export default {
       provider_pinned: '고정함',
       provider_search: 'AI 이름 검색',
       provider_search_empty: '맞는 AI가 없습니다',
-      // flowgate.v02test.0030 — the chat's AI is read before anything is sent on it.
+      // the chat's AI is read before anything is sent on it.
       ai_pick_failed: '이 채팅의 AI를 확인하지 못해 전송을 멈췄습니다',
       ai_pick_retry: '다시 시도',
       provider_none: 'AI 없음',
@@ -267,13 +267,13 @@ export default {
         edit: 'AI가 소스를 수정할 수 있습니다',
         edit_once: '이번 일이 끝날 때까지 소스를 수정할 수 있습니다',
       },
-      // flowgate.v02.0061 T#14 — the Flow's Graph run only allows switching to read mode.
+      // the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
       manual_copy_title: '클립보드에 복사하지 못했습니다. 아래 내용을 직접 복사하세요.',
       more_tools: '도구 더 보기',
       manual_copy_again: '다시 복사',
     },
-    // flowgate.v02test.0029 — message images: pasted / dropped into the composer, shown on the message.
+    // message images: pasted / dropped into the composer, shown on the message.
     image: {
       download: '이미지 다운로드',
       alt: '이미지 {n}',
@@ -319,14 +319,14 @@ export default {
       context_all: '전체',
       context_custom: '사용자 입력',
       context_checkpoint_recent: '체크포인트 + 최대 X턴',
-      // flowgate.v02test.0108 F108-6 — 명령 실행 제한 (대화 tab) / 채팅 최대 시간 (AI tab) and their [숫자][단위▾] units.
+      // 명령 실행 제한 (대화 tab) / 채팅 최대 시간 (AI tab) and their [숫자][단위▾] units.
       command_limit: '명령 실행 제한',
-      // F139 — 명령 승인 (대화 tab, mine for every chat): user approval / always / refuse all.
+      // 명령 승인 (대화 tab, mine for every chat): user approval / always / refuse all.
       command_policy: '명령 승인',
       command_policy_user_approval: '사용자 승인',
       command_policy_always_approve: '항상 승인',
       command_policy_reject: '모두 거절',
-      // F95 — 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
+      // 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
       card_followup: '카드 후속 처리',
       card_followup_times: '회까지',
       card_followup_none: '안 함',
@@ -337,7 +337,7 @@ export default {
       duration_unit_second: '초',
       context_checkpoint: '체크포인트 사용',
       context_invalid: '{min}~{max} 사이의 정수를 입력하세요',
-      // flowgate.v02test.0096 ④ — the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
+      // the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
       window_title: '설정',
       tab_chat: '대화',
       tab_voice: '음성',
@@ -362,7 +362,7 @@ export default {
       no_provider: '호출할 수 있는 AI가 없습니다',
       invoke_failed: 'AI를 호출하지 못했습니다',
       cancel_failed: 'AI 호출을 중지하지 못했습니다',
-      // flowgate.v02gui.0011 B — a stop pressed before the AI call started.
+      // a stop pressed before the AI call started.
       start_stopped: 'AI 호출을 중지했습니다. 보낸 메시지는 저장돼 있습니다',
       cancel_unconfirmed: '중지 요청의 결과를 확인하지 못했습니다. 다시 눌러 주세요',
       mention_failed: '멘션을 만들지 못했습니다',
@@ -377,7 +377,7 @@ export default {
       create_group_disposed: '폐기된 플로우에는 새 채팅을 만들 수 없습니다',
       command_already_handled: '이미 처리된 명령 실행 요청입니다',
       command_decision_forbidden: '이 명령 실행 요청을 결정할 권한이 없습니다',
-      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      // a refused card kind switch of the kind choice row (the server code follows).
       kind_choice_failed: '카드 종류를 바꾸지 못했습니다',
     },
   },

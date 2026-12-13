@@ -464,7 +464,7 @@ def cleanup_of_job(job_id: str) -> Optional[dict]:
                          [job_id]), "evidence_json")
 
 
-# ── the earlier change the earlier implementation: what the effects say, and the recovery requests ────
+# ── what the effects say, and the recovery requests ────
 
 # The phases whose effect is outside the Flow's own records: a target branch merge, a remote push, an
 # archive ref. The snapshot pin is the job's own internal ref and is no external effect. the earlier implementation (NR): the push

@@ -1,4 +1,4 @@
-// F91-4: the open Flow's locks the mobile Conversation and attachment window need — the same two facts the PC Designer
+// the open Flow's locks the mobile Conversation and attachment window need — the same two facts the PC Designer
 // hands to them (DesignerShell: the attachment window's read-only / archive state, the Conversation's `sourceLocked`
 // and `flowRunning`), read without the Designer's Center session so the Designer never loads on a phone.
 //

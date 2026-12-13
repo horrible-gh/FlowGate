@@ -74,7 +74,7 @@ export function createWorktreeScreen(state: WorktreeState) {
       : [...state.selected, ...targets.filter((p) => !state.selected.includes(p))]
   }
 
-  // The folder checkbox (0067-R §4-2): a selection only — what each path may do is still its row's.
+  // The folder checkbox: a selection only — what each path may do is still its row's.
   function selectPaths(paths: readonly string[], selected: boolean): void {
     const set = new Set(paths)
     if (!selected) {

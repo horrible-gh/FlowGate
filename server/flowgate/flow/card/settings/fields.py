@@ -79,13 +79,13 @@ from typing import Any, Callable, Iterable, Optional
 from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
                                                 instruction_and_report)
 
-# F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
+# the review loop a result writer's answered questions start (``question_wait``
 # ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
 # reviews. ``review_loop`` marks the loop it builds inside ``answer_rework()`` (``ANSWER_REWORK_KEY``); the loop request
 # (``execution.request_loop`` / ``request_loop_locked``) and the admission start it in rework, and that first rework is
 # no review round (rounds are counted by review hops).
 ANSWER_REWORK_KEY = "answer_rework"
-# F57 ⓪ rule 1 on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
+# on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
 # the writer still works again with the answers, then the card approves — no review it does not have. The loop
 # (``answer_rework_loop``) has one rework hop; its gate stops it as passed once that rework succeeded
 # (``review.resolve_document_review_loop_gate``, told by the loop request's ``ANSWER_REWORK_ONLY_KEY``).
@@ -189,7 +189,7 @@ VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS,
 DEFAULT_VERIFY_RUN_SEC = 300
 DEFAULT_AI_JUDGE_RUN_SEC = 300
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
-# auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
+# auto_case_timeout_sec is no longer a TS setting (a code case has its own timeout_sec);
 # its range stays so the value a card stored before can still be read for older cases.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
@@ -265,7 +265,7 @@ class InvalidValue(ValueError):
 
 
 def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str]:
-    """The settings kind of a card, or None (an unknown type has no settings). the earlier change the earlier implementation: a work plan
+    """The settings kind of a card, or None (an unknown type has no settings). a work plan
     card keeps the plan settings (the earlier change the earlier implementation, the earlier implementation revision: its run block runs an AI writer, see the head
     of this module)."""
     if node_type == "custom":
@@ -505,12 +505,12 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
             "rework_timeout_sec": rework, "rework_message": "", "failure_restart_max_attempts": restart,
             "total_timeout_sec": LOOP_TOTAL_TIMEOUT_SEC}
     if reworker and answer_rework_active():
-        loop[ANSWER_REWORK_KEY] = True          # F57 ⓪ rule 1 (a loop with no rework AI has no writer to send back)
+        loop[ANSWER_REWORK_KEY] = True          # (a loop with no rework AI has no writer to send back)
     return loop
 
 
 def answer_rework_loop(stored: dict, *, reworker: str, reviewer: Optional[str] = None) -> dict:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the loop of a card with no review whose writer's questions were answered
+    """the loop of a card with no review whose writer's questions were answered
     — one rework hop by ``reworker`` (the writer) with the answers, then it ends passed and the card's own next step
     (its approval) follows. No review hop runs and no review round is counted; the loop row still names a reviewer
     (the card's review AI or the project default, else the writer) and one review because its columns require them."""

@@ -6,7 +6,7 @@
 // - Next Step (`next`) / Run All (`all`): the step / full command (`startRun` with `step` / `full`). The server
 //   starts a run of the latest revision or lets the Flow's idle run go on; a step opens the run candidates of the
 //   moment and the run settles by itself — nothing is stopped from here afterwards. Only an idle Flow (or one with no
-//   run) takes a command, and only then is the edited draft confirmed first (`prepare`, the earlier implementation).
+//   run) takes a command, and only then is the edited draft confirmed first (`prepare`).
 // - Pause (`pause`): `/pause` (running -> paused). Resume (`resume`): `/resume`, the paused run's own command.
 // - Stop (`stop`, `/stop`): the run is stopping at once and idle (stopped) once its AI processes ended.
 // One action per Flow at a time (`action`); the buttons are off meanwhile, so nothing is queued behind it. After every
@@ -14,7 +14,7 @@
 // is kept as `error` (the server's code and message; the Shell turns it into a short toast) and the run is read again,
 // so the buttons always show the server's run. No AI delegation engine here (0053 CH).
 //
-// a card's [승인] on the Canvas (O1 0005-TR §4-1) goes through here too: it approves
+// a card's [승인] on the Canvas goes through here too: it approves
 // the card of the Flow's run (read first when this tab does not know it), keeps the run it answers (the band's
 // "Stopped · N next cards waiting" follows it) and reads the Canvas again. One approval per Flow at a time
 // (`approving`, the card's key); it never touches `action`, so the run buttons stay as they are. A refusal is
@@ -47,7 +47,7 @@
 // one Run All / Next Step click confirms the drawn draft and starts the run. The confirmation
 // re-reads the Canvas, and that re-read asks the archive state again (unknown until it answers) while this action keeps
 // run reads out (`read` returns during an action). A gate asked meanwhile said no for "not answered yet", and the click
-// ended after the confirmation with no run and no word (stg the earlier change: confirmed 16:28:17, run only on a
+// ended after the confirmation with no run and no word (stg confirmed 16:28:17, run only on a
 // second click at 16:29:13). Now an unanswered gate is waited for (`mayGo`: the run is read here, `settle` waits for the
 // archive answer) and the same click goes on to `startRun`. Only a real no stops it: archived, a run started elsewhere,
 // the tab closed, the AI setup cancelled.
@@ -110,7 +110,8 @@ function failureOf(kind: FlowRunFailure['kind'], error: unknown, seq: number, co
     kind,
     code,
     status,
-    message: kind === 'run' ? '' : error instanceof Error ? error.message : '',
+    // a refused draft save before ▶ keeps the server's words (the draft editor's errorMessage, safe to show).
+    message: kind === 'run' && context?.stage !== 'save_draft' ? '' : error instanceof Error ? error.message : '',
     ...context,
     approval: kind === 'approval' ? cardApprovalFailureView(code, status, code === null && status === null) : null,
     refusal: kind === 'approval' ? cardApprovalRefusalOf(refused?.params) : null,
@@ -602,6 +603,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         // run yet — so a save's own Canvas re-read (it asks the archive state again) is answered before the confirmation.
         if (deps.hasDraftToConfirm?.(flowId) && deps.saveDraftBeforeCheck) {
           request.stage = 'save_draft'
+          // a refused save rejects with its refusal and is told like a refused ▶ (stage save_draft).
           if (!(await deps.saveDraftBeforeCheck(flowId))) return false
           if (!(await mayGo())) return false
         }

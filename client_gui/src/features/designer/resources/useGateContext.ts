@@ -99,7 +99,7 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   /** the pending automatic re-read after a timeout / failure, and how many were scheduled. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retries = 0
-  // 0006-T §2 / §3.6: bumped when the Inspector leaves this card. An answer to a GET / PATCH sent before that may still
+  // bumped when the Inspector leaves this card. An answer to a GET / PATCH sent before that may still
   // set the values it carries, but it can no longer keep candidates: only a request sent after the return can.
   let targetEpoch = 0
   // Review rej_01M6QXCBVZYSAGRV: the Inspector parts that show this card now (CheckSettings in Settings, GateSlots in Document).
@@ -370,7 +370,7 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
       setFieldState(field, queue.some(q => q.field === field) ? 'saving' : 'failed')
       // Re-read refused targets/versions; legacy conflicts preserve all saved fields.
       if (normalizeApiError(cause).params.reason !== 'legacy_merge_target_conflict') state.again = true
-      // 0006-T §2: a refusal saying the target itself is unusable drops the kept candidates (version / lock / busy keep them).
+      // a refusal saying the target itself is unusable drops the kept candidates (version / lock / busy keep them).
       if (field === 'merge_target_branch' && refusesTarget(cause)) dropTargets()
       return false
     } finally {
@@ -470,7 +470,7 @@ export function useGateContext(target: () => InspectorTarget | null) {
     if (!contexts.has(key)) contexts.set(key, createContext(...key.split('\n') as [string, string], target()?.projectId ?? null))
     return contexts.get(key)!
   })
-  // 0006-T §2: this part shows `held`. Switching project / flow / card, or this part being unmounted (another kind of
+  // this part shows `held`. Switching project / flow / card, or this part being unmounted (another kind of
   // card selected, or another tab of the same card), releases it. When neither a part nor the Frame's selection shows
   // the card any more it is left: the kept candidates are dropped and an answer still on its way (a GET or PATCH sent
   // before, or the follow-up read of such a PATCH) can no longer keep them again. A tab change on the same card is no
