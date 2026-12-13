@@ -227,7 +227,9 @@ def restart(group, user_id, body, recheck):
         basis.require_context(group, expected)
         run = _run(group, expected.get("run_id"))
         run_service._refuse_time_machine(flow_id)
-        if definition_store.draft(flow_id) is not None:
+        draft = definition_store.draft(flow_id)
+        # F187-2: the draft an idle run's save adoption already made the latest revision has nothing to confirm.
+        if draft is not None and not definition_store.settled_draft(flow_id, draft):
             refuse("draft_not_confirmed")
         record = definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
         # Every card is fresh in the new run; do not skip old protected projections.

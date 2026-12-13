@@ -98,10 +98,16 @@ def protect_placement(flow_id: str, nodes: list, edges: list) -> None:
         _handler(PROTECT_PLACEMENT)(flow_id, nodes, edges)
 
 
-def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False) -> bool:
+def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False,
+                   judge_idle: bool = False) -> bool:
+    """``judge_idle`` (F187-2, an idle run's draft save adoption): the idle reason follows the adopted definition, judged
+    before the adoption's event is made (``revision.adopt_revision``)."""
+    options = {}
     if keep_step:
-        return _handler(ADOPT_REVISION)(group, run, actor, jobs, keep_step=True)
-    return _handler(ADOPT_REVISION)(group, run, actor, jobs)
+        options["keep_step"] = True
+    if judge_idle:
+        options["judge_idle"] = True
+    return _handler(ADOPT_REVISION)(group, run, actor, jobs, **options)
 
 
 def settle(ctx: Any) -> None:
