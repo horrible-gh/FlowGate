@@ -44,7 +44,7 @@ class SelfCheckError(Exception):
 
 
 def _cleanup_runtime(runtime: Path, run_id: str, *, tracked: bool = True) -> None:
-    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` (F186-3), inside its
+    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` , inside its
     ``run`` folder only. A failure is recorded as ``cleanup_pending``; the queue's maintenance pass
     removes it with the run's capture (``tr_self_check_queue.cleanup_snapshot``)."""
     from flowgate.delivery.report.self_check import queue as queue
@@ -802,7 +802,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                 terminal = db_runs.finish_cancelled(run_id, exit_code=None,
                                                     stdout_tail="", stderr_tail="", claim=claim)
                 return
-            # F127-6: the controller admits the run on the Self-check line (``selfcheck_slot``: the
+            # the controller admits the run on the Self-check line (``selfcheck_slot``: the
             # line's concurrency shared with TR approval requests, and the RAM budget; waiting while
             # they are short) and starts it under that slot (``spawn_selfcheck``). The CPU reservation
             # is the queue claim's. The wait spends what is left of the request's one wait limit
@@ -828,7 +828,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             cpu_limit = _reserved_cpus(run_id)
             limit = {"cpu_limit": cpu_limit} if cpu_limit is not None else {}
             # argv[0] is the found path (a venv link keeps its venv); the process starts from the
-            # real file the request checked, proved the same file at the spawn (F121-3).
+            # real file the request checked, proved the same file at the spawn.
             exec_target = _exec_target(command)
             if exec_target is not None:
                 limit["target"] = exec_target
@@ -874,7 +874,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_lock_lost", exit_code=result.exit_code,
                                              timed_out=result.timed_out, claim=claim, **tails, **fields)
         elif getattr(result, "memory_exceeded", False):
-            # F127-3: the tree went over the Self-check line's RAM ceiling and was ended. A failure.
+            # the tree went over the Self-check line's RAM ceiling and was ended. A failure.
             note = f"{command_limits.MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
             tails["stderr_tail"] = f"{tails['stderr_tail']}\n{note}" if tails["stderr_tail"] else note
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_command_memory_exceeded",

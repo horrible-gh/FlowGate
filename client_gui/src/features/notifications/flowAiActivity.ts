@@ -1,6 +1,6 @@
 import type { FlowQaResponder } from '@/features/project/types'
 
-// F57-3 (0057 0001-R 4.3.2, Q-9) — what the bell tells of the AIs working in the open Flows, from each Flow's run as the
+// what the bell tells of the AIs working in the open Flows, from each Flow's run as the
 // Designer reads it (the run read, which whoever may read the Flow gets, not only who started it):
 // - `active`: an AI works in one of them — the run's AI executions (running), or an AI holds a card's question (its
 //   responder answers, or one is about to start / retry: `qa_responding`, `qa_responders`). The bell icon then carries
@@ -68,7 +68,7 @@ export interface ProjectActivityFacts {
 }
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-9) — the bell's activity for the whole project: the open Flows' run reads (`open`, which
+ * the bell's activity for the whole project: the open Flows' run reads (`open`, which
  * also tell a responder about to start or waiting for its retry) joined with the project-wide read every viewer of the
  * project gets (`/ai-invoke/flow-activity`, `project`), so a Flow nobody opened in this Designer still shows its working
  * AI and its "<card name> · Q Answer" rows. Only the project's Flows (`flowNames`, the Explorer's tree) count; a responder

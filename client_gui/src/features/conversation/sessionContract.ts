@@ -122,7 +122,7 @@ export interface ConversationState {
   loadingOlder: boolean
   providers: ChatProvider[]
   providersStatus: LoadStatus
-  /** my default AI as the providers call names it (null = none); the AI picker lists it first (v02test.0096). */
+  /** my default AI as the providers call names it (null = none); the AI picker lists it first. */
   defaultProviderId: string | null
   /** the open chat's AI (each chat keeps its own; a new chat starts on my default AI). */
   selectedProviderId: string

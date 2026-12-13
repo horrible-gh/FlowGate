@@ -2,7 +2,7 @@ import type { CardAiRoles, AiRole, AiRoleValue } from '@/features/document'
 import { REVIEW_COUNT_HIDDEN } from '@shared/utils/reviewCountChoices'
 const AI_ROLES = ['instruction', 'execution', 'review'] as const
 /**
- * F81: a test card's AI tab has two zones — case writing and test run — each with its work AI · review AI · review
+ * a test card's AI tab has two zones — case writing and test run — each with its work AI · review AI · review
  * count, and no instruction AI. These are the setting keys of each zone. The test run zone keeps the card's
  * existing keys; the case writing keys are stored by the server-flow work, and until the card's settings answer carries
  * them that zone shows (and changes) the same existing values — what an existing card's values are moved to both zones as.
@@ -26,7 +26,7 @@ export function cardRoleRows(roles: CardAiRoles | null | undefined, instruction:
     const field = `${role}_role` as `${AiRole}_role`
     const written = role === 'instruction' && instructionWritten
     const selected: AiRoleValue | null = written ? { kind: 'not_used' } : field in pending ? pending[field] as AiRoleValue : item.selected
-    // F138 TC7: the owner chip belongs to the AI the server read — a pick sent and not answered yet shows none.
+    // the owner chip belongs to the AI the server read — a pick sent and not answered yet shows none.
     const ownerName = selected?.kind === 'assigned' && selected.providerId === item.providerId ? item.ownerName ?? null : null
     return [{ role, field, ...item, held: (role === 'instruction' && instruction === 'omit') || written, written, selected, ownerName }]
   })

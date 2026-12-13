@@ -61,7 +61,7 @@
         </ul>
 
         <div v-if="windowItem(win.itemId)!.answerable && availability.answer.visible" class="inspector-qna-answer" data-test="qna-window-form">
-          <!-- 0016-CH: the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
+          <!-- the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
           <div v-if="windowItem(win.itemId)!.options.length" class="inspector-qna-options" role="group" :aria-label="t(k('options'))">
             <button
               v-for="option in windowItem(win.itemId)!.options"

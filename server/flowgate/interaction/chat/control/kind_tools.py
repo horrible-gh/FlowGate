@@ -1,4 +1,4 @@
-"""F157-3: the chat's requirement / bug start card kind — the judgement rule, its marker and the R↔B conversion.
+"""the chat's requirement / bug start card kind — the judgement rule, its marker and the R↔B conversion.
 
 ``convert_flow_root_kind`` (API tool) and ``POST /api/v2/chat/flows/{flow_id}/root-kind`` (CLI) convert the Flow's
 start card document between R (requirement) and B (bug) through the same path as the Inspector's 「Requirement ▾」 badge

@@ -13,11 +13,11 @@
       :disabled="!hasScope"
       @click="toggleList"
     >
-      <!-- F91-18: the tablet head already has ☰ for its list sidebar / drawer, so the chat list there is a chat bubble. -->
+      <!-- the tablet head already has ☰ for its list sidebar / drawer, so the chat list there is a chat bubble. -->
       <LineIcon v-if="listIcon === 'message'" name="message" class="conv-head-icon" />
       <span v-else aria-hidden="true">☰</span>
     </button>
-    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "Project › Flow ▾"); the title
+    <!-- a container may put its own middle in the head row (the mobile frame's "Project › Flow ▾"); the title
          input is then not shown. Without the slot the head is as before. -->
     <slot name="title">
     <input
@@ -107,7 +107,7 @@ const props = defineProps<{
   flowRunning?: boolean
   /** the open chat's AI call is starting or running («Chat call in progress»). */
   chatRunning?: boolean
-  /** F91-18: the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
+  /** the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
   listIcon?: 'menu' | 'message'
 }>()
 
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
-/* F91: phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
+/* phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
 html[data-device]:not([data-device='desktop']) .conv-head {
   height: 44px;
   padding: 5px 7px;

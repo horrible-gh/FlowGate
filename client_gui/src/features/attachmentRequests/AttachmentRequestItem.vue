@@ -5,7 +5,7 @@
        decides who may (perm_document_update). A changed target is never followed silently: the person confirms it.
        Two lines per request: the name with its state, then size · AI · target with the actions; the AI's note under them.
        `disabled` (the list's bulk call or reject confirm) locks the decisions and the tick box, not preview / download.
-       Preview / download stay after the approval (v02test.0074): a waiting request reads its staged copy, an approved
+       Preview / download stay after the approval: a waiting request reads its staged copy, an approved
        one the attachment it became (registeredFile.ts); a rejected / expired / failed one has no file, so no buttons. -->
   <div class="ar-item" :data-status="current.status" data-test="ar-item" :data-request="current.id">
     <div class="ar-head">

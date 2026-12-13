@@ -5,7 +5,7 @@
        names the target and its scope, the upload with its overwrite check and result, the folder download notice, and
        the Confirm changes diff against the project Base. A window only names what the menu saw; right before it runs it asks
        the menu to build the item again from now, and a refusal of the server stays in the window (nothing changes).
-       v02gui.0029 (0003-CH, Mockup tfi2zm20): every window but Confirm changes takes the Group archive's look. The confirms (Group
+       every window but Confirm changes takes the Group archive's look. The confirms (Group
        Archive / Delete, Delete flow, Delete file, Delete folder) lead with the large badge above the title; the input windows (Name
        Change, New folder, New file, Upload, Download folder) carry a small badge beside the title. Both name their target in one box
        and end in two wide buttons; what is sent, the required reason and a refusal kept in the window are unchanged. -->
@@ -18,7 +18,7 @@
     @close="close"
   >
     <template #header="{ titleId }">
-      <!-- 0016-CH (mockup basodrr4 option B): a confirm leads with a large icon badge above the title; v02gui.0029: an input
+      <!-- a confirm leads with a large icon badge above the title; v02gui.0029: an input
            window has a small badge beside its title; Confirm changes keeps the plain title row. The close button is the shared
            line icon either way. -->
       <div class="dma-head" :class="{ 'is-hero': look !== 'plain', 'is-compact': look === 'compact', 'is-danger': look !== 'plain' && danger }" :data-look="look">
@@ -37,7 +37,7 @@
           ><span data-test="dma-refusal-text" :title="refusalTip">{{ refusalText }}</span></Alert>
         <p v-if="refusal?.titleChanged" class="dma-hint" data-test="dma-title-saved">{{ t('rename.server.titleSaved') }}</p>
 
-        <!-- v02gui.0029: the window's one sentence, then its target in a box (name large, its identifier / folder faint). -->
+        <!-- the window's one sentence, then its target in a box (name large, its identifier / folder faint). -->
         <p v-if="lead" class="dma-lead" :data-test="lead.test">{{ lead.text }}</p>
         <div v-if="box" class="dma-target" :class="{ 'is-danger': box.danger }" :data-test="`dma-fact-${box.key}`" :data-label="box.label"
           :data-path="box.path ?? undefined">
@@ -55,7 +55,7 @@
 
         <!-- Rename -->
         <template v-if="shown.kind === 'group.rename' || shown.kind === 'flow.rename'">
-          <!-- v02gui.0012 (0004-CH seq 19/20): the Group window is the two inputs only — no facts, note or hint, and
+          <!-- the Group window is the two inputs only — no facts, note or hint, and
                nothing is flagged before the user types; the button stays off until something changed. -->
           <div class="dma-field">
             <label class="dma-label" for="dma-name">{{ shown.kind === 'group.rename' ? t('rename.groupName') : t('rename.name') }}</label>
@@ -63,7 +63,7 @@
               @update:model-value="text = $event" @keydown.enter.prevent="submit" />
             <p v-if="nameError" class="dma-error" data-test="dma-input-error">{{ nameError }}</p>
           </div>
-          <!-- v02gui.0012: the Group identifier changes on its own; the name may stay as it is. -->
+          <!-- the Group identifier changes on its own; the name may stay as it is. -->
           <div v-if="shown.kind === 'group.rename'" class="dma-field">
             <label class="dma-label" for="dma-ident">{{ t('rename.ident') }}</label>
             <Input id="dma-ident" :model-value="identText" :invalid="!!identError" data-test="dma-ident"
@@ -75,7 +75,7 @@
           </ul>
         </template>
 
-        <!-- Archive Group (v02gui.0027): display-only; the Group's Flows, documents, runs and Git stay as they are. -->
+        <!-- Archive Group: display-only; the Group's Flows, documents, runs and Git stay as they are. -->
         <!-- 0016-CH option B: title → the one key sentence → the Group in its own box → the supporting points → buttons. -->
         <template v-else-if="shown.kind === 'group.archive'">
           <p class="dma-lead" data-test="dma-group-archive-note">{{ t('archive.note') }}</p>
@@ -231,7 +231,7 @@
           <Button variant="secondary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
         </template>
         <Button v-else-if="uploadResult" variant="primary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
-        <!-- v02gui.0027: a Group with Flows is not deleted; Archive instead runs the Group archive (none for an archived Group). -->
+        <!-- a Group with Flows is not deleted; Archive instead runs the Group archive (none for an archived Group). -->
         <template v-else-if="deleteBlockedShown">
           <Button variant="secondary" data-test="dma-cancel" @click="close">{{ t('close') }}</Button>
           <Button v-if="canArchiveInstead" variant="primary" :disabled="busy || stale" :loading="busy" data-test="dma-archive-instead"
@@ -294,7 +294,7 @@ const pending = computed(() => props.actions.pending.value)
 const shown = computed<MenuActionTarget | null>(() => (pending.value && pending.value.target.kind !== 'file.download' ? pending.value.target : null))
 
 const text = ref('')
-/** Rename Group: the identifier input (v02gui.0012). */
+/** Rename Group: the identifier input. */
 const identText = ref('')
 const tried = ref(false)
 // The delete reason was typed in and left empty: the only moment its input error shows.
@@ -334,7 +334,7 @@ const flowNow = computed(() => {
 })
 const currentName = computed(() => groupNow.value?.name ?? flowNow.value ?? '')
 /**
- * 0016-CH option B / v02gui.0029 (0003-CH): how a window looks — `hero` = a confirm (the large badge above the title, the target
+ * 0016-CH option B / v02gui.0029: how a window looks — `hero` = a confirm (the large badge above the title, the target
  * box, the point list, wide buttons), `compact` = an input window (a small badge beside the title, the same box and wide
  * buttons), `plain` = Review changes (the title row and its facts).
  */
@@ -359,7 +359,7 @@ const badgeIcon = computed<LineIconName | null>(() => {
     default: return null
   }
 })
-/** v02gui.0029: a confirm's one sentence above its target box (the Group windows keep their own). */
+/** a confirm's one sentence above its target box (the Group windows keep their own). */
 const lead = computed(() => {
   switch (shown.value?.kind) {
     case 'flow.delete': return { text: t('dispose.lead'), test: 'dma-dispose-note' }
@@ -385,7 +385,7 @@ function parentOf(path: string): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join('/')}/` : ''
 }
 /**
- * v02gui.0029: the target box of the windows other than the Group ones (they draw their own) and Review changes (its facts):
+ * the target box of the windows other than the Group ones (they draw their own) and Review changes (its facts):
  * the Flow with its identifier, the file / folder by its name with its folder, or the folder a new entry / upload goes
  * to. The Rename Group window stays the two inputs only (0004-CH seq 19/20); an upload's result has no box.
  */
@@ -404,7 +404,7 @@ const box = computed<TargetBox | null>(() => {
     default: return null
   }
 })
-/** v02gui.0029: the reasons a Flow is often deleted for; a chip fills the reason input, which can still be edited. */
+/** the reasons a Flow is often deleted for; a chip fills the reason input, which can still be edited. */
 const REASON_CHIPS = ['duplicate', 'test', 'unused', 'mistake'] as const
 const reasonInput = ref<{ $el?: Element } | null>(null)
 function pickReason(chip: typeof REASON_CHIPS[number]) {
@@ -743,7 +743,7 @@ async function submit() {
   busy.value = false
   if (!answer.ok) {
     const refused = answer.refusal ?? { reason: 'failed', status: null, code: null }
-    // v02gui.0027: the Group still has Flows — the window turns into the refusal with Archive instead (nothing deleted).
+    // the Group still has Flows — the window turns into the refusal with Archive instead (nothing deleted).
     if (target.kind === 'group.delete' && refused.code === 'module_not_empty') {
       serverFlowCount.value = Math.max(1, refused.count ?? groupNow.value?.flowTotal ?? 1)
       return

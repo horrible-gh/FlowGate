@@ -1,5 +1,5 @@
 <template>
-  <!-- F81: the scenario list — the one view of a test card's cases and their recorded results. The inspector's
+  <!-- the scenario list — the one view of a test card's cases and their recorded results. The inspector's
        scenario window and the document window's scenario / report bodies draw this component (F172-16: the inspector's
        report window no longer draws the list again; it shows the tally, the failed / skipped cases and the comment). -->
   <div class="tsl" data-test="test-scenario-list">
@@ -51,7 +51,7 @@ const props = withDefaults(defineProps<{
   pendingCaseIds?: readonly string[]
   /** A case can be opened and its remarks shown (the inspector); the document window only reads. */
   interactive?: boolean
-  /** F81: code case id -> its time limit as words ("2 min"), drawn beside the title so it shows without opening the case. */
+  /** code case id -> its time limit as words ("2 min"), drawn beside the title so it shows without opening the case. */
   timeoutLabels?: Readonly<Record<string, string>> | null
 }>(), { counts: null, overallComment: null, pendingCaseIds: () => [], interactive: false, timeoutLabels: null })
 const emit = defineEmits<{ open: [caseId: string]; remarks: [caseId: string]; evidence: [caseId: string] }>()
@@ -60,7 +60,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.document_window.test.scenario.${key}`
 const RESULTS: readonly TestCaseResult[] = ['pass', 'fail', 'skip', 'not_run']
 const pending = computed(() => new Set(props.pendingCaseIds))
-// F81: the list is drawn in case-id order, not in the order the scenario document lists its cases (an AI that
+// the list is drawn in case-id order, not in the order the scenario document lists its cases (an AI that
 // rewrites a scenario may slot a new TC-038 next to TC-018). Numbers compare as numbers (TC-2 before TC-10) and ids
 // with the same prefix stay together; equal ids keep the document order. The document itself and the run order are
 // left as they are.
@@ -86,7 +86,7 @@ function resultTip(row: TestScenarioRow): string {
 .tsl-count { color: var(--fg2-muted); margin-right: 4px; }
 .tsl-scroll { overflow: auto; min-width: 0; }
 table { width: 100%; border-collapse: collapse; }
-/* F81-25: a column title stays on one line. The title column takes the spare width (width: 100%), so a column whose
+/* a column title stays on one line. The title column takes the spare width (width: 100%), so a column whose
    cells are all empty (Finding with no open remark) shrank to its title's narrowest width and broke it letter by letter. */
 th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space: nowrap; }
 th, td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }

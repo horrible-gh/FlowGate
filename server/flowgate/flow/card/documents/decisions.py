@@ -121,7 +121,7 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
     # left behind (``stale_documents``, e.g. after a Stop). It stays card history for
     # the completion until a person approves it (``card_completion.human._document``);
     # old worker tokens stay fenced. Only the body/test gates and rejection safety apply.
-    # F172-24: a person's ✓ on a test report (TSR) approves it, and the scenario (TS) approved with it, on the body
+    # a person's ✓ on a test report (TSR) approves it, and the scenario (TS) approved with it, on the body
     # alone; the result's state (FAIL, stale, none, a case result missing, another run) never refuses it.
     test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
     for target_slot, target, _cause in targets:
@@ -261,7 +261,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
             return result
 
         # A scenario recorded with its one-stage report (no instruction used) was run already: no admission
-        # F172-24: nor is one a person's ✓ on its test report (TSR) approves with it (two-stage card): the report is
+        # nor is one a person's ✓ on its test report (TSR) approves with it (two-stage card): the report is
         # that run's outcome, so the scenario is judged on its body alone, as in ``_targets`` — no test run is admitted
         # and no automated test file is asked for (``ts_automation_assets``).
         test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
@@ -286,7 +286,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         assert held_guard() == ("flow", flow_id)
         return decide()
     if body['action'] == 'reject':
-        # F99-5: a TR2 waiting for its approval is not rejected into a new proposal round
+        # a TR2 waiting for its approval is not rejected into a new proposal round
         # (no TR2 can be saved any more). An approved TR2's rejection is a Time Machine
         # rewind of its applied change and stays with document_rejection below.
         from flowgate.delivery.report.tr2 import retirement

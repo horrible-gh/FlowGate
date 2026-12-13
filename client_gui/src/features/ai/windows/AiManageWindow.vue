@@ -8,7 +8,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// v02test.0096 F96-3: "AI management" as ONE Designer window (it replaces the My AI and Question policy windows). The taskbar menu's
+// "AI management" as ONE Designer window (it replaces the My AI and Question policy windows). The taskbar menu's
 // My AI / Other settings / Policy cards open it on that tab, or switch the open window to it. Only the frame is here; the tabs
 // are AiManagePanel, the component the full-screen AI management shows. The title follows the tab: "AI management · My AI".
 import { computed, ref } from 'vue'

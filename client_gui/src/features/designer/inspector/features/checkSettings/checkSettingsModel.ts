@@ -7,7 +7,7 @@ export type CheckScope = 'merge' | 'commit' | 'hold'
 /** The candidate lookup's own status as the server answered it (`merge_target_state.status`). */
 export type CheckLookupStatus = 'ok' | 'empty' | 'timeout' | 'failed' | 'git_unavailable'
 /**
- * Where the shown candidates come from: this answer, the kept confirmed list (0006-T §2), the stored / inherited names
+ * Where the shown candidates come from: this answer, the kept confirmed list, the stored / inherited names
  * alone while no confirmed list exists after a timeout / failure (`unverified`, the earlier change), or nowhere.
  */
 export type CheckOptionsSource = 'live' | 'cache' | 'unverified' | 'none'
@@ -28,7 +28,7 @@ export interface CheckSettingsView {
   readonly defaultTarget?: string | null
   readonly targetEnabled?: boolean
   readonly targetError?: string | null
-  /** Display only (0006-T §3.2): never a reason the target cannot be chosen. */
+  /** Display only: never a reason the target cannot be chosen. */
   readonly lookupError?: string | null
   readonly lookupStatus?: CheckLookupStatus | null
   readonly optionsSource?: CheckOptionsSource

@@ -1,6 +1,6 @@
 <template>
   <!-- On a phone or tablet the row is a <label> of its checkbox: its padding and gaps press the checkbox, while the
-       name button and the row buttons keep their own actions (F91-17). The PC row stays a <div>. -->
+       name button and the row buttons keep their own actions. The PC row stays a <div>. -->
   <component
     :is="isDesktop ? 'div' : 'label'"
     class="gw-row"

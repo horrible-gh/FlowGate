@@ -86,7 +86,7 @@ def apply_eol_separation(merge_id: int, root: Path) -> dict:
 
     try:
         paths = [row["path"] for row in _gs.db_git.session_files(merge_id)]
-        # F161-2: read before separation stages the EOL-only files.
+        # read before separation stages the EOL-only files.
         kinds = _conflict_kinds(root, paths)
         outcome = separate_eol_conflicts(root, paths)
         for path in outcome["eol_only"]:
@@ -165,7 +165,7 @@ def open_tr_conflict_session(
         )
         return None
     if not (extra_context or {}).get(GRAPH_TIME_MACHINE_KEY):
-        # F99-4: a Time Machine conflict's worktree files are never written before the person resolves them
+        # a Time Machine conflict's worktree files are never written before the person resolves them
         # (the window shows their stages: _conflict_text), so no EOL re-merge is written into them either.
         apply_eol_separation(merge_id, wt_path)
     _gs._set_status(group_id, "conflict", merge_id=merge_id)
@@ -241,7 +241,7 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
 def _abort_time_machine_conflict(
     group_id: str, merge_id: int, project_id: str, root: Path, context: dict, *, no_wait: bool = False,
 ) -> dict:
-    """F99-4: give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
+    """give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
     the step found them — index and worktree of those paths only (``git_revert.abort_conflict``); never
     ``reset --hard``, never ``git clean``, uncommitted changes elsewhere untouched. The status is put back before the
     close, whose notice lets the operation compensate what it made and end ``blocked``."""

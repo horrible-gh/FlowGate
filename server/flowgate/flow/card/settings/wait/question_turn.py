@@ -1,4 +1,4 @@
-"""F57 ⓪ (0057 0001-R 4.3.1 rules 2~4, 4.3.2): whose turn an unanswered AI-asked question is.
+"""whose turn an unanswered AI-asked question is.
 
 A card AI's question is part of the run. It is either
 

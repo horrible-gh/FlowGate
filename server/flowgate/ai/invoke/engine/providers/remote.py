@@ -326,7 +326,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     # ① pre-check: no launch call, no Job.
     # (approved (B)): a user's own AI runs only for its owner. Admission
     # already refuses another requester; this keeps the remote boundary closed on its own.
-    # F138: a card run executes its card's personal AI for that AI's owner even when someone else started
+    # a card run executes its card's personal AI for that AI's owner even when someone else started
     # the Flow run; the owner's account and project access are judged here again (and once more by the Job).
     if requester is not None and run.get("issued_to") != requester:
         if not ai_settings_service.run_is_card(run):

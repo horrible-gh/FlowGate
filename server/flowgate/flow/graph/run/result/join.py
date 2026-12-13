@@ -13,7 +13,7 @@ asked after the commit. From there it rides the integration of ``result.merge`` 
   branch (line 1: the Flow branch in the group worktree; line N: its own worktree) with ``git merge --no-ff``, one line
   at a time under G, in line order. A line branch that does not exist (a line with no card of its own, a line whose
   cards never worked in a worktree) has nothing to merge; one the target already holds is skipped (a retried join).
-  v02test.0150: then every predecessor result (``workspace._inputs``: what the card after the join would otherwise
+  then every predecessor result (``workspace._inputs``: what the card after the join would otherwise
   have started from) that neither the join card's branch nor a line branch still to merge holds -- a result that
   never reached its line branch, a line branch that is gone -- is merged by its commit the same way (``missing``,
   ``RESULT_LINE``). The join card is never done while one of them is outside its branch: ``finish`` checks it again

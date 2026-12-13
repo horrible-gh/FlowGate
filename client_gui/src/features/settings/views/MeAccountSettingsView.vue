@@ -60,7 +60,7 @@
           </div>
         </div>
 
-        <!-- v02test.0090: the teams, projects and roles this person holds (nothing is drawn on an older server). -->
+        <!-- the teams, projects and roles this person holds (nothing is drawn on an older server). -->
         <MyAccessSection />
       </div>
     </section>

@@ -55,7 +55,7 @@ export interface WorkspaceMember {
   last_login_at: string | null
   joined_at: string | null
   project_count: number
-  /** v02test.0090 F90-45: the role of the direct row; null = in only through teams (absent from an older server). */
+  /** the role of the direct row; null = in only through teams (absent from an older server). */
   direct_role?: WorkspaceRole | null
   /** How the person is in the workspace: directly and / or through the teams added to it. */
   sources?: WorkspaceMemberSource[]
@@ -119,7 +119,7 @@ export interface SystemUserWorkspace {
   role: WorkspaceRole
 }
 
-/** v02test.0090: how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
+/** how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
 export type AuthSource = 'local' | 'os'
 
 export interface SystemUser {
@@ -166,7 +166,7 @@ export interface CreateUserInput {
   email: string
   start: 'invite' | 'password'
   is_admin: boolean
-  /** v02test.0090: 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
+  /** 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
   auth_source?: AuthSource
   /** The OS account name (DOMAIN\user or user) of an OS user; the server normalises it. */
   username?: string

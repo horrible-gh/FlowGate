@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { isPreview, SettingsRequestError } from '../api'
 import type { ChangeImpactRow, ChangeRequest } from '../types'
 
-// v02test.0090 — the one way a settings screen changes who may do what: preview, show the effect,
+// the one way a settings screen changes who may do what: preview, show the effect,
 // apply with the revision the preview gave. The screens never send an access change without it.
 //
 // - run() reads the preview. When nobody's access would change (and `confirmEmpty` is off) it applies

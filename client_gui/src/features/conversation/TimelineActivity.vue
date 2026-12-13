@@ -183,7 +183,7 @@
   </div>
 
   <div v-else class="tl-status-group">
-  <!-- F107-14: one root for the line and its last-message box; `display: contents` keeps both laid out as before. -->
+  <!-- one root for the line and its last-message box; `display: contents` keeps both laid out as before. -->
   <div
     ref="rootEl"
     class="tl-status"
@@ -236,7 +236,7 @@
     >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
     <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
   </div>
-  <!-- F107-14: a remote CLI run that ended without a reply turn left its last message on the run record only.
+  <!-- a remote CLI run that ended without a reply turn left its last message on the run record only.
        Its content lines (marks removed, secrets and local paths masked) run on as one paragraph clamped to
        3 screen lines; "… n more lines" counts the original lines the clamp does not show whole (measured). The
        whole text opens in the AI notification detail window (modeless, one at a time), never in place. -->
@@ -590,7 +590,7 @@ async function copyError(): Promise<void> {
 <style scoped src="./timelineActivity.css"></style>
 
 <style>
-/* F91-13: PC-like sizes (buttons 28px, file rows 26px), 44px ::after touch areas; the card no longer clips them. */
+/* PC-like sizes (buttons 28px, file rows 26px), 44px ::after touch areas; the card no longer clips them. */
 html[data-device]:not([data-device='desktop']) .tl-act {
   overflow: visible;
 }

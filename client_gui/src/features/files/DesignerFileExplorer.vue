@@ -520,7 +520,7 @@ defineExpose({ reload, openPath })
   font-size: 12px;
 }
 
-/* Phones and tablets (F91-13): 32px retry buttons with a 44px-high ::after touch area. */
+/* Phones and tablets: 32px retry buttons with a 44px-high ::after touch area. */
 html[data-device]:not([data-device='desktop']) .dfx :deep(.ui-btn) {
   position: relative;
   min-width: 44px;

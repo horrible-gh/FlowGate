@@ -28,7 +28,7 @@ UNKNOWN_VARIABLE = "unknown_variable"
 # (CH): the final turn returns the whole draft and is the slowest one. A remote Agent's queue and
 # start-up time no longer count against this: TIMEOUT starts when the Job is STARTED (see _remote).
 TIMEOUT = 240
-# F149 (0002-CH): a remote Agent CLI (e.g. a High model) can need far longer than TIMEOUT to write the
+# a remote Agent CLI (e.g. a High model) can need far longer than TIMEOUT to write the
 # whole draft, and cutting it off throws the draft away. It gets REMOTE_TIMEOUT from STARTED. The Agent
 # itself is given REMOTE_AGENT_MARGIN more, so the server's own deadline comes first and reads as a timeout.
 REMOTE_TIMEOUT = 900
@@ -55,7 +55,7 @@ class Reply(BaseModel):
 # (CH): up to two more times (three in all), also after a timeout or a transient run failure; a
 # second timeout ends it so the user never waits more than two TIMEOUTs on one reply. An AI that is off or
 # misconfigured (provider_unavailable, remote_agent_*, provider_launch_failed) is not asked again.
-# F149 (0002-CH): after a timeout the same AI is not given the same job again: it is told to stop asking and
+# after a timeout the same AI is not given the same job again: it is told to stop asking and
 # write the draft now, so the policy box still gets filled.
 MAX_ATTEMPTS = 3
 RETRY_SILENT = {"timeout", "execution_failed", "transport_failed", "remote_execution_failed"}
@@ -263,7 +263,7 @@ def _remote(provider, text, user_id, request_id):
                     # Never picked up or never started (the Agent was busy or gone): a wait, not a bad run.
                     raise ValueError("timeout")
                 if result.get("status") == "TIMED_OUT":
-                    # F149 (0002-CH): the Agent stopped a run that was too long; like card runs, a timeout.
+                    # the Agent stopped a run that was too long; like card runs, a timeout.
                     raise ValueError("timeout")
                 if (not result.get("collected") or result.get("child_exit_code") != 0
                         or result.get("status") != "DONE"):

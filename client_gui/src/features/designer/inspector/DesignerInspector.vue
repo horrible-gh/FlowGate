@@ -160,9 +160,9 @@ const props = withDefaults(
      * tells it (its own card).
      */
     cardRun?: WorkPlanCardRun | null
-    /** F137: the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
+    /** the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
     cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
-    /** F137: choosing one of them. */
+    /** choosing one of them. */
     chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
     /**
      * a request to show one tab of one card (the Canvas card's merge conflict, a notification's [Open],
@@ -298,7 +298,7 @@ const headerMetas = computed(() => contributions.value.filter((entry) => entry.h
 const headerActions = computed(() => contributions.value.filter((entry) => entry.headerAction))
 const headerKind = computed(() => contributions.value.find((entry) => entry.headerKind) ?? null)
 const headerMenus = computed(() => contributions.value.filter((entry) => entry.headerMenu))
-// F137: the selected card's Discard… / Undo discard in the ⋯ menu (only while the card is the target and writable).
+// the selected card's Discard… / Undo discard in the ⋯ menu (only while the card is the target and writable).
 type CardAction = { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }
 const headerCardActions = computed<CardAction[]>(() => {
   const current = props.unselected ? null : target.value

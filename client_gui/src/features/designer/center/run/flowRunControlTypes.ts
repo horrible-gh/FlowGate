@@ -119,7 +119,7 @@ export interface FlowRunControlDeps {
   readonly hasDraftToConfirm?: (flowId: string) => boolean
   /**
    * Finish pending draft saves before the server reads the candidate; never confirms. A refused save rejects with the
-   * save's refusal (F187-4), so the ▶ failure notice tells it; false only when there is nothing to save with.
+   * save's refusal, so the ▶ failure notice tells it; false only when there is nothing to save with.
    */
   readonly saveDraftBeforeCheck?: (flowId: string) => Promise<boolean>
   /** Reads the Flow's Canvas again in the background. */

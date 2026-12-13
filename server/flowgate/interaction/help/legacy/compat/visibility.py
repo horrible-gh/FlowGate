@@ -116,7 +116,7 @@ def _is_design_type(type_code: Optional[str]) -> bool:
         return False
 
 def _one_stage_scenario_writer(ctx: dict) -> bool:
-    """F172-11: a ``test_run`` token bound to a TS that is the writer of a one-stage test card (its attempt has no
+    """a ``test_run`` token bound to a TS that is the writer of a one-stage test card (its attempt has no
     instruction stage: ``scenario_save.one_stage_attempt``) writes its scenario with that token, so it reads the TS
     authoring guide. Only the TS guide (``authoring_guide/TS`` is the one child of a TS token) and only this token: any
     other scope or document type, and a ``test_run`` token of a two-stage attempt or of no card attempt, stay as they

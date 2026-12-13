@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — header ✎ 메모 strings, merged under `gui.inspector.memo`.
+// header ✎ 메모 strings, merged under `gui.inspector.memo`.
 export default {
   ko: {
     label: '메모',

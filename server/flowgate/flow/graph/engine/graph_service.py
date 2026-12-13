@@ -366,7 +366,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
 
 def _adopt_when_idle(group: dict, user_id: Optional[str], draft_version: int,
                      base_revision_no: Optional[int]) -> None:
-    """F187-2: a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
+    """a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
     is taken by that run at once: ``confirm.adopt_saved_draft`` runs once this Flow guard has committed and released
     (``after_release``), after every write the caller adds in the same guard (new cards' settings, a chat's roles, a
     deploy's instructions), in a guard of its own that judges it all again. It is bound to this save

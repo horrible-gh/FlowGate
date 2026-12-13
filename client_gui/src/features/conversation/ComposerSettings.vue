@@ -91,7 +91,7 @@
                 </div>
               </div>
             </div>
-            <!-- F139: Command approval — how the AI's commands are approved. Mine (one value per user, /me/chat-settings), so it
+            <!-- Command approval — how the AI's commands are approved. Mine (one value per user, /me/chat-settings), so it
                  stays usable in a new chat not saved yet. Always approve still refuses the blocked programs and paths. -->
             <label class="csx-row" data-test="conv-setting-command-policy-row">
               <span class="csx-label">{{ t('gui.conversation.settings.command_policy') }}</span>
@@ -101,7 +101,7 @@
                 <option value="reject">{{ t('gui.conversation.settings.command_policy_reject') }}</option>
               </select>
             </label>
-            <!-- F108-6: Command timeout — how long one command the AI runs may take (1 sec~30 min or Unlimited). -->
+            <!-- Command timeout — how long one command the AI runs may take (1 sec~30 min or Unlimited). -->
             <div class="csx-row" data-test="conv-setting-command-limit-row">
               <span class="csx-label">{{ t('gui.conversation.settings.command_limit') }}</span>
               <ComposerDurationInput
@@ -114,7 +114,7 @@
                 @update:model-value="onCommandLimit"
               />
             </div>
-            <!-- F95: Card follow-up — how many times this chat is called again when a card run it started stops. -->
+            <!-- Card follow-up — how many times this chat is called again when a card run it started stops. -->
             <div class="csx-row" data-test="conv-setting-card-followup-row">
               <span class="csx-label">{{ t('gui.conversation.settings.card_followup') }}</span>
               <ComposerCountInput
@@ -131,7 +131,7 @@
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
-            <!-- F108-6: Maximum chat duration — between Pinned AI and Title generation AI (1 min~7 days or Unlimited). -->
+            <!-- Maximum chat duration — between Pinned AI and Title generation AI (1 min~7 days or Unlimited). -->
             <div class="csx-row" data-test="conv-setting-chat-limit-row">
               <span class="csx-label">{{ t('gui.conversation.settings.chat_limit') }}</span>
               <ComposerDurationInput
@@ -201,10 +201,10 @@ const rootEl = ref<HTMLElement | null>(null)
 const btnEl = ref<HTMLElement | null>(null)
 const winEl = ref<HTMLElement | null>(null)
 const open = ref(false)
-// F96-8: `height` is only the estimate for the first placement; the window is as tall as the open tab (capped at the
+// `height` is only the estimate for the first placement; the window is as tall as the open tab (capped at the
 // screen, where the body scrolls) unless the person resized it with the grip.
 const win = useFloatingWindow({ width: 360, height: 300, minWidth: 280, minHeight: 160 })
-// F160-3: the window is fixed inside the chat, which the Designer font size zooms (All × Conversation). Its place and size are
+// the window is fixed inside the chat, which the Designer font size zooms (All × Conversation). Its place and size are
 // kept in viewport px (pointer, screen) and divided by that zoom here, so it stays under the pointer and on screen.
 const winStyle = computed(() => {
   trackFontScale()
@@ -340,7 +340,7 @@ function onRangeChange(event: Event): void {
   commit()
 }
 
-// F91-10: the ⋯ menu's Conversation settings item opens this same popover when the ⚙ button is folded away.
+// the ⋯ menu's Conversation settings item opens this same popover when the ⚙ button is folded away.
 defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
 
 /**
@@ -461,7 +461,7 @@ function commit(): void {
   font-size: 11.5px;
   color: var(--fg2-muted);
   overflow: hidden;
-  /* F96-8: one row shape for the Conversation / Voice / AI tabs — the tab components read these. */
+  /* one row shape for the Conversation / Voice / AI tabs — the tab components read these. */
   --csx-label-width: 88px;
   --csx-row-gap: 8px;
   --csx-row-height: 28px;
@@ -606,7 +606,7 @@ function commit(): void {
   outline-offset: 1px;
 }
 
-/* F91-10: composer narrower than 370px — ⚙ lives in the ⋯ menu; the popover stays (absolute to the composer). */
+/* composer narrower than 370px — ⚙ lives in the ⋯ menu; the popover stays (absolute to the composer). */
 @container (max-width: 369.98px) {
   .csx {
     display: contents;

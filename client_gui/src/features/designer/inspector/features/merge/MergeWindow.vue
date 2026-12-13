@@ -44,7 +44,7 @@
         {{ autoInBox ? autoText : state.resolving ? tc('gui.inspector.merge.catching_up.resolving', state.files.length) : t('gui.inspector.merge.catching_up.merging') }}
       </p>
       <div class="mz-prog" :class="{ 'is-indeterminate': !state.files.length }"><i :style="progressStyle" /></div>
-      <!-- F84-9: a retry after a failed try keeps the past tries folded under the progress (the title tells the current try) -->
+      <!-- a retry after a failed try keeps the past tries folded under the progress (the title tells the current try) -->
       <MergeAutoResolve v-if="autoInBox && autoResolve" :auto="autoResolve" :history-folded="pastFailed" />
       <div v-else class="mz-log" data-test="merge-log">
         <div v-for="step in steps" :key="step.key" :data-step="step.state"><span :class="`mz-log-${step.state}`">{{ STEP_MARKS[step.state] }}</span> {{ step.text }}</div>
@@ -112,13 +112,13 @@
     </div>
 
     <!-- ④ merged (green); a merge an AI resolved offers [Cancel merge] (Mockup jvj9ff9t §2) -->
-    <!-- F84-9: a plain merge closes itself after a countdown (held while the pointer is on the window); the tries are not repeated here -->
+    <!-- a plain merge closes itself after a countdown (held while the pointer is on the window); the tries are not repeated here -->
     <div v-else-if="screen === 'merged'" class="mz is-ok" data-test="merge-box" :data-ai-merged="aiResolved ? 'true' : 'false'" :data-auto-close="closeLeft === null ? undefined : hovering ? 'held' : String(closeLeft)">
       <h4 class="mz-title is-ok" data-test="merge-merged-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.check" /></svg>{{ mergedTitle }}</h4>
       <p class="mz-text" data-test="merge-merged-text">{{ t(aiResolved ? 'gui.inspector.merge.merged.body_ai' : 'gui.inspector.merge.merged.body') }}</p>
     </div>
 
-    <!-- F84-9: below the current step — the short automatic-resolution line and the past tries as one folded line (shown once) -->
+    <!-- below the current step — the short automatic-resolution line and the past tries as one folded line (shown once) -->
     <p v-if="autoNote" class="mz-note" role="status" data-test="merge-auto-note">{{ autoNote }}</p>
     <MergeAutoResolve v-if="historyFolded && autoResolve" :auto="autoResolve" history-folded />
 
@@ -335,9 +335,9 @@ const autoText = computed(() => {
 })
 /** Every automatic try failed and nothing is settled yet: the automatic box is the window's one box (its files and tries). */
 const exhaustedBox = computed(() => autoDetail.value && autoResolve.value?.state === 'exhausted')
-/** F84-9: a try already failed (not running, not resolved): the tries are then past failures, kept folded wherever drawn. */
+/** a try already failed (not running, not resolved): the tries are then past failures, kept folded wherever drawn. */
 const pastFailed = computed(() => !!autoResolve.value?.attempts.some((attempt) => attempt.result !== 'running' && attempt.result !== 'resolved'))
-/** F84-9: past tries with a failure, drawn once as a folded line under the current step when no box above already holds them
+/** past tries with a failure, drawn once as a folded line under the current step when no box above already holds them
  *  (also under the per-file pick a person opened after the tries ran out). */
 const historyFolded = computed(() => {
   if (!autoResolve.value?.attempts.length || autoDetail.value || autoInBox.value || screen.value === 'loading') return false
@@ -467,10 +467,10 @@ async function runUndo(): Promise<void> {
   else void reload()
 }
 
-// F84-9: a merge an AI resolved stays open (its [병합 취소]); [닫기] and a short "done" line sit beside it.
+// a merge an AI resolved stays open (its [병합 취소]); [닫기] and a short "done" line sit beside it.
 const doneShown = computed(() => screen.value === 'merged' && aiResolved.value && !!props.win)
 
-// F84-9: a plain merge this window saw finish closes after AUTO_CLOSE_SECONDS. The pointer on the window holds the count;
+// a plain merge this window saw finish closes after AUTO_CLOSE_SECONDS. The pointer on the window holds the count;
 // leaving it counts again from the start. A window opened on a merge already done does not close by itself.
 // "Saw finish": the screen moved to merged from a work screen, or from loading when the card showed merge work as the window
 // opened (the merge ended before the first read came back) — a card already integrated at opening is the done one.

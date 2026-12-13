@@ -214,7 +214,7 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
 
 
 def _loop_baseline(baseline: dict, loop: dict) -> dict:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): a loop built for a result writer's answered questions (``fields.answer_rework``)
+    """a loop built for a result writer's answered questions (``fields.answer_rework``)
     starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
     no review round (the loop counts review hops)."""
     if loop.get("answer_rework") and loop.get("rework_provider_id"):
@@ -407,7 +407,7 @@ def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
 
 
 def answer_rework_only(exec_id):
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): the loop execution ``exec_id`` was requested as a writer's answer rework on a
+    """the loop execution ``exec_id`` was requested as a writer's answer rework on a
     card with no review (``fields.answer_rework_loop``): its gate ends it passed after the rework, never a review.
     Read from the execution's own request, whatever its status; False when it cannot tell."""
     if not exec_id:
@@ -688,7 +688,7 @@ def heartbeat(ai_run_id):
         raise
 
 
-# v02test.0021: a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
+# a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
 # gate end cleanup) keeps its request, but only a later settle replays it (``scheduling.queue_requests``) and nothing
 # settles when that holder lets the group go -- the run stayed ``running`` with nothing moving. So the refusal asks for
 # the settle itself, after a growing delay; a request still refused after the last one fails as a broken workspace does
@@ -754,7 +754,7 @@ def _retry_busy(exec_id, provision_error=None):
     timer.start()
 
 
-# F95: a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
+# a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
 # the run and is still writing its answer, or a chat call woken by the run's stop that ran a card again) keeps its
 # request as before, but that chat's end settles nothing either: the card waited until something else settled the
 # Flow (a run read, another card's end). So the refusal asks for the settle itself every LEASE_RETRY_DELAY seconds,
@@ -823,7 +823,7 @@ def start_failed(exec_id, error=None):
     if isinstance(detail, dict) and detail.get("reason") == "worktree_failed":
         return True  # Workspace preparation already invalidated/reset the node.
     if isinstance(detail, dict) and detail.get("code") == "run_in_progress":
-        _retry_lease(exec_id)  # F95: nothing settles when the holder (e.g. a chat call) lets the lease go
+        _retry_lease(exec_id)  # nothing settles when the holder (e.g. a chat call) lets the lease go
         return True  # Admission is busy; keep the durable request, including duplicate launches.
     row = ledger.get(exec_id)
     if not row or row["status"] != "requested":
@@ -1298,7 +1298,7 @@ _ACTIONS = {
     "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
-    # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)
+    # a no-review card's answer rework loop (its gate stops it passed after the rework)
     "answer_rework_only": answer_rework_only,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
@@ -1308,7 +1308,7 @@ _ACTIONS = {
     "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
     "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
         flow_id, project_id, keys, actor, jobs),
-    # F187-2: an idle run's draft save adoption — its read only check, with the cards it would put back to pending
+    # an idle run's draft save adoption — its read only check, with the cards it would put back to pending
     # (``confirm.adopt_saved_draft``).
     "draft_adoption_releases": lambda group: _revision().draft_adoption_releases(group),
     # an explicit command requests a card's spent result review again (``run_service``).
@@ -1326,7 +1326,7 @@ _ACTIONS = {
     "approval_wakes": command.approval_wakes, "wake_approval": command.wake_approval,
     "defer_done": result_merge.defer_done, "integration_waiting": result_merge.integration_waiting,
     "integration_wire": result_merge.integration_wire, "retry_integrations": result_merge.retry_integrations,
-    # v02gui.0015 T2: the earlier attempts' uncommitted changes the node's attempt did not take (the run read).
+    # the earlier attempts' uncommitted changes the node's attempt did not take (the run read).
     "uncarried_wire": workspace.uncarried_wire,
     "hold_command": result_merge.hold_command, "propagation_held": result_merge.propagation_held,
     # the Flow's held node keys, never opened (``run_apply.read_run_state`` -> ``RunState.held``).

@@ -187,10 +187,10 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   // (chosen by readGraph itself, never by a button).
   const graphViews = new Map<string, string>()
   const paired = createPairedSignals()
-  // F148-2: change subscriptions per project of the open tabs.
+  // change subscriptions per project of the open tabs.
   const watches = new Map<string, () => void>()
   let disposed = false
-  // F148-2: the project shown while no tab is active (setProject).
+  // the project shown while no tab is active (setProject).
   let idleProjectId: string | null = null
 
   const projectOf = (flowId: string): string | null => flowTabProject(tabsState(), flowId)
@@ -237,7 +237,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     )
   }
 
-  // F148-2: one layout save queue per project; a Flow's calls go to the queue of its tab's project.
+  // one layout save queue per project; a Flow's calls go to the queue of its tab's project.
   const layoutQueues = new Map<string, LayoutSaveQueue>()
 
   function queueFor(projectId: string): LayoutSaveQueue {
@@ -278,7 +278,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     else reads.readGraph(flowId, true)
   }
 
-  // F116-5: the latest line refresh per Flow (refreshLines); an answer whose token is no longer the latest is dropped.
+  // the latest line refresh per Flow (refreshLines); an answer whose token is no longer the latest is dropped.
   const lineReads = new Map<string, number>()
   let lineReadSeq = 0
   function nextLineRead(flowId: string): number {
@@ -294,7 +294,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
 
   /**
-   * F116-5: a stored draft save may have changed the lines (a branch drawn, an arrow moved): the Canvas is read again in
+   * a stored draft save may have changed the lines (a branch drawn, an arrow moved): the Canvas is read again in
    * the background and only its lines are taken onto the shown Graph (withLines) — the draft editor, its undo / redo and
    * the cards stay as they are. Only for a source that reads lines; skipped while another save of the Flow waits (its
    * own refresh follows).
@@ -327,7 +327,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     })
   }
 
-  /** F116-5: a refusal's code and words (a FlowGraphApiError / FlowRunError), for the draft notice. */
+  /** a refusal's code and words (a FlowGraphApiError / FlowRunError), for the draft notice. */
   const refusalOf = (error: unknown): { code: string | null; message: string | null } => {
     const value = error as { code?: unknown; message?: unknown } | null
     return {
@@ -336,7 +336,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     }
   }
 
-  /** F116-5: tells a refusal of a line change on the Flow's draft notice (the same place a refused save is told). */
+  /** tells a refusal of a line change on the Flow's draft notice (the same place a refused save is told). */
   function tellLineRefusal(flowId: string, error: unknown, fallback: string) {
     const { code, message } = refusalOf(error)
     const notice = { kind: 'error' as const, code: code ?? fallback, ...(message ? { message } : {}) }
@@ -346,7 +346,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   }
 
   /**
-   * F116-5: "continue the original line" on a branch arrow (F116-2 mainline). The server numbers the lines not pinned
+   * "continue the original line" on a branch arrow (F116-2 mainline). The server numbers the lines not pinned
    * yet again; the Flow is read again at once (after its saves) so the bands are drawn anew.
    */
   async function continueLine(flowId: string, edgeId: string): Promise<boolean> {
@@ -384,7 +384,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     renameSelection: (flowId, keyMap) => {
       const view = state.views[flowId]
       if (view) setViewSelection(view, view.selectedNodeIds.map((id) => keyMap[id] ?? id))
-      // F154-7: pasted cards take their copied settings once stored.
+      // pasted cards take their copied settings once stored.
       cardEdit.keysAnswered(flowId, keyMap)
     },
     queuePosition: (flowId, nodeId, x, y) => {
@@ -459,7 +459,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const removeNode = (flowId: string, nodeId: string): boolean => {
     const marks = runMarks(flowId)
     const { run, gateSource } = runStatus(flowId)
-    // F154-8: a discarded card is deleted while the run is running / paused too
+    // a discarded card is deleted while the run is running / paused too
     const lock = cards.cardDiscarded(flowId, nodeId) ? discardDeleteLock(marks.lock, readyGraph(flowId), run, gateSource) : marks.lock
     return lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
   }
@@ -491,7 +491,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     })
   }
 
-  // F148-2: subscribed only for the projects of the open tabs.
+  // subscribed only for the projects of the open tabs.
   function syncWatches() {
     if (disposed) return
     const open = new Set(state.tabs.map((tab) => tab.projectId))
@@ -558,7 +558,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (state.activeFlowId === null) state.projectId = projectId
   }
 
-  // F157-2: a just created Flow carries no default node any more — the server makes its Requirement start card in the
+  // a just created Flow carries no default node any more — the server makes its Requirement start card in the
   // create request (desktop 「새 플로우」), so a new tab reads it like any other Flow.
   function openFlow(request: CenterFlowOpenRequest) {
     if (!request.projectId) return
@@ -574,7 +574,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     applyTabs(activateFlowTab(tabsState(), flowId))
   }
 
-  // F150: in place, so the active tab (and with it the active Project) never changes for a moment.
+  // in place, so the active tab (and with it the active Project) never changes for a moment.
   function renameFlow(flowId: string, name: string) {
     const next = renameOpenFlowTab(tabsState(), flowId, name)
     if (next.tabs !== state.tabs) applyTabs(next)
@@ -661,7 +661,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (!view || sameViewport(view.viewport, viewport)) return
     const first = view.viewport === null
     view.viewport = { x: viewport.x, y: viewport.y, zoom: viewport.zoom }
-    // F164-4: a Flow shown for the first time tells the server the width it is shown at
+    // a Flow shown for the first time tells the server the width it is shown at
     if (first && flowId === state.activeFlowId) reportViewWidth()
   }
 
@@ -670,11 +670,11 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   function recordCanvasSize(size: CanvasSize) {
     if (!(size.width > 0) || !(size.height > 0) || sameCanvasSize(canvasSize.value, size)) return
     canvasSize.value = { width: size.width, height: size.height }
-    // F164-4: the Canvas shown or resized (window, panels): the width the chat card layout wraps at follows it
+    // the Canvas shown or resized (window, panels): the width the chat card layout wraps at follows it
     reportViewWidth()
   }
 
-  // F164-4: the visible Canvas width in world units last sent (the chat card layout's wrap width, per user)
+  // the visible Canvas width in world units last sent (the chat card layout's wrap width, per user)
   const VIEW_WIDTH_REPORT_DELAY_MS = 400
   let sentViewWidth: number | null = null
   let viewWidthTimer: ReturnType<typeof setTimeout> | null = null
@@ -704,7 +704,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (!state.views[flowId]) return
     recordViewport(flowId, viewport)
     if (!source.saveLayout || isFlowReadOnly(flowId)) return
-    // F164-4: with the visible width in world units, the width the chat card layout wraps at
+    // with the visible width in world units, the width the chat card layout wraps at
     const width = viewWidth(viewport)
     if (width > 0) sentViewWidth = width
     layoutQueue.queueViewport(flowId, width > 0 ? { x: viewport.x, y: viewport.y, zoom: viewport.zoom, width } : viewport)

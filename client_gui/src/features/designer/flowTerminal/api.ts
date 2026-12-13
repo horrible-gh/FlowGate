@@ -3,7 +3,7 @@
 import { deleteRequest, getBaseUrl, getRequest, postRequest } from '@shared/api'
 import { normalizeApiError } from '@shared/apiErrors'
 
-// F85: the terminal has no on/off setting — administrators can always open it. The server still sends
+// the terminal has no on/off setting — administrators can always open it. The server still sends
 // `enabled: true` for older screens; nothing here reads it.
 export type TerminalDenyReason = 'not_admin'
 export interface TerminalStatus {

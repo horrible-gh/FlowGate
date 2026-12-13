@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-// F127-2: the start-time values (/system/startup-settings) drawn as lines of the screen they are about,
+// the start-time values (/system/startup-settings) drawn as lines of the screen they are about,
 // each tagged `Restart required`. A save goes to the system environment at once and shows "Applies after restart"
 // until the server restarts (the strip above every System screen offers that, SystemRestartBanner).
 // A line the server does not send is not drawn; nothing is drawn for a person who cannot read them.

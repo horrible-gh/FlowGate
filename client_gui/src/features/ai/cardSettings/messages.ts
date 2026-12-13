@@ -1,8 +1,8 @@
-// flowgate.v02.0048 T#9 — settings tab strings, merged under `gui.inspector.settings` (D#1 §5.5). The three
+// settings tab strings, merged under `gui.inspector.settings` (D#1 §5.5). The three
 // locales keep the same keys (structure.0048 B12). Reason keys use the shared names of D#1 §8.3 rule 6-2.
-// flowgate.v02.0053 T#7 — the v7 wording, tooltip length: the row line, the save button, the "saved" line and
+// the v7 wording, tooltip length: the row line, the save button, the "saved" line and
 // the running-hop block are gone with v7; a reason or a refusal is a tooltip (no sentence in the tab).
-// flowgate.v02.0056 F2-1: the progress-after-review row's strings are gone with the setting (O1 0005-TR §1-1: a
+// the progress-after-review row's strings are gone with the setting (O1 0005-TR §1-1: a
 // card always goes on as its run mode says); the RUN card's 지시 AI (`instruction_ai`, O2 0007-TR §4-1) and the
 // reasons a value is refused are added.
 export default {
@@ -15,10 +15,10 @@ export default {
       approved: '검수 소진 후 승인',
     },
     "result_check": "결과 확인",
-    // flowgate.v02test.0123 F123-3: a time setting the card keeps its own value for (● 이 카드만 · [↺]).
+    // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
     "duration_own": "이 카드만", "duration_reset": "내 기본값으로",
     "test_zone": {"case_write": "케이스 작성", "test_run": "테스트 실행", "write_run": "작성 · 실행", "work_ai": "작업 AI", "time_title": "테스트 실행 시간 설정", "brief": "지시서 작성", "instruction_ai": "지시 AI", "brief_gear_title": "지시 AI 설정", "brief_written": "작성된 지시서 사용", "brief_omitted": "생략 (설정 탭)", "sum_instruction": "지시 {name}", "sum_work": "작업 {name}", "sum_review": "검수 {name}", "changed": "기본값에서 바꾼 설정 있음"},
-    // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
+    // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: '케이스 수', fixed: '고정' },
     test_time: {
       mode_case_count_hint: '자동을 뺀 케이스마다 1회씩 판정합니다',
@@ -36,7 +36,7 @@ export default {
       use: '사용',
       omit: '생략',
     },
-    // flowgate.v02.0072 T#3 — the WP card: the AI 사전 지시서 작성 switch (a card value; no writer runs from it yet,
+    // the WP card: the AI 사전 지시서 작성 switch (a card value; no writer runs from it yet,
     // and off deletes no Step's 사전 지시서) and the run block's 작업 AI.
     pre_instruction: {
       label: 'AI 사전 지시서 작성',
@@ -64,7 +64,7 @@ export default {
       minutes: '{n}분',
       custom: '사용자 정의',
     },
-    // flowgate.v02test.0053 0003-T: the tooltips of the two 검증 options (managed per card, default 10회 / 5분).
+    // the tooltips of the two 검증 options (managed per card, default 10회 / 5분).
     verify: {
       max_runs_hint: '카드별 검증 횟수 · 기본값 10회 · 사용자 정의는 1 이상의 정수',
       run_sec_hint: '검증 1회 최대 시간 · 기본값 {value} · 1분~30분',
@@ -153,10 +153,10 @@ export default {
       approved: 'Approved after reviews ran out',
     },
     "result_check": "Result confirmation",
-    // flowgate.v02test.0123 F123-3: a time setting the card keeps its own value for (● 이 카드만 · [↺]).
+    // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
     "duration_own": "This card only", "duration_reset": "Back to my default",
     "test_zone": {"case_write": "Case writing", "test_run": "Test run", "write_run": "Write · run", "work_ai": "Work AI", "time_title": "Test run time settings", "brief": "Brief writing", "instruction_ai": "Instruction AI", "brief_gear_title": "Instruction AI settings", "brief_written": "Uses the written brief", "brief_omitted": "Skipped (Settings tab)", "sum_instruction": "Instruction {name}", "sum_work": "Work {name}", "sum_review": "Review {name}", "changed": "Changed from the defaults"},
-    // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
+    // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'Case count', fixed: 'Fixed' },
     test_time: {
       mode_case_count_hint: 'One judgement per case, automatic cases left out',
@@ -285,10 +285,10 @@ export default {
       approved: '検収回数消化後に承認',
     },
     "result_check": "結果確認",
-    // flowgate.v02test.0123 F123-3: a time setting the card keeps its own value for (● 이 카드만 · [↺]).
+    // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
     "duration_own": "このカードのみ", "duration_reset": "自分の既定値に戻す",
     "test_zone": {"case_write": "ケース作成", "test_run": "テスト実行", "write_run": "作成 · 実行", "work_ai": "作業AI", "time_title": "テスト実行の時間設定", "brief": "指示書作成", "instruction_ai": "指示AI", "brief_gear_title": "指示AIの設定", "brief_written": "作成済みの指示書を使用", "brief_omitted": "省略（設定タブ）", "sum_instruction": "指示 {name}", "sum_work": "作業 {name}", "sum_review": "レビュー {name}", "changed": "既定値から変更した設定あり"},
-    // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
+    // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'ケース数', fixed: '固定' },
     test_time: {
       mode_case_count_hint: '自動を除くケースごとに 1 回ずつ判定します',

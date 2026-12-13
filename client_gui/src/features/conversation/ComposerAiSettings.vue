@@ -3,8 +3,8 @@
        picker and AI management use, card ①'s composable), the Maximum chat duration row the window puts in the default slot
        (F108-6: a per-chat setting saved with the Conversation tab's values) and my own Title generation AI (the existing
        /me/ai-preferences API). Every change here is saved at once.
-       F96-8: the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
-       F96-13: the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
+       the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
+       the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
        AI picker does that) and no Max repeats (AI management › Other settings keeps it). -->
   <div class="cas" data-test="conv-ai-settings">
     <div class="cas-row is-top">
@@ -96,7 +96,7 @@ function addPin(event: Event): void {
 }
 
 // ── my title AI (/me/ai-preferences) ────────────────────────────────────────────────────
-// F96-5: the same load / save logic as AI management › Other settings (My values), from the shared composable.
+// the same load / save logic as AI management › Other settings (My values), from the shared composable.
 const saveError = ref('')
 const control = useMyAiPreferences<MyAiPrefs>({
   fetch: fetchMyAiPrefs,
@@ -144,7 +144,7 @@ onBeforeUnmount(control.dispose)
 </script>
 
 <style scoped>
-/* F96-8: the row shape shared with the Conversation / Voice tabs (sizes from the window's --csx-* variables). */
+/* the row shape shared with the Conversation / Voice tabs (sizes from the window's --csx-* variables). */
 .cas {
   display: grid;
   gap: var(--csx-row-gap, 8px);

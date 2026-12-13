@@ -1,4 +1,4 @@
-// v02test.0083 F83-5: the one place that says why a Flow's Archive is off. The toolbar's Archive button and the
+// the one place that says why a Flow's Archive is off. The toolbar's Archive button and the
 // project tree's right-click Archive item both show this text (gui.designer.archive.* in ko / en / ja).
 // '' = nothing blocks it here (the caller keeps its own label / no tooltip).
 

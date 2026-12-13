@@ -293,7 +293,7 @@ def _checkpoint_document_review_loop_tx(run: dict, *, late_recheck: bool = False
         "review_run_id": run["run_id"],
         "graph_review_run_ids": run.get("graph_review_run_ids") or [],
         "author_revision": bool(run.get("review_loop_author_revision")),     # WP-4
-        # F57 ⓪ rule 1: a no-review card's answer rework loop ends passed after its rework (``fields.answer_rework_loop``)
+        # a no-review card's answer rework loop ends passed after its rework (``fields.answer_rework_loop``)
         "answer_rework_only": _answer_rework_only(run),
     }
     if succeeded and not check_expected_progress(bundle, doc or {}, reviews):

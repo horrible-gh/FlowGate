@@ -202,7 +202,7 @@ def recover_git_sessions():
     try:
         from flowgate.card_commands import engine as command_cards
 
-        command_cards.cancel_left_requests()    # F127-8: before the queue starts, so none starts again
+        command_cards.cancel_left_requests()    # before the queue starts, so none starts again
     except Exception as exc:
         logger.warning(f"[startup] command card request cancel failed: {exc}")
     try:
@@ -210,7 +210,7 @@ def recover_git_sessions():
         from flowgate.infra.process import command_queue
 
         if tr_self_check_queue.autostart_enabled():
-            command_queue.start()           # F127-5: requests queued across the restart run again
+            command_queue.start()           # requests queued across the restart run again
     except Exception as exc:
         logger.warning(f"[startup] command queue start failed: {exc}")
 
@@ -653,7 +653,7 @@ def run_all():
         recover_graph_executions()
     except Exception as exc:
         logger.warning(f"[startup] graph execution recovery failed: {exc}")
-    recover_report_reruns()          # F172-9: after the Graph recovery, off the lifespan
+    recover_report_reruns()          # after the Graph recovery, off the lifespan
     repair_graph_drafts()            # after the Graph recovery, off the lifespan
     start_remote_ai_supervisor()     # after the Graph recovery it may resume
     encrypt_ai_provider_keys()

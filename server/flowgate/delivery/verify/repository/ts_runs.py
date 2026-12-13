@@ -230,7 +230,7 @@ def latest_by_tsr_doc(tsr_doc_id: str) -> Optional[dict]:
 
 
 def list_by_tsr_doc(tsr_doc_id: str) -> list[dict]:
-    """F134: the runs that wrote the report ``tsr_doc_id``, newest first (as ``list_by_doc`` orders a TS's runs)."""
+    """the runs that wrote the report ``tsr_doc_id``, newest first (as ``list_by_doc`` orders a TS's runs)."""
     return get_store()._fetch_all(
         "SELECT * FROM test_runs WHERE tsr_doc_id = ? ORDER BY created_at DESC, run_id DESC",
         [tsr_doc_id],

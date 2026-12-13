@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SettingSaveError } from '../systemRuntimeApi'
 
-/** The "자동 저장" indicator of an auto-saving screen plus the per-line refusal messages (F113).
+/** The "자동 저장" indicator of an auto-saving screen plus the per-line refusal messages.
  *  `save` runs one request; while it is out the indicator reads "Saving", then "Saved" for a
  *  moment. A refused value turns the indicator to "저장 안 됨" and puts the rule on its line. */
 export function useAutoSettings() {

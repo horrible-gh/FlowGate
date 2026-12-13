@@ -86,7 +86,7 @@ class TestResultsBody(BaseModel):
     source_identity: Optional[dict] = None
     replace: bool = False
     overall: Optional[str] = None
-    # F81: the AI's few lines over the whole run (shown under the scenario list).
+    # the AI's few lines over the whole run (shown under the scenario list).
     overall_comment: Optional[str] = None
 
 
@@ -125,7 +125,7 @@ def post_test_results(body: TestResultsBody, request: Request):
         return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
     locale = request.headers.get("x-locale") or "ko"
     if not body.results and not body.junit_xml:
-        # F81-24: no result at all. The report window saves only its overall comment; split
+        # no result at all. The report window saves only its overall comment; split
         # it off before any Basis measurement, result mapping or gate: only the newest
         # record's comment changes and no new record is written. An empty or blank comment
         # (nothing to save) is refused there with 422 spec_results_required, so an empty
@@ -469,7 +469,7 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
 
 
 def _review_reads_evidence(auth, doc) -> bool:
-    """F134: a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
+    """a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
     whose target is that TS, in the same Flow) it reviews. The report lists its evidence files by key only; its
     reviewer was refused them (``evidence_scope_forbidden``) and rejected the report for evidence it could not open."""
     if auth.get("action_scope") != "review" or auth.get("group_id") != doc.get("group_id"):

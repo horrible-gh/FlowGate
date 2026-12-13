@@ -11,7 +11,7 @@
         </div>
       </div>
     </div>
-    <!-- F84-9: folded, the tries are one closed line ("Automatic resolution 3failures · View log") under the window's current step -->
+    <!-- folded, the tries are one closed line ("Automatic resolution 3failures · View log") under the window's current step -->
     <component :is="historyFolded ? 'details' : 'div'" v-if="auto.attempts.length" class="ma-sec" :class="{ 'ma-fold': historyFolded }" data-test="merge-auto-history" :data-folded="historyFolded ? 'true' : 'false'">
       <summary v-if="historyFolded" class="ma-fold-sum" data-test="merge-auto-fold">{{ foldLabel }}</summary>
       <div v-else class="ma-h">{{ t('gui.inspector.merge.auto.history') }}</div>
@@ -48,7 +48,7 @@ import { useI18n } from 'vue-i18n'
 import { mergeAutoReason, mergeAutoResultKey, mergeHunkRange, type MergeAuto } from './mergeModel'
 
 // The automatic resolution's detail: the files and conflict parts it could not settle, and what each try did.
-// historyFolded (F84-9): the tries sit in a closed fold whose one line tells how many failed.
+// historyFolded: the tries sit in a closed fold whose one line tells how many failed.
 const props = withDefaults(defineProps<{ auto: MergeAuto; showUnresolved?: boolean; historyFolded?: boolean }>(), { showUnresolved: false, historyFolded: false })
 const { t } = useI18n()
 

@@ -1,4 +1,4 @@
-// F154-7: the card edit commands of the Center session.
+// the card edit commands of the Center session.
 // - Copy / Cut / Paste: the cards' kind, title and card settings (AI roles, run settings) and the arrows between
 //   them; never results, documents, card numbers, Hold / Discard, or a requirement card. Paste only on the Flow copied from:
 //   new `tmp_` cards a little off the copied ones (one undo), saved by the draft save; their settings are written once

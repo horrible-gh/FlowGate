@@ -114,7 +114,7 @@ function nodeRunsOf(graph: FlowGraph, run: FlowRunInfo | null | undefined): Map<
 }
 
 /**
- * F154-8: the lock a discarded card's delete waits on — none while the run is running or paused with no Git gate work
+ * the lock a discarded card's delete waits on — none while the run is running or paused with no Git gate work
  * (server `editing.DISCARD_DELETE`); stopping, Git gate work, an unknown status and an archived Flow keep `lock`.
  */
 export function discardDeleteLock(lock: FlowEditLock, graph: FlowGraph | null, run: FlowRunInfo | null | undefined, gateSource: GateActivitySource = 'run'): FlowEditLock {

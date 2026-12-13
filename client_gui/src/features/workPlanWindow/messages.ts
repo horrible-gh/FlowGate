@@ -1,4 +1,4 @@
-// flowgate.v02.0072 T#1 — display strings of the work plan edit window, owned by this folder and used through a
+// display strings of the work plan edit window, owned by this folder and used through a
 // local vue-i18n scope that follows the app locale (as the context menu's), so the shared catalogs stay as they are.
 // Document type names, Step places and review states come from the document window's strings
 // (`gui.document_window.types` / `.work_plan`), and the server's field errors from the shared catalog

@@ -1372,7 +1372,7 @@ def get_active_all_ai_invoke(request: Request):
 
 @router.get("/flow-activity")
 def get_flow_ai_activity(project_id: str, request: Request):
-    """F57 ⓪ (Q-9): the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
+    """the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
     the automatic Q&A responders with the card whose question each answers (``flow_activity``). ``/active-all``
     stays the requesting user's own runs. Needs the project's read permission (the Flow read permission)."""
     auth = _require_user(request)

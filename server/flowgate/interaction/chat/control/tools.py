@@ -311,7 +311,7 @@ def start_call(run, tool_input):
         caller = authz.caller_from_run(run, flow_id or (run or {}).get("group_id"), write=True)
         result = service.start(caller.group, caller.scope.user_id, body or None)
         from flowgate.interaction.chat.runtime import card_followup
-        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
+        return card_followup.after_start(caller, result)   # called again when the run stops (followup)
     return _result(handle)
 
 

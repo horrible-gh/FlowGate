@@ -1,4 +1,4 @@
-"""F137: the chat's card discard — "Please discard" in a chat calls the same discard as the card menu.
+"""the chat's card discard — "Please discard" in a chat calls the same discard as the card menu.
 
 ``discard_flow_card`` / ``cancel_flow_card_discard`` (API tools) and ``POST`` / ``DELETE
 /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard`` (CLI) call ``flowgate.flow.graph.run.discard.write`` for any

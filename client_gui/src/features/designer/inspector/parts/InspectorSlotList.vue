@@ -3,7 +3,7 @@
        lines, one InspectorSlotRow each, with the buttons on the right — 🛡 n (review rounds) and
        "{nav} ↗" (go somewhere else). Display only: the card feature builds the lines (which slots the
        card has, what each shows, which buttons are usable) and hears the presses as events; a button
-       whose operation is not connected is shown disabled with its reason (0051-R §2.3), never left out.
+       whose operation is not connected is shown disabled with its reason, never left out.
        A feature may hand its own test ids per line (`testIds`) and may render a line's summary itself
        through the `summary` scoped slot.
        opening shows the document in its document window in this tab
@@ -73,7 +73,7 @@
         @click="emit('nav', line)"
       >{{ line.nav.label }} ↗</Button>
       <template v-for="action in line.actions ?? []" :key="action.key">
-        <!-- 0017-CH: [AI 호출] is the robot icon, its words the tooltip; a running call turns it into a spinner
+        <!-- [AI 호출] is the robot icon, its words the tooltip; a running call turns it into a spinner
              (InspectorAiButton, the earlier change). -->
         <InspectorAiButton
           v-if="action.key === 'ai_invoke'"

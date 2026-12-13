@@ -20,7 +20,7 @@ export const OBSTACLE_GAP = 24
 export const GAP_STEP = G_FLOW
 export const REPAIR_MAX_STEPS = 64
 
-// --- axes (0005-L §1.1) -------------------------------------------------------------------------------------------
+// --- axes -------------------------------------------------------------------------------------------
 
 export const fstart = (dir: LayoutDirection, r: NodeRect) => (dir === 'horizontal' ? r.x : r.y)
 export const fend = (dir: LayoutDirection, r: NodeRect) => (dir === 'horizontal' ? r.x + r.width : r.y + r.height)

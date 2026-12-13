@@ -277,7 +277,7 @@ def validate(
             errors.append(_error("count_out_of_range", f"{loc}.count",
                                  min=COUNT_MIN, max=COUNT_MAX))
         elif count > 0 and enforce_provider_scope and _is_retired_type(code):
-            # F99-5: a write (create / save / inbox) never expands a new T2 (→ TR2) card.
+            # a write (create / save / inbox) never expands a new T2 (→ TR2) card.
             # A plan already on disk (load_body, enforce_provider_scope=False) still opens.
             errors.append(_error("type_retired", f"{loc}.count", code=code))
     if errors:

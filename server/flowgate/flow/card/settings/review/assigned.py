@@ -911,7 +911,7 @@ def drive_review_assignment(flow_id: str, a: dict, mode: str, jobs: list, retry:
     if a["actor"] == sa.NO_REVIEW:
         if not a.get("verdict"):
             if _answer_rework_first(flow_id, a, mode, jobs):
-                return                          # F57 ⓪ rule 1: the writer reworks with the answers before the approval
+                return                          # the writer reworks with the answers before the approval
             auto_approve(flow_id, a, mode, jobs)
         else:
             after_verdict(flow_id, a, mode, jobs)

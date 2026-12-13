@@ -44,7 +44,7 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...(typeof raw.awaiting_approval === 'boolean' ? { awaitingApproval: raw.awaiting_approval } : {}),
     ...('stage' in raw ? { stage: str(raw.stage) } : {}),
     ...('integration_status' in raw ? { integrationStatus: str(raw.integration_status) } : {}),
-    // v02gui.0015 T4: why a failed integration failed (`verification_failed`: the result's syntax check).
+    // why a failed integration failed (`verification_failed`: the result's syntax check).
     ...('integration_reason' in raw ? { integrationReason: str(raw.integration_reason) } : {}),
     // the card whose merge this one waits for (its node key), kept only when sent.
     ...('integration_blocked_by' in raw ? { integrationBlockedBy: str(raw.integration_blocked_by) } : {}),
@@ -52,7 +52,7 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
-    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
     ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
@@ -60,9 +60,9 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
-    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    // the report section's policy rejections and "방침 미충족" mark, kept only when sent.
     ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
-    // v02gui.0015 T2: the earlier attempts' uncommitted changes the card's attempt did not take.
+    // the earlier attempts' uncommitted changes the card's attempt did not take.
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
     ...('intervention' in raw ? { intervention: raw.intervention ?? null } : {}),
@@ -79,7 +79,7 @@ function wholeCount(value: unknown): number | null {
 const countOf = (value: unknown): number => wholeCount(value) ?? 0
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's `qa_responders` -> FlowQaResponder[]; an entry without a label or a card
+ * the run read's `qa_responders` -> FlowQaResponder[]; an entry without a label or a card
  * is left out (the label is the server's "<card name> · Q Answer", never made up here).
  */
 export function toQaResponders(value: unknown): FlowQaResponder[] {
@@ -127,7 +127,7 @@ export function toFlowRun(raw: unknown): FlowRun | null {
       : {}),
     // (W1): an automatic Q&A responder answers now — kept only when sent.
     ...(typeof run.qa_responding === 'boolean' ? { qaResponding: run.qa_responding } : {}),
-    // F57-3 (Q-9): the run's Q-answer AIs ("<card name> · Q Answer") — kept only when sent.
+    // the run's Q-answer AIs ("<card name> · Q Answer") — kept only when sent.
     ...(Array.isArray(run.qa_responders) ? { qaResponders: toQaResponders(run.qa_responders) } : {}),
   }
 }

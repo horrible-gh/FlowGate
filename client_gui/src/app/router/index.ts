@@ -43,7 +43,7 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 // administrator, the table of every project), nothing renders here. Manage › Users (manage/users)
 // opens with system.user.read, the same action it needed under System before.
 //
-// v02test.0090: who opens a screen is decided by the server's capabilities (features/settings/access):
+// who opens a screen is decided by the server's capabilities (features/settings/access):
 // Team (manage/teams), Workspace (workspaces, workspaces/:workspaceId — one workspace goes straight to its
 // settings) and Project › Members (project/:projectId/members) are new; the Workspace screens are open
 // only on a server that reports capabilities (an older one keeps them retired, so they land on the
@@ -169,7 +169,7 @@ const settingsRoute: RouteRecordRaw = {
     // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
     { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
     { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
-    // F127-2: AI execution became AI work (its Self-check lines moved to Command execution); Server startup settings was split up by
+    // AI execution became AI work (its Self-check lines moved to Command execution); Server startup settings was split up by
     // subject, starting with Connection (port, bind address, server ID). Connection · Log keeps its address as Connection.
     { path: 'system/run', redirect: (to) => ({ path: '/settings/system/work', query: to.query, hash: to.hash }) },
     { path: 'system/startup', redirect: (to) => ({ path: '/settings/system/connection', query: to.query, hash: to.hash }) },
@@ -224,7 +224,7 @@ const router = createRouter({
 installAuthGuard(router)
 installSettingsAccessGuard(router)
 
-// F91: the mobile screen never loads the Designer (its route component would be fetched by the navigation itself).
+// the mobile screen never loads the Designer (its route component would be fetched by the navigation itself).
 router.beforeEach((to) => (to.name === 'designer' && !useDevice().isDesktop.value ? { path: '/', replace: true } : true))
 
 export default router

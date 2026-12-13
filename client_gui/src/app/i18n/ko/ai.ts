@@ -21,7 +21,7 @@ export default {
       none: '없음',
     },
     providers: {
-      // flowgate.v02.0088 F08: the generic provider kind (product names stay as they are).
+      // the generic provider kind (product names stay as they are).
       kind_custom: '사용자 정의',
       mode_disabled: 'AI 사용 안 함',
       add_title: '새 AI 연결 추가',
@@ -67,7 +67,7 @@ export default {
       command_auto: '조합값',
       command_edited: '직접 편집',
       command_custom: '직접 입력',
-      // v02test.0108 F108-4: 모델 구성 card and the one-line command preview.
+      // 모델 구성 card and the one-line command preview.
       group_model: '모델 구성',
       command_preview: '커맨드 미리보기',
       command_edit: '직접 편집',
@@ -93,7 +93,7 @@ export default {
       repeat_max: '최대 반복 횟수',
       title_ai: '제목 짓기 AI',
       title_ai_off: '끄기',
-      // v02test.0089: system values on the AI management screen, my own values in the 내 AI window.
+      // system values on the AI management screen, my own values in the 내 AI window.
       my_repeat_max_hint: '검수 / 재시작 등 반복형 선택지의 내 상한',
       my_repeat_reset: '기본값으로',
       title_ai_answered: '답한 AI 그대로',
@@ -138,7 +138,7 @@ export default {
       count_split: '시스템 {system}개 · 내 AI {mine}개',
       fallback_order_changed: '시스템 폴백 순서도 함께 변경되었습니다.',
       my_default: '내 기본 AI로 지정',
-      // flowgate.v02test.0096 — 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
+      // 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
       pin: '자주 쓰는 AI로 고정',
       unpin: '고정 해제',
       pin_aria: '{name} 고정',
@@ -421,7 +421,7 @@ export default {
       set_supervisor: 'Supervisor로 지정',
       unset_supervisor: 'Supervisor 해제',
     },
-    // flowgate.v02.0088 F11: each AI request's own localized fallback (network · empty body · unknown code).
+    // each AI request's own localized fallback (network · empty body · unknown code).
     request_failed: {
       sequence_load: '워크플로 순서를 불러오지 못했습니다.',
       system_load: '시스템 AI를 불러오지 못했습니다.',

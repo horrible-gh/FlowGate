@@ -108,13 +108,13 @@ class ExecutionResult:
     # (the earlier implementation 3.5 ): the POSIX supervisor found a process of the run
     # running on more processors than the run's limit and ended the tree. Never a success.
     cpu_limit_violated: bool = False
-    # F127-3: the tree went over its command line's RAM ceiling and was ended for it. Never a success.
+    # the tree went over its command line's RAM ceiling and was ended for it. Never a success.
     memory_exceeded: bool = False
-    # F172-12: how long the target process ran, in ms: from the moment it may run its first instruction to
+    # how long the target process ran, in ms: from the moment it may run its first instruction to
     # its exit (the POSIX supervisor's exit clock; on Windows the resume and the kernel's exit time). None
     # when not measured.
     duration_ms: int | None = None
-    # F172-12: each stream's last ``OUTPUT_LINES`` lines as the bytes the command wrote, at most
+    # each stream's last ``OUTPUT_LINES`` lines as the bytes the command wrote, at most
     # ``OUTPUT_BYTES`` of them (``output_lines``);
     # the ``*_tail`` texts above are the 64 KiB tails decoded. None when not kept.
     stdout_raw: bytes | None = None
@@ -261,7 +261,7 @@ class OutputProgress:
         self.sent, self.last_sent = self.total, now
 
 
-# F172-12: what a command's output evidence keeps -- its last OUTPUT_LINES lines as the bytes it wrote
+# what a command's output evidence keeps -- its last OUTPUT_LINES lines as the bytes it wrote
 # (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. F172-14: and at most
 # OUTPUT_BYTES of them per stream (``evidence.output_bytes`` uses this value too): when the last OUTPUT_LINES
 # lines are longer, only their last OUTPUT_BYTES bytes are kept and the first of them may start mid-line.
@@ -303,7 +303,7 @@ class OutputLines:
             kept = b"".join(bytes(self.data).splitlines(keepends=True)[-OUTPUT_LINES:])
             self.data = bytearray(kept)
             self.ends = _line_ends(kept)
-        if len(self.data) > OUTPUT_BYTES:      # F172-14: a bound in bytes, with or without line ends
+        if len(self.data) > OUTPUT_BYTES:      # a bound in bytes, with or without line ends
             del self.data[:-OUTPUT_BYTES]
             self.ends = _line_ends(self.data)
 
@@ -332,7 +332,7 @@ class ProcessControl:
         self.owner = owner
         self._lock = threading.Lock()
         self.progress = None
-        self.slot = None        # command_limits.Slot of the command (F127-3), when it has one
+        self.slot = None        # command_limits.Slot of the command, when it has one
         # F172-12 (Windows): the system time (FILETIME, 100 ns units) taken right before the suspended target
         # was resumed -- it runs no instruction before that moment
         self.began = None
@@ -408,7 +408,7 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     that is no longer the checked one fails the spawn with TargetChanged before any target exists
     (POSIX: the supervisor reports ``target_changed`` and exits; Windows: ``created=False``).
 
-    ``slot`` (F127-3): the command's ``command_limits.Slot``, given by the queue's controller
+    ``slot`` : the command's ``command_limits.Slot``, given by the queue's controller
     (``command_queue``). It puts the command line's RAM ceiling on the whole tree -- the Job's
     JobMemoryLimit (Windows), the command's cgroup v2 the target joins before it runs any code
     (POSIX) -- and, without an explicit ``cpu_limit``, the line's CPU count. A ceiling that cannot
@@ -434,7 +434,7 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
         if not owner.active:
             raise OwnershipError("selfcheck_process_owner_unavailable", created=False)
         if slot is not None and slot.memory_limit_bytes() and not getattr(owner, "memory_limit_applied", False):
-            # F127-3: the Job took its other limits but not the RAM ceiling. The command runs
+            # the Job took its other limits but not the RAM ceiling. The command runs
             # with its CPU and concurrency limits; its RAM goes back to the budget and the status
             # says why there is no RAM ceiling.
             slot.drop_ram(getattr(owner, "memory_limit_error", None) or "job_memory_limit_failed")
@@ -467,7 +467,7 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             if not owner._kernel32.AssignProcessToJobObject(owner.handle, proc._handle):
                 raise OwnershipError("selfcheck_process_owner_unavailable")
             proc._flowgate_process_owner = owner
-            # F172-12: created suspended, the target runs no instruction before the resume below; its exit
+            # created suspended, the target runs no instruction before the resume below; its exit
             # is the one the kernel records (``_windows_exit_time``), not a later sighting
             began = _windows_now()
             owner._resume(proc)
@@ -482,7 +482,7 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
     module = "flowgate.delivery.report.self_check.supervisor"
     ownership = {"process_owner_kind": "posix_supervisor"}
-    # The command's cgroup (F127-3); None = no RAM ceiling can be set here (CPU and concurrency
+    # The command's cgroup; None = no RAM ceiling can be set here (CPU and concurrency
     # still apply). Made before any process exists, removed by the slot's release.
     cgroup = slot.cgroup_path() if slot is not None else None
     try:
@@ -555,7 +555,7 @@ def _windows_unwind(proc, owner: WindowsProcessOwner) -> None:
 
 
 def _measured(control: ProcessControl, result: ExecutionResult) -> ExecutionResult:
-    """The command's memory (F127-3): its last peak sample, and whether it went over its RAM
+    """The command's memory: its last peak sample, and whether it went over its RAM
     ceiling and was ended for it."""
     slot = getattr(control, "slot", None)
     if slot is not None:
@@ -600,14 +600,14 @@ def _windows_exit_time(handle) -> int | None:
 
 
 def filetime_ms(began: int | None, exited: int | None) -> int | None:
-    """F172-12: the ms between two FILETIME values (100 ns units); None without both."""
+    """the ms between two FILETIME values (100 ns units); None without both."""
     if began is None or exited is None:
         return None
     return max(0, (exited - began) // 10_000)
 
 
 def _raw_field(value) -> bytes | None:
-    """F172-12: a stream's raw output lines as the POSIX supervisor sends them (base64), None without them."""
+    """a stream's raw output lines as the POSIX supervisor sends them (base64), None without them."""
     if not isinstance(value, str):
         return None
     try:
@@ -636,7 +636,7 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
             timed_out = True
             control.cancel()
             proc.wait(timeout=5)
-        # F172-12: from the resume to the exit the kernel recorded for the target -- not when this thread saw
+        # from the resume to the exit the kernel recorded for the target -- not when this thread saw
         # it, and nothing of the pipe joins below
         duration_ms = filetime_ms(getattr(control, "began", None), _windows_exit_time(proc._handle))
         for thread in threads:

@@ -242,7 +242,7 @@ function tabTitle(tab: FlowTabStripItem): string {
   return `${label ? `${label}(${tab.name})` : tab.name} · ${project}`
 }
 
-// F148-3: project names from the app's store (none when mounted without it).
+// project names from the app's store (none when mounted without it).
 const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
 const projectStore = pinia ? useProjectStore(pinia) : null
 function projectNameOf(tab: FlowTabStripItem): string | null {
@@ -323,7 +323,7 @@ function runStateOf(flowId: string): FlowTabRunState | null {
 
 const { conflictOf, conflictLabel, isArchived, runEndOf, gitOf, gitLabel, chatEndOf, isCheckTone, runEndLabel, hasEndMark } = useFlowTabMarks(props)
 
-// F148-3: a Flow number open from two projects shows the project name after it.
+// a Flow number open from two projects shows the project name after it.
 const sharedNumber = computed(() => sharedNumberFlowIds(props.tabs))
 
 function focusTab(flowId: string) {
@@ -616,7 +616,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 .flow-tab-end.is-danger { color: var(--fg2-status-danger-fg, #ff96a6); }
 .flow-tab-end.is-neutral { color: var(--fg2-muted); }
 
-/* F91-18: the run mark's look is FlowRunMark's; the tab keeps only its spacing. */
+/* the run mark's look is FlowRunMark's; the tab keeps only its spacing. */
 .flow-tab-run {
   margin-right: 6px;
 }
@@ -652,7 +652,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   padding: 0 2px;
 }
 
-/* F88-3: an inactive tab's number is a bordered chip — same width per digit count, centred, bright (not dimmed). */
+/* an inactive tab's number is a bordered chip — same width per digit count, centred, bright (not dimmed). */
 .flow-tab.is-compact .flow-tab-no {
   display: inline-flex;
   align-items: center;

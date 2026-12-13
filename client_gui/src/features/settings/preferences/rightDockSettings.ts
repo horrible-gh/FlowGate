@@ -1,6 +1,6 @@
-// F163-5: reading and saving the right Dock's tab order and the tools out in a floating window — the two fields
+// reading and saving the right Dock's tab order and the tools out in a floating window — the two fields
 // `designer_right_tab_order` / `designer_right_tab_floating` of the logged-in person's GET / PATCH /api/v1/me/ui-settings
-// (F163-1 §4). What the screen uses is `rightDockTools` (shell/rightDockTools.ts); this file only fills and saves it.
+//What the screen uses is `rightDockTools` (shell/rightDockTools.ts); this file only fills and saves it.
 //
 // Same rules as designerViewSettings.ts: a change is on screen at once and saved after; saves run one after another so a
 // quick run of drags reaches the server in order, and a value a newer change already replaced is not sent. A failed save

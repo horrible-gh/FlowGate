@@ -362,7 +362,7 @@ def resume(flow_id: str, wait: dict) -> Optional[str]:
             return None
         payload = json.loads(ended["request_json"])
         stage = resume_stage(cur)
-        # F57 ⓪ rule 1: the request's answer rework flags go on with the loop (the row does not keep them)
+        # the request's answer rework flags go on with the loop (the row does not keep them)
         flags = {k: v for k, v in (payload.get("loop") or {}).items()
                  if k in ("answer_rework", "answer_rework_only")}
         payload["loop"] = {**flags, **loop, "current_stage": stage}

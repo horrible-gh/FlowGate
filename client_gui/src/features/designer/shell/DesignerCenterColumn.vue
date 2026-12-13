@@ -287,7 +287,7 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
       lineDocId: node.cardDocuments?.find((line) => line.slot === 'plan')?.docId ?? null,
     }
   },
-  // F137: the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
+  // the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
   cardActions(flowId: string, nodeKey: string) {
     return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
   },
@@ -314,14 +314,14 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (!node) return
   const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
-  // F81-30: the test card's Instruction opens as the Inspector's Instruction line does (written: the document, blank: ✎'s window).
+  // the test card's Instruction opens as the Inspector's Instruction line does (written: the document, blank: ✎'s window).
   if (doc.brief) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardBrief({ projectId, flowId, nodeKey: node.id })
     props.center.selectNode(flowId, node.id)
     return
   }
-  // F81-9: a TS document always opens as the scenario — the card is selected and its scenario window opens (the
+  // a TS document always opens as the scenario — the card is selected and its scenario window opens (the
   // Inspector's TestCardWindowHost), never a Instruction document window.
   if (doc.scenario) {
     const projectId = props.center.state.projectId
@@ -329,7 +329,7 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
     props.center.selectNode(flowId, node.id)
     return
   }
-  // F81-23: a test card's report opens as the report window (the result list), never a document window.
+  // a test card's report opens as the report window (the result list), never a document window.
   if (doc.report && (isTestCardLines(node.cardDocuments) || doc.docType?.trim().toUpperCase() === 'TSR')) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardReport({ projectId, flowId, nodeKey: node.id })
@@ -373,7 +373,7 @@ function measureTabBar(): void {
   tabBarBottom.value = column && bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom - column.getBoundingClientRect().top)) : 0
 }
 watch(terminalFillActive, (on) => { if (on) void nextTick(measureTabBar) })
-// F160-3: the place undoes the Designer's All zoom (xterm.js draws its own size, 13 × All × Terminal), so its `top` is in
+// the place undoes the Designer's All zoom (xterm.js draws its own size, 13 × All × Terminal), so its `top` is in
 // viewport px — measured again when All or Panel (the tab strip's own zoom) changes the tab strip's height.
 watch(() => uiZoom.value * fontScale.panel, () => { if (terminalFillActive.value) void nextTick(measureTabBar) })
 onMounted(() => terminalFill?.setTarget(terminalFillPlace.value))

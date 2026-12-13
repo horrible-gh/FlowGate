@@ -71,7 +71,7 @@ def create_related_document(
 
     _reject_if_group_ai_running({"group_id": body.group_id})
 
-    # v02gui.0012: number, store and record the document under the group row's module, never
+    # number, store and record the document under the group row's module, never
     # under whatever module the request carried (a stale one from before a Group rename
     # included) — one Flow keeps one id_counter row and one storage directory.
     from flowgate.workspace.project.repository import groups as db_groups
@@ -181,7 +181,7 @@ def create_next_empty_document(
     type_code = (body.type_code or "").strip().upper()
     if type_code == WORK_PLAN_TYPE:
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
-    # v02gui.0012: the group's permanent module key wins over the request's module.
+    # the group's permanent module key wins over the request's module.
     module = _canonical_doc_module(body.project_id, body.group_id, body.module)
     if type_code != WORK_PLAN_TYPE and not title:
         raise HTTPException(status_code=422, detail="Title is required.")

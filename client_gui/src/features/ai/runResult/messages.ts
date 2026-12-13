@@ -1,4 +1,4 @@
-// flowgate.v02.0113 T#5 — the run result windows' words (ko / en / ja), merged under `gui.runResult` by the windows.
+// the run result windows' words (ko / en / ja), merged under `gui.runResult` by the windows.
 const ko = {
   title: '실행 결과',
   review_hold: '검토 보류',
@@ -10,7 +10,7 @@ const ko = {
   hold_reason: '검토 AI가 보류 의견을 냈습니다. 확인 카드에서 직접 승인하거나 반려해 주세요.',
   origin_unknown: '확인 불가',
   detail_title: '실행 결과 상세',
-  // flowgate.v02gui.0001: the window titles naming the result's Flow.
+  // the window titles naming the result's Flow.
   title_with_flow: '실행 결과 · {name}',
   detail_title_with_flow: '실행 결과 상세 · {name}',
   state: { completed: '완료', failed: '실패', waiting: '대기', running: '실행 중', stopped: '중지', superseded: '다른 명령으로 넘어감' },
@@ -32,7 +32,7 @@ const ko = {
     start_failed: 'AI를 시작하지 못했습니다', call_failed: 'AI 호출이 실패했습니다', admission_refused: 'AI 실행이 거절되었습니다',
     run_error: '실행 오류', other: '실행 오류',
   },
-  // F134: why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
+  // why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
   failure_detail: {
     review_count_exhausted: '검수 횟수를 모두 사용했습니다', retry_exhausted: '검수가 통과하지 못한 채 끝났습니다',
     total_timeout: '검수 제한 시간을 넘겼습니다', review_verdict_hold: '검수 AI가 보류 의견을 냈습니다',

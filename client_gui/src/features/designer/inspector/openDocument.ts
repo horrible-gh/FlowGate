@@ -82,7 +82,7 @@ export interface OpenDocumentOptions {
  * node key and the owner slot of the line the document sits on. `ownerSlot` is the pressed line's slot when the opener
  * knows it; otherwise it is found by the document id among the target's lines. Null when the target is not a stored card
  * or no line carries the document (never guessed).
- * F81-9: a test card's TS document is its Scenario (there is no instruction on a test card). The slot handed on is only
+ * a test card's TS document is its Scenario (there is no instruction on a test card). The slot handed on is only
  * where the server keeps it for the document API (testScenarioStorageSlot), never how the document is shown.
  */
 export function cardDocumentContext(target: InspectorTarget | null, docId: string, ownerSlot?: string | null): CardDocumentContext | null {

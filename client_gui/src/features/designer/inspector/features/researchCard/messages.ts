@@ -1,7 +1,7 @@
-// flowgate.v02.0051 stage 2 — 조사 card strings, merged under `gui.inspector.researchCard` (D#1 §5.5).
+// 조사 card strings, merged under `gui.inspector.researchCard` (D#1 §5.5).
 // The three locales keep the same keys (structure.0048 B12). The dot wordings of a document state are
 // the Frame's (gui.designer.inspector.review_status / slot_state).
-// flowgate.v02.0053 T#5 — `empty.*` is the hollow dot's tooltip on a line without a document (no "not
+// `empty.*` is the hollow dot's tooltip on a line without a document (no "not
 // yet" text on the line, no ＋).
 export default {
   ko: {

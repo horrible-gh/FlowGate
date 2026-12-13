@@ -120,7 +120,7 @@ def validate_passes(doc, cases, results, run_id=None):
 
 
 def report_files(doc):
-    """F134: the result record the scenario's report shows and the keys of the evidence files that report lists (the
+    """the result record the scenario's report shows and the keys of the evidence files that report lists (the
     same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet or
     the projection cannot be read: the listing then says nothing about the report."""
     try:
@@ -244,7 +244,7 @@ OUTPUT_LINES = 200
 
 
 def output_bytes(output: bytes) -> bytes:
-    """F172-12: what a code case's output file holds -- the bytes the command wrote, cut to their last
+    """what a code case's output file holds -- the bytes the command wrote, cut to their last
     ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``) and, F172-14, to
     the last ``OUTPUT_BYTES`` bytes of those (``executor.OUTPUT_BYTES``; the first line kept may then start
     mid-line); the bytes kept are not changed or decoded (no strip, no added newline). Empty when the command
@@ -254,7 +254,7 @@ def output_bytes(output: bytes) -> bytes:
 
 
 def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_raw=None):
-    """``duration_ms`` is the command's execution time (F172-12): the case row the report reads and the
+    """``duration_ms`` is the command's execution time: the case row the report reads and the
     summary file below carry this one value. ``stderr`` is the run's output tail (stderr, else stdout).
     ``output_raw`` is the same output as the bytes written (a code case: the queue worker's
     ``executor.OutputLines``) and fills the output file byte for byte. Without it -- a pytest case, whose

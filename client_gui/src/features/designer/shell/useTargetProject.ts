@@ -1,4 +1,4 @@
-// F150: the Project a command acts on — 1. the right-clicked row's, 2. else the open Project the Explorer selection is
+// the Project a command acts on — 1. the right-clicked row's, 2. else the open Project the Explorer selection is
 // in, 3. else the active tab's. Close project uses it; the File menu dialogs take it next (F150 Work C).
 import { watch, type ComputedRef, type Ref } from 'vue'
 import { useProjectStore } from '@/features/project'
@@ -13,7 +13,7 @@ export interface TargetProjectDeps {
 export function useTargetProject({ projectId, explorerSelection }: TargetProjectDeps) {
   const projectStore = useProjectStore()
 
-  // F150 Work C: the Project last found for a row. While a tree is re-read (its cache dropped after a rename or a
+  // the Project last found for a row. While a tree is re-read (its cache dropped after a rename or a
   // create) the selected row stays on screen but is in no cache; it keeps this Project, not the active tab's.
   let known: { id: string; projectId: string } | null = null
 

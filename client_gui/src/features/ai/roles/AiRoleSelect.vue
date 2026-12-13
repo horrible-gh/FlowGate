@@ -2,7 +2,7 @@
   <span class="ai-role-select">
     <span ref="field" class="ai-role-field" :class="{ 'has-owner': foreign }">
       <Select class="ai-base-select" :model-value="selected" :options="options" :placeholder="t('gui.aiRoles.unset')" :disabled="disabled" :aria-label="label" @update:model-value="choose" />
-      <!-- F138 v3 (C11): another user's personal AI the card holds — its name and the owner chip drawn inside the select box,
+      <!-- another user's personal AI the card holds — its name and the owner chip drawn inside the select box,
            the chip right after the name (the name is cut with … first; the chip always shows whole). The select box keeps
            the row's width and its ▼; a press anywhere but the chip opens the list as before. -->
       <span v-if="foreign" class="ai-role-value" data-test="ai-role-value">
@@ -12,7 +12,7 @@
       </span>
     </span>
     <span v-if="unavailable && !plain" role="img" :aria-label="t('gui.inspector.settings.option.missing', { name: displayName || providerId })" :title="cause || state || ''">⚠</span>
-    <!-- F138 v3 (C12): the chip's bubble under the select box, its arrow at the chip — line 1 🔒 + the owner in bold + where it
+    <!-- the chip's bubble under the select box, its arrow at the chip — line 1 🔒 + the owner in bold + where it
          runs, line 2 in grey who may change it. Never a title tooltip. -->
     <FloatingTip v-if="foreign" :id="tipId" :open="tipOpen" :anchor="chip" :below="field" data-test="ai-role-owner-tip">
       <span class="ai-role-tip-line">🔒 {{ ownerWhere[0] }}<strong>{{ ownerName }}</strong>{{ ownerWhere[1] }}</span>
@@ -37,7 +37,7 @@ const { t } = composer
 const providerId = computed(() => props.modelValue?.kind === 'assigned' ? props.modelValue.providerId : null)
 const selected = computed(() => props.modelValue?.kind === 'not_used' ? 'not_used' : providerId.value === null ? '' : `assigned:${providerId.value}`)
 const offered = computed(() => providerId.value !== null && props.providers.some(item => item.id === providerId.value))
-// F138 TC7: another user's personal AI (named by the server with its owner) is no missing AI — it runs on its owner's Agent.
+// another user's personal AI (named by the server with its owner) is no missing AI — it runs on its owner's Agent.
 const foreign = computed(() => providerId.value !== null && !offered.value && !!props.ownerName)
 const foreignName = computed(() => props.displayName || providerId.value || '')
 const ownerHint = computed(() => (props.ownerName ? t('gui.aiRoles.owner_hint', { owner: props.ownerName }) : ''))

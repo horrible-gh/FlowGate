@@ -6,7 +6,7 @@ caller goes on with its work. What the request tests is the worktree as it was a
 number of runs queued or running, and nothing written to the worktree afterwards changes what is
 tested.
 
-Test copy (F186-3)
+Test copy
 - Each worktree has one copy without ``.git`` under the Flow's ``work`` folder
   (``storage.paths.flow_work_dir``): ``{work}/test/flow/`` for the Flow worktree, ``{work}/test/line/NN/``
   for a line worktree (a Graph attempt takes the copy of its line). Nothing under ``test/`` is a setting.
@@ -23,7 +23,7 @@ Test copy (F186-3)
 
 Rules
 - Order: oldest request first, projects alternating (``db.claim_next_queued``).
-- One run per worktree (F186-4): a request whose test copy (``flow``, ``line/NN``: ``copy_of``) a
+- One run per worktree: a request whose test copy (``flow``, ``line/NN``: ``copy_of``) a
   pending or running run is using is skipped and the next request is taken; it is taken once
   that run ends. ``flow`` and a line, or two lines, run side by side. A copy is its folder with
   links resolved (``copy_key``); the claim stores it on the run (``copy_key`` column) for every
@@ -92,7 +92,7 @@ MAINTAIN_EVERY_SEC = 30.0
 #: run reads them, it does not test them).
 SHARED_DIRS = frozenset({"node_modules", ".venv", "venv"})
 META_FILE = "meta.json"
-#: Folders below the Flow's ``work`` folder (F186-3); made as needed, never configured.
+#Folders below the Flow's ``work`` folder; made as needed, never configured.
 TEST_DIR = "test"
 FLOW_COPY = "flow"
 LINE_DIR = "line"
@@ -277,7 +277,7 @@ def _meta_place(meta: dict) -> CopyPlace:
 
 
 def copy_key(place: CopyPlace) -> str:
-    """F186-4: the identity of a test copy -- its folder with every link resolved
+    """the identity of a test copy -- its folder with every link resolved
     (``os.path.realpath``: symlinks, junctions) and case folded as the OS does, so two work
     folder paths that lead to one folder name one copy."""
     return os.path.normcase(os.path.realpath(place.tree))
@@ -867,7 +867,7 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
     try:
         from flowgate.infra.process import command_limits
         if command_limits.limits(command_limits.SELFCHECK).concurrency == 0:
-            # Concurrency 0 = the Self-check line is refused (F127-3): fail now, never wait.
+            # Concurrency 0 = the Self-check line is refused: fail now, never wait.
             raise QueueError(LINE_DISABLED, "selfcheck command line is refused (concurrency 0)")
         place = copy_place(target, root, before.get("branch"))
         base = place.request_dir(run_id)
@@ -1183,7 +1183,7 @@ _COPY_PLACES_MAX = 4096
 
 
 def copy_of(row: dict) -> str | None:
-    """F186-4: the test copy a queue run uses -- ``{work}/test/flow`` or ``{work}/test/line/NN``
+    """the test copy a queue run uses -- ``{work}/test/flow`` or ``{work}/test/line/NN``
     as its request recorded it (``meta.json``, F186-3), as ``copy_key`` (links resolved) -- the
     key of "the same worktree" for the one-run-per-worktree rule (``db.claim_next_queued``, which
     stores the claimed run's key for every worker). None when the run has no readable request of
@@ -1287,7 +1287,7 @@ def execute(row: dict, instance_id: str) -> dict | None:
             if not snapshot_exists(row):
                 raise QueueError(SNAPSHOT_MISSING, "the snapshot folder is gone")
             meta = read_meta(row)
-            # F186-3: the request's capture goes into the worktree's test copy now; the run
+            # the request's capture goes into the worktree's test copy now; the run
             # executes there, with its own folder {work}/test/run/<run> for HOME, TMP and caches.
             tree = apply_snapshot(row, meta)
             cwd = policy.validate_cwd(tree, row["cwd_relative"])

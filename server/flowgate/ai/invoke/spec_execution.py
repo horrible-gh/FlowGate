@@ -44,7 +44,7 @@ ADMISSION_REQUEST = "request"
 
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
-# F81: admitted while the Group has no worktree; held off the worker until it is made.
+# admitted while the Group has no worktree; held off the worker until it is made.
 PHASE_WORKTREE = "preparing_worktree"
 PHASE_PREPARING = "preparing"
 PHASE_EXECUTING = "executing"
@@ -622,7 +622,7 @@ def _automatic_timeout(active) -> int:
 
 
 def _case_timeout(case: dict | None, active) -> int:
-    """F81: the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
+    """the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
     if case and case.get("timeout_sec") not in (None, ""):
         return test_spec_service.case_timeout(case)
     return test_spec_service.case_timeout({}, _automatic_timeout(active))

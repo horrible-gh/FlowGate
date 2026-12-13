@@ -60,12 +60,12 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     if (!center.canRun) return top.runPhase
     // Show the pending Stop immediately; the existing action guard prevents duplicate requests.
     if (center.activeRun.value?.action === 'stop') return 'stopping'
-    // F57-3 (Q-7): an idle run an AI answers for offers Pause / Stop as a running run does (`runButtonPhase`).
+    // an idle run an AI answers for offers Pause / Stop as a running run does (`runButtonPhase`).
     return runButtonPhase(center.activeRunStatus.value.run)
   })
   // The band: status, command, idle reason, executions and the cards waiting for the next command (O1 §4-2's place).
   const runBand = computed(() => (hasWorkTarget.value ? runBandView(center.activeRunStatus.value.run) : null))
-  // F57-3 (0057 0001-R 4.3.2, Q-9): the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
+  // the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
   // and the run tab's "<card name> · Q Answer" rows. A sample source (no server run) tells none.
   const flowActivity = computed(() => (center.canRun
     ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name, run: center.runStatus(tab.flowId).run })))
@@ -80,7 +80,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const zoom = computed(() => zoomPercent(center.activeView.value?.viewport?.zoom))
 
   // Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
-  // F160-4: a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
+  // a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
   // the chosen one unless that one is turned off; the turned-off tabs' rows are unavailable.
   const windowState = computed<DesignerWindowState>(() => ({
     panels: { left: !leftFolded(layout), right: !rightFolded(layout), inspector: true, minimap: true },
@@ -97,11 +97,11 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     }
   }
 
-  // A tab move opens its panel when hidden, then switches to that tab (0001-R §3.5). A tab turned off in the Preferences
+  // A tab move opens its panel when hidden, then switches to that tab. A tab turned off in the Preferences
   // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
   function onShowTab(tab: DesignerWindowTab) {
     if (hiddenTabs[tab]) return
-    // F163-6: the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
+    // the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
     if (tab === 'file') return
     if (tab === 'project') {
       layout.leftCollapsed = false

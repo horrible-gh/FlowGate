@@ -1,4 +1,4 @@
-"""F164-5: the chat's card delete - ``DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}`` removes a card nobody used.
+"""the chat's card delete - ``DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}`` removes a card nobody used.
 
 It is the card menu's own delete: one whole-draft save without the card (``graph_service.write_draft``: ownership, run
 lock, draft version, protected cards, card documents cleanup - empty documents go, a card number is never reused). The
@@ -135,7 +135,7 @@ def _draft_body(record: dict, version: int, node_key: str, kept: list, new: list
 
 
 def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict) -> bool:
-    """Inside the Flow guard: a running / paused Flow takes the delete only after the card is discarded (F154-8).
+    """Inside the Flow guard: a running / paused Flow takes the delete only after the card is discarded.
     Answers whether this call discarded it. The discard is written in the caller's transaction (``discard.change``, the
     body of ``discard.write``), so a later refusal or failure of the save undoes it and the run settlement it did - the
     arrows that join the cards around the card are judged by that save too (``editing.discard_deletion`` takes the ones

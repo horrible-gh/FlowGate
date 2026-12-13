@@ -46,7 +46,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     if (!state.runDisplay) state.runDisplay = { providerName: null, access: null }
     ctx.trackedRunId = runId
     runChecks.set(runId, (runChecks.get(runId) ?? 0) + 1)
-    // F175-2: a run whose stop the server took was let go by the screen at once (stopCurrentRun). Its end is still read
+    // a run whose stop the server took was let go by the screen at once (stopCurrentRun). Its end is still read
     // here, without touching the screen's run state -- that may be the next call's by then.
     const owned = () => state.runId === runId
     const current = () => isCurrentChat(chatId, gen) && (owned() || ctx.stoppedRuns.has(runId))
@@ -250,11 +250,11 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       state.runId = null
       state.cancelling = false
       notifyIfCurrent(gen, 'info', 'start_stopped')
-      // F175-2: a stop at the start reads the settings again too.
+      // a stop at the start reads the settings again too.
       if (isCurrentChat(chatId, gen)) void ctx.loadSettings(state.scope, () => isCurrentChat(chatId, gen) && state.runId === null)
     }
     const quit = () => press.stopped || stale()
-    // F175-2: a press the server has not taken (waiting for a stopped run, or refused while that run is cleaned up)
+    // a press the server has not taken (waiting for a stopped run, or refused while that run is cleaned up)
     // whose chat was left goes on off screen instead of being lost; a stopped press just ends.
     const leave = (): StartOutcome => {
       if (press.stopped) return 'stopped'
@@ -291,7 +291,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
             endStopped()
             return 'stopped'
           }
-          // F175-2: the chat's stopped run is still being cleaned up (start_pending naming it): the press stays
+          // the chat's stopped run is still being cleaned up (start_pending naming it): the press stays
           // «Invoking AI», waits for that run's end, reads the settings and is sent again -- no resend limit, the cleanup
           // is bounded. The server forgot the press, so a chat left meanwhile sends it off screen.
           if (isCleanupPending(error)) {
@@ -301,7 +301,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
           }
           // 409 run_in_progress: adopt the run that already owns the group (L0008 §5) -- unless this press was
           // stopped: it started nothing, and the run that owns the group is not the one the user stopped.
-          // F175-2: nor a run this screen stopped (its «stopped» end would drop this call): that one is waited out.
+          // nor a run this screen stopped (its «stopped» end would drop this call): that one is waited out.
           if (error instanceof ConversationRequestError && error.code === 'run_in_progress' && error.runId &&
             !ctx.stoppedRuns.has(error.runId)) {
             if (press.stopRequested) {
@@ -425,7 +425,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   async function findActiveRun(chatId: string): Promise<string | null> {
     try {
       const runId = await source.fetchActiveChatRun(chatId)
-      // F175-2: a run this screen stopped is never taken up again (it is only cleaning up).
+      // a run this screen stopped is never taken up again (it is only cleaning up).
       return runId && !ctx.stoppedRuns.has(runId) ? runId : null
     } catch {
       return null
@@ -433,7 +433,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   }
 
   /**
-   * F175-2: a call after a stop waits for that run's end -- the server gives a cancelled edit-once back before it ends
+   * a call after a stop waits for that run's end -- the server gives a cancelled edit-once back before it ends
    * -- and reads the settings then, before it is sent, so the mode shown is the one the call is admitted with. A read
    * that fails leaves the wait to the server (start_pending). False when the press was stopped or its chat left.
    */
@@ -457,12 +457,12 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     return true
   }
 
-  /** F175-2: 409 start_pending naming a run -- the server holds the call until that stopped run's cleanup is over. */
+  /** 409 start_pending naming a run -- the server holds the call until that stopped run's cleanup is over. */
   function isCleanupPending(error: unknown): boolean {
     return isStartPending(error) && error instanceof ConversationRequestError && !!error.runId
   }
 
-  /** F175-2: 409 run_in_progress for a run this screen stopped: resent like start_pending, never followed. */
+  /** 409 run_in_progress for a run this screen stopped: resent like start_pending, never followed. */
   function isStoppedRunBusy(error: unknown): boolean {
     return error instanceof ConversationRequestError && error.code === 'run_in_progress' && !!error.runId &&
       ctx.stoppedRuns.has(error.runId)

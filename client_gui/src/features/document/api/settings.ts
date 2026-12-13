@@ -365,7 +365,7 @@ export interface SettingsNode {
    */
   readonly mergeTargetsKept?: boolean
   readonly lockReason?: string | null
-  /** F81-29: a test card's brief — omitted (its Create instruction zone is off) and written (its Instruction AI is not called). */
+  /** a test card's brief — omitted (its Create instruction zone is off) and written (its Instruction AI is not called). */
   readonly brief?: { readonly omitted: boolean; readonly written: boolean } | null
   readonly cardKind: string | null
   /** A running card: its settings cannot change now. */
@@ -592,7 +592,7 @@ export function settingsErrorOf(error: unknown): SettingsError {
   return { kind, status, code }
 }
 
-// F137: a card's discard (Discard card) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
+// a card's discard (Discard card) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
 // DELETE takes it back (Undo discard). Both answer { flow_id, node_key, changed, discarded, discard_reason }. The card stays on
 // the canvas with its documents; the Flow and the cards below it no longer wait for it. Refusals: 409
 // graph_discard_done_node (a done card: use Rewind), 409 graph_run_locked (a stopping run), 409 flow_disposed, 404.

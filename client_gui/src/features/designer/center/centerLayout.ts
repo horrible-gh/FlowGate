@@ -129,7 +129,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     layoutRunSeq += 1
     const run = layoutRunSeq
     layoutRuns.set(flowId, run)
-    // The sizes of the moment the command is given (0005-L §2.1).
+    // The sizes of the moment the command is given.
     const sizes = nodeSizes.value[flowId] ?? {}
     if (!needsLayoutBasis(graph) || !source.loadLayoutGraph) return layOut(flowId, direction, sizes)
     const view = deps.graphView(flowId)
