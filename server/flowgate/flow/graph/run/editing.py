@@ -293,14 +293,14 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     nexts: dict = {}
     for e in list(before["edges"]) + list(edges):
         nexts.setdefault(e["source"], set()).add(e["target"])
-    # F187-3: an arrow into a card the execution revision already holds and that has not started (``waiting``) is not
-    # a card attached after a passed point (a join not opened yet takes one more source), so it is not judged here.
+    # F187-3/F187-6: an arrow into a card of the execution revision that has not started and has an arrow into it there
+    # (``waiting``, e.g. a join not opened yet) is not judged; a card with no arrow into it is judged like a new card.
     # Every other new arrow is judged as before. Into a new card (not in the execution revision): refused when a next
     # card of its source has started. Into a started card: an open / review / done one is refused first by
     # ``protect_definition`` (``graph_node_protected``); a rejected one that is not an unresolved gate is not protected
     # there, but it is itself a started next card of the source here, so the arrow is refused (``graph_anchor_closed``)
     # unless the caller puts it back to pending first (``ignore``).
-    waiting = {n["node_key"] for n in before["nodes"]} - started
+    waiting = ({n["node_key"] for n in before["nodes"]} & {t for _, t in old_pairs}) - started
     blocked: dict = {}
     for e in edges:
         pair = (e["source"], e["target"])
