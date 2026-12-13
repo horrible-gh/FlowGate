@@ -11,7 +11,6 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.nodes import confirm as confirm_service
 from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.model import draft_request
-from flowgate.flow.graph.run import revision as run_revision
 from flowgate.flow.graph.store import definition_store, run_store
 from testkit import seed
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
@@ -236,14 +235,13 @@ def test_save_made_on_an_older_read_does_not_undo_a_save_the_idle_run_took(clien
     assert definition_store.latest_revision_no(flow_id) == adopted + 1
 
 
-def test_adoption_a_save_queued_takes_only_that_save(flow, admin_user, monkeypatch):
+def test_adoption_a_save_queued_takes_only_that_save(flow, admin_user, queued_draft_adoptions):
     """F187-2: a second person's save commits before the first save's adoption runs. The first adoption takes nothing
     (the draft is no longer the one it saved); the second save's own adoption makes the revision as that person."""
     flow_id = flow["group_id"]
     run_id, k = completed_line(flow, admin_user)
     other = seed.users.create_user()
-    queued = []
-    monkeypatch.setattr(graph_service, "after_release", queued.append)
+    queued = queued_draft_adoptions
     base = definition_store.latest_revision_no(flow_id)
     nodes, edges = wire(latest_record(flow_id))
     card, arrow = new_card("tmp_c", k["2"])
@@ -266,7 +264,7 @@ def test_adoption_a_save_queued_takes_only_that_save(flow, admin_user, monkeypat
 
 
 @pytest.mark.parametrize("case", ["structure", "adoption_refused", "releases"])
-def test_save_whose_adoption_is_refused_stays_a_draft(client, flow, admin_user, monkeypatch, case):
+def test_save_whose_adoption_is_refused_stays_a_draft(client, flow, admin_user, draft_adoption_releases, case):
     """F187-2: the real save path of an idle run's Canvas with an adoption refused — a structure issue
     (``check_draft``: a second run start), a refusal of ``check_draft_adoption`` (a rejected confirm card), or cards
     the adoption would put back to pending (``releases``) — answers the save, keeps the draft as saved and leaves the
@@ -276,7 +274,7 @@ def test_save_whose_adoption_is_refused_stays_a_draft(client, flow, admin_user, 
     if case == "adoption_refused":
         states.set_status(run_id, k["g"], "rejected")
     if case == "releases":
-        monkeypatch.setattr(run_revision, "draft_adoption_releases", lambda group: frozenset({k["2"]}))
+        draft_adoption_releases({k["2"]})
     base = definition_store.latest_revision_no(flow_id)
     before = (flow_graph.run_row(run_id)["idle_reason"], flow_graph.node_states(run_id))
     nodes, edges = wire(latest_record(flow_id))
