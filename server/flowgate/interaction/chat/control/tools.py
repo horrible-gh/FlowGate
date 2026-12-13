@@ -311,7 +311,7 @@ def start_call(run, tool_input):
         caller = authz.caller_from_run(run, flow_id or (run or {}).get("group_id"), write=True)
         result = service.start(caller.group, caller.scope.user_id, body or None)
         from flowgate.interaction.chat.runtime import card_followup
-        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
+        return card_followup.after_start(caller, result)   # called again when the run stops (followup)
     return _result(handle)
 
 
@@ -482,10 +482,10 @@ def descriptors():
         {"name": SET_ROLES_TOOL, "description": SET_ROLES_DESCRIPTION, "schema": SET_ROLES_SCHEMA,
          "handler": set_roles_call},
         {"name": OPTIONS_TOOL, "description": OPTIONS_DESCRIPTION, "schema": OPTIONS_SCHEMA, "handler": options_call},
-    ] + recovery_tools.descriptors() + _discard_tools().descriptors() + kind_tools.descriptors()   # F157-3
+    ] + recovery_tools.descriptors() + _discard_tools().descriptors() + kind_tools.descriptors()
 
 
 def _discard_tools():
-    from flowgate.interaction.chat.control import discard_tools       # F137
+    from flowgate.interaction.chat.control import discard_tools
     return discard_tools
 

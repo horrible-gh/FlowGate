@@ -11,7 +11,7 @@ export interface CardAiRole {
   displayName: string | null
   cause: string | null
   selected: AiRoleValue | null
-  /** F138 TC7: the owner (username) of another user's personal AI the role holds; absent / null otherwise. */
+  /** the owner (username) of another user's personal AI the role holds; absent / null otherwise. */
   ownerName?: string | null
 }
 export interface CardAiRoles {

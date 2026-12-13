@@ -2,7 +2,7 @@
   <!-- Voice section of the chat ⚙ popover: After recording (text / voice), Service ▼, Model ▼ and Real-time. These are this person's own
        settings (/me/ui-settings) and are saved as soon as they change; the chat settings' Save does not cover them.
        An administrator can install a model right here (the same installation API as System › Voice input).
-       F96-8: it is the ⚙ window's Voice tab, so no own title or divider; the same one-line rows as the Conversation / AI tabs
+       it is the ⚙ window's Voice tab, so no own title or divider; the same one-line rows as the Conversation / AI tabs
        (the window's --csx-* sizes), and the license link and Use administrator default model share one short line. -->
   <div class="cvs" data-test="conv-voice-settings">
 
@@ -111,7 +111,7 @@
         </span>
       </div>
 
-      <!-- F86: no notice per model any more; one link per engine opens that engine's license tab. -->
+      <!-- no notice per model any more; one link per engine opens that engine's license tab. -->
       <div v-if="browsingServiceInfo || state.prefs.service" class="cvs-foot">
         <span v-if="browsingServiceInfo" class="cvs-lic" data-test="conv-voice-license">
           <LicenseInfoLink :tab="browsingServiceInfo.id">{{ t('gui.licenses.open_for', { name: browsingServiceInfo.name }) }}</LicenseInfoLink>
@@ -245,7 +245,7 @@ watch(
   gap: var(--csx-row-gap, 8px);
 }
 
-/* F96-8: the row shape shared with the Conversation / AI tabs (sizes from the window's --csx-* variables). */
+/* the row shape shared with the Conversation / AI tabs (sizes from the window's --csx-* variables). */
 .cvs-row {
   display: grid;
   grid-template-columns: var(--csx-label-width, 88px) minmax(0, 1fr);
@@ -312,7 +312,7 @@ watch(
   color: var(--fg2-status-warning-fg, var(--fg2-status-info-fg));
 }
 
-/* v02test.0096 ④: long service / model names (whisper.cpp, large-v3-turbo) wrap instead of being cut. */
+/* long service / model names (whisper.cpp, large-v3-turbo) wrap instead of being cut. */
 .cvs-dd-name {
   flex: 1;
   min-width: 0;

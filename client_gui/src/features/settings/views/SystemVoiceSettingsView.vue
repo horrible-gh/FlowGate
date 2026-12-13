@@ -99,7 +99,7 @@
                 </div>
               </div>
 
-              <!-- F86: one summary line (engine and model license) and the link to the license window; the rest lives there. -->
+              <!-- one summary line (engine and model license) and the link to the license window; the rest lives there. -->
               <div v-if="selServiceInfo && selModelInfo" class="fgs-row sub vx-license" data-testid="voice-license-summary">
                 <span class="fgs-muted">{{ t('gui.licenses.summary', { engine: licenseText(selServiceInfo.license), model: licenseText(selModelInfo.license) }) }}</span>
                 <LicenseInfoLink :tab="selServiceInfo.id">{{ t('gui.licenses.open') }}</LicenseInfoLink>
@@ -246,7 +246,7 @@
             </div>
           </div>
         </template>
-        <!-- F127-2: the voice model folder moved here from Server startup settings; read when the server starts. -->
+        <!-- the voice model folder moved here from Server startup settings; read when the server starts. -->
         <StartupLoadState :keys="['voice_dir']" :auto="auto" />
         <div v-if="startup.item('voice_dir')" class="fgs-sec" data-card="voice-folder">
           <div class="fgs-sec-head"><h3>{{ t('gui.settings.startup.rows.voice_dir') }}</h3></div>
@@ -261,7 +261,7 @@
 // System › Voice input: install, choose the default, switch on/off, restart, test and delete the voice models every
 // user's chat microphone transcribes with. Contract: server/VOICE_API.md (administrator routes). The chat ⚙ popover
 // uses the same store and installation API.
-// F127-2: the voice model folder (a start-time value, Restart required) is the last card here.
+// the voice model folder (a start-time value, Restart required) is the last card here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'

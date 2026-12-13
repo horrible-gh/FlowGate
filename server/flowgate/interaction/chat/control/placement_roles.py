@@ -179,7 +179,7 @@ def defaults_used(roles_by_card: dict[str, dict]) -> list[dict]:
 # ── AI groups (decision 6: only when the user names the group) ───────────────
 
 def _profile_groups(user_id: Optional[str]) -> list[dict]:
-    """The groups with role profiles the chat's user may see (F90-49): the administrator's and their own."""
+    """The groups with role profiles the chat's user may see: the administrator's and their own."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
     from flowgate.ai.groups.repository import ai_groups
     out = []
@@ -194,7 +194,7 @@ def _profile_groups(user_id: Optional[str]) -> list[dict]:
 
 def group_values(ai_group_id: Any, doc_type: Optional[str], user_id: Optional[str] = None) -> dict:
     """``{role: value}`` the group's profile gives a card of ``doc_type`` (typed cell, else common; a role neither
-    sets is left out). 404 ``ai_group_not_found`` also for another user's own group (F90-49: only the groups
+    sets is left out). 404 ``ai_group_not_found`` also for another user's own group (only the groups
     ``user_id`` may see); 422 ``ai_group_no_profile`` when it gives the card no role."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
     from flowgate.ai.groups import service as ai_group_service

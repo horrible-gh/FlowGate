@@ -14,10 +14,10 @@ those ports to this package. The engine itself is not moved here. Nothing is reg
     run_state       the run store, the run step writes, the resolver's candidates and the node approval state of
                     the Graph workflow, called only
     integration     port handler registration
-    fencing the earlier implementation: an attempt token's late write / result / report is refused (409 graph_attempt_inactive)
+    fencing an attempt token's late write / result / report is refused (409 graph_attempt_inactive)
     stop the earlier implementation Stop: stopping -> the AI processes ended -> attempts invalidated, nodes pending -> idle (stopped)
-    result_commit the earlier implementation: an attempt's result frozen and committed in its own worktree
-    result_merge the earlier implementation: an approved code node is done once its result is merged into the Flow's branch
+    result_commit an attempt's result frozen and committed in its own worktree
+    result_merge an approved code node is done once its result is merged into the Flow's branch
     workspace the earlier implementation an attempt's own worktree; the earlier implementation its input from its predecessors' results (a Join merged, a
                     conflict -> the group branch HEAD) and its removal once its integration ended
     hold the earlier implementation Hold: the held nodes no opening takes, who may set / release it, the idle reason ``hold``

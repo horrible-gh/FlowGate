@@ -180,7 +180,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
   async function sendTurn(text: string, target: SendTarget | undefined, trace: SubmissionTrace, snapshot?: DraftSendSnapshot): Promise<boolean> {
     const created = target && 'status' in target ? target : undefined
     if (created && ctx.disposed) return false
-    // A first-send continuation only ever addresses the CH it made, in that CH's own Flow. the earlier change: when
+    // A first-send continuation only ever addresses the CH it made, in that CH's own Flow. when
     // the screen moved on (another Flow, chat or draft) while the chat was being made or opened — or came back while it
     // opens again — the message still goes to that CH: off screen, never into the chat open now, shown once it is open.
     const inScope = !!created && state.scope?.projectId === created.scope.projectId && state.scope?.groupId === created.scope.groupId
@@ -302,7 +302,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const gen = ctx.chatGen
     const snapshot = pendingDrafts.get(localId)
     // The first attempt failed before its send action, so the accepted retry runs it once — on the AI and the action
-    // pinned at the first send (v02gui.0009: `item` in finishSend), not on those of this moment.
+    // pinned at the first send (`item` in finishSend), not on those of this moment.
     const ok = await finishSend(chatId, gen, owner, item, traces.get(localId) ?? createSubmissionTrace())
     if (ok && !fromComposer && snapshot) retryReceipts.set(owner, snapshot)
     return ok

@@ -9,7 +9,7 @@ card's history. This replaces the removed card approval's ``pending_documents`` 
                       the required outputs of the card of ``node`` other than its result ``result_doc_id`` that are not
                       complete yet — the instruction the card uses when it exists (submitted, or written and never
                       submitted) and is not approved. A line's untouched empty draft is no output, nor a document an ended
-                      attempt of the node left behind (``stale``, the earlier implementation).
+                      attempt of the node left behind (``stale``).
                       (rej_01M6DQW6YF0SCQ5D P2): when the card uses an instruction and no
                       live document of it exists — no instruction line, only its empty draft, only an ended attempt's
                       document — the instruction is missing and the card is not complete: ``MISSING + <type>`` is

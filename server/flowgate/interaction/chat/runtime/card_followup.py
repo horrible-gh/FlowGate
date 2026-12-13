@@ -1,4 +1,4 @@
-"""F95: the chat that started a card run wakes up when the run stops, and goes on with the work.
+"""the chat that started a card run wakes up when the run stops, and goes on with the work.
 
 * **Arm.** A chat in edit or edit-once mode starts the Flow's card run (``/runs``, a card retry, a Flow restart, the CLI
   route or the API tool alike): :func:`arm` keeps one row per Flow (``chat_card_followups``) naming that chat, its user,

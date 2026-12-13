@@ -20,7 +20,7 @@
     </nav>
 
     <div class="gui-sidebar-bottom">
-      <!-- F86: one item shaped like the other menu entries; it opens the license window on its whole-product tab. -->
+      <!-- one item shaped like the other menu entries; it opens the license window on its whole-product tab. -->
       <button type="button" class="gui-nav-item gui-notices-item" data-nav-key="notices" @click="openLicenseWindow(LICENSE_PROJECT_TAB)">
         <span class="gui-nav-icon gui-notices-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></svg>

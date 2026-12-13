@@ -37,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-// My settings › Account › "My teams · Project · Role" (v02test.0090, design 0004-D §6.1). What /auth/me
+// My settings › Account › "My teams · Project · Role". What /auth/me
 // reports about this person — the teams, and for each project the final role and which grants it
 // came from (Direct / Team / Workspace value) — with the project names and the actions the server allows
 // there (the capabilities of GET /projects). Nothing is worked out here: "Permitted actions" lists the

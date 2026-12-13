@@ -4,7 +4,7 @@
 // (value · default · choices of each field), the values sent and not answered yet, and the AI choices.
 //
 // Fields (`fields._FIELDS`, in v7 order): run — instruction use / omit, instruction_ai (the earlier change
-// O2 0007-TR §4-1: the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
+// the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
 // and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
 // change while it runs (`locked`). the earlier change F2-1: the progress-after-review choice is no setting any
@@ -27,7 +27,7 @@ export interface CardSettingsFieldFacts {
   readonly value: unknown
   /** Whether the card keeps its own value (the server's `stored`: a boolean, or the stored value itself; null = none). */
   readonly stored?: unknown
-  /** The value the card takes without its own: for a time setting, the reader's own effective value (F123-2). */
+  /** The value the card takes without its own: for a time setting, the reader's own effective value. */
   readonly default?: unknown
   readonly choices: readonly unknown[] | null
 }
@@ -83,7 +83,7 @@ const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count',
  * the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
  * (60..1800, default 300); a test card's test run: one AI judgement's time (60..1800,
- * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
+ * default 300; a code case's own time limit is set on the case). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
 export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec'
@@ -127,7 +127,7 @@ export function cardSettingsDurationDefault(node: CardSettingsFacts | null, fiel
 
 /**
  * A time setting's shown seconds: the value sent and not answered yet, else the card's own stored value, else its default
- * (the server's `value` may stay null for a card without its own value, F123-2).
+ * (the server's `value` may stay null for a card without its own value).
  */
 export function cardSettingsDurationShown(
   node: CardSettingsFacts | null,
@@ -370,7 +370,7 @@ export function cardSettingsReviewOff(reviewCount: unknown): boolean {
 /** Kinds of a refused change or a failed read (the `@/features/document` settingsNodeErrorOf kinds). */
 export type CardSettingsFailureKind = 'roles_unavailable' | 'locked' | 'disposed' | 'unavailable' | 'invalid' | 'forbidden' | 'not_found' | 'network' | 'other'
 
-/** 422 reasons a refused value has its own sentence for (O2 0007-TR §4-1). */
+/** 422 reasons a refused value has its own sentence for. */
 export const CARD_SETTINGS_INVALID_REASONS: readonly string[] = ['unknown_ai', 'not_a_text', 'invalid_text', 'not_a_setting_of_this_card', 'not_a_boolean', 'out_of_range']
 
 /**

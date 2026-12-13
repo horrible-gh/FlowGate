@@ -1,10 +1,10 @@
 <template>
   <!-- Designer Toolbar: undo / redo, alignment / layout ▾, the two run
        buttons, fit / zoom out / zoom in, the zoom value and the layout density. No select / add
-       node / connect modes (0001-R §4.2) and no standing stop button: the run button that was
+       node / connect modes and no standing stop button: the run button that was
        used turns into ■ Stop in place and the other one is disabled until the run stops
-       (0001-R §4.1.1). Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
-       the same command. the earlier change the earlier implementation: `disabled` (no work target yet) keeps every tool
+      . Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
+       the same command. `disabled` (no work target yet) keeps every tool
        on screen but dimmed and unavailable, as the confirmed initial-state design draws it.
        [선택] is back for multi-selection only (no add
        node / connect mode): a toggle whose ON / OFF (`selectMode`, the Center session's) shows on the
@@ -18,9 +18,9 @@
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
        the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
-       question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
+       question ("실행 중 · Q 답변 중").
        Run state and command handling remain unchanged. -->
-  <!-- F160-6: `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
+  <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
   <div
     ref="toolbarRoot"
@@ -125,7 +125,7 @@
         <svg v-else class="is-run" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z" /></svg>
         <span>{{ t(`gui.designer.top.tools.${run.label}`) }}</span>
       </button>
-      <!-- F57-3 (0057 0001-R 4.3.2, Q-5): the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
+      <!-- the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
            holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
            holds included: its buttons are then Pause / Stop, `runButtonPhase`), so the run reads as working and a locked
            Resume says why. Nothing in any other state (the
@@ -203,7 +203,7 @@
         <i v-if="flowAttachmentUi.currentOpen" class="designer-tool-attachment-dot" aria-hidden="true" />
       </button>
       <!-- 0078: [터미널] right after [첨부파일], in the same group (no separator), the same shape. Not an admin or the
-           system setting off (0015-T C-1, for admins too): not drawn at all, no gap; lit with a dot while the open
+           system setting off (for admins too): not drawn at all, no gap; lit with a dot while the open
            Flow's terminal is open (floating or filling the Designer — then pressing it gives that terminal the keyboard). -->
       <button v-if="terminalState !== 'hidden'" type="button" class="designer-tool designer-tool-attachment designer-tool-terminal"
         :class="{ 'has-window': terminalState === 'on' }"
@@ -213,7 +213,7 @@
         <span>{{ terminalWords.title }}</span>
         <i v-if="terminalState === 'on'" class="designer-tool-attachment-dot" data-test="flow-terminal-dot" aria-hidden="true" />
       </button>
-      <!-- F163-5: [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
+      <!-- [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
            while the File tool is open (a window or a right Dock tab). -->
       <button type="button" class="designer-tool designer-tool-attachment designer-tool-files"
         :class="{ 'has-window': rightDockTools.fileOpen }"
@@ -270,7 +270,7 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
-    /** The open Flow's run band; the toolbar draws only its Q-answer line (F57-3, `qaResponding`), no other status area. */
+    /** The open Flow's run band; the toolbar draws only its Q-answer line (`qaResponding`), no other status area. */
     runBand?: DesignerRunBand | null
     /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
@@ -313,13 +313,13 @@ function openTerminal() {
   if (props.disabled || terminalState.value === 'hidden') return
   emit('command', 'view.terminal')
 }
-// F163-5: the File tool (rightDockTools); the Shell opens it, or brings it forward when it is already open.
+// the File tool (rightDockTools); the Shell opens it, or brings it forward when it is already open.
 function openFiles() {
   if (props.disabled) return
   emit('command', 'view.files')
 }
 
-// F57-3 (Q-5): the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
+// the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
 const qaBandTitle = computed(() => {
   const labels = props.runBand?.qaLabels ?? []
   return labels.length ? t('gui.designer.top.run_qa_responders', { cards: labels.join(', ') }) : t('gui.designer.top.run_qa_responding')
@@ -347,7 +347,7 @@ const RUN_BUTTONS: Readonly<Record<DesignerRunPhase, readonly RunButton[]>> = {
     { key: 'resume', command: 'run.resume', label: 'resume', icon: 'next' },
     { key: 'stop', command: 'run.stop', label: 'stop', icon: 'stop' },
   ],
-  // v02gui.0013: an accepted Stop is progress, not a failed request.
+  // an accepted Stop is progress, not a failed request.
   stopping: [
     { key: 'pause', command: 'run.pause', label: 'pause', icon: 'pause' },
     { key: 'stopping', command: 'run.stop', label: 'stopping', icon: 'stop' },
@@ -366,7 +366,7 @@ const runButtons = computed(() =>
 
 // alignment / layout ▾ — the Edit menu's alignment / layout commands, then auto-layout. The drop-down
 // is placed under its button in the viewport (fixed), so the Toolbar's own scrolling never clips it.
-// auto-layout is Horizontal auto-layout / Vertical auto-layout (0004-D §6.3), one group after a separator.
+// auto-layout is Horizontal auto-layout / Vertical auto-layout, one group after a separator.
 const ARRANGE_MENU = DESIGNER_LAYOUT_GROUPS
 const arrangeOpen = ref(false)
 const arrangeRoot = ref<HTMLElement | null>(null)
@@ -382,13 +382,13 @@ function toggleArrange() {
   arrangeOpen.value = true
 }
 
-// Puts the drop-down under its button. F160-6: also while it is open, whenever the button may have moved — the toolbar
+// Puts the drop-down under its button. Also while it is open, whenever the button may have moved — the toolbar
 // switching between its full and condensed layouts, its width, tools or All changing (fitToolbar), the toolbar being
 // scrolled. The style is only replaced when the place changed, so a re-render that calls this again settles.
 function placeArrange(): void {
   const button = arrangeButton.value
   const rect = button?.getBoundingClientRect()
-  // F160-3: the drop-down is fixed inside the Designer, which the All font size zooms — viewport px / that zoom.
+  // the drop-down is fixed inside the Designer, which the All font size zooms — viewport px / that zoom.
   const zoom = zoomOf(button)
   const next: Record<string, string> = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
   const current = arrangeStyle.value
@@ -412,7 +412,7 @@ function onDocumentPointerDown(event: Event) {
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
 
-// F160-6: the tool groups never shrink (`flex: none`), so at All 150% in a 1600px window (about 1067 CSS px) they ran past
+// the tool groups never shrink (`flex: none`), so at All 150% in a 1600px window (about 1067 CSS px) they ran past
 // the toolbar's right edge — [터미널] cut off, a sideways scrollbar. When they do not fit, the toolbar is drawn condensed
 // (`is-condensed`, styles below) instead. Whether they fit is always measured on the full layout, so the toolbar looks as
 // it did whenever it fits, and goes back to the full layout as soon as the room is there again.
@@ -511,7 +511,7 @@ onBeforeUnmount(() => {
   min-width: 46px;
 }
 
-/* F57-3 (Q-5): "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
+/* "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
 .designer-run-qa {
   display: inline-flex;
   flex: none;
@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
   border-radius: 3px;
 }
 
-/* F160-6: the tools do not fit the toolbar's width — icons only, narrower buttons, gaps and density radios. The label
+/* the tools do not fit the toolbar's width — icons only, narrower buttons, gaps and density radios. The label
    stays in the button as its accessible name (only taken out of sight) and is the tooltip (`title`). Same heights, so
    the band and the drop-downs under the buttons stay where they are. */
 .designer-toolbar.is-condensed {

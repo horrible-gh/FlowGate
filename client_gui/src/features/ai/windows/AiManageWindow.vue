@@ -8,7 +8,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// v02test.0096 F96-3: "AI management" as ONE Designer window (it replaces the My AI and Question policy windows). The taskbar menu's
+// "AI management" as ONE Designer window (it replaces the My AI and Question policy windows). The taskbar menu's
 // My AI / Other settings / Policy cards open it on that tab, or switch the open window to it. Only the frame is here; the tabs
 // are AiManagePanel, the component the full-screen AI management shows. The title follows the tab: "AI management · My AI".
 import { computed, ref } from 'vue'
@@ -36,7 +36,7 @@ defineExpose({ bringToFront: () => shell.value?.bringToFront() })
 /* Slot content keeps this component's scope when the shell teleports it; the panels' own parts are reached with :deep(). */
 .ai-manage-window { height: 100%; min-height: 0; font-size: 13px; }
 /* My AI: the tab names the list. The list box takes all the height the window gives; on a short window the card list
-   shrinks and scrolls (v02test.0089 F89-7, now without the cards that sat under it). */
+   shrinks and scrolls (now without the cards that sat under it). */
 .ai-manage-window :deep([data-body="ai"]) { overflow: hidden; display: flex; flex-direction: column; }
 .ai-manage-window :deep(.ai-providers-panel) { flex: 1 1 auto; height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .ai-manage-window :deep(.ai-providers-panel .page-title) { display: none; }

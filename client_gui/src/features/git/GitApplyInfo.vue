@@ -54,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-// the `Diff` pane of the Base apply body (the earlier implementation): the
+// the `Diff` pane of the Base apply body: the
 // `/changes?base=<target>` list of the target it was read for; a row opens the Center Diff with
 // that target as compareBase (⑦). It never decides a merge.
 // the list of the Git modeless `Diff` tab (the earlier implementation, v27 `compareBase()`):

@@ -30,7 +30,7 @@
 
 <script setup lang="ts">
 // Domain-free right-click/keyboard menu: opens at a pointer position rather
-// than relative to a trigger element (that's Dropdown's job, the earlier implementation), and is invoked
+// than relative to a trigger element (that's Dropdown's job), and is invoked
 // via the native `contextmenu` event on whatever the caller wraps in the default slot.
 // It only ever knows `key`/`label`/`disabled`/`danger` -- the caller maps a
 // selected `key` to whatever Designer/Git/Project action it means via the `select` event;
@@ -101,7 +101,7 @@ function focusFirstItem(): void {
 function openAt(x: number, y: number): void {
   // Only capture on the *first* open: if the menu is already open and `openAt` is
   // invoked again (e.g. an imperative reposition from a different trigger while it is
-  // still showing, the earlier implementation), `document.activeElement` is already a menu item that
+  // still showing), `document.activeElement` is already a menu item that
   // is about to be replaced -- capturing it here would overwrite the real pre-menu
   // focus target with a throwaway one, and `close()` could never return focus to
   // where the user actually was.

@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 // Domain-free single-panel resize primitive: one panel with one draggable
-// edge, independent of any sibling ("Unaware of the other pane's meaning", the earlier implementation). It never knows
+// edge, independent of any sibling ("Unaware of the other pane's meaning"). It never knows
 // whether it wraps a Designer Inspector or a Git Workspace panel, and
 // never persists its own size (no localStorage/API/store).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'

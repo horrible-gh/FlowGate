@@ -1,4 +1,4 @@
-"""Display-only Flow archive/restore (v02test.0002 T-c). Never operates on Git or documents."""
+"""Display-only Flow archive/restore. Never operates on Git or documents."""
 from __future__ import annotations
 
 from flowgate.delivery.gate.decisions.publish import cleanup

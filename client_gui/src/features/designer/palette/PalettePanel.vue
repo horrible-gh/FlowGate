@@ -98,7 +98,7 @@ const { t } = useI18n()
 
 const localCustomItems = ref<CustomPaletteItem[]>([])
 const customList = computed<readonly CustomPaletteItem[]>(() => props.customItems ?? localCustomItems.value)
-// F116: the join card (Join) sits in the Control section after the default items, so it can be dragged or clicked like
+// the join card (Join) sits in the Control section after the default items, so it can be dragged or clicked like
 // any other card. It is not one of DEFAULT_PALETTE_ITEMS (their list and names are checked against the server).
 const joinItems = computed<BuiltinPaletteItem[]>(() =>
   props.items.some((item) => item.id === JOIN_PALETTE_ITEM.id) ? [] : [JOIN_PALETTE_ITEM],

@@ -442,7 +442,7 @@ export default {
     transfer_owner_team_kept: 'They stay in the {team} team.',
     owner_transferred: 'Ownership transferred.',
   },
-  // F160-3 / F160-4: the Designer's Preferences window (File › Preferences…, taskbar menu › Preferences) — Font size · Tab visibility · Layout density.
+  // the Designer's Preferences window (File › Preferences…, taskbar menu › Preferences) — Font size · Tab visibility · Layout density.
   preferences: {
     title: 'Preferences',
     tabs_label: 'Preferences sections',

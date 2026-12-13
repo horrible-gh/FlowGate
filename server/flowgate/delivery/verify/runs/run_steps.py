@@ -311,7 +311,7 @@ def _start_service_step(
     services: list[dict],
     active: Optional[_ActiveRun] = None,
 ) -> Optional[str]:
-    """A long-running service (F127-6): registered on the command queue (test card line, no time
+    """A long-running service: registered on the command queue (test card line, no time
     limit) and not waited for. It holds one of the line's concurrency like any command, so the run
     needs room for its services plus one command; when the line's concurrency is smaller the step
     fails at once instead of leaving the cases waiting. ``_finalize_services`` cancels it and
@@ -453,7 +453,7 @@ def _run_shell_command(
     stdout_*/json_* modes never sees a false match/mismatch from interleaved stderr text
     that the legacy combined `output`/`output_tail` intentionally still includes.
 
-    F127-6: registered on the command queue (test card line) and waited for; ``request`` is the
+    registered on the command queue (test card line) and waited for; ``request`` is the
     ``(argv, cwd)`` from ``_test_request`` (else ``cmd`` through the shell). ``combined_output``
     keeps each stream's last 64 KiB; with ``stdout_path`` the command's whole stdout is also written
     there (``stdout_copy``) and ``raw_stdout`` is that whole stdout, as before the queue.
@@ -562,7 +562,7 @@ def _mark_unknown_variable(step: dict, started: float, exc: UnresolvedVariableEr
 
 
 def _finalize_services(services: list[dict], active: Optional[_ActiveRun] = None) -> None:
-    """F127-6: each service is a queued request; one still running is cancelled and waited for
+    """each service is a queued request; one still running is cancelled and waited for
     (its tree ended), then its output tail is written masked to the service log."""
     from flowgate.infra.process import command_queue
     for service in services:

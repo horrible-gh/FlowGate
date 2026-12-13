@@ -112,7 +112,7 @@ def _keep_frontmatter(req):
     """: a chat's line edit sent without front matter keeps the line document's current front matter,
     as the chat's doc_id path does (``chat_documents.with_current_frontmatter``), instead of failing the identity check
     (422 ``document_identity_changed``). A TEST card's scenario header declares the specification contract
-    (``with_scenario_contract``, F172-6). Only a document of the request's Flow is read; ``revise`` still checks that it
+    (``with_scenario_contract``). Only a document of the request's Flow is read; ``revise`` still checks that it
     is the line's document, its revision and the identity."""
     from dataclasses import replace
     from flowgate.workspace.document.repository import documents

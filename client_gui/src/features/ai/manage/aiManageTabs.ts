@@ -1,4 +1,4 @@
-// v02test.0096 F96-3: the AI management tabs. The taskbar window shows My AI / Other settings / Policy; the full screen adds its AI
+// the AI management tabs. The taskbar window shows My AI / Other settings / Policy; the full screen adds its AI
 // evaluation and AI group tabs between the list and Other settings (AI list · AI evaluation · AI groups · Other settings · Policy).
 export type AiWindowTab = 'ai' | 'other' | 'policy'
 export type AiManageTab = AiWindowTab | 'evaluation' | 'groups'

@@ -124,7 +124,7 @@ def build_workflow_decision_mention(
     # use the shared, locale-aware helper here too, anchoring the Q on the R-root doc_id —
     # the same doc_ref the workflow_decide token is minted with, which the Q endpoint
     # accepts.
-    # Continuous (the earlier change): this is the first link of an unmanned chain, so the guide
+    # Continuous: this is the first link of an unmanned chain, so the guide
     # is REPLACED by the delegation/unmanned block — the worker decides autonomously and
     # never stops to ask (consistent with build_mention's continuous branch).
     if continuous:
@@ -177,7 +177,7 @@ def build_workflow_decision_mention(
     return compose(sections, kind='workflow', locale=locale)
 
 
-# ── Sequence-edit mention builder (the earlier change) ──────────────────────────
+# ── Sequence-edit mention builder ──────────────────────────
 # Post-decision counterpart of build_workflow_decision_mention: the workflow is ALREADY
 # decided, so instead of asking the worker to CHOOSE a sequence this shows it the current
 # sequence (locked steps it must not touch + editable pending steps) and asks it to edit the

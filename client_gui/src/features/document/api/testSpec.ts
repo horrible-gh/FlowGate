@@ -54,7 +54,7 @@ export const testSpecCaseResults: readonly TestCaseResult[] = ['not_run', 'pass'
 const CHECK_BY_MODE: Readonly<Record<string, readonly [TestCaseCheck, TestCaseChecker | null]>> = {
   automated: ['code', null], ai: ['manual', 'ai'], manual: ['manual', 'human'], external: ['manual', 'external'],
 }
-/** `check` / `checker` of a case in either wording: the F81 fields first, else the earlier execution mode. */
+/** `check` / `checker` of a case in either wording: the fields first, else the earlier execution mode. */
 export function testSpecCheckOf(check: unknown, checker: unknown, mode: unknown): { check: TestCaseCheck | null; checker: TestCaseChecker | null } {
   const who = checker === 'ai' || checker === 'human' || checker === 'external' ? checker : null
   if (check === 'code') return { check, checker: null }
@@ -86,7 +86,7 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
   }
 }
-/** F172-16: the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. */
+/** the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. */
 function toOverallCommentBy(raw: unknown): TestOverallCommentBy | null {
   const by = record(raw)
   const kind = by.kind === 'ai' ? 'ai' : by.kind === 'human' ? 'human' : null
@@ -232,7 +232,7 @@ export async function testSpecRead(docId: string): Promise<TestSpecView> {
 }
 
 /**
- * F81: every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
+ * every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
  * whole `test_run_history` (newest first, not cut at 30 like the test view's `run_history`); only contract-2 runs count,
  * as in the test view. Transport errors are thrown as they are.
  */
@@ -455,7 +455,7 @@ export async function testSpecRemarkUpdate(tsDocId: string, remarkId: string, bo
   return toTestSpecRemark(record(response.data).remark)
 }
 
-/** F81-23: the report's overall comment, written by a person (the result entry's `overall_comment`; no result sent). */
+/** the report's overall comment, written by a person (the result entry's `overall_comment`; no result sent). */
 export async function testSpecOverallCommentSave(tsDocId: string, comment: string): Promise<void> {
   await postRequest<unknown>(`${API}/documents/test-results`, { doc_id: tsDocId, results: [], overall_comment: comment })
 }
@@ -483,7 +483,7 @@ export async function testSpecEvidenceDownload(tsId: string, key: string) {
   return (await downloadBlobRequest(`${evidenceBase(tsId)}/evidence/${encodeURIComponent(key)}/download`)).data
 }
 /**
- * F81 case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
+ * case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
  * so the existing Flow attachment delete removes it, guarded by the file's current sha256 as the Flow file list does.
  */
 export async function testSpecEvidenceDelete(flowId: string, key: string) {

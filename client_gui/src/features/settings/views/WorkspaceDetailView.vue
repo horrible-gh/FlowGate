@@ -382,7 +382,7 @@
 // per-person exceptions per project, materialised by the server into the project roles. Plain members
 // see everything read-only.
 //
-// v02test.0090: reopened as Settings › Workspace (with one workspace, "Workspace settings" with no list in
+// reopened as Settings › Workspace (with one workspace, "Workspace settings" with no list in
 // between). The five changes — member add / role / remove, default access, per-project exception — go
 // through the server's common change path: each is previewed ("Who gains or loses what"), applied with
 // the revision of that preview, and the answer's `result` is the new detail (./components/useChangeFlow).
@@ -567,7 +567,7 @@ const filteredMembers = computed(() => {
   )
 })
 
-// v02test.0090 (F90-12): 20 rows a time; a search / filter change goes back to page 1.
+// 20 rows a time; a search / filter change goes back to page 1.
 const {
   pageItems: membersPage,
   rangeLabel: membersRange,

@@ -102,7 +102,7 @@ watch(context, (next, previous) => {
 .gq-footer { display:flex; justify-content:flex-end; gap:6px; border-top:1px solid #1b2b42; padding-top:8px; margin-top:10px }
 .gq-footer button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid #2a3a52; border-radius:6px; background:transparent; color:#d6e3f2; cursor:pointer }
 .gq-footer button:hover { border-color:#4ba3ff }
-/* F91-17: 32px buttons 12px apart, each with a centred 44px touch area; the right padding keeps the last area inside. */
+/* 32px buttons 12px apart, each with a centred 44px touch area; the right padding keeps the last area inside. */
 html[data-device]:not([data-device='desktop']) .gq-footer { gap:12px; padding-right:6px }
 html[data-device]:not([data-device='desktop']) .gq-footer button { position:relative; width:32px; height:32px }
 html[data-device]:not([data-device='desktop']) .gq-footer button::after { content:''; position:absolute; top:50%; left:50%; width:44px; height:44px; transform:translate(-50%, -50%) }

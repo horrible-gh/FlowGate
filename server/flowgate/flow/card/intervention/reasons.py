@@ -106,7 +106,7 @@ def state(reason: Optional[str]) -> dict:
     return {"kind": kind_of(reason), "reason": reason or COMPLETION_MISSING}
 
 
-# F98-4: the added field of an intervention that carries the closed review loop's failure cause (its ``stop_detail``,
+# the added field of an intervention that carries the closed review loop's failure cause (its ``stop_detail``,
 # e.g. ``model_not_found``). Absent when the loop told none, so an intervention without a cause keeps its two fields.
 STOP_DETAIL = "stop_detail"
 STOP_DETAIL_MAX_CHARS = 480                         # as long as a loop's own stop_detail is written (review.py)

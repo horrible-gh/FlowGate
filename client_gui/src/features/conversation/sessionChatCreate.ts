@@ -69,7 +69,7 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     // AI (or my default AI when the Flow has none) and nothing is stored: the Flow's AI is never overwritten by a send.
     const pickedInDraft = state.providerOrigin === 'user_pick'
     // a try of the same draft re-sends its intent; the server answers the chat an earlier try
-    // made (its answer lost, the chat committed late) instead of making another one. the earlier change: a held
+    // made (its answer lost, the chat committed late) instead of making another one. a held
     // first message names its own intent (one restored after F5 keeps the intent of the page that sent it).
     if (!ctx.createIntent || ctx.createIntent.scopeGen !== gen || ctx.createIntent.chatGen !== draftGen ||
       (context?.createIntentId && ctx.createIntent.key !== context.createIntentId)) {

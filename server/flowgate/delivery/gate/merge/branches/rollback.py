@@ -1,4 +1,4 @@
-"""F161-10: take a merge origin did not accept back out of the local target branch.
+"""take a merge origin did not accept back out of the local target branch.
 
 GET previews what is only local (first-parent merges, which Flow each one is); POST moves
 ``refs/heads/<target>`` back to origin's tip under the push's locks (G -> B/W -> R), keeps the

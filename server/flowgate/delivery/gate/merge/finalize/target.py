@@ -53,7 +53,7 @@ TARGET_RECORD_KEY = "merge_target"
 # Top-level mirror of the target branch; the earlier implementation's branch-delete guard reads this key.
 TARGET_BRANCH_KEY = "target_branch"
 ATTEMPT_STATE_KEY = "attempt_state"
-# F161-10: a completed manual merge taken back out of the local target (not merged any more).
+# a completed manual merge taken back out of the local target (not merged any more).
 ROLLED_BACK_KEY = "rolled_back"
 
 ATTEMPT_IN_PROGRESS = "in_progress"
@@ -431,7 +431,7 @@ _attempts_memo: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar(
 
 def open_merge_attempts(project_id: str) -> list[dict]:
     """Every open merge attempt of the project (any phase, any target): group finalize
-    merges and — the earlier implementation — ordinary branch merges, so a workspace/target claim or a
+    merges and — ordinary branch merges, so a workspace/target claim or a
     branch-delete guard sees both owners."""
     memo = _attempts_memo.get()
     if memo is None:
@@ -512,7 +512,7 @@ def holds_base_checkout(session: dict) -> bool:
 
     A non-base target never touches the base checkout — but that does not make it
     harmless: it owns its own target's managed workspace and blocks every other attempt
-    into that target (``inspect_workspace`` → ``merge_target_busy``, the earlier implementation).
+    into that target (``inspect_workspace`` → ``merge_target_busy``).
     This predicate answers only the base-checkout question. A base attempt that has not
     produced a conflict is either running under the project lock (the lock already
     serializes it) or interrupted (startup/TTL recovery closes it) — neither is a

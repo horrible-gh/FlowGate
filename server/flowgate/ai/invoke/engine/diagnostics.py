@@ -351,7 +351,7 @@ def _run_detail_from_row(row: dict) -> dict:
         "tool_calls_received": row.get("tool_calls_received"),
         "tool_calls_executed": row.get("tool_calls_executed"),
         "api_turn_trace": row.get("api_turn_trace") or [],
-        # -- the earlier change the earlier implementation: same three names `finished_payload`
+        # -- same three names `finished_payload`
         # answers with for a live finish, read here off the already-parsed
         # `db.ai_invoke_runs._row_to_payload` shape (`write_plan` is the decoded
         # dict, not the raw `write_plan_json` column).

@@ -53,7 +53,7 @@ def drawn_positions(nodes: Iterable[dict], edges: Iterable[dict], saved: Mapping
 
 
 def flow_direction(edges: Iterable[tuple[str, str]], at: Mapping[str, Point]) -> Optional[str]:
-    """The direction a tidy Flow already runs in; None: no arrow between drawn cards, or not tidy (F164-4: the tidy
+    """The direction a tidy Flow already runs in; None: no arrow between drawn cards, or not tidy (the tidy
     judgement ``card_tidy.judge``)."""
     from flowgate.flow.graph.model import card_tidy
     judged = card_tidy.judge(edges, at)

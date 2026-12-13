@@ -4,7 +4,7 @@
       <LoadingState :label="t('gui.common.loading')" />
     </div>
     <div v-else class="os-table" role="table" :aria-label="t('gui.aiManage.tabs.other')">
-      <!-- Maximum repeat count: my own value (/me/ai-preferences), 1~30 (F96-11: no system ceiling). -->
+      <!-- Maximum repeat count: my own value (/me/ai-preferences), 1~30 (no system ceiling). -->
       <div class="os-row" role="row" data-test="repeat-row">
         <div class="os-name repeat-info" role="rowheader">
           <b>{{ t('gui.ai.providers.repeat_max') }}</b>
@@ -76,10 +76,10 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3 "기타 설정": the repeat limit and title AI cards that sat under the AI list, as one table.
-// F96-6: only my own values (My values) stay here, one column. F96-13: the title AI is a personal setting only (the
-// administrator's Preferences no longer has it). F96-11: the max repeat count is a personal setting only, 1~30, with no system ceiling.
-// Each value is saved as soon as it changes and a failed save puts the previous value back (v02test.0089).
+// "기타 설정": the repeat limit and title AI cards that sat under the AI list, as one table.
+// only my own values (My values) stay here, one column. The title AI is a personal setting only (the
+// administrator's Preferences no longer has it). The max repeat count is a personal setting only, 1~30, with no system ceiling.
+// Each value is saved as soon as it changes and a failed save puts the previous value back.
 import { useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -170,7 +170,7 @@ const orderedItems = computed<ProviderItem[]>(() => {
 })
 
 // Same AI that answered (the default) / Off / separator / the AI I can use (system AI shown to me and my own AI) in the list's
-// order. F96-13: no Automatic — a stored 'auto' arrives as 'executor' from the composable. Off AI are left out (the server
+// order. No Automatic — a stored 'auto' arrives as 'executor' from the composable. Off AI are left out (the server
 // refuses them), except the stored one, which titleChoices always offers so the dropdown never claims another value.
 const myTitleProviderOptions = computed<SelectOption[]>(() => {
   const current = prefs.value?.title_provider ?? null

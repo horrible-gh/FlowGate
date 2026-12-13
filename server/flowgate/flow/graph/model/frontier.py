@@ -1,7 +1,7 @@
-"""Frontier Resolver (execution resolver, the earlier implementation) — a pure function of
+"""Frontier Resolver (execution resolver) — a pure function of
 (revision, run state, event, policies) -> decision. It knows no DB, HTTP or token.
 
-Node events go through the the earlier implementation transition table and the document-argument check
+Node events go through the earlier implementation transition table and the document-argument check
 (``transition_doc``); anything invalid is ``ignored`` (idempotent, the earlier implementation E-20 / E-36). A result
 event (approval / rejection) is propagated at once while the run is running, or recorded as a
 ``pending`` propagation while it is stopped. Control events (``start``, ``resume``) never touch
@@ -216,7 +216,7 @@ def defers(s: RunState) -> bool:
     """a result's propagation waits unless the run is running (paused, idle).
 
     WP-3 (revision, revised): nor on an idle run a person's decision takes back to running
-    (``RunState.approval_wakes``) — the the earlier change the earlier implementation contract that a person's approval moves the node on, with
+    (``RunState.approval_wakes``) — the earlier change the earlier implementation contract that a person's approval moves the node on, with
     no further resume. A paused run, a stopped run (idle reason ``stopped``) and a run under a Time Machine operation
     still wait for the next command; a step still opens only its targets (``RunState.in_command``)."""
     if s.status == "running":
@@ -283,7 +283,7 @@ def drain_pending(revision: Graph, s: RunState, policies: Mapping[str, Any]) -> 
 
 def run_candidates(revision: Graph, s: RunState) -> list[str]:
     """the run scope targets that are ``pending`` with every live predecessor ``done``, in revision order
-    (``openable_only``; the earlier implementation: not held). Pure; every command calls it after ``drain_pending`` (the revision move of
+    (``openable_only``; not held). Pure; every command calls it after ``drain_pending`` (the revision move of
     as well)."""
     targets = run_scope(revision).targets
     preds: dict[str, list[str]] = {}
@@ -345,7 +345,7 @@ def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: M
 
 
 def openable_only(s: RunState, nodes) -> list[str]:
-    """Only ``pending`` nodes not already chosen are opened; order kept, no repeats. the earlier implementation: a held
+    """Only ``pending`` nodes not already chosen are opened; order kept, no repeats. a held
     node (``RunState.held``) is never opened."""
     out: list[str] = []
     for key in nodes:

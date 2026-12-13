@@ -298,7 +298,7 @@ const ensureFreshToken = (): Promise<string> => {
   return refreshPromise
 }
 
-// --- the earlier change / the earlier implementation: proactive token refresh ----------------------------------------
+// --- proactive token refresh ----------------------------------------
 // The access-token lifetime is intentionally short on this deployment (operator .env, e.g.
 // 1 minute — deliberately NOT widened to 30m per the earlier implementation). A purely reactive 401→refresh loop
 // then means (a) every expiry surfaces at least one 401 in the browser console, and (b) the
@@ -529,7 +529,7 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
 // plus a missing/invalid refresh token — when /auth/me 401s and the retried refresh also
 // fails, before installAuthGuard's /login?next=/app/... logic gets a chance to run, so the
 // requested /app deep link is carried here as `next` (same allow-list as the guard and the
-// sign-in page, resolveSafeReturnPath). the earlier change: every other location goes to
+// sign-in page, resolveSafeReturnPath). Every other location goes to
 // plain /login (v0.1's '/' is now the same sign-in page, but /login says what it is).
 // @internal — exported for the refresh-failure redirect regression tests.
 export const buildRefreshFailureRedirect = (): string => {
@@ -750,7 +750,7 @@ const getRequestKey = (path: string, params: Record<string, unknown>): string =>
   return keys.length ? `${path}?${JSON.stringify(params, keys)}` : path
 }
 
-// `config` (optional) carries per-request extras such as headers (the earlier change: the Canvas
+// `config` (optional) carries per-request extras such as headers (the Canvas
 // tab id header). It is not part of the dedupe key: a caller sends the same extras for the same GET.
 // `background: true` marks a read the person did not start (see BackgroundReadOption).
 export const getRequest = async <T>(

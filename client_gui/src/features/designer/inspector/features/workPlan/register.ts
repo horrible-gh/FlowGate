@@ -4,8 +4,8 @@
 // the documents tab is the two v7 slot lines — Work Plan (WP)
 // and the deployment result — above the 0048 Step summary; the header gets ⇉ deployment · ⇉ redeployment ▾. A plan Node without a
 // document still shows the card's shape (requiresDocument false; the read waits for a document).
-// (R): no header badge (the human writer badge is gone). the earlier change the earlier implementation: the header
-// buttons deploy the plan (WorkPlanActions, useWorkPlanDeploy; the the earlier implementation deploy API).
+// (R): no header badge (the human writer badge is gone). the header
+// buttons deploy the plan (WorkPlanActions, useWorkPlanDeploy; the earlier implementation deploy API).
 import type { InspectorRegistration } from '../../inspectorRegistry'
 import messages from './messages'
 import WorkPlanTab from './WorkPlanTab.vue'

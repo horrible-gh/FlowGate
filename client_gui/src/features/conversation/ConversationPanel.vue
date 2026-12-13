@@ -30,7 +30,7 @@
       @create="onCreate"
       @reload="session.reloadChats"
     >
-      <!-- F91-4: the container's own middle of the head row (see ConversationHeader's `title` slot). -->
+      <!-- the container's own middle of the head row (see ConversationHeader's `title` slot). -->
       <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
     </ConversationHeader>
     <ConversationParticipants :participants="state.participants" />
@@ -183,11 +183,11 @@ const props = withDefaults(
     /** Waiting AI attachment requests of the whole Flow (every chat and card), for the badge of the 📎 button; the container reads it. */
     attachmentsPending?: number
     /**
-     * v02test.0074: shows one file of a Flow in that Flow's attachment window (the container's `focusAttachment`); the
+     * shows one file of a Flow in that Flow's attachment window (the container's `focusAttachment`); the
      * name of a message's file chip calls it. Resolves false when the file or the window is not there.
      */
     focusAttachment?: (flowId: string, key: string) => Promise<boolean>
-    /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
+    /** the head's chat list icon (see ConversationHeader's `listIcon`). */
     chatListIcon?: 'menu' | 'message'
     /**
      * the card kind choice row's host (whether a card may switch now, and the switch).
@@ -213,7 +213,7 @@ const emit = defineEmits<{
 // the attachment request blocks of the timeline draw their rows with the container's component.
 provide(ATTACHMENT_REQUEST_ROW, computed(() => props.attachmentRequestRow ?? null))
 provide(ATTACHMENT_REQUEST_BULK, computed(() => props.attachmentRequestBulk ?? null))
-// v02test.0074: a message's file chips download from this chat's Flow and go to the attachment window through the container.
+// a message's file chips download from this chat's Flow and go to the attachment window through the container.
 provide<AttachmentLinkContext>(ATTACHMENT_LINK_CONTEXT, {
   flowId: () => props.groupId,
   focus: (flowId, key) => props.focusAttachment?.(flowId, key) ?? Promise.resolve(false),
@@ -422,7 +422,7 @@ useChatEvents(
 
 // T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
 // catches the open chat up. At most once per REVISIT_CATCHUP_MIN_MS (both events fire on one return), never while
-// hidden. the earlier change: events missed meanwhile (a dropped stream, a throttled background tab) are why the
+// hidden. Events missed meanwhile (a dropped stream, a throttled background tab) are why the
 // return recovers everything — the chat's active run included, which the open chat may have missed — and a run
 // being polled is not skipped any more: its poll reads now instead of at the end of its wait. Showing the Dock's
 // chat tab again is a return too; a window focus while another Dock tab is shown is not.

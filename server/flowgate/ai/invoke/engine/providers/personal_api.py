@@ -1,4 +1,4 @@
-"""Personal local API execution (F130).
+"""Personal local API execution.
 
 A user's own API connection whose ``exec_location`` is ``local`` is called by this server,
 exactly like a system local API (same tool loop, document/source tools and failure

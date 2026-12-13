@@ -49,7 +49,7 @@ class Recognizer:
             config.enable_endpoint = 0
         else:
             # Only streaming transducer models are in the catalog. The SenseVoice offline
-            # model was removed (F86-7); its ABI struct stays in sherpa_abi.py for layout.
+            # model was removed; its ABI struct stays in sherpa_abi.py for layout.
             raise RuntimeError("Unsupported sherpa-onnx model: streaming encoder/decoder/joiner files are required")
         prefix = "Online" if self.online else "Offline"
         self.create = self.function("SherpaOnnxCreate" + prefix + "Recognizer", [C.POINTER(type(config))], C.c_void_p)

@@ -16,7 +16,7 @@ from flowgate.infra.db.connection import get_store
 
 def registered_documents(flow_id: str, token_ids: Iterable[str], upto_event_id: Optional[int] = None) -> list[dict]:
     """Documents registered with any of ``token_ids``, in registration order (event id, doc_id) — only those
-    registered by an event at or before ``upto_event_id`` when it is given (the earlier change the earlier implementation: a node run's
+    registered by an event at or before ``upto_event_id`` when it is given (a node run's
     registration boundary)."""
     found = _registrations(flow_id, token_ids, upto_event_id)
     out: list[dict] = []

@@ -152,9 +152,9 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       // move); a retyped node shows none until its save answers the new card lines (withCardDocuments).
       ...(sameKind(before, n) ? keptDocuments(before!) : {}),
       ...(before?.titleState !== undefined ? { titleState: before.titleState } : {}),
-      // F116-5: the line the server last placed the card on stays shown until the next read of the lines.
+      // the line the server last placed the card on stays shown until the next read of the lines.
       ...(before?.line !== undefined ? { line: before.line } : {}),
-      // F187-4: the card number (`#20`), its slot, run state and command summary the server sent stay shown
+      // the card number (`#20`), its slot, run state and command summary the server sent stay shown
       // after an edit until the next read; dropping them blanked the card number on every save.
       ...(before?.cardRef !== undefined ? { cardRef: before.cardRef } : {}),
       ...(before?.slot !== undefined ? { slot: before.slot } : {}),
@@ -168,7 +168,7 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
   const shownEdges = new Map(graph.edges.map((edge) => [edge.id, edge] as const))
   const edges: FlowGraphEdge[] = model.edges.map((e) => {
     const shown = shownEdges.get(e.key)
-    // F116-5: an arrow keeps the line it carried while its ends stay the same.
+    // an arrow keeps the line it carried while its ends stay the same.
     const same = shown && shown.source === e.source && shown.target === e.target ? shown : undefined
     return {
       id: e.key, source: e.source, target: e.target, edgeClass: 'execution', editable: true,

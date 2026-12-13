@@ -131,7 +131,7 @@
 // - the document [업로드] of the plan (any DocumentIoGroup) is this window's [JSON 가져오기]: a request
 //   with initialMode 'import' opens the import window once the plan is read; the window tells its dirty state for the
 //   plan's .json download.
-// - the earlier change the earlier implementation: the plan of a WP card in its Flow's run (the request's `card`) is edited by its writer while the
+// - the plan of a WP card in its Flow's run (the request's `card`) is edited by its writer while the
 //   Flow runs, and the bar's [제출] (after [저장], off while edits are unsaved) registers it as the card's result — or, after a
 //   rejection, puts it back in review (useWorkPlanEditor.submit).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'

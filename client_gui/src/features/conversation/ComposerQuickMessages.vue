@@ -49,7 +49,7 @@
       <span v-if="items.length === 0" class="conv-quick-empty" data-test="conv-quick-empty">{{ t('gui.quickMessages.empty') }}</span>
     </div>
     <span v-if="notice" class="conv-quick-notice" role="status" data-test="conv-quick-notice">{{ notice }}</span>
-    <!-- 0126 (0002-CH): the two actions are glyphs only (＋ / ✎, ✓ while editing); the words stay as their name and tooltip. -->
+    <!-- 0126: the two actions are glyphs only (＋ / ✎, ✓ while editing); the words stay as their name and tooltip. -->
     <div v-if="canEdit" class="conv-quick-actions">
       <button
         type="button"
@@ -355,7 +355,7 @@ function onItemKey(event: KeyboardEvent, item: QuickMessage, index: number): voi
   cursor: pointer;
 }
 
-/* 0126 (0002-CH): ＋ a little larger than the other glyphs. */
+/* 0126: ＋ a little larger than the other glyphs. */
 .conv-quick-act--add {
   width: 26px;
   font-size: 17px;

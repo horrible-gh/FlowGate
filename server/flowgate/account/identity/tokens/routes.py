@@ -434,7 +434,7 @@ def _issue_token(
     )
 
     # Step 8: build worker mention (when doc_ref + sequence head exist)
-    # Continuous work (the earlier change): a continuation token swaps the mention's Q-guard for the
+    # Continuous work: a continuation token swaps the mention's Q-guard for the
     # delegation/unmanned/no-stop/autonomous block (mention_service continuous branch).
     if wire_scope == "chat":
         # the browser used to assemble this text itself and throw the
@@ -650,7 +650,7 @@ def _build_mention_for_token(
     # document the current step builds upon. Defaults to the spine doc for the first
     # step or a sequence-less doc; threading fields keep using parent_doc regardless.
     head_context_doc = parent_doc
-    # #1 / the earlier implementation: Section 3 'Reference documents' should carry the two most
+    # #1 / Section 3 'Reference documents' should carry the two most
     # recent predecessor documents (the previous step's result + the one before it)
     # so the worker receives "previous + previous-previous + R" = 3 docs. This mirrors
     # advance_workflow (workflow_decision_service) — the client (NextActionModal) only

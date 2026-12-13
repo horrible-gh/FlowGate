@@ -1,4 +1,4 @@
-// Where a Flow terminal is drawn (0078 · 0015-T A): the floating window (Modeless) or filling the whole Designer area
+// Where a Flow terminal is drawn: the floating window (Modeless) or filling the whole Designer area
 // under the Flow tab strip (Designer — the Canvas and the bottom Inspector · Minimap places, all of it; nothing split).
 // - `designer[flowId]`: the Flow's terminal fills the Designer. Remembered per Flow for as long as the Host lives; a
 //   terminal opens floating the first time, and [✕] (the shell ends) forgets it, so the next one opens floating too.

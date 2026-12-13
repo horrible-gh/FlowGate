@@ -171,7 +171,7 @@ def _ts(doc_id: str, revision: int, runner_id: str, write: Callable[[], object])
         with runner._admission_lock, store.transaction():
             written = effect()
     else:
-        # v02test.0081: the report the admission opens is written under the TS's guard (its Flow's), so the
+        # the report the admission opens is written under the TS's guard (its Flow's), so the
         # effect's transaction must be that guard, never a plain one (``GuardNotHeld``). Same boundary as the
         # v0.1 approval (``pipeline_service``): admission lock first, then the guard.
         from flowgate.flow.graph.ports.card_document_ports import dedicated_write  # noqa: PLC0415
@@ -239,7 +239,7 @@ def _tr2(flow_id: str, doc_id: str, revision: int, issuer: str, permissions, wri
 
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     from flowgate.delivery.report.tr2 import service as tr2_service  # noqa: PLC0415
-    # F99-5: a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
+    # a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
     # still completes. Otherwise the call still enters ``approve`` so its request-key replay and the
     # rollback of an interrupted (stale in_progress) attempt run first; ``approve`` then refuses the
     # new attempt with ``tr2_retired`` before any attempt, backup or source change, and the hook

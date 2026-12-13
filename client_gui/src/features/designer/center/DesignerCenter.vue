@@ -6,11 +6,11 @@
        S3+S4: the Canvas's structure edits go to the session's draft actions.
        Revert / verification / Run are toolbar tools. No
        Edit / Finish editing — a Flow that already ran is edited right on the Canvas (the session picks
-       what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
+       what it shows). Nothing is laid over the Canvas — no saving / refused-save /
        Verification note (the edit note is gone); a refused save reads the Flow again by itself, and the
        problems a Verification or a refused Run reported only mark their cards / lines on the Canvas.
        the session's [선택] mode and the Flow's whole Selection go to the
-       Canvas, and the Selection it reports in that mode comes back to the session. the earlier change the earlier implementation: a
+       Canvas, and the Selection it reports in that mode comes back to the session. a
        drop of one card or of the selection goes to the session as one move (one undo entry).
        the density's move step (`move-step`, the Shell's) goes to the Canvas.
        a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
@@ -25,7 +25,7 @@
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
-    <!-- F160-3: the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
+    <!-- the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
     <FlowTabStrip
       :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
@@ -42,7 +42,7 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
+    <!-- the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
     <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState
@@ -190,7 +190,7 @@ function openCardMerge(flowId: string, nodeKey: string) {
 }
 
 /**
- * F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
+ * the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
  * window (DesignerGitPanel listens for `fg:open_git_conflict`); the dialog closes, the operation goes on once it is resolved.
  */
 function openTimeMachineConflict(mergeId: number) {
@@ -207,7 +207,7 @@ function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
-/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+/** the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
 const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
@@ -313,22 +313,22 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
-// F154-7: the shared settings window of a multi-selection.
+// the shared settings window of a multi-selection.
 const multiSettings = computed(() => props.center.multiSettings.value)
-/** F154-7: Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
+/** Ctrl / Cmd + C · X · V on the Canvas (the Edit menu's paths). */
 function onCardEdit(flowId: string, command: 'copy' | 'cut' | 'paste', nodeIds: readonly string[]) {
   if (command === 'paste') props.center.pasteNodes(flowId)
   else if (nodeIds.length && command === 'copy') props.center.copyNodes(flowId, nodeIds)
   else if (nodeIds.length) props.center.cutNodes(flowId, nodeIds)
 }
-// F137: the card discard confirmation and its Flow's card titles.
+// the card discard confirmation and its Flow's card titles.
 const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
 const cardDiscardTitles = computed(() => {
   const flowId = cardDiscard.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
-/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+/** the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
 const timeMachineNumbers = computed(() => {
   const flowId = timeMachine.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
@@ -360,10 +360,10 @@ const timeMachineNumbers = computed(() => {
   overflow: hidden;
 }
 
-/* F116-9: the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
+/* the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
    height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
    inset 0) — here it is a flex item instead, keeping at least 30% of the area.
-   F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
+   no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
 .designer-center-canvas-area > :deep(.flow-canvas) {
   position: relative;
   inset: auto;

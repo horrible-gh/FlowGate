@@ -460,7 +460,7 @@ def check_target_view(project_id: Optional[str], group_id: str, selected: Option
              "default": {branch, checked, error, unmerge_supported, warnings}}}
 
     ``selected`` is the stored ``merge_target_branch`` (None: the work base is inherited). A cached list is served
-    stale-while-revalidate (CHECK_TARGET_CACHE_SEC / CHECK_TARGET_REFRESH_SEC, the earlier change);
+    stale-while-revalidate (CHECK_TARGET_CACHE_SEC / CHECK_TARGET_REFRESH_SEC);
     ``refresh`` skips it and waits for a computation (a running one is joined). One CHECK_TARGET_BUDGET_SEC budget
     covers the whole view -- the basis, the wait for the candidates and the current / default states; when it runs
     out the view is ``timeout`` with no candidates and unchecked states. That negative snapshot is cached for

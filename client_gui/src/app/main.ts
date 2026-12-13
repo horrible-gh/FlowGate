@@ -16,7 +16,7 @@ import { loadCurrentUser, setCurrentUser } from '@/core/auth/currentUser'
 import { installDevice } from '@/core/device'
 import { startFlowAttachmentOperations } from '@/features/flowAttachments/operations'
 
-// Mirrors client/src/main/main.ts's bootstrap exactly (the earlier implementation: auth reuse, not a
+// Mirrors client/src/main/main.ts's bootstrap exactly (auth reuse, not a
 // second policy): recover the access token for an F5 refresh, rotate it up-front if
 // it is near/already expired, and validate it once against the server before the
 // router guard makes its first decision.

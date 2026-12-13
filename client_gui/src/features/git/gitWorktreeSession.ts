@@ -95,7 +95,7 @@ export const WORKTREE_NOTICE_CODES: readonly string[] = [
   'ownership_unavailable',
 ]
 
-// Merge / follow-up push / Fetch refusals with their own notice text (the earlier implementation, ).
+// Merge / follow-up push / Fetch refusals with their own notice text.
 export const APPLY_NOTICE_CODES: readonly string[] = [
   'graph_execution_active',
   'merge_conflict_open',
@@ -747,7 +747,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
 // DesignerGitPanel provides this to the worktree area beside the 0033 GIT_PANEL_CONTEXT: the
 // session, and the worktree diff intent only the panel can raise.
 // the intent opens the panel's Center Diff, the Git modeless `Diff` tab
-// detail (0067-R §6); nothing goes up to the Designer Center any more.
+// detail; nothing goes up to the Designer Center any more.
 
 export interface GitWorktreeContext {
   worktree: GitWorktreeSession

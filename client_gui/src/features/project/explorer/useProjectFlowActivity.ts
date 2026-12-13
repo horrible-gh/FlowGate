@@ -1,4 +1,4 @@
-// F91-19: the run / chat marks of a Project's Flows — one read on open, again on the stream's first open, the events,
+// the run / chat marks of a Project's Flows — one read on open, again on the stream's first open, the events,
 // a resync and `online` while the stream is not open.
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useProjectStore, type ProjectFlowActivity, type ProjectFlowRunStatus } from '@/features/project'

@@ -56,7 +56,7 @@ def evidence(flow_id, node):
         decision = decision_repository.valid_approval(flow_id, node['node_key'], slot, doc)
         if not decision:
             continue
-        # F172-24: a test report (TSR) a person approved is judged on its body alone, and so is the instruction
+        # a test report (TSR) a person approved is judged on its body alone, and so is the instruction
         # approved with it; its result's state (FAIL, stale, none) never holds the card back.
         check = gates.require_body if str(doc.get('type_code') or '').upper() == 'TSR' else gates.require_gates
         try:

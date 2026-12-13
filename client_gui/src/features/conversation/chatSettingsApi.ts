@@ -125,7 +125,7 @@ export async function saveChatDocSettings(chatId: string, patch: ChatDocSettings
 }
 
 // ── My AI preferences ──────────────────────────────────────
-// The ⚙ AI tab's Title generation AI (F108-6: its Max repeats row is gone; AI management › Other settings keeps it): the existing GET/PATCH /me/ai-preferences (v02test.0089), the same API
+// The ⚙ AI tab's Title generation AI (its Max repeats row is gone; AI management › Other settings keeps it): the existing GET/PATCH /me/ai-preferences, the same API
 // the AI management screen uses — nothing new on the server.
 export async function fetchMyAiPrefs(): Promise<MyAiPrefs> {
   return call(() => getRequest<MyAiPrefs>(`${API}/me/ai-preferences`))

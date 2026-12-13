@@ -779,7 +779,7 @@ def _preview_apply_blocker(*, sequence_decided: bool, target_seq: Optional[int],
     return None
 
 
-# ── the earlier implementation — card mode ─────────────────────────────────────
+# ── card mode ─────────────────────────────────────
 # Once this plan has rows in the sequence, a plan step is matched to the row that serves
 # its card (``source_wp_card_id``, classified by work_plan_card_identity for legacy rows),
 # never to "the N-th row of type X". Keep projects onto those rows and refuses an order
@@ -1523,7 +1523,7 @@ def apply(*, doc: dict, owner_doc: dict, plan: dict, plan_path: Path, providers:
             "rows": unresolved, "acknowledge_code": "legacy_card_unresolved",
         })
     steps = list(plan.get("steps") or [])
-    # F99-5: a plan saved before the retirement may still hold T2 (→ TR2) cards. Applying it
+    # a plan saved before the retirement may still hold T2 (→ TR2) cards. Applying it
     # would pour new T2 instructions onto the sequence, so it is refused before anything is written.
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     retired_keys = [s.get("key") for s in steps if retirement.is_retired_type(s.get("type"))]

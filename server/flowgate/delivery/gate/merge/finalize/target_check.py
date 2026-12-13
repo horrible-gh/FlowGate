@@ -160,7 +160,7 @@ def _raise_if_base_slot_unavailable(basis: CheckTargetBasis, own_merge_id: Optio
     """The project base target's existing slot checks: an open conflict / stopped merge, tracked local changes, and
     another open attempt into the base (in use). ``own_merge_id`` is the caller's own attempt, never "another".
     The tracked-change read happens only when nothing is stopped; it failing refuses (``gate_git_unavailable``).
-    ``tracked_changes=False`` (the candidate list, the earlier change) leaves that one Git read to the single
+    ``tracked_changes=False`` (the candidate list) leaves that one Git read to the single
     judgement; the other checks read the ledger and the checkout's MERGE_HEAD file only."""
     from flowgate.infra.git.locks.mutex import base_merge_in_progress, guard_base_free
 

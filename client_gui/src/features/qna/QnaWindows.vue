@@ -61,7 +61,7 @@
         </ul>
 
         <div v-if="windowItem(win.itemId)!.answerable && availability.answer.visible" class="inspector-qna-answer" data-test="qna-window-form">
-          <!-- 0016-CH: the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
+          <!-- the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
           <div v-if="windowItem(win.itemId)!.options.length" class="inspector-qna-options" role="group" :aria-label="t(k('options'))">
             <button
               v-for="option in windowItem(win.itemId)!.options"
@@ -291,7 +291,7 @@ function windowSub(item: QnaItemView): string {
 }
 
 /**
- * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; the earlier implementation: a
+ * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; a
  * superseded document too): the window says so.
  */
 const readOnlyReason = computed(() => {

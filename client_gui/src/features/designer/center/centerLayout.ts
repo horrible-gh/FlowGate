@@ -63,7 +63,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
 
   /**
    * Puts movable Nodes of a ready Graph at new positions and saves them (a Node not movable, unknown or
-   * already there stays). the earlier change the earlier implementation: the one path of every move — a drop, alignment / distribution,
+   * already there stays). the one path of every move — a drop, alignment / distribution,
    * auto-layout, and an undone / redone move. The draft keeps the same positions. The moves made.
    */
   function placeNodes(flowId: string, placements: readonly NodePlacement[]): NodeMove[] {
@@ -129,7 +129,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     layoutRunSeq += 1
     const run = layoutRunSeq
     layoutRuns.set(flowId, run)
-    // The sizes of the moment the command is given (0005-L §2.1).
+    // The sizes of the moment the command is given.
     const sizes = nodeSizes.value[flowId] ?? {}
     if (!needsLayoutBasis(graph) || !source.loadLayoutGraph) return layOut(flowId, direction, sizes)
     const view = deps.graphView(flowId)

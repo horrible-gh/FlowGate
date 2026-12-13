@@ -127,7 +127,7 @@ export function toRunChange(raw: RawRunChange): WorkChangeActivity {
   }
 }
 
-// ── the earlier change the discussion: AI attachment upload requests in the chat ──────────────
+// ── AI attachment upload requests in the chat ──────────────
 type RawRecord = Record<string, unknown>
 const rec = (value: unknown): RawRecord => (value && typeof value === 'object' && !Array.isArray(value) ? (value as RawRecord) : {})
 const txt = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)

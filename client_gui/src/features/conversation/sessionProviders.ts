@@ -85,7 +85,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
 
   /**
    * Shows the chat's AI and returns it (null while the AI list is not ready). Its own pick when that is still offered;
-   * else — the earlier change — the AI that last answered in it (`answered`) when still offered; else my default AI.
+   * else — the AI that last answered in it (`answered`) when still offered; else my default AI.
    * Falling back to my default because the chat's AI (its pick or the AI that answered last) can no longer be used is
    * said on screen (`chat_ai_fallback`, naming that AI): the AI never changes silently.
    */

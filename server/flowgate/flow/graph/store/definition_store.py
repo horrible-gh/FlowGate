@@ -113,7 +113,7 @@ def replace_draft_content(flow_id: str, nodes: list[dict], edges: list[dict]) ->
 
 
 def rebase_draft(flow_id: str, draft_version: int, base_revision_no: int) -> int:
-    """F187-2: the draft an idle run's save adoption confirmed (``confirm.adopt_saved_draft``) stays as the Flow's draft,
+    """the draft an idle run's save adoption confirmed (``confirm.adopt_saved_draft``) stays as the Flow's draft,
     on the revision it became, with its version: a later save still compares its ``draft_version`` with it, so a save
     made on an older read is refused (``draft_version_conflict``) instead of starting a new draft over the adopted
     one. ``updated_at`` is left as it was (``settled_draft``). Returns affected rows."""
@@ -124,7 +124,7 @@ def rebase_draft(flow_id: str, draft_version: int, base_revision_no: int) -> int
 
 
 def settled_draft(flow_id: str, record: Optional[dict] = None) -> bool:
-    """F187-2: ``record`` (the Flow's draft when omitted) holds nothing to confirm: it is the draft an idle run's save
+    """``record`` (the Flow's draft when omitted) holds nothing to confirm: it is the draft an idle run's save
     adoption made the latest revision of (``rebase_draft``) — on that revision, the version it was made from, saved no
     later than it was confirmed, the same nodes and edges."""
     record = record if record is not None else draft(flow_id)

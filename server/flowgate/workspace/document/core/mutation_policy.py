@@ -1,4 +1,4 @@
-"""Central actor-aware mutation policy and route inventory metadata (the earlier change)."""
+"""Central actor-aware mutation policy and route inventory metadata."""
 from __future__ import annotations
 
 import json
@@ -86,7 +86,7 @@ def principal_from_request(request: Request) -> MutationPrincipal:
 
 
 def _lease_run_live(run_id: Optional[str]) -> bool:
-    """SS3 cause 3 / the earlier implementation: is the lease's OWN run still alive?
+    """SS3 cause 3 / is the lease's OWN run still alive?
 
     Shares ai_invoke_service.is_run_live so the 423 body and the screen it drives
     can never again say two different things. Deferred import -- mutation_policy is

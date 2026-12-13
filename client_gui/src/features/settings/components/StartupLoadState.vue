@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-// F127-2: the read of the start-time values (/system/startup-settings) on the screen that shows some of
+// the read of the start-time values (/system/startup-settings) on the screen that shows some of
 // them. It is reported on its own, apart from the screen's other API (/system/runtime-settings and the
 // like): a failure of that read does not hide these lines, and a failure of this one shows here with a
 // retry (as the former Server startup settings screen did) instead of the lines silently missing. Nothing is drawn

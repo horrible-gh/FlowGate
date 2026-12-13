@@ -137,7 +137,7 @@ function openDiff() {
   display: inline-flex;
 }
 
-/* Touch (F91-13): 34px rows; the diff button is always shown at 28px, its touch area 44px wide and row-high. */
+/* Touch: 34px rows; the diff button is always shown at 28px, its touch area 44px wide and row-high. */
 html[data-device]:not([data-device='desktop']) .dx-row {
   min-height: 34px;
 }

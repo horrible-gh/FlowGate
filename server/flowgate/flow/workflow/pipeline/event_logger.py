@@ -41,7 +41,7 @@ EVT_CONTINUOUS_WORK_ENDED = "continuous_work_ended"
 #   terminal event yields a distinct "continuous work failed" alarm without reviving the 0118 per-step flood.
 #   See dashboard_service._NOTIFICATION_EVENT_TYPES.
 EVT_CONTINUOUS_WORK_FAILED = "continuous_work_failed"
-# EVT_TEST_RUN_REPAIR / EVT_TEST_RUN_REPAIR_EXHAUSTED — the earlier change: the
+# EVT_TEST_RUN_REPAIR / EVT_TEST_RUN_REPAIR_EXHAUSTED — the
 #   test-run auto-recovery loop (engine_recipe_service.handle_run_failure). When an unmanned chain's
 #   server-side test_run dies on an ENVIRONMENT failure (setup/tool/PATH — the test never ran), the
 #   system re-fires it up to MAX_REPAIR_ATTEMPTS with a fresh repair token instead of stopping. Each

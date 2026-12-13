@@ -1,6 +1,6 @@
 <template>
   <!-- On a phone or tablet the row is a <label> of its checkbox: its padding and gaps press the checkbox, while the
-       name button and the row buttons keep their own actions (F91-17). The PC row stays a <div>. -->
+       name button and the row buttons keep their own actions. The PC row stays a <div>. -->
   <component
     :is="isDesktop ? 'div' : 'label'"
     class="gw-row"
@@ -71,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-// one worktree file line (the earlier implementation): selection check, state letter,
+// one worktree file line: selection check, state letter,
 // file name (full path as tooltip), protection tag, revert or remove, Stage or unstage. What it
 // may do is the server's `can*` flags only — nothing is guessed from the path. The name opens the
 // file's Center Diff; that is a read and stays open to read-only users too. The 0033 GitFileRow

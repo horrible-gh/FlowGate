@@ -1,5 +1,5 @@
 <template>
-  <!-- F137: a card's discard confirmation (Discard card) — asked once, the reason optional. It says what stays (the card,
+  <!-- a card's discard confirmation (Discard card) — asked once, the reason optional. It says what stays (the card,
        greyed, with its instruction and report) and what moves on (its AI work stops, the cards below it and the Flow no
        longer wait for it), and that Undo discard takes it back. A refusal shows the server's reason; a Undo discard that was
        refused opens it with that reason only. -->
@@ -90,7 +90,7 @@ watch(() => props.dialog?.seq, () => { reason.value = '' })
 
 const running = computed(() => props.dialog?.phase === 'running')
 const cardTitle = computed(() => {
-  // F154-7: a multi-selection's confirmation names every card it discards.
+  // a multi-selection's confirmation names every card it discards.
   const nodeIds = props.dialog?.nodeIds?.length ? props.dialog.nodeIds : [props.dialog?.nodeId ?? '']
   return nodeIds.map((nodeId) => props.titles.get(nodeId) || nodeId).join(', ')
 })

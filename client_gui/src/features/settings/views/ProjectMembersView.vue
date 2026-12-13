@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-// Settings › Project › Members (v02test.0090, design 0004-D §6.1 · Q2-A): who holds which role on this
+// Settings › Project › Members: who holds which role on this
 // project — people (directly) and teams. A project administrator opens it and manages it without
 // being a system administrator.
 //
@@ -297,7 +297,7 @@ const rows = computed<Row[]>(() => [
   })),
 ])
 
-// v02test.0090 (F90-12): 20 rows a time; another project goes back to page 1.
+// 20 rows a time; another project goes back to page 1.
 const {
   pageItems: rowsPage,
   rangeLabel: rowsRange,

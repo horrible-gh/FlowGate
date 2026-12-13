@@ -38,7 +38,7 @@
         >{{ t(`gui.git.worktree.nav.${name}`) }}</button>
       </div>
       <!-- Every tab stays mounted while the window is open, so a switch keeps its scroll, input
-           and selection (0067-R §3-4); only the active one is shown. -->
+           and selection; only the active one is shown. -->
       <div
         v-for="name in TABS"
         v-show="tab === name"

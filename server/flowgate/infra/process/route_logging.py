@@ -77,7 +77,7 @@ class _FileLogForwarder(logging.Handler):
 
 
 def forward_to_file_log(logger: logging.Logger, level: int = logging.WARNING) -> logging.Logger:
-    """Make ``logger``'s records of ``level`` and above reach ``logs/default.log`` (the earlier change: the merge
+    """Make ``logger``'s records of ``level`` and above reach ``logs/default.log`` (the merge
     target lookup's diagnostic line had been written to a handler-less root since 0119). Idempotent."""
     if not any(isinstance(handler, _FileLogForwarder) for handler in logger.handlers):
         logger.addHandler(_FileLogForwarder(level=level))

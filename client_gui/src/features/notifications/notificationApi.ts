@@ -78,7 +78,7 @@ export async function fetchNotificationFeed(projectId: string, options: Notifica
   return (await (options.background ? getRequest<NotificationFeed>(path, { limit: 50 }, { background: true }) : getRequest<NotificationFeed>(path, { limit: 50 }))).data
 }
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-9) — the AI activity inside a project's Flows that every viewer of the project sees
+ * the AI activity inside a project's Flows that every viewer of the project sees
  * (`GET /api/v1/ai-invoke/flow-activity?project_id=`, the project's read permission), not only who started it:
  * - `flows`: each Flow with a live AI run of any kind and how many (`group_id`, `ai_runs`) — the bell's progress mark;
  * - `responders`: each live automatic Q&A responder with the card whose question it answers — the run tab's

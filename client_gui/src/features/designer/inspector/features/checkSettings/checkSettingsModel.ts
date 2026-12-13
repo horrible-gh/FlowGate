@@ -7,8 +7,8 @@ export type CheckScope = 'merge' | 'commit' | 'hold'
 /** The candidate lookup's own status as the server answered it (`merge_target_state.status`). */
 export type CheckLookupStatus = 'ok' | 'empty' | 'timeout' | 'failed' | 'git_unavailable'
 /**
- * Where the shown candidates come from: this answer, the kept confirmed list (0006-T §2), the stored / inherited names
- * alone while no confirmed list exists after a timeout / failure (`unverified`, the earlier change), or nowhere.
+ * Where the shown candidates come from: this answer, the kept confirmed list, the stored / inherited names
+ * alone while no confirmed list exists after a timeout / failure (`unverified`), or nowhere.
  */
 export type CheckOptionsSource = 'live' | 'cache' | 'unverified' | 'none'
 export const CHECK_LOOKUP_STATUSES: readonly CheckLookupStatus[] = ['ok', 'empty', 'timeout', 'failed', 'git_unavailable']
@@ -28,7 +28,7 @@ export interface CheckSettingsView {
   readonly defaultTarget?: string | null
   readonly targetEnabled?: boolean
   readonly targetError?: string | null
-  /** Display only (0006-T §3.2): never a reason the target cannot be chosen. */
+  /** Display only: never a reason the target cannot be chosen. */
   readonly lookupError?: string | null
   readonly lookupStatus?: CheckLookupStatus | null
   readonly optionsSource?: CheckOptionsSource
@@ -91,7 +91,7 @@ export interface CheckSettingsInput {
   /** each field's save state (the context's `fieldStates`). */
   readonly fieldStates?: Readonly<Record<string, FieldSaveState>>
   /**
-   * 0006-T §2: the last candidates the server confirmed (lookup ok / empty) for this very project, flow, card and work
+   * the last candidates the server confirmed (lookup ok / empty) for this very project, flow, card and work
    * base, still inside their validity; null when there is none. Used only while the live lookup timed out / failed.
    */
   readonly cachedTargets?: readonly string[] | null
@@ -148,7 +148,7 @@ export function checkSettingsView(input: CheckSettingsInput): CheckSettingsView 
   const lookupStatus = oneOf(state?.status, CHECK_LOOKUP_STATUSES)
   // Only a confirmed lookup (or an answer without lookup facts) lists live candidates; names beside a failure are not.
   const liveOptions = !state || lookupStatus === 'ok' || lookupStatus === 'empty' ? input.node?.mergeTargetOptions ?? [] : []
-  // 0006-T §3.3: the live answer's candidates when it has any, else the kept confirmed list after a timeout / failure.
+  // the live answer's candidates when it has any, else the kept confirmed list after a timeout / failure.
   const usable = lookupStatus !== null && CACHE_USABLE_LOOKUPS.includes(lookupStatus)
   const cached = usable ? input.cachedTargets ?? [] : []
   // (replaces the earlier implementation's lock): with no confirmed list at all after a timeout / failure (a first
@@ -180,7 +180,7 @@ export function checkSettingsView(input: CheckSettingsInput): CheckSettingsView 
     target,
     targetStored,
     defaultTarget,
-    // 0006-T §3.2: a candidate (live, kept, or the unverified stored / inherited names) and no safety lock; a lookup
+    // a candidate (live, kept, or the unverified stored / inherited names) and no safety lock; a lookup
     // error alone never locks the choice.
     // a save of another field on its way is no lock (the writes are queued).
     targetEnabled: scope === 'merge' && targetOptions.length > 0 && reason === null,

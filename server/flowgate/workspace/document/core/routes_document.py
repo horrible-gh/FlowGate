@@ -131,7 +131,7 @@ def get_document(
     except Exception:  # noqa: BLE001 — display-only extras must not break document lookup
         pass
     # TR work-scope check result. It lives in meta, but is unfolded here so the
-    # screen never parses the meta string itself. the earlier implementation: with no stored verdict, if
+    # screen never parses the meta string itself. With no stored verdict, if
     # the type is checked and the body has a changed-files section, an unevaluated verdict
     # carrying only the declared list read from the body is shipped instead — to remove the
     # symptom where the sidebar's work-scope card vanished entirely on a document submitted

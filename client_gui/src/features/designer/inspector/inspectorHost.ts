@@ -15,7 +15,7 @@ export type InspectorHostIntent =
   | { readonly kind: 'select-node'; readonly nodeId: string }
   /**
    * Read a Flow's Canvas again quietly (after a change that sends no event): the given open Flow, or the
-   * selected (active) Flow when none is given. the earlier change the earlier implementation: an answer that comes after another
+   * selected (active) Flow when none is given. An answer that comes after another
    * Flow tab was activated names the Flow it was asked for.
    */
   | {

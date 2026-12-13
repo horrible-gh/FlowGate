@@ -1,5 +1,5 @@
 <template>
-  <!-- settings tab (row, the earlier implementation): the run settings of the selected
+  <!-- settings tab (row): the run settings of the selected
        Node. A thin container: the composables read and save, the models decide the values, the choices and
        availability.
        drawn as v7 draws it (insp.js execSettings / testSettings), on every
@@ -12,7 +12,7 @@
        keeps the three of its sequence row (0048, useSettings) and the rest is drawn off. A failed read with
        nothing shown is the read failure icon (why: its tooltip) with a ↻ retry, as on every settings form.
        the progress-after-review row is gone with its setting;
-       a RUN card whose instruction is used has the Instruction AI row under it (O2 0007-TR §4-1: none = the run AI,
+       a RUN card whose instruction is used has the Instruction AI row under it (none = the run AI,
        then the assigned AI).
        a Graph card is also locked (the same 🔒 Running line, every control off) while its Flow's
        run is running, paused or stopping (`target.editLock`), without waiting for the settings read to say so.
@@ -33,7 +33,7 @@
        card opens; a value picked in it keeps it open. It opens above its row when the Inspector has no room under it
        (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no Instruction AI; a card that omits its instruction keeps its Instruction AI and Instruction review off with
        their values kept; Review count and Review criteria are off while the review AI is Disabled. No notice, warning, status or
-       explanation line is drawn, in the ⚙ window either (0003-CH: what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
+       explanation line is drawn, in the ⚙ window either (what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
        the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
        seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's Work AI, none in the case
        writing zone — whose window (Test run duration settings) holds Automatic cases · AI verdict [Case count | Fixed] · Time per run, and Count only while the
@@ -97,8 +97,8 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- F81 (0065-T, Mockup aitab.html): a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
-             brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
+        <!-- a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
+             brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; the card's
              `review_count`). With `scenario_pre_approval` the old Create cases and Run tests zones are drawn instead of Create · Run.
              One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a
              value differs from its default.
@@ -223,7 +223,7 @@
                 @click="toggleGear(item.role)"
               ><LineIcon name="settings" /></button>
             </InspectorControlRow>
-            <!-- 0031-T: the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
+            <!-- the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
                  Inspector's scroll area and its blocks (each a layout container) can no longer cut it. -->
             <Teleport to="body">
             <div
@@ -346,7 +346,7 @@
         </div>
         </div>
       </template>
-      <!-- F81: the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
+      <!-- the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
       <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test' && preApproval"
         layout="scenario"
         :title="t(k('test_zone.case_write'))"
@@ -472,7 +472,7 @@ const instructionReviewFields = computed(() => AI_ADVANCED_FIELDS.instructionRev
 /** a written instruction shows its instruction AI as Do not use (held). */
 const instructionHasBody = computed(() => instructionWritten(props.target.cardDocuments))
 const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSettingsValue(card.node.value, card.pending.value, 'instruction'), card.pending.value, instructionHasBody.value))
-/** F81: a test card has no instruction AI row; its rows are drawn once per zone. */
+/** a test card has no instruction AI row; its rows are drawn once per zone. */
 const shownRoleRows = computed(() => kind.value === 'test' ? roleRows.value.filter(item => item.role !== 'instruction') : roleRows.value)
 function roleLabel(role: string): string {
   if (role === 'execution' && kind.value === 'plan') return t(k('plan.run_ai'))
@@ -488,7 +488,7 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
 }
 /** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
-/** F81: the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
+/** the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
@@ -565,7 +565,7 @@ const gearGroups = computed(() => {
     const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
     const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
     const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
-    // F81: the Create instruction zone's ⚙ — the brief review AI and its count.
+    // the Create instruction zone's ⚙ — the brief review AI and its count.
     const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
     if (brief.length) out.instruction = brief
     return out
@@ -776,7 +776,7 @@ const instructionAiShown = computed(() => {
 /**
  * the older AI form (instruction AI row, Run settings block, instruction review block) is
  * drawn only for a Graph card whose settings answer has come without AI roles (`ai_roles` null or missing). Before
- * the answer (loading, a card just placed) none of it is drawn. the earlier change: a re-read after the settings
+ * the answer (loading, a card just placed) none of it is drawn. a re-read after the settings
  * context moved keeps the last answer drawn until the new one comes (useCardSettings `identity`).
  */
 const legacyAiShown = computed(() => source.value === 'card' && card.node.value !== null && !card.node.value.aiRoles)

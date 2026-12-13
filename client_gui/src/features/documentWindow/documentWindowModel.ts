@@ -52,7 +52,7 @@ export function documentBodyView(typeCode: string | null): DocumentBodyView {
 const INSTRUCTION_ROLE_SEGMENTS = new Set(['지시서', '지시', 'instruction', '指示書', '指示'])
 
 /**
- * F81-9 (0017-T): the title a document is shown with. A TS document is the test card's Scenario, never a Instruction: an old
+ * the title a document is shown with. A TS document is the test card's Scenario, never a Instruction: an old
  * TS stored as `… · Test · Instruction` (written while the TS sat in the instruction slot) shows `… · Test · Scenario`
  * wherever it opens — the document window from any opener (the Canvas, the document explorer, a notice) and the
  * Canvas Scenario button. Only a ` · `-separated role segment is replaced; the card's own name is kept as written.

@@ -13,7 +13,7 @@ document type).
   in a new guard scope"). The result binder accepts either token, first result only.
 - Any refusal (no root document to work from, no provider, a group AI run already in progress,
   the node no longer open) raises; ``node_dispatch.start_ai`` then records ``ai_invoke_failed``.
-- the earlier change the earlier implementation: the card's run settings ride the job (``node_dispatch``): its time limit is
+- the card's run settings ride the job (``node_dispatch``): its time limit is
   the run's budget (``continuation_step_timeout_sec``, honoured by a single run since the earlier implementation) and
   its restarts are the no-output retries on the same AI (``node_restart_max_attempts``). ``None`` keeps
   the engine's own single-run default (the per-document budget, no restart). The mention asks for the
@@ -21,7 +21,7 @@ document type).
   (the result binder binds that same type, asking the card as the dispatch did).
 - The card's review (review AI / count / basis) and what follows it (the approval) are not part of this
   start: they begin when this run has ended and released the group lease (``ai_run_end_hooks``).
-- the earlier change the earlier implementation: the same start serves both stages of an AI card with its instruction used
+- the same start serves both stages of an AI card with its instruction used
   (``node_dispatch``). The instruction stage asks for the card's instruction type; when the card's
   instruction line already has its (empty) document the AI writes into it — ``action_scope`` edit on that
   document, the shape of the v0.1 edit AI invoke, so no new document is made — with the Flow's root
@@ -29,12 +29,12 @@ document type).
   attached as a reference document (``ref_doc_ids``: the mention's reference section, as v0.1 hands a next
   step its instruction). The run's token is mapped with the stage it was started for (``map_token``'s ``stage``):
   what the instruction AI registers with it is never the node's result, however late its registration lands.
-- the earlier change the earlier implementation: the card's memos turned on for AI reading open the mention of both stages (and of every
+- the card's memos turned on for AI reading open the mention of both stages (and of every
   reissue of the run's token) as one "User memos" section (``card_memo_hooks``); none, or no handler: unchanged.
 - the earlier change T-B1e: before the memos, every document the run hands over (its start, target and reference
   documents and the card's line documents) is checked for a readable body (``ai_start_precheck``): an unreadable one
   puts the "unreadable documents" section between the memos and the mention; all readable: unchanged.
-- the earlier change the earlier implementation: a person may register the node's result with its dispatch token (the card line write) once
+- a person may register the node's result with its dispatch token (the card line write) once
   the AI start holds the group lease but before its token is mapped. The mapping guard then finds that result
   registered (its consume is committed before the Graph is told) and refuses the start, as for a node no longer
   open: the token is revoked and the AI never runs on a node a person already answered. The judgement is the run
@@ -193,7 +193,7 @@ def _start_card_document(flow_id: str) -> Optional[str]:
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
-    ``ref_doc_ids`` for the mention's reference documents). F116-4: after a join card, the result documents
+    ``ref_doc_ids`` for the mention's reference documents). After a join card, the result documents
     of the lines it joined are reference documents too (``graph_execution_hooks`` ``join_documents``)."""
     doc_ref = job.get("doc_ref")
     parent = db_documents.get_by_id(doc_ref) if doc_ref else None
@@ -284,7 +284,7 @@ def start_ai_invoke(job: dict) -> dict:
         messages = [value for value in (stage_note, stage_prompt) if value]
         if messages:
             decorated = invoke_mention_service.prepend_messages_section(decorated, messages, material_locale)
-        # v02gui.0029: the earlier cards approved after their review count ran out, as a section of its own (both stages).
+        # the earlier cards approved after their review count ran out, as a section of its own (both stages).
         from flowgate.flow.graph.ports import card_settings_ports                                # noqa: PLC0415
         notice = card_settings_ports.upstream_notice(dict(job, locale=material_locale) if compact else job)
         if notice:

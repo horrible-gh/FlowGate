@@ -43,7 +43,7 @@
                 <span class="fgs-hint" data-testid="root-env-override"><SettingsIcon name="info" size="sm" />{{ t('gui.settings.general.root.env_override') }}</span>
               </div>
             </template>
-            <!-- F127-2: the storage folder used to be edited on Server startup settings as well; now it is only here. -->
+            <!-- the storage folder used to be edited on Server startup settings as well; now it is only here. -->
             <!-- Its read is reported on its own (error + retry), apart from the storage-root read above. -->
             <StartupLoadState :keys="FOLDERS" :auto="auto" />
             <StartupSettingRows :keys="FOLDERS" :auto="auto" />
@@ -61,7 +61,7 @@
           </div>
         </div>
         <template v-else>
-          <!-- Flow work folder: flow_work_dir only (v02test.0186 F186-5). The value names the `work` folder itself;
+          <!-- Flow work folder: flow_work_dir only. The value names the `work` folder itself;
                blank means the server default, which the line then shows. As wide as the storage folder line. -->
           <div class="fgs-sec" data-card="flow-work">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.flow_work.title') }}</h3></div>
@@ -150,7 +150,7 @@
 //   storage_root never goes into a PATCH. /system/settings/storage-root (a different contract with
 //   other field names) is not used, not even as a fallback.
 // - Flow work folder, Scratch retention period and the attachment upload limit come from the rows of GET /system/settings,
-//   each drawn as one auto-saving line (AutoSettingRow, v02test.0186 F186-8): no save button, a value is saved when
+//   each drawn as one auto-saving line (AutoSettingRow): no save button, a value is saved when
 //   the field is left or Enter is pressed (the Scratch unit at once when it is chosen), and ↺ is there while the
 //   value differs from its default. They are separate saves on PATCH /system/settings:
 //   · Scratch: scratch_ttl_value and scratch_ttl_unit together, as strings, in ONE request — the
@@ -160,29 +160,29 @@
 //     the server's rule (scratch_retention.parse: digits not starting with 0, minute/hour/day, no overflow) is shown
 //     on the line with the old messages and never sent ("06" is refused, not read as 6). A stored pair that breaks
 //     the rule (unit week) stays on the line with that message, so a valid pair or ↺ (7 day) can be saved over it.
-//   · Attachment upload limit (v02test.0162 F162-4): attach_upload_max_mb alone, MB per file, 1~100. It replaced
+//   · Attachment upload limit: attach_upload_max_mb alone, MB per file, 1~100. It replaced
 //     the AI attachment read limit (attach_read_max_mb, gone: an AI reads up to this limit). The input is turned
 //     into a whole number in range before it is saved (over 100 → 100, not a number or 0 and below → 1); no range
 //     message is shown. The server applies the same rule and its answer fills the field again.
-//   · The AI iteration limit is no longer edited here (v02test.0096 F96-11): the max repeat count is a personal
+//   · The AI iteration limit is no longer edited here: the max repeat count is a personal
 //     setting only (⚙ AI tab, /me/ai-preferences, 1~30).
-//   · The title AI is no longer edited here (v02test.0096 F96-13): it is a personal setting only (⚙ settings › AI tab,
+//   · The title AI is no longer edited here: it is a personal setting only (⚙ settings › AI tab,
 //     /me/ai-preferences). The server's ai_title_provider stays as stored ('executor') and is not touched.
-//   · Flow work folder (v02test.0186 F186-5): flow_work_dir alone, the path of the `work` folder itself (test/flow,
+//   · Flow work folder: flow_work_dir alone, the path of the `work` folder itself (test/flow,
 //     test/line/NN, test/run/<run> below it are made without a setting). A blank stored value means the default
 //     FLOW_WORK_DIR_DEFAULT, which GET answers and the line shows. A cleared field (or ↺) sends a blank value
 //     (the stored one is cleared) and the line shows the default again; a blank field over an already default value
 //     is not a change. No restart needed. The field is as wide as the storage folder line and shows a long value whole
 //     on hover.
-// The screen carries no explanatory text, range or default (F162-4); the Restart required tags and the one-line
+// The screen carries no explanatory text, range or default; the Restart required tags and the one-line
 // environment variable notice stay.
 // A save is complete only when the PATCH answer carries the value(s) (Scratch: exactly the sent pair; the
 // upload limit: the server's corrected value, which then fills the field even when it is the value stored before)
 // AND a re-read GET agrees; otherwise the line shows an error, keeps the input (the re-read value is only the
 // stored value the line compares with, so the same input can be sent again) and the Autosave indicator reads
 // Not saved.
-// There is no unsaved-changes question on this screen any more (F186-8): nothing is left unsaved once a field is left.
-// F127-2: the Storage location card also carries the start-time storage folder (one place now, it used to be on
+// There is no unsaved-changes question on this screen any more: nothing is left unsaved once a field is left.
+// the Storage location card also carries the start-time storage folder (one place now, it used to be on
 // Server startup settings too) and the Design reopening folder, both saved to the system environment and tagged Restart required
 // (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref } from 'vue'
@@ -218,7 +218,7 @@ const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
 const FLOW_WORK_DIR_KEY = 'flow_work_dir'
 /** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
 const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
-/** Start-time folders shown in the Storage location card (F127-2), tagged Restart required. */
+/** Start-time folders shown in the Storage location card, tagged Restart required. */
 const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
 
 const { t } = useI18n()

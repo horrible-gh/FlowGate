@@ -1,4 +1,4 @@
-"""Server-side ports of the client-only mention builders (the earlier change).
+"""Server-side ports of the client-only mention builders.
 
 The in-app AI invoke must feed the worker the SAME text a human would have
 copied from the matching [copy mention] button (byte-identical principle,
@@ -58,7 +58,7 @@ _DESIGN_SINGLE_TEMPLATE = {
     "ja": "ワーカーさん、次のステップは{label}({code})です。次のステップを開始してください。\n対象: {docRef}",
 }
 
-# ── the earlier implementation: the previous-run handoff block ────────────────────────────
+# ── the previous-run handoff block ────────────────────────────
 # Added to a rework prompt ONLY when the run right before it on the same document was
 # stopped by the clock. Everything here is a label around data the server already
 # stored; the diagnosis sentence itself comes from the `ai_invoke_runs` row and, like
@@ -726,7 +726,7 @@ def build_rework_mention(
     # re-applies the same item's WorkPlan pre-instruction — the
     # reviewer never sees this (its own prompt is a different assembly, review_mention.py),
     # only the worker being asked to fix the document does. May raise
-    # PreInstructionAttachmentError (fail-closed, the earlier implementation); the caller decides cleanup.
+    # PreInstructionAttachmentError (fail-closed); the caller decides cleanup.
     pre = _resolve_rework_pre_instruction(doc_id)
     if pre:
         mention = prepend_pre_instruction_section(

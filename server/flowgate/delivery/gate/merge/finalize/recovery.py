@@ -177,7 +177,7 @@ def verify_refs(root, entries):
 def verify_abort_preservation(session, context):
     """Read shared refs even after our linked workspace was successfully removed."""
     target = merge_target.resolve_session_target(session)
-    # A released branch workspace keeps its tree (F168-2): no marker means this attempt
+    # A released branch workspace keeps its tree: no marker means this attempt
     # already gave it back, exactly like a removed tree did.
     released = (target.managed_workspace and not target.is_project_base
                 and merge_target.workspace_ownership(target) == merge_target.OWN_ABSENT)

@@ -19,7 +19,7 @@ the new trees and moves Git back, so nothing is half renamed.
 
 Refused (409, nothing changed) when ``new`` is already a key of the project
 (``module_identifier_taken``, the details name that group and whether it is archived — an archived
-group keeps its key, and is renamed like any other to free it, v02test.0040 the earlier implementation), while anything is running in one of
+group keeps its key, and is renamed like any other to free it), while anything is running in one of
 the module's groups (``module_rename_busy``, the details list what and where), or when a branch /
 worktree / directory of the new name is already there.
 
@@ -58,7 +58,7 @@ from flowgate.workspace.project.repository.module_rename import (
 from flowgate.infra.process.route_logging import forward_to_file_log
 
 # A plain getLogger(__name__) propagates to a handler-less root: no line of a rename (not even its success) reached
-# logs/default.log. forward_to_file_log hands INFO and above to LogAssist's file handlers (v02test.0040 the earlier implementation).
+# logs/default.log. forward_to_file_log hands INFO and above to LogAssist's file handlers.
 _log = forward_to_file_log(logging.getLogger(__name__), logging.INFO)
 _log.setLevel(logging.INFO)
 
@@ -343,7 +343,7 @@ def _ref_exists(base: Path, ref: str) -> bool:
 class _Refs:
     """The local and origin branch refs of ``base``, read with one ``git for-each-ref``.
 
-    One Git process per check instead of up to three ``show-ref`` per group (0004-CH: each Git call
+    One Git process per check instead of up to three ``show-ref`` per group (each Git call
     costs 0.5-0.7 s on stg, held under the module's Flow locks). Falls back to ``show-ref`` per ref
     when the listing fails.
     """
@@ -429,7 +429,7 @@ def _revert_git(base: Optional[Path], plans: list[_BranchMove]) -> None:
             _log.error("module rename: git revert failed for %s", plan.group_id, exc_info=True)
 
 
-# ── limits (v02test.0040 the earlier implementation) ────────────────────────────────────────────────────────────────
+# ── limits ────────────────────────────────────────────────────────────────
 
 from flowgate.shared import fixed_tuning as _fixed_tuning  # noqa: E402 -- both limits are fixed in code
 
@@ -526,7 +526,7 @@ def rename_module(project_id: str, old: str, new: str, actor: Optional[str] = No
 
     Every outcome reaches ``logs/default.log``: a refusal (``ModuleRenameRefused``) as a warning with its code
     and details, any other failure as an exception record (re-raised, the rollback unchanged), a success as an
-    info line with its duration and document count (v02test.0040 the earlier implementation)."""
+    info line with its duration and document count."""
     started = time.perf_counter()
     try:
         return _rename_module(project_id, old, new, actor, started)
@@ -564,7 +564,7 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
     docs = store._fetch_all(
         "SELECT * FROM documents WHERE project_id = ? AND (module = ? OR group_id IN ("
         + (",".join("?" for _ in group_ids) or "NULL") + "))", [project_id, old, *group_ids])
-    # Before any lock (v02test.0040 the earlier implementation): too large is refused first — waiting for running work to end would
+    # Before any lock: too large is refused first — waiting for running work to end would
     # not help it — and without touching a Flow lock or the path namespace.
     _refuse_too_large(docs, group_ids)
     _refuse_busy(busy_reasons(project_id, group_ids))
@@ -621,7 +621,7 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
 
 
 def _refuse_taken(store, project_id: str, new: str) -> None:
-    """409 ``module_identifier_taken`` naming the holder (v02test.0040 the earlier implementation: and whether it is archived).
+    """409 ``module_identifier_taken`` naming the holder (and whether it is archived).
 
     An archived group keeps holding its identifier (its documents' ids carry it); the message says the
     holder is archived — the default tree hides it — and how to free the identifier: change that group's

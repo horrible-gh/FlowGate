@@ -125,7 +125,7 @@ def current_run(flow_id: str) -> Optional[dict]:
 
 
 def project_active_runs(project_id: str) -> list[dict]:
-    """F91-20: ``active_run`` of every Flow of one project in one read."""
+    """``active_run`` of every Flow of one project in one read."""
     if not available():
         return []
     prefix = f"{project_id}."
@@ -206,7 +206,7 @@ def _expected(expected: str) -> tuple[str, list]:
 def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str] = None) -> int:
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
     ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
-    F57-3 (Q-7): an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
+    an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
     reason and no idle time, so both are cleared (a running run's are null already)."""
     now = utc_now_ms()
     cond, stored = _expected(expected)
@@ -415,7 +415,7 @@ def current_attempts(run_id: str) -> dict[str, str]:
 
 def map_token(token_id: str, run_id: str, node_key: str, stage: Optional[str] = None, *, map_kind: str) -> None:
     """Q-W13 — after a successful issue, outside the dispatch savepoint. ``stage``: the card run stage an AI start's
-    token is minted for; None for the node's dispatch token. the earlier implementation: the token is mapped
+    token is minted for; None for the node's dispatch token. the token is mapped
     to the node's active attempt (NULL for a node opened before migration 151). 0064 T-B4d (DB0007 §2.2.1, migration
     154): ``map_kind`` (required, no default) is written by the same INSERT and never changes; outside ``MAP_KINDS``
     it is refused before the INSERT, so a missed caller fails instead of writing a legacy NULL row."""
@@ -502,7 +502,7 @@ def token_attempt(token_id: str) -> Optional[dict]:
 
 
 def token_ids(run_id: str, node_key: str, skip_stage: Optional[str] = None) -> list[str]:
-    """Q-R13, mapping order — without the tokens of ``skip_stage`` when it is given. the earlier implementation: never the tokens of
+    """Q-R13, mapping order — without the tokens of ``skip_stage`` when it is given. Never the tokens of
     an invalidated attempt (a Stop, a lost lease, a failed worktree): a node opened again takes nothing of them."""
     stage_sql = " AND (stage IS NULL OR stage <> ?)" if skip_stage is not None else ""
     params = [run_id, node_key, *([skip_stage] if skip_stage is not None else [])]

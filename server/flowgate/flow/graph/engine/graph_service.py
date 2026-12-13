@@ -1,4 +1,4 @@
-"""Graph definition service (graph definition service, the plan S3, the earlier implementation).
+"""Graph definition service (graph definition service, the plan S3).
 
 Draft save and validation run inside the Flow guard: the ownership judgement, the
 ``draft_version`` comparison and the write are one unit. A draft save replaces the Flow's draft
@@ -176,7 +176,7 @@ def version_conflict(flow_id: str, expected: int, current: Optional[dict]) -> Gr
 
 def check_draft(flow_id: str, own: Ownership, draft: dict) -> tuple[list[dict], BindingCheck]:
     """Structure issues + root binding: binding issues come last. The structure is
-    validated through ``graph_validation_ports`` (the the earlier change pre-run rules when registered)."""
+    validated through ``graph_validation_ports`` (the earlier change pre-run rules when registered)."""
     graph = as_graph(draft)
     issues = graph_validation_ports.validate(graph, policies.current())
     snap = read_snapshot(flow_id)
@@ -222,7 +222,7 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
                locale: Optional[str] = None, after_save=None, *, join_rule: bool = False) -> dict:
     """S3-1~S3-4 ``PUT /flows/{flow_id}/graph/draft``; ``locale`` is the request's.
 
-    ``join_rule`` (F116-2, requirement 3.4): the placement paths — a person's Canvas save and a chat's card placement —
+    ``join_rule``: the placement paths — a person's Canvas save and a chat's card placement —
     refuse a new arrow that makes a plain card take arrows from two lines (``line_service.require_join_rule``).
 
     ``after_save(saved)`` (optional) runs in the same Flow guard after the new cards were
@@ -302,7 +302,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "work_plan_retired", {"node_keys": introduced_wp},
                                 message="New work plan cards are no longer supported. Place work cards through chat.")
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
-        # F116-2 card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
+        # card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
         run_state_ports.protect_placement(flow_id, nodes, edges)
         if join_rule:
             from flowgate.flow.graph.engine import line_service
@@ -366,7 +366,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
 
 def _adopt_when_idle(group: dict, user_id: Optional[str], draft_version: int,
                      base_revision_no: Optional[int]) -> None:
-    """F187-2: a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
+    """a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
     is taken by that run at once: ``confirm.adopt_saved_draft`` runs once this Flow guard has committed and released
     (``after_release``), after every write the caller adds in the same guard (new cards' settings, a chat's roles, a
     deploy's instructions), in a guard of its own that judges it all again. It is bound to this save

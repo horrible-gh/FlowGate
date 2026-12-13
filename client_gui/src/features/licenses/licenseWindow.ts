@@ -1,4 +1,4 @@
-// F86 — the one place that opens the open-source license window. Every screen (the chat model list, System › Voice input,
+// the one place that opens the open-source license window. Every screen (the chat model list, System › Voice input,
 // the sidebar's Open source notices) calls `openLicenseWindow` so the same single window comes up; App.vue mounts it once.
 // A tab is a voice engine id from the voice catalog or `LICENSE_PROJECT_TAB` for the FlowGate-wide notices.
 import { reactive, readonly } from 'vue'

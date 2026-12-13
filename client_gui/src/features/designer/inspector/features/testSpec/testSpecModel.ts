@@ -76,7 +76,7 @@ export interface TestSpecViewFacts {
   readonly tsrReviewStatus: string | null
   readonly cases: readonly { readonly caseId: string; readonly executionMode: string | null; readonly required: boolean }[]
   readonly caseCapabilities: Readonly<Record<string, string>>
-  /** F81: code case id -> the seconds its command may run. */
+  /** code case id -> the seconds its command may run. */
   readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   readonly latest: TestSpecRunFacts | null
@@ -87,9 +87,9 @@ export interface TestSpecViewFacts {
   readonly basisValid: boolean | null
   readonly basisState: string | null
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
-  /** F81: false = the server cannot run this TS now (no working folder); absent (an earlier server) = it can. */
+  /** false = the server cannot run this TS now (no working folder); absent (an earlier server) = it can. */
   readonly runAvailable?: boolean
-  /** F81: every run id of the TS, oldest first, read while `history` is full (`TEST_SPEC_HISTORY_CAP`). */
+  /** every run id of the TS, oldest first, read while `history` is full (`TEST_SPEC_HISTORY_CAP`). */
   readonly runOrder?: readonly string[] | null
 }
 
@@ -197,7 +197,7 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  // F81: a project that cannot run code (`run_available=false`) shows no "준비 실패": the line shows the result state
+  // a project that cannot run code (`run_available=false`) shows no "준비 실패": the line shows the result state
   // (Waiting to run) instead. A run the server gave up preparing its working folder for (`worktree_prepare_failed`) is a
   // prepare failure like any other: it ends `failed` with no result, so the line says Preparation failed and ▶ runs it again.
   const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
@@ -243,7 +243,7 @@ export function testSpecStatusKey(status: string | null): string {
 export interface TestSpecHistoryRow {
   readonly runId: string
   /**
-   * F81: the run's fixed number — its place in creation order over every run of the TS, the oldest run #1 (never its
+   * the run's fixed number — its place in creation order over every run of the TS, the oldest run #1 (never its
    * place in the list shown). null while it cannot be known (a full list without the full order): no number is guessed.
    */
   readonly number: number | null
@@ -257,7 +257,7 @@ export interface TestSpecHistoryRow {
 export const TEST_SPEC_HISTORY_CAP = 30
 
 /**
- * F81: each run's number by creation order over every run of the TS (the oldest #1), so a new run does not renumber
+ * each run's number by creation order over every run of the TS (the oldest #1), so a new run does not renumber
  * the earlier ones. `order` is every run id of the TS, oldest first (the document read's uncut history): when it holds
  * every listed run, the numbers are its positions. Without it, a list shorter than the cap is already every run and is
  * numbered by its own creation order (runs without a time keep the server's order, newest first); a full list may have
@@ -362,7 +362,7 @@ export function testSpecRunDisabledReason(input: TestSpecInput): string | null {
   if (input.denied) return 'reason.forbidden'
   const view = input.view
   if (view === null) return 'reason.busy'
-  // F81: only a project without Git integration cannot run (`run_available=false`; ▶ is not drawn). A missing working
+  // only a project without Git integration cannot run (`run_available=false`; ▶ is not drawn). A missing working
   // folder is prepared by the server after ▶.
   if (view.runAvailable === false) return 'reason.git_disabled'
   if (view.tsrReviewStatus === 'approved') return 'reason.report_approved'
@@ -513,7 +513,7 @@ function emptyLine(key: TestSpecSlot['key'], emptyKey: string | null): TestSpecS
 }
 
 /**
- * F81-9: the two lines (Scenario · Report) from the card's documents, the test view and the target — a test card has
+ * the two lines (Scenario · Report) from the card's documents, the test view and the target — a test card has
  * no instruction line, even when the server still sends one (its TS document is the Scenario). A document's state is the
  * test view's review status when the view read that document, else the card line's (or the bound document's) state;
  * the report line shows a live or finished run's state and progress first.

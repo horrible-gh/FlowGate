@@ -383,7 +383,7 @@ def _execute_command(command_id: str, raw_token: str, scratch_dir: str) -> None:
     except Exception:
         return
 
-    # The template may launch an AI CLI: CLI allowlist, never the server env (v02.0089 the earlier implementation).
+    # The template may launch an AI CLI: CLI allowlist, never the server env.
     env = process_runner.child_env({
         "FLOWGATE_TOKEN": raw_token,
         "FLOWGATE_SCRATCH": scratch_dir,

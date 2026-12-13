@@ -29,7 +29,7 @@ export interface FlowCanvasDocument {
   docReviewStatus: string | null
   status: string | null
   supersedes: string[]
-  /** F178-4: a free document card's body is written (absent: not sent, read as written). */
+  /** a free document card's body is written (absent: not sent, read as written). */
   hasBody?: boolean
 }
 
@@ -81,13 +81,13 @@ export interface FlowCanvasNode {
    */
   commands?: FlowCardCommandsSummary | null
   /**
-   * F116-5: the line the card is on (`line`: its number, the `_02` suffix, whether it heads / is pinned), null for a card
+   * the line the card is on (`line`: its number, the `_02` suffix, whether it heads / is pinned), null for a card
    * on no line (an isolated card, no Graph definition drawn); absent when an older server sent none.
    */
   line?: FlowCanvasNodeLine | null
 }
 
-/** F116-5: a card's `line` block of the Canvas read (F116-2 `Lines.node_block`). */
+/** a card's `line` block of the Canvas read (`Lines.node_block`). */
 export interface FlowCanvasNodeLine {
   lineNo: number
   /** `_02`, `_03` ...; null for line 1 (the Flow branch itself). */
@@ -98,7 +98,7 @@ export interface FlowCanvasNodeLine {
   pinned: boolean
 }
 
-/** F116-5: one line of the top-level `lines` block. */
+/** one line of the top-level `lines` block. */
 export interface FlowCanvasLine {
   lineNo: number
   suffix: string | null
@@ -107,12 +107,12 @@ export interface FlowCanvasLine {
   pinned: boolean
   /** The arrows carrying the line. */
   edgeIds: string[]
-  /** The line's branch name (`<Flow branch>_02`) when the Flow has a git branch, else null (F116-5 server addition). */
+  /** The line's branch name (`<Flow branch>_02`) when the Flow has a git branch, else null. */
   branch: string | null
 }
 
 /**
- * F116-5: the top-level `lines` block of the Canvas read — the lines of the drawn definition, the branch cards' chosen
+ * the top-level `lines` block of the Canvas read — the lines of the drawn definition, the branch cards' chosen
  * continuing arrows (`mainlines`) and the plain cards fed by two or more lines (`violations`). `flowBranch` is the Flow
  * branch (line 1) when the Flow has a git branch, else null (document-only: no branch names are shown).
  */
@@ -176,7 +176,7 @@ export interface FlowCanvasCardDocument {
 }
 
 /**
- * v02gui.0015 T2: `node_run.uncarried_changes` — the earlier attempts of the card whose uncommitted
+ * `node_run.uncarried_changes` — the earlier attempts of the card whose uncommitted
  * changes its current attempt did not take (they stay kept: the old tree or a Stop snapshot), their changed files and
  * whether a count could not be read.
  */
@@ -187,7 +187,7 @@ export interface UncarriedChanges {
 }
 
 /**
- * F57-5 (0057 0001-R 3.3): the card record of the report section's policy check for the node's current attempt —
+ * the card record of the report section's policy check for the node's current attempt —
  * how many times the policy AI rejected the report and why (no card review round), and whether the report then passed
  * with the "방침 미충족" mark after the rejection cap (`limit`).
  */
@@ -200,13 +200,13 @@ export interface ReportPolicyRecord {
 
 /** P0008 §2.6 `node_run`: what the Inspector shows of a Graph node's run (status kept as the server sends it). */
 export interface FlowCanvasNodeRun extends RoleRunFields {
-  /** v02gui.0015 T2: null when none; absent when not sent. */
+  /** null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
   /** Existing node_run.dispatch.error_code; no result is still an open card. */
   dispatchErrorCode?: string | null
   /** node_run.dispatch.error_detail, the failed AI call's short cause; absent when not sent. */
   dispatchErrorDetail?: string | null
-  /** F138: node_run.dispatch.start_failure.reason, why the card's AI was refused (`owner_no_project_access`, ...); absent when not sent. */
+  /** node_run.dispatch.start_failure.reason, why the card's AI was refused (`owner_no_project_access`, ...); absent when not sent. */
   startRefusalReason?: string | null
   status: string | null
   openedAt: string | null
@@ -221,7 +221,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
-  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   reportPolicy?: ReportPolicyRecord | null
   /**
    * the node's attempt result integration (`pending` | `integrating` | `integrated` |
@@ -233,19 +233,19 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   integrationBlockedBy?: string | null
   /** the card is held (Hold); absent when not sent. */
   hold?: boolean
-  /** F137: the card is discarded; absent when not sent. */
+  /** the card is discarded; absent when not sent. */
   discarded?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-10): whose turn the card's unanswered question is (`question_state`) — `ai_answering`
+   * whose turn the card's unanswered question is (`question_state`) — `ai_answering`
    * (an AI holds one of them: "AI 답변 중") or `awaiting_human` ("사람 답 대기"); null with no question. Absent when not sent.
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
-   * (`node_running`; the earlier change the earlier implementation: actually running — an AI execution of it requested / running, or its AI
+   * (`node_running`; actually running — an AI execution of it requested / running, or its AI
    * review — never merely open); absent when not sent.
    */
   nodeRunning?: boolean
@@ -330,9 +330,9 @@ export interface FlowCanvasEdge {
   target: string
   relation: string | null
   editable: boolean
-  /** F116-5: the line the execution arrow carries (`line_no`), null when none; absent when not sent. */
+  /** the line the execution arrow carries (`line_no`), null when none; absent when not sent. */
   lineNo?: number | null
-  /** F116-5: the arrow continues the line of both its cards (`continues_line`); absent when not sent. */
+  /** the arrow continues the line of both its cards (`continues_line`); absent when not sent. */
   continuesLine?: boolean
 }
 
@@ -348,7 +348,7 @@ export interface FlowCanvasViewport {
   x: number
   y: number
   zoom: number
-  /** F164-4: the visible Canvas width in world units (layout save only; the server keeps it for the chat card wrap). */
+  /** the visible Canvas width in world units (layout save only; the server keeps it for the chat card wrap). */
   width?: number
 }
 
@@ -396,7 +396,7 @@ export interface FlowCanvas {
   graph?: FlowCanvasGraphBlock | null
   /** the run block — null = the read shows no run; absent = not sent. */
   run?: FlowCanvasRun | null
-  /** F116-5: the lines of the drawn definition — null when no Graph definition is drawn; absent = not sent. */
+  /** the lines of the drawn definition — null when no Graph definition is drawn; absent = not sent. */
   lines?: FlowCanvasLines | null
 }
 
@@ -486,7 +486,7 @@ export interface FlowGraphDefinitionNode {
   assignee: FlowGraphAssignee | null
   /** the card's Hold as the Graph read tells it (`hold`); absent = not told. */
   hold?: boolean
-  /** F137: the card is discarded (`discarded`); absent = not told. */
+  /** the card is discarded (`discarded`); absent = not told. */
   discarded?: boolean
 }
 

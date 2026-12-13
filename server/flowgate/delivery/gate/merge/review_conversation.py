@@ -166,7 +166,7 @@ def _materialize_pending_conversation_run(
     group_id: str, merge_id: int, project_id: str, base_root: Optional[Path], base_branch: Optional[str], *, stale_only: bool = False,
 ) -> None:
     """Lazily folds a finished conversation run's answer into ``conversation`` the
-    next time the review screen is read (the earlier implementation — this process starts runs
+    next time the review screen is read (this process starts runs
     asynchronously; nothing else calls back into this module when one finishes).
 
     A propose-only run (or a write turn whose run finished without ever

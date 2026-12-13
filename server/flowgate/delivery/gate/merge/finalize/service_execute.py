@@ -245,7 +245,7 @@ def _finalize_execute(
         except Exception:
             _log.exception("conversation markdown snapshot failed for group %s", group_id)
 
-    # NR the earlier change: `push` sends only commits that
+    # NR `push` sends only commits that
     # already exist — it must never fabricate one. A dirty worktree under
     # `push` is rejected (409) instead of silently absorbed, so it stays
     # distinguishable from `commit_push` (which is allowed to commit first)
@@ -381,7 +381,7 @@ def _finalize_execute(
     # worktree of the same repository, reachable by the base merge without a
     # remote round-trip) and pushes only base; the intermediate work branch
     # is never published to origin on a merge.
-    # B the earlier change: the user pressed no push, yet the work
+    # B the user pressed no push, yet the work
     # branch appeared on the remote and default moved. Only the final merge
     # into default is intended to reach origin.
     if action in ("push", "commit_push"):

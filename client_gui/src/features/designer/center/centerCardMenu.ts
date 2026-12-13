@@ -31,7 +31,7 @@ import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
 import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 //
-// F137: a card's discard (Discard card). Discard… opens a confirmation (`cardDiscard`, shown once, reason optional); its
+// a card's discard (Discard card). Discard… opens a confirmation (`cardDiscard`, shown once, reason optional); its
 // [Discard] calls the source's `discardCard` and closes on success, or shows the server's refusal. Undo discard takes it back at
 // once (a refusal opens the same dialog in `failed`). The card's discard is this tab's answered write first (kept over
 // every Graph read sent before it, like a Hold), else the run read's node run, else the Canvas node run, else the Graph
@@ -46,7 +46,7 @@ export interface CenterCardDeps {
   runMarks(flowId: string): FlowRunMarks
   runStatus(flowId: string): FlowRunStatus
   refreshFlow(flowId: string): void
-  /** F154-6: the Canvas card delete (a discarded card's Delete). */
+  /** the Canvas card delete (a discarded card's Delete). */
   removeNode?(flowId: string, nodeId: string): boolean
 }
 
@@ -117,7 +117,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     return holds
   }
 
-  // F137: per open Flow, the discard writes this tab answered (by node id) with their mark (the Hold writes' counter).
+  // per open Flow, the discard writes this tab answered (by node id) with their mark (the Hold writes' counter).
   const discardWrites = new Map<string, Map<string, { mark: number; discarded: boolean }>>()
 
   function cardDiscarded(flowId: string, nodeId: string): boolean {
@@ -185,13 +185,13 @@ export function createCenterCards(deps: CenterCardDeps) {
     }
   }
 
-  // F154-7: a multi-card command's 「… N · Exclude M」, only when it left cards out.
+  // a multi-card command's 「… N · Exclude M」, only when it left cards out.
   let tallySeq = 0
   function tellTally(kind: CardEditTally['kind'], done: number, skipped: number) {
     if (skipped > 0) state.cardEditTally = { seq: ++tallySeq, kind, done, skipped }
   }
 
-  /** F154-7: the one Discard confirmation of a multi-selection (the cards whose Discard… is enabled now). */
+  /** the one Discard confirmation of a multi-selection (the cards whose Discard… is enabled now). */
   function askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean {
     if (state.cardDiscard?.phase === 'running') return false
     const ids = [...new Set(nodeIds)]
@@ -206,7 +206,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     return true
   }
 
-  /** F154-7: each card of the confirmation through the existing discard write; a refused card is left out. */
+  /** each card of the confirmation through the existing discard write; a refused card is left out. */
   async function confirmDiscardNodes(asked: FlowCardDiscardDialog, nodeIds: readonly string[], reason: string | null): Promise<boolean> {
     state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
     const { flowId } = asked
@@ -231,7 +231,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     return done > 0
   }
 
-  /** F154-7: Hold Settings / Release of each card in turn (the single card's path); a card that does not allow it is left out. */
+  /** Hold Settings / Release of each card in turn (the single card's path); a card that does not allow it is left out. */
   async function holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void> {
     const ids = [...new Set(nodeIds)]
     let done = 0
@@ -305,7 +305,7 @@ export function createCenterCards(deps: CenterCardDeps) {
       canTimeMachine: runControl.canTimeMachine,
       discarded: cardDiscarded(flowId, nodeId),
       canDiscard: !!source.discardCard,
-      // F154-6: the Canvas card delete's own rule (the Canvas menu's Delete)
+      // the Canvas card delete's own rule (the Canvas menu's Delete)
       deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
         && !runMarks(flowId).protectedNodeIds.has(nodeId),
       deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
@@ -313,7 +313,7 @@ export function createCenterCards(deps: CenterCardDeps) {
   }
 
   /**
-   * F178-4: an orphan empty document card (graph/orphanDocument.ts) whose Delete the menu offers now: the server's document
+   * an orphan empty document card (graph/orphanDocument.ts) whose Delete the menu offers now: the server's document
    * delete, so not while the run locks the Flow, the Flow is read only or another card action is answered.
    */
   function orphanDeletable(flowId: string, nodeId: string): boolean {
@@ -325,7 +325,7 @@ export function createCenterCards(deps: CenterCardDeps) {
       && !flowRun?.action && flowRun?.approving == null && flowRun?.holding == null
   }
 
-  /** F178-4: deletes the orphan empty document card's document, then reads the Flow again (the card leaves the Canvas). */
+  /** deletes the orphan empty document card's document, then reads the Flow again (the card leaves the Canvas). */
   async function deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean> {
     const projectId = flowTabProject(state, flowId)
     const docId = graphNode(flowId, nodeId)?.document?.docId

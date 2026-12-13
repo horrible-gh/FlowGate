@@ -216,7 +216,7 @@ async function signOut(): Promise<void> {
   font-weight: 700;
 }
 
-/* F91-13: 36px rows, 8px apart; a transparent ::after keeps a 44px touch area without overlapping the next row. */
+/* 36px rows, 8px apart; a transparent ::after keeps a 44px touch area without overlapping the next row. */
 .mmore-item {
   position: relative;
   width: 100%;

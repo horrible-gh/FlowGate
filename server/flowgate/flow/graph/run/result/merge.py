@@ -13,7 +13,7 @@ integration goes back to ``none`` (``test_card_no_merge``) and its held approval
 stay in its tree / ref, which the cleanup keeps when it cannot prove them kept elsewhere. An ``integrating`` one (a
 merge in flight under G) goes on to its end first.
 
-F116-3 (lines): "the group branch / worktree" below is the branch of the attempt's line. An attempt whose workspace
+(lines): "the group branch / worktree" below is the branch of the attempt's line. An attempt whose workspace
 record names a line branch (line N >= 2, ``execution.lines``) is merged into ``<Flow branch>_0N`` in that line's own
 worktree; any other (line 1, prepared before F116-3) into the Flow branch in the group worktree, as before. The merge
 queue is the line branch (line 1 keeps the order-free drain it had, ``lines.queue_key``): the drain takes the merges
@@ -26,7 +26,7 @@ line's worktree does not hold a clean merge into another line (``_session_blocks
 the session as before. A conflict session of a line names its branch (``line_branch``), and the conflict screen works
 in that line's worktree (``conflict._session_context``).
 
-F116-4 (join card): a join card's attempt is integrated here too, its own way (``result.join``): opening the card
+(join card): a join card's attempt is integrated here too, its own way (``result.join``): opening the card
 requests it (``pending`` / ``join``), the drain merges its incoming line branches into its own line's branch (--no-ff,
 one line at a time under G), a conflict keeps the merge as the group's session with no automatic AI resolution (the
 join stops; the screen resolves it), and its end makes the card done by ``join_merged`` (no approval, no result
@@ -42,11 +42,11 @@ Flow guard and DB transaction (``integrate``):
     in its own guard (``run_apply.apply_decision``, cause ``work_resumed``) before this, so no idle hold is taken and
     (e) opens the next cards with no further resume; the idle hold is left to the integrations no approval woke for
     (a step's, the next command's drain, the server start);
-(b) the attempt's result commit (``result_commit.commit_result``, reused when it exists); v02gui.0015 T4: a result
+(b) the attempt's result commit (``result_commit.commit_result``, reused when it exists); a result
     that changed its input is then checked (``result_verify.check``: the ``.py`` / ``.json`` files the attempt broke) —
     a failure leaves it ``failed`` (``verification_failed``) with nothing merged, whichever approval it had (a
     person's or the automatic one); a Stop then opens a new attempt;
-(c) a result equal to its input (no source change) already in the group branch goes to (e) with no merge (the earlier implementation: a
+(c) a result equal to its input (no source change) already in the group branch goes to (e) with no merge (a
     Join's merged input is not, and is merged as any result so the branch keeps it);
 (d) ``integrating``, then the group's G (``commit._acquire_group_lock``, no wait) for one merge only: the result is
     merged into the group worktree with a merge commit (``branches.merge_no_ff``, --no-ff), so the result commit
@@ -403,7 +403,7 @@ def _time_machine_busy(flow_id: str) -> bool:
 
 
 def _runnable(attempt_id: str) -> bool:
-    """(a): the run running / paused / idle (never stopping), the attempt active and pending; the earlier implementation: no Time Machine
+    """(a): the run running / paused / idle (never stopping), the attempt active and pending; no Time Machine
     operation of the Flow unfinished, whatever the run's status."""
     row = workspace.attempt(attempt_id)
     if not row or row["status"] != "active" or _status(row) != PENDING:
@@ -461,7 +461,7 @@ def _join_card(row: Optional[dict]) -> bool:
 
 
 def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]]:
-    """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. F116-3: the attempt's line
+    """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. The attempt's line
     branch and worktree when its workspace record names one (``lines.merge_branch``), else the group worktree and
     branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere.
     A join card's attempt merges its incoming lines into its own line's branch and worktree
@@ -504,7 +504,7 @@ def _session_target(session: dict) -> Optional[str]:
 
 
 def _session_blocks(session: Optional[dict], target_branch: Optional[str]) -> bool:
-    """One open session per group stays; F116-3: a ``graph_attempt_merge`` session of another line's
+    """One open session per group stays; a ``graph_attempt_merge`` session of another line's
     worktree does not hold a merge into this branch (each line merges in its own worktree). Any other session, or one
     whose target cannot be told, holds it as before."""
     if session is None:
@@ -516,7 +516,7 @@ def _session_blocks(session: Optional[dict], target_branch: Optional[str]) -> bo
 
 
 def _in_group(row: dict) -> bool:
-    """(c) the earlier implementation: the result is already on the group branch (a run base or a predecessor's result). A Join's merged
+    """(c) the result is already on the group branch (a run base or a predecessor's result). A Join's merged
     input is not: it is merged, else the ended attempt's branch removal would leave it unreferenced."""
     _project_id, root, _branch = _group_root(row)
     return root is not None and git._is_ancestor(root, row["result_commit"], "HEAD")
@@ -552,7 +552,7 @@ _left_open: dict[str, tuple[str, int]] = {}
 
 def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) -> tuple[str, object]:
     """(d) under G: ``(INTEGRATED, merge commit)``, ``(DEFERRED, files)``, ``(CONFLICT, merge_id)``, ``(PENDING,
-    reason)`` or ``(FAILED, reason)``. The lock is held for this one merge only. the earlier change: a conflict is
+    reason)`` or ``(FAILED, reason)``. The lock is held for this one merge only. a conflict is
     undone and deferred (no session, ``CONFLICT_DEFERRED``) unless ``keep_session`` (a person asked for its
     resolution, ``RESOLVE_REQUESTED``): only then is it kept as the group's session."""
     project_id, root, group_branch = _group_root(row)
@@ -660,7 +660,7 @@ def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped
         from flowgate.flow.graph.run.result import join as join_card
         return join_card.finish(attempt_id, integrated, expect)
     if integrated:
-        # F99-2: the card's merge commit (none when the result was already on the branch) is recorded before the
+        # the card's merge commit (none when the result was already on the branch) is recorded before the
         # integration, the done and its propagation are stored below, so the card is never seen done without its
         # merge's reflection — or its unrecorded row / journal entry when the reflection failed. The merge commit
         # is already in the group branch, so it is recorded even when the finish below is skipped. Never raises.
@@ -868,7 +868,7 @@ def integrate(attempt_id: str) -> str:
         row = workspace.attempt(attempt_id)
         if row["result_commit"] == row["input_commit"] and _in_group(row):
             status = _finish(attempt_id, row["result_commit"], (PENDING,))                  # (c)
-        elif (refused := _verification_refused(row)) is not None:                          # v02gui.0015 T4
+        elif (refused := _verification_refused(row)) is not None:
             status = refused
         elif not _begin(attempt_id, row["group_id"]):
             return SKIPPED
@@ -913,7 +913,7 @@ def integrate(attempt_id: str) -> str:
 
 
 def _verification_refused(row: dict) -> Optional[str]:
-    """v02gui.0015 T4 (NR), after (b): the result commit's syntax check (``result_verify.check``) before any
+    """after (b): the result commit's syntax check (``result_verify.check``) before any
     merge. A failure: ``failed`` / ``verification_failed`` (the failed files on the run event) and None merged — the
     outcome (``failed``, or ``skipped`` when the attempt moved meanwhile). None: the integration goes on (passed, or
     the commits unreadable or the check itself raising — never a reason to block). A requeued integration (the next
@@ -1070,7 +1070,7 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
     at a time. A retry asked while one runs in this process is taken by it (one more pass); a pass repeats while an
     integration succeeded (another attempt's integration ended). The attempts aborted by a session close this drain
     took (``skip``) are not merged again before the drain ends. When it ends, a hold that waited for it ends
-    (``_end_hold``). F116-3: the merges of one line keep attempt order -- a merge is asked only once every earlier
+    (``_end_hold``). The merges of one line keep attempt order -- a merge is asked only once every earlier
     merge of its line is done; an earlier one not done (asked in the pass or not) holds it, never another line."""
     with _drain_lock:
         _skips.setdefault(flow_id, set()).update(skip)

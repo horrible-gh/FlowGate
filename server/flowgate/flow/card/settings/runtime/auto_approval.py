@@ -29,7 +29,7 @@ __all__ = ["default_reviewer", "last_rejection", "start_review_loop", "approve",
 _log = logging.getLogger(__name__)
 
 LOCALE = "ko"
-# F57 ⓪ rule 1 (0057 0001-R 4.3.1): what the result writer is told when it works again with its questions' answers
+# what the result writer is told when it works again with its questions' answers
 ANSWER_REWORK_NOTE = ("질의 답변 반영 재작업: 이 문서를 작성하며 올린 질의(Q)에 답이 달렸습니다. 아래 Q&A의 답을 읽고 "
                       "결과물과 이 문서에 반영해 수정 제출하십시오. 바꿀 것이 없으면 답을 확인한 근거를 문서에 적어 "
                       "제출하십시오. 이 재작업 뒤에 검수가 이어집니다.")
@@ -101,7 +101,7 @@ def one_stage_scenario(flow_id: str, node_key: Optional[str], attempt_id: Option
 
 # a v0.2 card moves on by its own stage results -- its work done, its review starts; its review
 # answered ``issues``, its rework starts. The v0.1 document review loop it borrows still reads the document's review
-# status alone (``review.compute_review_baseline``, the earlier implementation): no status at all is refused (``document_not_submitted``)
+# status alone (``review.compute_review_baseline``): no status at all is refused (``document_not_submitted``)
 # and a status of ``rejected`` starts with the rework. A card document handed to its review with no status -- an AI's
 # write, a card editor's save: nothing ran the v0.1 ``('', 'submit')`` step -- was refused on every try
 # (``review_not_started``), and a review that finished on it could never become a rejection (no ``('', 'reject')``).
@@ -219,7 +219,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
 
     (L-2, E-13): ``failure`` (an assigned review's caller) is told why a start that returns
     None failed — ``{"cause": "start_refused:<the admission's code>"}`` for an admission refusal, else
-    ``{"cause": "start_failed"}``. the earlier change the earlier implementation: a run_in_progress refusal of an execution another launcher
+    ``{"cause": "start_failed"}``. a run_in_progress refusal of an execution another launcher
     owns instead reports ``{"duplicate_start": True}``: its assignment awaits that owner's verdict. The return value
     stays None in each case (no other AI is asked)."""
     from flowgate.ai.invoke import service as ai_invoke_service
@@ -241,7 +241,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
             graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])
             mention = card_memo_hooks.prepend_memo_section(issued.get("mention") or "", flow_id, node_key=node_key)
             if loop.get("answer_rework") and mention and last_rejection(doc_id) is None:
-                # F57 ⓪ rule 1: the writer's rework that takes its questions' answers (no review rejected it yet)
+                # the writer's rework that takes its questions' answers (no review rejected it yet)
                 mention = invoke_mention_service.prepend_messages_section(mention, [ANSWER_REWORK_NOTE], LOCALE)
             return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
@@ -452,7 +452,7 @@ COMPLETION_EVENT = "card_completion_recorded"
 
 def completion_gates(doc: dict) -> None:
     """The read-only gates the v0.1 approval asked before approving: a readable, non-blank body and a TSR's test gate;
-    raises when the document does not pass. the earlier change the earlier implementation (T-3): the v0.2 completion's own judgement
+    raises when the document does not pass. the v0.2 completion's own judgement
     (``card_completion.gates``)."""
     from flowgate.flow.card.completion import gates  # noqa: PLC0415
 
@@ -605,7 +605,7 @@ def _node_key_of(flow_id: str, node_key: Optional[str], doc_id: Optional[str]) -
 def record_approval_wait(flow_id: str, node_key: Optional[str], doc_id: Optional[str], reason: str, *,
                          attempt_id: Optional[str] = None, stage: str = "result", mark: Optional[dict] = None) -> None:
     """B-1: why the automatic approval of the node's ``doc_id`` (its result, or its instruction: ``stage``) was not made,
-    added to the Flow's active run. Nothing when the document is no node's of that run. the earlier change the earlier implementation: an
+    added to the Flow's active run. Nothing when the document is no node's of that run. an
     assigned attempt's B-1 also carries its submission mark (``mark``, P-1 §7.1)."""
     key = _node_key_of(flow_id, node_key, doc_id)
     if not key or not doc_id:

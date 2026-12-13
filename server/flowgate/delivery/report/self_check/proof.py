@@ -410,7 +410,7 @@ def tree_state(row: dict) -> Proof:
         if target_pid:
             parts["target"] = executor.identity_state(target_pid, target_id)
         elif row.get("process_owner_kind"):
-            # The spawn began (its stamp lands before Popen, the earlier implementation) and no target is on
+            # The spawn began (its stamp lands before Popen) and no target is on
             # record: one may exist outside the Job (Popen -> AssignProcessToJobObject), so
             # an empty or vanished Job proves nothing for it.
             parts["target"] = UNKNOWN

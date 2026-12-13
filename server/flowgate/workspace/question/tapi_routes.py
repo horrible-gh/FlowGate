@@ -462,7 +462,7 @@ def _add_questions_response(
 
 
 def _policy_precheck(request: Request, doc_id: str, body: AddQuestionsRequest) -> dict:
-    """F57 (requirement 4.2 item 2): {question index: AI-decided answer} for an AI worker's questions its user's QA
+    """{question index: AI-decided answer} for an AI worker's questions its user's QA
     policy leaves to the AI (``policy_precheck.decide``); {} for a person's questions and on any doubt.
 
     It runs before the write session and the document guard, so its AI call never holds the Stop gate, the Flow's
@@ -615,7 +615,7 @@ def _post_add_questions(
             if not question.body.strip():
                 return _fail(422, "body must not be empty")
         body.asker_kind = forced_kind
-        # (the earlier change): the worker token is bound to the workflow spine
+        #: the worker token is bound to the workflow spine
         # (the sequence-owning R/B), so a clarifying question would otherwise land on
         # that far-upstream anchor where the console user never looks. Re-aim it at the
         # current work-context document (in-progress report doc, else its predecessor
@@ -714,7 +714,7 @@ def post_escalate_to_user(
         return _fail(422, "reason must not be empty")
     policy_item = " ".join((cleaned.get("policy_item") or "").split())
     if not policy_item:
-        # F57 ⓪ rule 3 (0057 0001-R 4.3.1, Q-3): a person's turn only under the question policy, and the Q keeps
+        # a person's turn only under the question policy, and the Q keeps
         # which item — a hand-off naming none is refused before the item is touched (it stays the AI's turn)
         return _fail(422, "policy_item must name the question policy item that makes this a person's decision",
                      {"code": "policy_item_required", "field": "policy_item"})

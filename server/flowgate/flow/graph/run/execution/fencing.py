@@ -4,7 +4,7 @@ A write or result an attempt token brings (remote source write / remove, a chat 
 the result binder, the result stage, a review / rework hop) is taken only while
 
 (a) its run is ``running`` or ``paused`` (``WRITABLE``) — ``stopping``, ``idle`` and any other status refuse — with
-    the two idle exceptions the the earlier implementation question 439 settled (``IDLE_EXCEPTED``: running, paused or idle): a person's
+    the two idle exceptions the earlier implementation question 439 settled (``IDLE_EXCEPTED``: running, paused or idle): a person's
     registration with the node's own token (no AI run on it; the earlier implementation E-23, ``human_registration``) — its inbox
     storage, its result binding and its Q&A registration alike — and the hop of a person's explicit review request
     (``graph_execution_hooks.explicit_request``), which then takes the run back to running. ``stopping`` and an

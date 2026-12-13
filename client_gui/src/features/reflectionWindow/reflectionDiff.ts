@@ -98,7 +98,7 @@ export function reflectionDiff(beforeText: string, afterText: string): Reflectio
   return { rows, changes }
 }
 
-// ── moving between changes (F99-7): the changes as row ranges, the unchanged stretches folded, the scrollbar marks ──
+// ── moving between changes: the changes as row ranges, the unchanged stretches folded, the scrollbar marks ──
 
 /**
  * One change: rows [start, end) of the comparison, and the smallest column where one of its lines begins to differ

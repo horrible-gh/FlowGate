@@ -41,7 +41,7 @@ def confirm_discard_deletion(group: dict, user_id: Optional[str], draft_version:
 
 def adopt_saved_draft(group: dict, user_id: Optional[str], draft_version: int,
                       base_revision_no: Optional[int]) -> Optional[int]:
-    """F187-2: once a draft save of a Flow whose run is idle has committed (``graph_service.write_draft`` queues it,
+    """once a draft save of a Flow whose run is idle has committed (``graph_service.write_draft`` queues it,
     ``after_release``, so the caller's own writes after the save — new cards' settings, a chat's roles — are in), the
     run follows the saved layout at once: in a Flow guard of its own the draft becomes the next revision and the idle run
     adopts it (``_confirm_and_adopt``), its idle reason judged again with the adoption (``adopt_revision`` ``judge_idle``).
@@ -101,7 +101,7 @@ def adopt_saved_draft(group: dict, user_id: Optional[str], draft_version: int,
 def _confirm_and_adopt(group: dict, user_id: Optional[str], draft_version: int, latest: Optional[int],
                        run: Optional[dict], *, keep_draft: bool = False) -> int:
     """Inside the Flow guard, every check passed: the draft becomes the next revision and ``run`` adopts it (a step keeps
-    its targets still in the revision). ``keep_draft`` (F187-2, an idle run's save adoption): the draft stays, on the
+    its targets still in the revision). ``keep_draft`` (an idle run's save adoption): the draft stays, on the
     new revision (``definition_store.rebase_draft``), and the run's idle reason is judged again in the adoption, before
     its ``revision_adopted`` event is made (``adopt_revision`` ``judge_idle``); else the draft is deleted, as a
     confirmation does."""
@@ -133,7 +133,7 @@ def _confirm_and_adopt(group: dict, user_id: Optional[str], draft_version: int, 
 def _confirmed_already(group: dict, own, user_id: Optional[str], draft_version: int,
                        base_revision_no: Optional[int], latest: Optional[int],
                        client_id: Optional[str]) -> Optional[dict]:
-    """F187-2: the draft a confirmation names is the latest revision already — an idle run's draft save confirmed and
+    """the draft a confirmation names is the latest revision already — an idle run's draft save confirmed and
     adopted it (``adopt_saved_draft``) while the designer's ▶, which settles its save and then confirms the draft it
     drew, was on its way. Answered as that revision, no revision written; only that very draft (the latest revision
     made from this draft version on this base) and no newer draft saved since: the draft is gone, or it is that adopted
@@ -154,7 +154,7 @@ def _confirmed_already(group: dict, own, user_id: Optional[str], draft_version: 
 
 def _settled_answer(group: dict, own, rev: dict, remove_draft: bool, user_id: Optional[str],
                     client_id: Optional[str]) -> dict:
-    """F187-2: a confirmation of the draft an idle run's save adoption already made revision ``rev``: nothing new is
+    """a confirmation of the draft an idle run's save adoption already made revision ``rev``: nothing new is
     confirmed; the adopted draft, when still there, is removed as a confirmation removes its draft (Canvas told)."""
     flow_id, latest = group["group_id"], rev["revision_no"]
     if remove_draft:
@@ -201,7 +201,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
         if draft["draft_version"] != draft_version:
             raise version_conflict(flow_id, draft_version, draft)
         if own.state == "graph" and definition_store.settled_draft(flow_id, draft):
-            # F187-2: the draft is the one an idle run's save adoption already made the latest revision (the run took
+            # the draft is the one an idle run's save adoption already made the latest revision (the run took
             # it): nothing to confirm, answered as that revision (no copy of it as the next one).
             return _settled_answer(group, own, definition_store.revision(flow_id, latest), True,
                                    user_id, client_id)
@@ -211,7 +211,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
         releases = graph_execution_hooks.call("definition_releases", flow_id, draft["nodes"], draft["edges"])
         if releases is None:
             run_state_ports.protect_definition(flow_id, draft["nodes"], draft["edges"])
-            run_state_ports.protect_placement(flow_id, draft["nodes"], draft["edges"])     # F116-2 attach rule
+            run_state_ports.protect_placement(flow_id, draft["nodes"], draft["edges"])     # attach rule
         issues, binding = check_draft(flow_id, own, draft)                       # 4 structure and binding
         if issues:
             raise GraphApiError(422, "graph_validation_failed",

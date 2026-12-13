@@ -1,4 +1,4 @@
-"""F161-9: why git refused a push, kept in the run record and shown as ``pushReject``."""
+"""why git refused a push, kept in the run record and shown as ``pushReject``."""
 from __future__ import annotations
 
 import re
@@ -17,7 +17,7 @@ AUTH_WORDS = ("authentication failed", "permission denied", "access denied", "40
 _REMOTE_AHEAD = ("non-fast-forward", "fetch first", "stale info")
 _LARGE_FILE = ("gh001", "large files detected", "exceeds github's file size limit")
 _RULE = ("gh013", "repository rule violation", "push protection", "push cannot contain secrets")
-# F144: GitHub refuses a push that touches .github/workflows/ when the token lacks the Workflows
+# GitHub refuses a push that touches .github/workflows/ when the token lacks the Workflows
 # permission ("refusing to allow a Personal Access Token / GitHub App / OAuth App to create or update
 # workflow ... without `workflow` scope"). Only that phrase counts: a branch or file name that merely
 # contains "workflow" next to another "refusing to allow ..." refusal must stay its own kind.

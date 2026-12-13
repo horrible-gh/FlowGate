@@ -1,6 +1,6 @@
 <template>
   <div class="ai-settings-view">
-    <!-- v02test.0096 F96-3: the same AI management tabs as the taskbar window (AiManagePanel), plus AI evaluation and AI groups. -->
+    <!-- the same AI management tabs as the taskbar window (AiManagePanel), plus AI evaluation and AI groups. -->
     <AiManagePanel
       :tab="activeTab"
       :extra-tabs="extraTabs"
@@ -84,7 +84,7 @@ const route = useRoute()
 const router = useRouter()
 
 // "AI management": one screen that needs no project. The AI list, the
-// evaluations and the groups all belong to the system, not to a project. v02test.0096 F96-3: AI list · AI evaluation ·
+// evaluations and the groups all belong to the system, not to a project. AI list · AI evaluation ·
 // AI groups · Other settings · Policy — the list, Other settings and Policy are the tabs the taskbar's AI management window shows.
 const activeTab = ref<AiManageTab>('ai')
 
@@ -94,7 +94,7 @@ const error = ref<string | null>(null)
 
 // The AI evaluation and groups can use: every enabled system AI.
 const systemProviders = ref<ProviderItem[]>([])
-// F90-50: my own AI (My AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
+// my own AI (My AI), offered in my own groups and in evaluations. A failed read leaves them out; groups still load.
 const ownProviders = ref<ProviderItem[]>([])
 const groups = ref<AiGroup[]>([])
 const sectionErrors = ref<{ groups?: string | null }>({})

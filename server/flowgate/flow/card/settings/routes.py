@@ -7,7 +7,7 @@ context like the Graph routes; same envelope, user JWT only, RBAC read / write.
 A PATCH changes exactly one value and answers the card's settings as they are now (null = default).
 ``{"field": "hold", "value": true | false | null}`` sets / releases the card's Hold (``settings.write``).
 
-    POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   F137: discard the card
+    POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   discard the card
     DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/discard                                cancel the discard
 (``flowgate.flow.graph.run.discard``) — both answer ``{flow_id, node_key, changed, discarded, discard_reason}``.
 ``GET ...?refresh_merge_targets=true`` judges a check card's merge target candidates again instead

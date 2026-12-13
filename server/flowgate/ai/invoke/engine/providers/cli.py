@@ -432,7 +432,7 @@ def _cli_scratch_env(scratch: Path) -> dict[str, str]:
 
 
 def _cli_popen_kwargs(decision: dict, env: dict[str, str]) -> dict:
-    # Allowlisted inheritance (v02.0089 the earlier implementation): a CLI child gets the OS/home/locale/proxy
+    # Allowlisted inheritance: a CLI child gets the OS/home/locale/proxy
     # and vendor-login variables it needs plus `env`, never the server's secrets.
     kwargs = process_runner.popen_kwargs(Path(decision["agent_cwd"]), env,
                                          policy=process_runner.CHILD_ENV_POLICY_CLI)
@@ -629,7 +629,7 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     operator_api_base = run.get("api_base_url") or ""
     prompt, agent_api_base = _canonicalize_cli_prompt(prompt, operator_api_base)
     # CLI providers authenticate themselves; a configured api_key is deliberately
-    # NOT exported (leak prevention, the earlier implementation).
+    # NOT exported (leak prevention).
     env = {
         "FLOWGATE_TOKEN": run["raw_token"],
         # the CLI worker's file-submission contract
@@ -728,7 +728,7 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
     no group watchdog. A handle abort kills the whole process tree.
 
     Without `scratch` the probe owns a fresh scratch and deletes it afterwards. With
-    `scratch`/`run_id` (the earlier change: an AI Evaluation's judge and target share one
+    `scratch`/`run_id` (an AI Evaluation's judge and target share one
     evaluation Scratch) the caller owns that manifest-bound scratch: the CLI runs inside it
     and it is left in place for the caller to settle.
     """

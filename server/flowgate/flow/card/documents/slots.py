@@ -4,7 +4,7 @@ Every card placed on the Designer owns a fixed set of document lines ("slots"). 
 a node has and which document type fills each one. A line is written by a person (``human``: the
 draft is opened and written), filled by a run (``run``: created empty, the run's result takes
 its place), or — the instruction of a research / work / apply / design / custom card — written by the
-card's instruction AI or a person (``instruction_ai_or_human``, the earlier change the earlier implementation: the card run writes
+card's instruction AI or a person (``instruction_ai_or_human``, the card run writes
 the instruction when its body is empty and keeps a written one). The other modules create, bind and remove
 the documents; nothing here touches storage.
 
@@ -20,7 +20,7 @@ the card approval approves the documents of a card's approval lines
 (``approval_slots``): the instruction then the report of a research / work / apply / design / custom /
 test card (N + NR, T + TR, T2 + TR2, DS + design, TS + TSR), the requirement of R / B and the plan of WP.
 The record-only lines (AI delegation, deploy) are excluded. A test card approves its
-scenario (TS), then its report (TSR). F172-2: a test card run in one stage approves its report once and the
+scenario (TS), then its report (TSR). a test card run in one stage approves its report once and the
 scenario that run used is recorded approved with it (``decisions._targets``).
 """
 from __future__ import annotations

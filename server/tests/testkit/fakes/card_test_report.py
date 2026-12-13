@@ -69,3 +69,23 @@ def ts_gate_calls(monkeypatch):
     monkeypatch.setattr(run_records, "require_test_gate", lambda doc, locale="ko": asked.append(doc["doc_id"]))
     monkeypatch.setattr(run_records, "tsr_gate_state", lambda doc: pytest.fail("a TS has no TSR gate"))
     return asked
+
+
+@pytest.fixture
+def report_approval_asset_probe(monkeypatch):
+    """Record asset checks and reject any test run admission during report approval."""
+    from flowgate.ai.invoke import spec_execution
+
+    def install():
+        asked = []
+
+        def missing_test_file(doc, selected):
+            asked.append(doc["doc_id"])
+            raise ValueError("automation_asset_missing: TC-002: tests/test_login_refusal.py")
+
+        monkeypatch.setattr(spec_execution, "check_automation_assets", missing_test_file)
+        monkeypatch.setattr(spec_execution, "admit_on_approval",
+                            lambda *a, **k: pytest.fail("a person's ✓ on a test report admits no test run"))
+        return asked
+
+    return install

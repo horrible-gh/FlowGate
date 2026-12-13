@@ -135,7 +135,7 @@ function place(): void {
     return
   }
   const bounds = trigger.closest('.ui-modeless-panel')?.getBoundingClientRect() ?? null
-  // F160-3: it carries the Designer's All font size zoom; the place is worked out in viewport px (its drawn size) and
+  // it carries the Designer's All font size zoom; the place is worked out in viewport px (its drawn size) and
   // divided by that zoom when drawn.
   const zoom = popupZoom()
   const drawn = zoom === 1 || !root.value ? null : root.value.getBoundingClientRect()

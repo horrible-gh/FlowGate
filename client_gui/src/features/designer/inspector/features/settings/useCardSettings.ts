@@ -148,7 +148,7 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
     },
   })
 
-  // F81-30: the `instruction` setting read or saved here is the one the Inspector line and the Canvas Instruction button use.
+  // the `instruction` setting read or saved here is the one the Inspector line and the Canvas Instruction button use.
   watch(() => {
     const current = target()
     const nodeKey = inspectorCardNodeKey(current)

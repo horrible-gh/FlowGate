@@ -40,7 +40,7 @@
 // results)/rows -- using the existing domain-free LoadingState/ErrorState/EmptyState
 //. `hasAnyProjects` lets ProjectDialog distinguish "no Project exists
 // at all" from "search matched nothing" with two different EmptyState messages (the design
-// , the earlier implementation) without this component knowing about search itself -- ProjectDialog
+// ) without this component knowing about search itself -- ProjectDialog
 // already filtered `projects` before handing it here.
 import { useI18n } from 'vue-i18n'
 import Button from '../../components/ui/Button.vue'
@@ -56,7 +56,7 @@ withDefaults(defineProps<{
   error: string | null
   hasAnyProjects: boolean
   selectedId: string | null
-  /** F148-5: the open Projects (marked 「열림」). */
+  /** the open Projects (marked 「열림」). */
   openIds?: readonly string[]
 }>(), { openIds: () => [] })
 

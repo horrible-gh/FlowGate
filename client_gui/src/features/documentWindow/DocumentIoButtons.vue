@@ -61,7 +61,7 @@ const props = defineProps<{
   download: DocumentIoButtonView
   /** the upload's tooltip as given (a work plan's, translated by the group); else the hint / reason. */
   uploadTitle?: string | null
-  /** F81: true = no [업로드] is drawn (a test card's report line); omitted = drawn as before. */
+  /** true = no [업로드] is drawn (a test card's report line); omitted = drawn as before. */
   hideUpload?: boolean
 }>()
 

@@ -1,5 +1,5 @@
-// flowgate.v02.0051 stage 2 — 확인 card settings strings, merged under `gui.inspector.checkSettings`.
-// flowgate.v02.0053 T#7 — the values are saved now (T#2); v7's summary lines (with the group-ending ones) and
+// 확인 card settings strings, merged under `gui.inspector.checkSettings`.
+// the values are saved now (T#2); v7's summary lines (with the group-ending ones) and
 // its 보류 block line; reasons and refusals at tooltip length. The 병합 line names the merge target and push
 // shown (or that they are not set); a failed read is a tooltip.
 export default {
@@ -84,7 +84,7 @@ export default {
       unconnected: '이 플로우에는 카드 설정이 없습니다',
     },
     failed: '저장 실패',
-    // flowgate.v02.0148 T#2: a field's own save state (next to its control) and the retry of a refused one.
+    // a field's own save state (next to its control) and the retry of a refused one.
     fieldState: { saving: '저장 중…', saved: '저장됨', retry: '다시 시도' },
     reason: {
       read_only_conflict: '플로우 소유 충돌 · 읽기 전용',

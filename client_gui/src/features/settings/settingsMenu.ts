@@ -60,11 +60,11 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'user' },
   { key: 'teams', scope: 'manage', modern: true, requires: { system: [], systemAdmin: true, workspace: ['workspace.member.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
   // Management › Workspace (Settings) is a management entry: offered to someone who may manage a workspace, not to
-  // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a
+  // every member who may only look at it. The route itself still opens read-only for a
   // member reaching it by URL (access.ts keeps `workspace.view` there).
   { key: 'workspace', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.member.manage', 'workspace.admin'] }, routeName: 'settings-workspaces', path: '/settings/workspaces', labelKey: 'gui.settings.manage_nav.workspaces', icon: 'grid' },
   { key: 'project', scope: 'project', requires: { system: ['system.settings.read'], project: ['project.settings.read', 'project.member.read'] }, routeName: 'settings-project', path: '/settings/project', labelKey: 'gui.settings.project_nav.select', icon: 'folder' },
-  // F127-2: System is split by what a setting is about (never by whether it needs a restart):
+  // System is split by what a setting is about (never by whether it needs a restart):
   // Server (General · Connection · Security keys · Log · Diagnostics · Voice input) and AI · Command execution (AI work · Command execution ·
   // Environment variables · PATH · System agents). The former AI execution / Connection · Log / Server startup settings addresses redirect (app router).
   { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.server' },
@@ -72,10 +72,10 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'keys', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-keys', path: '/settings/system/keys', labelKey: 'gui.settings.system_nav.keys', icon: 'key', groupKey: 'gui.settings.system_groups.server' },
   { key: 'logs', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-logs', path: '/settings/system/logs', labelKey: 'gui.settings.system_nav.logs', icon: 'log', groupKey: 'gui.settings.system_groups.server' },
   { key: 'voice', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.server' },
-  // F113: the server's operating values, moved here from environment variables.
+  // the server's operating values, moved here from environment variables.
   { key: 'work', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-work', path: '/settings/system/work', labelKey: 'gui.settings.system_nav.work', icon: 'timer', groupKey: 'gui.settings.system_groups.ai' },
   { key: 'commands', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-commands', path: '/settings/system/commands', labelKey: 'gui.settings.system_nav.commands', icon: 'server', groupKey: 'gui.settings.system_groups.ai' },
-  // F114-5: Environment variables · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
+  // Environment variables · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
   // (those tabs stay with a system administrator). F127-2 put the AI CLI environment passthrough here, a start-time
   // value that system.settings.manage has always changed, so that action opens the screen too (same rule as access.ts).
   { key: 'env', scope: 'system', requires: { system: ['system.settings.manage'], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.ai' },

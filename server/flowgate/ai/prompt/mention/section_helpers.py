@@ -33,7 +33,7 @@ def _api_base(base_url: str) -> str:
     return base_url.rstrip("/")
 
 
-# ── Dry-run usage hint (dry-run, the earlier change) ──────────────────────────────
+# ── Dry-run usage hint (dry-run) ──────────────────────────────
 # Surfaced inside the POST block so a worker discovers it can validate a submission
 # without creating a real document (the accident the requirement fixes). Kept to two lines.
 _DRYRUN_HINT = (

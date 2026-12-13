@@ -24,7 +24,7 @@ export async function fetchProviders(projectId: string): Promise<ProviderList> {
 
 // ── Chat AI run ──────────────────────────────────────────────────────────────────────
 /**
- * F91: the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
+ * the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
  * (a phone or tablet layout) or the PC screen. Unset (no device installed) sends nothing. The server fixes it on the
  * call: a chat called from the mobile screen works in the chat alone.
  */
@@ -113,7 +113,7 @@ export async function fetchRun(runId: string): Promise<ChatRunState> {
   // an execute-mode run keeps `source_access=read` and says `command_access=execute`.
   const sourceAccess = data?.source_access === 'read' && data?.command_access === 'execute' ? 'execute'
     : data?.source_access === 'read' || data?.source_access === 'read_write' ? data.source_access : null
-  // F107-14 (0028-T decision 6): only a remote CLI run (the server marks one that went to a remote Agent,
+  // only a remote CLI run (the server marks one that went to a remote Agent,
   // `remote_cli`) keeps its last message on the run record alone. A server-local CLI run and an API run
   // (api_turns_used set, already a chat turn) never carry one, nor does a server that does not say.
   // Kept as sent; the preview masks its own copy.

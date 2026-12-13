@@ -6,7 +6,7 @@ import type { ModelessKind } from '@/core/overlay/modelessRegistry'
 const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 
 // [Git] and [Search] are not pinned: Git stays in its own tab, search in the header box.
-// F163-5: [Files] right after [Terminal] — opens the File tool of the right Dock (a window at first).
+// [Files] right after [Terminal] — opens the File tool of the right Dock (a window at first).
 export type TaskbarPin = 'project' | 'attachments' | 'terminal' | 'files'
 export const TASKBAR_PINS: readonly TaskbarPin[] = ['project', 'attachments', 'terminal', 'files']
 
@@ -50,7 +50,7 @@ export const PIN_ICONS: Record<TaskbarPin, string> = {
   // a clip
   attachments: 'M15.5 7.5l-6.4 6.4a1.8 1.8 0 0 0 2.5 2.5l6.7-6.7a3.6 3.6 0 0 0-5.1-5.1l-6.9 6.9a5.4 5.4 0 0 0 7.6 7.6l5.6-5.6',
   terminal: TERMINAL_ICON,
-  // F163-5: a folder with two file lines — the [Files] pin
+  // a folder with two file lines — the [Files] pin
   files: 'M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M7.5 12h9 M7.5 15.5h6',
 }
 
@@ -67,11 +67,11 @@ export const MENU_CARD_ICONS = {
   ai: 'M7 7h10v10H7z M10 3.5V7 M14 3.5V7 M10 17v3.5 M14 17v3.5 M3.5 10H7 M3.5 14H7 M17 10h3.5 M17 14h3.5',
   // a four-pointed spark
   'my-ai': KIND_ICONS.ai,
-  // v02test.0096 AI management · Other settings: two sliders
+  // AI management · Other settings: two sliders
   'ai-other': KIND_ICONS.settings,
-  // v02test.0096 AI management · Policy (Question and later policies): a speech balloon with two lines
+  // AI management · Policy (Question and later policies): a speech balloon with two lines
   'ai-policy': 'M4 5h16v11h-9l-4 4v-4H4z M8 9h8 M8 12h5',
-  // F160-4 Preferences: a gear — a ring with eight teeth
+  // Preferences: a gear — a ring with eight teeth
   preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
   // two sliders
   settings: KIND_ICONS.settings,

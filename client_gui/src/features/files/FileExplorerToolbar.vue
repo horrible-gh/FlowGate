@@ -126,7 +126,7 @@ async function toggleSearch() {
   font-size: 12px;
 }
 
-/* Phones and tablets: 44px search box. F91-13: 32px search / refresh buttons, 12px apart, 44px ::after touch areas. */
+/* Phones and tablets: 44px search box. 32px search / refresh buttons, 12px apart, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts {
   gap: 12px;
 }

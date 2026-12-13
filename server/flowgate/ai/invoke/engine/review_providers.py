@@ -49,7 +49,7 @@ def _enabled_provider_chain(project_id: Optional[str]) -> list[dict]:
 
 
 def _provider_enabled(project_id: Optional[str], provider_id: Optional[str]) -> bool:
-    """An explicit pick that can still run. the earlier change the discussion: a user's own runnable AI
+    """An explicit pick that can still run. a user's own runnable AI
     counts too -- the hop's start_run (requester = issued_to) refuses it unless the requester
     owns it, so it is never silently replaced by the project default here."""
     if not provider_id or not project_id:
