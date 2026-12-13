@@ -168,10 +168,14 @@ def _line_start(row: dict, found, own: int) -> Optional[str]:
     worked in no worktree (confirm cards only) or it has none (a branch arrow straight into the join card): what the
     line's first worktree card would have taken as its input (``workspace._inputs``). Walked back from the arrows
     into the join card that carry the line: the first predecessor with a result commit (``workspace._line_input``), a
-    predecessor with none (a confirm card) handing on its own predecessors. None when none is found."""
+    predecessor with none (a confirm card) handing on its own predecessors. F187-9: no arrow carrying the line (only a
+    line branched from it comes in): walked back from every arrow, past the cards of the lines merged here. None when
+    none is found."""
     _types, preds = _graph(_record(row["group_id"], row["revision_no"]))
-    sources = sorted({source for edge_id, source, node in found.edges
-                      if node == row["node_key"] and found.carried(source, node, edge_id) == own})
+    into = [(edge_id, source) for edge_id, source, node in found.edges if node == row["node_key"]]
+    merged = {found.carried(source, row["node_key"], edge_id) for edge_id, source in into} - {own}
+    sources = sorted({source for edge_id, source in into if found.carried(source, row["node_key"], edge_id) == own}) \
+        or sorted({source for _edge_id, source in into})
     seen: set = set()
 
     def follow(keys) -> Optional[str]:
@@ -180,7 +184,7 @@ def _line_start(row: dict, found, own: int) -> Optional[str]:
                 continue
             seen.add(key)
             prior = workspace._prior(row["run_id"], key)
-            if prior and prior.get("result_commit"):
+            if prior and prior.get("result_commit") and found.line_of.get(key) not in merged:
                 return workspace._line_input(prior)
             sha = follow(sorted(preds.get(key, ())))
             if sha:
