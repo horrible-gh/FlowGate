@@ -88,7 +88,7 @@ function stateOf(reviewStatus: string | null, docStatus: string | null) {
 }
 
 /**
- * The plan line: the card's plan document (made when the card was placed, the earlier change the earlier implementation), else the bound
+ * The plan line: the card's plan document (made when the card was placed), else the bound
  * plan; a line without a document says why. the one document line (the requirement, the earlier implementation —
  * the deployment line is not shown).
  */

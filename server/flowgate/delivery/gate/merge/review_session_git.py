@@ -32,7 +32,7 @@ def _run_session_git(
     a credential only the caller's configured secret can mask, and its scrubbed reason
     already lives in ``last_error.detail``.
 
-    (review rej_01M6ZWFPF1E6JE2M): when this thread processes the session under
+    When this thread processes the session under
     its claim, the claim is fenced before the command and again after it, before the audit
     write — a lease that ran out during a slow fetch/push (and was taken over) stops here
     with ``session_claim.ClaimLost``; nothing of this processor is written afterwards.

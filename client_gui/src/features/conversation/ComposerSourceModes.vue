@@ -2,7 +2,7 @@
   <!-- AI source mode as icons: "Read" / "Run" / "Edit" / 1single edit, each
        with its name, tooltip and pressed state (Run = commands only, no source/document edit —
        the order comes from api.ts SOURCE_MODES). Server-confirmed only: the highlight moves once
-       the PATCH answers. the earlier change the earlier implementation (WP answer 2): `locked` — the Flow's Graph run is
+       the PATCH answers. `locked` — the Flow's Graph run is
        running / paused / stopping — only permits switching to read_only. Execute / edit / edit-once stay off and say why
        (the current one still shows pressed). -->
   <div

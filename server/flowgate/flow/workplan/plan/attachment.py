@@ -136,7 +136,7 @@ def resolve_pre_instruction(item: Optional[dict]) -> Optional[dict]:
     text = (item.get("pre_instruction_text") or "").strip() or None
     raw_json = item.get("pre_instruction_attachment_json")
     if db_wfseq.pre_instruction_attachment_json_malformed(raw_json):
-        # (review rej_01M334Z5Y72GK6BW finding 1): a non-empty column that
+        # A non-empty column that
         # cannot decode to a reference dict is a corrupted reference, not "no attachment".
         # decode_pre_instruction_attachment alone cannot tell the two apart (both return
         # None), which used to let this fall through to the text-only/no-instruction path

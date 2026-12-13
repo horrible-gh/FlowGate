@@ -116,7 +116,7 @@ export async function serverAnswers(): Promise<boolean> {
   }
 }
 
-// ── System › Command execution: the command execution limits of F127-3 ─────────────────────────
+// ── System › Command execution: command execution limits ─────────────────────────
 // GET/PATCH /system/command-limits answer the same body (each value is a RuntimeItem); the status
 // is read on its own and only for display (running / waiting / 7-day peak, the budget held now).
 

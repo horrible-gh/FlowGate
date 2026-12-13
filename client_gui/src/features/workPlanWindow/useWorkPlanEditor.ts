@@ -29,7 +29,7 @@
 //   `importJson` puts a checked JSON in the draft's place as an edit (dirty; nothing is sent — the save is the one PUT,
 //   whose server check is the final one). Not while locked or while a Step window holds edits; the Step windows open
 //   on the plan it replaces lose their row (the plan epoch moves, as on a read of another plan).
-// - the earlier change the earlier implementation (D-1 · D-2 · D-3): the plan of a WP card in its Flow's run (`card`, the opener's reader —
+// - the plan of a WP card in its Flow's run (`card`, the opener's reader —
 //   workPlanCardTarget: open with no result and the plan on its line, or in review with the plan as its result) is the
 //   person's to write: its content locks only on the Flow's ownership conflict or the card's own AI (its running
 //   executions, a document AI run on the plan), besides the server's editable, an upload and a refused save. The revision

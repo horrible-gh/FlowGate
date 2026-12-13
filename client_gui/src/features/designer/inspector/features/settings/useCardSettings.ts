@@ -53,7 +53,7 @@ export interface CardSettingsState {
   readonly errorKind: ComputedRef<CardSettingsFailureKind | null>
   /**
    * The last refused change: its field, why, (a refused value) the server's reason, and the server's own message
-   * as it sent it (x-locale; the earlier change F2-1), or null.
+   * as it sent it (x-locale), or null.
    */
   readonly failure: ComputedRef<{
     readonly field: string

@@ -17,7 +17,7 @@
        preset, e.g. 115%) and chooses a preset; the zoom is never shown twice. The density radios set the
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
-       the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
+       the entire status area beside the run buttons is removed — but for the line while an AI holds a card's
        question ("실행 중 · Q 답변 중").
        Run state and command handling remain unchanged. -->
   <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the

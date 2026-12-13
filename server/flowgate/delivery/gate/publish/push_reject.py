@@ -32,7 +32,7 @@ def _has(text: str, words: Iterable[str]) -> bool:
 
 
 def error_code(stderr: Optional[str]) -> str:
-    """The run's error code, as before F161-9."""
+    """The run's error code."""
     text = (stderr or "").lower()
     if _has(text, PROTECTED_WORDS):
         return "push_protected_branch"

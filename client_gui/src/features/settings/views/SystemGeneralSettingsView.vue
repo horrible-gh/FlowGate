@@ -146,7 +146,7 @@
 // System › General. Only the existing contracts:
 //
 // - Storage Root: GET /system/storage-root — the stored value, the effective Root and whether
-//   FLOWGATE_STORAGE_DIR overrides it (where it comes from is not shown since F162-4). Read only: no input, no save, no move, and
+//   FLOWGATE_STORAGE_DIR overrides it (the source is not shown). Read only: no input, no save, no move, and
 //   storage_root never goes into a PATCH. /system/settings/storage-root (a different contract with
 //   other field names) is not used, not even as a fallback.
 // - Flow work folder, Scratch retention period and the attachment upload limit come from the rows of GET /system/settings,

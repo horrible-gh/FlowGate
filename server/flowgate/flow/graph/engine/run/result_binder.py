@@ -346,8 +346,7 @@ def next_missing_event(ctx: RunContext, s: RunState, key: str) -> Optional[RunEv
 
 
 def completion_ready(ctx: RunContext, key: str, cur: dict, *, merged: bool = False) -> bool:
-    """The one completion condition of a node in review whose result is ``cur`` (the earlier change the earlier implementation rework,
-    rej_01M6DQW6YF0SCQ5D P1): every path that makes the node's ``review_approved`` asks it, inside its Flow guard —
+    """The one completion condition of a node in review whose result is ``cur``: every path that makes the node's ``review_approved`` asks it, inside its Flow guard —
     the reconciliation (``next_missing_event``) and a code node's merge end (``result_merge._finish``, ``merged``):
 
     - the node's completion record, not the document's review status (an existing run's
