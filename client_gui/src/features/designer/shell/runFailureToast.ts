@@ -109,7 +109,8 @@ export function runErrorText(error: FlowRunFailure, t: (key: string, values?: Re
   const more = Math.max(0, (blocked?.total ?? blocked?.nodeKeys.length ?? 0) - cards.length)
   const listed = cards.length ? t(`${root}run_errors.blocked_cards`, {cards: cards.join(', ')})
     + (more ? ` ${t(`${root}run_errors.blocked_more`, {n: String(more)})}` : '') : ''
-  const attachable = blocked?.attachable?.length
+  // F187-7: a save_draft refusal's server words already list the attachable cards; do not repeat them.
+  const attachable = blocked?.attachable?.length && !words
     ? ` ${t(`${root}run_errors.anchor_attachable`, {cards: blocked.attachable.join(', ')})}` : ''
   const observation = error.outcome === 'unconfirmed' && error.observation?.status
     ? ` ${t(`${root}run_command_recovery.observation`, { status: error.observation.status })}` : ''
