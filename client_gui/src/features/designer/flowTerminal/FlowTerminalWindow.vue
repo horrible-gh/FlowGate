@@ -10,7 +10,7 @@
         <!-- 0001-R §3.1-6: the working folder is always in the title bar (a long path is cut at its start, the tooltip has all). -->
         <span class="ft-cwd" :title="`${w.cwd}: ${session.cwd}`" data-test="flow-terminal-cwd"><bdi dir="ltr">{{ session.cwd }}</bdi></span>
         <span class="ft-spacer" />
-        <!-- 0015-T A-1: [⇲ 디자이너로] — the same shell fills the Designer area under the Flow tabs. -->
+        <!-- 0015-T A-1: [⇲ To Designer] — the same shell fills the Designer area under the Flow tabs. -->
         <Button variant="ghost" size="sm" class="ft-head-btn ft-mode-btn" :title="w.toDesigner" :aria-label="w.toDesigner" :disabled="!canFill"
           data-test="flow-terminal-to-designer" @pointerdown.stop @dblclick.stop @click="emit('designer', true)">
           <span aria-hidden="true">⇲</span>{{ w.toDesigner }}
@@ -26,9 +26,9 @@
       </header>
 
       <div v-show="!minimized" class="ft-main">
-        <!-- 0015-T A-2: in 디자이너 mode this part (the xterm.js screen, its overlays and the band) is moved into the
+        <!-- 0015-T A-2: in Designer mode this part (the xterm.js screen, its overlays and the band) is moved into the
              Designer area under the Flow tabs by the Teleport — the same DOM, Terminal, WebSocket and session; nothing is
-             made again. Its title bar: the folder, [⇱ 모달리스로], [✕]. No split, no height bar. -->
+             made again. Its title bar: the folder, [⇱ To modeless window], [✕]. No split, no height bar. -->
         <Teleport :to="fillTarget ?? 'body'" :disabled="!designer || !fillTarget">
         <div v-show="!designer || visible" class="ft-body" :class="{ 'is-designer': designer }" data-test="flow-terminal-body"
           :data-flow-id="flowId" :data-designer="designer ? 'true' : undefined" @pointerdown="designer && emit('focus')">
@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-// One floating terminal window = one server session (0078 · 0001-R §3.1·§3.4, 0005-T 할 일 3·4). The window connects
+// One floating terminal window = one server session (0078 · 0001-R §3.1·§3.4, 0005-T To-do 3·4). The window connects
 // to WS /terminal/ws with the one-time ticket at once (it is valid for 30 s), draws the shell with xterm.js (loaded
 // only when a terminal opens) and sends its rows / columns whenever its size changes. Closing the window ends the
 // session (DELETE /sessions/{id}); a running command (busy) asks once first. A connection that drops shows
@@ -82,8 +82,8 @@
 // Copy: Ctrl+Shift+C, or Ctrl+C while text is selected (Ctrl+C without a selection is the shell's interrupt).
 // Paste: Ctrl+V / Ctrl+Shift+V go to the browser's paste, which xterm.js sends as input. Korean input uses the IME.
 // 0015-T A: `designer` draws the screen filling the Designer area under the Flow tabs (`fillTarget`) instead of the
-// window — [⇲ 디자이너로] / [⇱ 모달리스로] ask the Host (`designer` event). The window keeps its place and size meanwhile,
-// so [⇱ 모달리스로] brings it back where it was. After each move the screen is fitted again and its rows / columns are
+// window — [⇲ To Designer] / [⇱ To modeless window] ask the Host (`designer` event). The window keeps its place and size meanwhile,
+// so [⇱ To modeless window] brings it back where it was. After each move the screen is fitted again and its rows / columns are
 // sent to the shell (the same resize frame); the area's size is followed by the same ResizeObserver as the window's.
 // F85: there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
 // `message` (e.g. `pip install -r server/requirements.txt` for a Windows server without pywinpty) is shown under
@@ -93,7 +93,7 @@
 // toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
 // (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
 // belongs to another Flow tab is not a floating window, so it has no taskbar item.
-// F119 (끝 줄): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
+// F119 (Last line): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
 // another Flow tab, on its way into / out of the Designer area) that height reads 0, so output that arrives meanwhile
 // leaves the area one screen short and its scroll position unset — back on screen, scrolling to the end stopped above
 // the last lines until the window was resized. Every time the screen is shown again it is fitted and `showAgain`
@@ -116,7 +116,7 @@ const props = defineProps<{
   visible: boolean; focused: boolean; zIndex: number
   /** Fills the Designer area under the Flow tabs (0015-T A). */
   designer?: boolean
-  /** That area; null = nothing to fill ([⇲ 디자이너로] is unavailable). */
+  /** That area; null = nothing to fill ([⇲ To Designer] is unavailable). */
   fillTarget?: HTMLElement | null
 }>()
 const emit = defineEmits<{ close: []; focus: []; reopen: []; designer: [on: boolean] }>()
@@ -129,7 +129,7 @@ const root = ref<HTMLElement | null>(null)
 const screen = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex }))
-// F160-3: the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's 전체
+// F160-3: the title bars, the band and the overlays (connecting / ended / close confirmation) carry the Designer's All
 // font size zoom, in the window and in the Designer area alike (that area undoes the Designer's zoom for the xterm screen,
 // whose text follows `terminalFontSize`). The window box itself is not zoomed, so dragging and resizing stay in viewport px.
 const chromeZoom = computed(() => zoomStyle(uiZoom.value))
@@ -362,7 +362,7 @@ function shutdown() {
 }
 
 watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
-// F160-3: the Designer font size (13 × 전체 × 터미널) reaches an open terminal too: new cell size, fitted again, and the
+// F160-3: the Designer font size (13 × All × Terminal) reaches an open terminal too: new cell size, fitted again, and the
 // shell gets the new rows / columns.
 watch(terminalFontSize, (size) => {
   if (!term || term.options.fontSize === size) return
@@ -425,7 +425,7 @@ defineExpose({ reveal, requestClose })
 .ft-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .ft-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .ft-window .ft-mode-btn { width: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
-/* 디자이너: fills the whole area under the Flow tabs (its own colors, as in the window). */
+/* Designer: fills the whole area under the Flow tabs (its own colors, as in the window). */
 .ft-body.is-designer { position: absolute; inset: 0; background: #0a1626; color: #d8e8f5; font-size: 12px; }
 .ft-body button { font-family: inherit; }
 .ft-fill-head { flex-shrink: 0; height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 9px 0 11px;

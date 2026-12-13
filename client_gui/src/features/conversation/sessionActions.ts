@@ -157,8 +157,8 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
   }
 
   /**
-   * The stop of the open chat's run, shared by [중지] and [지금 멈추고 다시 답하기] (card 3): the same requests, the same notices.
-   * F175-2: [중지] (`release`) lets the screen go as soon as the server takes the stop; [지금 멈추고 다시 답하기] keeps the
+   * The stop of the open chat's run, shared by [Stop] and [Stop now and answer again] (card 3): the same requests, the same notices.
+   * F175-2: [Stop] (`release`) lets the screen go as soon as the server takes the stop; [Stop now and answer again] keeps the
    * run on screen until it has ended (its new call follows that end).
    */
   async function stopCurrentRun(release = true): Promise<StopOutcome> {
@@ -202,7 +202,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** Takes the press of [지금 멈추고 다시 답하기] off the open chat's waiting messages (the marks stay). */
+  /** Takes the press of [Stop now and answer again] off the open chat's waiting messages (the marks stay). */
   function clearReplyNow(chatId: string): void {
     const marks = readFollowUps(draftUserId(), chatId)
     if (marks.some((m) => m.replyNow)) storeFollowUps(chatId, withoutReplyNow(marks))
@@ -210,7 +210,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
 
   async function stopRun(): Promise<void> {
     const chatId = state.activeChatId
-    // [중지] is the person giving up this answer: a stop that [지금 멈추고 다시 답하기] left unconfirmed (no answer, the run
+    // [Stop] is the person giving up this answer: a stop that [Stop now and answer again] left unconfirmed (no answer, the run
     // went on) must not turn it into a new call. While that stop is in flight (`cancelling`) this press does nothing.
     if (chatId && !state.cancelling) clearReplyNow(chatId)
     // 0067 #2: no run, only a wait for the Flow — [중지] gives up the wait (the card goes on).

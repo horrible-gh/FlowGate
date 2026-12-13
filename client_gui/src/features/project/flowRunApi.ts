@@ -80,7 +80,7 @@ const countOf = (value: unknown): number => wholeCount(value) ?? 0
 
 /**
  * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's `qa_responders` -> FlowQaResponder[]; an entry without a label or a card
- * is left out (the label is the server's "<card name> · Q 답변", never made up here).
+ * is left out (the label is the server's "<card name> · Q Answer", never made up here).
  */
 export function toQaResponders(value: unknown): FlowQaResponder[] {
   return rawList(value).flatMap((raw): FlowQaResponder[] => {
@@ -127,7 +127,7 @@ export function toFlowRun(raw: unknown): FlowRun | null {
       : {}),
     // (W1): an automatic Q&A responder answers now — kept only when sent.
     ...(typeof run.qa_responding === 'boolean' ? { qaResponding: run.qa_responding } : {}),
-    // F57-3 (Q-9): the run's Q-answer AIs ("<card name> · Q 답변") — kept only when sent.
+    // F57-3 (Q-9): the run's Q-answer AIs ("<card name> · Q Answer") — kept only when sent.
     ...(Array.isArray(run.qa_responders) ? { qaResponders: toQaResponders(run.qa_responders) } : {}),
   }
 }

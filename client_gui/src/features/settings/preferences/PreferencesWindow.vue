@@ -27,8 +27,8 @@
 </template>
 
 <script setup lang="ts">
-// 환경설정 (F160-3): a modeless window — moved by its title bar, the screen behind stays usable — with three tabs:
-// 글꼴 크기 / 탭 보이기 (F160-4) / 배치 밀도 (F160-4). [글꼴 모두 원래대로] belongs to the 글꼴 크기 tab, so only that tab shows it.
+// Preferences (F160-3): a modeless window — moved by its title bar, the screen behind stays usable — with three tabs:
+// Font size / Show tab (F160-4) / Layout density (F160-4). [Reset all fonts] belongs to the Font size tab, so only that tab shows it.
 // Open / close state is preferencesWindow.ts's, so every place that opens it reaches this one window.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -45,8 +45,8 @@ const { t } = useI18n()
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
 const tabList = ref<HTMLElement | null>(null)
 
-// F160-7: the shell zooms the title bar and the body by 전체 but keeps the panel itself in viewport px, so the panel's size
-// is the 100% size × 전체 — then the body has the same CSS width and height at every 전체 and the six rows read the same.
+// F160-7: the shell zooms the title bar and the body by All but keeps the panel itself in viewport px, so the panel's size
+// is the 100% size × All — then the body has the same CSS width and height at every All and the six rows read the same.
 const BASE_WIDTH = 600
 const BASE_HEIGHT = 430
 const BASE_MIN_WIDTH = 360
@@ -63,14 +63,14 @@ function readViewport() {
 }
 window.addEventListener('resize', readViewport)
 onBeforeUnmount(() => window.removeEventListener('resize', readViewport))
-// The minimum is 360 x 260 times 전체, but never more than the screen holds: on a small screen the window must still fit
+// The minimum is 360 x 260 times All, but never more than the screen holds: on a small screen the window must still fit
 // (the shell's resize drag raises the size to this minimum, so a minimum past the screen would push the window out).
 const minWidth = computed(() => Math.min(BASE_MIN_WIDTH * uiZoom.value, usable(viewport.value.width, viewport.value.height).width))
 const minHeight = computed(() => Math.min(BASE_MIN_HEIGHT * uiZoom.value, usable(viewport.value.width, viewport.value.height).height))
 
-// The size the window takes when the user has not set one: the 100% size × 전체, held inside the screen. At 100% on an
+// The size the window takes when the user has not set one: the 100% size × All, held inside the screen. At 100% on an
 // ordinary screen this is exactly the earlier 600 × 430. The last `min` is the room the screen really has (width, and height
-// above the taskbar): it wins over the enlarged minimum, so on a small screen the window is smaller than 360 × 260 × 전체
+// above the taskbar): it wins over the enlarged minimum, so on a small screen the window is smaller than 360 × 260 × All
 // rather than hanging past the screen edge (e.g. 500 × 300 at 150% gives 500 × 300, not 540 × 390).
 function fitSize(zoom: number): { width: number; height: number } {
   const room = usable(window.innerWidth, window.innerHeight)
@@ -100,10 +100,10 @@ const initialHeight = first.height
 const firstPlace = placeFor(first)
 const initialX = firstPlace.x
 const initialY = firstPlace.y
-// The size this window last set itself. A window still at that size was not resized by the user, so it follows 전체.
+// The size this window last set itself. A window still at that size was not resized by the user, so it follows All.
 let applied = { width: initialWidth, height: initialHeight }
 
-// 전체 changed (or the window opened) while the window is up: an untouched window takes the new fitted size; one the user
+// All changed (or the window opened) while the window is up: an untouched window takes the new fitted size; one the user
 // resized keeps its size, only held at or above the new minimum. The place stays, pulled back inside the screen.
 function refit() {
   const current = shell.value?.geometry()

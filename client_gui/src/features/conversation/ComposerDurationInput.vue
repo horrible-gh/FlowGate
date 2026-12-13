@@ -1,9 +1,9 @@
 <template>
   <!-- the ⚙ window's [number][unit▾] time input, shared by command execution limit (Chat tab) and
-       채팅 최대 시간 (AI tab). The value is seconds, or null for 제한 없음 (the number box is then disabled and shows —).
-       A unit pick saves the shown number × the new unit at once (1 when coming from 제한 없음); a typed number saves on
+       Maximum chat duration (AI tab). The value is seconds, or null for Unlimited (the number box is then disabled and shows —).
+       A unit pick saves the shown number × the new unit at once (1 when coming from Unlimited); a typed number saves on
        Enter / blur and Esc puts the shown value back. Only positive whole numbers are kept, and a value outside
-       min~max is pulled to the nearest end. A stored value opens in the largest unit that divides it (시간 → 분 → 초). -->
+       min~max is pulled to the nearest end. A stored value opens in the largest unit that divides it (hours → minutes → seconds). -->
   <span class="cdi" :data-test="dataTest">
     <input
       v-model="text"
@@ -42,7 +42,7 @@ const UNITS: readonly DurationUnit[] = ['none', 'hour', 'minute', 'second']
 const UNIT_SECONDS: Record<Exclude<DurationUnit, 'none'>, number> = { hour: 3600, minute: 60, second: 1 }
 
 const props = withDefaults(defineProps<{
-  /** Seconds, or null for 제한 없음. */
+  /** Seconds, or null for Unlimited. */
   modelValue: number | null
   /** Allowed range in seconds (inclusive). */
   min: number
@@ -59,7 +59,7 @@ const { t } = useI18n()
 const unit = ref<DurationUnit>('none')
 const text = ref('')
 
-/** The largest unit that divides the value (시간 → 분 → 초); null is 제한 없음. */
+/** The largest unit that divides the value (hours → minutes → seconds); null is Unlimited. */
 function split(seconds: number | null): { unit: DurationUnit; text: string } {
   if (seconds == null) return { unit: 'none', text: '' }
   for (const u of ['hour', 'minute'] as const) {
@@ -151,14 +151,14 @@ function onUnitChange(select: HTMLSelectElement): void {
     text.value = pulled.text
   }
   save(seconds)
-  // The pick may be pulled back to the unit already shown (e.g. [30][분] → 시간 = 1800초 = [30][분]): `unit` did not
-  // change then, so Vue would not touch the select and it would keep showing the picked 시간. Put it back by hand.
+  // The pick may be pulled back to the unit already shown (e.g. [30][min] → hours = 1800 sec = [30][min]): `unit` did not
+  // change then, so Vue would not touch the select and it would keep showing the picked Time. Put it back by hand.
   if (select.value !== unit.value) select.value = unit.value
 }
 </script>
 
 <style scoped>
-/* [숫자][단위▾] on one line, the ⚙ window's control height (--csx-*) and the --fg2-* control tokens. */
+/* [Number][Unit▾] on one line, the ⚙ window's control height (--csx-*) and the --fg2-* control tokens. */
 .cdi {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

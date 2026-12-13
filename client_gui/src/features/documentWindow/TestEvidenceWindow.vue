@@ -6,7 +6,7 @@
     <template #header><span class="heading" :data-test="`case-evidence-window-${kind}`"><span class="heading-kind">{{ title }}</span><span class="heading-case">{{ caseId }}</span></span></template>
     <div class="evidence-window" @dragover.prevent @drop.prevent="drop">
       <Input v-model="query" :placeholder="words.search" data-test="case-evidence-search" />
-      <!-- This attempt's files first; the earlier attempts' files are folded under 「이전 시도 (n)」 as the old evidence box did (R §3-5). -->
+      <!-- This attempt's files first; the earlier attempts' files are folded under 「Previous attempt (n)」 as the old evidence box did (R §3-5). -->
       <div class="list" data-test="case-evidence-list">
         <ul class="files">
           <li v-for="file in current" :key="file.key" class="file" :data-key="file.key" data-test="case-evidence-file">

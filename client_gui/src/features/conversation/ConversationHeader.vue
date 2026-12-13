@@ -17,7 +17,7 @@
       <LineIcon v-if="listIcon === 'message'" name="message" class="conv-head-icon" />
       <span v-else aria-hidden="true">☰</span>
     </button>
-    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "프로젝트 › 플로우 ▾"); the title
+    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "Project › Flow ▾"); the title
          input is then not shown. Without the slot the head is as before. -->
     <slot name="title">
     <input

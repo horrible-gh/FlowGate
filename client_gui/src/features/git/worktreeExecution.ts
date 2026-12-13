@@ -82,7 +82,7 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
         const execution = await api.startExecution(held.groupId, {
           scope, target: state.mergeTarget, message: state.message, provider_id: state.providerId,
           // crypto.randomUUID() is secure-context-only — undefined on a plain-http origin
-          // (http://flowgate.test2), where the run never reached the server ("요청이 실패했습니다. ()").
+          // (http://flowgate.test2), where the run never reached the server ("Request failed. ()").
           ...selection, request_id: randomUuid(),
           ...(resume && state.execution?.jobId ? { resume_from: state.execution.jobId } : {}),
           commit_remaining: commitRemaining,

@@ -13,7 +13,7 @@
 //   order  PATCH  …/messages/{id}       { sort_order } for every row whose position changed (a failed save is undone by
 //          writing the old sort_order of every row back, after all requests of the save have finished)
 //   edit?  the shared capability store (GET /api/v1/projects/{project_id}/capabilities, shared/permissions) —
-//          ＋ 추가 / ✎ 편집 / right-click edit are offered only when the server allows project.settings.edit for the
+//          ＋ Add / ✎ Edit / right-click edit are offered only when the server allows project.settings.edit for the
 //          project (the server checks it too). The old per-screen /rbac/…/my-permissions + is_admin reading is gone.
 //
 // A blank title / text or a title over 12 characters is refused here before any call (the server answers 422 too).
@@ -21,7 +21,7 @@
 import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
 import { loadProjectCapabilities, projectCan } from '@shared/permissions/capabilities'
 
-/** 'sticky' = 계속 (stays on until pressed again, survives F5); 'once' = 1회 (off after one send). */
+/** 'sticky' = Continuous (stays on until pressed again, survives F5); 'once' = Once (off after one send). */
 export type QuickMessageKind = 'sticky' | 'once'
 
 export interface QuickMessage {

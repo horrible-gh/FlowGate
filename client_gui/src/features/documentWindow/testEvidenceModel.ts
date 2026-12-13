@@ -48,7 +48,7 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
     clearUrls()
     for (const key of Object.keys(previews)) delete previews[key]
     ready.value = false; failure.value = ''; hooks.eligibility('evidence_unavailable')
-    // Another case (or none): its rows, [전체 N] and windows are emptied before the new list is read. The same case
+    // Another case (or none): its rows, [All N] and windows are emptied before the new list is read. The same case
     // read again (after an upload, a delete or a reload) keeps its list on screen, with add and delete off until read.
     if (!at || sourceKey(at) !== listedFor) { files.value = []; listedFor = null }
     if (!at) return

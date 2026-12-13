@@ -65,7 +65,7 @@
 
 <script setup lang="ts">
 // the 2nd run result window, opened from [상세]: the summary
-// line (state · steps · scope), the instruction / execution / review AIs the command used, "메시지 N개" with [전체 복사],
+// line (state · steps · scope), the instruction / execution / review AIs the command used, "N messages" with [Copy all],
 // and one card per message — its role, card, model (requested → confirmed) and time over its body, which is Markdown
 // rendered by the document viewer's renderer (headings, lists, code blocks, line breaks and paragraphs kept; raw HTML in an
 // AI's message is shown as text). The full error of a failed launch or step is kept here — each launch's own; a launch

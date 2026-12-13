@@ -4,26 +4,26 @@
       <Tabs :model-value="tab" :tabs="tabItems" :aria-label="t('gui.ai.tabs_aria')" @change="select" />
     </header>
 
-    <!-- The list and 기타 설정 read their data each time they open, so a change made in one shows in the other. -->
+    <!-- The list and Other settings read their data each time they open, so a change made in one shows in the other. -->
     <main v-if="tab === 'ai'" class="ai-manage-body" data-body="ai">
       <AiProvidersPanel :mine-only="mode === 'window'" @changed="emit('providers-changed')" />
     </main>
     <main v-else-if="tab === 'other'" class="ai-manage-body" data-body="other">
       <AiOtherSettingsPanel />
     </main>
-    <!-- 방침 stays mounted once opened: unsaved policy text survives a look at another tab. -->
+    <!-- Policy stays mounted once opened: unsaved policy text survives a look at another tab. -->
     <main v-if="policyOpened" v-show="tab === 'policy'" class="ai-manage-body" data-body="policy">
       <AiPolicyPanel />
     </main>
-    <!-- Tabs only the full screen has (AI 평가, AI 그룹) are drawn by that screen. -->
+    <!-- Tabs only the full screen has (AI evaluation, AI groups) are drawn by that screen. -->
     <slot v-if="!isCoreTab" :tab="tab" />
   </div>
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3: the AI 관리 tabs, one component for the full screen (AiSettingsView) and the taskbar window
-// (AiManageWindow). Window: 내 AI / 기타 설정 / 방침 with the list limited to my own AI. Full screen: AI 목록 (system AI
-// and mine) · the screen's own extra tabs · 기타 설정 · 방침. The parent owns the open tab (v-model:tab).
+// v02test.0096 F96-3: the AI management tabs, one component for the full screen (AiSettingsView) and the taskbar window
+// (AiManageWindow). Window: My AI / Other settings / Policy with the list limited to my own AI. Full screen: AI list (system AI
+// and mine) · the screen's own extra tabs · Other settings · Policy. The parent owns the open tab (v-model:tab).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Tabs, { type TabItem } from '@/components/ui/Tabs.vue'
@@ -37,7 +37,7 @@ import { installAiManageMessages } from './messages'
 const props = withDefaults(defineProps<{
   tab: AiManageTab
   mode?: 'window' | 'page'
-  /** Tabs of the full screen placed between the list and 기타 설정; their content comes through the default slot. */
+  /** Tabs of the full screen placed between the list and Other settings; their content comes through the default slot. */
   extraTabs?: TabItem[]
 }>(), { mode: 'page', extraTabs: () => [] })
 const emit = defineEmits<{ 'update:tab': [tab: AiManageTab]; 'providers-changed': [] }>()

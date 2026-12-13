@@ -5,10 +5,10 @@
        User actions become Center session actions; this part knows nothing about Vue Flow.
        S3+S4: the Canvas's structure edits go to the session's draft actions.
        Revert / verification / Run are toolbar tools. No
-       편집 / 편집 마치기 — a Flow that already ran is edited right on the Canvas (the session picks
+       Edit / Finish editing — a Flow that already ran is edited right on the Canvas (the session picks
        what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
-       검증 note (the edit note is gone); a refused save reads the Flow again by itself, and the
-       problems a 검증 or a refused 실행 reported only mark their cards / lines on the Canvas.
+       Verification note (the edit note is gone); a refused save reads the Flow again by itself, and the
+       problems a Verification or a refused Run reported only mark their cards / lines on the Canvas.
        the session's [선택] mode and the Flow's whole Selection go to the
        Canvas, and the Selection it reports in that mode comes back to the session. the earlier change the earlier implementation: a
        drop of one card or of the selection goes to the session as one move (one undo entry).
@@ -16,16 +16,16 @@
        a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.
        the Canvas is editable only while the Flow's run does not lock it (the session's run marks:
        running / paused / stopping); the marks also draw the lock note, the protected lines and the running lines. A
-       card's 병합 충돌 asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
+       card's Merge conflict asks the Shell for the Git tool panel (`show-tool`), where the conflict session is resolved.
        a card's context menu is the session's (cardMenu / chooseCardMenu: Set / release Hold,
-       되돌리기), and the Graph Time Machine's confirmation and outcome are the session's dialog (timeMachine).
+       Rewind), and the Graph Time Machine's confirmation and outcome are the session's dialog (timeMachine).
        (B1): a card title is no longer edited on the Canvas — the Inspector header saves it through the
        session (saveNodeTitle, wired by the Center column).
        the tabs also show their Flow's archive state (the last answered one, so a re-read does not
        flicker) and the run / chat ends seen while another tab was active (useFlowTabMarks: per Project in the browser,
        cleared when the tab is activated or closed). -->
   <div class="designer-center" data-test="designer-center">
-    <!-- F160-3: the Flow tabs follow the 패널 font size (on top of 전체, which the Designer root carries). -->
+    <!-- F160-3: the Flow tabs follow the Panel font size (on top of All, which the Designer root carries). -->
     <FlowTabStrip
       :style="areaZoomStyle('panel')"
       :tabs="center.state.tabs"
@@ -42,7 +42,7 @@
       @close="center.closeFlow"
       @reorder="center.moveFlow"
     />
-    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's 전체 font size zoom. -->
+    <!-- F160-3: the Canvas cards are left to the Canvas zoom — this area undoes the Designer's All font size zoom. -->
     <div class="designer-center-canvas-area" :style="unzoomStyle()">
       <template v-if="activeTab">
         <LoadingState

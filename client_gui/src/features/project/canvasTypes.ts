@@ -281,7 +281,7 @@ export interface FlowCardRef {
   short: string
   /** Another module: `v02test.F77-12` (null when not sent). */
   moduleRef: string | null
-  /** The full id (ID 복사, search, links): `flowgate.v02test.F77-12`. */
+  /** The full id (ID Copy, search, links): `flowgate.v02test.F77-12`. */
   full: string
 }
 

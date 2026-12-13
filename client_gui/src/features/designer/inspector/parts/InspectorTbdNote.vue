@@ -1,9 +1,9 @@
 <template>
   <!-- the v7 "not decided yet" marks (insp.css `.tbd-box` / `.tbd-inline`):
-       `box` is the framed note of a card the mockup left empty (설계: "설명 대기"), `tag` the small
-       pill next to an item still under discussion (확인 용도: "토론 중"). Display only: the feature
-       says what is undecided; nothing here decides it (0051 turn 7: 설계·확인 카드의 미확정 기능은
-       임의로 확정하지 않음). -->
+       `box` is the framed note of a card the mockup left empty (Design: "Waiting for explanation"), `tag` the small
+       pill next to an item still under discussion (For confirmation: "Discussing"). Display only: the feature
+       says what is undecided; nothing here decides it (0051 turn 7: Design·The confirmation card's undecided features
+       are not finalized arbitrarily). -->
   <span v-if="kind === 'tag'" class="inspector-tbd-tag" role="note" data-test="inspector-tbd" data-kind="tag" :title="title ?? undefined">{{ label }}</span>
   <div v-else class="inspector-tbd-box" role="note" data-test="inspector-tbd" data-kind="box">
     <b v-if="title" class="inspector-tbd-title">{{ title }}</b>

@@ -28,7 +28,7 @@ const props = defineProps<{ section: WorktreeSectionView }>()
 
 const { t } = useI18n()
 
-// "일치 / 전체" while a search or filter narrows the section.
+// "Match / All" while a search or filter narrows the section.
 const countText = computed(() =>
   props.section.matched === props.section.total ? String(props.section.total) : `${props.section.matched} / ${props.section.total}`,
 )

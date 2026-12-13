@@ -1,7 +1,7 @@
 <template>
   <!-- the v7 segmented choice (insp-v4 `.seg`): two or three exclusive
-       options side by side (사용 / 생략 · 실행 방식 따름 / 사람 확인 필요 · 끄기 / 켜기 · 끝까지 /
-       계획 확인 후). A radio group: one option is on; `disabled` keeps the look and refuses changes. -->
+       options side by side (Use / Skip · Follow execution method / Human confirmation required · Off / Turn on · Until completion /
+       After checking plan). A radio group: one option is on; `disabled` keeps the look and refuses changes. -->
   <span class="inspector-segment" :class="`inspector-segment--${size}`" role="radiogroup" :aria-label="ariaLabel" data-test="inspector-segment">
     <button
       v-for="option in options"

@@ -1,4 +1,4 @@
-// Environment Settings (환경 설정) domain types — mirrors the server's
+// Environment Settings (Preferences) domain types — mirrors the server's
 // /api/v1/workspaces and /api/v1/system/{users,security} payloads.
 
 import type { CapabilityBlock, MyProject, MyTeam } from '@/core/auth/currentUser'
@@ -343,7 +343,7 @@ export interface ProjectGitConfig {
   has_secret: boolean
 }
 
-/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is 미설정, not an error. */
+/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is Not configured, not an error. */
 export type ProjectGitConfigView =
   | { configured: true; config: ProjectGitConfig }
   | { configured: false; config: null }

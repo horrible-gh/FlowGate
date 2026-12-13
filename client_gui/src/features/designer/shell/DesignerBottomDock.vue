@@ -14,7 +14,7 @@
     data-test="designer-bottom-dock"
     :style="{ height: `${height}px`, gridTemplateColumns: DESIGNER_BOTTOM_DOCK_COLUMNS }"
   >
-    <!-- F160-3: the Inspector (card properties and its tabs) is the 패널 area of the Designer font size. -->
+    <!-- F160-3: the Inspector (card properties and its tabs) is the Panel area of the Designer font size. -->
     <div class="designer-bottom-main" :style="areaZoomStyle('panel')" data-test="designer-bottom-main">
       <DesignerInspector
         :selection="inspector?.selection() ?? null"
@@ -101,7 +101,7 @@ interface BottomDockInspector {
         readonly lineDocId: string | null
       } | null)
     | null
-  /** F137: the card's 폐기… / 폐기 취소 items (the Canvas card menu's), and choosing one. */
+  /** F137: the card's Discard… / Undo discard items (the Canvas card menu's), and choosing one. */
   readonly cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[]) | null
   readonly chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
 }

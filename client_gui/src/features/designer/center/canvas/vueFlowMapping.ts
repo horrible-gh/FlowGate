@@ -15,7 +15,7 @@
 //
 // (rejection item 2): only execution Edges are drawn — one kind of
 // line, in the direction the work goes. A reference relation (`edgeClass` 'reference': the
-// triggered_by / target document relations the server also sends) is left out, so a 요구사항
+// triggered_by / target document relations the server also sends) is left out, so a Requirement
 // card no longer fans out dashed lines to every document it triggered. `issues`: the nodes / edges
 // the last validation reported, with the text shown on hover.
 //
@@ -28,7 +28,7 @@
 // earlier fields on a redraw, so a selection left from the mode is cleared explicitly).
 //
 // a Graph node with a run carries its card state (graph/cardStateView.ts — Working ·
-// 승인 대기 · 승인됨 …) for the card's state chip, and whether the chip offers [승인] now (`approvable`: the
+// Waiting for approval · Approved …) for the card's state chip, and whether the chip offers [Approve] now (`approvable`: the
 // card waits for its approval, this Canvas may approve and the Flow is not an ownership conflict).
 //
 // (`marks`, run/flowRunLock.ts): while the Flow's run is locked no card takes a connection and
@@ -117,7 +117,7 @@ export interface FlowGateNodeData {
   cardShort?: string
   /**
    * v02gui.0015 T2: the earlier attempts of the card whose uncommitted changes its attempt did not take
-   * (kept, never carried over automatically) — the `미인계` chip; absent when none.
+   * (kept, never carried over automatically) — the `Not handed off` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
   /**
@@ -232,7 +232,7 @@ export function toVueFlowNodes(
     if (commandCard) {
       const view = commandCardView(node.commands)
       // F133: a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
-      // earlier runs stay the Inspector's 실행 기록, never its head-row state (no mark, as every pending card).
+      // earlier runs stay the Inspector's Run log, never its head-row state (no mark, as every pending card).
       const pending = cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id))?.status === 'pending'
       data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
       if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }

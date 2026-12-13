@@ -1,4 +1,4 @@
-// pure line diff of the 파일 비교 window: the two texts as rows that stay level — an unchanged line sits opposite
+// pure line diff of the Compare files window: the two texts as rows that stay level — an unchanged line sits opposite
 // its twin, a changed line opposite the line that replaced it, an added / deleted line opposite a blank. Nothing
 // here reads the server or the DOM.
 

@@ -49,8 +49,8 @@ export interface WorkPlanEditorNotice {
 /**
  * How a 「지시 생략」 ended: deployed (its card's instruction line written), the line kept as it was (instruction_kept),
  * the card of another type (kept_type_mismatch), placed more than once (kept_duplicate) or of an unregistered type
- * (skipped_type), the answer not showing the card (unconfirmed, 「전개 재시도」 offered), nothing to deploy, the save
- * refused (the row back as it was), saved but not deployed (「전개 재시도」 offered), or not started (off now).
+ * (skipped_type), the answer not showing the card (unconfirmed, 「Retry expansion」 offered), nothing to deploy, the save
+ * refused (the row back as it was), saved but not deployed (「Retry expansion」 offered), or not started (off now).
  */
 export type WorkPlanOmitOutcome =
   | 'omitted'
@@ -87,7 +87,7 @@ export interface WorkPlanStepEditTarget {
   readonly stepNo: number
   readonly type: string
   readonly pairRole: WorkPlanPairRole
-  /** The card the row is on, as the main window names it: its head type, unit and ordinal (작업 1, 기본 설계 1). */
+  /** The card the row is on, as the main window names it: its head type, unit and ordinal (Work 1, Basic design 1). */
   readonly cardType: string
   readonly cardUnit: 'sheet' | 'set'
   readonly cardOrdinal: number
@@ -212,9 +212,9 @@ export interface WorkPlanEditor {
   readonly deployStatus: Readonly<ShallowRef<WorkPlanDeployStatus | null>>
   /** The row whose 「지시 생략」 is on its way, or null. */
   readonly omitting: Readonly<Ref<string | null>>
-  /** Whether the row offers 「지시 생략」 (or 「전개 재시도」) now, and why not. */
+  /** Whether the row offers 「Skip instruction」 (or 「Retry expansion」) now, and why not. */
   omitState(rowId: string): WorkPlanOmitState
-  /** 「지시 생략」 of the row (or its 「전개 재시도」): write, save once, deploy. */
+  /** 「Skip instruction」 of the row (or its 「Retry expansion」): write, save once, deploy. */
   omitStep(rowId: string): Promise<WorkPlanOmitOutcome>
   dismissNotice(): void
   /** The window is closing: sessions report not alive, late answers are dropped. */

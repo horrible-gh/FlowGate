@@ -1,11 +1,11 @@
 <template>
   <!-- AI tab of the ⚙ settings window: the 📌 pins of Frequently Used AI (the same pins the AI
-       picker and AI 관리 use, card ①'s composable), the 채팅 최대 시간 row the window puts in the default slot
-       (F108-6: a per-chat setting saved with the 대화 tab's values) and my own 제목 짓기 AI (the existing
+       picker and AI management use, card ①'s composable), the Maximum chat duration row the window puts in the default slot
+       (F108-6: a per-chat setting saved with the Conversation tab's values) and my own Title generation AI (the existing
        /me/ai-preferences API). Every change here is saved at once.
-       F96-8: the same one-line rows as the 대화 / 음성 tabs (label left, value right, the window's --csx-* sizes).
-       F96-13: the title AI has no 자동 choice; 답한 AI 그대로 is the default. F108-6: no "이 대화의 AI" (the composer's
-       AI picker does that) and no 최대 반복 (AI 관리 › 기타 설정 keeps it). -->
+       F96-8: the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
+       F96-13: the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
+       AI picker does that) and no Max repeats (AI management › Other settings keeps it). -->
   <div class="cas" data-test="conv-ai-settings">
     <div class="cas-row is-top">
       <span class="cas-label">{{ t('gui.conversation.settings.ai_pinned') }}</span>
@@ -84,7 +84,7 @@ const favorites = useAiFavorites(() => user.value?.username)
 
 const nameOf = (id: string) => props.providers.find((p) => p.id === id)?.name ?? id
 
-// ── 📌 pins (shared with the AI picker and AI 관리) ─────────────────────────────────────
+// ── 📌 pins (shared with the AI picker and AI management) ─────────────────────────────────────
 const pinnedRows = computed(() => favorites.pinned.value.map((id) => ({ id, name: nameOf(id) })))
 const unpinned = computed(() => props.providers.filter((p) => !favorites.pinned.value.includes(p.id)))
 
@@ -96,7 +96,7 @@ function addPin(event: Event): void {
 }
 
 // ── my title AI (/me/ai-preferences) ────────────────────────────────────────────────────
-// F96-5: the same load / save logic as AI 관리 › 기타 설정 (내 값), from the shared composable.
+// F96-5: the same load / save logic as AI management › Other settings (My values), from the shared composable.
 const saveError = ref('')
 const control = useMyAiPreferences<MyAiPrefs>({
   fetch: fetchMyAiPrefs,
@@ -119,8 +119,8 @@ const fixedTitle = computed<TitleChoice[]>(() => [
   { value: 'off', label: t('gui.conversation.settings.ai_title_off') },
 ])
 
-// 답한 AI 그대로 (the default) / 끄기 / separator / the AI this chat can use. F96-13: no 자동 — a stored 'auto' arrives
-// as 'executor' from the composable, so it shows as 답한 AI 그대로.
+// Same AI that answered (the default) / Off / separator / the AI this chat can use. F96-13: no Automatic — a stored 'auto' arrives
+// as 'executor' from the composable, so it shows as Same AI that answered.
 const titleOptions = computed<TitleChoice[]>(() =>
   titleChoices(prefs.value?.title_provider, fixedTitle.value, props.providers.map((p) => ({ value: p.id, label: p.name }))))
 
@@ -144,7 +144,7 @@ onBeforeUnmount(control.dispose)
 </script>
 
 <style scoped>
-/* F96-8: the row shape shared with the 대화 / 음성 tabs (sizes from the window's --csx-* variables). */
+/* F96-8: the row shape shared with the Conversation / Voice tabs (sizes from the window's --csx-* variables). */
 .cas {
   display: grid;
   gap: var(--csx-row-gap, 8px);

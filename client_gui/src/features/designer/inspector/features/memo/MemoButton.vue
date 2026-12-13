@@ -51,7 +51,7 @@ function onClick() {
 </script>
 
 <style scoped>
-/* Drawn as the Frame's ✎ 메모 (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
+/* Drawn as the Frame's ✎ Note (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
 .inspector-memo {
   flex: 0 0 auto;
   height: 26px;
@@ -92,7 +92,7 @@ function onClick() {
   outline-offset: 1px;
 }
 
-/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ 메모). */
+/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ Note). */
 @container (max-width: 420px) {
   .inspector-memo-label {
     display: none;

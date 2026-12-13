@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-// One number of the 명령 실행 limit table (F127-4): CPU, RAM or concurrency of a line. Same rules as
+// One number of the Command execution limit table (F127-4): CPU, RAM or concurrency of a line. Same rules as
 // AutoSettingRow -- nothing is saved while typing, the value is committed when the field is left or
 // Enter is pressed, a value outside min..max is not committed and the rule is shown under it.
 // Choosing another unit only shows the same amount in it (512 MB → 0.5 GB) and saves nothing; the

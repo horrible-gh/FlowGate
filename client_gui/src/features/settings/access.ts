@@ -92,11 +92,11 @@ const PROJECT_ACTIONS = ['project.settings.read', 'project.member.read'] as cons
 const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
   [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
-  // F127-2: every System screen except 일반 changes settings, so it needs system.settings.manage at its URL exactly as in
+  // F127-2: every System screen except General changes settings, so it needs system.settings.manage at its URL exactly as in
   // its menu entry (settingsMenu SYSTEM_MANAGE). The former run / startup addresses are listed too, although they
   // redirect (to work / connection) before the guard judges them.
   [/^\/settings\/system\/(connection|keys|logs|work|commands|agents|voice|run|startup)(\/|$)/i, { system: ['system.settings.manage'] }],
-  // 환경변수 · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
+  // Environment variables · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call,
   // so those tabs stay with a system administrator (the view reads `isAdmin`). F127-2 also put the AI CLI
   // environment passthrough (a start-time value, system.settings.manage) on this screen, so it opens for that action too.
   [/^\/settings\/system\/env(\/|$)/i, { system: ['system.settings.manage'], systemAdmin: true }],

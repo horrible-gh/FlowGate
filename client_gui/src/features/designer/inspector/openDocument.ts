@@ -60,7 +60,7 @@ export type OpenDocumentMode = DocumentWindowMode
 /** (B4) — how a document opens; without options it opens as before (following its chain). */
 export interface OpenDocumentOptions {
   /**
-   * That very id as history (the 「전환 전 문서」 link): the window does not follow the document's supersede chain and is
+   * That very id as history (the 「Previous document」 link): the window does not follow the document's supersede chain and is
    * read only (no edit / re-enter / recover).
    */
   readonly exact?: boolean
@@ -82,7 +82,7 @@ export interface OpenDocumentOptions {
  * node key and the owner slot of the line the document sits on. `ownerSlot` is the pressed line's slot when the opener
  * knows it; otherwise it is found by the document id among the target's lines. Null when the target is not a stored card
  * or no line carries the document (never guessed).
- * F81-9: a test card's TS document is its 시나리오 (there is no instruction on a test card). The slot handed on is only
+ * F81-9: a test card's TS document is its Scenario (there is no instruction on a test card). The slot handed on is only
  * where the server keeps it for the document API (testScenarioStorageSlot), never how the document is shown.
  */
 export function cardDocumentContext(target: InspectorTarget | null, docId: string, ownerSlot?: string | null): CardDocumentContext | null {
@@ -259,7 +259,7 @@ export interface CardLineActionLine {
 
 /**
  * what the card's own line (`cardSlot`) adds to a row of its documents tab (slotLineCard):
- * 문서 없음 with [작성], Empty, the history number and [AI 호출] — drawn running while an AI run works on the
+ * No document with [Create], Empty, the history number and [Invoke AI] — drawn running while an AI run works on the
  * document. Only a stored card that is not read only offers the actions.
  */
 export function cardLineRow(target: InspectorTarget, row: { readonly id?: string | null; readonly empty?: boolean }, cardSlot: string): SlotLineCard {

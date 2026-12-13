@@ -16,7 +16,7 @@ import type {
 
 /**
  * The buttons of the worktree area. `unstageAll` is every full unstage entry (quick button, 🔒 box,
- * link); `merge` is `머지` / `머지 + Push`, `push` the follow-up Push, `fetch` the Fetch icon.
+ * link); `merge` is `Merge` / `Merge + Push`, `push` the follow-up Push, `fetch` the Fetch icon.
  */
 export type WorktreeButton = 'stage' | 'unstage' | 'unstageAll' | 'commit' | 'ai' | 'merge' | 'push' | 'fetch'
 
@@ -234,7 +234,7 @@ export function reasonMessage(reason: WorktreeReason): { key: string; params: Re
 }
 
 // the Base apply one-word state (WorktreeApplySummary) as text, shared by the
-// Base apply header and the `상태` tab of the Git modeless.
+// Base apply header and the `Status` tab of the Git modeless.
 const APPLY_SUMMARY_KEYS: Record<string, string> = {
   merging: 'gui.git.apply.summary.merging',
   conflict: 'gui.git.apply.summary.conflict',
@@ -256,7 +256,7 @@ export function applySummaryMessage(summary: { kind: string; n?: number } | null
 // what the `Base Apply` tab lists and when it shows the follow-up Push (R §5).
 
 /**
- * The merge targets the `머지 대상` choice lists: only the ones E8 admits (`eligible`). A FlowGate
+ * The merge targets the `Merge target` choice lists: only the ones E8 admits (`eligible`). A FlowGate
  * internal work branch is never listed — the server marks it `internal_slot` from its slot
  * registry, not from its name — and neither is a remote-only, busy or foreign one. Nothing is
  * deleted: the branches stay, they are just not offered.

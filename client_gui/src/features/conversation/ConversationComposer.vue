@@ -35,7 +35,7 @@
       @dismiss-notice="attach.dismissNotice"
     />
 
-    <!-- Voice input: live partial text, "transcribing…" with 취소, and the last voice notice. -->
+    <!-- Voice input: live partial text, "transcribing…" with Cancel, and the last voice notice. -->
     <ComposerVoiceNotice :voice="voice" />
 
     <!-- quick message buttons right above the input; ＋ Add / ✎ Edit / right-click edit are
@@ -517,7 +517,7 @@ async function submit(): Promise<void> {
     pending.delete(send)
   }
   if (!ok) return
-  // accepted: the once (1회) buttons that went with it turn off; a failed send keeps them on.
+  // accepted: the once (Once) buttons that went with it turn off; a failed send keeps them on.
   quick.consume(quickSent)
   // The server linked the images to the message: they leave the composer (they are not deleted).
   if (imageIds.length) attach.sent(send.owners, imageIds)

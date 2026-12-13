@@ -1,8 +1,8 @@
 <template>
   <!-- the Work Plan card's header actions (0035 v7 plan.m.*: ⇉ deployment on a plan
-       not deployed yet, ⇉ 재전개 ▾ on a deployed plan).
+       not deployed yet, ⇉ Re-expand ▾ on a deployed plan).
        they deploy the plan onto the Flow's Graph draft (API). Two icon buttons
-       of the ⋯ button's kind (IconButton sm, secondary) with no text label: [전개], and [재전개 ▾] opening its two items
+       of the ⋯ button's kind (IconButton sm, secondary) with no text label: [Expand], and [Re-expand ▾] opening its two items
        「추가분 전개」 · 「정리 포함 재전개」 (each with its own state and tooltip). The tooltips name the operation and, when
        it is off, why. Only 「정리 포함 재전개」 asks once (ModalShell sm: how many cards go, how many stay) and then runs
        the preview the dialog shows. A refusal, a blocker or how the deploy went is one InspectorReason line. A thin

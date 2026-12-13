@@ -4,8 +4,8 @@ import { useSettingsMenu } from '../settingsMenu'
 import type { SubnavItem } from './SettingsSubnav.vue'
 import { useSystemStartup } from './systemStartup'
 
-/** System sub-navigation (F127-2): 서버 › 일반 · 접속 · 보안 키 · 로그 · 진단 · 음성 입력 and
- *  AI · 명령 실행 › AI 작업 · 명령 실행 · 환경변수 · PATH · 시스템 에이전트, each listed once its screen
+/** System sub-navigation (F127-2): Server › General · Connection · Security keys · Log · Diagnostics · Voice input and
+ *  AI · Command execution › AI work · Command execution · Environment variables · PATH · System agents, each listed once its screen
  *  is registered (../settingsMenu) and headed by its group. The menu is split by what a setting is
  *  about, never by whether it needs a restart: a screen's start-time values waiting for a restart are
  *  counted in amber after its name (./systemStartup). Nothing is shown as a disabled item. */

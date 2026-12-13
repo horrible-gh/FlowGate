@@ -1,6 +1,6 @@
 <template>
   <!-- the Palette's add dialog (03-designer-shell `.palette-modal`, the requirement):
-       분류 / 이름 / 아이콘 / 색상. Backdrop, ESC and focus belong to ModalShell; this dialog only
+       Category / Name / Icon / Color. Backdrop, ESC and focus belong to ModalShell; this dialog only
        builds the item and emits it — the Palette decides where it goes.
        titled "Add card" (was "Add palette type"), as the [+] tooltip; the
        dialog itself is unchanged. The card it adds is placed as a Custom card (paletteNodeSpec). -->

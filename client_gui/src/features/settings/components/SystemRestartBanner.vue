@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-// F127-2: "재시작 대기 N건 · 서버 재시작" above every System screen (it used to live on 서버 시작 설정).
+// F127-2: "N waiting for restart · Restart server" above every System screen (it used to live on Server startup settings).
 // The restart button is offered only where something starts the server again (a service or a
 // container); elsewhere the strip asks for a manual restart. Nothing shows while no start-time value
 // waits for a restart, or for a person who cannot read them.

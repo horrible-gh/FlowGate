@@ -51,7 +51,7 @@
       </div>
     </div>
 
-    <!-- ② could not reconcile (red); after every automatic try failed, the box above tells it (one box, 시안 jvj9ff9t §1) -->
+    <!-- ② could not reconcile (red); after every automatic try failed, the box above tells it (one box, Mockup jvj9ff9t §1) -->
     <div v-else-if="screen === 'needs_choice' && state && !exhaustedBox" class="mz" data-test="merge-box">
       <h4 class="mz-title is-danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.conflict" /></svg>{{ t(allResolved ? 'gui.inspector.merge.needs_choice.title_resolved' : 'gui.inspector.merge.needs_choice.title') }}</h4>
       <p class="mz-text" data-test="merge-summary">
@@ -111,7 +111,7 @@
       </p>
     </div>
 
-    <!-- ④ merged (green); a merge an AI resolved offers [병합 취소] (시안 jvj9ff9t §2) -->
+    <!-- ④ merged (green); a merge an AI resolved offers [Cancel merge] (Mockup jvj9ff9t §2) -->
     <!-- F84-9: a plain merge closes itself after a countdown (held while the pointer is on the window); the tries are not repeated here -->
     <div v-else-if="screen === 'merged'" class="mz is-ok" data-test="merge-box" :data-ai-merged="aiResolved ? 'true' : 'false'" :data-auto-close="closeLeft === null ? undefined : hovering ? 'held' : String(closeLeft)">
       <h4 class="mz-title is-ok" data-test="merge-merged-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.check" /></svg>{{ mergedTitle }}</h4>
@@ -130,7 +130,7 @@
     <p v-if="errorText" class="mz-alert" role="alert" data-test="merge-error">{{ errorText }}</p>
     <p v-if="undoFailed" class="mz-alert" role="alert" data-test="merge-undo-failed">{{ t('gui.inspector.merge.undo.failed') }}</p>
 
-    <!-- The window's buttons stay at its bottom: seen without scrolling at the default size (시안 jvj9ff9t §1). -->
+    <!-- The window's buttons stay at its bottom: seen without scrolling at the default size (Mockup jvj9ff9t §1). -->
     <div v-if="footShown" class="mz-foot" data-test="merge-foot">
       <template v-if="screen === 'catching_up' && autoInBox">
         <div class="mz-btns">

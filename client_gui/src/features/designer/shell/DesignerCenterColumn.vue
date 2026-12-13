@@ -33,7 +33,7 @@
       :minimap="minimap"
       @minimap-viewport="onMiniMapViewport"
     />
-    <!-- 0078 · 0015-T A-2: the Flow terminal in 디자이너 mode fills everything under the Flow tab strip — the Canvas and
+    <!-- 0078 · 0015-T A-2: the Flow terminal in Designer mode fills everything under the Flow tab strip — the Canvas and
          the Inspector · Minimap places — as one area (no split, no height bar). It lies over them; they stay mounted and
          come back as they were. The terminal's screen is moved in here by its window (Teleport). -->
     <div
@@ -93,7 +93,7 @@ const emit = defineEmits<{
 // refresh-flow naming its Flow, that open Flow even when another tab is active. Provided
 // (the Dock injects the same key) so the Dock's props and events stay as they are.
 // "open this card's 'merge · conflict' tab" — the Canvas card's merge conflict, a notification's [Open],
-// the Git panel's [카드로 이동] and the tab's own [‘…’ 카드로 이동] send one window event; here the card's Flow is shown
+// the Git panel's [Go to card] and the tab's own [‘…’ Go to card] send one window event; here the card's Flow is shown
 // (opened when it is not), the card selected and the Inspector asked for the tab. A Git session names its merge id
 // instead of a card: the card is the one whose node run's integration reason is that session (`merge_session:<id>`).
 const pendingMerge = ref<{ flowId: string; nodeKey?: string; mergeId?: number } | null>(null)
@@ -287,7 +287,7 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
       lineDocId: node.cardDocuments?.find((line) => line.slot === 'plan')?.docId ?? null,
     }
   },
-  // F137: the card's 폐기… / 폐기 취소 in the Inspector ⋯ menu — the Canvas card menu's own items and path.
+  // F137: the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
   cardActions(flowId: string, nodeKey: string) {
     return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
   },
@@ -314,7 +314,7 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (!node) return
   const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
-  // F81-30: the test card's 지시서 opens as the Inspector's 지시서 line does (written: the document, blank: ✎'s window).
+  // F81-30: the test card's Instruction opens as the Inspector's Instruction line does (written: the document, blank: ✎'s window).
   if (doc.brief) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardBrief({ projectId, flowId, nodeKey: node.id })
@@ -322,7 +322,7 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
     return
   }
   // F81-9: a TS document always opens as the scenario — the card is selected and its scenario window opens (the
-  // Inspector's TestCardWindowHost), never a 지시서 document window.
+  // Inspector's TestCardWindowHost), never a Instruction document window.
   if (doc.scenario) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardScenario({ projectId, flowId, nodeKey: node.id })
@@ -356,7 +356,7 @@ function measureColumn(): void {
   measureTabBar()
 }
 
-// 0078 · 0015-T A: the place a Flow terminal fills in 디자이너 mode, under the Flow tab strip. The bridge is the Shell's
+// 0078 · 0015-T A: the place a Flow terminal fills in Designer mode, under the Flow tab strip. The bridge is the Shell's
 // (null when the column is mounted without it: no place is given).
 interface TerminalFillBridge {
   readonly active: (flowId: string | null) => boolean
@@ -373,8 +373,8 @@ function measureTabBar(): void {
   tabBarBottom.value = column && bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom - column.getBoundingClientRect().top)) : 0
 }
 watch(terminalFillActive, (on) => { if (on) void nextTick(measureTabBar) })
-// F160-3: the place undoes the Designer's 전체 zoom (xterm.js draws its own size, 13 × 전체 × 터미널), so its `top` is in
-// viewport px — measured again when 전체 or 패널 (the tab strip's own zoom) changes the tab strip's height.
+// F160-3: the place undoes the Designer's All zoom (xterm.js draws its own size, 13 × All × Terminal), so its `top` is in
+// viewport px — measured again when All or Panel (the tab strip's own zoom) changes the tab strip's height.
 watch(() => uiZoom.value * fontScale.panel, () => { if (terminalFillActive.value) void nextTick(measureTabBar) })
 onMounted(() => terminalFill?.setTarget(terminalFillPlace.value))
 onBeforeUnmount(() => terminalFill?.setTarget(null))
@@ -426,7 +426,7 @@ function onMiniMapViewport(viewport: CanvasViewport, commit: boolean) {
   overflow: hidden;
 }
 
-/* 0015-T A-2: the Flow terminal's 디자이너 place — everything under the Flow tabs, over the Canvas and the bottom Dock. */
+/* 0015-T A-2: the Flow terminal's Designer place — everything under the Flow tabs, over the Canvas and the bottom Dock. */
 .designer-terminal-fill {
   position: absolute;
   right: 0;

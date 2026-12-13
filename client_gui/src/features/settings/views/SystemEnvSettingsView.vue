@@ -21,7 +21,7 @@
           </button>
         </div>
 
-        <!-- 변수 -->
+        <!-- Variables -->
         <div v-if="tab === 'vars'" role="tabpanel" data-testid="env-vars">
           <div class="env-headrow">
             <p class="env-lead">{{ varsLead[0] }}<span class="fgs-mono">{{ varRef }}</span>{{ varsLead[1] }}</p>
@@ -96,7 +96,7 @@
           </template>
         </div>
 
-        <!-- 등록 명령어 -->
+        <!-- Registered commands -->
         <div v-else role="tabpanel" data-testid="env-commands">
           <div class="env-headrow">
             <p class="env-lead">{{ t('gui.settings.env.commands.lead') }}</p>
@@ -126,7 +126,7 @@
           </div>
         </div>
         </template>
-        <!-- F127-2: what an AI CLI inherits (a start-time value) moved here from 서버 시작 설정. Its read is reported
+        <!-- F127-2: what an AI CLI inherits (a start-time value) moved here from Server startup settings. Its read is reported
              on its own (StartupLoadState), apart from the three tabs. -->
         <StartupLoadState :keys="CLI_KEYS" :auto="auto" />
         <div v-if="startup.item('cli_env_passthrough')" class="fgs-sec" data-card="cli-passthrough">
@@ -135,7 +135,7 @@
       </div>
     </section>
 
-    <!-- 변수 추가 / 수정: 이름 · 값 · 비밀값 -->
+    <!-- Add variable / Modify: Name · Value · Secret value -->
     <ModalShell :open="!!varForm" size="sm" :aria-label="varTitle" @close="closeVarForm">
       <template #header><h2 class="fgs-modal-title">{{ varTitle }}</h2></template>
       <div v-if="varForm" class="env-form" data-testid="env-var-form">
@@ -162,7 +162,7 @@
       </template>
     </ModalShell>
 
-    <!-- 폴더 추가 -->
+    <!-- Add folder -->
     <ModalShell :open="!!pathForm" size="sm" :aria-label="t('gui.settings.env.path.add_title')" @close="closePathForm">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.env.path.add_title') }}</h2></template>
       <div v-if="pathForm" class="fgs-formfield" data-testid="env-path-form">
@@ -178,7 +178,7 @@
       </template>
     </ModalShell>
 
-    <!-- 명령어 추가 / 수정 -->
+    <!-- Add command / Modify -->
     <ModalShell :open="!!commandForm" size="sm" :aria-label="commandTitle" @close="closeCommandForm">
       <template #header><h2 class="fgs-modal-title">{{ commandTitle }}</h2></template>
       <div v-if="commandForm" class="env-form" data-testid="env-command-form">
@@ -200,7 +200,7 @@
       </template>
     </ModalShell>
 
-    <!-- 삭제 · 빼기 확인 (한 번) -->
+    <!-- Delete · Confirm removal (Once) -->
     <ModalShell :open="!!pending" size="sm" :aria-label="pending?.message" @close="closePending">
       <div v-if="pending" class="env-confirm" data-testid="env-confirm">
         <div class="env-conf-ico"><SettingsIcon name="trash" size="xl" /></div>
@@ -220,11 +220,11 @@
 
 <script setup lang="ts">
 // Settings › System › AI · Command execution › Environment variables · PATH.
-// Three tabs on the common contract of cards 1~4: 변수 (/env-vars), PATH (/system-paths) and
-// 등록 명령어 (/commands). Administrators only (the server answers 403 to anyone else). No
+// Three tabs on the common contract of cards 1~4: Variables (/env-vars), PATH (/system-paths) and
+// Registered commands (/commands). Administrators only (the server answers 403 to anyone else). No
 // substitution preview and no "which executable runs" lookup — both were dropped from the mockup.
-// F127-2: below the tabs, the environment variables an AI CLI inherits (a start-time value, 재시작 필요) — the
-// value system.settings.manage changed on the former 서버 시작 설정 screen. So the screen also opens for that action
+// F127-2: below the tabs, the environment variables an AI CLI inherits (a start-time value, Restart required) — the
+// value system.settings.manage changed on the former Server startup settings screen. So the screen also opens for that action
 // (access.ts, settingsMenu); without `is_admin` the three tabs are not shown and their lists are not requested.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -272,7 +272,7 @@ const tab = ref<TabKey>('vars')
 /** A write is out: every change control is off until it settles. */
 const busy = ref(false)
 
-// "등록해 두면 명령에 ${이름}으로 쓸 수 있습니다." — the ${…} part is drawn in the monospace font.
+// "Once registered, it can be used in commands as ${Name}." — the ${…} part is drawn in the monospace font.
 const varRef = computed(() => `\${${t('gui.settings.env.vars.ref_name')}}`)
 const varsLead = computed(() => {
   const marker = '\uE000'
@@ -346,7 +346,7 @@ async function write(task: () => Promise<void>): Promise<boolean> {
   }
 }
 
-// ── 변수: secret [보기] ──
+// ── Variables: secret [View] ──
 const revealed = ref<Record<string, string>>({})
 const revealing = ref<string | null>(null)
 // Bumped whenever a row's revealed value stops being valid, so a value read before that is dropped.
@@ -380,7 +380,7 @@ async function toggleReveal(row: EnvVar) {
   }
 }
 
-// ── 변수 추가 / 수정 ──
+// ── Add variable / Modify ──
 interface VarForm { id: string | null; name: string; value: string; isSecret: boolean; wasSecret: boolean; original: EnvVar | null; nameError: string }
 const varForm = ref<VarForm | null>(null)
 const varTitle = computed(() => t(varForm.value?.id ? 'gui.settings.env.vars.edit_title' : 'gui.settings.env.vars.add_title'))
@@ -502,7 +502,7 @@ async function movePath(index: number, delta: -1 | 1) {
   if (!ok) await loadPaths()
 }
 
-// ── 등록 명령어 ──
+// ── Registered commands ──
 interface CommandForm { id: string | null; name: string; template: string; original: RegisteredCommand | null; nameError: string }
 const commandForm = ref<CommandForm | null>(null)
 const commandTitle = computed(() => t(commandForm.value?.id ? 'gui.settings.env.commands.edit_title' : 'gui.settings.env.commands.add_title'))
@@ -551,7 +551,7 @@ async function submitCommand() {
   }
 }
 
-// ── 삭제 · 빼기: one confirmation, then the request ──
+// ── Delete · Remove: one confirmation, then the request ──
 interface Pending { message: string; label: string; run: () => Promise<void> }
 const pending = ref<Pending | null>(null)
 

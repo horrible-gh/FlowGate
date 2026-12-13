@@ -2,15 +2,15 @@
   <!-- Designer Toolbar: undo / redo, alignment / layout ▾, the two run
        buttons, fit / zoom out / zoom in, the zoom value and the layout density. No select / add
        node / connect modes (0001-R §4.2) and no standing stop button: the run button that was
-       used turns into ■ 중지 in place and the other one is disabled until the run stops
-       (0001-R §4.1.1). 정렬 / 배치 ▾ is the same entry as the Edit menu's 정렬 / 배치… and emits
+       used turns into ■ Stop in place and the other one is disabled until the run stops
+       (0001-R §4.1.1). Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
        the same command. the earlier change the earlier implementation: `disabled` (no work target yet) keeps every tool
        on screen but dimmed and unavailable, as the confirmed initial-state design draws it.
        [선택] is back for multi-selection only (no add
        node / connect mode): a toggle whose ON / OFF (`selectMode`, the Center session's) shows on the
        button; it emits `edit.select-mode` and the Shell switches the mode.
        sort / placement ▾ opens a drop-down of the same commands as
-       the Edit menu's 정렬 / 배치 submenu — six 정렬 and two 균등 분배 of the selected cards, then 자동 배치 —
+       the Edit menu's Sort / Layout submenu — six Sort and two Distribute evenly of the selected cards, then Auto-layout —
        each unavailable while too few cards are selected (`targets`, the Menu Bar's). A choice, Escape or a
        press outside closes it.
        the zoom is one control — it shows the Canvas zoom (also one that is no
@@ -20,7 +20,7 @@
        the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
        question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
        Run state and command handling remain unchanged. -->
-  <!-- F160-6: `is-condensed` — the tools do not fit the toolbar's width (전체 150% in a 1600px window): icons only, the
+  <!-- F160-6: `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
   <div
     ref="toolbarRoot"
@@ -127,9 +127,9 @@
       </button>
       <!-- F57-3 (0057 0001-R 4.3.2, Q-5): the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
            holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
-           holds included: its buttons are then 일시정지 / 중지, `runButtonPhase`), so the run reads as working and a locked
-           재개 says why. Nothing in any other state (the
-           0083 status area stays removed); its tooltip names the cards ("<card name> · Q 답변"). -->
+           holds included: its buttons are then Pause / Stop, `runButtonPhase`), so the run reads as working and a locked
+           Resume says why. Nothing in any other state (the
+           0083 status area stays removed); its tooltip names the cards ("<card name> · Q Answer"). -->
       <span
         v-if="runBand?.qaResponding && !disabled"
         class="designer-run-qa"
@@ -272,7 +272,7 @@ const props = withDefaults(
     targets?: DesignerMenuTargets
     /** The open Flow's run band; the toolbar draws only its Q-answer line (F57-3, `qaResponding`), no other status area. */
     runBand?: DesignerRunBand | null
-    /** The server refused this person `project.run` here: the run buttons (not ■ 중지) are off. */
+    /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
     /** Why (one sentence from the server's refusal), shown as the run buttons' tooltip. */
     runRefusedReason?: string
@@ -383,12 +383,12 @@ function toggleArrange() {
 }
 
 // Puts the drop-down under its button. F160-6: also while it is open, whenever the button may have moved — the toolbar
-// switching between its full and condensed layouts, its width, tools or 전체 changing (fitToolbar), the toolbar being
+// switching between its full and condensed layouts, its width, tools or All changing (fitToolbar), the toolbar being
 // scrolled. The style is only replaced when the place changed, so a re-render that calls this again settles.
 function placeArrange(): void {
   const button = arrangeButton.value
   const rect = button?.getBoundingClientRect()
-  // F160-3: the drop-down is fixed inside the Designer, which the 전체 font size zooms — viewport px / that zoom.
+  // F160-3: the drop-down is fixed inside the Designer, which the All font size zooms — viewport px / that zoom.
   const zoom = zoomOf(button)
   const next: Record<string, string> = rect ? { top: `${Math.round((rect.bottom + 4) / zoom)}px`, left: `${Math.round(rect.left / zoom)}px` } : {}
   const current = arrangeStyle.value
@@ -412,7 +412,7 @@ function onDocumentPointerDown(event: Event) {
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
 
-// F160-6: the tool groups never shrink (`flex: none`), so at 전체 150% in a 1600px window (about 1067 CSS px) they ran past
+// F160-6: the tool groups never shrink (`flex: none`), so at All 150% in a 1600px window (about 1067 CSS px) they ran past
 // the toolbar's right edge — [터미널] cut off, a sideways scrollbar. When they do not fit, the toolbar is drawn condensed
 // (`is-condensed`, styles below) instead. Whether they fit is always measured on the full layout, so the toolbar looks as
 // it did whenever it fits, and goes back to the full layout as soon as the room is there again.
@@ -430,7 +430,7 @@ function fitToolbar(): void {
   const overflows = bar.scrollWidth > bar.clientWidth
   if (wasCondensed) bar.classList.add('is-condensed')
   if (condensed.value !== overflows) condensed.value = overflows
-  // An open 정렬 / 배치 drop-down follows its button. When the layout switches here, the re-render that follows calls
+  // An open Sort / Layout drop-down follows its button. When the layout switches here, the re-render that follows calls
   // this again (onUpdated) and places it on the new layout.
   if (arrangeOpen.value) placeArrange()
 }
@@ -440,7 +440,7 @@ function onToolbarScroll(): void {
 }
 
 // Measured again when the toolbar's width changes (window), when its tools change (run phase, Q-answer line, [터미널],
-// language — every re-render) and when 전체 changes (the zoom may leave the width on screen as it was, which a
+// language — every re-render) and when All changes (the zoom may leave the width on screen as it was, which a
 // ResizeObserver need not report, while the toolbar's own px change).
 let toolbarObserver: ResizeObserver | null = null
 onMounted(() => {

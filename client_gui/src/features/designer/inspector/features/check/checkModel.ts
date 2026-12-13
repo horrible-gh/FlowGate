@@ -9,7 +9,7 @@
 //             the Git choice the server offers. Every ownership (a document function, rules 2-4).
 //   openGit   query: the right Tool Panel on Git (Host intent `show-tool: git`), where Git is
 //             reflected in detail. Always usable, also read only.
-//   open      query: ↗ 열기, the v0.1 AC screen (time-machine reopen / restore, merge target).
+//   open      query: ↗ Open, the v0.1 AC screen (time-machine reopen / restore, merge target).
 // Not offered at all (D#1 §8.4): Graph gate confirm / reject, AI delegation's last check, other
 // uses of the check card — no disabled place-holder either.
 //

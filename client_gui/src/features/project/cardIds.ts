@@ -27,7 +27,7 @@ export function flowLabel(groupId: string | null | undefined): string | null {
 }
 
 /**
- * What ID 복사 copies for a card: its full display id (`flowgate.v02test.F77-12`); while it has no number (an older
+ * What ID Copy copies for a card: its full display id (`flowgate.v02test.F77-12`); while it has no number (an older
  * server, a card not saved yet) its bound document id as before; null = nothing to copy.
  */
 export function cardCopyId(cardRef: FlowCardRef | null | undefined, docId: string | null | undefined): string | null {

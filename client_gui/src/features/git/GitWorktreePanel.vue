@@ -36,7 +36,7 @@
 // refresh stay the GitHeader's.
 //
 // the tab keeps only a summary and four entries (R, v27): the
-// `변경 / Stage / 미반영` counts and `파일 관리` / `Base 반영` / `Diff` / `상태`, four equal rows.
+// `Change / Stage / Unapplied` counts and `File management` / `Base Apply` / `Diff` / `Status`, four equal rows.
 // The changed-files list, the commit line, the merge target and the panes moved into one Git
 // modeless (GitWorktreeWindow) every entry opens on its own tab. Without a workspace (W2) the
 // entries stay; the window shows what is left there (Fetch and the follow-up Push).

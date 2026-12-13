@@ -4,13 +4,13 @@
        the target; the document icon (or the line's name) opens a document in its window, ✎ straight in its
        editor. No server call of its own.
        (CH) — the lines are the card's documents (made when it was placed); the
-       지시서 line is hidden when the card's settings omit the instruction (useTaskCard). -->
+       Instruction line is hidden when the card's settings omit the instruction (useTaskCard). -->
   <section class="inspector-task-card" data-test="inspector-task-card" :data-doc-type="target.docType ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
       <!-- a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, docId)" /></template>
     </InspectorSlotList>
-    <!-- F99-3: the card's third line, 반영결과 — 보기 and 다운로드 only (its own part: ReflectionLine). -->
+    <!-- F99-3: the card's third line, Commit reflection — View and Download only (its own part: ReflectionLine). -->
     <ReflectionLine v-if="reflectionShown" :target="target" :editable="!target.readOnly" :decision-layout="reflectionDecisionLayout" />
   </section>
 </template>
@@ -72,7 +72,7 @@ function authorOf(key: string): string | null {
   return props.target.cardDocuments.find((line) => line.slot === key)?.author ?? null
 }
 
-/** F99-3: the 반영결과 line belongs to a stored card (a document Node or a card not saved yet has no commits). */
+/** F99-3: the Commit reflection line belongs to a stored card (a document Node or a card not saved yet has no commits). */
 const reflectionShown = computed(() => inspectorCardNodeKey(props.target) !== null)
 
 const lines = computed(() => taskCardSlots(props.target, instructionOmitted.value).map(lineOf))
@@ -101,7 +101,7 @@ function action(line: InspectorSlotView, key: SlotActionKey) {
 
 const documentDecisions = useCardDocumentDecisions(() => props.target)
 
-/** F99-3: the 반영결과 line keeps the button places of the lines above — with the approve / reject place when they carry it. */
+/** F99-3: the Commit reflection line keeps the button places of the lines above — with the approve / reject place when they carry it. */
 const reflectionDecisionLayout = computed(() => lines.value.some((line) => documentDecisions.row(line.cardSlot ?? line.key ?? '', line.id).visible))
 </script>
 

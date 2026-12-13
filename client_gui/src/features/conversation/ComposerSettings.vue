@@ -1,9 +1,9 @@
 <template>
   <!-- ⚙ and the settings window: a modeless window floating near the composer, so the chat
        stays readable and usable while it is open. It moves by its title bar, resizes by its corner, never leaves the
-       screen and reopens at its last place, size and tab (localStorage). Tabs: 대화 (send action, context, 명령 실행 제한),
-       음성 (this person's voice input settings) and AI (📌 pins, 채팅 최대 시간 and title AI) — every
-       tab saves a change at once (F96-8: no 취소 / 저장 any more; a failed 대화 save puts the confirmed values back and
+       screen and reopens at its last place, size and tab (localStorage). Tabs: Conversation (send action, context, Command timeout),
+       Voice (this person's voice input settings) and AI (📌 pins, Maximum chat duration and title AI) — every
+       tab saves a change at once (F96-8: no Cancel / Save any more; a failed Conversation save puts the confirmed values back and
        the session shows the error toast). The height follows the open tab unless the person resized the window; all
        three tabs draw the same row (label left, value right, shared through the --csx-* variables below). A press
        elsewhere does not close it; ⚙, × or Esc inside it does. Opening never re-queries the chat settings: it redraws
@@ -91,8 +91,8 @@
                 </div>
               </div>
             </div>
-            <!-- F139: 명령 승인 — how the AI's commands are approved. Mine (one value per user, /me/chat-settings), so it
-                 stays usable in a new chat not saved yet. 항상 승인 still refuses the blocked programs and paths. -->
+            <!-- F139: Command approval — how the AI's commands are approved. Mine (one value per user, /me/chat-settings), so it
+                 stays usable in a new chat not saved yet. Always approve still refuses the blocked programs and paths. -->
             <label class="csx-row" data-test="conv-setting-command-policy-row">
               <span class="csx-label">{{ t('gui.conversation.settings.command_policy') }}</span>
               <select v-model="draftCommandPolicy" class="csx-select" data-test="conv-setting-command-policy" @change="commit">
@@ -101,7 +101,7 @@
                 <option value="reject">{{ t('gui.conversation.settings.command_policy_reject') }}</option>
               </select>
             </label>
-            <!-- F108-6: 명령 실행 제한 — how long one command the AI runs may take (1초~30분 or 제한 없음). -->
+            <!-- F108-6: Command timeout — how long one command the AI runs may take (1 sec~30 min or Unlimited). -->
             <div class="csx-row" data-test="conv-setting-command-limit-row">
               <span class="csx-label">{{ t('gui.conversation.settings.command_limit') }}</span>
               <ComposerDurationInput
@@ -114,7 +114,7 @@
                 @update:model-value="onCommandLimit"
               />
             </div>
-            <!-- F95: 카드 후속 처리 — how many times this chat is called again when a card run it started stops. -->
+            <!-- F95: Card follow-up — how many times this chat is called again when a card run it started stops. -->
             <div class="csx-row" data-test="conv-setting-card-followup-row">
               <span class="csx-label">{{ t('gui.conversation.settings.card_followup') }}</span>
               <ComposerCountInput
@@ -131,7 +131,7 @@
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
-            <!-- F108-6: 채팅 최대 시간 — between 고정한 AI and 제목 짓기 AI (1분~7일 or 제한 없음). -->
+            <!-- F108-6: Maximum chat duration — between Pinned AI and Title generation AI (1 min~7 days or Unlimited). -->
             <div class="csx-row" data-test="conv-setting-chat-limit-row">
               <span class="csx-label">{{ t('gui.conversation.settings.chat_limit') }}</span>
               <ComposerDurationInput
@@ -172,7 +172,7 @@ const props = withDefaults(defineProps<{
   saving: boolean
   hasProviders: boolean
   disabled?: boolean
-  /** false = a new chat not saved yet: 명령 실행 제한 and 채팅 최대 시간 (per-chat values) are disabled. */
+  /** false = a new chat not saved yet: Command timeout and Maximum chat duration (per-chat values) are disabled. */
   timeoutEnabled?: boolean
   /** The chat's AI list (the AI tab's 📌 pins and title AI choices). */
   providers?: readonly ChatProvider[]
@@ -204,7 +204,7 @@ const open = ref(false)
 // F96-8: `height` is only the estimate for the first placement; the window is as tall as the open tab (capped at the
 // screen, where the body scrolls) unless the person resized it with the grip.
 const win = useFloatingWindow({ width: 360, height: 300, minWidth: 280, minHeight: 160 })
-// F160-3: the window is fixed inside the chat, which the Designer font size zooms (전체 × 대화). Its place and size are
+// F160-3: the window is fixed inside the chat, which the Designer font size zooms (All × Conversation). Its place and size are
 // kept in viewport px (pointer, screen) and divided by that zoom here, so it stays under the pointer and on screen.
 const winStyle = computed(() => {
   trackFontScale()
@@ -256,7 +256,7 @@ function close(): void {
   open.value = false
   win.onClose()
 }
-// 명령 실행 제한 in the server's form (0 = 제한 없음) and 채팅 최대 시간 (null = 제한 없음), both in seconds.
+// Command timeout in the server's form (0 = Unlimited) and Maximum chat duration (null = Unlimited), both in seconds.
 const draftCommandLimit = ref(COMMAND_LIMIT_DEFAULT)
 const commandLimitShown = computed(() => (draftCommandLimit.value === 0 ? null : draftCommandLimit.value))
 const draftChatLimit = ref<number | null>(null)
@@ -270,7 +270,7 @@ function onChatLimit(seconds: number | null): void {
   draftChatLimit.value = seconds
   commit()
 }
-// 카드 후속 처리 in the server's form (0 = 안 함).
+// Card follow-up in the server's form (0 = Off).
 const draftCardFollowup = ref(CARD_FOLLOWUP_DEFAULT)
 const cardFollowupShown = computed(() => (draftCardFollowup.value === 0 ? null : draftCardFollowup.value))
 
@@ -312,7 +312,7 @@ function toggleSettings(): void {
   open.value = true
 }
 
-/** The 대화 tab shows the last server-confirmed settings (on open, and after a failed save). */
+/** The Conversation tab shows the last server-confirmed settings (on open, and after a failed save). */
 function resetDrafts(): void {
   draftCommandLimit.value = props.settings.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT
   draftChatLimit.value = props.settings.timeoutSeconds ?? null
@@ -340,15 +340,15 @@ function onRangeChange(event: Event): void {
   commit()
 }
 
-// F91-10: the ⋯ menu's 대화 설정 item opens this same popover when the ⚙ button is folded away.
+// F91-10: the ⋯ menu's Conversation settings item opens this same popover when the ⚙ button is folded away.
 defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
 
 /**
- * The 대화 tab's values as a patch, or null when they are what the server already holds. Same shape as the former
- * 저장: send_action and the context always, timeout_seconds / command_timeout_seconds only when they changed. Never context_turns with 'all' /
+ * The Conversation tab's values as a patch, or null when they are what the server already holds. Same shape as the former
+ * Save: send_action and the context always, timeout_seconds / command_timeout_seconds only when they changed. Never context_turns with 'all' /
  * 'checkpoint' (L0010 §2-7-4: the kept number must survive).
- * While the typed context number is not valid, only the two times are sent (when they changed): 명령 실행 제한 and
- * 채팅 최대 시간 still save at once, and send action / context wait for a valid number as before.
+ * While the typed context number is not valid, only the two times are sent (when they changed): Command timeout and
+ * Maximum chat duration still save at once, and send action / context wait for a valid number as before.
  */
 function buildPatch(): ChatSettingsPatch | null {
   const s = props.settings
@@ -388,7 +388,7 @@ let inFlight = false
 let queued = false
 
 /**
- * A finished pick or typed value of the 대화 or AI tab, saved at once. An invalid typed context number only holds back
+ * A finished pick or typed value of the Conversation or AI tab, saved at once. An invalid typed context number only holds back
  * send action and context (buildPatch); the two times are saved regardless.
  */
 function commit(): void {
@@ -461,7 +461,7 @@ function commit(): void {
   font-size: 11.5px;
   color: var(--fg2-muted);
   overflow: hidden;
-  /* F96-8: one row shape for the 대화 / 음성 / AI tabs — the tab components read these. */
+  /* F96-8: one row shape for the Conversation / Voice / AI tabs — the tab components read these. */
   --csx-label-width: 88px;
   --csx-row-gap: 8px;
   --csx-row-height: 28px;

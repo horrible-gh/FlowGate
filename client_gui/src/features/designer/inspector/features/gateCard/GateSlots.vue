@@ -1,7 +1,7 @@
 <template>
   <!-- live gate result and decisions; other card document lines are unchanged. -->
   <section v-if="lines.length" class="inspector-gate-card" data-test="inspector-gate-card" :data-shape="shape">
-    <!-- v02gui.0029: the cards before this 확인 card that came through without passing their review. -->
+    <!-- v02gui.0029: the cards before this Confirm card that came through without passing their review. -->
     <GateExhaustedNotice v-if="shape === 'gate'" :cards="target.exhaustedUpstream ?? []" />
     <div v-if="shape === 'gate'" class="inspector-gate-result" data-test="gate-result" :aria-busy="decision.busy.value !== null">
       <strong>{{ t(k('slot.result')) }}</strong>

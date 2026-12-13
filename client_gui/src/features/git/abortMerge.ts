@@ -62,7 +62,7 @@ export function useAbortMergeConfirm() {
     const preview = await session.forceCleanupPreview(target)
     if (!preview) return
     // The approval parked on the session's conflict, read before the session closes. On the shown group's conflict it is
-    // the one in the Flow's run; on another group's (the "정리 실패" list) that group's run is read here — the dialog only
+    // the one in the Flow's run; on another group's (the "Cleanup failed" list) that group's run is read here — the dialog only
     // promises the cancel it will really send.
     const mine = !target || target.mergeId === session.pendingRow.value?.mergeId
     const operation: GateOperation | null | undefined = mine ? gateJobs?.conflictOperation.value ?? null : await readConflictOperationOf(target.groupId)

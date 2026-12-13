@@ -1,7 +1,7 @@
 <template>
   <!-- the test card's own settings (0035 v7 testSettings), built from the common
        parts. The Run block only, after the settings feature's instruction document ·
-       시나리오 작성 (v7 order): 실행 방식 케이스별 — 시나리오에서 정함 and the Case counts by mode, with the v7
+       Create scenario (v7 order): Execution method per case — Set in scenario and the Case counts by mode, with the v7
        mark that the manual · external result flow is not drawn. No code (TSC / TSR) on screen; the
        explanations are tooltips. `view` may be handed in for a fixture preview. -->
   <InspectorBlock v-if="target.cardKind !== 'test'" :title="t(k('run.title'))" class="inspector-test-run-settings" data-test="inspector-test-run-settings">

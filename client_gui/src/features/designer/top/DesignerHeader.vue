@@ -14,7 +14,7 @@
       <div class="designer-header-actions">
         <!-- F57-3 (0057 0001-R 4.3.2, Q-9): while an AI works in a Flow of the project (an open Flow's run read: its
              executions, or an AI holding a card's question; any Flow: the project-wide read every viewer gets) the bell
-             carries a progress mark — a spinning arc beside the "새 소식" colour, named in its label. -->
+             carries a progress mark — a spinning arc beside the "New activity" colour, named in its label. -->
         <button
           type="button"
           class="designer-header-btn is-icon"
@@ -113,7 +113,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 // F57-3 (Q-9): the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
-// not opened still shows its working AI and its "<card name> · Q 답변" rows (whoever may read the project sees them).
+// not opened still shows its working AI and its "<card name> · Q Answer" rows (whoever may read the project sees them).
 const projectActivity = useProjectFlowActivity(() => props.notificationProjectId)
 const activity = computed(() => mergeFlowAiActivity(props.flowActivity, projectActivity.value,
   new Map(props.notificationProject?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])))

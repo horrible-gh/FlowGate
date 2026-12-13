@@ -2,15 +2,15 @@
   <!-- the WP summary of the documents tab (row). A thin container:
        useWorkPlan reads, workPlanModel summarizes.
        the v7 Work Plan card (0035 plan.m.*): the Work Plan (WP) slot line and the
-       전개 result line (empty "전개 전": no deploy API), built from the common slot list part.
+       Expand result line (empty "Before expansion": no deploy API), built from the common slot list part.
        Work Plan · Deploy are the card's documents (made when it was placed): both
        open (document icon or name); no type code in a name.
        (CH) — the 0048 details (rev, totals, provider assignment, one row per
-       card, "Step 편집은 …") are gone: the plan itself shows them in its document window. Under the lines
+       card, "Step Editing …") are gone: the plan itself shows them in its document window. Under the lines
        stays what an operator acts on — how many cards the workflow started, and a warning when Steps
        have no AI assigned. The `rev n · Step n` line summary is gone as well.
        the documents area is the one 「Work Plan」 line (the Deploy document line is gone; the header's
-       ⇉ 전개 actions stay as they were). Its document icon / name open the plan in the v0.2 work plan edit window
+       ⇉ Expand actions stay as they were). Its document icon / name open the plan in the v0.2 work plan edit window
        (features/workPlanWindow through openDocument.ts: quantities, Steps, ✎ → the Step window), not the document
        window; the line's history, [업로드][다운로드], [작성] (no document yet) and [AI 호출] stay the card line's.
        (R) — one way in: the line has no ✎ (the document icon / name open it).

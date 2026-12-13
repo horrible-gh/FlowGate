@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 // remote apply failure card, minimal as v7 fixes it: title,
-// `!` (details window only) and `다시 반영`, which resends the recorded request as it was. No
+// `!` (details window only) and `Apply again`, which resends the recorded request as it was. No
 // stderr, no long text, no cause guessed on the client.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

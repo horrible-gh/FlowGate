@@ -70,7 +70,7 @@
 
 <script setup lang="ts">
 // the small window of ＋ Add and of Modify (same window). Title (12 characters at most),
-// the text to send and the kind (파랑 · 1회 / 빨강 · 계속, 1회 by default). A blank title or text is not saved: the
+// the text to send and the kind (Blue · Once / Red · Continuous, Once by default). A blank title or text is not saved: the
 // reason shows inside the window. `save` resolves true when stored (the window closes); false keeps it open with a notice.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

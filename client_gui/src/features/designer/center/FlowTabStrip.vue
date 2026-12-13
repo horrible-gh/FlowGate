@@ -5,7 +5,7 @@
        wrap-around and focus following) with [tab button][close button] side by side — never a
        button inside a button. Overflowing tabs scroll sideways inside the strip only.
        inside the Designer a right click on a tab (that tab's id — it is not activated) or on the
-       strip's blank part goes to the Designer context menu (닫기 / 다른 탭 닫기 / 전체 닫기).
+       strip's blank part goes to the Designer context menu (Close / Close other tabs / Close all).
        a tab dragged sideways (primary pointer, past a few px — a shorter press stays a click; the
        close button never starts a drag) or moved with Alt+←/→ raises `reorder` (its final index); a drop line shows
        where it lands; held near the strip's ends it keeps scrolling the strip (a requestAnimationFrame loop) until
@@ -18,7 +18,7 @@
        mark was (the run band's tone: success ✓ / warning ! / danger ! / neutral ✓); a chat answer that ended so keeps the
        bubble with a blue dot (orange: failed). The parent clears those marks when the tab is activated; a tab hidden by
        the overflow that holds one puts a dot on the list button. A tab with a merge conflict
-       shows the conflict glyph (병합 충돌), turning inside a ring while an AI resolves it (AI 해결 중 · n/m); a hidden tab
+       shows the conflict glyph (Merge conflict), turning inside a ring while an AI resolves it (AI resolving · n/m); a hidden tab
        in either state puts the dot on the list button too, and the list shows the same mark.
        a double click on a tab (its button, not ×) folds that tab alone to Numbers only and back;
        the other tabs do not change (folded tabs are kept per flowId in this browser — flowTabCompact). A folded tab shows
@@ -258,7 +258,7 @@ const props = withDefaults(
     tabs: readonly FlowTabStripItem[]
     activeFlowId: string | null
     /**
-     * a tab's merge conflict by flow id: `true` / `{ state: 'conflict' }` = 병합 충돌, `{ state: 'resolving', done, total }` =
+     * a tab's merge conflict by flow id: `true` / `{ state: 'conflict' }` = Merge conflict, `{ state: 'resolving', done, total }` =
      * AI resolving; absent / false = no mark.
      */
     conflicts?: Readonly<Record<string, boolean | FlowTabConflict | undefined>>

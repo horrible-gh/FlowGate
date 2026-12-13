@@ -130,7 +130,7 @@
                 </div>
                 <button v-if="status.defaultSelection" type="button" class="fgs-btn sm ghost" data-testid="voice-revert" @click="revert">{{ t('gui.voice.system.revert') }}</button>
                 <button v-if="selModelInfo.installed" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
-                <!-- Install only: the default and on/off stay; try it in 시험, then make it the default. -->
+                <!-- Install only: the default and on/off stay; try it in Test, then make it the default. -->
                 <button v-if="canInstallOnly" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-install-only" @click="installOnly">{{ t('gui.voice.system.install_only') }}</button>
                 <button
                   type="button"
@@ -246,7 +246,7 @@
             </div>
           </div>
         </template>
-        <!-- F127-2: the voice model folder moved here from 서버 시작 설정; read when the server starts. -->
+        <!-- F127-2: the voice model folder moved here from Server startup settings; read when the server starts. -->
         <StartupLoadState :keys="['voice_dir']" :auto="auto" />
         <div v-if="startup.item('voice_dir')" class="fgs-sec" data-card="voice-folder">
           <div class="fgs-sec-head"><h3>{{ t('gui.settings.startup.rows.voice_dir') }}</h3></div>
@@ -258,10 +258,10 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › 음성 입력: install, choose the default, switch on/off, restart, test and delete the voice models every
+// System › Voice input: install, choose the default, switch on/off, restart, test and delete the voice models every
 // user's chat microphone transcribes with. Contract: server/VOICE_API.md (administrator routes). The chat ⚙ popover
 // uses the same store and installation API.
-// F127-2: the voice model folder (a start-time value, 재시작 필요) is the last card here.
+// F127-2: the voice model folder (a start-time value, Restart required) is the last card here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -328,7 +328,7 @@ const chipText = computed(() => {
   return t(`gui.voice.system.state.${s}`)
 })
 
-/** A license value for the summary line; none yet reads 확인 중. */
+/** A license value for the summary line; none yet reads Checking. */
 function licenseText(license: string | null | undefined): string {
   const value = (license ?? '').trim()
   if (value.toLowerCase() === 'pending:sample-rights') return t('gui.licenses.pending_sample_rights')

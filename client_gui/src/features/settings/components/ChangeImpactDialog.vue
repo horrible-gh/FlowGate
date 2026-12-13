@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0090: "누가 무엇을 얻고 잃는지" before an access change is saved. The rows are the server's
+// v02test.0090: "Who gains or loses what" before an access change is saved. The rows are the server's
 // preview (final role before → after, and the permission IDs gained / lost); this dialog only names
 // them. The apply button belongs to the change flow (useChangeFlow), which sends the revision of the
 // preview shown here and re-reads the preview when the server answers 409 revision_conflict.

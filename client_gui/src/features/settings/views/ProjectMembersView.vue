@@ -77,7 +77,7 @@
       </template>
     </div>
 
-    <!-- + 사람 / + 팀 -->
+    <!-- + Human / + Team -->
     <ModalShell :open="!!adding" size="sm" :aria-label="addTitle" @close="adding = null">
       <template #header><h2 class="fgs-modal-title">{{ addTitle }}</h2></template>
       <div v-if="adding" class="fgs-formfield">
@@ -107,14 +107,14 @@
 </template>
 
 <script setup lang="ts">
-// 설정 › 프로젝트 › 멤버 (v02test.0090, design 0004-D §6.1 · Q2-A): who holds which role on this
+// Settings › Project › Members (v02test.0090, design 0004-D §6.1 · Q2-A): who holds which role on this
 // project — people (directly) and teams. A project administrator opens it and manages it without
 // being a system administrator.
 //
 // - Reading follows project.member.read, adding / changing / removing project.member.manage — both
 //   read from the project's capabilities the server sent (../capabilities). A person who may read
 //   but not manage sees the list with the controls off and the server's reason on one line.
-// - Every change is previewed first ("이두리: 리뷰어 → 개발자 (승인 권한 없어짐)"), applied with the
+// - Every change is previewed first ("Lee Duri: Reviewer → Developer (Approval permission lost)"), applied with the
 //   revision of that preview, and a 409 (someone changed it first / the last project administrator)
 //   is shown with its reason (./components/useChangeFlow, ChangeImpactDialog).
 // - The list shows what the project grants directly (people) and to teams. A person's final role
@@ -201,7 +201,7 @@ async function load() {
   }
 }
 
-/** Only the candidates (+ 사람 / + 팀): the manage permission arrived after the list was read. */
+/** Only the candidates (+ Human / + Team): the manage permission arrived after the list was read. */
 async function loadCandidates() {
   if (!canManage.value) return
   const pick = ++pickSeq

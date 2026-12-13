@@ -1,12 +1,12 @@
 <template>
   <!-- the v7 run settings block (0035 insp.js execSettings `Run settings`), common to
-       the 조사 · 작업 cards and the base of the 테스트 settings: a 2 × 2 grid of selects — 실행 AI ·
-       재시작 | 검수 AI · 검수 횟수 — and a "고급 ▾" fold with 실행 제한 시간 · 검수 기준. Display only:
+       the Investigation · Work cards and the base of the Test settings: a 2 × 2 grid of selects — Execution AI ·
+       Restart | Review AI · Review count — and a "Advanced ▾" fold with Run timeout · Review criteria. Display only:
        each field comes in as its value, choices and whether it may change (the feature decides from
        the server; a field with no connection yet is disabled with an empty list and shows `—`), and a
        change leaves as `update:field`. `locked` is the running card (v7 `.set-locked`).
        `layout="scenario"` is the test card's Write scenario block (v7 testSettings
-       "케이스 작성", its TSC mark left out): 작성 AI | 검수 AI · 검수 횟수, no fold. A field whose change the
+       "Create cases", its TSC mark left out): Create AI | Review AI · Review count, no fold. A field whose change the
        server refused carries its reason: a red ! icon beside the control, the reason its tooltip.
        `labels`: the caller may name an item its own way (the WP card's work AI); the layout,
        the controls and the fold stay the same.
@@ -112,12 +112,12 @@ export interface InspectorRunSettingsValue {
 /** A field absent from `fields` is shown disabled and empty (the v7 item stays on screen). */
 export type InspectorRunSettingsFields = Partial<Readonly<Record<InspectorRunSettingsField, InspectorRunSettingsValue>>>
 
-/** v7 execSettings: 실행 AI · 재시작 | 검수 AI · 검수 횟수. */
+/** v7 execSettings: Execution AI · Restart | Review AI · Review count. */
 const RUN_COLUMNS: readonly (readonly InspectorRunSettingsField[])[] = [
   ['run_ai', 'restart'],
   ['review_ai', 'review_count'],
 ]
-/** v7 testSettings: 작성 AI | 검수 AI · 검수 횟수. */
+/** v7 testSettings: Create AI | Review AI · Review count. */
 const SCENARIO_COLUMNS: readonly (readonly InspectorRunSettingsField[])[] = [['run_ai'], ['review_ai', 'review_count']]
 // the two verification options follow the time limit, and only a card that has them draws them.
 const ADVANCED: readonly InspectorRunSettingsField[] = ['time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted']
@@ -147,7 +147,7 @@ const k = (key: string) => `gui.designer.inspector.run_settings.${key}`
 
 const columns = computed(() => (props.layout === 'scenario' ? SCENARIO_COLUMNS : RUN_COLUMNS).map(column => props.hideMissing ? column.filter(name => props.fields[name]) : column))
 
-/** The scenario block's AI writes the scenario (작성 AI); a name the caller gives wins. */
+/** The scenario block's AI writes the scenario (Create AI); a name the caller gives wins. */
 function labelOf(name: InspectorRunSettingsField): string {
   const own = props.labels[name]
   if (own) return own

@@ -227,12 +227,12 @@ export interface ConversationSession {
   readonly running: ComputedRef<boolean>
   /**
    * the open chat's messages waiting for the answer after the current one (null: none, or
-   * no run to wait for). Card 3 puts its [지금 멈추고 다시 답하기] next to this line; card 4 waits on it for a Flow run.
+   * no run to wait for). Card 3 puts its [Stop now and answer again] next to this line; card 4 waits on it for a Flow run.
    */
   readonly followUp: ComputedRef<FollowUpView | null>
   /**
    * the open chat last saw its Flow's Graph run running / paused / stopping (from a refused
-   * call or the Flow wait's reads). The panel shows «플로우 실행 중» from this and the Designer's run lock.
+   * call or the Flow wait's reads). The panel shows «Flow running» from this and the Designer's run lock.
    */
   readonly flowRunning: ComputedRef<boolean>
   /** B: the stop button's state for the open chat (see StartStopState). */

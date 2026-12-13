@@ -81,8 +81,8 @@
 
 <script setup lang="ts">
 // Project › Git: GET /projects/{project_id}/git/config only.
-// configured=false with config=null is 미설정 — shown apart from a failed read (401 / 403 / 500 …),
-// which is never shown as 미설정. For a configured project: repository, provider, enabled, base
+// configured=false with config=null is Not configured — shown apart from a failed read (401 / 403 / 500 …),
+// which is never shown as Not configured. For a configured project: repository, provider, enabled, base
 // branch, default finalize action, author name / email and whether a secret is registered. The
 // secret itself (or its masked form) is never shown, restored or edited; there is no secret input,
 // author save, merge / push / wait edit, disconnect or connection test, and the Designer's
@@ -152,7 +152,7 @@ function finalizeLabel(action: string): string {
   return FINALIZE_ACTIONS.includes(action) && te(key) ? `${t(key)} (${action})` : action
 }
 
-/** The GET (first load, 다시 불러오기, 다시 시도). It never calls another path. */
+/** The GET (first load, Reload, Retry). It never calls another path. */
 async function load() {
   // No token or no administrator access any more: nothing is sent, and every project view is ended.
   const at = requests.begin()

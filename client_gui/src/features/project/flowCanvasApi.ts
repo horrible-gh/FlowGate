@@ -440,7 +440,7 @@ export function wrapError(error: unknown, fallback: string): Error {
   return wrapped
 }
 
-/** F178-4: DELETE /api/v1/documents/{docId} - an orphan empty document card's 삭제. A refusal rejects with the server's message. */
+/** F178-4: DELETE /api/v1/documents/{docId} - an orphan empty document card's Delete. A refusal rejects with the server's message. */
 export async function deleteFlowDocument(docId: string): Promise<void> {
   try {
     await deleteRequest(`/api/v1/documents/${encodeURIComponent(docId)}`)

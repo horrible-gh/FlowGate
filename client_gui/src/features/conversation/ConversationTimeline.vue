@@ -9,8 +9,8 @@
         <button type="button" class="conv-log-retry" @click="emit('reload')">{{ t('gui.conversation.retry') }}</button>
       </p>
       <!-- this client's own messages not stored yet (the first message of a chat that is opening,
-           or whose opening failed) stay visible under the line: 전송 중, or failed. Their retry waits for the chat to be
-           open (the line's 다시 시도 first). -->
+           or whose opening failed) stay visible under the line: Sending, or failed. Their retry waits for the chat to be
+           open (the line's Retry first). -->
       <TimelineMessage
         v-for="item in localMessages"
         :key="item.key"
@@ -161,7 +161,7 @@ const localMessages = computed(() =>
 const checkpointKindOf = computed<CheckpointKind>(() => (props.checkpointKind === 'exclude' ? 'exclude' : 'include'))
 
 // the one message that may draw the card kind choice row — the latest AI answer with a
-// marker when no person's message follows it. A row closed (그대로, a switch) or passed by a person's message is never
+// marker when no person's message follows it. A row closed (Keep as is, a switch) or passed by a person's message is never
 // drawn again while this log lives, even if that message is deleted later; nothing of it is stored on the server.
 const kindChoiceClosed = ref(new Set<string>())
 const kindChoiceId = (key: string) => `${props.chatId ?? ''}\n${key}`

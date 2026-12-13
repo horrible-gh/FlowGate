@@ -93,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-// More › 알림: what the Designer's notification window shows (running work, AI results, open questions) as one screen
+// More › Notifications: what the Designer's notification window shows (running work, AI results, open questions) as one screen
 // with two tabs. A row opens the Flow's chat; a question can be answered here (its Q&A window is full screen on a phone).
 // Card merges are card-mode work and are not listed. Reads go through the notification and Q&A parts as they are.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

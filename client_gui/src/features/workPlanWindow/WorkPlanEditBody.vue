@@ -304,7 +304,7 @@
 //
 // DS and T2 are not drawn (no quantity box, no card; the summary counts what is drawn) while
 // the body keeps them whole. Each shown card is a section: its header has the drag grip, the type icon, the card's
-// name (its quantity name and ordinal, e.g. 작업 1 — never a Step key) and ▲▼; it starts folded, and a click on the
+// name (its quantity name and ordinal, e.g. Work 1 — never a Step key) and ▲▼; it starts folded, and a click on the
 // header folds / unfolds it (screen state only, allowed while locked). Its compact document summary stays visible when expanded; AI values remain in each document row.
 // ▲▼ and drops use the positions among the shown cards (the editor's moveCard), so hidden cards keep their place.
 // Assumptions (no contract in the requirement / the mockup, NR (b)): hidden Steps are never named by their key — their
@@ -312,10 +312,10 @@
 // an N / T instruction row and a D / P / L / DB row carry one more icon left of ✎,
 // 「지시 생략」 (「설계 지시 생략」 on a design row): the editor writes the fixed text, saves once and deploys
 // (useWorkPlanEditor.omitStep). Its tooltip names it and, when it is off, why in a word (Has content · Save first · Cannot deploy · the
-// window's lock); after a saved but failed deploy it is 「전개 재시도」. The row's last column holds the two icons.
+// window's lock); after a saved but failed deploy it is 「Retry expansion」. The row's last column holds the two icons.
 // (card-owned stages, server/flowgate/flow/workplan/deploy/CARD_STAGES.md): a D / P / L / DB card is
 // two Steps like an N / T card — its 「설계 지시」 (type DS, pair_role instruction) above its 「설계서」 (pair_role result).
-// Each row has its own AI, review, note and ✎; the 설계 지시 row also has 「설계 지시 생략」 (✓✓). Every card with an
+// Each row has its own AI, review, note and ✎; the Design instruction row also has 「Skip design instruction」 (✓✓). Every card with an
 // instruction has the header's 「지시서 생략」 check: on, its instruction row and summary entry go and are not counted;
 // the result row stays, and nothing of the instruction Step is erased.
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -376,7 +376,7 @@ const { t: gt } = useI18n({ useScope: 'global' })
 const { phase, loadError, unreadableRaw, view, draft, saving, reloading, lockReason, refusalText, inputsLocked, failure, rowErrors, topErrors, capability, externalRevision } =
   props.editor
 
-/** Lucide `rotate-ccw` (ISC) — the defaults row's mark, as in the confirmed mockup; also 「전개 재시도」. */
+/** Lucide `rotate-ccw` (ISC) — the defaults row's mark, as in the confirmed mockup; also 「Retry expansion」. */
 const REFRESH_PATH = 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5'
 /** Lucide `check-check` (ISC) — 「지시 생략」. */
 
@@ -403,7 +403,7 @@ function documentName(step: WorkPlanEditStep): string {
   return designInstructionStep(step) ? t('document.design_instruction') : t(workPlanDocumentNameKey(step.type, step.pair_role))
 }
 
-/** A card's name: its quantity name and ordinal (조사 1, 작업 1, 기본 설계 1). */
+/** A card's name: its quantity name and ordinal (Investigation 1, Work 1, Basic design 1). */
 function cardName(card: WorkPlanCard): string {
   const head = card.steps[0]
   const type = cardType(card)

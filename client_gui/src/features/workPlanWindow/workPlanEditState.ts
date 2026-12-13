@@ -40,7 +40,7 @@ export interface WorkPlanOmitInput {
   readonly deployable: boolean
   /** A 「지시 생략」 is on its way. */
   readonly busy: boolean
-  /** The row's last 「지시 생략」 was saved but its deploy failed: the button offers 「전개 재시도」. */
+  /** The row's last 「Skip instruction」 was saved but its deploy failed: the button offers 「Retry expansion」. */
   readonly retry: boolean
 }
 
@@ -213,7 +213,7 @@ export function workPlanSubmitState(input: WorkPlanSubmitInput): WorkPlanSubmitS
 /**
  * Why a [제출] was refused: a plan of no work set (422 empty_body), the card's own AI or review works (409
  * node_ai_working), already submitted (409 node_token_unavailable / slot_has_document), another AI run owns the Flow (423
- * GROUP_AI_RUN_LOCKED: '다른 AI 작업 중'), the card moved on (another 409), forbidden, no answer, or other.
+ * GROUP_AI_RUN_LOCKED: 'Another AI is working'), the card moved on (another 409), forbidden, no answer, or other.
  */
 export type WorkPlanSubmitFailure = 'empty' | 'ai_working' | 'taken' | 'ai_running' | 'conflict' | 'forbidden' | 'network' | 'other'
 

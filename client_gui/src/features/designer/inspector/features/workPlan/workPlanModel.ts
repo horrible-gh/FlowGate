@@ -4,8 +4,8 @@
 // and the progress tally (cards the workflow already started).
 // (CH) — the "where the plan is edited" line is gone with the tab's details.
 //
-// Operations (D#1 §8.3 rule 0): this section only reads — reading and ↗ 열기 are queries, possible in every
-// ownership and view, read-only ones included. Editing the plan is the work plan edit window's (↗ 열기); the
+// Operations (D#1 §8.3 rule 0): this section only reads — reading and ↗ Open are queries, possible in every
+// ownership and view, read-only ones included. Editing the plan is the work plan edit window's (↗ Open); the
 // section has no change operation, so no reason ever disables anything here.
 // the header's deploy buttons are the card's one change operation (workPlanDeployActions
 // below; whether a plan is deployed is told by the status read's counts only, the card keeps no state of its own).
@@ -139,7 +139,7 @@ export function workPlanAvailability(input: WorkPlanInput): WorkPlanAvailability
 // the header's [Deploy] and [Redeploy ▾] (its two items 「Deploy additions」 add ·
 // "Redeploy with cleanup" cleanup) deploy the plan onto the Flow's Graph draft through the API (`GET …/work-plan/deploy`
 // for the counts, preview, then the execution with the preview's baseline). Which one is usable follows the counts of
-// the status read: no deployed card and at least one target → [전개]; a deployed card → [재전개 ▾], whose 「additions
+// the status read: no deployed card and at least one target → [Expand]; a deployed card → [Re-expand ▾], whose 「additions
 // deployment」 needs a target and whose 「정리 포함 재전개」 needs nothing more (a plan saved with every quantity at 0 cleans up).
 
 export type WorkPlanDeployOperation = 'deploy' | 'redeploy' | 'add' | 'cleanup'
@@ -147,7 +147,7 @@ export type WorkPlanDeployOperation = 'deploy' | 'redeploy' | 'add' | 'cleanup'
 /** The two header buttons (the menu items `add` · `cleanup` sit under `redeploy`). */
 export const WORK_PLAN_DEPLOY_OPERATIONS: readonly WorkPlanDeployOperation[] = ['deploy', 'redeploy']
 
-/** The [재전개 ▾] menu items, in order. */
+/** The [Re-expand ▾] menu items, in order. */
 export const WORK_PLAN_REDEPLOY_ITEMS: readonly ('add' | 'cleanup')[] = ['add', 'cleanup']
 
 /** The deploy mode each runnable operation sends. */
@@ -227,7 +227,7 @@ export function workPlanDeployCommonReason(input: WorkPlanDeployInput): string |
 const item = (reason: string | null): WorkPlanDeployItem => ({ visible: true, enabled: reason === null, reason })
 
 /**
- * [전개] · [재전개 ▾] and its 「추가분 전개」 · 「정리 포함 재전개」: every one off with the common reason (no plan document,
+ * [Expand] · [Re-expand ▾] and its 「Expand additions」 · 「Re-expand with cleanup」: every one off with the common reason (no plan document,
  * read only, the run lock, a v0.1 / conflicting Flow, a plan that cannot be edited, the status read failed, a deploy on
  * its way); otherwise by the counts.
  */

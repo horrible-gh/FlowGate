@@ -365,7 +365,7 @@
 // (D): only the existing /system/users routes. Workspace is gone from
 // this screen — no tile, filter, column, drawer chips or create-time picker — and the create body
 // carries no workspace_id (not even an empty one). The server still reports memberships and keeps
-// them; nothing here removes one. The disabled "활동 기록 · 준비 중" row is gone as well. The
+// them; nothing here removes one. The disabled "Activity log · Preparing" row is gone as well. The
 // last-administrator and self-disable guards stay the server's (409 last_admin /
 // cannot_disable_self); the drawer's lock is only a hint.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -494,7 +494,7 @@ const tfaPct = computed(() => {
 const stateDot = (state: UserState) => (state === 'active' ? 'fgs-c-ok' : state === 'invited' ? 'fgs-c-warn' : 'fgs-c-off')
 const statePill = (state: UserState) => (state === 'active' ? 'ok' : state === 'invited' ? 'warn' : 'off')
 
-// 시스템 › 보안 links here with #2fa=none.
+// System › Security links here with #2fa=none.
 function applyHash() {
   if (/2fa=none/.test(route.hash)) tfaMissingOnly.value = true
 }

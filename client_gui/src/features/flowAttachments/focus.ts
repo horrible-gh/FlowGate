@@ -1,5 +1,5 @@
 // Go to one attachment of a Flow and point at it (0074 · item 3). Public entry for other screens — the chat's file
-// names and file chips (card "6-화면") call `focusAttachment(flowId, attachmentId)`:
+// names and file chips (card "6-Screen") call `focusAttachment(flowId, attachmentId)`:
 //
 //   import { focusAttachment } from '@/features/flowAttachments/focus'
 //   const shown = await focusAttachment(flowId, attachmentKey)

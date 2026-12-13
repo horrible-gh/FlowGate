@@ -60,7 +60,7 @@
 // remote apply failure details: only what the server really
 // gives — the error code — plus the record's target and time. The server keeps the git stderr
 // in its log only, so diagnostics read "not provided" (G2); its `message` is not UI text.
-// There is no retry here: `다시 반영` stays on the card.
+// There is no retry here: `Apply again` stays on the card.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '../../components/ui/ModelessShell.vue'

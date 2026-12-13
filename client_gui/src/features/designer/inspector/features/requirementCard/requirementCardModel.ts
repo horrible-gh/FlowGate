@@ -1,5 +1,5 @@
 // the requirement / bug card's own lines (0035 v7 req.*): one document slot,
-// 요구사항 or 버그 by the document type. Pure functions over the target; nothing reads the server.
+// Requirement or Bug by the document type. Pure functions over the target; nothing reads the server.
 // requirement · AI delegation (only while AI delegation is on): the lines are the card's
 // documents the server keeps (card lines). The AI delegation engine is not in this range — its line is
 // the empty record document the setting made, opened like any other.
@@ -14,7 +14,7 @@ export interface RequirementSlotState {
 }
 
 export interface RequirementSlot {
-  /** `document`: the root document line (요구사항 / 버그); `delegation`: the AI delegation line. */
+  /** `document`: the root document line (Requirement / Bug); `delegation`: the AI delegation line. */
   readonly key: 'document' | 'delegation'
   readonly kind: 'document' | 'result'
   /** Which name the line carries. */
@@ -62,7 +62,7 @@ export function requirementSlotFocus(state: RequirementSlotState | null): boolea
   return state !== null && (state.raw === 'pending_review' || state.raw === 'rejected')
 }
 
-/** The line name: 버그 for a B document, 요구사항 otherwise. */
+/** The line name: Bug for a B document, Requirement otherwise. */
 export function requirementSlotName(docType: string | null | undefined): RequirementSlot['name'] {
   return docType?.trim().toUpperCase() === 'B' ? 'bug' : 'requirement'
 }

@@ -6,7 +6,7 @@
 // a refused document is named with why and the documents approved before it, and that toast stays until closed).
 //
 // a card's Hold is written through the card settings (features/document) the Center source is
-// given (it is read with the Graph); a refused Hold 설정 / 해제 is a toast as well (with the server's message: graph_run_locked,
+// given (it is read with the Graph); a refused Hold Settings / Release is a toast as well (with the server's message: graph_run_locked,
 // graph_hold_done_node, …).
 import { computed, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -153,7 +153,7 @@ export function useShellToasts(center: DesignerCenterSession, projectId: Ref<str
     },
   )
 
-  // F154-7: a multi-card command that left cards out — 「삭제 N · 제외 M」 and nothing more.
+  // F154-7: a multi-card command that left cards out — 「Delete N · Exclude M」 and nothing more.
   watch(
     () => center.cardEditTally.value?.seq ?? 0,
     (seq) => {

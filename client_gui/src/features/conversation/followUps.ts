@@ -5,7 +5,7 @@
 // part of the chat, not of the screen — F5, another chat or Flow and another tab of this browser must still answer
 // them — so the list is kept here in localStorage, next to the chat's draft and its local errors.
 //
-// Why not on the server: the server stores no send action per turn ([AI 호출] and [저장만] look the same there) and
+// Why not on the server: the server stores no send action per turn ([Invoke AI] and [Save only] look the same there) and
 // this card changes the screen only. What the server does keep decides whether a waiting message was answered after
 // all: an AI turn whose `based_on_seq` reaches it read it; `stale_since_seq` says from which message on it did not.
 //
@@ -23,7 +23,7 @@ export interface FollowUpMark {
   /** The follow-up for it has been started once; it is not started again. */
   auto?: boolean
   /**
-   * 0067 card 3: [지금 멈추고 다시 답하기] was pressed while this message waited. The run is being stopped and, once its
+   * 0067 card 3: [Stop now and answer again] was pressed while this message waited. The run is being stopped and, once its
    * stop is confirmed, ONE call answers the waiting messages. Kept with the mark (not on the screen) so an F5 or another
    * tab between the press and the confirmed stop still ends in the call — and so a plain [중지] (which clears it) does not.
    */
@@ -47,7 +47,7 @@ export interface FollowUpView {
   /** The waiting messages' seqs, oldest first (only the person's messages on screen). */
   waitingSeqs: number[]
   count: number
-  /** [지금 멈추고 다시 답하기] was pressed: the run is being stopped, the new call follows (the button is not pressable again). */
+  /** [Stop now and answer again] was pressed: the run is being stopped, the new call follows (the button is not pressable again). */
   stopping: boolean
   /** The running call may edit files (edit / edit-once): stopping it can leave an edit half done. */
   editsFiles: boolean
@@ -122,12 +122,12 @@ export function waitingFollowUps(turns: readonly ConversationTurn[], marks: read
   return marks.filter((m) => !m.auto && !followUpAnswered(turns, m.seq))
 }
 
-/** Whether the press of [지금 멈추고 다시 답하기] is still waiting on a stop (a flagged mark nobody has answered). */
+/** Whether the press of [Stop now and answer again] is still waiting on a stop (a flagged mark nobody has answered). */
 export function replyNowRequested(turns: readonly ConversationTurn[], marks: readonly FollowUpMark[]): boolean {
   return waitingFollowUps(turns, marks).some((m) => m.replyNow)
 }
 
-/** The same marks without the press of [지금 멈추고 다시 답하기] (a refused stop, or a plain [중지] after it). */
+/** The same marks without the press of [Stop now and answer again] (a refused stop, or a plain [Stop] after it). */
 export function withoutReplyNow(marks: readonly FollowUpMark[]): FollowUpMark[] {
   return marks.map((m) => {
     const rest = { ...m }

@@ -1,5 +1,5 @@
-// Flow Tabs strip: the marks a tab shows before its name — archived, an ended run / chat, a merge conflict (병합 충돌 /
-// AI 해결 중 · n/m) and the Flow's Git run — and their names.
+// Flow Tabs strip: the marks a tab shows before its name — archived, an ended run / chat, a merge conflict (Merge conflict /
+// AI resolving · n/m) and the Flow's Git run — and their names.
 import { useI18n } from 'vue-i18n'
 import type { FlowTabChatEnd, FlowTabRunEnd, FlowTabRunEndTone } from './flowTabMarks'
 import type { FlowTabConflict } from './flowTabConflicts'
@@ -25,7 +25,7 @@ export function useFlowTabMarks(props: FlowTabMarkProps) {
     return mark === true ? { state: 'conflict' } : mark
   }
 
-  /** 병합 충돌, or AI 해결 중 with the counted progress when the server gave one (AI 해결 중 · 1/46). */
+  /** Merge conflict, or AI resolving with the counted progress when the server gave one (AI resolving · 1/46). */
   function conflictLabel(flowId: string): string {
     const mark = conflictOf(flowId)
     if (mark?.state !== 'resolving') return t('gui.designer.center.integration.conflict')
@@ -63,7 +63,7 @@ export function useFlowTabMarks(props: FlowTabMarkProps) {
     return tone === 'success' || tone === 'neutral'
   }
 
-  /** The result's name: Execution complete, else the run band's idle reason words (개입 필요, 오류로 멈춤 …), else Execution ended. */
+  /** The result's name: Execution complete, else the run band's idle reason words (Intervention required, Stopped on error …), else Execution ended. */
   function runEndLabel(flowId: string): string {
     const reason = runEndOf(flowId)?.reason ?? ''
     if (reason === 'completed') return t('gui.designer.center.tab_run_end.completed')

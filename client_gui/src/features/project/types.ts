@@ -279,7 +279,7 @@ export interface FlowGitExecution {
   cursor: number
   /** the server's code of a stop (null otherwise). */
   error: string | null
-  /** a 받아오기 passed over without stopping the run, with the server's code. */
+  /** a Fetch passed over without stopping the run, with the server's code. */
   skipped: { update?: string }
 }
 

@@ -8,9 +8,9 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// v02test.0096 F96-3: "AI 관리" as ONE Designer window (it replaces the 내 AI and 질의 방침 windows). The taskbar menu's
-// 내 AI / 기타 설정 / 방침 cards open it on that tab, or switch the open window to it. Only the frame is here; the tabs
-// are AiManagePanel, the component the full-screen AI 관리 shows. The title follows the tab: "AI 관리 · 내 AI".
+// v02test.0096 F96-3: "AI management" as ONE Designer window (it replaces the My AI and Question policy windows). The taskbar menu's
+// My AI / Other settings / Policy cards open it on that tab, or switch the open window to it. Only the frame is here; the tabs
+// are AiManagePanel, the component the full-screen AI management shows. The title follows the tab: "AI management · My AI".
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
@@ -35,7 +35,7 @@ defineExpose({ bringToFront: () => shell.value?.bringToFront() })
 <style scoped>
 /* Slot content keeps this component's scope when the shell teleports it; the panels' own parts are reached with :deep(). */
 .ai-manage-window { height: 100%; min-height: 0; font-size: 13px; }
-/* 내 AI: the tab names the list. The list box takes all the height the window gives; on a short window the card list
+/* My AI: the tab names the list. The list box takes all the height the window gives; on a short window the card list
    shrinks and scrolls (v02test.0089 F89-7, now without the cards that sat under it). */
 .ai-manage-window :deep([data-body="ai"]) { overflow: hidden; display: flex; flex-direction: column; }
 .ai-manage-window :deep(.ai-providers-panel) { flex: 1 1 auto; height: 100%; min-height: 0; display: flex; flex-direction: column; }

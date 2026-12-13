@@ -1308,6 +1308,9 @@ _ACTIONS = {
     "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
     "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
         flow_id, project_id, keys, actor, jobs),
+    # F187-2: an idle run's draft save adoption — its read only check, with the cards it would put back to pending
+    # (``confirm.adopt_saved_draft``).
+    "draft_adoption_releases": lambda group: _revision().draft_adoption_releases(group),
     # an explicit command requests a card's spent result review again (``run_service``).
     "rerequest_review": command.rerequest_review,
     "launch": launch, "finish": finish, "transition": transition, "heartbeat": heartbeat,

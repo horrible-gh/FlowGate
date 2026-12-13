@@ -3,7 +3,7 @@
 // `run_no_reply` line and opens the whole text in the existing AI notification detail window.
 // The preview is display-only: the original message is never changed here.
 
-/** Screen lines the box shows (CSS line-clamp); the "… 외 n줄" count is measured against them. */
+/** Screen lines the box shows (CSS line-clamp); the "… n more lines" count is measured against them. */
 export const DYING_PREVIEW_LINES = 3
 /** Characters of the (already masked) text placed in the DOM. Far more than 3 screen lines hold. */
 const PREVIEW_MAX_CHARS = 600
@@ -136,7 +136,7 @@ function capLine(line: string, max: number, labels: string[]): string {
 /**
  * the preview of a last message, or null when no readable text is in it (empty, or marks only such
  * as a lone code fence): the badge then stays alone. `workFolder` is the localized label a local
- * path is shown as (`작업 폴더/…`).
+ * path is shown as (`Work folder/…`).
  */
 export function dyingMessagePreview(message: string | null | undefined, workFolder: string): DyingMessagePreview | null {
   if (typeof message !== 'string' || !message.trim()) return null

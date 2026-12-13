@@ -3,23 +3,23 @@
        badge and the Node title on the left; the meta part, the state chip and the actions on the
        right.
        a design Node shows the same glyph and name as its Canvas card
-       (기본 설계 / 프로토콜 / 로직 / DB설계).
+       (Basic design / Protocol / Logic / DBDesign).
        (rule 7): the target's real states next to the Canvas state
        chip — the bound document's review status and, on a Graph Node, its run status — each as
        the display text of the server value (an unknown value shows as sent). The meta / actions
        slots take the parts the Frame lays out from the registry.
        the rest of the v7 header line, on every card (insp.js render):
-       the 읽기 전용 tag from the target, the ✎ 메모 button (no memo API yet: shown disabled, 0051-R
+       the Read-only tag from the target, the ✎ Note button (no memo API yet: shown disabled, 0051-R
        §2.3), the ● dot on the state pill, and the ⋯ menu at the end with its one common item,
-       ID 복사 (the document id, v7 took it out of the header line). Card-specific menu items come
+       ID Copy (the document id, v7 took it out of the header line). Card-specific menu items come
        through the `menu` slot.
        stage 2 — the `kind` slot: a card feature may replace the static kind badge
-       (the R/B 종류 배지 ▾ of kindSwitch); the three state texts (document review status · run
+       (the R/B Type badge ▾ of kindSwitch); the three state texts (document review status · run
        status · ● Canvas state) sit in one pill group, the v7 single status pill; and the line never
        spills: it clips at its own edge, the actions scroll sideways when the Inspector is at its
-       264px minimum, and the ✎ 메모 label folds to its glyph below 420px.
+       264px minimum, and the ✎ Note label folds to its glyph below 420px.
        the ✎ Memo is the `memo` slot: a feature part (features/memo) writes and opens
-       the card's memo; with none (a Node without a document) the dim, disabled ✎ 메모 stays.
+       the card's memo; with none (a Node without a document) the dim, disabled ✎ Note stays.
        the v7 single status pill (0035 insp.js render `● {st} · {sub}`,
        stTip): one user-facing label — the Canvas state, else the document review status, else the
        run status — and a `· sub` only for a server state that says something else than the label
@@ -28,15 +28,15 @@
        is); the raw values sit in the tooltip, in data attributes and in hidden spans.
        a Canvas `blocked` is the server's translation of a rejection
        (canvas_mapping.py: rejected → blocked). The pill names what happened — the rejection's own
-       display name (반려됨, v7 work.rej `st:['반려됨','danger']`) — instead of the Canvas word (보류);
+       display name (Rejected, v7 work.rej `st:['Rejected','danger']`) — instead of the Canvas word (On hold);
        the Canvas value stays in data-state, the hidden state span and the Canvas card.
        at the 264px Inspector the line keeps its ⋯ and its pill label: the title
-       gives way first, then the meta part (작성 사람) and the actions shrink and clip instead of pushing
+       gives way first, then the meta part (Author) and the actions shrink and clip instead of pushing
        the ⋯ menu out of the line.
        (R: title, state and the real actions stay visible on a narrow
        Inspector) — one line cannot hold them below about 560px (measured: the title went to 0 and the
        pill / actions were cut up to a 504px Inspector), so there the header becomes two lines: the
-       title line (icon, kind, title, meta, ✎, ⋯) and the state line (읽기 전용, ● pill, actions), the
+       title line (icon, kind, title, meta, ✎, ⋯) and the state line (Read-only, ● pill, actions), the
        actions wrapping instead of scrolling. The frame around the header is the size container the
        header itself is laid out by. Wider Inspectors keep the v7 single 40px line unchanged.
        (B1, moved here from the Canvas card): the card's own title is edited in its title area. A
@@ -67,7 +67,7 @@
         <span class="inspector-header-kind" data-test="designer-inspector-kind">{{ t(kindLabelKey) }}</span>
       </slot>
       <!-- the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
-           id (`flowgate.v02test.F74-1`) and says 복사됨 for a moment; none while the card has no number. -->
+           id (`flowgate.v02test.F74-1`) and says Copied for a moment; none while the card has no number. -->
       <button
         v-if="target.cardRef"
         type="button"
@@ -87,7 +87,7 @@
         data-test="designer-inspector-card-id-copied"
       >{{ t('gui.designer.inspector.header.card_id_copied') }}</span>
       <!-- The title area: one header item holding the title (or its input) and the note right of it, so they share
-           the title's room and shrink together instead of pushing the ✎ 메모 and ⋯ off the line. -->
+           the title's room and shrink together instead of pushing the ✎ Note and ⋯ off the line. -->
       <span
         class="inspector-header-title-area"
         :class="{ 'is-editing': editing }"
@@ -232,7 +232,7 @@
             @click="copyText(target.docId, 'doc')"
           >{{ t(copiedWhat === 'doc' ? 'gui.designer.inspector.header.doc_id_copied' : 'gui.designer.inspector.header.copy_doc_id') }}</button>
           <slot name="menu" :close="close" />
-          <!-- F137: 폐기… / 폐기 취소 — the Canvas card menu's own items (a disabled one names why). -->
+          <!-- F137: Discard… / Undo discard — the Canvas card menu's own items (a disabled one names why). -->
           <button
             v-for="action in cardActions ?? []"
             :key="action.key"
@@ -265,7 +265,7 @@ import { useInspectorTitleEdit } from './useInspectorTitleEdit'
 
 const props = defineProps<{
   target: InspectorTarget
-  /** F137: the card's 폐기… / 폐기 취소 items now (empty / absent: none). */
+  /** F137: the card's Discard… / Undo discard items now (empty / absent: none). */
   cardActions?: readonly { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[] | null
 }>()
 
@@ -284,7 +284,7 @@ function actionLabel(action: { readonly key: string; readonly reason: string | n
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
-// F138 v3 (C5): an AI 사용 불가 card's pill shows the same bubble as its Canvas card icon, never a title tooltip
+// F138 v3 (C5): an AI Unavailable card's pill shows the same bubble as its Canvas card icon, never a title tooltip
 const aiTip = computed(() => cardState.value?.key === 'ai_unavailable')
 const aiTipLabel = computed(() => (cardState.value ? t(cardState.value.labelKey) : ''))
 const aiTipReason = computed(() => aiUnavailableTipReason(cardState.value, t))
@@ -298,7 +298,7 @@ const aiTipOpen = ref(false)
 const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
 const copyTarget = computed(() => cardCopyId(props.target.cardRef, props.target.docId))
 const canCopy = computed(() => !!copyTarget.value && !!clipboard)
-/** What was just copied (its 복사됨 shows for a moment): the ⋯ item, the header chip, or the document id item. */
+/** What was just copied (its Copied shows for a moment): the ⋯ item, the header chip, or the document id item. */
 const copiedWhat = ref<'menu' | 'card' | 'doc' | null>(null)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -370,7 +370,7 @@ onScopeDispose(() => {
 }
 
 /* Narrow Inspector (264px up to 560px), the earlier implementation: two lines. The title line keeps the icon, kind,
-   title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (읽기 전용, the
+   title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (Read-only, the
    pill, the actions) follow by `order`. The title takes the free room of its line (so the ✎ and ⋯
    stay at its end) and never goes below a few letters; the meta part shares what is left. The pill
    shows its whole label; the actions keep every button whole and wrap.
@@ -457,7 +457,7 @@ onScopeDispose(() => {
   background: #15345a;
 }
 
-/* F137: 폐기… reads as a change to read twice. */
+/* F137: Discard… reads as a change to read twice. */
 .inspector-header-menu-item.is-danger:not(:disabled) {
   color: var(--fg2-status-danger-fg, #ff8a8a);
 }

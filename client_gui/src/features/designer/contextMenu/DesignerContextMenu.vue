@@ -71,7 +71,7 @@ const activeSubmenu = computed(() => {
   return item?.kind === 'submenu' ? item : null
 })
 const submenuId = computed(() => 'designer-context-sub-' + session.value?.generation)
-// F160-3: the menu follows the Designer's 전체 font size. Its places are worked out in viewport px (the measured
+// F160-3: the menu follows the Designer's All font size. Its places are worked out in viewport px (the measured
 // sizes include the zoom) and divided by the zoom only here, where they become the zoomed panel's own px.
 const styleAt = (position: { x: number; y: number }) => {
   const zoom = uiZoom.value

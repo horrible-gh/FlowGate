@@ -1,4 +1,4 @@
-// Avatar/kind/execution-mode display helpers shared by the AI 관리 list cards and dialogs.
+// Avatar/kind/execution-mode display helpers shared by the AI management list cards and dialogs.
 
 import type { ExecLocation, ProviderExecType, ProviderItem } from '../types'
 

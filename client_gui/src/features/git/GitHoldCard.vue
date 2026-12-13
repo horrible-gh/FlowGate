@@ -24,21 +24,21 @@
 <script setup lang="ts">
 // apply on hold card. The project default action is
 // never shown or sent as the group's plan. Stage 1 (no S1 fields): "반영 방식 미확인" and
-// `지금 반영` disabled. Stage 2: the S1 planned action / target, sent explicitly to finalize.
-// `설정` only raises the open-confirm-settings intent (C4).
+// `Apply now` disabled. Stage 2: the S1 planned action / target, sent explicitly to finalize.
+// `Settings` only raises the open-confirm-settings intent (C4).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDevice } from '@/core/device'
 import { useGitPanel } from './gitSession'
 
 const { t } = useI18n()
-// `설정` raises open-confirm-settings, which only the Designer centre answers: not drawn on a phone / tablet.
+// `Settings` raises open-confirm-settings, which only the Designer centre answers: not drawn on a phone / tablet.
 const { isDesktop } = useDevice()
 const ctx = useGitPanel()
 const session = ctx.session
 
 const hold = computed(() => session.holdView.value)
-// `설정` sends no request, so a busy session leaves it on; readOnly / 403 turn it off (§5.1).
+// `Settings` sends no request, so a busy session leaves it on; readOnly / 403 turn it off (§5.1).
 const canOpenSettings = computed(() => !session.state.mergeReadOnly && !session.state.forbidden)
 const target = computed(() => hold.value?.targetBranch || t('gui.git.header.base_unset'))
 const actionLabel = computed(() => {

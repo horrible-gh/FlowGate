@@ -1,6 +1,6 @@
 // the Work Plan card's deploy. The status read
 // (`GET …/work-plan/deploy`) is read through useInspectorResource with the plan's events (a save of the plan changes its
-// targets) and again after every deploy call. A click — [전개] or a [재전개 ▾] item — always starts with a new preview of
+// targets) and again after every deploy call. A click — [Expand] or a [Re-expand ▾] item — always starts with a new preview of
 // its mode at the status read's wp_revision_no:
 // - blockers: nothing runs, the first blocker is the one line;
 // - no change: nothing runs, 「변경 없음」;

@@ -107,7 +107,7 @@ describe('alignment menus follow the Edit menu alignment submenu', () => {
   })
 })
 
-// F178-4: an orphan empty document card turns 삭제 on; any other card keeps its rule.
+// F178-4: an orphan empty document card turns Delete on; any other card keeps its rule.
 describe('orphan empty document card delete', () => {
   const deleteOf = (available: object) =>
     actions(canvasMenu({ target: targets[7] as never, available: available as never, connected: firstConnected }).items)

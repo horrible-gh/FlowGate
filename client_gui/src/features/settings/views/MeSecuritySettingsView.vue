@@ -303,7 +303,7 @@ const passwordDone = ref(false)
 const passwordOpen = ref(false)
 const passwordReady = computed(() => !passwordBusy.value && Boolean(password.current && password.next && password.confirm))
 
-/** 변경 opens the three inputs; 취소 closes them and forgets what was typed (nothing is sent). */
+/** Change opens the three inputs; Cancel closes them and forgets what was typed (nothing is sent). */
 function togglePassword() {
   if (passwordBusy.value) return
   passwordOpen.value = !passwordOpen.value

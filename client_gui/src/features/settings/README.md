@@ -39,7 +39,7 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Work folder, Scratch retention and the attachment upload limit are auto-saving lines (`components/AutoSettingRow.vue`,
     v02test.0186 F186-8): no save button, a value is saved when the field is left or Enter is pressed (the Scratch
     unit at once), ↺ shows while the value differs from its default (work folder: the default above, Scratch: 7 day,
-    upload limit: 20), and the 자동 저장 indicator in the title reports the saves.
+    upload limit: 20), and the Autosave indicator in the title reports the saves.
   - Scratch retention and the attachment upload limit from the rows of GET `/api/v1/system/settings`,
     saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
     together in one request (strings, never minutes; the server writes the pair in one
@@ -48,10 +48,10 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     pair it would not accept, e.g. unit week, stays editable with that rule shown until a valid pair or ↺ is saved),
     `attach_upload_max_mb` alone (MB per file, 1~100, default row 20; it replaced `attach_read_max_mb`,
     v02test.0162 F162-4). Its input is corrected when the field is left or on Enter, before it is saved (over
-    100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the field again. The screen shows no explanatory text, range or default; the 재시작 필요 tags and the
+    100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the field again. The screen shows no explanatory text, range or default; the Restart required tags and the
     environment variable notice stay. The AI repeat limit is not on this screen (v02test.0096 F96-11):
     the max repeat count is a personal setting only (⚙ AI tab, 1~30). The title AI is not on this screen either
-    (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI 관리 › 기타 설정). A save counts only when `updated` and a re-read GET both match;
+    (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI management › Other settings). A save counts only when `updated` and a re-read GET both match;
     invalid input is never sent, a failure is shown on its line and keeps the input (the re-read value only becomes
     the value the line compares with, so the same input can be sent again); a confirmed save shows the stored value,
     also when the server corrected the input back to the value it had before.

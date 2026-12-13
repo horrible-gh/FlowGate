@@ -444,7 +444,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
 export type TestCardContext = ReturnType<typeof createTestCardSession>
 /** The scenario window's `caseId` when it opens for result entry ([결과 기록 ↗]): focus the first case without a result. */
 export const SCENARIO_RESULT_FOCUS = '__results__'
-/** F81-30: the card's `instruction` setting (its 지시서) as read now: true omitted, false used, null while unread. */
+/** F81-30: the card's `instruction` setting (its Instruction) as read now: true omitted, false used, null while unread. */
 export function testBriefSettingOmitted(card: TestCardContext | null | undefined): boolean | null {
   const field = card?.settings?.node?.value?.fields?.instruction
   return field ? field.value === 'omit' : null
@@ -479,16 +479,16 @@ export function followTestCardWindows(target: InspectorTarget | null): void {
 export function releaseTestCardWindows(key: string): void { testCardWindowCards.delete(key) }
 
 /**
- * F81-9: the Canvas card's 시나리오 button asks for the card's scenario window (a TS document always opens as the
- * scenario, never as a 지시서 document window). The Canvas selects the card; the Frame's window host opens the window
+ * F81-9: the Canvas card's Scenario button asks for the card's scenario window (a TS document always opens as the
+ * scenario, never as a Instruction document window). The Canvas selects the card; the Frame's window host opens the window
  * once the selected target is that card and its scenario can open. Another card selected drops the request.
  */
 export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'report' | 'brief' }
 export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null>(null)
 export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
-/** The Canvas card's 레포트 button: the card's report window (the result list), never a document window. */
+/** The Canvas card's Report button: the card's report window (the result list), never a document window. */
 export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
-/** F81-30: the Canvas card's 지시서 button: the 지시서 as the Inspector's line opens it (written: view, else ✎'s window). */
+/** F81-30: the Canvas card's Instruction button: the Instruction as the Inspector's line opens it (written: view, else ✎'s window). */
 export function requestTestCardBrief(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'brief' } }
 /** Whether `target` is the card a scenario request names. */
 export function testCardScenarioRequested(request: TestCardScenarioRequest | null, target: InspectorTarget | null): boolean {

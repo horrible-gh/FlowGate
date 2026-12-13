@@ -340,7 +340,7 @@ const emit = defineEmits<{
   'select-group': [payload: ProjectExplorerGroupEvent]
   'select-flow': [payload: ProjectExplorerFlowEvent]
   'activate-flow': [payload: ProjectExplorerFlowEvent]
-  /** F148-5: 새 그룹 from the root of an open Project that is not the active tab's. */
+  /** F148-5: New group from the root of an open Project that is not the active tab's. */
   'new-group': [projectId: string]
   /** Every change of the user's selection, including the reset on a Project change. */
   'update:selection': [selection: ExplorerSelection]
@@ -429,7 +429,7 @@ const selection = ref<ExplorerSelection>(null)
 watch(selection, (next) => emit('update:selection', next))
 
 // the no-Project state's button opens the same project window as the taskbar's
-// [프로젝트 열기] (DesignerShell onTaskbarPin). The window reads the list itself; 열기 there sets the current Project.
+// [Open project] (DesignerShell onTaskbarPin). The window reads the list itself; Open there sets the current Project.
 function openProjectWindow() {
   projectStore.openDialog({ window: true })
 }
@@ -576,7 +576,7 @@ function locateFlow(flowId: string, pid?: string): { flow: ExplorerFlow; pid: st
 }
 
 // The window event the Designer shows one card with (its Flow opened or activated, the card selected once its Graph
-// is shown) — `OPEN_CARD_EVENT` of the Inspector's verification model, the same contract the `검증` line's [→] uses.
+// is shown) — `OPEN_CARD_EVENT` of the Inspector's verification model, the same contract the `Verification` line's [→] uses.
 const OPEN_CARD_EVENT = 'fg:open_card'
 
 /** Opens the card's Flow (selected here, opened by the Designer like a double click) and selects the card. */
@@ -733,7 +733,7 @@ function rowInTree(row: ContextRowRef): boolean {
 /**
  * A right click on a row (the innermost row first), or a Group's ⋯ button (v02gui.0027: the click event, anchored at
  * the button): only the menu opens, nothing is selected or toggled. F148-5: a root's ⋯ button opens its menu
- * (새 그룹 · 새로 고침 · 프로젝트 닫기); F150: a right click on the root opens the same menu.
+ * (New group · Refresh · Close project); F150: a right click on the root opens the same menu.
  */
 function onContext(
   event: MouseEvent,
@@ -1031,7 +1031,7 @@ watch(
 // runs; the one-shot signal is taken here instead and selects the Project root the same way.
 // A signal for another Project is not touched: the Project watch takes it when it switches.
 // A search with no result hides the root row too, so such a search is cleared first.
-// F148-5: with several roots, 열기 adds the root (or finds the open one); the root is unfolded, selected and
+// F148-5: with several roots, Open adds the root (or finds the open one); the root is unfolded, selected and
 // scrolled into view. No tab is closed.
 // The signal can come before the new root reaches `projectIds`, so the roots are watched too.
 watch(

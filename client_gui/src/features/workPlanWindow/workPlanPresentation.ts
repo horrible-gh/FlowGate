@@ -1,7 +1,7 @@
 /**
  * Short document labels inside a named card; persisted types and step keys stay unchanged.
  * a design sheet is 「설계 지시」 (DS) or 「설계서」 (D / P / L / DB), the two
- * names the Designer's 설계 card gives its lines — never one 「설계 문서」.
+ * names the Designer's Design card gives its lines — never one 「Design document」.
  */
 export function workPlanDocumentNameKey(type: string, pairRole: string): string {
   if (type === 'TS') return 'document.scenario'

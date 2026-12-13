@@ -134,7 +134,7 @@ export function reportDefects(items: readonly ReportItem[]): { defects: ReportIt
 }
 
 export type ReportFilter = 'flagged' | 'all'
-/** ⑤ 확인 필요 n / 전체 N (default 확인 필요), ⑥ check history n / 전체 N; the other modes list every case. */
+/** ⑤ Confirmation required n / All N (default Confirmation required), ⑥ check history n / All N; the other modes list every case. */
 export function reportDefaultFilter(mode: ReportMode, items: readonly ReportItem[]): ReportFilter {
   if (mode === 'confirm') return 'flagged'
   return mode === 'complete' && items.some((item) => item.flagged || item.decision) ? 'flagged' : 'all'
@@ -229,7 +229,7 @@ export interface ReportDraft {
 }
 
 // ── F172-16 (2 · 6): the report window — the tally, the failed / skipped lines and who wrote the comment ──────────
-/** How many cases have each result (합격 · 불합격 · 미실시 · 스킵), counted from the scenario rows. */
+/** How many cases have each result (Pass · Fail · Not run · Skip), counted from the scenario rows. */
 export function reportTally(rows: readonly TestScenarioRow[]): Record<TestCaseResult, number> {
   const tally: Record<TestCaseResult, number> = { pass: 0, fail: 0, not_run: 0, skip: 0 }
   for (const row of rows) tally[row.result] += 1

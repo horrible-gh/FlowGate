@@ -4,7 +4,7 @@
        the target; the document icon (or the line's name) opens a document in its window, ✎ straight in its
        editor. No server call of its own.
        (CH) — the lines are the card's documents (made when it was placed); the
-       지시서 line is hidden when the card's settings omit the instruction (useResearchCard). -->
+       Instruction line is hidden when the card's settings omit the instruction (useResearchCard). -->
   <section class="inspector-research-card" data-test="inspector-research-card" :data-doc-type="target.docType ?? ''">
     <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
       <!-- a document line's [업로드][다운로드]. -->

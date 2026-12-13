@@ -3,16 +3,16 @@
        Node. A thin container: the composables read and save, the models decide the values, the choices and
        availability.
        drawn as v7 draws it (insp.js execSettings / testSettings), on every
-       조사 · 작업 · 설계 · Custom · 테스트 card, just placed or done alike: the 🔒 실행 중 line of a running
-       card, the 지시서 사용 / 생략 row, then the 실행 설정
-       block (실행 AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾ 실행 제한 시간 · 검수 기준) — or, on a 테스트 card,
-       the 시나리오 작성 block (작성 AI | 검수 AI · 검수 횟수; its 실행 block is testRunSettings'). A change is
+       Investigation · Work · Design · Custom · Test card, just placed or done alike: the 🔒 Running line of a running
+       card, the Use instruction / Skip row, then the Run settings
+       block (Execution AI · Restart | Review AI · Review count · Advanced ▾ Run timeout · Review criteria) — or, on a Test card,
+       the Create scenario block (Create AI | Review AI · Review count; its Run block is testRun Settings'). A change is
        saved at once (no save button, no "saved" line). Explanations are tooltips; a refused change is a red !
        beside its control. A Graph card keeps its settings itself (useCardSettings); a v0.1 Flow's Node
        keeps the three of its sequence row (0048, useSettings) and the rest is drawn off. A failed read with
        nothing shown is the read failure icon (why: its tooltip) with a ↻ retry, as on every settings form.
        the progress-after-review row is gone with its setting;
-       a RUN card whose instruction is used has the 지시 AI row under it (O2 0007-TR §4-1: none = the run AI,
+       a RUN card whose instruction is used has the Instruction AI row under it (O2 0007-TR §4-1: none = the run AI,
        then the assigned AI).
        a Graph card is also locked (the same 🔒 Running line, every control off) while its Flow's
        run is running, paused or stopping (`target.editLock`), without waiting for the settings read to say so.
@@ -20,24 +20,24 @@
        Only an actually running card is locked
        (the server's `locked` or the node run's `node_running`); a waiting, done or error card takes its settings.
        a Graph work plan (WP) card — the [switch] AI Write preliminary instructions line, then the same Run settings
-       block with its AI named 작업 AI (작업 AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾ 실행 제한 시간 · 검수 기준). Each change
+       block with its AI named Work AI (Work AI · Restart | Review AI · Review count · Advanced ▾ Run timeout · Review criteria). Each change
        is one card setting saved at once, with the same lock, failure icon and read failure as every card. The switch is
        a card value: nothing writes a pre-instruction from it yet (its tooltip says so) and off deletes no Step's
-       pre-instruction; the 작업 / 검수 AI are the card's, not the plan's Steps' AI.
+       pre-instruction; the Work / Review AI are the card's, not the plan's Steps' AI.
        the AI tab of a card with AI roles shows four rows —
-       지시 AI · 실행 AI · 검수 AI (each its own select with 사용하지 않음; none chosen shows 미설정) and 검수 횟수 (안 함 · 1회 ·
-       2회 · 3회) — then [고급 ▾], which opens 실행 설정 (재시작 · 실행 제한 시간 · 검수 기준) and 지시서 검수 (지시서 검수 AI ·
+       Instruction AI · Execution AI · Review AI (each its own select with Disabled; none chosen shows Not configured) and Review count (Off · Once ·
+       twice · three times) — then [Advanced ▾], which opens Run settings (Restart · Run timeout · Review criteria) and Instruction review (Instruction review AI ·
        instruction review count). Each AI row now has a ⚙ on its right that opens
-       that AI's own advanced settings in a small window under the row (지시 AI: 지시서 검수 AI · 횟수, 실행 AI: 재시작 ·
-       실행 제한 시간, 검수 AI: 검수 기준 · 검수 횟수 소진 시); a click outside or Esc closes it, one at a time, closed when a
+       that AI's own advanced settings in a small window under the row (Instruction AI: Instruction review AI · Count, Execution AI: Restart ·
+       Run timeout, Review AI: Review criteria · When review count is exhausted); a click outside or Esc closes it, one at a time, closed when a
        card opens; a value picked in it keeps it open. It opens above its row when the Inspector has no room under it
-       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no 지시 AI; a card that omits its instruction keeps its 지시 AI and 지시서 검수 off with
-       their values kept; 검수 횟수 and 검수 기준 are off while the review AI is 사용하지 않음. No notice, warning, status or
-       explanation line is drawn, in the ⚙ window either (0003-CH: what 검수 횟수 소진 시 does is its label's tooltip). Values are saved through the same card settings change as before.
+       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no Instruction AI; a card that omits its instruction keeps its Instruction AI and Instruction review off with
+       their values kept; Review count and Review criteria are off while the review AI is Disabled. No notice, warning, status or
+       explanation line is drawn, in the ⚙ window either (0003-CH: what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
        the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
-       seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's 작업 AI, none in the case
-       writing zone — whose window (테스트 실행 시간 설정) holds 자동 케이스 · AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the
-       judgement is 고정; its rows stay in the window, so the AI tab keeps its rows. -->
+       seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's Work AI, none in the case
+       writing zone — whose window (Test run duration settings) holds Automatic cases · AI verdict [Case count | Fixed] · Time per run, and Count only while the
+       judgement is Pin; its rows stay in the window, so the AI tab keeps its rows. -->
   <div ref="settingsRoot" class="inspector-settings" data-test="inspector-settings" :data-source="source" :data-kind="kind" :data-status="status">
     <InspectorReadFailure v-if="errorKey" :reason="t(k(errorKey))" @retry="reload" />
     <template v-else>
@@ -97,12 +97,12 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- F81 (0065-T, 시안 aitab.html): a test card's AI tab is an accordion — 지시서 작성 (지시 AI; its ⚙ the
-             brief review) and 작성 · 실행 (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
-             `review_count`). With `scenario_pre_approval` the old 케이스 작성 and 테스트 실행 zones are drawn instead of 작성 · 실행.
+        <!-- F81 (0065-T, Mockup aitab.html): a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
+             brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
+             `review_count`). With `scenario_pre_approval` the old Create cases and Run tests zones are drawn instead of Create · Run.
              One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a
              value differs from its default.
-             An omitted brief dims its zone (values kept); a written brief shows its 지시 AI as not used. -->
+             An omitted brief dims its zone (values kept); a written brief shows its Instruction AI as not used. -->
         <template v-if="kind === 'test'">
           <section class="inspector-ai-acc" :class="{ 'is-open': accOpen === 'brief' && !briefOmitted, 'is-off': briefOmitted }" data-test="ai-acc" data-zone="brief">
             <button type="button" class="inspector-ai-acc-head" :disabled="briefOmitted" :aria-expanded="accOpen === 'brief' && !briefOmitted ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('brief')">
@@ -241,8 +241,8 @@
               <div class="inspector-ai-pop-title">{{ gearWindowTitle(item.role) }}</div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
                 <!-- the card's own value is marked by a yellow dot right after the item name, as
-                     on 내 설정 › 카드 실행 시간 (`이 카드만` on hover); beside the boxes there is only [↺]. The 360px window leaves the
-                     controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● 이 카드만` text there did not and was drawn over
+                     on My settings › Card run duration (`This card only` on hover); beside the boxes there is only [↺]. The 360px window leaves the
+                     controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● This card only` text there did not and was drawn over
                      the unit box. -->
                 <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)" #mark>
                   <span
@@ -311,7 +311,7 @@
                   @change="commitVerifyCustom(field)"
                 />
                 <!-- nothing is drawn while the card takes the default (my value from
-                     내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
+                     My settings › Card run duration, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
                      above) and [↺] here (clears the card's value, the default applies again). -->
                 <button
                   v-if="cardSettingsIsDurationField(field) && durationOwn(field)"
@@ -488,24 +488,24 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
 }
 /** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
-/** F81: the test card's brief — omitted (the 지시서 작성 zone is off, its values kept) and written (지시 AI not called). */
+/** F81: the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
 type TestAccZone = 'brief' | 'case_write' | 'test_run' | 'write_run'
 /** `scenario_pre_approval` of the card settings; absent counts as false (the same read as TestSpecTab). */
 const preApproval = computed(() => card.node.value?.fields?.scenario_pre_approval?.value === true)
-/** The zone that holds 작업 AI · 검수 AI · 검수 횟수 · ⚙: 작성 · 실행 without `scenario_pre_approval`, else the test run zone. */
+/** The zone that holds Work AI · Review AI · Review count · ⚙: Create · Run without `scenario_pre_approval`, else the test run zone. */
 const runZone = computed<'test_run' | 'write_run'>(() => preApproval.value ? 'test_run' : 'write_run')
 const accOpen = ref<TestAccZone | null>(null)
-/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is 작성 · 실행. */
+/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is Create · Run. */
 const openZone = computed<TestAccZone | null>(() => {
   const zone = accOpen.value
   if (zone === null || zone === 'brief') return zone
   if (!preApproval.value) return 'write_run'
   return zone === 'write_run' ? 'test_run' : zone
 })
-/** The zone of the card's current stage: brief before its brief is written; then 작성 · 실행, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
+/** The zone of the card's current stage: brief before its brief is written; then Create · Run, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
 function stageZone(): TestAccZone {
   const stage = testCard.value?.presentation.value.stage ?? 1
   if (stage === 1 && !briefOmitted.value && !briefWritten.value && card.node.value?.fields.instruction_ai) return 'brief'
@@ -556,7 +556,7 @@ function aiFieldOf(field: CardSettingsField): boolean {
 type GearRole = keyof typeof AI_GEAR_FIELDS
 /**
  * the advanced items each AI row's ⚙ opens, for the fields the card has (a test
- * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the 실행 AI's ⚙ (else
+ * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the Execution AI's ⚙ (else
  * the last row's), so no setting drops off the tab.
  */
 const gearGroups = computed(() => {
@@ -565,7 +565,7 @@ const gearGroups = computed(() => {
     const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
     const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
     const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
-    // F81: the 지시서 작성 zone's ⚙ — the brief review AI and its count.
+    // F81: the Create instruction zone's ⚙ — the brief review AI and its count.
     const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
     if (brief.length) out.instruction = brief
     return out
@@ -597,7 +597,7 @@ function fieldModified(field: CardSettingsField): boolean {
   const value = cardSettingsValue(card.node.value, card.pending.value, field)
   return cardSettingsText(value ?? fallback) !== cardSettingsText(item.default ?? fallback)
 }
-/** The ⚙ window's title: the AI's advanced settings, or the test card's 테스트 실행 시간 설정. */
+/** The ⚙ window's title: the AI's advanced settings, or the test card's Test run duration settings. */
 function gearWindowTitle(role: string): string {
   return kind.value === 'test' ? t(k('test_zone.time_title')) : t('gui.inspector.ai.advanced_title', { role: roleLabel(role) })
 }
@@ -618,7 +618,7 @@ function resetDuration(field: CardSettingsField) {
   if (!cardSettingsIsDurationField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** A picked time: the default itself is not kept as the card's own value (시안 2판: it clears the card's value instead). */
+/** A picked time: the default itself is not kept as the card's own value (mockup v2: it clears the card's value instead). */
 function onDurationPick(field: CardSettingsField, seconds: number) {
   if (!cardSettingsIsDurationField(field)) return
   if (seconds === cardSettingsDurationDefault(card.node.value, field)) {
@@ -668,7 +668,7 @@ function cardLocked(): boolean {
   return card.node.value?.locked === true || props.target.nodeRun?.nodeRunning === true || (props.target.editLock === 'unknown' && card.node.value === null)
 }
 
-/** The 🔒 실행 중 line: an actually running card (see `cardLocked`), or a v0.1 step started and not done yet. */
+/** The 🔒 Running line: an actually running card (see `cardLocked`), or a v0.1 step started and not done yet. */
 const locked = computed(() => {
   if (source.value === 'card') return cardLocked()
   const row = sequence.row.value
@@ -783,7 +783,7 @@ const legacyAiShown = computed(() => source.value === 'card' && card.node.value 
 
 /**
  * Why the server refused the field's last change (the ! icon's tooltip), or null. the earlier change F2-1: on the
- * 지시 AI the server's own message (x-locale) follows the code's sentence (cardSettingsFailureText).
+ * Instruction AI the server's own message (x-locale) follows the code's sentence (cardSettingsFailureText).
  */
 function failureOf(field: CardSettingsField): string | null {
   if (source.value === 'card') {
@@ -811,7 +811,7 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
     const view = views.value[name]
     out[name] = {
       value: view.value,
-      // the legacy block offers the presets only: the number box of 사용자 정의 lives in the AI tab's ⚙ window
+      // the legacy block offers the presets only: the number box of Custom lives in the AI tab's ⚙ window
       options: view.options.filter((option) => option.value !== VERIFY_CUSTOM).map((option) => ({ value: option.value, label: labelOf(option) })),
       disabled: view.disabled,
       reason: view.reason ? t(k(view.reason)) : planHint(name),

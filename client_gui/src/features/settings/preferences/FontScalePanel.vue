@@ -27,8 +27,8 @@
 </template>
 
 <script setup lang="ts">
-// 글꼴 크기 tab (F160-3): six rows — 전체 / 대화 / 문서 / 패널 / 코드 / 터미널 — each a − value ＋ stepper over the closed
-// steps, the size it gives now (「약 Npx」: base × 전체 × the row) and [원래대로] (100%). A click changes the real screen
+// Font size tab (F160-3): six rows — All / Conversation / Document / Panel / Code / Terminal — each a − value ＋ stepper over the closed
+// steps, the size it gives now (「approximately Npx」: base × All × the row) and [Reset] (100%). A click changes the real screen
 // at once and is saved to the account (fontScaleSettings.ts); there is no save button.
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -59,9 +59,9 @@ onMounted(() => { void loadFontScale() })
 
 <style scoped>
 .font-scale { display: flex; flex-direction: column; container-type: inline-size; }
-/* F160-7: the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so 「전체」 broke into 「전/체」). */
+/* F160-7: the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so the localized All label broke into two characters). */
 .font-scale-row { display: grid; grid-template-columns: minmax(4.5em, 1fr) auto 64px auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed var(--fg2-line); }
-/* A narrow pane: the name and its help take a line of their own and the stepper, 「약 Npx」 and [원래대로] sit under it. */
+/* A narrow pane: the name and its help take a line of their own and the stepper, 「approximately Npx」 and [Reset] sit under it. */
 @container (max-width: 330px) {
   .font-scale-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .font-scale-name { grid-column: 1 / -1; }

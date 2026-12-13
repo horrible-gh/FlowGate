@@ -3,7 +3,7 @@
        provider's name on a small button, the project's providers in a popover above it.
        The list is the providers call as is; nothing here is a fixed model list.
        the popover starts with Frequently used AI (my default AI, 📌 pinned AI, the last 3 used),
-       then — after a separator — 내 AI and 시스템 AI under their own headings, each AI once. Opening it scrolls the
+       then — after a separator — My AI and System AI under their own headings, each AI once. Opening it scrolls the
        selected AI into view; with more than 8 AI a search field (name, part match, ↑↓ / Enter / Esc) leads it. -->
   <div ref="rootEl" class="cmp-model">
     <button
@@ -101,7 +101,7 @@ const props = defineProps<{
   selectedId: string
   status: string
   disabled?: boolean
-  /** My default AI (the providers call's default_provider_id); first in 자주 쓰는 AI. */
+  /** My default AI (the providers call's default_provider_id); first in Frequently used AI. */
   defaultId?: string | null
 }>()
 
@@ -139,7 +139,7 @@ function isPinned(id: string): boolean {
   return favorites.pinned.value.includes(id)
 }
 
-// 자주 쓰는 AI first, then 내 AI, then 시스템 AI; each AI once, the providers call's order kept inside a group.
+// Frequently used AI first, then My AI, then System AI; each AI once, the providers call's order kept inside a group.
 // An AI the server did not mark as mine counts as a system AI (an older server marks none).
 const sections = computed<Section[]>(() => {
   const byId = new Map(props.providers.map((p) => [p.id, p]))

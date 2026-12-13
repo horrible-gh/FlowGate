@@ -4,7 +4,7 @@
 // built-in palette definitions (custom items excluded); the blank-canvas snapshot carries the
 // canvas coordinate the card is added at.
 // a single card also lists the card's existing run menu items (Set / release Hold,
-// 되돌리기) the caller judged and worded, after a separator. A card of a multi-selection never takes them (§3.6).
+// Rewind) the caller judged and worded, after a separator. A card of a multi-selection never takes them (§3.6).
 // a single card also has Copy ID (node.copyId, outside the mockup's 40: hidden where not connected).
 // alignment · layout (blank Canvas) and alignment (multi-selected card) open the Edit menu's
 // alignment / layout commands as a submenu — the groups, order, words and enabled state the caller gives (the top menu's
@@ -20,12 +20,12 @@ export interface CanvasAvailability {
   readonly graphReady?: boolean
   readonly structureEditable?: boolean
   readonly definitionExists?: boolean
-  /** F178-4: the card is an orphan empty document card whose 삭제 is on (the server's document delete). */
+  /** F178-4: the card is an orphan empty document card whose Delete is on (the server's document delete). */
   readonly orphanDeletable?: boolean
   readonly progressed?: boolean
   /**
    * the card has an id to copy — its card number (the full display id), else a
-   * bound document (its id); without either the ID 복사 item is disabled.
+   * bound document (its id); without either the ID Copy item is disabled.
    */
   readonly hasCardId?: boolean
   /**
@@ -37,7 +37,7 @@ export interface CanvasAvailability {
   readonly lineEditable?: boolean
   /** F154-7: copied cards can be pasted on this Flow now (the Flow copied from). */
   readonly canPaste?: boolean
-  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and 폐기 go card by card). */
+  /** F154-7: the Flow is not read only (a multi-selection's settings, Hold and Discard go card by card). */
   readonly writable?: boolean
 }
 /** One item of the card's existing run menu, already judged (disabled) and worded (label) by the caller. */
@@ -93,7 +93,7 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
       }))] : []), s('node-delete'),
       a('node.delete', 'delete', '×', !v.orphanDeletable && (!v.editable || !v.structureEditable || !v.definitionExists), true)]
   } else if (target.kind === 'multi') {
-    // F154-7: Hold 설정 / Hold 해제 / 폐기… on every card of the selection (each card's own rule decides).
+    // F154-7: Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
     items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),
       arrangeItem('multi.arrange', 'arrange', arrange), s('multi-run'),
       a('multi.holdSet', 'holdSet', RUN_ICONS['node.run.holdSet'], !v.writable), a('multi.holdRelease', 'holdRelease', RUN_ICONS['node.run.holdRelease'], !v.writable),

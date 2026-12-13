@@ -2,10 +2,10 @@
   <!-- documents tab: the selected Node's document as the v0.1
        API gives it — type · seq · title, review status, rejection reason and history, AI review
        existence, the documents it superseded — with the v0.1 sequence slot or the Graph node run
-       of the Node. ↗ 열기 opens a document in its document window, where ✎ edits it.
+       of the Node. ↗ Open opens a document in its document window, where ✎ edits it.
        A thin container: useDocuments reads, documentsModel decides what is shown.
        no prose line in the body: where writing and editing happen is the
-       ↗ 열기 button's hover text (v7 keeps explanations in tooltips).
+       ↗ Open button's hover text (v7 keeps explanations in tooltips).
        (CH) — every open button is the document icon (tooltip: open_hint).
        a line of a document (the current one, a superseded one that reads) has the
        document's [업로드][다운로드] before its open button. -->

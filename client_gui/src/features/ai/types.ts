@@ -9,7 +9,7 @@ export type ExecLocation = 'local' | 'remote'
 // system = managed by an administrator, user = one user's own AI (runs on that user's Agent).
 export type AiOwnerScope = 'system' | 'user'
 
-// One AI connection (internally still a "provider"; user-facing wording is "AI 연결").
+// One AI connection (internally still a "provider"; user-facing wording is "AI connection").
 export interface ProviderItem {
   id: string
   name: string

@@ -8,22 +8,22 @@
 // A chosen command runs only after the connector built the same menu again from the state of that moment: the
 // target must still be there in the same scope (project, active Flow, the Canvas selection and select mode seen at
 // open) and the item must still be enabled — the snapshot's availability is never the reason to run. Each command
-// runs through the existing path (the Shell's create dialogs and Edit › 전체 선택, the Center session's closeFlow /
+// runs through the existing path (the Shell's create dialogs and Edit › Select all, the Center session's closeFlow /
 // dropOnCanvas / removeNode / removeEdge / chooseCardMenu, the File Explorer's folder expansion, the Palette
 // selection the Canvas click places). The card's existing run menu is carried into the single card menu
 // so one menu is ever open on a card.
 //
 // the 11 first-step commands (initial wiring) and alignment · layout / alignment are
 // connected (CLIENT_COMMANDS, 13); every other item of the mockup's 40 is shown disabled where the mockup puts it —
-// awaiting integration for the 11 2-B commands, unimplemented for the 14 others (F162 removed Project / Group 정보) — and never reaches an execute path here (no request,
+// awaiting integration for the 11 2-B commands, unimplemented for the 14 others (F162 removed Project / Group Information) — and never reaches an execute path here (no request,
 // no API call). So the Flow row, the file row, the root folder and a card of a multi-selection open their menus now.
 // The multi-selection menu takes no single card command and no run item (§3.6), and changes no selection. alignment · layout
 // and alignment open the Edit menu's alignment / layout commands (the Shell's DESIGNER_ARRANGE_GROUPS, its isMenuCommandEnabled
 // and its onTopCommand → center.arrangeNodes); no arrange logic of its own.
 //
 // the 11 2-B commands are connected through the existing server
-// contracts the Shell lends (`server`, features/project → the v0.1 routes): 이름 변경 (Group / Flow), Flow Delete = the
-// existing dispose (DC), New folder / 새 파일, Download folder / 업로드 / 삭제, Download file / Git › Review changes / 삭제. A chosen
+// contracts the Shell lends (`server`, features/project → the v0.1 routes): Rename (Group / Flow), Flow Delete = the
+// existing dispose (DC), New folder / New file, Download folder / Upload / Delete, Download file / Git › Review changes / Delete. A chosen
 // one opens its window (DesignerMenuActions) with the target the menu saw; right before the request the window builds the
 // menu again from now, so a target that left its scope or an item no longer enabled (canMutate, virtual deleted node,
 // read permission, Git state) runs nothing. The connector itself still calls no API. Without `server` (a host that lends
@@ -87,7 +87,7 @@ export const FIRST_STEP_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** alignment · layout / alignment through the Edit menu's alignment / layout commands. */
 export const ARRANGE_COMMANDS: readonly MenuCommand[] = Object.freeze(['canvas.arrange', 'multi.arrange'])
-/** F154-7: 상세 보기, 복사 / 붙여넣기, and a multi-selection's 삭제 / 공통설정 편집 / Hold / 폐기 (the Center session's paths). */
+/** F154-7: View details, Copy / Paste, and a multi-selection's Delete / Edit common settings / Hold / Discard (the Center session's paths). */
 export const CARD_EDIT_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'node.detail', 'node.copy', 'multi.copy', 'canvas.paste', 'multi.delete', 'multi.editSettings',
   'multi.holdSet', 'multi.holdRelease', 'multi.discard',
@@ -103,7 +103,7 @@ export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
 export const CONNECTED_COMMANDS: readonly MenuCommand[] = Object.freeze([...CLIENT_COMMANDS, ...SERVER_COMMANDS])
 const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 
-// F154-6: a discarded card's 삭제 is not a run item here: this card menu has the Canvas card delete (node.delete).
+// F154-6: a discarded card's Delete is not a run item here: this card menu has the Canvas card delete (node.delete).
 type RunMenuKey = Exclude<FlowCardMenuKey, 'delete'>
 const RUN_COMMANDS: Readonly<Record<RunMenuKey, CardRunCommand>> = {
   hold_set: 'node.run.holdSet',
@@ -140,7 +140,7 @@ export interface CanvasMenuEntry {
   readonly kind: 'canvas' | 'node' | 'edge'
   readonly nodeId?: string
   readonly edgeId?: string
-  /** Blank Canvas: the Graph point under the pointer (where 카드 추가 puts the card). */
+  /** Blank Canvas: the Graph point under the pointer (where Add card puts the card). */
   readonly canvas?: Point
   readonly fallback?: HTMLElement | null
 }
@@ -152,7 +152,7 @@ export interface PaletteMenuEntry {
   readonly fallback?: HTMLElement | null
 }
 
-/** F148-5: a Project root's 새로 고침 / 프로젝트 닫기 / 새 그룹 (another Project's root), run by the Explorer that shows the root. */
+/** F148-5: a Project root's Refresh / Close project / New group (another Project's root), run by the Explorer that shows the root. */
 export interface ProjectRootActions {
   readonly refresh: () => void
   readonly close: () => void
@@ -164,7 +164,7 @@ export interface DesignerContextMenuApi {
   /** `alive` reads the Explorer's tree of now: false once the row is gone (the menu closes, nothing runs). */
   project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean
   file(event: MouseEvent, entry: FileMenuEntry): boolean
-  /** Git › 수정 확인 of a changed file opened from the File Explorer (no menu); false without the server paths. */
+  /** Git › Confirm changes of a changed file opened from the File Explorer (no menu); false without the server paths. */
   fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
   canvas(event: MouseEvent, entry: CanvasMenuEntry): boolean
@@ -187,9 +187,9 @@ export interface DesignerArrangeDeps {
 export interface DesignerContextMenuDeps {
   readonly center: DesignerCenterSession
   readonly projectId: () => string | null
-  /** Edit › 전체 선택 is available now (the top menu's own rule). */
+  /** Edit › Select all is available now (the top menu's own rule). */
   readonly canSelectAll: () => boolean
-  /** Edit › 전체 선택 on the active Flow (the top menu's path). */
+  /** Edit › Select all on the active Flow (the top menu's path). */
   readonly selectAll: (flowId: string) => void
   /** File › New Group (the top menu's dialog and create path). */
   readonly openFlowBaseBranch?: (projectId: string, flowId: string) => void
@@ -207,7 +207,7 @@ export interface DesignerContextMenuDeps {
     archiveFlow: (projectId: string, flowId: string) => Promise<void>
     restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
-  /** The New Group dialog on the row's Project (F150 작업 C). */
+  /** The New Group dialog on the row's Project (F150 Work C). */
   readonly openGroupCreate: (projectId: string) => void
   /** The New Flow dialog with this Project and Group given explicitly (the selection is left as it is). */
   readonly openFlowCreate: (projectId: string, groupId: string) => void
@@ -287,7 +287,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     let archive: { archived: boolean; eligible: boolean; reason?: string | null } | null = null
     const build = () => live() ? projectTreeMenu({
       target,
-      // F150-2: only the Project root's 새 그룹 reads it; Group / Flow rows run on their own Project.
+      // F150-2: only the Project root's New group reads it; Group / Flow rows run on their own Project.
       available: { currentProject: deps.projectId() === target.projectId,
         newGroupElsewhere: target.kind === 'project' && !!actions?.newGroup, gitEnabled: deps.projectGitEnabled?.(target.projectId),
         archived: archive?.archived,

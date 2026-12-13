@@ -67,11 +67,11 @@ export const MENU_CARD_ICONS = {
   ai: 'M7 7h10v10H7z M10 3.5V7 M14 3.5V7 M10 17v3.5 M14 17v3.5 M3.5 10H7 M3.5 14H7 M17 10h3.5 M17 14h3.5',
   // a four-pointed spark
   'my-ai': KIND_ICONS.ai,
-  // v02test.0096 AI 관리 · 기타 설정: two sliders
+  // v02test.0096 AI management · Other settings: two sliders
   'ai-other': KIND_ICONS.settings,
-  // v02test.0096 AI 관리 · 방침 (질의 and later policies): a speech balloon with two lines
+  // v02test.0096 AI management · Policy (Question and later policies): a speech balloon with two lines
   'ai-policy': 'M4 5h16v11h-9l-4 4v-4H4z M8 9h8 M8 12h5',
-  // F160-4 환경설정: a gear — a ring with eight teeth
+  // F160-4 Preferences: a gear — a ring with eight teeth
   preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
   // two sliders
   settings: KIND_ICONS.settings,

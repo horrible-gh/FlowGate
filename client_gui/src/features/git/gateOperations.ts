@@ -8,12 +8,12 @@ import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
 export interface GateOperation { runId: string; nodeKey: string; gate: RunGateState }
 /**
  * how an accepted retry  ended once the decision failed again: `same` = the same error code
- * as before the retry ("수락됐지만 같은 이유로 다시 실패"), `changed` = another one. `code` is the new error code.
+ * as before the retry ("Accepted but failed again for the same reason"), `changed` = another one. `code` is the new error code.
  */
 export interface RetryOutcome { readonly kind: 'same' | 'changed'; readonly code: string | null }
 /**
  * The short text of an accepted retry that failed again (the cause after a colon, its message when it has one):
- * "수락됐지만 같은 이유로 다시 실패" / "…다른 이유로 실패".
+ * "Accepted but failed again for the same reason" / "…Failed for a different reason".
  */
 export function retryOutcomeText(outcome: RetryOutcome | null, t: (key: string) => string): string | null {
   if (!outcome) return null
@@ -89,7 +89,7 @@ export async function cancelParkedApproval(session: Pick<AbortFlowSession, 'refr
 
 /**
  * The approval parked on another group's open merge conflict (the administrator's forced cleanup of a session listed under
- * "정리 실패" is not always about the Flow shown). `null` = that group holds none; `undefined` = its run could not be read,
+ * "Cleanup failed" is not always about the Flow shown). `null` = that group holds none; `undefined` = its run could not be read,
  * so nobody can say. Read BEFORE the session closes — afterwards the conflict is gone.
  */
 export async function readConflictOperationOf(groupId: string): Promise<GateOperation | null | undefined> {

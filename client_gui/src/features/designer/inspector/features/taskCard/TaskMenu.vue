@@ -1,6 +1,6 @@
 <template>
   <!-- the work card's ⋯ menu items: the common run-card items
-       (실행 이력 · ■ 중단 · ↻ 재실행), all shown disabled until their API exists (D#1 §8.4). -->
+       (Run history · ■ Abort · ↻ Rerun), all shown disabled until their API exists (D#1 §8.4). -->
   <InspectorRunMenu data-test="inspector-task-menu" />
 </template>
 

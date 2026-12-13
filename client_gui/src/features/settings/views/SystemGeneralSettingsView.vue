@@ -43,7 +43,7 @@
                 <span class="fgs-hint" data-testid="root-env-override"><SettingsIcon name="info" size="sm" />{{ t('gui.settings.general.root.env_override') }}</span>
               </div>
             </template>
-            <!-- F127-2: the storage folder used to be edited on 서버 시작 설정 as well; now it is only here. -->
+            <!-- F127-2: the storage folder used to be edited on Server startup settings as well; now it is only here. -->
             <!-- Its read is reported on its own (error + retry), apart from the storage-root read above. -->
             <StartupLoadState :keys="FOLDERS" :auto="auto" />
             <StartupSettingRows :keys="FOLDERS" :auto="auto" />
@@ -174,16 +174,16 @@
 //     (the stored one is cleared) and the line shows the default again; a blank field over an already default value
 //     is not a change. No restart needed. The field is as wide as the storage folder line and shows a long value whole
 //     on hover.
-// The screen carries no explanatory text, range or default (F162-4); the 재시작 필요 tags and the one-line
+// The screen carries no explanatory text, range or default (F162-4); the Restart required tags and the one-line
 // environment variable notice stay.
 // A save is complete only when the PATCH answer carries the value(s) (Scratch: exactly the sent pair; the
 // upload limit: the server's corrected value, which then fills the field even when it is the value stored before)
 // AND a re-read GET agrees; otherwise the line shows an error, keeps the input (the re-read value is only the
-// stored value the line compares with, so the same input can be sent again) and the 자동 저장 indicator reads
-// 저장 안 됨.
+// stored value the line compares with, so the same input can be sent again) and the Autosave indicator reads
+// Not saved.
 // There is no unsaved-changes question on this screen any more (F186-8): nothing is left unsaved once a field is left.
-// F127-2: the 저장 위치 card also carries the start-time storage folder (one place now, it used to be on
-// 서버 시작 설정 too) and the 설계 재열기 폴더, both saved to the system environment and tagged 재시작 필요
+// F127-2: the Storage location card also carries the start-time storage folder (one place now, it used to be on
+// Server startup settings too) and the Design reopening folder, both saved to the system environment and tagged Restart required
 // (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -218,14 +218,14 @@ const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
 const FLOW_WORK_DIR_KEY = 'flow_work_dir'
 /** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
 const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
-/** Start-time folders shown in the 저장 위치 card (F127-2), tagged 재시작 필요. */
+/** Start-time folders shown in the Storage location card (F127-2), tagged Restart required. */
 const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
 const auto = useAutoSettings()
 
-// ── 저장 Root ──
+// ── Save Root ──
 const root = ref<SystemStorageRoot | null>(null)
 const rootLoading = ref(true)
 const rootError = ref('')
@@ -289,7 +289,7 @@ async function loadSettings() {
   }
 }
 
-// ── one save per line, reported on that line and by the 자동 저장 indicator ──
+// ── one save per line, reported on that line and by the Autosave indicator ──
 const saving = ref<Record<string, boolean>>({})
 const lineError = ref<Record<string, string>>({})
 /** Per line: the field keeps what was typed while the save is out and after it could not be confirmed. The stored

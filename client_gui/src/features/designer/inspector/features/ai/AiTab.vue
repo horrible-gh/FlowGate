@@ -1,6 +1,6 @@
 <template>
   <!-- the AI tab is the card's AI settings only — instruction · Run · review AI,
-       검수 횟수 and 고급 ▾. The invocation history is no longer drawn here; its server record and read API stay. -->
+       Review count and Advanced ▾. The invocation history is no longer drawn here; its server record and read API stay. -->
   <div data-test="inspector-ai">
     <SettingsTab :target="target" panel="ai" />
   </div>

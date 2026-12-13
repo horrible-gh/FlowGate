@@ -196,9 +196,9 @@
 
 <script setup lang="ts">
 // the Git tab's run box and individual actions, laid out as the approved
-// v16 mockup (mirageglass 9cn8mjxm/v16): scope + 실행, one step chain, the message field, a folded
-// 개별 실행 list whose rows are icon · name · state · one icon button, the whole row dimmed when it
-// has nothing to do. A blocked tab says why in that place instead of a bare 「작업 중」.
+// v16 mockup (mirageglass 9cn8mjxm/v16): scope + Run, one step chain, the message field, a folded
+// Run individually list whose rows are icon · name · state · one icon button, the whole row dimmed when it
+// has nothing to do. A blocked tab says why in that place instead of a bare 「Working」.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGitWorktree } from './gitWorktreeSession'
@@ -262,7 +262,7 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   commit_message_required: { ko: '커밋 메시지 필요 (AI 작성 꺼짐)', en: 'Commit message required (AI writing off)', ja: 'コミットメッセージが必要 (AI 作成オフ)' },
   queued: { ko: '다른 Git 작업 대기 중', en: 'Waiting for another Git operation', ja: '別の Git 作業を待機中' },
   session_open: { ko: '충돌·받아오기 처리 중 · 위 카드에서 진행', en: 'Conflict / update in progress · continue in the card above', ja: '競合・取り込みの処理中 · 上のカードで進める' },
-  // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
+  // The run's conflict session (Fetch or Merge) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
 // why a remote git command (fetch of the update step, fetch around a push, ...) still
@@ -356,7 +356,7 @@ const mergeTip = computed(() => {
   return undefined
 })
 // the summary line shows one number like its neighbours — the non-merge commits, or the
-// merge commits when they are all there is. The split stays in the 병합 row and in this cell's tooltip.
+// merge commits when they are all there is. The split stays in the Merge row and in this cell's tooltip.
 const summaryAhead = computed<number | null>(() => aheadCommits.value === 0 && aheadMerges.value > 0 ? aheadMerges.value : aheadCommits.value)
 const summaryMergeTip = computed(() => {
   if (mergeTip.value || ahead.value === 0 || !aheadCommits.value || !aheadMerges.value) return mergeTip.value
@@ -370,7 +370,7 @@ function reasonText(code: string | null | undefined): string | null {
   const r = code ? REASONS[code] : undefined
   return r ? r[lang.value] : null
 }
-// What stops the tab now, said in place of the box contents and each row's state (never a bare 「작업 중」).
+// What stops the tab now, said in place of the box contents and each row's state (never a bare 「Working」).
 // the open session that blocks the tab while no conflict / review card shows it.
 const openSession = computed(() => {
   if (conflict.value) return null
@@ -414,7 +414,7 @@ const lockText = computed(() => {
 })
 const rowLock = computed(() => lockText.value && !wt.state.busy ? lockText.value : '')
 const commitOn = computed(() => !disabled.value && dirty.value > 0)
-// The base count is local knowledge: only a fetch learns of new remote commits, so 받아오기 stays
+// The base count is local knowledge: only a fetch learns of new remote commits, so Fetch stays
 // usable at 0 (the row is dimmed, as the mockup's 「받을 커밋 없음」).
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled && !(mergeNothing.value && !wt.state.merge?.recovery))
@@ -435,12 +435,12 @@ const resultTitle = computed(() => {
   const step = p.steps[p.cursor]
   const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
   if (!p.skipped?.update || p.status !== 'stopped') return stopped
-  // A run that passed the update over and then stopped (e.g. 푸시) says so too. The stop reason follows on the same
+  // A run that passed the update over and then stopped (e.g. Push) says so too. The stop reason follows on the same
   // line (resultText), so the skip's reason is left out when it is the very same sentence.
   const same = why != null && why === stopReason(p)?.[lang.value]
   return `${stopped} · ${words.value.updateSkipped}${why && !same ? ' · ' + why : ''}`
 })
-// Why 받아오기 was passed over: on hover only, as the stop reason's code.
+// Why Fetch was passed over: on hover only, as the stop reason's code.
 const skipTitle = computed(() => {
   const code = plan.value?.skipped?.update
   const cause = plan.value?.skippedDetail?.update
@@ -553,7 +553,7 @@ async function runRollback() {
 // Per-source watch: a getter returning a fresh array fires on every execution poll (~2.5s) even when nothing
 // changed, which closed the rollback preview / done line right after it opened.
 watch([() => wt.ticket()?.groupId, () => plan.value?.jobId], () => { rb.value = null })
-// The result of an individual update / merge / push, as the mockup's 「방금 · …」 line.
+// The result of an individual update / merge / push, as the mockup's 「Just now · …」 line.
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]
   if (!n) return []

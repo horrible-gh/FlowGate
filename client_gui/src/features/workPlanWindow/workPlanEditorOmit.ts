@@ -8,7 +8,7 @@
 // runs on a blocker or no change). Only the answer's own entry for the row's card says how it went (omitCardVerdict):
 // written is the success; kept / another type / placed twice / an unregistered type / not shown are told as such, from
 // the execution or from a preview with no change. A deploy that fails after the save (or whose answer does not show the
-// row's card) leaves that row's button as 「전개 재시도」 — each row its own, until a deploy answer settles its card or the
+// row's card) leaves that row's button as 「Retry expansion」 — each row its own, until a deploy answer settles its card or the
 // row is gone: the preview and the execution again (a new preview each time), never the save.
 import { ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import {
@@ -88,7 +88,7 @@ export function useWorkPlanOmit(context: WorkPlanOmitContext) {
   const { options, view, draft, dirty, notice, capability, failure, alive, inputsLocked, structureLockReason, resolve, send } = context
   const deployStatus = shallowRef<WorkPlanDeployStatus | null>(null)
   const omitting = ref<string | null>(null)
-  /** The rows whose 「지시 생략」 was saved but not deployed: each one's button offers 「전개 재시도」. */
+  /** The rows whose 「Skip instruction」 was saved but not deployed: each one's button offers 「Retry expansion」. */
   const omitRetry = shallowRef<ReadonlySet<string>>(new Set())
   // Request order of the deploy status reads: only the latest sets what is shown.
   let deploySeq = 0
@@ -115,7 +115,7 @@ export function useWorkPlanOmit(context: WorkPlanOmitContext) {
     omitRetry.value = next
   }
 
-  /** Drops the 「전개 재시도」 of every row whose card this deploy answer settled (or whose row is gone). */
+  /** Drops the 「Retry expansion」 of every row whose card this deploy answer settled (or whose row is gone). */
   function settleRetries(cards: readonly WorkPlanOmitDeployCard[], settled: (verdict: WorkPlanOmitCardVerdict) => boolean): void {
     const current = draft.value
     if (omitRetry.value.size === 0) return
@@ -128,7 +128,7 @@ export function useWorkPlanOmit(context: WorkPlanOmitContext) {
     omitRetry.value = next
   }
 
-  // A row gone from the plan (a quantity, an import, a read again) takes its 「전개 재시도」 with it.
+  // A row gone from the plan (a quantity, an import, a read again) takes its 「Retry expansion」 with it.
   watch(draft, (current) => {
     if (omitRetry.value.size === 0) return
     const kept = [...omitRetry.value].map(resolve).filter((id) => current !== null && rowOf(current, id) !== null)

@@ -104,7 +104,7 @@
 
 <script setup lang="ts">
 // the changed-files list; the `File management` tab body of the
-// Git modeless (0067-R §4, v27 `modalFilesHTML`). No fold of its own any more: the `변경 / Stage`
+// Git modeless (0067-R §4, v27 `modalFilesHTML`). No fold of its own any more: the `Change / Stage`
 // numbers, search and change-type filter, the selection bar, then the sections in a viewport that
 // takes the rest of the window and scrolls inside it — 100+ files never push the commit line below
 // out of the window. Folders fold and select on their own (GitChangeFolder); every number is the E1

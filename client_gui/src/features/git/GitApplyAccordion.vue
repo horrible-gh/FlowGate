@@ -76,16 +76,16 @@
 
 <script setup lang="ts">
 // the Base apply part: the merge target (E8
-// `targets[]` only, never a typed or fixed branch), the small Fetch icon (E12 only), `머지 후 Push`,
-// the `머지` / `머지 + Push` button with its one reason, and the follow-up Push part. No commit and
+// `targets[]` only, never a typed or fixed branch), the small Fetch icon (E12 only), `After merge Push`,
+// the `Merge` / `Merge + Push` button with its one reason, and the follow-up Push part. No commit and
 // no approval button: committing is the commit line's, approving is the approval flow's. Without a
 // workspace (W2) only Fetch and the follow-up Push stay. Every value is a server answer.
 // it is the `Base Apply` tab body of the Git modeless; its `Diff` / `status`
-// panes left for the window's own `Diff` / `상태` tabs (GitApplyInfo, GitWorktreeStatus).
+// panes left for the window's own `Diff` / `Status` tabs (GitApplyInfo, GitWorktreeStatus).
 // the v27 `Base Apply` body (R §5, `modalMergeHTML`), no longer folded: the
-// `미반영 커밋` count alone on top (the same E8 number as the Git tab), the merge target and the
-// `머지 후 Push` switch (ON/OFF, OFF at first) on one label column and one input start column, then
-// one full-width `머지` / `머지 + Push`. Only the targets E8 admits are listed (mergeTargetChoices —
+// `Unapplied commit` count alone on top (the same E8 number as the Git tab), the merge target and the
+// `After merge Push` switch (ON/OFF, OFF at first) on one label column and one input start column, then
+// one full-width `Merge` / `Merge + Push`. Only the targets E8 admits are listed (mergeTargetChoices —
 // internal work branches by the server's `internal_slot`, never by a name prefix). The merge
 // judgment, the dialogs, Fetch and the follow-up Push are the session's, unchanged.
 import { computed } from 'vue'
@@ -123,7 +123,7 @@ const ahead = computed(() => {
   return nothingToMerge(merge) ? 0 : merge.aheadOfTarget
 })
 
-// "(기본)" on the work base.
+// "(Default)" on the work base.
 function targetLabel(target: ManualMergeTarget): string {
   return target.isWorkBase ? t('gui.git.apply.target_default', { name: target.name }) : target.name
 }

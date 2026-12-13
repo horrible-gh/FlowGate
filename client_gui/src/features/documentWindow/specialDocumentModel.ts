@@ -22,7 +22,7 @@ export function documentTypeNameKey(type: string | null): string {
   return NAMED_TYPES.has(code) ? `types.${code}` : 'types.other'
 }
 
-/** Instruction types counted in sets: their quantity box is named after the set (조사 · 작업 · 반영 · 테스트). */
+/** Instruction types counted in sets: their quantity box is named after the set (Investigation · Work · Apply · Test). */
 const SET_NAMES = new Set(['N', 'T', 'T2', 'TS'])
 
 /** Message key of a quantity box's name (the v0.1 qtyCardName: a set by its set name, a sheet by its type). */

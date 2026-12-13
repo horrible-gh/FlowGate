@@ -79,7 +79,7 @@ const WRITE_WAIT_LABELS: Readonly<Record<string, CardStateKey>> = { instruction:
 export const CARD_FAILURE_REASONS = ['provider_capacity', 'provider_failed', 'timeout', 'providers_exhausted'] as const
 
 /** a `needs_intervention` card's reason worded as a sentence of its own, by message key
- * (`gui.designer.center.card_intervention_reasons.*`). Q #544: an exhausted review is re-reviewed by `다음 단계` / `전체 실행`. */
+ * (`gui.designer.center.card_intervention_reasons.*`). Q #544: an exhausted review is re-reviewed by `Next Step` / `Run All`. */
 export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
   'review_not_passed:review_count_exhausted': 'review_count_exhausted',
   // F134: a review that ended without passing after its retries — the card stopped; the command moves it again.
@@ -92,7 +92,7 @@ export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
 
 /**
  * F138 TC4: why a card's AI was refused at its start (the node wire's `dispatch.start_failure.reason`) worded as one
- * line by message key (`gui.designer.center.card_refusal_reasons.*`) — the hover of the card's AI 사용 불가 badge
+ * line by message key (`gui.designer.center.card_refusal_reasons.*`) — the hover of the card's AI Unavailable badge
  * (and the Inspector state pill). An `ai_unavailable` card's reason is then `start_refusal:<reason>`; a reason this
  * screen does not know is shown as its code.
  */
@@ -102,7 +102,7 @@ export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive'
 const REFUSAL_PREFIX = 'start_refusal:'
 
 /**
- * F138 v3 (C4/C5/C9): the cause the AI 사용 불가 badge's bubble names after "AI 사용 불가 · " — a refused card AI's
+ * F138 v3 (C4/C5/C9): the cause the AI Unavailable badge's bubble names after "AI Unavailable · " — a refused card AI's
  * reason worded (`cardStateReasonText`); null for another state, or a card whose cause is not told (an older record:
  * the bubble then says "AI 사용 불가" alone).
  */
@@ -227,12 +227,12 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
   }
   switch (status) {
     case 'done':
-      // v02gui.0029: approved after the review count ran out (no review passed it) - still 승인됨, drawn in the warning tone
+      // v02gui.0029: approved after the review count ran out (no review passed it) - still Approved, drawn in the warning tone
       // (flowNodeHeaderIcon: the check with an exclamation mark) so it is told apart from a reviewed approval at a glance.
       if (run?.reviewExhaustionApproval) {
         return view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
       }
-      // F57-5 (0057 0001-R 3.3): its report passed the policy check only as "방침 미충족" (the rejection cap) — 승인됨 in the
+      // F57-5 (0057 0001-R 3.3): its report passed the policy check only as "Policy unmet" (the rejection cap) — Approved in the
       // warning tone, the reason naming how many policy rejections came first.
       return run?.reportPolicy?.unmet
         ? view('approved', 'approved', 'warning', `report_policy_unmet:${run.reportPolicy.rejections ?? ''}`)

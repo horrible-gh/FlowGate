@@ -117,7 +117,10 @@ export interface FlowRunControlDeps {
   /** Confirms the edited draft first (an idle Flow only); whether the command may go (FlowCenter `prepareRun`). */
   readonly prepare: (flowId: string) => boolean | Promise<boolean>
   readonly hasDraftToConfirm?: (flowId: string) => boolean
-  /** Finish pending draft saves before the server reads the candidate; never confirms. */
+  /**
+   * Finish pending draft saves before the server reads the candidate; never confirms. A refused save rejects with the
+   * save's refusal (F187-4), so the ▶ failure notice tells it; false only when there is nothing to save with.
+   */
   readonly saveDraftBeforeCheck?: (flowId: string) => Promise<boolean>
   /** Reads the Flow's Canvas again in the background. */
   readonly refresh: (flowId: string) => void
@@ -135,7 +138,7 @@ export interface FlowRunControl {
    * it unconfirmed (`readState` `failed`).
    */
   read(flowId: string): void
-  /** 다음 단계 / 전체 실행: one step / full command on an idle Flow. Resolves whether the server took it. */
+  /** Next Step / Run All: one step / full command on an idle Flow. Resolves whether the server took it. */
   run(flowId: string, mode: FlowRunMode): Promise<boolean>
   /** Pause: running -> paused. Resolves whether it paused. */
   pause(flowId: string): Promise<boolean>

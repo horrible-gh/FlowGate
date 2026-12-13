@@ -13,10 +13,10 @@ export const TEST_AI_ZONES = {
 } as const
 export type TestAiZone = keyof typeof TEST_AI_ZONES
 /**
- * The AI tab's role rows, in instruction · 실행 · review order, for the roles the server gives the card (a WP card has no 지시 AI).
+ * The AI tab's role rows, in instruction · Run · review order, for the roles the server gives the card (a WP card has no Instruction AI).
  * a card that omits its instruction keeps its instruction AI row, `held` (off, its value kept).
  * a card whose instruction already has a body never calls its instruction AI (the written
- * instruction is reused at run time), so the row shows 사용하지 않음, `held` and `written`; the stored value is not
+ * instruction is reused at run time), so the row shows Disabled, `held` and `written`; the stored value is not
  * changed and comes back once the instruction is empty again.
  */
 export function cardRoleRows(roles: CardAiRoles | null | undefined, instruction: unknown, pending: Readonly<Record<string, unknown>> = {}, instructionWritten = false) {
@@ -48,8 +48,8 @@ export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_m
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
  * a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
- * none) — holding its time settings: AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the judgement is
- * fixed. They live in the window only, so the AI tab keeps its rows. F81: 자동 케이스 is gone from here — a code case
+ * none) — holding its time settings: AI verdict [Case count | Fixed] · Time per run, and Count only while the judgement is
+ * fixed. They live in the window only, so the AI tab keeps its rows. F81: Automatic cases is gone from here — a code case
  * sets its own time limit in the case window.
  */
 export const TEST_GEAR_FIELDS = ['ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const

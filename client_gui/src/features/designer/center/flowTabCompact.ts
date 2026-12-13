@@ -7,10 +7,10 @@
 
 export const FLOW_TAB_COMPACT_IDS_STORAGE_KEY = 'fg2.designer.flowTabs.compactIds'
 
-/** The earlier strip-wide 번호만 보기 ('1'). Not read any more; removed when the folded tabs are loaded. */
+/** The earlier strip-wide Show numbers only ('1'). Not read any more; removed when the folded tabs are loaded. */
 export const LEGACY_FLOW_TAB_COMPACT_STORAGE_KEY = 'fg2.designer.flowTabs.compact'
 
-/** A Flow without a number shows this many letters of its name in 번호만 보기 (then `…`). */
+/** A Flow without a number shows this many letters of its name in Show numbers only (then `…`). */
 export const SHORT_TAB_NAME_LENGTH = 6
 
 function storage(): Storage | null {

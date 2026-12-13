@@ -331,7 +331,7 @@ export interface TestRemark {
   readonly aiReply: string | null
   readonly createdAt: string | null
   readonly resolvedAt: string | null
-  /** F81: who resolved it — a person's name when a person pressed ✓ 해결 (the server's `resolved_by`), else null. */
+  /** F81: who resolved it — a person's name when a person pressed ✓ Resolve (the server's `resolved_by`), else null. */
   readonly resolvedBy: string | null
 }
 

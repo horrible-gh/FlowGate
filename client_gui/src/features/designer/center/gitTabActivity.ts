@@ -1,5 +1,5 @@
 // what the Git part is doing for a Flow, for that Flow's tab: a turning Git mark while a run
-// (실행) or an individual 받아오기 / 병합 / 푸시 goes on, then its result — done ✓ (green), 받아오기 passed over or work left
+// (Run) or an individual Fetch / Merge / Push goes on, then its result — done ✓ (green), Fetch passed over or work left
 // ! (yellow), stopped / failed ! (red) — with the step and the reason on hover. The tab strip reads it from here.
 //
 //   the Git panel        DesignerGitPanel emits `git-activity` for the Flow it shows; the right Dock (the one Designer
@@ -24,7 +24,7 @@ export interface GitTabActivity {
   readonly state: GitTabActivityState
   /** The step running or stopped at (null = the whole run / unknown). */
   readonly step: GitTabStep | null
-  /** The server's code behind a stop or a passed-over 받아오기. */
+  /** The server's code behind a stop or a passed-over Fetch. */
   readonly code: string | null
 }
 

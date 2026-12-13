@@ -16,7 +16,7 @@
 //   providers   GET   /api/v1/ai-invoke/providers?project=
 //
 // the project Git settings contracts the v0.1 GitSettingsView uses, for the
-// Git tab's own `Git 연결` window (no new endpoint, no new field):
+// Git tab's own `Git Connection` window (no new endpoint, no new field):
 //
 //   config      GET   /api/v1/projects/{pid}/git/config
 //   save        PUT   /api/v1/projects/{pid}/git/config            { repo_url, provider, username, secret, base_branch, enabled: true }
@@ -205,7 +205,7 @@ export async function forceCleanup(groupId: string, mergeId: number): Promise<Gi
   }
 }
 
-/** GET /projects/{pid}/git/merge-abort-failures — administrators only: the open sessions marked "정리 실패". */
+/** GET /projects/{pid}/git/merge-abort-failures — administrators only: the open sessions marked "Cleanup failed". */
 export async function fetchAbortFailures(projectId: string): Promise<GitAbortFailureSession[]> {
   const data = await call(() => getRequest<RawForceCleanup>(`${projectGit(projectId)}/merge-abort-failures`))
   const sessions = (data.result as { sessions?: unknown } | null | undefined)?.sessions

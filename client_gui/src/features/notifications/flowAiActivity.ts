@@ -5,7 +5,7 @@ import type { FlowQaResponder } from '@/features/project/types'
 // - `active`: an AI works in one of them — the run's AI executions (running), or an AI holds a card's question (its
 //   responder answers, or one is about to start / retry: `qa_responding`, `qa_responders`). The bell icon then carries
 //   a progress mark; nothing is stored and no read of its own is made.
-// - `qaResponders`: the Q-answer AIs as the run tab lists them, "<card name> · Q 답변" (the server's label) with their
+// - `qaResponders`: the Q-answer AIs as the run tab lists them, "<card name> · Q Answer" (the server's label) with their
 //   Flow, one row per question, in the open tabs' order.
 // The Flows not open in this Designer come from the project-wide read (`mergeFlowAiActivity`, `useProjectFlowActivity`).
 
@@ -71,7 +71,7 @@ export interface ProjectActivityFacts {
  * F57-3 (0057 0001-R 4.3.2, Q-9) — the bell's activity for the whole project: the open Flows' run reads (`open`, which
  * also tell a responder about to start or waiting for its retry) joined with the project-wide read every viewer of the
  * project gets (`/ai-invoke/flow-activity`, `project`), so a Flow nobody opened in this Designer still shows its working
- * AI and its "<card name> · Q 답변" rows. Only the project's Flows (`flowNames`, the Explorer's tree) count; a responder
+ * AI and its "<card name> · Q Answer" rows. Only the project's Flows (`flowNames`, the Explorer's tree) count; a responder
  * already listed by an open Flow's run read (same Flow and responder run, or same card and question) is listed once.
  */
 export function mergeFlowAiActivity(open: FlowAiActivity, project: ProjectActivityFacts | null | undefined,

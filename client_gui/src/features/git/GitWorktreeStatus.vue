@@ -40,7 +40,7 @@
 // the `status` tab of the Git modeless (0067-R §7, v27 `Git status`): three
 // numbers (changed files, Stage, commits not in the target) and four rows (Worktree, its base,
 // the merge target, the state). Nothing more is added here. Every value is one the session already
-// read for the Base apply `상태` pane (E1 counts / branch, the E8 judgment of the chosen target, the
+// read for the Base apply `Status` pane (E1 counts / branch, the E8 judgment of the chosen target, the
 // effective Flow work base); the state row is that judgment's one word (WorktreeApplySummary). A voided
 // judgment shows "—", never the old target's values.
 import { computed } from 'vue'

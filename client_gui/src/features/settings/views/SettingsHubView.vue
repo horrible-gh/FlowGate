@@ -81,14 +81,14 @@
 
 <script setup lang="ts">
 // Settings overview: the settings
-// navigation and one card per settings scope — 내 설정 / 프로젝트 / 시스템 — built from the shared
+// navigation and one card per settings scope — My settings / Project / System — built from the shared
 // settings menu (../settingsMenu). A card shows only when at least one of its screens is registered
-// and allowed: 프로젝트 and 시스템 for a system administrator once /auth/me has answered. Its tags
+// and allowed: Project and System for a system administrator once /auth/me has answered. Its tags
 // name exactly those screens and the card opens the first one; there are no "준비 중" or disabled
 // cards, and Workspace is gone. A refused settings URL lands here with a notice.
-// 확인 필요 (mockup ⑩): for a system administrator only, the overview reads GET /system/agents once
+// Confirmation required (mockup ⑩): for a system administrator only, the overview reads GET /system/agents once
 // and lists the Agents that need a look (waiting for enrollment, refused, offline, a capability
-// allowed but not reported); 확인 opens that Agent in System Agent. Anyone else's overview sends
+// allowed but not reported); Confirm opens that Agent in System Agent. Anyone else's overview sends
 // nothing. An answer that arrives after leaving, or after the administrator role went, is dropped.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'

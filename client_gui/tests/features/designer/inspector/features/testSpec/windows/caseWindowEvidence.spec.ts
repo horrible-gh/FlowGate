@@ -1,6 +1,7 @@
 // The case window's evidence: one fixed row per kind, the kind's modeless evidence window (search, delete, add), and the side
 // windows that stay beside the case window and never over it.
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { downloadCapture } from '@testkit/browser/downloadCapture'
 import { ref, defineComponent, h } from 'vue'
 import TestEvidenceRows from '@/features/documentWindow/TestEvidenceRows.vue'
 import TestEvidenceWindow from '@/features/documentWindow/TestEvidenceWindow.vue'
@@ -242,10 +243,10 @@ describe('case window side windows: beside the case window, never over it', () =
   })
 })
 
-describe('F172-17 the conversation\'s own image viewer keeps its behaviour (zoom is opt-in)', () => {
+describe('the conversation\'s own image viewer keeps its behaviour (zoom is opt-in)', () => {
   it('a wheel turn or a double-click leaves the picture as it was', async () => {
     const { default: ImageViewer } = await import('@/features/conversation/ImageViewer.vue')
-    const wrapper = mount(ImageViewer, { props: { images: [{ id: 'a', url: 'blob:a', name: 'a.png' }], index: 0 }, global: { plugins: [i18n], stubs: { teleport: true } }, attachTo: document.body })
+    const { wrapper } = await mountApp(ImageViewer, { props: { images: [{ id: 'a', url: 'blob:a', name: 'a.png' }], index: 0 }, stubs: { teleport: true } })
     const viewer = wrapper.get('[data-test="tl-image-viewer"]'), pic = wrapper.get('[data-test="tl-image-full"]')
     const event = new WheelEvent('wheel', { deltaY: -400, bubbles: true, cancelable: true })
     viewer.element.dispatchEvent(event)
@@ -256,24 +257,22 @@ describe('F172-17 the conversation\'s own image viewer keeps its behaviour (zoom
   })
 })
 
-describe('F172-17 evidence image thumbnails open the conversation image viewer', () => {
+describe('evidence image thumbnails open the conversation image viewer', () => {
   const image = (key: string) => ({ key, filename: `${key}.png`, download_url: `/d/${key}`, preview_url: `/p/${key}`, test_evidence: { kind: 'output' as Kind, attempt: 1 } })
   beforeEach(() => {
-    vi.clearAllMocks()
-    i18n.global.locale.value = 'ko'
-    stored = [image('shot-1'), image('shot-2'), image('shot-3')] as never
-    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => `blob:${(blob as Blob).size}`)
-    api.getRequest.mockImplementation(async (url: string) => {
-      if (url.endsWith('/preview')) return { data: { kind: 'image', download: true } }
-      return { data: { attachments: stored, cases: { 'TC-1': { attempt: 1, pass_reason: null } } } }
-    })
-    api.downloadBlobRequest.mockResolvedValue({ data: new Blob(['png']) })
+    stored = [image('shot-1'), image('shot-2'), image('shot-3')]
+    downloadCapture()
+    apiFake.on(`GET ${EVIDENCE}`, () => apiFake.ok(listingBody()))
+    apiFake.on('GET /api/v1/documents/:doc/test-spec/evidence/:key/preview', (request) =>
+      apiFake.ok(stored.some(f => request.path.includes('/' + f.key + '/') && f.filename.endsWith('.png'))
+        ? { kind: 'image', download: true } : { kind: 'text', text: 'head' }))
+    apiFake.on('GET /api/v1/documents/:doc/test-spec/evidence/:key/download', apiFake.ok(new Blob(['png'], { type: 'image/png' })))
   })
   const key = (event: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key: event, bubbles: true }))
 
   it('🔍 thumbnails; a click opens the large view of that image, ← → walk this window\'s images, Esc closes', async () => {
-    const { wrapper } = harness(['output'])
-    await flushPromises()
+    const { wrapper } = await harness(['output'])
+    await settle(3)
     const keys = wrapper.findAll('[data-test="case-evidence-file"]').map(f => f.attributes('data-key'))
     const thumbs = wrapper.findAll('[data-test="case-evidence-thumb"]')
     expect(thumbs).toHaveLength(3)
@@ -283,64 +282,67 @@ describe('F172-17 evidence image thumbnails open the conversation image viewer',
     await thumbs[1].trigger('click')
     expect(wrapper.find('[data-test="tl-image-viewer"]').exists()).toBe(true)
     expect(shown()).toBe(`${keys[1]}.png`)
-    key('ArrowRight'); await flushPromises()
+    key('ArrowRight'); await settle(3)
     expect(shown()).toBe(`${keys[2]}.png`)
-    key('ArrowLeft'); key('ArrowLeft'); await flushPromises()
+    key('ArrowLeft'); await settle(3)
+    expect(shown()).toBe(`${keys[1]}.png`)
+    key('ArrowLeft'); await settle(3)
     expect(shown()).toBe(`${keys[0]}.png`)
-    key('Escape'); await flushPromises()
+    key('Escape'); await settle(3)
     expect(wrapper.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('← → also reach the other evidence kinds of the same case (this window\'s kind first)', async () => {
     const shot = (name: string, kind: Kind) => ({ key: name, filename: `${name}.png`, download_url: `/d/${name}`, preview_url: `/p/${name}`, test_evidence: { kind, attempt: 1 } })
-    stored = [shot('in-1', 'input'), shot('log-1', 'log'), shot('out-1', 'output'), shot('out-2', 'output')] as never
-    const { wrapper } = harness(['output'])
-    await flushPromises()
+    stored = [shot('in-1', 'input'), shot('log-1', 'log'), shot('out-1', 'output'), shot('out-2', 'output')]
+    const { wrapper } = await harness(['output'])
+    await settle(3)
     const shown = () => wrapper.get('[data-test="tl-image-download"]').attributes('download')
-    await wrapper.findAll('[data-test="case-evidence-thumb"]')[0].trigger('click'); await flushPromises()
+    await wrapper.findAll('[data-test="case-evidence-thumb"]')[0].trigger('click'); await settle(3)
     // newest first within a kind: out-2, out-1; then the input image, then the log image
     expect(shown()).toBe('out-2.png')
-    key('ArrowRight'); await flushPromises(); expect(shown()).toBe('out-1.png')
-    key('ArrowRight'); await flushPromises(); expect(shown()).toBe('in-1.png')
-    key('ArrowRight'); await flushPromises(); expect(shown()).toBe('log-1.png')
-    key('ArrowRight'); await flushPromises(); expect(shown()).toBe('out-2.png')
+    key('ArrowRight'); await settle(3); expect(shown()).toBe('out-1.png')
+    key('ArrowRight'); await settle(3); expect(shown()).toBe('in-1.png')
+    key('ArrowRight'); await settle(3); expect(shown()).toBe('log-1.png')
+    key('ArrowRight'); await settle(3); expect(shown()).toBe('out-2.png')
     wrapper.unmount()
   })
 
   it('the wheel zooms, a double-click or 1 toggles 1:1, another picture starts fitted again, Esc closes', async () => {
-    const { wrapper } = harness(['output'])
-    await flushPromises()
-    await wrapper.findAll('[data-test="case-evidence-thumb"]')[0].trigger('click'); await flushPromises()
+    const { wrapper } = await harness(['output'])
+    await settle(3)
+    await wrapper.findAll('[data-test="case-evidence-thumb"]')[0].trigger('click'); await settle(3)
     const pic = () => wrapper.get('[data-test="tl-image-full"]')
     const scale = () => Number(/scale\(([\d.]+)\)/.exec(pic().attributes('style') ?? '')?.[1] ?? '1')
+    expect(scale()).toBe(1)
+    const wheel = (deltaY: number) => wrapper.get('[data-test="tl-image-viewer"]').element.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+    wheel(-400); await settle(3)
+    expect(scale()).toBeGreaterThan(1)
+    wheel(5000); await settle(3)
+    expect(scale()).toBe(1)
     // the picture is 250px wide on screen, 1000px in itself: 1:1 is 4x
     Object.defineProperty(pic().element, 'offsetWidth', { configurable: true, value: 250 })
     Object.defineProperty(pic().element, 'naturalWidth', { configurable: true, value: 1000 })
-    expect(scale()).toBe(1)
-    const wheel = (deltaY: number) => wrapper.get('[data-test="tl-image-viewer"]').element.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
-    wheel(-400); await flushPromises()
-    expect(scale()).toBeGreaterThan(1)
-    wheel(5000); await flushPromises()
-    expect(scale()).toBe(1)
     await pic().trigger('dblclick')
     expect(scale()).toBe(4)
     await pic().trigger('dblclick')
     expect(scale()).toBe(1)
-    key('1'); await flushPromises()
+    Object.defineProperty(pic().element, 'offsetWidth', { configurable: true, value: 250 })
+    Object.defineProperty(pic().element, 'naturalWidth', { configurable: true, value: 1000 })
+    key('1'); await settle(3)
     expect(scale()).toBe(4)
-    key('ArrowRight'); await flushPromises()
+    key('ArrowRight'); await settle(3)
     expect(scale()).toBe(1)
-    key('Escape'); await flushPromises()
+    key('Escape'); await settle(3)
     expect(wrapper.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('a text file has no thumbnail to press', async () => {
-    stored = [file('log-1', 'output')] as never
-    api.getRequest.mockImplementation(async (url: string) => url.endsWith('/preview') ? { data: { kind: 'text', text: 'head' } } : { data: { attachments: stored, cases: { 'TC-1': { attempt: 1, pass_reason: null } } } })
-    const { wrapper } = harness(['output'])
-    await flushPromises()
+    stored = [file('log-1', 'output')]
+    const { wrapper } = await harness(['output'])
+    await settle(3)
     expect(wrapper.findAll('[data-test="case-evidence-thumb"]')).toHaveLength(0)
     wrapper.unmount()
   })

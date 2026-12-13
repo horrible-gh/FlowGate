@@ -292,7 +292,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
             return 'stopped'
           }
           // F175-2: the chat's stopped run is still being cleaned up (start_pending naming it): the press stays
-          // «AI 호출 중», waits for that run's end, reads the settings and is sent again -- no resend limit, the cleanup
+          // «Invoking AI», waits for that run's end, reads the settings and is sent again -- no resend limit, the cleanup
           // is bounded. The server forgot the press, so a chat left meanwhile sends it off screen.
           if (isCleanupPending(error)) {
             await sleep(RUN_POLL_MS)

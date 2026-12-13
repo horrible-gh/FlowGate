@@ -175,7 +175,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
   border-top: 1px solid var(--fg2-line);
 }
 
-/* 오픈소스 고지: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
+/* Open source notices: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
 .gui-notices-item {
   width: 100%;
   gap: 12px;
@@ -293,7 +293,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
     display: none;
   }
 
-  /* The bottom group keeps only 오픈소스 고지, as one more entry of the scrolling strip. */
+  /* The bottom group keeps only Open source notices, as one more entry of the scrolling strip. */
   .gui-sidebar-bottom {
     display: flex;
     flex: 0 0 auto;
