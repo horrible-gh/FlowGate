@@ -9,9 +9,13 @@ and the automatic approvals — a started Graph run with the card in it. Only th
 - ``ts_execution.finish``: a complete FAIL becomes the card's written report, the node goes to review (no ⊗) and —
   the card has no review — is approved as submitted; a PASS with an optional case NOT_RUN and a report run on another
   source than the result the gate stands on (an A-B-A return) fail the stage with their reason.
-- a person's ✓ (``documents.decisions``), a review AI's pass and an unreviewed approval (``auto_approval.approve``)
-  store the approval of a complete FAIL; a PASS with an optional case NOT_RUN and the A-B-A report are refused on all
-  three and nothing is stored. ✕ after an approval rejects the report as before.
+- a review AI's pass and an unreviewed approval (``auto_approval.approve``) store the approval of a complete FAIL; a
+  PASS with an optional case NOT_RUN and the A-B-A report are refused on both and nothing is stored.
+- F172-24: a person's ✓ (``documents.decisions``) approves a test report on its body alone — a complete FAIL, a PASS
+  with an optional case NOT_RUN, the A-B-A report, no result or a stale one — and the card's completion
+  (``completion.human.evidence``) takes it: the test card is done and the next card opens. On a two-stage card the
+  scenario (TS) not approved yet is approved with the report on its body alone as well: no test run is admitted and
+  no automated test file is asked for. ✕ after an approval rejects the report as before.
 - The v0.1 approval gate keeps asking PASS; a TS keeps the v0.1 specification gate.
 """
 import json
@@ -21,9 +25,9 @@ import pytest
 from flowgate.delivery.verify.repository import ts_runs
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.delivery.verify.runs.test_gate import _result_recorded
-from flowgate.flow.card.completion import completion, gates, run_records
+from flowgate.flow.card.completion import completion, gates, human, outputs, run_records
 from flowgate.flow.card.completion import repository as completion_records
-from flowgate.flow.card.settings import ts_execution
+from flowgate.flow.card.settings import repository as card_settings, ts_execution
 from flowgate.flow.card.settings.runtime import auto_approval
 from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.flow.graph.store import run_store
@@ -56,6 +60,27 @@ test_contract_version: 2
 - check: manual
 - checker: human
 """
+# The same scenario whose TC-002 is an automated case: its test file is not in the source (the asset check refuses it).
+SCENARIO_AUTOMATED = """---
+test_contract_version: 2
+---
+
+# Login scenario
+
+## Test Specification
+
+### TC-001: the login page opens
+- procedure: open /login
+- expected: the login form is shown
+- check: manual
+- checker: human
+
+### TC-002: a wrong password is refused
+- procedure: run the login refusal test file
+- expected: the sign-in is refused
+- check: code
+- run_command: pytest -q tests/test_login_refusal.py
+"""
 REPORT = "# Login scenario report\n\nTC-001 PASS, TC-002 FAIL.\n"
 SOURCE_A, SOURCE_B = "basis-source-a", "basis-source-b"
 COMPLETE_FAIL = ("FAIL", ["PASS", "FAIL"])
@@ -64,10 +89,12 @@ OPTIONAL_NOT_RUN = ("PASS", ["PASS", "NOT_RUN"])     # the overall is decided by
 
 # ── stored rows ──
 
-def written_lines(client, flow, card):
-    """The card's scenario (approved, as a run admits it) and its report (TSR) with a body, linked to the scenario."""
-    scenario = flow_card.write_line(client, flow, card, "scenario", SCENARIO)
-    scenario = documents.update(scenario["doc_id"], {"doc_review_status": "approved"})
+def written_lines(client, flow, card, body=SCENARIO, *, scenario_approved=True):
+    """The card's scenario (approved, as a run admits it; with ``scenario_approved=False`` as written, not approved) and
+    its report (TSR) with a body, linked to the scenario."""
+    scenario = flow_card.write_line(client, flow, card, "scenario", body)
+    if scenario_approved:
+        scenario = documents.update(scenario["doc_id"], {"doc_review_status": "approved"})
     report = flow_card.line_document(flow, card, "report")
     get_store()._execute("UPDATE documents SET target_id = ?, file_path = ? WHERE doc_id = ?",
                          [scenario["doc_id"], server_report_file(flow, report), report["doc_id"]])
@@ -199,50 +226,67 @@ def test_a_person_approves_a_complete_fail_report(client, card_flow, card):  # n
     assert status_of(card["report"]) == "approved"
 
 
-@pytest.mark.parametrize("setup", [
+UNFINISHED = [
     pytest.param(lambda scenario, report, source: record(scenario, OPTIONAL_NOT_RUN, SOURCE_A, report),
                  id="optional-not-run"),
     pytest.param(a_b_a, id="a-b-a"),
-])
-def test_a_person_cannot_approve_a_report_without_its_finished_result(client, card_flow, card, source,  # noqa: F811
-                                                                      setup):
+    pytest.param(lambda scenario, report, source: None, id="no-result"),
+    pytest.param(lambda scenario, report, source: (record(scenario, COMPLETE_FAIL, SOURCE_B, report),
+                                                   source.update(basis_id=SOURCE_A)), id="stale"),
+]
+
+
+@pytest.mark.parametrize("setup", UNFINISHED)
+def test_a_person_approves_a_report_whatever_its_result(client, card_flow, card, source, setup):  # noqa: F811
+    """F172-24: a person's ✓ on a test report is checked on its body alone; the result's state never refuses it."""
     setup(card["scenario"], card["report"], source)
-    before = status_of(card["report"])
+    assert gates.tsr_refusal(card["report"]) is not None              # the automatic approvals stay closed
 
-    response = decide(client, card_flow, card["card"], "approve", "approve-1")
+    approved = decide(client, card_flow, card["card"], "approve", "approve-1")
 
-    assert response.status_code == 409, response.text
-    assert response.json()["error"]["code"] == "document_decision_gate_refused"
-    assert status_of(card["report"]) == before
+    assert approved.status_code == 200, approved.text
+    assert "report" in approved.json()["changed_slots"]
+    assert status_of(card["report"]) == "approved"
 
 
 # ── a started run: the run step and the automatic approvals ──
 
-@pytest.fixture
-def running(client, card_flow, admin_user, source, ai_starts):  # noqa: F811
+def start_card(client, flow, user, body=SCENARIO, *, scenario_approved=True, two_stage=False):
     """A person's test card open in its started run (a person's card after it keeps the run going once the test card
-    is done), its scenario and report written: ``{"run_id", "node_key", "node", "attempt_id", "scenario", "report"}``."""
-    seed_documents.create_document(card_flow, admin_user, type_code="R", title="Requirement")
+    is done), its scenario and report written: ``{"run_id", "node_key", "node", "attempt_id", "scenario", "report",
+    "after"}`` (``after``: the next card's node key). ``two_stage``: the card's ``scenario_pre_approval`` is on (its
+    scenario is the card's instruction, ``outputs.instruction_type`` TS)."""
+    seed_documents.create_document(flow, user, type_code="R", title="Requirement")
     node = {"alias": "t", "node_type": "document", "doc_type": "TS", "label": "Login test",
-            "assignee": flow_graph.human(admin_user)}
-    after = flow_graph.card("a", assignee=flow_graph.human(admin_user))
-    graph = flow_graph.confirm(card_flow, admin_user, [flow_graph.root("r"), node, after], [("r", "t"), ("t", "a")])
+            "assignee": flow_graph.human(user)}
+    after = flow_graph.card("a", assignee=flow_graph.human(user))
+    graph = flow_graph.confirm(flow, user, [flow_graph.root("r"), node, after], [("r", "t"), ("t", "a")])
     card_node = {"node_key": graph["keys"]["t"], "node_type": "document", "doc_type": "TS"}
-    scenario, report = written_lines(client, card_flow, card_node)
-    run_id = flow_graph.start(card_flow, admin_user)["run_id"]
+    if two_stage:
+        card_settings.put(flow["group_id"], card_node["node_key"], "scenario_pre_approval", True, user["user_id"])
+    scenario, report = written_lines(client, flow, card_node, body, scenario_approved=scenario_approved)
+    run_id = flow_graph.start(flow, user)["run_id"]
     key = card_node["node_key"]
     attempt_id = run_store.active_attempt_id(run_id, key)
     assert attempt_id is not None, run_store.node_runs(run_id)
     get_store()._execute("UPDATE graph_node_runs SET instruction_doc_id = ? WHERE run_id = ? AND node_key = ?",
                          [scenario["doc_id"], run_id, key])
     return {"run_id": run_id, "node_key": key, "node": card_node, "attempt_id": attempt_id, "scenario": scenario,
-            "report": report}
+            "report": report, "after": graph["keys"]["a"]}
 
 
-def in_review(run):
-    """The node holds the report as its result in review (what ``finish`` leaves for the review)."""
-    get_store()._execute("UPDATE graph_node_runs SET status = 'review', result_doc_id = ? WHERE run_id = ? "
-                         "AND node_key = ?", [run["report"]["doc_id"], run["run_id"], run["node_key"]])
+@pytest.fixture
+def running(client, card_flow, admin_user, source, ai_starts):  # noqa: F811
+    """``start_card`` with the scenario approved (as a run admits it)."""
+    return start_card(client, card_flow, admin_user)
+
+
+def in_review(run, *, stage=None):
+    """The node holds the report as its result in review (what ``finish`` leaves for the review); ``stage="result"``:
+    the attempt went through its instruction stage (a two-stage card: the scenario is the card's own instruction)."""
+    get_store()._execute("UPDATE graph_node_runs SET status = 'review', result_doc_id = ?, stage = COALESCE(?, stage) "
+                         "WHERE run_id = ? AND node_key = ?",
+                         [run["report"]["doc_id"], stage, run["run_id"], run["node_key"]])
 
 
 def completions(flow, run):
@@ -290,6 +334,72 @@ def test_an_approved_fail_report_is_rejected_by_a_person_afterwards(client, card
 
     assert rejected.status_code == 200, rejected.text
     assert status_of(running["report"]) == "rejected"
+
+
+PERSON_APPROVES = [
+    pytest.param(lambda scenario, report, source: record(scenario, COMPLETE_FAIL, SOURCE_A, report), id="fail"),
+    *UNFINISHED,
+]
+
+
+def assert_card_done_and_next_open(flow, run):
+    """The person's ✓ completed the test card with its report and opened the next card."""
+    found = human.evidence(flow["group_id"], run["node"])
+    assert found is not None and found["doc"]["doc_id"] == run["report"]["doc_id"]
+    node = flow_graph.node_row(run["run_id"], run["node_key"])
+    assert (node["status"], node["result_doc_id"]) == ("done", run["report"]["doc_id"]), node
+    assert [r["cause"] for r in completions(flow, run)] == [completion.HUMAN_APPROVED]
+    assert flow_graph.node_row(run["run_id"], run["after"])["status"] == "open", run_store.node_runs(run["run_id"])
+
+
+@pytest.mark.parametrize("setup", PERSON_APPROVES)
+def test_a_report_a_person_approved_completes_the_card_whatever_its_result(client, card_flow, admin_user,  # noqa: F811
+                                                                          running, source, setup):
+    """F172-24: the card's completion of a person's ✓ asks the report's body alone, as the ✓ did: the test card is
+    done and the next card opens whatever the result (FAIL, stale, none, a case result missing, another run)."""
+    setup(running["scenario"], running["report"], source)
+    in_review(running)
+
+    approve_by("person", client, card_flow, admin_user, running)
+
+    assert status_of(running["report"]) == "approved"
+    assert_card_done_and_next_open(card_flow, running)
+
+
+@pytest.mark.parametrize("setup", PERSON_APPROVES)
+def test_a_person_approves_the_report_and_its_scenario_on_the_body_alone_and_the_card_goes_on(
+        client, card_flow, admin_user, source, ai_starts, monkeypatch, setup):  # noqa: F811
+    """F172-24: on a two-stage card a person's ✓ on the report approves the scenario (TS) not approved yet with it,
+    both on their body alone. The scenario's automated case has no test file in the source and the report has no
+    finished result: no test run is admitted, the asset check (``ts_automation_assets``) is never asked, the ✓ is
+    stored, the test card is done and the next card opens."""
+    from flowgate.ai.invoke import spec_execution
+    from flowgate.delivery.verify.runs import spec as test_spec
+
+    run = start_card(client, card_flow, admin_user, SCENARIO_AUTOMATED, scenario_approved=False, two_stage=True)
+    assert outputs.instruction_type(card_flow["group_id"], run["node"]) == "TS"      # the scenario is the instruction
+    assert status_of(run["scenario"]) not in ("approved", "wf_done")
+    assert spec_execution.automated_selection(test_spec.parse_spec(SCENARIO_AUTOMATED)["cases"])   # an automated case
+    asked = []
+
+    def missing_test_file(doc, selected):
+        asked.append(doc["doc_id"])
+        raise ValueError("automation_asset_missing: TC-002: tests/test_login_refusal.py")
+
+    monkeypatch.setattr(spec_execution, "check_automation_assets", missing_test_file)
+    monkeypatch.setattr(spec_execution, "admit_on_approval",
+                        lambda *a, **k: pytest.fail("a person's ✓ on a test report admits no test run"))
+    setup(run["scenario"], run["report"], source)
+    in_review(run, stage="result")
+
+    response = decide(client, card_flow, run["node"], "approve", "approve-1")
+
+    assert response.status_code == 200, response.text
+    assert set(response.json()["changed_slots"]) == {"scenario", "report"}
+    assert asked == []
+    assert (status_of(run["scenario"]), status_of(run["report"])) == ("approved", "approved")
+    assert human.evidence(card_flow["group_id"], run["node"])["instruction"]["doc_id"] == run["scenario"]["doc_id"]
+    assert_card_done_and_next_open(card_flow, run)
 
 
 @pytest.mark.parametrize("how, cause", AUTOMATIC)
