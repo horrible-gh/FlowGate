@@ -180,7 +180,7 @@ def consume_claim(token_id: str) -> bool:
     cannot answer that: it re-reads the row afterwards, and a row consumed a
     millisecond earlier by a competing request looks exactly like one this call
     consumed itself. A single guarded UPDATE is atomic against every other writer
-    regardless of process boundary (the db_tokens.revoke precedent, the earlier implementation),
+    regardless of process boundary (the db_tokens.revoke precedent),
     so exactly one concurrent caller can ever see True.
 
     the review path claims its token this way *inside* the same
@@ -215,7 +215,7 @@ def set_source_access(token_id: str, source_access: str) -> None:
 
 
 def increment_dry_run(token_id: str) -> None:
-    """Atomically bump the per-token dry-run attempt counter (dry-run, the earlier change).
+    """Atomically bump the per-token dry-run attempt counter (dry-run).
 
     Single-statement read-modify-write (`= dry_run_count + 1`) so concurrent dry-runs
     can't lose an update. Returns nothing: the handler already holds the post-increment
@@ -310,7 +310,7 @@ def count_by_date_prefix(date_str: str) -> int:
 def get_latest_consumed_by_scope_doc_ref(action_scope: str, doc_ref: str) -> Optional[dict]:
     """Latest consumed token for (action_scope, doc_ref).
 
-    Chain detection for server-run tests (the earlier change): a consumed test_run token whose
+    Chain detection for server-run tests: a consumed test_run token whose
     continuation_target_seq is non-NULL marks its run as an unmanned-chain run, which is
     what authorizes the auto-assembled TSR's auto-approve. Persisted on the token row, so
     the signal survives a server restart between run start and TSR assembly.

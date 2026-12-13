@@ -36,7 +36,7 @@ def publish_canvas_changed(
     draft_version: Optional[int] = None,
     revision_no: Optional[int] = None,
 ) -> None:
-    """``reason``: "layout" | "draft" | "revision" | "identity_rematch" | "hold" (the earlier implementation: a card's
+    """``reason``: "layout" | "draft" | "revision" | "identity_rematch" | "hold" (a card's
     Hold was set / released, with or without a run; ``node_keys`` names the card),
     or "documents" when document body facts changed without a draft change, or "title" (0064 T-B4b, the plan:
     a card's title was saved; ``node_keys`` names that one card)."""

@@ -4,7 +4,7 @@
        node / connect modes and no standing stop button: the run button that was
        used turns into ■ Stop in place and the other one is disabled until the run stops
       . Sort / Layout ▾ is the same entry as the Edit menu's Sort / Layout… and emits
-       the same command. the earlier change the earlier implementation: `disabled` (no work target yet) keeps every tool
+       the same command. `disabled` (no work target yet) keeps every tool
        on screen but dimmed and unavailable, as the confirmed initial-state design draws it.
        [선택] is back for multi-selection only (no add
        node / connect mode): a toggle whose ON / OFF (`selectMode`, the Center session's) shows on the
@@ -18,7 +18,7 @@
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
        the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
-       question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
+       question ("실행 중 · Q 답변 중").
        Run state and command handling remain unchanged. -->
   <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
@@ -203,7 +203,7 @@
         <i v-if="flowAttachmentUi.currentOpen" class="designer-tool-attachment-dot" aria-hidden="true" />
       </button>
       <!-- 0078: [터미널] right after [첨부파일], in the same group (no separator), the same shape. Not an admin or the
-           system setting off (0015-T C-1, for admins too): not drawn at all, no gap; lit with a dot while the open
+           system setting off (for admins too): not drawn at all, no gap; lit with a dot while the open
            Flow's terminal is open (floating or filling the Designer — then pressing it gives that terminal the keyboard). -->
       <button v-if="terminalState !== 'hidden'" type="button" class="designer-tool designer-tool-attachment designer-tool-terminal"
         :class="{ 'has-window': terminalState === 'on' }"
@@ -270,7 +270,7 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
-    /** The open Flow's run band; the toolbar draws only its Q-answer line (F57-3, `qaResponding`), no other status area. */
+    /** The open Flow's run band; the toolbar draws only its Q-answer line (`qaResponding`), no other status area. */
     runBand?: DesignerRunBand | null
     /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
@@ -382,7 +382,7 @@ function toggleArrange() {
   arrangeOpen.value = true
 }
 
-// Puts the drop-down under its button. F160-6: also while it is open, whenever the button may have moved — the toolbar
+// Puts the drop-down under its button. Also while it is open, whenever the button may have moved — the toolbar
 // switching between its full and condensed layouts, its width, tools or All changing (fitToolbar), the toolbar being
 // scrolled. The style is only replaced when the place changed, so a re-render that calls this again settles.
 function placeArrange(): void {

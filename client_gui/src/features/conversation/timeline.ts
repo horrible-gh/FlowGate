@@ -1,6 +1,6 @@
 // pure timeline rules. Messages, command requests, work changes and status
 // events are ONE flow: nothing is pinned under the log, and a new message after
-// an activity pushes that activity up like any other entry. the earlier change: command requests
+// an activity pushes that activity up like any other entry. Command requests
 // and run changes are placed by their server anchor, not by their time.
 import type {
   AttachmentRequestActivity,

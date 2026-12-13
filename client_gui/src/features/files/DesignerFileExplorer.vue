@@ -379,7 +379,7 @@ function closeViewer(key: string) {
   viewers.value = viewers.value.filter((viewer) => viewer.key !== key)
 }
 
-// ── the earlier change the earlier implementation: the Designer context menu ───────────────────────────────────────────
+// ── the Designer context menu ───────────────────────────────────────────
 
 /** The Designer context menu's File Explorer side, provided by the Designer Shell; null elsewhere. */
 interface FileContextMenu {

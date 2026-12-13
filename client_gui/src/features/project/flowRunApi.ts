@@ -5,23 +5,23 @@ import { toRunGateState } from '@/features/document/api/run'
 // FlowGraphApiError (flowGraphApi.ts): `code` / `params` are the server's (`run_policy_undecided`,
 // `run_already_active`, `run_not_running`, `flow_owned_by_v01`, …), `message` is safe to show.
 //
-//   command POST /api/v1/flows/{flow_id}/runs { revision_no: null, mode } -> 201 { run } (the earlier change the earlier implementation:
-//            the the earlier implementation step / full command — a new run of the latest revision, or the Flow's idle run going on)
+//   command POST /api/v1/flows/{flow_id}/runs { revision_no: null, mode } -> 201 { run } (
+//            the earlier implementation step / full command — a new run of the latest revision, or the Flow's idle run going on)
 //   current  GET  /api/v1/flows/{flow_id}/runs/current                 -> { run | null }
 //   pause POST /api/v1/runs/{run_id}/pause { reason? } -> { run } (Pause: running -> paused)
 //   stop POST /api/v1/runs/{run_id}/stop { reason? } -> { run } (Stop: stopping, then idle)
 //   resume   POST /api/v1/runs/{run_id}/resume { reason? }              -> { run }  (a paused run's own command)
 //   rewind   POST /api/v1/runs/{run_id}/nodes/{node_key}/time-machine (no body) -> { time_machine, run }
-//            (the earlier change the earlier implementation: the the earlier implementation Graph Time Machine of a done node and everything below it; 409
+//            (the earlier implementation Graph Time Machine of a done node and everything below it; 409
 //            `graph_time_machine_blocked` carries the assessment — its `reasons` and `impact` — in the params)
 //
 // a run also carries `pending_propagation_count` / `pending_node_keys` (cards approved
 // while it was stopped, their successors waiting) and each node `awaiting_approval` / `stage` (O1 / O2 §4-2).
 //
 // a run also carries its command (`mode`), `idle_reason`, the running / requested execution
-// counts with the Flow's `execution_limit`, and each node its attempt's `integration_status` and `hold`. the earlier implementation: and
-// each node its current `attempt_id` (kept only when sent). the earlier change the earlier implementation: and each node `node_running` (the
-// card's running lock a title save is refused by; kept only when sent). the earlier change the earlier implementation: and each node
+// counts with the Flow's `execution_limit`, and each node its attempt's `integration_status` and `hold`. and
+// each node its current `attempt_id` (kept only when sent). And each node `node_running` (the
+// card's running lock a title save is refused by; kept only when sent). And each node
 // `approval_wait_reason` (B-2) and the run `viewer.can_approve` (B-6), kept only when sent.
 //
 // The run events (P0008 §8.2 `graph_run_status_changed` / `graph_node_state_changed`) are refresh
@@ -49,7 +49,7 @@ function toRunNode(raw: Raw): FlowRunNode {
     // the card whose merge this one waits for (its node key), kept only when sent.
     ...('integration_blocked_by' in raw ? { integrationBlockedBy: str(raw.integration_blocked_by) } : {}),
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
-    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
+    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
     // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
@@ -216,7 +216,7 @@ export const voidFlowRunCommand = (flowId: string, cid: string) => readCommand(f
 export type FlowRunCommand = 'step' | 'full'
 
 /**
- * POST /api/v1/flows/{flowId}/runs — the earlier change the earlier implementation: one step / full command. The server starts a run of the
+ * POST /api/v1/flows/{flowId}/runs — one step / full command. The server starts a run of the
  * latest revision, or lets the Flow's idle run go on with the command; nothing else is called after it.
  */
 export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full', commandRequestId?: string): Promise<FlowRunAnswer> {
@@ -230,7 +230,7 @@ export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full'
   }
 }
 
-/** POST /api/v1/runs/{runId}/pause — the earlier change the earlier implementation: Pause (running -> paused, open nodes keep their work). */
+/** POST /api/v1/runs/{runId}/pause — Pause (running -> paused, open nodes keep their work). */
 export async function pauseFlowRun(runId: string, reason?: string): Promise<FlowRun> {
   try {
     const response = await postRequest<Raw>(`${runPath(runId)}/pause`, reason ? { reason } : {}, canvasHeaders())

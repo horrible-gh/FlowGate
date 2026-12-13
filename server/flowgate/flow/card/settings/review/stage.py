@@ -43,7 +43,7 @@ instruction stage (``node_dispatch``). When the AI run of that stage ends (``_af
   ``question_pending`` end, or nothing written by a clean end that asked: they wait, see below.)
 
 ``approve_instruction`` is that automatic approval (also the Graph's ``card_settings_ports.approve_instruction``
-handler, for an instruction found written when the stage starts). the earlier change the earlier implementation (T-3): it is the v0.2
+handler, for an instruction found written when the stage starts). It is the v0.2
 completion's own instruction approval (``card_completion.instruction``: the body gate, then the approved display written by
 the system, a written never submitted instruction opened — no v0.1 review transition, no TR approval hook, no Graph
 contact), the run issuer as ``requested_by`` only, binding nothing. A refusal is a system error of the instruction stage
@@ -292,7 +292,7 @@ def on_run_ended(run: dict) -> None:
 
             if not question_loop_wait.parked(run):
                 _after_review(flow_id, run)
-            # v02test.0051 the earlier implementation: parked at its hop boundary for its questions — the loop has not ended, nothing is
+            # parked at its hop boundary for its questions — the loop has not ended, nothing is
             # judged; ``question_wait.follow`` below puts the questions to the card's responder
         elif run.get("mode") == "single" and run.get("action_scope") in ("new", "edit"):
             stage = run_reads.instruction_node_of_ai_run(flow_id, run["run_id"])
@@ -305,7 +305,7 @@ def on_run_ended(run: dict) -> None:
             run_reads.settle_graph_run(flow_id)    # running while its review works, else the approval wait
         question_wait.follow(run)               # a responder's end, a question waiting for its responder
         if run.get("document_review_loop"):
-            # v02test.0051 the earlier implementation: answers given while this parked run was still finishing go on now that it ended
+            # answers given while this parked run was still finishing go on now that it ended
             question_wait.follow_parked_end(run)
 
 
@@ -468,7 +468,7 @@ def approve_instruction(flow_id: str, node: dict, doc_id: str, actor_user_id: st
     actor. With no issuer (``issuer_missing``), or on any refusal (``approval_refused``), nothing is approved (False) and
     why is recorded (B-1). the earlier change the earlier implementation (T-2 rework): no card approval takes it any more — a system error of
     the instruction stage; the callers start the result stage only after an approval (True) and the reconciliation
-    retries it. the earlier change the earlier implementation (K-6): ``expected_revision`` (the revision an assigned review
+    retries it. ``expected_revision`` (the revision an assigned review
     passed) is the revision approved or none; a revision moved meanwhile approves and records nothing
     (``auto_approval.REVISION_MOVED``: the caller hands the newer submission to its own review)."""
     key = node.get("node_key")
@@ -591,9 +591,9 @@ def _start_result_review(flow_id: str, run_id: str, node: dict, doc_id: str, sto
                          writer_first: bool = False) -> None:
     """The card's review loop of its AI result, for ``attempt_id``. With no reviewer or rework AI, or a refused start,
     nothing reviews it and ``review_not_started`` is recorded (B-1). ``hold``: the context the start is judged in (the
-    B-3 reconciliation's), else ``attempt_owns``. ``rework_only`` (F57 ⓪ rule 1): a card with no review — the writer's answer
+    B-3 reconciliation's), else ``attempt_owns``. ``rework_only``: a card with no review — the writer's answer
     rework loop (``fields.answer_rework_loop``), no review hop; the reviewer column falls back to the writer.
-    ``writer_first`` (F57 ⓪ rule 1, after answers): the rework AI is ``provider_id`` — the AI the asking run actually ran
+    ``writer_first`` (after answers): the rework AI is ``provider_id`` — the AI the asking run actually ran
     on — before the card's ``run_ai`` / assignee, so the AI that asked is the one that reworks with the answers."""
     key = node["node_key"]
     project_id = run_reads.project_of(flow_id)

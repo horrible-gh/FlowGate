@@ -114,7 +114,7 @@ def _auto_approved_body(label: str, locale: str) -> str:
 
 
 def _canonical_doc_module(project_id: str, group_id: str, requested: Optional[str]) -> str:
-    """Module a new document of ``group_id`` is numbered/stored under (v02gui.0012 0001-B item B)."""
+    """Module a new document of ``group_id`` is numbered/stored under."""
     from flowgate.workspace.project.repository import groups as db_groups
     from flowgate.workspace.project.repository import module_identifiers
     return module_identifiers.canonical_group_module(

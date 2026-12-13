@@ -291,7 +291,7 @@ function windowSub(item: QnaItemView): string {
 }
 
 /**
- * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; the earlier implementation: a
+ * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; a
  * superseded document too): the window says so.
  */
 const readOnlyReason = computed(() => {

@@ -295,7 +295,7 @@ _CORRUPT_RATIO = 0.5
 # emoji) alongside a corrupted run -- isascii() is False so the whole line was exempt;
 # (b) a pure-ASCII line where the corrupted run is diluted by enough surrounding text
 # that the run/visible-char ratio never reaches 0.5. "Why did it fail???" (3 marks) stays
-# clean; the the earlier implementation corpus's corrupted examples all carry 4+ consecutive marks.
+# clean; the earlier implementation corpus's corrupted examples all carry 4+ consecutive marks.
 _CORRUPT_RUN_LENGTH = 4
 _CORRUPT_RUN_RE = re.compile(r"\?{" + str(_CORRUPT_RUN_LENGTH) + r",}")
 

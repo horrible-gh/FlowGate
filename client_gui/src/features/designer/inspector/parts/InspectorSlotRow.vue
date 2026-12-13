@@ -464,7 +464,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   color: #9cb1c7;
 }
 
-/* a document without a body. the earlier change the earlier implementation (B4): the dashed frame is the line without a document's;
+/* a document without a body. the dashed frame is the line without a document's;
    a blank line keeps the usual frame (the document is there) and says "본문 비어 있음" in the muted words. */
 .inspector-slot.is-blank {
   border-color: #33506e;

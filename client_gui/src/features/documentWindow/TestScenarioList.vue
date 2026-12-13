@@ -1,6 +1,6 @@
 <template>
   <!-- the scenario list — the one view of a test card's cases and their recorded results. The inspector's
-       scenario window and the document window's scenario / report bodies draw this component (F172-16: the inspector's
+       scenario window and the document window's scenario / report bodies draw this component (the inspector's
        report window no longer draws the list again; it shows the tally, the failed / skipped cases and the comment). -->
   <div class="tsl" data-test="test-scenario-list">
     <div class="tsl-tally" data-test="test-scenario-tally">
@@ -14,7 +14,7 @@
         </tr></thead>
         <tbody>
           <tr v-if="!rows.length"><td :colspan="interactive ? 6 : 5" class="tsl-empty" data-test="test-scenario-empty">{{ t(k('empty')) }}</td></tr>
-          <!-- F172-16 (7): one click on the title (or anywhere on the row) opens the case window; ✎ stays as it was. -->
+          <!-- one click on the title (or anywhere on the row) opens the case window; ✎ stays as it was. -->
           <tr v-for="row in sortedRows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :class="{ 'tsl-row--open': interactive }" @click="interactive && emit('open', row.caseId)">
             <td class="tsl-id">{{ row.caseId }}</td>
             <td class="tsl-title"><button v-if="interactive" type="button" class="tsl-title-open" data-test="test-scenario-title" @click.stop="emit('open', row.caseId)">{{ row.title }}</button><template v-else>{{ row.title }}</template><span v-if="timeoutLabels?.[row.caseId]" class="tsl-timeout" :title="timeoutLabels[row.caseId]" data-test="test-scenario-timeout">⏱ {{ timeoutLabels[row.caseId] }}</span></td>
@@ -22,7 +22,7 @@
             <td class="tsl-remarks">
               <component :is="interactive ? 'button' : 'span'" v-if="row.openRemarks" :type="interactive ? 'button' : undefined" class="tsl-remark" :title="t(k('remarks_tip'), { n: row.openRemarks })" data-test="test-scenario-remarks" @click.stop="interactive && emit('remarks', row.caseId)">💬 {{ row.openRemarks }}</component>
             </td>
-            <!-- F172-16 (3): in a window that opens cases, 📎 is a button that opens the case's evidence windows. -->
+            <!-- in a window that opens cases, 📎 is a button that opens the case's evidence windows. -->
             <td class="tsl-evidence"><template v-if="row.evidence.total"><button v-if="interactive" type="button" class="tsl-clip" :title="t(k('evidence_tip'), { n: row.evidence.total })" data-test="test-scenario-evidence" @click.stop="emit('evidence', row.caseId)">📎 {{ row.evidence.total }}</button><span v-else :title="t(k('evidence_tip'), { n: row.evidence.total })" data-test="test-scenario-evidence">📎{{ row.evidence.total }}</span></template></td>
             <td v-if="interactive" class="tsl-open"><button type="button" class="tsl-edit" :aria-label="t(k('open'), { id: row.caseId })" :title="t(k('open'), { id: row.caseId })" data-test="test-scenario-open" @click.stop="emit('open', row.caseId)">✎</button></td>
           </tr>

@@ -98,7 +98,7 @@ class ApprovalFinalizeContext:
         if self.on_phase is not None:
             self.on_phase(name, evidence or {})
 
-# NR the earlier change — the approved v4 mockup drives the finalize
+# NR the approved v4 mockup drives the finalize
 # UI from two INDEPENDENT axes (scope of application x push to remote) instead of a flat card
 # list, so 6 actions fit where 4 used to. Published ADDITIVELY next to the legacy
 # `choices`/`aux_choices` (which stay exactly as they were) so an older client

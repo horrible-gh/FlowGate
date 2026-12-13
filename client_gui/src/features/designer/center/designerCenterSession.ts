@@ -346,7 +346,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   }
 
   /**
-   * "continue the original line" on a branch arrow (F116-2 mainline). The server numbers the lines not pinned
+   * "continue the original line" on a branch arrow. The server numbers the lines not pinned
    * yet again; the Flow is read again at once (after its saves) so the bands are drawn anew.
    */
   async function continueLine(flowId: string, edgeId: string): Promise<boolean> {
@@ -440,7 +440,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     return resolveRunStatus(runControl.available, state.runs[flowId], readyGraph(flowId))
   }
 
-  // the run's marks of a Flow's shown Graph (run/flowRunLock.ts); the earlier implementation: the lock stays
+  // the run's marks of a Flow's shown Graph (run/flowRunLock.ts); the lock stays
   // whatever the Graph's load (no ready Graph: the lock alone).
   function runMarks(flowId: string): FlowRunMarks {
     const { run, known, gateSource } = runStatus(flowId)

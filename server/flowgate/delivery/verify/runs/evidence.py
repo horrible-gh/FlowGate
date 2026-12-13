@@ -145,7 +145,7 @@ _EARLIER_NOTE = ("`attachments` holds the files the test report lists (result re
 
 
 def listing(doc, case_id=None, kind=None, review=False):
-    """The evidence files of a scenario. F134: every file says whether the report lists it (``in_report``). A report's
+    """The evidence files of a scenario. Every file says whether the report lists it (``in_report``). A report's
     reviewer (``review``) gets the report's files as ``attachments`` and the files of earlier runs apart, as
     ``earlier_attachments``: a run that uploads nothing left yesterday's files as the newest of one flat list, and the
     reviewer compared them with the report (another working directory, other durations) and rejected it."""
@@ -245,7 +245,7 @@ OUTPUT_LINES = 200
 
 def output_bytes(output: bytes) -> bytes:
     """what a code case's output file holds -- the bytes the command wrote, cut to their last
-    ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``) and, F172-14, to
+    ``OUTPUT_LINES`` lines when longer (``bytes.splitlines``: ``\\n``, ``\\r\\n``, ``\\r``) and to
     the last ``OUTPUT_BYTES`` bytes of those (``executor.OUTPUT_BYTES``; the first line kept may then start
     mid-line); the bytes kept are not changed or decoded (no strip, no added newline). Empty when the command
     printed nothing (the caller then writes the summary)."""

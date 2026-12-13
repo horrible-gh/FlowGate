@@ -1,5 +1,5 @@
 <template>
-  <!-- F172-16 (2): the report is not the scenario list again (that stays in the scenario window). It is the tally in one
+  <!-- the report is not the scenario list again (that stays in the scenario window). It is the tally in one
        line, one line per failed / skipped case (a passed case is only counted) and the overall comment. -->
   <ModelessShell kind-color="#f0a23a" v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(k('title'))"
     :initial-x="geometry('x', 130)" :initial-y="geometry('y', 100)" :initial-width="geometry('width', 860)" :initial-height="geometry('height', 600)"
@@ -13,7 +13,7 @@
       <table v-if="shownRows.length" class="report-cases" data-test="report-cases">
         <thead><tr><th>{{ t(s('id')) }}</th><th>{{ t(s('title')) }}</th><th>{{ t(s('result')) }}</th><th /></tr></thead>
         <tbody>
-          <!-- F172-16 (7): the same click as the scenario list — the title (or the row) opens the case window. -->
+          <!-- the same click as the scenario list — the title (or the row) opens the case window. -->
           <tr v-for="row in shownRows" :key="row.caseId" class="report-case" data-test="report-case" :data-case="row.caseId" :data-result="row.result" @click="openCase(row.caseId)">
             <td class="report-id">{{ row.caseId }}</td>
             <td class="report-title"><button type="button" class="report-title-open" data-test="report-case-title" @click.stop="openCase(row.caseId)">{{ row.title }}</button></td>
@@ -22,7 +22,7 @@
           </tr>
         </tbody>
       </table>
-      <!-- F172-16 (6): the app's Textarea / Button; who wrote it and when on the left; revert and save only with a change. -->
+      <!-- the app's Textarea / Button; who wrote it and when on the left; revert and save only with a change. -->
       <section class="report-comment" data-test="report-comment">
         <label :for="commentId">{{ t(k('comment')) }}</label>
         <Textarea :id="commentId" v-model="comment" :rows="4" data-test="report-comment-input" />
@@ -60,7 +60,7 @@ const rows = computed(() => card.value?.scenarioRows.value ?? [])
 const tally = computed(() => reportTally(rows.value))
 const shownRows = computed(() => reportRows(rows.value))
 function openCase(caseId: string) { card.value?.openWindow('case', caseId) }
-/** F172-16 (3): 📎 opens the case window and, once read, the case's evidence windows. */
+/** 📎 opens the case window and, once read, the case's evidence windows. */
 function openEvidence(caseId: string) { card.value?.openWindow('case', caseId, { evidence: true }) }
 /** Who recorded the result and, for a skip, why. */
 function resultTip(row: TestScenarioRow): string {
@@ -76,7 +76,7 @@ watch(savedComment, (value) => { if (!commentSaving.value) comment.value = value
 const tsDocId = computed(() => card.value?.view.value?.tsDocId ?? null)
 const commentChanged = computed(() => comment.value.trim() !== savedComment.value.trim())
 const commentReady = computed(() => !!tsDocId.value && !commentSaving.value && commentChanged.value && comment.value.trim().length > 0)
-/** F172-16 (6): the comment's own writer and time as the server recorded them with it. */
+/** the comment's own writer and time as the server recorded them with it. */
 const commentBy = computed(() => {
   const by = savedComment.value.trim() ? reportCommentBy(card.value?.view.value?.scenario?.overallCommentBy) : null
   if (!by) return ''

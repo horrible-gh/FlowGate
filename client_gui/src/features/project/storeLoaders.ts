@@ -188,7 +188,7 @@ export function confirmFlowGraphRevision(flowId: string, draftVersion: number, b
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
 }
 
-// the branch card's continuing arrow (F116-2 mainline).
+// the branch card's continuing arrow.
 export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
   return setFlowLineMainlineApi(flowId, source, target)
 }

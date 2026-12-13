@@ -102,7 +102,7 @@ export const DEFAULT_PALETTE_ITEMS: readonly BuiltinPaletteItem[] = [
 ]
 
 /**
- * the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
+ * the join card (node type `join`, palette id `join`, no document) — the only card that takes arrows
  * from two or more lines (requirement 3.3 / 3.4). Offered in the Canvas menu's add-card submenu next to the default
  * items, and shown by the Palette (PalettePanel) in the Control section after them, so it can be dragged or clicked like
  * any other card. It is still not one of DEFAULT_PALETTE_ITEMS (their list and names stay as they are). Its name is

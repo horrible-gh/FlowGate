@@ -287,7 +287,7 @@ def _require_enabled_config(project_id: str) -> dict:
 # folder. Resolve the base tree from the Git base_branch whenever integration is
 # ENABLED (mirroring the effective_src_root gate); a non-integrated or disabled
 # project keeps its project_settings.branch folder, so its behaviour never changes
-# (fallback-first, the earlier implementation).
+# (fallback-first).
 def base_branch_for(project_id: Optional[str]) -> Optional[str]:
     """Git base_branch when integration is enabled for the project, else None.
 

@@ -1,4 +1,4 @@
-// What the toolbar and the Flow tabs need to know about the terminal windows (0078 · 0001-R §3.1·§3.3):
+// What the toolbar and the Flow tabs need to know about the terminal windows:
 // - status: GET /terminal/status of the open Flow (null = not known / not asked: the button is not drawn);
 // - openFlows: the Flows that have a terminal window now (their tabs show `>_`);
 // - currentOpen: the open Flow has one (the toolbar button is lit with a dot).

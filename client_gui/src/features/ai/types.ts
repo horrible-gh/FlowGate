@@ -441,7 +441,7 @@ export interface AiExecutionPolicy {
   repeat_count_hard_max: number
 }
 
-// v02test.0089 my AI preferences (GET/PATCH /me/ai-preferences).
+// my AI preferences (GET/PATCH /me/ai-preferences).
 // title_provider: 'auto' (no pick of my own: the system rule), 'off', 'executor' (the AI that answered) or a provider id.
 // repeat_count_max: my own value (null = not set, 1~30); the effective value is mine, else repeat_count_default.
 export interface MyAiPreferences {

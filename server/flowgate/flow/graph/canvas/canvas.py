@@ -363,7 +363,7 @@ def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, 
 
 
 def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
-    """F116-5 (requirement 3.7): whether the lines the Canvas shows are git branches (``worktree``) or not
+    """whether the lines the Canvas shows are git branches (``worktree``) or not
     (``document_only``). The run the Canvas shows keeps the mode its first workspace preparation pinned
     (``join._run_mode``, the rule the join card and the line branches follow): a run started document-only stays so
     until the next run, even when git is linked meanwhile and the Flow gets a branch. With no run, or a run nothing was
@@ -374,7 +374,7 @@ def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
 
 def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None) -> dict:
     """``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
-    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, F116-3 ``lines.branch_of``). A line no card is on
+    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, ``lines.branch_of``). A line no card is on
     (a branch arrow straight into a join point) never gets a branch: null. Document-only (no Flow branch, or the shown
     run's pinned mode is ``document_only``: ``_branch_mode``): all null."""
     from flowgate.flow.graph.run.execution import lines as line_branches                 # noqa: PLC0415

@@ -238,7 +238,7 @@ def _log_review_annotation_failure(kind: str, slot: dict, bundle: dict, error) -
 def resolve_review_gate(bundle: dict) -> dict:
     """What happens next for the slot this chain is standing on.
 
-    `_derive_review_gate` is the gate as it always was. the earlier implementation: every approval it decides
+    `_derive_review_gate` is the gate as it always was. Every approval it decides
     -- a step that is not reviewed, a `pass`, a finite budget whose last rework landed --
     goes through `_answer_check_gate` first, so a document is never approved while an answer
     to a question about it is newer than every review it has had.
@@ -254,7 +254,7 @@ def resolve_review_gate(bundle: dict) -> dict:
 
 
 def _derive_review_gate(bundle: dict) -> dict:
-    """The review gate's own derivation, before the the earlier implementation answer check.
+    """The review gate's own derivation, before the earlier implementation answer check.
 
     Returns {stage: work|review|rework|stop, ...}. Every fact it reads is re-derived here
     and now — rounds used is `len(document_reviews)`, "a rework landed" is

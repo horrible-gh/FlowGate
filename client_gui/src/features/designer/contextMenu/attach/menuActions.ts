@@ -70,7 +70,7 @@ export interface MenuActionDiff {
  */
 export interface DesignerMenuServerDeps {
   /**
-   * The Group as the Project Explorer shows it now (display name, module key); null once gone. v02gui.0027: also whether
+   * The Group as the Project Explorer shows it now (display name, module key); null once gone. Also whether
    * it is archived and the server's count of all its Flows (`flowTotal`, archived and discarded included) when known.
    */
   readonly group: (projectId: string, groupId: string) => {
@@ -106,7 +106,7 @@ export interface DesignerMenuServerDeps {
   /** One file of the Flow's worktree against the project Base (read from the project's Git status, named in the diff). */
   readonly fileDiff: (projectId: string, flowId: string, path: string) => Promise<MenuActionResult<MenuActionDiff>>
   /**
-   * A short note outside a window (Download file runs without one). the earlier change F16: a function is called each time
+   * A short note outside a window (Download file runs without one). a function is called each time
    * the note renders, so its words follow a language switch; a string is shown as given.
    */
   readonly notify?: (message: string | (() => string), tone: 'success' | 'warning' | 'danger') => void

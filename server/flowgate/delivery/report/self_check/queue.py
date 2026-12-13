@@ -146,7 +146,7 @@ def wait_limit_sec() -> int:
 
 
 def wait_left_sec(row: dict | None) -> float:
-    """What a claimed request may still wait (F127-3: for the server's command RAM budget): its
+    """What a claimed request may still wait (for the server's command RAM budget): its
     wait limit counted from its wait clock (``enqueued_at``, restarted only by the queue's own
     re-queue), so the queue wait and the RAM wait share one deadline. A run without a wait clock
     (not a queue run) gets the whole limit; a request past its deadline gets 0 -- it starts only
@@ -169,7 +169,7 @@ def lease_sec() -> int:
 
 def worker_count() -> int:
     """How many queue workers may take runs right now: the Self-check command line's concurrency
-    (System > Command execution, F127-3), within the host cap. 0 = the line is refused."""
+    (System > Command execution), within the host cap. 0 = the line is refused."""
     from flowgate.infra.process import command_limits
     line = command_limits.limits(command_limits.SELFCHECK)
     return max(0, min(policy.host_capacity()[0], line.concurrency))
@@ -1184,7 +1184,7 @@ _COPY_PLACES_MAX = 4096
 
 def copy_of(row: dict) -> str | None:
     """the test copy a queue run uses -- ``{work}/test/flow`` or ``{work}/test/line/NN``
-    as its request recorded it (``meta.json``, F186-3), as ``copy_key`` (links resolved) -- the
+    as its request recorded it (``meta.json``), as ``copy_key`` (links resolved) -- the
     key of "the same worktree" for the one-run-per-worktree rule (``db.claim_next_queued``, which
     stores the claimed run's key for every worker). None when the run has no readable request of
     the known shape (not a queue run, its capture is gone, its meta is malformed: it fails on its
@@ -1213,7 +1213,7 @@ def copy_of(row: dict) -> str | None:
 
 def dispatch_once() -> bool:
     """Claim the next queued run this host has room for and drive it to its end (in this
-    thread). False = nothing was claimed. F186-4: a request whose worktree (its test copy) an
+    thread). False = nothing was claimed. a request whose worktree (its test copy) an
     active run is using is skipped for the next one (``copy_of``)."""
     from flowgate.infra.process import command_limits
     instance_id, node = _instance()

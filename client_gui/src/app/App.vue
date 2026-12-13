@@ -111,7 +111,7 @@ function closeDesigner(): void {
 </script>
 
 <style scoped>
-/* Outer shell is one column: Topbar row over the body row (the earlier implementation: never reuse v0.1's
+/* Outer shell is one column: Topbar row over the body row (never reuse v0.1's
    shared two-column `.app-shell` grid, which trapped routed content in a sidebar-width
    cell). The sidebar/content split is the body's own grid below. */
 .gui-app-shell {

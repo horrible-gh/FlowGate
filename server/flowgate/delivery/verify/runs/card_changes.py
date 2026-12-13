@@ -1,4 +1,4 @@
-"""F81 mutation policy shared by human, worker and generated document saves."""
+"""mutation policy shared by human, worker and generated document saves."""
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec

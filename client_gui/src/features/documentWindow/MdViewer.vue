@@ -111,7 +111,7 @@ const status = computed<DocumentBodyStatus>(() => ({
   recovering: recovering.value,
 }))
 
-// gfm: GitHub-Flavored Markdown (tables, etc.) — v0.1 the requirement #3. the earlier change the earlier implementation: the same renderer is the shared
+// gfm: GitHub-Flavored Markdown (tables, etc.) — v0.1 the requirement #3. the same renderer is the shared
 // factory (core/markdown) the run result details render AI messages with.
 const mdRenderer = createMarkdownRenderer({ copyLabel: () => t(k('copy_code')) })
 

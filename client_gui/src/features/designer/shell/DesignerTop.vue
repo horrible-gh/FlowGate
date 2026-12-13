@@ -1,11 +1,11 @@
 <template>
-  <!-- Final container for the Designer's top band. the earlier change: stacks the
+  <!-- Final container for the Designer's top band. Stacks the
        real Header / Menu Bar / Toolbar parts and owns only their order and row heights. What
        each part shows comes from the Shell as props, and every part event passes straight up
        to the Shell — this container handles none of them itself. the earlier change the earlier implementation /
        the Shell's menu targets go to the Menu Bar (item availability) and the open
        Flow among them to the Toolbar (dimmed and unavailable without one); the recent Project /
-       Group / Flow lists go to the Menu Bar's recent submenus. the earlier change the earlier implementation: the open Flow's
+       Group / Flow lists go to the Menu Bar's recent submenus. the open Flow's
        server run status goes to the Toolbar's run dot (F2-1: with its waiting cards).
        the menu targets also go to
        the Toolbar's Sort / Layout ▾ (the same availability as the Edit menu's Sort / Layout).

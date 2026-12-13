@@ -23,7 +23,7 @@ from flowgate.workspace.voice.runtime import Runtime, convert
 
 log = logging.getLogger(__name__)
 CATALOG = json.loads(Path(__file__).with_name("voice_catalog.json").read_text(encoding="utf-8"))
-# Models removed from the product (F86-7 U1). They are never installed, selected or
+# Models removed from the product. They are never installed, selected or
 # activated again; files already on a user's disk are reported, never deleted here.
 RETIRED_MODELS = {
     ("sherpa-onnx", "sensevoice-small-int8"): {

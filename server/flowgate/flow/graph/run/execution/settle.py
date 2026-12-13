@@ -273,10 +273,10 @@ def _assignment_unreadable(ctx, row: dict) -> bool:
 
 
 def working(ctx, rows: list[dict]) -> bool:
-    """Only requested/running AI executions count; a person's approval wait does not. the earlier implementation: so does an execution's
+    """Only requested/running AI executions count; a person's approval wait does not. So does an execution's
     run-end hand-off in flight on a running / paused run (``execution_store.handing_off``) — between an execution's
     ledger end and the stage that follows it (the result stage after its instruction, the result's review or approval)
-    the run is not idle. It never wakes an idle run. the earlier implementation: neither is a running / paused run with an approved result
+    the run is not idle. It never wakes an idle run. Neither is a running / paused run with an approved result
     whose merge is pending or in progress (``result_merge.in_progress``). An idle run is woken by its integration
     itself (``result_merge._wake``), never by a settlement."""
     from flowgate.flow.graph.run.execution import store as execution_store

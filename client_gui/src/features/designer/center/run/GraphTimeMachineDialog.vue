@@ -126,7 +126,7 @@
 <script setup lang="ts">
 // Input: the session's dialog (designerCenterSession `timeMachine`), the Flow's card titles (node key -> title) and
 // card numbers (node key -> canvas cardRef.local, e.g. "#2").
-// Output: `confirm` (run it), `close` and `open-conflict` (F99-4: the parked conflict session's window). Never calls an API itself.
+// Output: `confirm` (run it), `close` and `open-conflict` (the parked conflict session's window). Never calls an API itself.
 import { computed, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '../../../../components/ui/Button.vue'

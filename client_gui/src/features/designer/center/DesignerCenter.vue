@@ -6,11 +6,11 @@
        S3+S4: the Canvas's structure edits go to the session's draft actions.
        Revert / verification / Run are toolbar tools. No
        Edit / Finish editing — a Flow that already ran is edited right on the Canvas (the session picks
-       what it shows). the earlier implementation: nothing is laid over the Canvas — no saving / refused-save /
+       what it shows). Nothing is laid over the Canvas — no saving / refused-save /
        Verification note (the edit note is gone); a refused save reads the Flow again by itself, and the
        problems a Verification or a refused Run reported only mark their cards / lines on the Canvas.
        the session's [선택] mode and the Flow's whole Selection go to the
-       Canvas, and the Selection it reports in that mode comes back to the session. the earlier change the earlier implementation: a
+       Canvas, and the Selection it reports in that mode comes back to the session. a
        drop of one card or of the selection goes to the session as one move (one undo entry).
        the density's move step (`move-step`, the Shell's) goes to the Canvas.
        a card's [승인] goes to the session (approveNode); its refusal is the run band's toast.

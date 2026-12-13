@@ -58,7 +58,7 @@ export default {
       system: `${PRODUCT_NAME}`,
       sending: '보내는 중',
       failed: '전송하지 못했습니다.',
-      // flowgate.v02gui.0007 A: the failed bubble's short reason.
+      // the failed bubble's short reason.
       failure: {
         rejected: '서버가 메시지를 거부했습니다',
         forbidden: '권한이 없습니다',
@@ -172,7 +172,7 @@ export default {
       too_large: '파일이 커서 내용을 비교하지 않습니다.',
       empty: '내용 차이가 없습니다.',
       more_lines: '{n}줄 더 있음',
-      // flowgate.v02test.0031 B/C: change window view mode, full text basis and context projection wording.
+      // change window view mode, full text basis and context projection wording.
       mode_label: '보기 방식',
       mode_changes: '변경',
       mode_full: '전체',
@@ -188,7 +188,7 @@ export default {
       // messages sent while the AI answered wait for the answer after it.
       follow_up_waiting: '이어 답변 대기',
       follow_up_waiting_count: '{n}개',
-      // flowgate.v02test.0067 card 3: stop the running answer now and answer again.
+      // stop the running answer now and answer again.
       follow_up_reply_now: '멈추고 재답변',
       follow_up_reply_now_stopping: '멈추는 중…',
       follow_up_reply_now_edit_warning: '하던 수정이 중간까지 남을 수 있음',
@@ -362,7 +362,7 @@ export default {
       no_provider: '호출할 수 있는 AI가 없습니다',
       invoke_failed: 'AI를 호출하지 못했습니다',
       cancel_failed: 'AI 호출을 중지하지 못했습니다',
-      // flowgate.v02gui.0011 B — a stop pressed before the AI call started.
+      // a stop pressed before the AI call started.
       start_stopped: 'AI 호출을 중지했습니다. 보낸 메시지는 저장돼 있습니다',
       cancel_unconfirmed: '중지 요청의 결과를 확인하지 못했습니다. 다시 눌러 주세요',
       mention_failed: '멘션을 만들지 못했습니다',

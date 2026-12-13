@@ -484,7 +484,7 @@ def _register_tsr_workflow_result(
 
 
 def _maybe_chain_auto_approve_tsr(doc: dict, tsr_doc_id: str) -> None:
-    """Unmanned-chain gate passage for an auto-assembled TSR (the earlier change).
+    """Unmanned-chain gate passage for an auto-assembled TSR.
 
      deliberately left the TSR gate to "a human or an unmanned-chain approval procedure"; this is
     the latter. Chain detection is the consumed test_run token for this TS: only the

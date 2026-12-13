@@ -3,7 +3,7 @@
 // the same constants, layering by depth, collision rule and projections — so the same input gives the
 // same coordinates. No new rule: the one addition is `scale` (1 = the server's spacing), which multiplies
 // every spacing — column step, stack step, row offsets and collision step; the collision box is the card's
-// footprint and stays. the earlier change the earlier implementation: the Designer's auto-layout uses 1 — the density is a drag
+// footprint and stays. the Designer's auto-layout uses 1 — the density is a drag
 // step (top/designerTop.ts DENSITY_MOVE_STEP), not this scale.
 //
 // For a shown Graph (`autoLayoutPlacements`) the input is what the server's projection holds: Graph /

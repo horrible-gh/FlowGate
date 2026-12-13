@@ -253,7 +253,7 @@ export const useAuthStore = defineStore('auth', () => {
     authRedirect.toDashboard()
   }
 
-  // v02test.0090 (OS sign-in): the server says whether OS authentication (Linux PAM / Windows
+  // OS sign-in: the server says whether OS authentication (Linux PAM / Windows
   // LogonUser) can be used. Anything but an explicit true — including a failed read or an older
   // server without the route — leaves the OS button off.
   async function loadLoginOptions() {

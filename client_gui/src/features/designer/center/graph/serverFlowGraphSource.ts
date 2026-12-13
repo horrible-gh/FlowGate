@@ -75,12 +75,12 @@ export interface FlowCanvasLoaders {
   resumeFlowRun?(runId: string): Promise<FlowRun>
   /** Pause; absent = the Designer cannot pause. */
   pauseFlowRun?(runId: string): Promise<FlowRun>
-  /** a card's [승인] (O1 0005-TR §4-1); absent = the Canvas approves nothing. */
+  /** a card's [승인]; absent = the Canvas approves nothing. */
   /** a done card's Graph Time Machine; absent = none. */
   timeMachineFlowRunNode?(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }>
   /** a card's title save; absent = no inline title edit. */
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
-  /** a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
+  /** a branch card's continuing arrow; absent = no such arrow menu. */
   setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
   /** the server's document delete (an orphan empty document card). */
   deleteFlowDocument?(docId: string): Promise<void>

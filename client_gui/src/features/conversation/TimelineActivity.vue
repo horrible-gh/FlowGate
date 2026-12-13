@@ -446,7 +446,7 @@ const statusText = computed(() => {
   return known || a.text || a.code || ''
 })
 
-// ── F107-14: the last message of a run that ended without a reply turn ──
+// ── the last message of a run that ended without a reply turn ──
 /** the preview under a `run_no_reply` line, or null (no message, or not a remote CLI run: the badge stays alone). */
 const dying = computed(() => {
   const a = props.activity

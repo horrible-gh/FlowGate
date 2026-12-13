@@ -440,7 +440,7 @@ def _dispatch_question_responder(run: dict) -> None:
         )
 
 
-# ── the earlier implementation: a question left open by a hop that DID produce its document ───────────────
+# ── a question left open by a hop that DID produce its document ───────────────
 #
 # everything above starts from a hop that stopped WITHOUT its document
 # (`stop_code == "question_pending"`, set by worker._retry_eligible's `outcome != "complete"`

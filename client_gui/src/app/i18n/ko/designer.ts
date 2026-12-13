@@ -30,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: '실행 중', paused: '일시정지', stopping: '중지 중' },
     tab_chat: '채팅 AI 응답 중',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AI 해결 중', resolving_progress: 'AI 해결 중 · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: '아카이브됨',
@@ -192,14 +192,14 @@ export default {
     // a needs_intervention card's known reason as a sentence (cardStateReasonText); other reasons are shown as sent.
     card_intervention_reasons: {
       review_count_exhausted: '검수 횟수를 모두 사용했고 마지막 수정본은 아직 검수되지 않았습니다. `다음 단계` 또는 `전체 실행`으로 다시 검수하세요. 승인만으로는 완료되지 않습니다.',
-      // flowgate.v02gui.0015 T3
+
       action_required_new_attempt: 'Q&A 답변에서 새 attempt가 필요하다고 정했지만 아직 열리지 않아 카드를 다시 부르지 않았습니다. `다음 단계` 또는 `전체 실행`을 누르면 새 attempt로 다시 엽니다. 검토 중인 카드는 중지한 뒤 실행하세요.',
       // flowgate.v02test.F134
       review_retry_exhausted: '검수가 통과하지 못한 채 끝나 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
       // flowgate.v02test.F166-3
       review_chain_limit: '서버가 스스로 이어 연 검수가 상한에 닿아 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
     },
-    // flowgate.v02test.F98-4 — an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
+    // an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
     // other causes are shown as sent (cardInterventionCauseText).
     card_intervention_causes: {
       model_not_found: '모델을 지원하지 않음',
@@ -207,11 +207,11 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
-      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      // the review loop's own stops, shown as the sentence alone.
       auto_reject_failed: '검수 결과로 자동 반려하지 못함',
       awaiting_author_revision: '작성자의 수정 대기',
     },
-    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
       owner_inactive: '카드 AI 소유자 계정 비활성',
@@ -221,7 +221,7 @@ export default {
       project_inactive: '프로젝트가 비활성',
       owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
       stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
-      // F138 v3 §2: the role assignment stage's causes
+      // the role assignment stage's causes
       system_ai_disabled: '관리자가 카드 AI를 꺼 둠',
       ai_deleted: '카드 AI가 삭제됨',
       ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
@@ -260,7 +260,7 @@ export default {
       writing_result: '◌ 결과 작성 중',
       working: '◌ 실행 중',
       awaiting_approval: '승인 대기',
-      // flowgate.v02.0105 T#2 (B-5): an automatic approval that was missed or failed (the reason is in the tooltip).
+      // an automatic approval that was missed or failed (the reason is in the tooltip).
       auto_approval_failed: '자동 승인 실패',
       approved: '완료',
       rejected: '반려됨',
@@ -268,7 +268,7 @@ export default {
       pending: '준비',
       closed: '닫힘',
     },
-    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: '승인',
       hint: '이 카드의 지시서와 결과를 승인합니다',
@@ -435,7 +435,7 @@ export default {
     archived: '아카이브',
     cards: '카드',
     enter_open: 'Enter 열기',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before 열기.
     no_project: '프로젝트를 여세요',
     open_project: '프로젝트 열기',
   },

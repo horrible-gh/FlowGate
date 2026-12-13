@@ -1,4 +1,4 @@
-"""CRUD for the user_ui_settings table (the earlier change, ).
+"""CRUD for the user_ui_settings table.
 
 One row per user, holding the non-chat UI preferences.  Today that is a single column,
 ``ai_finished_card_retention_minutes`` — how long a finished AI-run card survives in the

@@ -8,7 +8,7 @@
 // - allowed with warnings: structures whose execution rule is still undecided — a
 //   branch (Q-2), a join (Q-4) or a cycle (Q-6). They can be saved in a draft but block
 //   confirmation until the rule is decided (`rule_undecided`).
-// - the earlier change the earlier implementation: refused, a card connected to itself (`self_edge`). Since the earlier change every cycle is a
+// - refused, a card connected to itself (`self_edge`). Since the earlier change every cycle is a
 //   validation error (rule 4), and the Canvas never draws a self edge (vueFlowMapping), so one taken here could
 //   neither be seen nor removed while it kept the draft from being confirmed — no run of the Flow started.
 import type { DraftModel } from './draftModel'

@@ -1,5 +1,5 @@
 // what a Flow's run means for editing and for the Canvas lines, by the server's rules
-// (flowgate.flow.graph.run.editing, the earlier implementation). Pure: no Vue, no transport.
+// (flowgate.flow.graph.run.editing). Pure: no Vue, no transport.
 //
 // - Run lock: a run that is running, paused or stopping locks every structure edit of its Flow (Canvas: nodes and
 //   lines added / removed / changed; Inspector: card settings). Viewing, panning, zooming and moving cards stay.
@@ -122,7 +122,7 @@ export function discardDeleteLock(lock: FlowEditLock, graph: FlowGraph | null, r
   return run?.status === 'running' || run?.status === 'paused' ? null : lock
 }
 
-/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run; F154-6: not a discarded card). */
+/** Ids of the protected nodes of `graph` (done / open / review in the Flow's run; not a discarded card). */
 export function protectedNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Set<string> {
   const out = new Set<string>()
   for (const [id, nodeRun] of nodeRunsOf(graph, run)) {

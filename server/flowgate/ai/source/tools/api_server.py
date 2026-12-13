@@ -328,7 +328,7 @@ def definitions_for_run(run: dict) -> list[dict]:
     names += [name for name, op in SOURCE_OPS.items() if op in allowed_ops]
     if tr_edit or _is_tr_new(bound):
         # 0652/0656: TR edit uses Self-check as its execution path; TR review validates the live
-        # worktree plus read-only Self-check evidence. the earlier implementation: a TR(new) worker runs it too,
+        # worktree plus read-only Self-check evidence. a TR(new) worker runs it too,
         # before its TR exists; the runs are owned by its token and linked on registration.
         names += list(SELF_CHECK_NAMES)
     elif tr_review:

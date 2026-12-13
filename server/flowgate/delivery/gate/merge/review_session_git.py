@@ -82,7 +82,7 @@ def _audit_keeps_stderr(operation: str, args: list[str], kwargs: dict) -> bool:
         return False
     return (operation not in _NETWORK_GIT_COMMANDS
             and _git_subcommand(args) not in _NETWORK_GIT_COMMANDS)
-# ── the earlier change the earlier implementation: the one way the server aborts a merge ─────────────
+# ── the one way the server aborts a merge ─────────────
 #
 # merge 457 (0036 → feature/v0.2.0): `git merge --abort` exited 128 five times with
 # "Entry '<path>' not uptodate. Cannot merge." although nothing was modified — a staged

@@ -176,7 +176,7 @@ def _require_started_cards_stay(flow_id: str, record: Optional[dict], source: st
 
 
 def pin_line(flow_id: str, node_key: str) -> Optional[int]:
-    """Inside the caller's Flow guard (F116-3, at the line's branch creation): pin the line ``node_key`` is on now, with
+    """Inside the caller's Flow guard (at the line's branch creation): pin the line ``node_key`` is on now, with
     ``node_key`` as its first card. Returns the pinned number (None: the card is on no line). Pinning again is a no-op."""
     lines = lines_of(flow_id, _definition(flow_id))
     number = lines.line_of.get(node_key)

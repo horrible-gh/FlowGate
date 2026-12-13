@@ -262,7 +262,7 @@ class OutputProgress:
 
 
 # what a command's output evidence keeps -- its last OUTPUT_LINES lines as the bytes it wrote
-# (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. F172-14: and at most
+# (``delivery/verify/runs/evidence.OUTPUT_LINES``), apart from the 64 KiB text tail. And at most
 # OUTPUT_BYTES of them per stream (``evidence.output_bytes`` uses this value too): when the last OUTPUT_LINES
 # lines are longer, only their last OUTPUT_BYTES bytes are kept and the first of them may start mid-line.
 OUTPUT_LINES = 200
@@ -333,12 +333,12 @@ class ProcessControl:
         self._lock = threading.Lock()
         self.progress = None
         self.slot = None        # command_limits.Slot of the command, when it has one
-        # F172-12 (Windows): the system time (FILETIME, 100 ns units) taken right before the suspended target
+        # (Windows): the system time (FILETIME, 100 ns units) taken right before the suspended target
         # was resumed -- it runs no instruction before that moment
         self.began = None
 
     def cancel(self) -> bool:
-        """Deliver the stop. False = it could not be delivered (the earlier implementation: reported to the
+        """Deliver the stop. False = it could not be delivered (reported to the
         canceller); the worker's tree proof still decides whether the run may end."""
         with self._lock:
             if self.owner:
@@ -392,14 +392,14 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
           cpu_limit: int | None = None, target: ExecTarget | None = None,
           slot=None) -> tuple[ProcessControl, dict]:
     """``job_name`` (Windows): create the run's Job under that name so a later server can open
-    it and prove it empty (Self-check, the earlier implementation). A name already in use fails the spawn.
+    it and prove it empty (Self-check). A name already in use fails the spawn.
 
     ``cpu_limit``: the run's reservation R. The whole tree is limited to R logical
     processors before the target runs any code -- the Job's affinity (Windows), the
     supervisor's own processor set inherited by the target (POSIX). A limit that cannot be set
     fails the spawn like an owner that cannot be set up; no tree runs without it.
 
-    ``record(stage, ownership)`` (Self-check, the earlier implementation) persists what is known before it is
+    ``record(stage, ownership)`` (Self-check) persists what is known before it is
     needed: ``"spawning"`` right before the first Popen, ``"spawned"`` right after each Popen
     -- on Windows before the Job assignment. A failing record fails the spawn.
 
@@ -567,7 +567,7 @@ def _measured(control: ProcessControl, result: ExecutionResult) -> ExecutionResu
 
 
 def _windows_now() -> int | None:
-    """F172-12 (Windows): the system time now as a FILETIME value (100 ns since 1601, UTC) -- the clock the
+    """(Windows): the system time now as a FILETIME value (100 ns since 1601, UTC) -- the clock the
     kernel's process exit time is kept in. None when it cannot be read."""
     try:
         from ctypes import wintypes
@@ -582,7 +582,7 @@ def _windows_now() -> int | None:
 
 
 def _windows_exit_time(handle) -> int | None:
-    """F172-12 (Windows): when the process of ``handle`` exited, as the kernel recorded it (GetProcessTimes'
+    """(Windows): when the process of ``handle`` exited, as the kernel recorded it (GetProcessTimes'
     exit time, a FILETIME value). None while it runs or when it cannot be read."""
     try:
         from ctypes import wintypes

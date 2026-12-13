@@ -15,7 +15,7 @@ export default {
     "stage": {"waiting": "대기", "writing": "시나리오 작성 중", "ready": "실행 대기", "running": "실행 중 {done}/{total}", "confirm": "확인 필요 {count}", "complete": "완료", "unchecked": "기준 미확인"},
     "card": {"confirmed_counts": "통과 {pass}/{total}", "report_upload_off": "레포트는 케이스 결과로 서버가 다시 만듭니다", "run": "테스트 코드 실행", "cancel": "테스트 실행 취소", "write": "＋ 작성", "edit": "✎ 편집", "absent": "없음", "written": "작성 완료", "writing": "작성 중", "to_ai": "→ 시나리오 작성 AI", "reviews": "검수 · 반려 {count}", "history_all": "검수 · 반려 전체보기", "rejected": "반려", "run_number": "실행 #{n}", "follow": "후속 전달", "case_count": "{count} 케이스", "human_count": "사람 확인 {count}", "ignore_count": "실패 무시 {count}", "no_code_count": "코드 없음 {count}", "counts": "통과 {pass} · 실패 {fail} · 막힘 {blocked} · 미실행 {notRun}", "run_counts": "통과 {pass} · 대기 {pending}", "confirmed": "확인 완료", "gate_blocked": "다음 단계 중단", "code_summary": "{file} 외 {n}개", "ai_count": "AI 확인 {count}"},
     "guard": {"save_first": "케이스를 저장한 뒤 결과를 기록할 수 있습니다", "instruction_omitted": "지시서를 생략하도록 설정했습니다", "writing": "시나리오를 작성하는 중입니다", "approved": "승인된 문서라 편집할 수 없습니다", "unconnected": "연결 예정", "no_result": "아직 표시할 실행 결과가 없습니다", "no_case": "아직 표시할 시나리오가 없습니다", "case_unavailable": "이 케이스는 개별 코드 실행을 지원하지 않습니다", "server_result": "서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다", "save_failed": "케이스를 저장하지 못했습니다", "placing": "카드를 저장하는 중입니다", "locked": "실행 중이라 설정을 바꿀 수 없습니다", "not_read": "설정을 불러오는 중입니다"},
-    // the v7 slot lines; flowgate.v02.0053 T#5 — 지시서 · 시나리오 · 레포트 (no type
+    // the v7 slot lines; 지시서 · 시나리오 · 레포트 (no type
     // code), `empty.*` the hollow dot's tooltip on a line without a document.
     slot: {
       instruction: '지시서',

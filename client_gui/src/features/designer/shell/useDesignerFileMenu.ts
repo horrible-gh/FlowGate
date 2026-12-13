@@ -130,7 +130,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   // Every way of opening a Flow ends here — the Explorer's double click / Enter (`reveal` false:
   // the Explorer already shows that selection), Flow Open…, Recent Flow and a new Flow (`groupName`:
-  // the name the create dialog showed, since the tree cache is being re-read at that moment). F148-3: a Flow of any
+  // the name the create dialog showed, since the tree cache is being re-read at that moment). a Flow of any
   // Project opens as one more tab.
   function openFlow(payload: ProjectExplorerFlowEvent, reveal: boolean, groupName?: string) {
     center.openFlow(payload)

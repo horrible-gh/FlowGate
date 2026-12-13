@@ -11,7 +11,7 @@ Listed for the directory move (WP Appendix A): ``graph_workflow.services.result_
 ``services.ai_invoke.runtime.get_run_record`` (the provider a review run actually ran on).
 
 (T-3): what the removed card approval (``card_approval``) took from the v0.1 code and
-the completion still needs moved here — the card lines an ended attempt left behind (``stale_documents``, the earlier implementation) — with
+the completion still needs moved here — the card lines an ended attempt left behind (``stale_documents``) — with
 the read-only gates the v0.1 approval asked (a readable, non-blank body; a TSR's test gate), which are now the v0.2
 completion's own judgement (``card_completion.gates``), and the system's write of an approved instruction
 (``write_instruction_approved``: no v0.1 review transition, no TR approval hook, no Graph contact). Listed for the directory
@@ -178,7 +178,7 @@ def run_jobs(jobs: list) -> None:
     run_service.run_jobs(jobs)
 
 
-# ── the earlier change the earlier implementation (T-3): moved from the removed card approval, and the completion's own gates ──────────────
+# ── moved from the removed card approval, and the completion's own gates ──────────────
 
 def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
     """(TR question 440, moved from ``card_approval`` by T-3): the card's documents
@@ -196,7 +196,7 @@ def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, old_tokens)}
     live_tokens = run_store.token_ids(run_row["run_id"], node_key)
     live = {d["doc_id"] for d in registered_documents(flow_id, live_tokens)} if live_tokens and old else set()
-    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, old_tokens, old - live)   # F134
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, old_tokens, old - live)
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
     return without_carried(flow_id, node_key, stale)
 

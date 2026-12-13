@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3 "방침": the policies the AI follows, one sub-item per policy listed on the left (POLICY_SECTIONS).
+// "방침": the policies the AI follows, one sub-item per policy listed on the left (POLICY_SECTIONS).
 // Question is the question policy box with its "Decide with AI"; report and test use the same box
 // told its section (POLICY_SECTIONS[].props).
 import { computed, ref } from 'vue'

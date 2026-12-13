@@ -10,7 +10,7 @@ performs exactly that action.
 
 The order of the checks is the earlier implementation:
 
-1. (lock, kind re-check and the the earlier implementation preservation gate run before this table)
+1. (lock, kind re-check and the earlier implementation preservation gate run before this table)
 2. cycle budget spent (counted before this cycle) → ``exhausted`` without any remote
    contact
 3. local checkout: HEAD == publish commit, no MERGE_HEAD, clean tracked files;

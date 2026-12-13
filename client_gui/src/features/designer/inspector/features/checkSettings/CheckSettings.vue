@@ -158,7 +158,7 @@ const safetyLock = computed(() => props.view ? !props.view.connected : (shown.va
 const refreshing = computed(() => !props.view && (card.status.value === 'loading' || card.refreshing.value))
 
 /**
- * Nothing can change now (a safety lock): the controls are off, the lock reason their tooltip. the earlier change the earlier implementation: a save
+ * Nothing can change now (a safety lock): the controls are off, the lock reason their tooltip. a save
  * on its way (the changes are queued) or a read in flight (the shown values stay) does not switch any control off.
  */
 const off = computed(() => safetyLock.value)

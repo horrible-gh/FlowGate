@@ -21,7 +21,7 @@ canvas events are left for after the commit.
   ``deletable.links_ambiguous``, the context read answers the same). The save does not take the join rule: deleting a
   join card where two lines meet joins both lines to the one card after it, which is not refused (422
   ``graph_join_card_required``) but left marked ``join_card_needed``, as a Flow drawn before the rule is.
-- A running / paused Flow: in the same guard the card is discarded (``discard.change``) and then deleted (F154-8: such a
+- A running / paused Flow: in the same guard the card is discarded (``discard.change``) and then deleted (such a
   save may only drop discarded cards and their arrows). The arrows that join the cards before and after the card
   (A -> B -> C becomes A -> C) are such a save when each one only bypasses the discarded card: ``editing.discard_deletion``
   / ``discard_candidate`` take a new arrow only along a path of the run's execution revision that runs through the

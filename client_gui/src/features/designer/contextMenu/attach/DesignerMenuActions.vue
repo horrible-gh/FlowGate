@@ -18,7 +18,7 @@
     @close="close"
   >
     <template #header="{ titleId }">
-      <!-- a confirm leads with a large icon badge above the title; v02gui.0029: an input
+      <!-- a confirm leads with a large icon badge above the title; an input
            window has a small badge beside its title; Confirm changes keeps the plain title row. The close button is the shared
            line icon either way. -->
       <div class="dma-head" :class="{ 'is-hero': look !== 'plain', 'is-compact': look === 'compact', 'is-danger': look !== 'plain' && danger }" :data-look="look">
@@ -76,7 +76,7 @@
         </template>
 
         <!-- Archive Group: display-only; the Group's Flows, documents, runs and Git stay as they are. -->
-        <!-- 0016-CH option B: title → the one key sentence → the Group in its own box → the supporting points → buttons. -->
+        <!-- title → the one key sentence → the Group in its own box → the supporting points → buttons. -->
         <template v-else-if="shown.kind === 'group.archive'">
           <p class="dma-lead" data-test="dma-group-archive-note">{{ t('archive.note') }}</p>
           <div class="dma-target" data-test="dma-fact-target" :data-label="t('group')">
@@ -91,7 +91,7 @@
           </ul>
         </template>
 
-        <!-- Delete Group (v02gui.0027 0008-T): an empty Group only. With Flows (archived and discarded count) nothing is deleted:
+        <!-- Delete Group: an empty Group only. With Flows (archived and discarded count) nothing is deleted:
              the window says why and offers Archive instead. Only the Group's record goes; no history is erased. -->
         <template v-else-if="shown.kind === 'group.delete'">
           <Alert v-if="deleteBlockedShown" tone="danger" class="dma-alert" data-test="dma-group-delete-blocked"
@@ -108,7 +108,7 @@
           </ul>
         </template>
 
-        <!-- Flow Delete = the existing dispose (DC). v02gui.0029: the Group delete's look — one sentence, the Flow in its box,
+        <!-- Flow Delete = the existing dispose (DC). The Group delete's look — one sentence, the Flow in its box,
              two points, then the required reason; a reason chip only fills the input (it can still be edited). -->
         <template v-else-if="shown.kind === 'flow.delete'">
           <ul class="dma-points" data-test="dma-dispose-points">
@@ -185,7 +185,7 @@
           </ul>
         </template>
 
-        <!-- Delete (Files / Folder). v02gui.0029: titled Delete file / Delete folder; the name large in a red-edged box, its folder faint;
+        <!-- Delete (Files / Folder). Titled Delete file / Delete folder; the name large in a red-edged box, its folder faint;
              what goes with it and that it cannot be undone as red points. -->
         <template v-else-if="shown.kind === 'folder.delete' || shown.kind === 'file.delete'">
           <ul class="dma-points is-warn" data-test="dma-remove-points">
@@ -334,7 +334,7 @@ const flowNow = computed(() => {
 })
 const currentName = computed(() => groupNow.value?.name ?? flowNow.value ?? '')
 /**
- * 0016-CH option B / v02gui.0029: how a window looks — `hero` = a confirm (the large badge above the title, the target
+ * how a window looks — `hero` = a confirm (the large badge above the title, the target
  * box, the point list, wide buttons), `compact` = an input window (a small badge beside the title, the same box and wide
  * buttons), `plain` = Review changes (the title row and its facts).
  */
@@ -387,7 +387,7 @@ function parentOf(path: string): string {
 /**
  * the target box of the windows other than the Group ones (they draw their own) and Review changes (its facts):
  * the Flow with its identifier, the file / folder by its name with its folder, or the folder a new entry / upload goes
- * to. The Rename Group window stays the two inputs only (0004-CH seq 19/20); an upload's result has no box.
+ * to. The Rename Group window stays the two inputs only; an upload's result has no box.
  */
 const box = computed<TargetBox | null>(() => {
   const target = shown.value
@@ -764,7 +764,7 @@ async function submit() {
   close()
 }
 
-/** Delete Group → Archive instead (v02gui.0027 0008-T): the existing Group archive, right here; a refusal stays in the window. */
+/** Delete Group → Archive instead: the existing Group archive, right here; a refusal stays in the window. */
 async function archiveInstead() {
   const target = shown.value
   const server = props.actions.server

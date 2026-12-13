@@ -1,4 +1,4 @@
-"""CRUD for the user_chat_settings table (the earlier change, ).
+"""CRUD for the user_chat_settings table.
 
 One row per user, holding the three chat settings the plan named: ``send_action``,
 ``context_mode``, ``context_turns``.  The absence of a row is itself the answer to

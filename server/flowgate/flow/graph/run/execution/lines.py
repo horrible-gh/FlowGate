@@ -1,4 +1,4 @@
-"""Line branches and worktrees of a run (F116-3, requirement 3.2 / 3.6 / 3.7).
+"""Line branches and worktrees of a run.
 
 With a git repository a line is a branch and a worktree:
 
@@ -92,7 +92,7 @@ def _flow_branch(flow_id: str) -> str:
 
 
 def flow_branch(flow_id: str) -> str:
-    """The Flow branch (line 1), empty without a git branch (document-only). F116-5: the Canvas names line branches."""
+    """The Flow branch (line 1), empty without a git branch (document-only). The Canvas names line branches."""
     return _flow_branch(flow_id)
 
 
@@ -215,7 +215,7 @@ def plan(row: dict) -> dict:
 
 def reserve(row: dict) -> bool:
     """Inside a Flow guard of its own, before the attempt's Git locks (``workspace._materialize``): the number of the
-    line N >= 2 the attempt's card is on is pinned with the line's first card (F116-2 ``line_store.pin``) before any
+    line N >= 2 the attempt's card is on is pinned with the line's first card (``line_store.pin``) before any
     branch of the line can be made. Pinning again is a no-op; nothing to pin for line 1 or before migration 218
     (False)."""
     number, head = planned(row)

@@ -642,7 +642,7 @@ class ExistingRunnerAdapter:
         from flowgate.delivery.verify.runs import service as runner
         from flowgate.infra.process import command_requests
         junit_path = scratch / ("junit_" + str(abs(hash(nodeid))) + ".xml")
-        # Server secrets filtered out, project variables kept (v02.0089 the earlier implementation). The
+        # Server secrets filtered out, project variables kept. The
         # same env is built again where the command starts (``testrun`` env builder).
         port = runner._allocate_port()
         env = process_runner.child_env(runner._execution_env(port, scratch),

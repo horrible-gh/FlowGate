@@ -226,7 +226,7 @@ export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unk
 export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
-// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// ── Teams added to a workspace ─────────────────────────────────
 // Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
 // never owner) and its people become members. Adding / changing / taking out goes through the
 // common change path like the other access changes.
@@ -354,9 +354,9 @@ export const resetTfa = (id: string) =>
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone, and flow_work_dir alone (v02test.0186 F186-5). Nothing else rides along;
+// attach_upload_max_mb alone, and flow_work_dir alone. Nothing else rides along;
 // storage_root is never in `updates`.
-// (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
+// (ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
   call(() => getRequest<SystemStorageRoot>(`${API}/system/storage-root`), 'load_failed')

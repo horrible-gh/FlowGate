@@ -40,7 +40,7 @@ of the stage whose answers are told again after a later one was requested goes o
 (T-A2, NR the earlier change A-2): the wake commits the run running and leaves its guard, so a
 settle in between (a run read's) may judge it idle before the step (0084 seq 8~11: the result stage refused ``run_idle``).
 Every phase's step is therefore judged under ``run_reads.person_hold`` with ``idle_ok`` — the instruction stage's
-(``continue_instruction_after_answers``, the earlier implementation), a passed review's approval and a result writer's review or approval
+(``continue_instruction_after_answers``), a passed review's approval and a result writer's review or approval
 (``review_stage._after_review`` / ``_after_work`` ``answered``), a writer with no result written again
 (``_retry_result``) — whose own request takes an idle run back to running. The wake still decides whether the run goes on
 (a paused, stopping or stopped run is not woken). A result writer's step goes on once: only while the writer's execution is
@@ -95,7 +95,7 @@ _log = logging.getLogger(__name__)
 PASSED = "review_passed"
 EXITED = "exited"
 QUESTION_PENDING = "question_pending"
-LOOP_WAIT = question_loop_wait.PHASE              # v02test.0051 the earlier implementation: a review loop parked at its hop boundary
+LOOP_WAIT = question_loop_wait.PHASE              # a review loop parked at its hop boundary
 SOURCE_REVIEW_AI = "card_review_ai"
 CHAT_SCOPE = "chat"
 
@@ -265,7 +265,7 @@ def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_i
 
 
 def _asking_role(run: dict, target: dict, asked_by_instruction: bool) -> Optional[str]:
-    """The card role that asked ``target``. the earlier change: a review loop runs its review and rework hops as one
+    """The card role that asked ``target``. a review loop runs its review and rework hops as one
     AI run, so the run's latest invocation (usually the last review) does not tell who asked — a rework AI's question
     would exclude the review AI, the card's natural responder. The invocation whose actual AI is the question's asker
     tells it when that names exactly one role; otherwise ``qa_adapter.asking_role`` as before."""
@@ -316,7 +316,7 @@ def _waiting(flow_id: str, run: dict) -> Optional[tuple[str, dict, Optional[dict
         node = instruction[0] if instruction else run_reads.node_of_result(flow_id, run.get("doc_ref"))
         parked, waiting = question_loop_wait.waiting_phase(flow_id, run, node)
         if parked:
-            return waiting                      # v02test.0051 the earlier implementation: parked mid-loop — never the loop-end review step
+            return waiting                      # parked mid-loop — never the loop-end review step
         if node is None or run_reads.review_loop_active(run.get("doc_ref")):
             return None
         if loop.get("stop_reason") != PASSED and not _verdict_held_for_answers(run):
@@ -363,7 +363,7 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
     if items:
         _schedule_retries(flow_id, items)          # spent retries wait for their interval
         # One claimed run at a time: an attempted response that is working, or was handed to a person, stops the
-        # sequence until it is answered (v0.1 responder boundaries 4 / 5). F57 ⓪ rule 2: an AI-side failure does not.
+        # sequence until it is answered (v0.1 responder boundaries 4 / 5). An AI-side failure does not.
         if all(_responder_pending(item) for item in items):
             _dispatch(flow_id, node, run, items, phase == "instruction")
         return
@@ -381,7 +381,7 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
         # (T-A2): every phase's step under ``run_reads.person_hold`` with ``idle_ok`` — a run judged idle since the
         # wake (a run read's settle) takes it too, and its request takes the run back to running
         if phase == LOOP_WAIT:
-            # v02test.0051 the earlier implementation: the loop goes on from its stored stage, once (``question_loop_wait.resume``)
+            # the loop goes on from its stored stage, once (``question_loop_wait.resume``)
             question_loop_wait.resume(flow_id, row)
         elif phase == "review":
             review_stage._after_review(flow_id, run, answered=True)
@@ -444,7 +444,7 @@ def reconcile(flow_id: str) -> None:
             return
         with _lock:
             _dispatch_waiting(flow_id)
-            question_loop_wait.resume_answered(flow_id)     # v02test.0051 the earlier implementation: a lost answer event / restart
+            question_loop_wait.resume_answered(flow_id)     # a lost answer event / restart
     except Exception:
         _log.warning("question recovery failed flow=%s", flow_id, exc_info=True)
 
@@ -478,7 +478,7 @@ def follow(run: dict) -> None:
         _log.warning("card question follow-up failed flow=%s run=%s", flow_id, run.get("run_id"), exc_info=True)
         return
     if askers:
-        # F57 ⓪ (4.3.2 / rule 4): a responder's end may end the run's "Answering Q" — its run is judged again now, not
+        # a responder's end may end the run's "Answering Q" — its run is judged again now, not
         # only at the next read (a card already done keeps nothing waiting that would settle it)
         try:
             run_reads.settle_graph_run(flow_id)
@@ -487,7 +487,7 @@ def follow(run: dict) -> None:
 
 
 def follow_parked_end(run: dict) -> None:
-    """v02test.0051 the earlier implementation: a review loop run that parked for its questions has ended (``review_stage.on_run_ended``,
+    """a review loop run that parked for its questions has ended (``review_stage.on_run_ended``,
     after its execution's end and lease release). Answers that came while it was still finishing found its execution
     not ended and left the wait ``waiting`` (``question_loop_wait.resume``); once every question is answered the loop
     goes on now, exactly as an answer event takes it (``_answered``; the wait's CAS keeps it to once)."""

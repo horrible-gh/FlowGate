@@ -20,7 +20,7 @@ export default {
     confirm: '승인',
     reject: '✕ 반려',
     conflict: { open: 'Git 탭에서 해결' },
-    // flowgate.v02test.0052 0008 할 일 6: an earlier approval is still held → [이전 승인 취소] is in the Git tab.
+    // an earlier approval is still held → [이전 승인 취소] is in the Git tab.
     old_approval: { open: '이전 승인 취소 (Git 탭)' },
     reason: {
       not_running: '실행 중이거나 대기 중인 확인 차례에 확인할 수 있습니다',

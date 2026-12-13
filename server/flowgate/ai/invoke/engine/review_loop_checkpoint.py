@@ -133,7 +133,7 @@ def force_stop_loop_after_checkpoint_failure(run: dict, error: BaseException | N
     recovery path (`startup_recover_leases` -> `_record_orphaned_lease_run` ->
     `stop_for_restart_orphan`) has no lease to find, so the row is unreachable forever and
     only a human dismissing the card hides it -- the exact zombie the review called a FAIL,
-    reappearing where the the earlier implementation recovery cannot reach it.
+    reappearing where the earlier implementation recovery cannot reach it.
 
     So the loop is brought to a terminal state HERE, before the release, with the existing
     `retry_exhausted` reason and a stop_detail naming the cause. Whatever unexpected value a

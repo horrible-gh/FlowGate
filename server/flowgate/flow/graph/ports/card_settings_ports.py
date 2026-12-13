@@ -118,7 +118,7 @@ RESULT_REVIEW_PENDING = "result_review_pending"                  # A-4
 INTERVENTION = "intervention"                                    # (T-2)
 COMMAND_REVIEW = "command_review"                                # (Q #544)
 ACTION_REQUIRED = "action_required"                              # 
-UPSTREAM_NOTICE = "upstream_notice"                              # v02gui.0029
+UPSTREAM_NOTICE = "upstream_notice"
 INTERVENTION_NEEDED = "needs_intervention"                       # the default kind (no handler, an unknown answer)
 PORT_NAMES = (USES_AI, RUN_SETTINGS, RESULT_TYPE, AI_WORKING, INSTRUCTION_DOCUMENT, APPROVE_INSTRUCTION, REVIEW_INSTRUCTION, NODE_RUNNING, NODE_RUNNING_CAUSE,
               PERSON_RESULT, APPROVAL_WAIT_REASON, RECONCILE_STAGE, CARDS_CREATED, STAGE_DISPATCH, STAGE_RESULT_START,
@@ -209,7 +209,7 @@ def approve_instruction(flow_id: str, node: dict, doc_id: str, actor_user_id: st
 
 
 def node_running(flow_id: str, node_key: str) -> bool:
-    """The card actually runs (the earlier change the earlier implementation: an AI execution of it requested or running, or its AI review works
+    """The card actually runs (an AI execution of it requested or running, or its AI review works
     on its result — never merely open): its title and settings cannot change now."""
     handler = _handler(NODE_RUNNING)
     if handler is None:

@@ -99,7 +99,7 @@ def cancel_run(request: Request, tr_doc_id: str, run_id: str):
         return _error(exc)
 
 
-# ── the earlier implementation: Self-check before the TR exists ────────────────────────────────
+# ── Self-check before the TR exists ────────────────────────────────
 # A TR(new) worker has no TR id to put in the path above, so its runs live here, owned by
 # the token itself (tr_self_check_service.draft_target). The token is the only identity:
 # nothing in the path or body names a document. Registering the TR links these runs to it,
@@ -196,7 +196,7 @@ def cancel_draft_run(request: Request, run_id: str):
         return _error(exc)
 
 
-# ── the earlier implementation: who holds the Group's run slot ──────────────
+# ── who holds the Group's run slot ──────────────
 # The active-run slot is per Group, so a start can be refused for another TR's run or a
 # draft run its caller can neither read nor cancel on the routes above. These two routes
 # let any worker token of that Group (new / edit / review) and a console user with read
@@ -249,7 +249,7 @@ def read_group_run(request: Request, run_id: str):
     return {"ok": True, **selfcheck.summary(row)}
 
 
-# ── the earlier implementation: operator re-verification of a protected run ──
+# ── operator re-verification of a protected run ──
 # A run left recovery_incomplete (owner or tree not proved) keeps its Group closed until a
 # proof exists. A console user with project.document.update asks the server to run the proof
 # again now; the server refuses when it still proves nothing. No forced release exists, and

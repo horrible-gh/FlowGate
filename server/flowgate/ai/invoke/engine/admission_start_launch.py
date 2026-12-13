@@ -508,11 +508,11 @@ def _start_launch_run(
     _stop_if_start_cancelled()
     # the chat run start port -- command
     # capability and the conversation head the run starts from. Chat-only and never
-    # refuses the run. No-op when nothing is registered. the earlier change: the start-tree
+    # refuses the run. No-op when nothing is registered. the start-tree
     # snapshot moved to the worker (chat_run_hooks.chat_run_prepare), off this request.
     chat_run_hooks.chat_run_start(run)
     # every run gets a handoff gate. The worker thread must not run its
-    # real body (in particular the ai_invoke_started broadcast, the earlier implementation) until this
+    # real body (in particular the ai_invoke_started broadcast) until this
     # opens -- see worker._worker()'s own gate wait at its very top.
     gate = HandoffGate()
     run["handoff_gate"] = gate

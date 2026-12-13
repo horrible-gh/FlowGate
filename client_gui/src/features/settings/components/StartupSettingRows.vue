@@ -37,7 +37,7 @@ const props = defineProps<{
 }>()
 
 const WIDE = new Set(['storage_dir', 'voice_dir', 'design_reopen_dir', 'cli_env_passthrough'])
-// The two folders of System › General carry no hint there (F162-4: that screen shows no explanatory text).
+// The two folders of System › General carry no hint there (that screen shows no explanatory text).
 const HINTS = new Set(['node_id', 'voice_dir', 'cli_env_passthrough'])
 
 const { t } = useI18n()

@@ -1,5 +1,5 @@
 // the Project a command acts on — 1. the right-clicked row's, 2. else the open Project the Explorer selection is
-// in, 3. else the active tab's. Close project uses it; the File menu dialogs take it next (F150 Work C).
+// in, 3. else the active tab's. Close project uses it; the File menu dialogs take it next.
 import { watch, type ComputedRef, type Ref } from 'vue'
 import { useProjectStore } from '@/features/project'
 import { projectNodeId, type ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'

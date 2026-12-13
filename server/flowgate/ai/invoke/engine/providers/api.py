@@ -510,7 +510,7 @@ def _http_error_body(exc: urllib.error.HTTPError) -> str:
 
 
 def classify_http_error(exc: BaseException) -> Optional[str]:
-    """Map an HTTP error status to a user-facing probe cause (F130 FR-3), or None.
+    """Map an HTTP error status to a user-facing probe cause, or None.
 
     401/403 → the key; 429 → rate limit; 404 → the model when the provider's error names it
     (OpenAI `model_not_found`, Anthropic `model: ...`, Gemini `models/... is not found`),

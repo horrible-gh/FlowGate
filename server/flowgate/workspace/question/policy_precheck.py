@@ -1,4 +1,4 @@
-"""The QA section's policy check right before an AI's question is registered (F57, requirement 4.2 item 2).
+"""The QA section's policy check right before an AI's question is registered.
 
 Until now only the responder judged, after a question was stored, whether the asker's question policy leaves it to the
 AI. This check judges it at the QA section's own moment, before registration:

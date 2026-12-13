@@ -298,7 +298,7 @@ def build_answer_mention(
     # the hand-off to a human is a SEPARATE signal, never an answer body.
     # The normal path is to answer; this is the exception path, and the conditions are
     # spelled out so uncertainty, a failed tool call or a thin context never become a
-    # hand-off ("automatic-answer-first contract"). the earlier change: only infrastructure, a
+    # hand-off ("automatic-answer-first contract"). Only infrastructure, a
     # permission or an instruction whose intent cannot be told goes to a person; a logic
     # question never does (the user operates through AI and cannot answer it).
     escalate_url = f"{api_base_url}/q/{doc_id}/items/{item_id}/escalate"

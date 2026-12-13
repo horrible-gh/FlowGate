@@ -10,7 +10,7 @@
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
       <template v-if="card.writing.value === 'rewrite-case' && card.writingCaseId.value === state.caseId"><p class="placeholder" data-test="case-writing">{{ t(k('writing')) }}</p></template>
       <template v-else>
-        <!-- F81 case window v8: title · edit (content · procedure · expected · command, each in its own window) · check (+ ▶ run) ·
+        <!-- case window v8: title · edit (content · procedure · expected · command, each in its own window) · check (+ ▶ run) ·
              result · evidence (one row per kind) · remarks. The texts are not shown here; their windows open beside this one. -->
         <label><span>{{ t(k('title')) }}</span><Input v-model="draft.title" :disabled="locked" data-test="case-title" /></label>
         <div class="field" role="group" :aria-label="t(k('edit'))"><span>{{ t(k('edit')) }}</span><div class="openers">

@@ -442,7 +442,7 @@ export default {
     transfer_owner_team_kept: '{team} 팀 소속은 그대로 남습니다.',
     owner_transferred: '소유자를 넘겼습니다.',
   },
-  // F160-3 / F160-4: the Designer's 환경설정 window (File › 환경설정…, taskbar menu › 환경설정) — 글꼴 크기 · 탭 보이기 · 배치 밀도.
+  // the Designer's 환경설정 window (File › 환경설정…, taskbar menu › 환경설정) — 글꼴 크기 · 탭 보이기 · 배치 밀도.
   preferences: {
     title: '환경설정',
     tabs_label: '환경설정 항목',

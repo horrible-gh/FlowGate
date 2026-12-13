@@ -12,11 +12,11 @@
 //   below it — the server finds those by the run's execution history (never the shown Graph or its draft). It waits
 //   unless the Flow's run is confirmed idle (the server's the earlier implementation assessment decides the rest).
 // - While another card action of the Flow is answered (a command, a Hold, an approval, a Time Machine) every item waits.
-// - F137 Discard… / Undo discard: every stored card of a Flow the Graph engine may run, whatever its run state — also while it
+// - Discard… / Undo discard: every stored card of a Flow the Graph engine may run, whatever its run state — also while it
 //   runs or waits for review (the server asks its AI to end). Discard… waits on a done card (409 graph_discard_done_node:
 //   Rewind takes a done card back) and while another action is answered; it opens the confirmation (once, reason
-//   optional). A discarded card offers only Undo discard and Delete (no Hold: it is never opened anyway). F154-6: Delete is the
-//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). F154-8: a
+//   optional). A discarded card offers only Undo discard and Delete (no Hold: it is never opened anyway). Delete is the
+//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). a
 //   running / paused run does not lock Delete (`deleteLock`).
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'

@@ -8,7 +8,7 @@ removed only through the existing v0.1 services (``document_access``).
 
 - Placing a card creates an empty draft for each of its lines (``slots.card_slots``). A requirement
   card shows the Flow's existing root document instead of making a second root (two live roots
-  would block the root binding, the earlier implementation); with no root yet its draft becomes the root.
+  would block the root binding); with no root yet its draft becomes the root.
 - Removing a draft-only card deletes its own documents that are still drafts. A document that went
   further (submitted, reviewed, superseded) or that the card did not create is only unlinked and
   stays a free document node: v0.1 removes such documents only by a person's delete / cancel
@@ -27,12 +27,12 @@ removed only through the existing v0.1 services (``document_access``).
   superseded by the result, so the line, the Canvas and the supersede chain agree.
 - Historical AI delegation lines and settings remain readable. New delegation lines are never
   created, and draft saves do not remove historical lines when the setting is retired.
-- the earlier change the earlier implementation: whether a card document is written is decided by its body, not by the document
+- whether a card document is written is decided by its body, not by the document
   existing (``has_body``: a non-blank body after the front matter, the v0.1 approval's own rule). It is the
   one judgement of the v0.2 cards: the instruction stage of a card run (``card_settings``), the card
   completion's required outputs (``card_completion.outputs``, the earlier change T-3: the removed card approval's
   targets before) and the card document read all ask it.
-- the earlier change the earlier implementation: every line read (draft save, Canvas) carries whether its document is written
+- every line read (draft save, Canvas) carries whether its document is written
   (``has_body``, that same judgement) and the count of its document's review history as the v0.1 document read
   shows it — its AI reviews (``review_count``), its rejections (``rejection_count``) and both
   (``history_count``). ``node_keys_showing`` names the cards whose lines show a document (the card memos an AI
@@ -241,7 +241,7 @@ def follow_root_conversion(flow_id: str, old_doc_id: str, converted: dict) -> li
     """The converter gave a root a new id and kind (``documents.root_conversion``, inside the same Flow
     guard): the lines holding it follow — id, line kind (R/B) — and keep their ownership. A line of the
     new kind the node already has keeps its kind and only takes the new id. Returns the node keys whose
-    requirement line now holds the converted root (their draft cards follow it, the earlier implementation)."""
+    requirement line now holds the converted root (their draft cards follow it)."""
     if not repository.available():
         return []
     new_id, new_type = converted["doc_id"], str(converted.get("type_code") or "").upper()

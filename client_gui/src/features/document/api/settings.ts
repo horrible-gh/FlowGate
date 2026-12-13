@@ -423,7 +423,7 @@ export function settingsInstructionOmitted(node: SettingsNode | null | undefined
 //   teams     GET   /api/v1/ai-groups -> { items: [{ ai_group_id, name, enabled, supervisor: { provider_name } | null }] }
 //             The AI Team choices of a requirement card (the server takes the ids of this table only).
 
-/** Query signal of the earlier change the earlier implementation: the PATCH answer may leave the merge target views out (`merge_targets_kept: true`). */
+/** Query signal: the PATCH answer may leave the merge target views out (`merge_targets_kept: true`). */
 export const KEEP_MERGE_TARGETS_QUERY = 'keep_merge_targets=true'
 
 /**

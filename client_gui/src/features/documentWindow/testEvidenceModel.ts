@@ -1,4 +1,4 @@
-// F81 case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
+// case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
 // Listing, upload, attempt and pass eligibility work as TestEvidenceFiles did; the list is read once per
 // case/revision, so 20 or 200 files cost the same one request. Previews are read only for a kind whose
 // evidence window is open.

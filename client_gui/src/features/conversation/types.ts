@@ -432,7 +432,7 @@ export interface ChatDocSettingsPatch {
 export type SendAction = 'copy_mention' | 'invoke_ai' | 'none'
 /** 'checkpoint' = the chat's checkpoint decides what is sent (the last 5 turns without one). */
 export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
-/** AI source access mode (the earlier change/0568, the earlier change): read / execute (commands only) / edit / edit once. */
+/** AI source access mode (the earlier change/0568): read / execute (commands only) / edit / edit once. */
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
 /** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
 export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
@@ -461,7 +461,7 @@ export interface ChatSettings {
 
 /**
  * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
- * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI management). title_provider: 'auto' (the system rule), 'off',
+ * GET/PATCH /me/ai-preferences (the same API as AI management). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */
 export interface MyAiPrefs {

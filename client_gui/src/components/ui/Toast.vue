@@ -9,7 +9,7 @@
 <script setup lang="ts">
 // Domain-free transient feedback. Owns render/tone/lifecycle only -- never the
 // wording (the message is caller content via the default slot) and never *when* to show
-// one (that is entirely the calling Feature's decision, the earlier implementation). Never a Modal: no
+// one (that is entirely the calling Feature's decision). Never a Modal: no
 // focus trap, no backdrop, no background interaction block, and it never steals focus
 // itself -- only a timer is armed below, nothing calls .focus.
 import { computed, onBeforeUnmount, onMounted } from 'vue'

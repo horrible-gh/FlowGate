@@ -1,10 +1,10 @@
 <template>
   <!-- AI tab of the ⚙ settings window: the 📌 pins of Frequently Used AI (the same pins the AI
        picker and AI management use, card ①'s composable), the Maximum chat duration row the window puts in the default slot
-       (F108-6: a per-chat setting saved with the Conversation tab's values) and my own Title generation AI (the existing
+       (a per-chat setting saved with the Conversation tab's values) and my own Title generation AI (the existing
        /me/ai-preferences API). Every change here is saved at once.
        the same one-line rows as the Conversation / Voice tabs (label left, value right, the window's --csx-* sizes).
-       the title AI has no Automatic choice; Same AI that answered is the default. F108-6: no "This conversation's AI" (the composer's
+       the title AI has no Automatic choice; Same AI that answered is the default. No "This conversation's AI" (the composer's
        AI picker does that) and no Max repeats (AI management › Other settings keeps it). -->
   <div class="cas" data-test="conv-ai-settings">
     <div class="cas-row is-top">
@@ -119,7 +119,7 @@ const fixedTitle = computed<TitleChoice[]>(() => [
   { value: 'off', label: t('gui.conversation.settings.ai_title_off') },
 ])
 
-// Same AI that answered (the default) / Off / separator / the AI this chat can use. F96-13: no Automatic — a stored 'auto' arrives
+// Same AI that answered (the default) / Off / separator / the AI this chat can use. No Automatic — a stored 'auto' arrives
 // as 'executor' from the composable, so it shows as Same AI that answered.
 const titleOptions = computed<TitleChoice[]>(() =>
   titleChoices(prefs.value?.title_provider, fixedTitle.value, props.providers.map((p) => ({ value: p.id, label: p.name }))))

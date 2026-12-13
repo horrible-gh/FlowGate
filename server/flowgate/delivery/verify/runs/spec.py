@@ -81,7 +81,7 @@ MAX_JUNIT_BYTES = 5 * 1024 * 1024
 
 # Canonical field keys (grammar tokens, never translated — the same convention as ``cmd``)
 # in render order, plus the aliases a human or an AI may type.
-# ``content`` / ``check`` / ``checker`` are the F81 case fields. A case is written with them;
+# ``content`` / ``check`` / ``checker`` are the case fields. A case is written with them;
 # ``requirement`` / ``precondition`` / ``execution_mode`` are read from a document saved
 # before them and are not written again (their text is carried in ``content`` / ``check``).
 SPEC_FIELDS = (
@@ -460,7 +460,7 @@ def _build_case(case_id: str, title: str, values: dict, errors: list[dict]) -> d
         errors.append(_err("missing_field", f"{case_id}: title is required.",
                            case_id=case_id, field="title"))
     # A case that names its execution_mode and no check is an earlier case: it keeps the
-    # rules it was written under. Every other case is judged as an F81 case.
+    # rules it was written under. Every other case is judged as a case.
     earlier = "execution_mode" in values and "check" not in values
     for field in (REQUIRED_SPEC_FIELDS if earlier else REQUIRED_CASE_FIELDS):
         if not (values.get(field) or "").strip():
@@ -775,7 +775,7 @@ def _normalize_source_identity(raw: Any) -> dict:
         "bundle_id", "bundle_hash", "git_revision", "tree", "worktree", "branch",
         "runner", "runner_version", "tool", "tool_version", "executed_at", "ci_url",
         # Basis identity; bundle_sha256 is read only from v2 rows recorded before
-        # removed Source Bundle (stored results stay as written, the earlier implementation).
+        # removed Source Bundle (stored results stay as written).
         "kind", "basis_id", "content_fingerprint", "bundle_sha256", "exclusion_policy_version",
     )
     return {key: _clip(raw.get(key), 500) for key in keys if raw.get(key) not in (None, "")}
@@ -1462,7 +1462,7 @@ _REPORT_STRINGS = {
 
 
 def scenario_words(doc: dict, ts_name: Optional[str]) -> str:
-    """How a report names its scenario in a sentence. F134: by the card holding it (``ts_name``, e.g.
+    """How a report names its scenario in a sentence. By the card holding it (``ts_name``, e.g.
     ``F3-2(Checkout)'s scenario``) -- its reader knows cards, not document numbers, and a reviewer sent a report back
     for naming its scenario ``TS <doc_id>``. Without a numbered card: ``TS <doc_id>``, as before. The doc_id inside an
     API address is not a name and stays."""

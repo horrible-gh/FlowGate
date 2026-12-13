@@ -135,7 +135,7 @@ export async function setGroupArchived(projectId: string, moduleName: string, ar
 }
 
 /**
- * DELETE /api/v1/projects/{pid}/modules/{name} (v02gui.0027 0008-T) — deletes an empty Group: only its module record
+ * DELETE /api/v1/projects/{pid}/modules/{name} — deletes an empty Group: only its module record
  * goes. A Group with any Flow (archived or discarded included) is refused with 409 `module_not_empty` and the
  * `flow_count`, carried as the refusal's `count`. No Flow, document, run or branch is deleted.
  */

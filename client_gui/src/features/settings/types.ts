@@ -159,7 +159,7 @@ export interface SystemUsersResponse {
   workspaces: { workspace_id: string; name: string }[]
 }
 
-/** POST /system/users. the earlier change the earlier implementation: the screen no longer picks a workspace, so the
+/** POST /system/users. the screen no longer picks a workspace, so the
  *  body carries no workspace_id at all (not even an empty one); the server's field stays. */
 export interface CreateUserInput {
   name: string
@@ -348,7 +348,7 @@ export type ProjectGitConfigView =
   | { configured: true; config: ProjectGitConfig }
   | { configured: false; config: null }
 
-// ── v02test.0090 card 5: teams, project members and the change protocol ─────────────
+// ── teams, project members and the change protocol ─────────────
 
 /** The four fixed project roles (the server stores nothing else). */
 export type ProjectRoleId = 'role_admin' | 'role_developer' | 'role_reviewer' | 'role_viewer'
@@ -448,7 +448,7 @@ export interface ProjectTeamRole {
   role_id: string
 }
 
-// ── v02test.0090 F90-45: teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
+// ── teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
 
 /** A team's role in a workspace; a team is never Owner. */
 export type WorkspaceTeamRole = Exclude<WorkspaceRole, 'owner'>

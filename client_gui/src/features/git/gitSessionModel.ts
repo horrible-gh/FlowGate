@@ -34,7 +34,7 @@ export const FINALIZE_ACTIONS: readonly GitFinalizeAction[] = ['merge', 'merge_o
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
-/** The group-scoped card of the active Flow, at most one (0033-D §3.2–§3.4, §3.7). */
+/** The group-scoped card of the active Flow, at most one. */
 export type GitGroupCard = 'conflict' | 'ai' | 'review' | 'unsupported' | 'hold' | null
 
 export interface GitHoldView {
@@ -220,7 +220,7 @@ export interface GitApproveAttempt {
   attempt: { mergeId: number; fingerprint: string; id: string } | null
 }
 
-/** A conflict resolver run owns the group. Exported: the Flow tabs judge 「AI 해결 중」 by this same rule (v02test.0066 #36-1). */
+/** A conflict resolver run owns the group. Exported: the Flow tabs judge 「AI 해결 중」 by this same rule. */
 export const isResolving = (ai: FlowAiActivity | null): boolean => !!ai?.active && ai.actionScope === 'resolve_conflict'
 
 // the AI last pinned for a conflict in a project, kept in this browser so

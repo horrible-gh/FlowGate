@@ -216,7 +216,7 @@ def create_next_empty_document(
     _reject_if_revert_pending(prev_doc)
 
     # prev_doc may be the sequence root OR a produced child (the just-approved doc the
-    # FE navigated to). Resolve the owning sequence either way (the earlier implementation — creating
+    # FE navigated to). Resolve the owning sequence either way (creating
     # from a child gave seq=None → 422 "Workflow is not defined.").
     seq = _db_wfseq.get_sequence_for_member_doc(body.prev_doc_id)
     if seq is None:

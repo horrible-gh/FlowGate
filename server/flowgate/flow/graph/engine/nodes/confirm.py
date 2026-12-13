@@ -101,7 +101,7 @@ def adopt_saved_draft(group: dict, user_id: Optional[str], draft_version: int,
 def _confirm_and_adopt(group: dict, user_id: Optional[str], draft_version: int, latest: Optional[int],
                        run: Optional[dict], *, keep_draft: bool = False) -> int:
     """Inside the Flow guard, every check passed: the draft becomes the next revision and ``run`` adopts it (a step keeps
-    its targets still in the revision). ``keep_draft`` (F187-2, an idle run's save adoption): the draft stays, on the
+    its targets still in the revision). ``keep_draft`` (an idle run's save adoption): the draft stays, on the
     new revision (``definition_store.rebase_draft``), and the run's idle reason is judged again in the adoption, before
     its ``revision_adopted`` event is made (``adopt_revision`` ``judge_idle``); else the draft is deleted, as a
     confirmation does."""
@@ -211,7 +211,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
         releases = graph_execution_hooks.call("definition_releases", flow_id, draft["nodes"], draft["edges"])
         if releases is None:
             run_state_ports.protect_definition(flow_id, draft["nodes"], draft["edges"])
-            run_state_ports.protect_placement(flow_id, draft["nodes"], draft["edges"])     # F116-2 attach rule
+            run_state_ports.protect_placement(flow_id, draft["nodes"], draft["edges"])     # attach rule
         issues, binding = check_draft(flow_id, own, draft)                       # 4 structure and binding
         if issues:
             raise GraphApiError(422, "graph_validation_failed",

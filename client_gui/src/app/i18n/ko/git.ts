@@ -241,7 +241,7 @@ export default {
       force_cleanup_branch_mismatch: '반영 전용 작업공간에 다른 브랜치가 체크아웃돼 있어 강제 정리하지 않았습니다.',
       force_cleanup_unsupported_target: '공용 작업공간이라 강제 정리할 수 없습니다.',
     },
-    // flowgate.v02test.0052 0008 (#25): the dialog's two buttons never read the same — [돌아가기] closes it and the
+    // the dialog's two buttons never read the same — [돌아가기] closes it and the
     // other button names what it does ([병합 중단] …).
     confirm: {
       ok: '확인',

@@ -10,7 +10,7 @@
 A start refuses work cards whose instruction line has no body (409 ``chat_run_instruction_missing``) unless the
 caller allows their instruction AI: the chat is meant to write the instruction itself (CH).
 
-(F92 R1-R7): a chat places every palette work card (``WORK_TYPES``: work, test, research, the four design cards),
+a chat places every palette work card (``WORK_TYPES``: work, test, research, the four design cards),
 each the card a person drops from the palette (same ``palette_item_id``, default name and document lines). They all
 have the three AI roles and an instruction line, so the role / settings checks and the empty instruction check of a
 start (``missing_instructions``) cover them by their settings kind. The retired work plan card stays unplaceable.
@@ -236,7 +236,7 @@ LAYOUT_FIELDS = ("direction", "preference", "tidy", "wrap", "undo_id")
 
 
 def parse_layout(body: Any) -> dict:
-    """F164-3 ``layout``: ``direction`` (horizontal / vertical: this placement only, nothing saved) and ``preference``
+    """``layout``: ``direction`` (horizontal / vertical: this placement only, nothing saved) and ``preference``
     (horizontal / vertical / auto: saved as the account's preference once the placement is saved). The preference
     lays out this placement only where the account's preference would: after the request direction and the tidy
     Flow's own (``card_layout.resolve``).
@@ -342,7 +342,7 @@ def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
     return _plan(flow_id, user_id, wanted)["direction"]
 
 def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
-    """F164-4 ``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
+    """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
     once, in the Flow guard. Cards placed with that tidy stay. 404 ``layout_undo_unknown`` (not this Flow's), 409
     ``layout_undo_used``."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys
@@ -476,7 +476,7 @@ def _settings_summary(flow_id: str, node_key: str, doc_type: str) -> dict:
 
 def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict, new: set, plan: dict,
                 info: dict) -> dict:
-    """F164-4, in the draft save's guard: the cards already there (not the new ones) tidied in the placement's
+    """in the draft save's guard: the cards already there (not the new ones) tidied in the placement's
     direction (``card_tidy.tidy``: their arrows as they were before this placement). The positions the moved cards
     had are kept under a new undo id. Returns the moved cards' new positions."""
     keys = [n["node_key"] for n in record.get("nodes", []) if n["node_key"] in drawn and n["node_key"] not in new]
@@ -544,7 +544,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     placement_roles.precheck(cards, user_id)
     _precheck_settings(cards, user_id)
     # the direction first (409 layout_preference_required places nothing); the asked preference is saved in
-    # the draft save's guard (``after_save``), so a refused placement leaves it as it was. F164-4: with the tidy
+    # the draft save's guard (``after_save``), so a refused placement leaves it as it was. With the tidy
     # judgement, the gap and the line wrap (``_plan``).
     plan = _plan(flow_id, user_id, wanted)
     direction = plan["direction"]

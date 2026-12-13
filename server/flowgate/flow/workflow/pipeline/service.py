@@ -1165,7 +1165,7 @@ def commit_final_approval(
 ) -> dict:
     """Atomically approve one AC and finish its canonical R/B root.
 
-    ``consume_hook`` is the the earlier implementation seam: when supplied it runs inside the same
+    ``consume_hook`` is the earlier implementation seam: when supplied it runs inside the same
     transaction after both CAS updates and may raise (or return ``False``) to
     roll the whole unit back.
     """
@@ -1484,7 +1484,7 @@ def _log_workflow_slot_conflict(
 
     Takes either refusal — the slot is held by another document
     (:class:`WorkflowSlotConflictError`) or the document already holds another slot
-    (class:`WorkflowDocumentAlreadyLinkedError`, the earlier implementation). Both land under the same
+    (class:`WorkflowDocumentAlreadyLinkedError`). Both land under the same
     ``workflow_slot_conflict`` event type; ``metadata.code`` tells them apart, so an
     operator reconstructing an incident sees one stream of refused writes rather than two.
 

@@ -2,7 +2,7 @@
   <!-- Horizontal axis of the Designer: Left ↔ Center ↔ Right. Left / Right
        get fixed widths from the layout state; the Center takes everything left over, down to
        its minimum. Narrower than that, only the Body scrolls sideways — columns never
-       overlap. the earlier change: a resize handle sits on each Left / Right ↔ Center line
+       overlap. a resize handle sits on each Left / Right ↔ Center line
        while that Dock is expanded; dragging it asks the Shell for a new Dock width.
        The widths passed in are the ones the person chose. When the Body is
        too narrow for them and the Center minimum, the expanded Docks are drawn smaller here

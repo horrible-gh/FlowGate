@@ -87,7 +87,7 @@ export interface FlowCanvasNode {
   line?: FlowCanvasNodeLine | null
 }
 
-/** a card's `line` block of the Canvas read (F116-2 `Lines.node_block`). */
+/** a card's `line` block of the Canvas read (`Lines.node_block`). */
 export interface FlowCanvasNodeLine {
   lineNo: number
   /** `_02`, `_03` ...; null for line 1 (the Flow branch itself). */
@@ -107,7 +107,7 @@ export interface FlowCanvasLine {
   pinned: boolean
   /** The arrows carrying the line. */
   edgeIds: string[]
-  /** The line's branch name (`<Flow branch>_02`) when the Flow has a git branch, else null (F116-5 server addition). */
+  /** The line's branch name (`<Flow branch>_02`) when the Flow has a git branch, else null. */
   branch: string | null
 }
 
@@ -245,7 +245,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
-   * (`node_running`; the earlier change the earlier implementation: actually running — an AI execution of it requested / running, or its AI
+   * (`node_running`; actually running — an AI execution of it requested / running, or its AI
    * review — never merely open); absent when not sent.
    */
   nodeRunning?: boolean

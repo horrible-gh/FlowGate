@@ -3,7 +3,7 @@
 // ProjectDialog once and opens it via `useProjectStore().openDialog()` — it
 // never reaches ProjectList/ProjectRow/ProjectCreateDialog or the API/persistence helpers
 // directly, so those stay internal to this feature. The group tree types are exported for
-// features that read the project tree through the store (Designer, the earlier change).
+// features that read the project tree through the store (Designer).
 export { useProjectStore } from './store'
 // Group tree types and Flow file context read models (the earlier change
 // ) — type-only, so the runtime surface stays the store factory + ProjectDialog.

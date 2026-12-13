@@ -17,7 +17,7 @@ import NotFoundView from '../views/NotFoundView.vue'
 // Shell; sub-paths are not interpreted yet, they keep the same Shell.
 // `meta.fullscreen` makes App.vue drop its Topbar / Sidebar for the Designer.
 //
-// Nothing outside /settings redirects: a `redirect` rewrites the URL bar, and the the earlier implementation contract
+// Nothing outside /settings redirects: a `redirect` rewrites the URL bar, and the earlier implementation contract
 // is that an authenticated deep link (e.g. `/app/projects?tab=x`) and a browser refresh keep
 // exactly the URL that was requested. Unknown paths render NotFoundView in place for the same
 // reason.

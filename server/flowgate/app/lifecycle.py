@@ -535,8 +535,8 @@ def _repair_graph_drafts_in_background():
     1. A draft that lost a card the run has opened since (``draft_restore.restore_all``: the card goes back into the
        draft, e.g. the earlier change, whose every save was refused).
     2. A bug / requirement Flow without its start card (``root_start.ensure_all``: e.g. the earlier change,
-       flowgate.tr-update.0001, the earlier change); the cards already placed stay, no edge is made.
-    3. F178-2: a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
+       flowgate.tr-update.0001); the cards already placed stay, no edge is made.
+    3. a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
        superseded by the report its line shows.
     All are idempotent: a later boot finds nothing to do."""
     try:
@@ -588,7 +588,7 @@ def _recover_report_reruns_in_background():
 
 
 def recover_report_reruns():
-    """F172-9, after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
+    """after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
     before the process ended runs its test again (``report_rerun.recover``) on its own daemon thread, since each card
     takes its Flow's exclusive Stop gate (never holds the lifespan)."""
     try:

@@ -21,7 +21,7 @@ def reopen_group_git(
     terminal_session: Optional[dict] = None,
 ) -> None:
     """Re-arm a group's git slot after a time-machine rewind past finalize (the regression,
-    extended by the review R1/R2, the earlier change).
+    extended by the review R1/R2).
 
     The reverse-time-machine rewinds only the document/workflow layer; the git
     ledger keeps whatever the prior finalize left it in. Restore the invariant

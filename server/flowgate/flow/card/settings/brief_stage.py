@@ -168,7 +168,7 @@ def _waiting(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
 
 def _waiting_stage(attempt_id: str, stage: Optional[str]) -> Optional[dict]:
     """The attempt's stage assignment that may wait for the brief: the case writing stage (instruction, seq 0), or
-    F172-2 the write-and-run of a one-stage attempt (result, seq 0, its plan without an instruction). None otherwise."""
+    the write-and-run of a one-stage attempt (result, seq 0, its plan without an instruction). None otherwise."""
     from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415
 
     if stage == sa.INSTRUCTION:

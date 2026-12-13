@@ -6,7 +6,7 @@ lifecycle   pending -> preparing -> running -> reviewing -> completed
 Result (score, per-criterion scores, review) is separate from the lifecycle.
 Migration 130: an optional human review on a completed evaluation (its score, when present, is
 the final score) and reusable evaluation sets (ai_evaluation_sets).
-Migration 135 (the earlier change the discussion ): evaluations and sets belong to no project; there is
+Migration 135: evaluations and sets belong to no project; there is
 one list for the whole system.
 Migration 200: a set can carry fixed starting files and criteria plus a revision; an evaluation
 records the set revision it ran and the task package it actually used.

@@ -464,7 +464,7 @@ watch(
 )
 
 // Shell assigns open before groupId, so observe the calling Group separately.
-// T / the earlier implementation: keep sync timing without restarting loads.
+// T / keep sync timing without restarting loads.
 watch(() => props.groupId, next => {
   if (!props.open || groupPicked.value) return
   groupId.value = next ?? ''

@@ -36,7 +36,7 @@ export interface FlowRunNode extends RoleRunFields {
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
-   * (`node_running`; the earlier change the earlier implementation: actually running — an AI execution of it requested / running, or its AI
+   * (`node_running`; actually running — an AI execution of it requested / running, or its AI
    * review — never merely open); absent when not sent.
    */
   nodeRunning?: boolean

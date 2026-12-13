@@ -8,7 +8,7 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     on_chat_run_prepare             worker, before any provider: start snapshot (0152)
     provide_chat_tools              API worker: the ``run_command`` tool (and the attachment
                                     upload request, the earlier change the discussion; the card question
-                                    list / answer, the earlier change)
+                                    list / answer)
     on_chat_run_finalize            finalize: close open commands, record the run change, then
                                     the chat commit point
     on_chat_run_cancel              cancel: close the run's commands before it is announced

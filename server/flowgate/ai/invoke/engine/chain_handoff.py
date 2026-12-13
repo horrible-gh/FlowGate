@@ -269,7 +269,7 @@ def _park_handoff(run: dict, pending: dict, stop_code: str) -> None:
       1. Leave a durable row, distinguishing the reason via stop_code, so the user can
          resume the chain from the same place. No branch disappears silently.
       2. Correct the run's OWN stop_code and, ONLY when the reason is
-         `REVIEW_NO_VERDICT_STOP_CODE`, fire the failure signal (the earlier implementation — that
+         `REVIEW_NO_VERDICT_STOP_CODE`, fire the failure signal (that
          section is entirely about review_no_verdict; nothing in the earlier implementation asks for the other
          six REVIEW_STOP_CODES to speak here). `_finalize_run` could only tag this hop
          `hop_handoff` — a gate bundle was already queued before it even spawned (the queue-first launch order), so `respawn_pending` was true and the real

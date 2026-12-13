@@ -8,7 +8,7 @@ export interface CardDocumentButton {
   title: string
   ownerSlot: string | null
   report: boolean
-  /** The test card's Scenario button: it opens the card's scenario window (F81-9: a test card has no instruction button). */
+  /** The test card's Scenario button: it opens the card's scenario window (a test card has no instruction button). */
   scenario?: boolean
   /** the test card's Instruction button (shown only when its settings use the Instruction; `docId` '' before it has a
    * document). Blank, it looks empty and opens the Instruction write window. */

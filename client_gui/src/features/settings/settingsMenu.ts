@@ -60,7 +60,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'user' },
   { key: 'teams', scope: 'manage', modern: true, requires: { system: [], systemAdmin: true, workspace: ['workspace.member.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
   // Management › Workspace (Settings) is a management entry: offered to someone who may manage a workspace, not to
-  // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a
+  // every member who may only look at it. The route itself still opens read-only for a
   // member reaching it by URL (access.ts keeps `workspace.view` there).
   { key: 'workspace', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.member.manage', 'workspace.admin'] }, routeName: 'settings-workspaces', path: '/settings/workspaces', labelKey: 'gui.settings.manage_nav.workspaces', icon: 'grid' },
   { key: 'project', scope: 'project', requires: { system: ['system.settings.read'], project: ['project.settings.read', 'project.member.read'] }, routeName: 'settings-project', path: '/settings/project', labelKey: 'gui.settings.project_nav.select', icon: 'folder' },

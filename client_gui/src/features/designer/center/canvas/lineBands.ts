@@ -1,4 +1,4 @@
-// the Canvas lines (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed from
+// the Canvas lines: what the Canvas draws of the lines the server computed from
 // the arrows. Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the Canvas, the arrow menu
 // (contextMenu) and the session share it.
 //
@@ -8,12 +8,12 @@
 //   faint before the run, dashed and moving while it runs, bold once run. A problem arrow stays orange on any line.
 // - A click on a card or an arrow of a branched Flow keeps that line and fades the rest (lineFocus); a second click on
 //   the same card / arrow or a click on the blank Canvas shows every line again.
-// - A join card (node type `join`, F116-4) has a shape of its own.
-// - The arrow menu's "continue the original line" (F116-2 mainline) is offered on a branch arrow only: an execution
+// - A join card (node type `join`) has a shape of its own.
+// - The arrow menu's "continue the original line" is offered on a branch arrow only: an execution
 //   arrow whose source card has two or more execution arrows out.
 import type { FlowGraph, FlowGraphEdge, FlowGraphLines, FlowGraphNode } from '../graph/flowGraph'
 
-/** The node type of a join card (F116-2 / F116-4 `JOIN_NODE_TYPE`) and its palette id (the chat's default). */
+/** The node type of a join card (`JOIN_NODE_TYPE`) and its palette id (the chat's default). */
 export const JOIN_NODE_TYPE = 'join'
 export const JOIN_PALETTE_ID = 'join'
 
@@ -33,14 +33,14 @@ export function lineColor(lineNo: number | null | undefined): string | null {
   return LINE_COLORS[(lineNo - 2) % LINE_COLORS.length]
 }
 
-/** The `_02` suffix of a line (null for line 1), as the server names it (F116-2 `line_suffix`). */
+/** The `_02` suffix of a line (null for line 1), as the server names it (`line_suffix`). */
 export function lineSuffix(lineNo: number): string | null {
   return lineNo > 1 ? `_${String(lineNo).padStart(2, '0')}` : null
 }
 
 /**
  * The branch of a line as the server named it (null without a git branch, or for a line no card is on — such a line
- * never gets a branch, F116-3).
+ * never gets a branch).
  */
 export function lineBranch(lines: FlowGraphLines | null | undefined, lineNo: number): string | null {
   if (!lines?.flowBranch) return null

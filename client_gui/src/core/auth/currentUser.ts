@@ -89,7 +89,7 @@ const status = ref<CurrentUserStatus>('idle')
 
 function unwrap(data: unknown): MeResponse | null {
   if (!data || typeof data !== 'object') return null
-  // Tolerate an enveloped `{ data: {...} }` body the same way the the earlier implementation placeholder did.
+  // Tolerate an enveloped `{ data: {...} }` body the same way the earlier implementation placeholder did.
   const inner = 'data' in data ? (data as { data: unknown }).data : data
   return inner && typeof inner === 'object' ? (inner as MeResponse) : null
 }

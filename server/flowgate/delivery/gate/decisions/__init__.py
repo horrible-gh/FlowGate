@@ -8,13 +8,13 @@ the persistence base only; the earlier implementation adds the decision intake; 
 - ``history``        one ordered history per gate: the new decisions, and the old ``gate_confirmed`` /
                      ``gate_rejected`` run events as legacy entries whose Git / archive facts are unknown.
 - ``settings_lock`` when a gate card's settings may change (last paragraph).
-- ``intake`` the earlier change the earlier implementation: the decision intake of the product gate rule (``human_confirm_v1``): the
+- ``intake`` the decision intake of the product gate rule (``human_confirm_v1``): the
                      request key and its replay, the the design refusals, the reject at once, the confirm done at once
                      or accepted with its ``gate_publish`` job, and the gate part of a run read.
 - ``preflight`` the confirm's settings snapshot and the Git checks made before anything is accepted.
 - ``routes``         ``GET /runs/{run_id}/nodes/{node_key}/gate-decisions`` (the history, cursor pages).
 - ``engine_access`` everything taken from ``-``, called only.
-- ``publish`` the earlier change the earlier implementation: the ``gate_publish`` job executor - snapshot, merge, push, archive and the
+- ``publish`` the ``gate_publish`` job executor - snapshot, merge, push, archive and the
                      one-transaction completion, resumed from its evidence; parked for a person when it cannot go on.
 - ``git_adapter``    the Git steps of that job: the v0.1 finalize's checks, merge attempt, conflict hand-off and push
                      reused without its AC / ``wf_done`` premise, absorb commit, slot cleanup or push rollback.

@@ -124,7 +124,7 @@ def post_gate_cancel(run_id: str, node_key: str, request: Request, body: Any = B
     return legacy.run(request, handle)
 
 
-# ── the earlier change the earlier implementation: retry / cancel / resolve ──────────────────────────
+# ── retry / cancel / resolve ──────────────────────────
 
 REQUEST_ID_MAX_LEN = 128
 REASON_MAX_LEN = 2000

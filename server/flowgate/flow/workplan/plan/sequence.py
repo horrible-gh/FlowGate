@@ -35,7 +35,7 @@ from flowgate.flow.workflow.decision.service import (
 )
 from flowgate.flow.workplan.plan.service import PROVIDER_ID_PATTERN
 
-# ── the earlier implementation — numeric parameters ──────────────────────────────────────────
+# ── numeric parameters ──────────────────────────────────────────
 # the value is read from the canonical one in documents.constants. The name
 # is kept so existing callers (tests included) can still ask via wpseq.NOTE_MAX_CHARS.
 NOTE_MAX_CHARS = STEP_NOTE_MAX_CHARS
@@ -44,7 +44,7 @@ POUR_ROWS_MAX = 100
 UNDO_DEPTH = 1
 PLACEABLE_MIN = 1
 
-# ── the earlier implementation — fixed sets ──────────────────────────────────────────────────
+# ── fixed sets ──────────────────────────────────────────────────
 PLACEABLE_TYPES = WORK_PLAN_STEP_TYPES
 # AUTO_ROW_MAP is not a second copy of the instruction→report pairing: the earlier implementation requires one
 # side to be the original and the other to read it, because a drift between the two would make
@@ -232,7 +232,7 @@ def resolve_step_provider(
     return provider_id, provider_name
 
 
-# ── the earlier implementation — a row inside the edit dialog ────────────────────────────────
+# ── a row inside the edit dialog ────────────────────────────────
 
 def _new_row(
     uid: int,
@@ -378,7 +378,7 @@ def load_current_rows(items: Iterable[dict], locale: str = "ko") -> tuple[list[d
     return locked, pending
 
 
-# ── the earlier implementation — the conversion itself ───────────────────────────────────────
+# ── the conversion itself ───────────────────────────────────────
 
 def _carry_note_to_pair(result_step: dict, rows: list[dict], dropped: list[dict]) -> None:
     """Hold the result step's note for the automatic row that will carry it.

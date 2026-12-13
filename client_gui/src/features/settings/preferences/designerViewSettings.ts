@@ -8,7 +8,7 @@
 // failed save puts the last saved value of that item back and says so (`saveFailed`). A failed read — the request
 // failing, or the server saying it could not read the stored values (`unavailable`) — leaves the screen as it is and
 // offers a retry (`loadFailed`). Items never overwrite each other: a save answer confirms only the item it saved, and a
-// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent. F163-5: such a
+// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent. Such a
 // skipped answer still becomes the item's last known server value unless a save answered after the read was sent (a
 // change made while the first read is out, whose save then fails, goes back to what the server holds), and Window ›
 // Reset window layout turns tabs on with `resetTabShown`, which saves a tab already shown while its server value is not

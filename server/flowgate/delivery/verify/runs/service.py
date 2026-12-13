@@ -166,7 +166,7 @@ def issue_test_run_request(
 
     Two callers ('s two entrances): the manned delegation route
     (POST /documents/test-run-request — ordinary token, continuation fields NULL) and
-    the unmanned chain (advance_workflow's TSR-head wiring, the earlier change — the token
+    the unmanned chain (advance_workflow's TSR-head wiring, the token
     inherits the chain's continuation fields, and those persisted fields are how
     _maybe_chain_auto_approve_tsr later recognizes a chain run).
     """
@@ -225,7 +225,7 @@ def _build_test_run_mention(
     start_doc_id: Optional[str] = None,
 ) -> str:
     """``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
-    listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
+    listed after the TS in the reference section; none keeps the mention byte for byte. ``one_stage`` (a test
     card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
     ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
     if specification:
@@ -238,7 +238,7 @@ def _build_test_run_mention(
     hand_off_note = ""
     if continuous:
         # Reuse the exact unmanned-chain directive every other chain mention carries so
-        # the worker reads an identical framing on the test-run hop (the earlier change).
+        # the worker reads an identical framing on the test-run hop.
         from flowgate.ai.prompt.mention.service import _CONTINUOUS_TEXT
 
         chain_text = _CONTINUOUS_TEXT.get(locale or "ko", _CONTINUOUS_TEXT["ko"])

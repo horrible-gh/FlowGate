@@ -10,7 +10,7 @@
 <script setup lang="ts">
 // the report is not a text of its own. It is the scenario list with the recorded results tallied, and the
 // AI's few lines under it — the same component as the scenario (TestScenarioList), in the inspector and here.
-// `plannedRows` stand in only when the record has no rows (F81-23: the saved text's rows, else the scenario not run).
+// `plannedRows` stand in only when the record has no rows (the saved text's rows, else the scenario not run).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TestScenarioRow, TestSpecDocument } from '@/features/document'

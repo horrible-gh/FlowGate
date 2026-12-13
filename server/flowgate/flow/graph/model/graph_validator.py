@@ -119,7 +119,7 @@ def structural_issues(g: Graph, policies: Mapping[str, Any], starts: Optional[li
     non-Palette document types.
 
     ``starts``: the start nodes the ``multiple_start`` occurrence counts (default: every node without an incoming
-    edge, the earlier implementation). ``cycle``: whether a cycle is an occurrence of ``rejection_path`` (Q-6); a caller that
+    edge). ``cycle``: whether a cycle is an occurrence of ``rejection_path`` (Q-6); a caller that
     refuses cycles on its own passes False.
     """
     edges = g.live_edges()

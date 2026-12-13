@@ -307,7 +307,7 @@ def _resolver_run_provider(run_id: Optional[str]) -> tuple[Optional[str], Option
         return None, None
 
 
-# ── the earlier change the earlier implementation: abort unblocking ─────────────────────────────────────
+# ── abort unblocking ─────────────────────────────────────
 
 # The resolve refusal for a session whose workspace is no longer merging.
 MERGE_NOT_IN_PROGRESS = "merge_not_in_progress"

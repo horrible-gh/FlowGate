@@ -30,7 +30,7 @@ import {
 } from '@/features/designer/shell/rightDockTools'
 import { readUiSettings } from './uiSettingsRead'
 
-/** The /me/ui-settings fields (the server's names, F163-1 §4). */
+/** The /me/ui-settings fields (the server's names). */
 export const RIGHT_TAB_ORDER_FIELD = 'designer_right_tab_order'
 export const RIGHT_TAB_FLOATING_FIELD = 'designer_right_tab_floating'
 

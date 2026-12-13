@@ -1329,7 +1329,7 @@ def cancel_group_draft(run_id: str) -> dict:
 
 
 def group_run(run_id: str) -> dict | None:
-    """Any run by id, for a reader of its Group (the route checks the Group, the earlier implementation)."""
+    """Any run by id, for a reader of its Group (the route checks the Group)."""
     return db_runs.get_run(run_id)
 
 
@@ -1484,7 +1484,7 @@ def _hold_recovery_incomplete(row: dict, reason: str, fallback: set[str]) -> Non
         fallback.add(project_id)
 
 
-# ── the earlier implementation: periodic reaper and operator re-verification (items 5, 6) ──
+# ── periodic reaper and operator re-verification (items 5, 6) ──
 
 RELEASED, PROTECTED, KEPT = "released", "protected", "kept"
 
@@ -1564,7 +1564,7 @@ def _reprove(row: dict) -> tuple[str, str | None]:
 def _reap_terminal_g(lock: dict) -> bool:
     """A protected Self-check G whose run has ended (the gate protected it while the tree
     was not proved empty): deleted once the tree is proved empty. An ended run spawns
-    nothing more, so no server proof is needed (gate table, terminal rows). the earlier implementation: a
+    nothing more, so no server proof is needed (gate table, terminal rows). a
     protected attempt W of such a run is reached the same way and freed with its G."""
     rid = gate.run_id_of(lock)
     run = db_runs.get_run(rid) if rid else None

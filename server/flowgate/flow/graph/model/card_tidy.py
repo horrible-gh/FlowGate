@@ -40,7 +40,7 @@ from flowgate.flow.graph.model.card_layout import (AUTO, BOX_H, BOX_W, HORIZONTA
 
 WRAP_Z, WRAP_RIEUL = "z", "rieul"
 WRAP_SHAPES = (WRAP_Z, WRAP_RIEUL)
-DEFAULT_WRAP = WRAP_RIEUL          # provisional (F164-1, not decided yet): the one place to switch the default to Z
+DEFAULT_WRAP = WRAP_RIEUL          # provisional (not decided yet): the one place to switch the default to Z
 AXIS_TOLERANCE = 24.0
 GAP_SPREAD_MAX = 0.30
 WRAP_COLUMNS = 6

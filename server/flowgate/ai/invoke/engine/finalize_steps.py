@@ -36,7 +36,7 @@ from flowgate.ai.invoke.engine.finalize_stop import (
 )
 
 
-# ── the earlier implementation: the durable reading of a watchdog stop ───────────────
+# ── the durable reading of a watchdog stop ───────────────
 # 's verdict lives in `run["watchdog_kill"]`, and every number in it is an offset
 # from a monotonic clock that means nothing once this process is gone. These helpers
 # turn it into the pair that goes on the row: a fixed vocabulary the next step can
@@ -186,7 +186,7 @@ def _finalize_stop(run: dict, respawn_pending: bool) -> None:
         run.update(stop_code=code, resumable=is_resumable(code), stop_reason=reason)
 
 
-# ── the earlier change the earlier implementation (A-1): delete a run scratch only once its submission settled ──
+# ── delete a run scratch only once its submission settled ──
 # `outcome == "complete"` says the run's judge was satisfied; it never said the LAST thing
 # the worker produced reached the server. the review reproduced the gap: a run whose final
 # rework hop failed with a 403 still read `complete` (a stale review-count judge), so its

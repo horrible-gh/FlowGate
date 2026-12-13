@@ -5,7 +5,7 @@
 // kind / state are open domain keys, not display text — features/palette/flowNodeKinds.ts maps the
 // known ones and shows anything else with the default look. Node size, per-Node detail data,
 // Edge condition and Flow metadata are deliberately absent until the server Graph contract
-// needs them (0003-D DEFERRED); they are added as optional fields.
+// needs them (DEFERRED); they are added as optional fields.
 //
 // S1+S2 ("Graph model extensions"): optional meaning fields (edge class,
 // ownership) and layout fields (position source, movable, saved viewport) from the server
@@ -388,7 +388,7 @@ export interface FlowGraphSelection {
   readonly node: FlowGraphNode
   /**
    * why the Flow's structure and card settings cannot change now — `run` while its run is
-   * running, paused or stopping (center/run/flowRunLock.ts); the earlier implementation: `unknown` while its run status is not
+   * running, paused or stopping (center/run/flowRunLock.ts); `unknown` while its run status is not
    * confirmed (being read, or the read failed). Absent / null = not locked.
    */
   readonly editLock?: 'run' | 'unknown' | 'archived' | null

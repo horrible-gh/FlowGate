@@ -20,7 +20,7 @@
         @change="onSelect"
       />
       <!-- data-attachment-key: the file key of the approved attachment in the Flow attachment window. An approved request's
-           name is a button (v02test.0074 · 1·3): it opens that window on the file's row and lights it (focusAttachment),
+           name is a button: it opens that window on the file's row and lights it (focusAttachment),
            in the chat card and in the window's own waiting band alike. Any other state has no file: a plain name. -->
       <button
         v-if="fileKey"

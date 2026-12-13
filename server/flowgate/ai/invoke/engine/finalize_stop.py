@@ -95,7 +95,7 @@ def _resolve_stop_code(run: dict, respawn_pending: bool) -> Optional[str]:
     return None
 
 
-# ── the earlier implementation: provider/CLI failure, classified on the server ─────────────
+# ── provider/CLI failure, classified on the server ─────────────
 # a resolve_conflict run ended `finished/exited/outcome=none` with stop_code and
 # stop_reason NULL while its stdout tail carried `"Selected model is at capacity"`
 # (`turn.failed`) and the CLI exited 1, so no screen could say why. The provider's own
@@ -485,7 +485,7 @@ def stamp_chain_stop(
 
 # Stops that are not a new chain: the paused row keeps the chain identity and lifetime
 # counters so the automatic resume continues the SAME chain (question answered, the earlier implementation; test gate
-# passed, the earlier implementation).
+# passed).
 _CHAIN_KEEPING_STOPS = ("question_pending", TEST_RUN_PENDING_STOP_CODE)
 
 
@@ -638,7 +638,7 @@ def _apply_stop_row(run: dict, respawn_pending: bool) -> None:
             continuation_auto_approve_item_seqs=run.get("continuation_auto_approve_item_seqs"),
             continuation_step_timeout_sec=run.get("continuation_step_timeout_sec"),
             continuation_restart_max_attempts=run.get("continuation_restart_max_attempts"),
-            #  W4 / the earlier implementation: policy, not preference — same treatment as
+            #  W4 / policy, not preference — same treatment as
             # instruction_mode and the budget above, and for the same reason. A system stop
             # that dropped the selection would resume the chain with the gate switched off,
             # which is the one failure invariant R1 exists to prevent.

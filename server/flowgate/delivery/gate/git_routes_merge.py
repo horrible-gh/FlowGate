@@ -189,7 +189,7 @@ def post_merge_abort(group_id: str, merge_id: int, user=Depends(get_current_user
         return _guard(exc)
 
 
-# ── the earlier change the earlier implementation: abort failure visibility + administrator force cleanup ──
+# ── abort failure visibility + administrator force cleanup ──
 
 @router.get("/groups/{group_id}/git/merge/{merge_id}/force-cleanup")
 def get_merge_force_cleanup(group_id: str, merge_id: int, user=Depends(get_current_user)):
@@ -624,7 +624,7 @@ def post_merge_write_plan_token(
     action_scope=resolve_conflict to "read"). Same worker-token shape as
     /resolve-token: bound to exactly this group_id/merge_id, never a human JWT.
 
-    0009-TR rev3 (AI review finding 1): action_scope/group_id/merge_id alone
+    action_scope/group_id/merge_id alone
     bind a token to the MERGE, not to the specific pending write TURN — any
     still-valid resolve_conflict token issued for this merge (a stale/earlier
     run's token included) would otherwise be able to inject or overwrite the

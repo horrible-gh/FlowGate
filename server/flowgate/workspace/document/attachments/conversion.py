@@ -19,7 +19,7 @@ copies as the new document's rows; the original rows, files and room stay and no
 
 Every cleanup — the old files after the commit, the copies and a room made here after a rollback — removes
 only what it owns (the file identity taken when the file was read or made, a room only while empty) and runs
-under the durable lock of the guard the next writer of those paths takes (``flow_guard.run_cleanup``, the earlier implementation).
+under the durable lock of the guard the next writer of those paths takes (``flow_guard.run_cleanup``).
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports

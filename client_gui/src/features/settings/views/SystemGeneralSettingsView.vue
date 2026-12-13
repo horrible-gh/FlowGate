@@ -61,7 +61,7 @@
           </div>
         </div>
         <template v-else>
-          <!-- Flow work folder: flow_work_dir only (v02test.0186 F186-5). The value names the `work` folder itself;
+          <!-- Flow work folder: flow_work_dir only. The value names the `work` folder itself;
                blank means the server default, which the line then shows. As wide as the storage folder line. -->
           <div class="fgs-sec" data-card="flow-work">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.flow_work.title') }}</h3></div>
@@ -150,7 +150,7 @@
 //   storage_root never goes into a PATCH. /system/settings/storage-root (a different contract with
 //   other field names) is not used, not even as a fallback.
 // - Flow work folder, Scratch retention period and the attachment upload limit come from the rows of GET /system/settings,
-//   each drawn as one auto-saving line (AutoSettingRow, v02test.0186 F186-8): no save button, a value is saved when
+//   each drawn as one auto-saving line (AutoSettingRow): no save button, a value is saved when
 //   the field is left or Enter is pressed (the Scratch unit at once when it is chosen), and ↺ is there while the
 //   value differs from its default. They are separate saves on PATCH /system/settings:
 //   · Scratch: scratch_ttl_value and scratch_ttl_unit together, as strings, in ONE request — the
@@ -160,15 +160,15 @@
 //     the server's rule (scratch_retention.parse: digits not starting with 0, minute/hour/day, no overflow) is shown
 //     on the line with the old messages and never sent ("06" is refused, not read as 6). A stored pair that breaks
 //     the rule (unit week) stays on the line with that message, so a valid pair or ↺ (7 day) can be saved over it.
-//   · Attachment upload limit (v02test.0162 F162-4): attach_upload_max_mb alone, MB per file, 1~100. It replaced
+//   · Attachment upload limit: attach_upload_max_mb alone, MB per file, 1~100. It replaced
 //     the AI attachment read limit (attach_read_max_mb, gone: an AI reads up to this limit). The input is turned
 //     into a whole number in range before it is saved (over 100 → 100, not a number or 0 and below → 1); no range
 //     message is shown. The server applies the same rule and its answer fills the field again.
-//   · The AI iteration limit is no longer edited here (v02test.0096 F96-11): the max repeat count is a personal
+//   · The AI iteration limit is no longer edited here: the max repeat count is a personal
 //     setting only (⚙ AI tab, /me/ai-preferences, 1~30).
-//   · The title AI is no longer edited here (v02test.0096 F96-13): it is a personal setting only (⚙ settings › AI tab,
+//   · The title AI is no longer edited here: it is a personal setting only (⚙ settings › AI tab,
 //     /me/ai-preferences). The server's ai_title_provider stays as stored ('executor') and is not touched.
-//   · Flow work folder (v02test.0186 F186-5): flow_work_dir alone, the path of the `work` folder itself (test/flow,
+//   · Flow work folder: flow_work_dir alone, the path of the `work` folder itself (test/flow,
 //     test/line/NN, test/run/<run> below it are made without a setting). A blank stored value means the default
 //     FLOW_WORK_DIR_DEFAULT, which GET answers and the line shows. A cleared field (or ↺) sends a blank value
 //     (the stored one is cleared) and the line shows the default again; a blank field over an already default value
