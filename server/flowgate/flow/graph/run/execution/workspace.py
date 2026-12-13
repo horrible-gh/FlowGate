@@ -454,6 +454,24 @@ def _run_base(row, group_root, project_id=None):
     return sha, since
 
 
+def _after_join(row, inputs, group_root, head=None):
+    """F187-9: the Flow branch HEAD (``head``, else read in ``group_root``) for a card on line 1 whose every
+    predecessor is a join card (a card after a done join), so what reached the Flow branch since the join is in its
+    input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
+    (``recovery.basis.candidate``)."""
+    from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
+    record = definition_store.revision(row["group_id"], int(row["revision_no"])) or {}
+    types = {n["node_key"]: n.get("node_type") for n in record.get("nodes") or []}
+    preds = {e["source"] for e in record.get("edges") or []
+             if e.get("target") == row["node_key"] and e.get("source") in types}
+    if not preds or any(types[p] != JOIN_NODE_TYPE for p in preds) or lines.planned(row)[0] > lines.FIRST_LINE:
+        return None
+    head = head or git._rev_parse(group_root, "HEAD^{commit}")
+    if not head or any(git._is_ancestor(group_root, sha, head) is not True for _key, _attempt_id, sha in inputs):
+        return None
+    return head
+
+
 def _start(row, group_root, project_id=None):
     """The marker's input half, under the Git locks: ``input_commit`` (the worktree's first commit), its source, the
     attempts in it, and the Join's other heads still to merge (``join_inputs``); a ``run_base`` one also its base
@@ -466,6 +484,10 @@ def _start(row, group_root, project_id=None):
     shas = list(dict.fromkeys(sha for _key, _attempt_id, sha in inputs))
     if any(git._rev_parse(group_root, sha + "^{commit}") != sha for sha in shas):
         raise port.GraphSourceError("graph_worktree_unavailable", reason="input_missing")
+    head = _after_join(row, inputs, group_root)
+    if head:
+        return {"input_commit": head, "input_source": "predecessors",
+                "input_attempt_ids": [attempt_id for _key, attempt_id, _sha in inputs]}
     # A result another input already holds adds nothing to the merge.
     heads = [sha for sha in shas if not any(other != sha and git._is_ancestor(group_root, sha, other)
                                             for other in shas)]
