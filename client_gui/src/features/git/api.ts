@@ -255,7 +255,7 @@ export async function resolveConflictFile(
 
 /**
  * POST /ai-invoke/start for a group conflict (not the branch-merge `ai-resolve`). No `auto`
- * authority. the earlier change: the AI the person picked goes out pinned; none = the server's
+ * authority. the AI the person picked goes out pinned; none = the server's
  * default chain (the endpoint already takes provider_id / provider_pinned for resolve_conflict).
  */
 export async function startConflictAi(groupId: string, mergeId: number, providerId: string | null = null): Promise<string | null> {

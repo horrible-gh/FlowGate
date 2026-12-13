@@ -25,7 +25,7 @@
 // reads it again on its document's events and on its period (DocumentWindowBody.refresh → reload); a read
 // that fails while a view is shown keeps it.
 // a report is the scenario list with the recorded results and the AI's comment
-// (the answer's `scenario_report`). F81-23: only a report the answer has no rows for is read from its saved text.
+// (the answer's `scenario_report`). Only a report the answer has no rows for is read from its saved text.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { documentContentRead, testSpecDocumentRead, type TestScenarioRow, type TestSpecDocument } from '@/features/document'
 import TestReportPanel from './TestReportPanel.vue'

@@ -4,9 +4,9 @@
        The Left Dock (0023/0024 Explorers) and the Workspace (0026 Designer Center: Flow Tabs +
        read-only Canvas) are real; Top was the final container with a placeholder inside.
        the Bottom Dock holds the real Inspector Frame (v7) next to a
-       Minimap placeholder. the earlier change: the Right Dock is the Tool Panel holding the
+       Minimap placeholder. the Right Dock is the Tool Panel holding the
        real Palette / Conversation / Git parts, fed the same Project and active Flow as the
-       left Dock. the earlier change: the Top holds the real Header / Menu Bar / Toolbar.
+       left Dock. the Top holds the real Header / Menu Bar / Toolbar.
        until a Flow is open the Designer shows its initial
        unselected state — every area keeps its frame, the work controls are unavailable and
        nothing is unfolded. A plain selection in the Project Explorer does not change that.
@@ -161,7 +161,7 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
-    <!-- File › Preferences… (and the taskbar card, F160-4) open this one window. -->
+    <!-- File › Preferences… (and the taskbar card) open this one window. -->
     <PreferencesWindow />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
@@ -196,7 +196,7 @@
 // Explorers and the right Tool Panel, so they always look at one Project.
 //
 // File Explorer intents (select / open / open-diff / context) are intentionally not handled
-// yet — their targets (Viewer, Modeless Window) do not exist (0003-D DEFERRED).
+// yet — their targets (Viewer, Modeless Window) do not exist (DEFERRED).
 //
 // the top band's state (top/designerTop.ts: run button state, layout
 // density) is owned here next to the layout. Of the top commands the Shell handles those whose
@@ -206,7 +206,7 @@
 // help, notifications, AI, settings, user are left to later Feature groups.
 //
 // work target. The Project context (the current Project id) is not a
-// selection (0039 0001-R §4), so entering the Designer leaves it without a work target: the
+// selection, so entering the Designer leaves it without a work target: the
 // Project Explorer shows the tree with nothing chosen, and every other area shows the confirmed
 // initial-state design (15-designer-shell-initial-state-v7) — Toolbar and target-bound menu
 // items unavailable, an empty Center frame, the Inspector frame only, the Minimap, the right
@@ -231,7 +231,7 @@
 // the run buttons, the band, the zoom / density and the Window menu state: useDesignerTopBand.ts.
 //
 // the Center Diff the Shell owned and the Workspace drew over the Flow
-// tabs and Canvas. the earlier change the earlier implementation moved it into the Git part's own modeless (`Diff` tab, the earlier implementation): the Shell
+// tabs and Canvas. the earlier change the earlier implementation moved it into the Git part's own modeless (`Diff` tab): the Shell
 // no longer receives a Git diff intent and the Center never shows one.
 //
 // (D 2 step-A) — the Designer context menu: one host for the whole Designer and the
@@ -373,7 +373,7 @@ watch(() => projectStore.designerSessionOwner, (owner, before) => {
   if (owner && before && owner !== before) void reloadRightDockSettings()
 })
 const { aiSetup, center, projectId } = useShellCenter()
-// The actions whose buttons the PermissionNote explains (design 0004-D 6.3: edit, run, approve, Git).
+// The actions whose buttons the PermissionNote explains (edit, run, approve, Git).
 // The server's "no" for [실행] in this project (null: allowed, or not answered yet); its sentence is the buttons' tooltip.
 const projectCaps = useCapabilities(projectId)
 const runRefusal = computed(() => projectCaps.refusal('project.run'))
@@ -392,7 +392,7 @@ const activeFlowRef = center.activeFlowRef
 const attachmentHost = ref<InstanceType<typeof FlowAttachmentHost> | null>(null)
 // 0078: the Flow terminal windows.
 const terminalHost = ref<InstanceType<typeof FlowTerminalHost> | null>(null)
-// 0078 · 0015-T A: Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (the Canvas
+// Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (the Canvas
 // and the bottom Inspector · Minimap places). The Center column gives that place and shows it through this bridge
 // (it injects the same key and imports nothing of the terminal).
 const terminalFillTarget = shallowRef<HTMLElement | null>(null)
@@ -654,7 +654,7 @@ function onTopCommand(command: DesignerTopCommand) {
       if (flowId !== null) center.selectAll(flowId)
       return
     }
-    // auto-layout of the open Flow (one undo entry). the earlier implementation: the density has no part in it.
+    // auto-layout of the open Flow (one undo entry). the density has no part in it.
     // horizontal / Vertical auto-layout — the direction goes with the command only (spacing scale 1).
     case 'edit.auto-layout-horizontal':
     case 'edit.auto-layout-vertical': {

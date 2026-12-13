@@ -2,7 +2,7 @@
   <!-- Center column: Workspace over the Bottom Dock. The Bottom Dock is a child of this
        column (not of the Body), so it can never reach under the Left / Right Docks. The
        Designer Center session passes through to the Workspace; the Bottom Inspector
-       gets the session's selected Node; the earlier change: the Minimap gets the
+       gets the session's selected Node; the Minimap gets the
        active Flow's ready Graph, Viewport and Canvas size, and its moves go back to the session.
        `unselected` (no work target yet) passes to both.
        a resize handle on the Workspace ↔ Bottom Dock line asks the Shell for
@@ -33,7 +33,7 @@
       :minimap="minimap"
       @minimap-viewport="onMiniMapViewport"
     />
-    <!-- 0078 · 0015-T A-2: the Flow terminal in Designer mode fills everything under the Flow tab strip — the Canvas and
+    <!-- the Flow terminal in Designer mode fills everything under the Flow tab strip — the Canvas and
          the Inspector · Minimap places — as one area (no split, no height bar). It lies over them; they stay mounted and
          come back as they were. The terminal's screen is moved in here by its window (Teleport). -->
     <div
@@ -356,7 +356,7 @@ function measureColumn(): void {
   measureTabBar()
 }
 
-// 0078 · 0015-T A: the place a Flow terminal fills in Designer mode, under the Flow tab strip. The bridge is the Shell's
+// the place a Flow terminal fills in Designer mode, under the Flow tab strip. The bridge is the Shell's
 // (null when the column is mounted without it: no place is given).
 interface TerminalFillBridge {
   readonly active: (flowId: string | null) => boolean
@@ -426,7 +426,7 @@ function onMiniMapViewport(viewport: CanvasViewport, commit: boolean) {
   overflow: hidden;
 }
 
-/* 0015-T A-2: the Flow terminal's Designer place — everything under the Flow tabs, over the Canvas and the bottom Dock. */
+/* the Flow terminal's Designer place — everything under the Flow tabs, over the Canvas and the bottom Dock. */
 .designer-terminal-fill {
   position: absolute;
   right: 0;

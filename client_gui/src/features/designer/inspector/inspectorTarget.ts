@@ -88,7 +88,7 @@ export interface InspectorTarget {
   readonly slot: FlowGraphNodeSlot | null
   readonly nodeRun: FlowGraphNodeRun | null
   /**
-   * the card's document lines as the server keeps them (the earlier implementation — made when the card
+   * the card's document lines as the server keeps them (made when the card
    * is placed), in its order; empty on a Node without them (a document / sequence Node).
    */
   readonly cardDocuments: readonly InspectorCardDocument[]
@@ -115,7 +115,7 @@ export interface InspectorTarget {
   readonly settingsContext?: { readonly run_id: string | null; readonly graph_revision_no: number | null; readonly draft_version: number | null }
   /**
    * `run` while the Flow's Graph run is running, paused or stopping — its structure and card
-   * settings cannot change (the Center session's run lock); the earlier implementation: `unknown` while the run's status is not
+   * settings cannot change (the Center session's run lock); `unknown` while the run's status is not
    * confirmed (being read, or the read failed). Absent / null = not locked.
    */
   readonly editLock?: 'run' | 'unknown' | 'archived' | null
@@ -204,7 +204,7 @@ export function inspectorCardNodeKey(target: Pick<InspectorTarget, 'nodeType' | 
 }
 
 /**
- * the target with the card lines written from the Inspector ([작성], O3 0009-TR §4-2) that
+ * the target with the card lines written from the Inspector ([작성]) that
  * the Canvas read does not show yet: a written line takes the place of its slot's line while that line has no
  * document (or the card has no line of the slot); a line the read shows with a document stays as read. The same
  * target when nothing changes.

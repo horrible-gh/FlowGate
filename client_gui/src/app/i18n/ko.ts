@@ -442,7 +442,7 @@ export default {
   ...conversation,
   ...git,
   ...documentWindow,
-  // flowgate.v02.0088 F01~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: '프로젝트 열기',
@@ -497,7 +497,7 @@ export default {
     body: '{path} 에 해당하는 v0.2 화면이 없습니다.',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (시안 11~14).
+  // 환경 설정 (시안 11~14).
   settings: {
     ...settingsBase,
     ...settingsSystem,

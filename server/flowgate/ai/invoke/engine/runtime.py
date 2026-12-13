@@ -162,7 +162,7 @@ ORACLE_SETTLE_SEC = _oracle_settle_sec(os.environ.get("FLOWGATE_ORACLE_SETTLE_SE
 
 CONCURRENT_RUNS_PER_GROUP = 1
 
-# ── the earlier implementation: no-output retry, hop budget, stop codes ───────────────────
+# ── no-output retry, hop budget, stop codes ───────────────────
 # the hop loop only ever moved FORWARD ("a document was registered"); a hop that
 # ran, produced nothing and exited 0 fell straight out of the loop with no retry, no record
 # and no signal. These parameters bound the retry branch that closes that hole.
@@ -201,7 +201,7 @@ RUN_LIST_LIMIT_DEFAULT = 20      # GET /ai-invoke/runs default page size
 
 RUN_LIST_LIMIT_MAX = 100         # GET /ai-invoke/runs clamp ceiling
 
-# ── the earlier implementation: no-progress threshold vs. absolute ceiling ────────────────
+# ── no-progress threshold vs. absolute ceiling ────────────────
 # made the budget above choosable; the review then measured what it is actually
 # spent on — hops still registering documents when the hour ran out, and workers that
 # had been dead for fifty minutes when it did. One number cannot separate those two,
@@ -264,7 +264,7 @@ CHAIN_MEMBER_HOP_KINDS = frozenset({REVIEW_HOP_KIND, REWORK_HOP_KIND})
 
 # `review_hold` is deliberately NOT reused: that name already belongs to
 # AI review mode's stop, and a reviewer's `hold` VERDICT is a different event.
-# + the the earlier implementation rejection: the gate no longer stops on a round COUNT at all.
+# + the earlier implementation rejection: the gate no longer stops on a round COUNT at all.
 # A finite budget cannot be "exhausted" (its last round is reworked and then the step
 # advances), and -1 has no ceiling left to reach. BOTH codes stay because chains parked
 # before those changes still carry them, and their cards must keep rendering the same
@@ -720,7 +720,7 @@ PROBE_CANCELLED = "cancelled"
 PROBE_TRANSPORT_FAILED = "transport_failed"
 PROBE_LAUNCH_FAILED = "provider_launch_failed"
 PROBE_EXECUTION_FAILED = "execution_failed"
-# API-only failure causes (F130 FR-3): the endpoint answered, and its HTTP status says why.
+# API-only failure causes: the endpoint answered, and its HTTP status says why.
 PROBE_AUTH_FAILED = "auth_failed"
 PROBE_ENDPOINT_NOT_FOUND = "endpoint_not_found"
 PROBE_MODEL_NOT_FOUND = "model_not_found"
@@ -1573,7 +1573,7 @@ def _note_issued_prompt(run: dict, mention: Optional[str]) -> None:
     initial one and each reissued retry's, mirroring
     `_note_issued_raw_token`. A rotated-out EARLIER attempt's own prompt can still be the
     thing echoed into ITS archived `fallback_history` detail, so redacting only the
-    CURRENT `run["mention"]` (which a reissue overwrites in place, the earlier implementation) would miss it —
+    CURRENT `run["mention"]` (which a reissue overwrites in place) would miss it —
     same rotation problem the raw-token set already solves. Process-memory-only, same as
     the token set: never one of `_persist_run_record`/`finished_payload`'s explicit fields.
     """

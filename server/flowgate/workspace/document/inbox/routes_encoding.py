@@ -15,7 +15,7 @@ from flowgate.infra.db.connection import now_iso
 from flowgate.workspace.document.inbox.routes_common import _fail
 
 
-# ── Corrupted-body guard + body-fingerprint match (proposal 3+4, the earlier implementation) ──
+# ── Corrupted-body guard + body-fingerprint match (proposal 3+4) ──
 # Runs at the real-registration sites (new/edit/review — always *before* the shared
 # dry-run short-circuit, same the earlier implementation rule the other Step-5 guards already follow) so a
 # rejection never reserves a doc number, consumes a token, or writes to disk.

@@ -7,7 +7,7 @@ import { useTestCard, type TestCardWindowKind } from '../useTestCard'
 import type { CasesPin } from '../testCardSession'
 import type { TsBase } from '@/features/documentWindow'
 
-// F81 case fields: title · content · procedure · expected · check (code | manual) · run command (code only).
+// case fields: title · content · procedure · expected · check (code | manual) · run command (code only).
 export const caseTextFields = ['title', 'content', 'procedure', 'expected', 'run_command'] as const
 export interface CaseDraft {
   docId: string | null
@@ -28,7 +28,7 @@ export interface CaseDraft {
   pin: CasesPin | null
   pinState: 'idle' | 'loading' | 'failed'
 }
-/** Where a case's text or evidence window goes: beside the case window and never over it (F81 v8, T 1). */
+/** Where a case's text or evidence window goes: beside the case window and never over it. */
 export interface BesideSpot { x: number; width: number; moved: { x: number; width: number } | null }
 export const BESIDE = { gap: 12, margin: 8, width: 420, least: 280, caseLeast: 320 } as const
 export function besideSpot(caseWindow: { x: number; width: number }, viewportWidth: number): BesideSpot {
@@ -64,7 +64,7 @@ export function scenarioSnapshot(cases: readonly TestSpecCaseDetail[], title: st
 }
 /**
  * Whether the draft's pin is the very snapshot the draft was shown from (§2.15.3).
- * F81 8a: a scenario without a title of its own (the empty scenario before its first case) is shown with the
+ * a scenario without a title of its own (the empty scenario before its first case) is shown with the
  * document's title (the test view falls back to `doc_title`), while the structured read gives no title at all.
  * That pin is the same snapshot when its cases are; any other difference stays a conflict, never a rebase.
  */
@@ -125,7 +125,7 @@ export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCase
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
     check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
-/** `timeout`: the first time limit (my effective code case time, F123-3); the system's first value when unknown. */
+/** `timeout`: the first time limit (my effective code case time); the system's first value when unknown. */
 export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null, timeout: number | null = null): CaseDraft {
   const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, timeout)) : NEW_CASE_TIMEOUT
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))

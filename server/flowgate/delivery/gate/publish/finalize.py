@@ -1,5 +1,5 @@
 """Manual finalize job (the earlier change unit 9a; the design, "finalize
-ordinary (non-approval)", the earlier implementation).
+ordinary (non-approval)").
 
 ``finalize`` without a final approval no longer takes the old project mutex. After its
 prechecks the request registers a ``base_publish`` job with action ``finalize`` and runs it

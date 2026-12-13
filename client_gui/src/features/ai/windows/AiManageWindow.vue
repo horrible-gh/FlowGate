@@ -36,7 +36,7 @@ defineExpose({ bringToFront: () => shell.value?.bringToFront() })
 /* Slot content keeps this component's scope when the shell teleports it; the panels' own parts are reached with :deep(). */
 .ai-manage-window { height: 100%; min-height: 0; font-size: 13px; }
 /* My AI: the tab names the list. The list box takes all the height the window gives; on a short window the card list
-   shrinks and scrolls (v02test.0089 F89-7, now without the cards that sat under it). */
+   shrinks and scrolls (now without the cards that sat under it). */
 .ai-manage-window :deep([data-body="ai"]) { overflow: hidden; display: flex; flex-direction: column; }
 .ai-manage-window :deep(.ai-providers-panel) { flex: 1 1 auto; height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .ai-manage-window :deep(.ai-providers-panel .page-title) { display: none; }

@@ -11,7 +11,7 @@ export interface TestCardLineFacts {
   readonly instructionOmitted?: boolean
 }
 
-/** The TS card's Instruction line (slot `brief`, F81-22); never the old instruction line, which carries the Scenario. */
+/** The TS card's Instruction line (slot `brief`); never the old instruction line, which carries the Scenario. */
 export const TEST_BRIEF_SLOT = 'brief'
 
 /** The card's settings use the Instruction: the server's brief line says it is not omitted (no line: omitted). */

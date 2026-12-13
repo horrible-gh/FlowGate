@@ -469,7 +469,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   }
 
   /**
-   * Polls the chat's active run, if the server has one. the earlier change: a failed query is asked again up to
+   * Polls the chat's active run, if the server has one. a failed query is asked again up to
    * `attempts` times, RUN_POLL_MS apart (the chat opening: a run missed there showed no progress until its end). A
    * recovery asks once — the next signal asks again. A manual [AI 호출] still adopts the run through 409.
    */

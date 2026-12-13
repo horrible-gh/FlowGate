@@ -168,7 +168,7 @@ def _line_start(row: dict, found, own: int) -> Optional[str]:
     worked in no worktree (confirm cards only) or it has none (a branch arrow straight into the join card): what the
     line's first worktree card would have taken as its input (``workspace._inputs``). Walked back from the arrows
     into the join card that carry the line: the first predecessor with a result commit (``workspace._line_input``), a
-    predecessor with none (a confirm card) handing on its own predecessors. F187-9: no arrow carrying the line (only a
+    predecessor with none (a confirm card) handing on its own predecessors. No arrow carrying the line (only a
     line branched from it comes in): walked back from every arrow, past the cards of the lines merged here. None when
     none is found."""
     _types, preds = _graph(_record(row["group_id"], row["revision_no"]))

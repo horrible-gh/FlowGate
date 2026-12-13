@@ -365,8 +365,8 @@ def _go_on(group: dict, run: dict, user_id: str, mode: Optional[str], cause: str
 
 def go_on_command(ctx: RunContext, command: Optional[str], policies) -> None:
     """The second half of ``_go_on``, inside the run's Flow guard: re-dispatch -> drain -> run candidates (a step
-    records its targets). the earlier implementation: also the end of a command's integration hold, once its waiting integrations were
-    asked (``flowgate.flow.graph.run.result.merge``). the earlier implementation: a bound node its Hold kept pending at the start takes its
+    records its targets). Also the end of a command's integration hold, once its waiting integrations were
+    asked (``flowgate.flow.graph.run.result.merge``). a bound node its Hold kept pending at the start takes its
     input completion first, once released (``_take_root_binding``, the earlier implementation revision).
 
     (NR): after the re-dispatch of the open nodes a new command
@@ -615,7 +615,7 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
         "pending_node_keys": sorted({p["node_key"] for p in pending}),
         "mode": run.get("run_mode") or MODE_FULL, "idle_reason": idle_reason_read(run),        # T-2
     }
-    # (W1): a run whose card's question an AI holds now. F57 ⓪: idle as before, and running / paused too (the band's
+    # (W1): a run whose card's question an AI holds now. Idle as before, and running / paused too (the band's
     # "Running · Answering Q"; ``settle.working`` keeps such a running run from going idle).
     responding = (qa_responding_nodes(run_id, run["group_id"], rows)
                   if run["status"] in (run_store.IDLE, run_store.RUNNING, run_store.PAUSED) else frozenset())
@@ -628,7 +628,7 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
     if with_nodes:
         attempts = run_store.current_attempts(run_id)
         held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          #
-        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ())  # F137
+        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ())
         asked = question_nodes(run_id, run["group_id"])                                           # 0063
         gates = gate_wire(run, rows)                                                              #
         out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked,
@@ -789,7 +789,7 @@ def qa_responding_nodes(run_id: str, flow_id: str, rows: Optional[list[dict]] = 
 
     - an automatic Q&A responder answers it: the item's ``responder_state`` is ``dispatched`` and its ``responder_run_id``
       is an AI run still live (``ai_invoke.runtime.is_run_live``, the responder's own liveness probe);
-    - F57 ⓪: or no responder claimed it yet and the next dispatch puts it to an AI (``question_wait.responder_pending``:
+    - or no responder claimed it yet and the next dispatch puts it to an AI (``question_wait.responder_pending``:
       no responder state, or an unclaimed ``run_in_progress`` refusal) — the gap between the asker's end and its
       responder's start (the Flow's AI busy, the start deferred). Bounded: only while the item was created or last
       touched within ``QA_PENDING_GRACE_SEC``, and never without that time, so a question nobody will ever dispatch
@@ -799,7 +799,7 @@ def qa_responding_nodes(run_id: str, flow_id: str, rows: Optional[list[dict]] = 
     mark. An item failed, handed to a person or answered, another run's or attempt's question, and a failed read tell
     none (a hold that never locks). ``rows``: the run's node runs when the caller read them already. The run read tells
     it for an idle, running or paused run; ``settle.working`` keeps a running / paused run working while it is so.
-    ``any_status`` (F57 ⓪ rule 4, ``settle``): every node of ``rows``, not only open ones — a card already past its
+    ``any_status`` (``settle``): every node of ``rows``, not only open ones — a card already past its
     step whose AI's question an AI still answers keeps the run from moving on. Reads only."""
     from flowgate.ai.invoke.engine.finalize import open_questions_raised_by_run  # noqa: PLC0415
 
@@ -852,9 +852,9 @@ def _instant(value) -> Optional[datetime]:
 def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, held: Optional[frozenset] = None,
                   asked: Optional[frozenset] = None, discarded: Optional[frozenset] = None) -> dict:
     """``stage`` (``instruction`` / ``result``, null for a node no AI starts) and the
-    card run's ``instruction_doc_id`` (null until known). the earlier implementation: the node's current ``attempt_id`` (its active
-    attempt, else its last ended one; null for a node not opened since migration 151). the earlier implementation: that attempt's
-    result integration (``integration_status``, ``integration_reason``; null when it has none). the earlier implementation: whether its
+    card run's ``instruction_doc_id`` (null until known). the node's current ``attempt_id`` (its active
+    attempt, else its last ended one; null for a node not opened since migration 151). That attempt's
+    result integration (``integration_status``, ``integration_reason``; null when it has none). Whether its
     card is held (``hold``; ``held``: the Flow's held node keys when the caller read them already). 0063: whether its
     document holds a question still unanswered (``question``; ``asked``: ``question_nodes`` when the caller read them already).
     whether its card is running now (``node_running``, ``running_lock``)."""

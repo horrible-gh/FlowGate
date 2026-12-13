@@ -3,12 +3,12 @@
 Bridges FlowGate projects and remote Git repositories:
 
   - per-project config + reversibly-encrypted credentials
-  - connection test (ls-remote, the earlier implementation)
+  - connection test (ls-remote)
   - base-slot provisioning: clone into an empty slot, or LOSSLESS adopt of an
     occupied slot + last-attempt ledger + manual trigger
     
   - per-group branch/worktree provisioning (·; hooks H1/H2)
-  - effective source-root resolution for workers (the earlier implementation — fallback first:
+  - effective source-root resolution for workers (fallback first:
     a non-integrated project NEVER changes behavior)
   - finalize state machine merge/push/wait, conflict sessions
     and the project-level git mutex (DB-backed)
@@ -673,7 +673,7 @@ RECONCILE_KIND_RETRY_EXHAUSTED = "reconcile_retry_exhausted"
 RECONCILE_KIND_RESET_FAILED = "reconcile_reset_failed"
 RECONCILE_KIND_LOCAL_STATE_MISMATCH = "reconcile_local_state_mismatch"
 # Every kind here waits for a person: review_state=reconciling, reconcile_next_at=None,
-# and none of them is in RECONCILE_AUTO_RETRY_KINDS (asserted by the the earlier implementation tests).
+# and none of them is in RECONCILE_AUTO_RETRY_KINDS (asserted by the earlier implementation tests).
 RECONCILE_USER_INTERVENTION_KINDS = (
     RECONCILE_KIND_PRESERVE_FAILED, RECONCILE_KIND_PUSH_REMOTE_THIRD,
     RECONCILE_KIND_AUTH_REQUIRED, RECONCILE_KIND_RETRY_EXHAUSTED,

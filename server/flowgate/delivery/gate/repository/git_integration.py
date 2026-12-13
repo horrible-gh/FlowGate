@@ -174,7 +174,7 @@ def unregister_worktree(group_id: str) -> None:
 
 
 def set_initial_source_sync(group_id: str, sha: Optional[str]) -> None:
-    """Persist the the earlier change the earlier implementation initial-source-sync marker.
+    """Persist the earlier change the earlier implementation initial-source-sync marker.
 
     Called exactly once per group, inside the project git lock, right after the
     ONE forced reset+clean lands (or, for a legacy group with prior

@@ -1,5 +1,5 @@
 <template>
-  <!-- the R↔B kind switch (kind switch row, the earlier implementation): on an unassigned
+  <!-- the R↔B kind switch (kind switch row): on an unassigned
        Flow's requirement / bug root, the root turns into the other kind (the doc_id
        changes; no confirmation since 0070, below). A thin container: useKindSwitch reads and calls, kindSwitchModel decides what is shown
        and usable. A refused switch shows why and the state is read again.

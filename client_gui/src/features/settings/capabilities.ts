@@ -2,7 +2,7 @@ import { readonly, ref, watch } from 'vue'
 import { useCurrentUser, type CapabilityBlock, type CurrentUser, type ActionValue } from '@/core/auth/currentUser'
 import { listAllProjects, listWorkspaces } from './api'
 
-// v02test.0090 card 5 — what the settings screens may offer, read from the server's own answers.
+// what the settings screens may offer, read from the server's own answers.
 //
 // The server sends capabilities for every target: GET /auth/me for the system scope, one block per
 // workspace in GET /workspaces and one per project in GET /projects. A block holds one entry per

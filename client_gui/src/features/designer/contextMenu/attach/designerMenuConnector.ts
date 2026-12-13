@@ -92,7 +92,7 @@ export const CARD_EDIT_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'node.detail', 'node.copy', 'multi.copy', 'canvas.paste', 'multi.delete', 'multi.editSettings',
   'multi.holdSet', 'multi.holdRelease', 'multi.discard',
 ])
-/** The commands that run on client paths alone (1 phase 11 + alignment 2 + F154-7 card edit). */
+/** The commands that run on client paths alone (1 phase 11 + alignment 2 + card edit). */
 export const CLIENT_COMMANDS: readonly MenuCommand[] = Object.freeze([...FIRST_STEP_COMMANDS, ...ARRANGE_COMMANDS, ...CARD_EDIT_COMMANDS])
 /** the 11 existing server contracts, run through the windows and the Shell's `server`. */
 export const SERVER_COMMANDS: readonly MenuCommand[] = Object.freeze([
@@ -207,7 +207,7 @@ export interface DesignerContextMenuDeps {
     archiveFlow: (projectId: string, flowId: string) => Promise<void>
     restoreFlow: (projectId: string, flowId: string) => Promise<void>
   }
-  /** The New Group dialog on the row's Project (F150 Work C). */
+  /** The New Group dialog on the row's Project. */
   readonly openGroupCreate: (projectId: string) => void
   /** The New Flow dialog with this Project and Group given explicitly (the selection is left as it is). */
   readonly openFlowCreate: (projectId: string, groupId: string) => void
@@ -497,7 +497,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     // A reference line is never drawn, so it is never a target.
     if (!edge || edge.edgeClass === 'reference') return null
     target = { kind: 'edge', flowId: entry.flowId, edgeId: edge.id }
-    // a branch arrow's "continue the original line" (F116-2 mainline), judged from the graph of now.
+    // a branch arrow's "continue the original line", judged from the graph of now.
     const choice = continueLineChoice(graph, edge.id)
     return canvasMenu({
       target,

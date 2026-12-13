@@ -237,7 +237,7 @@ async function load() {
     workspaces.value = result.workspaces
     canCreate.value = result.can_create
     loaded.value = true
-    // v02test.0090 Q1-B: with one workspace (and nothing more to create) the list is skipped: its
+    // with one workspace (and nothing more to create) the list is skipped: its
     // settings are the whole screen.
     if (reportsCapabilities(user.value) && result.workspaces.length === 1 && !result.can_create) {
       await router.replace(`/settings/workspaces/${encodeURIComponent(result.workspaces[0].workspace_id)}`)

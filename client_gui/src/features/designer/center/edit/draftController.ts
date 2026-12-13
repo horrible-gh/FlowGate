@@ -18,7 +18,7 @@
 // a read shown while such a refused save still waits keeps the cards and edges the person
 // placed and the refused save did not store (`carry`): they go onto the read draft and are saved again, so a placed
 // card never vanishes. Once only: when that save is refused too, a later read drops them; any stored save allows it
-// again. A save that got no answer at all (`save_failed`: it may still be stored, the earlier change) carries nothing.
+// again. A save that got no answer at all (`save_failed`: it may still be stored) carries nothing.
 //
 // a stored save's card lines (the documents the server made for a placed card,
 // ) go onto the shown Graph at once, so the Inspector's documents tab has them without a read.
@@ -48,7 +48,7 @@ export interface DraftEditState {
   /** The last validation (or refused confirmation) of the draft; cleared by the next edit. */
   check: FlowDraftCheck | null
   /**
-   * Outcome of the last action: a confirmed revision, or a refusal code. F116-5: a placement rule's refusal of a save
+   * Outcome of the last action: a confirmed revision, or a refusal code. a placement rule's refusal of a save
    * (and a refused line change) carries the server's words (`message`), told as they are.
    */
   notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string; message?: string } | null
@@ -352,7 +352,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   function stepHistory(flowId: string, move: 'undo' | 'redo'): boolean {
     const editor = historyOf(flowId)
-    if (!editor || !editor[move]()) return false // undo / redo of the structure edits and moves (v02.0059 the earlier implementation)
+    if (!editor || !editor[move]()) return false // undo / redo of the structure edits and moves
     stateOf(flowId).check = null
     if (editors.get(flowId) === editor) show(flowId, editor)
     mirror(flowId)
@@ -372,7 +372,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return dropped
   }
 
-  // The validate / confirm actions (draftActions.ts, the earlier change the earlier implementation: moved there as they were).
+  // The validate / confirm actions (draftActions.ts, moved there as they were).
   const { validate, confirm } = createDraftActions({
     host, stateOf, editor: (flowId) => editors.get(flowId), stop, tidy: dropSelfEdges,
   })
@@ -405,7 +405,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     validate,
     confirm,
     /**
-     * Save the current candidate without confirming or altering its structure. F187-4: a refused save rejects with the
+     * Save the current candidate without confirming or altering its structure. a refused save rejects with the
      * save's refusal (its code, status, params and words), so ▶ tells it as a run refusal instead of ending silently.
      * A draft refused before is sent again first (`settled`); only the answer of that retry decides.
      */

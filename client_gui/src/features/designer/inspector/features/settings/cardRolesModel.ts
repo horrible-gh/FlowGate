@@ -49,7 +49,7 @@ export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruct
 /**
  * a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
  * none) — holding its time settings: AI verdict [Case count | Fixed] · Time per run, and Count only while the judgement is
- * fixed. They live in the window only, so the AI tab keeps its rows. F81: Automatic cases is gone from here — a code case
+ * fixed. They live in the window only, so the AI tab keeps its rows. Automatic cases is gone from here — a code case
  * sets its own time limit in the case window.
  */
 export const TEST_GEAR_FIELDS = ['ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const

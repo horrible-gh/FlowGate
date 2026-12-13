@@ -23,7 +23,7 @@ The re-check does NOT re-decode the JWT. An access token expiring mid-stream is
 not a revocation, and ending every stream once per token lifetime would produce
 a reconnect + full-resync storm — the client rotates its token on its own
 schedule and deliberately keeps healthy streams open across rotations
-(client/src/main/composables/useFlowGateSse.ts, the earlier implementation).
+(client/src/main/composables/useFlowGateSse.ts).
 
 All of these lookups are synchronous DB reads, so they go through
 ``anyio.to_thread.run_sync``: an ``async def`` handler may not block the event

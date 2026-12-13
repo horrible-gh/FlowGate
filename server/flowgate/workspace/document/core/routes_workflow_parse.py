@@ -196,7 +196,7 @@ def _parse_doc_workflow(doc: dict) -> dict:
             if c.get("doc_id")
         }
 
-        # (the earlier change): a *pending* (not-yet-created) auto-approve slot (M / CH)
+        #: a *pending* (not-yet-created) auto-approve slot (M / CH)
         # IS an actionable "create next document" step — it just auto-approves on
         # creation. Excluding it from `pending` made the resolver return None when the
         # only remaining slot was a memo/chat, which collapsed the head to the synthetic
@@ -359,7 +359,7 @@ def _parse_doc_workflow(doc: dict) -> dict:
         # before the (synthetic, off-sequence) AC gate. Concretely, group test.test.0007
         # has steps [N,NR,T,TR] with TR pending (head_idx=3, step_count=4): 3 < 3 is
         # False, so the action bar blanked on every approved doc whose next step is TR
-        # (next-next = final approval). This is the the earlier change regression the prior fix
+        # (next-next = final approval). This is the earlier change regression the prior fix
         # missed — restored to the pre-b39f6b8 semantics.
         if eff_head_type == "AC":
             out["next_step_exists"] = True

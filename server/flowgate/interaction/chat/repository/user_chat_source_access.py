@@ -1,4 +1,4 @@
-"""CRUD for the user_chat_source_access table (the earlier change, ).
+"""CRUD for the user_chat_source_access table.
 
 One row per (user, project, group), holding the group source-editing mode
 (``read_only``/``execute``/``edit``/``edit_once``; ``execute`` = commands only, no

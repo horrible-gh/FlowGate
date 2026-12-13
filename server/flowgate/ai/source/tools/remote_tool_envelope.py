@@ -40,7 +40,7 @@ def _envelope(
 
 
 # Generic per-status envelope text, one set per worker display locale
-# (the earlier implementation: this dict used to carry only Korean text regardless of the worker's
+# (this dict used to carry only Korean text regardless of the worker's
 # requested locale — the 7 status codes below were always rendered in Korean even
 # when the calling worker's continuation_locale was ja/en).
 _ERROR_MESSAGES = {
@@ -228,7 +228,7 @@ def _log(
             bytes_processed=bytes_processed,
         )
     except Exception:
-        # A history-write failure must not block the user response (best-effort, the earlier implementation).
+        # A history-write failure must not block the user response (best-effort).
         pass
 
 

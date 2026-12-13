@@ -9,7 +9,7 @@ from flowgate.flow.card.settings.stages import assignment as stages
 
 def report_ready(report):
     """The report is a finished result: every case of the newest run has its result and the v0.2 test gate opens
-    (F172-15: a recorded FAIL is finished, ``gates.tsr_refusal``)."""
+    (a recorded FAIL is finished, ``gates.tsr_refusal``)."""
     from flowgate.flow.card.completion import gates
     ts_id = report.get("target_id") or report.get("triggered_by")
     latest = test_runs.latest_by_doc(ts_id) if ts_id else None

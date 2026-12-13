@@ -9,7 +9,7 @@ export function useSettingsGearWindow() {
     gearOpen.value = role
   }
   /**
-   * (0030-TR 3rd) Closes the ⚙ window by a click (outside it, or on its ⚙), taking what is being typed in it first. The
+   * Closes the ⚙ window by a click (outside it, or on its ⚙), taking what is being typed in it first. The
    * window is dropped before the browser moves the focus for the click, so a box in it would never see its focus leave:
    * the focused box is blurred here, while it is still in the page, which takes its value the way leaving it does
    * ([number][unit] → seconds sent once). Esc does not come here: it closes without taking (a box that holds a typed

@@ -261,7 +261,7 @@ export default {
       pending: 'Ready',
       closed: 'Closed',
     },
-    // a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: 'Approve',
       hint: 'Approves this card\'s instruction and result',

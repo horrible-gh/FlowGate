@@ -452,7 +452,7 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
 <style scoped src="./timelineMessage.css"></style>
 
 <style>
-/* no hover on touch, so the code copy button is always shown. F91-13: 18px header, 44px ::after touch areas. */
+/* no hover on touch, so the code copy button is always shown. 18px header, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .tl-md .code-copy-btn {
   opacity: 1;
 }

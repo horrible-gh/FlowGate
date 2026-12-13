@@ -1,4 +1,4 @@
-"""Card discard (F137: Discard card) — a person closes a card nobody needs any more.
+"""Card discard (Discard card) — a person closes a card nobody needs any more.
 
 A discarded card is a card setting (``graph_node_settings`` field ``discarded`` = true, an optional
 ``discard_reason`` text), kept by node key like the Hold, so it survives revisions and an idle run. Nothing of the card

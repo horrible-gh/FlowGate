@@ -124,7 +124,7 @@ def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> O
     its instruction stage whose instruction review ended without passing and that nothing works on and no person is
     asked to write for (``stage_waits`` False: no manual write wait) — a card that stopped with nothing to show. Else
     None: a gate, another stage, no instruction, an AI still working, a person's wait (judged as before), no such
-    reason recorded. F166-3: also ``review_chain_limit`` — the instruction's next review refused by the chain limit."""
+    reason recorded. Also ``review_chain_limit`` — the instruction's next review refused by the chain limit."""
     if node_type == GATE_NODE_TYPE or row.get("status") != "open" or row.get("stage") != INSTRUCTION_STAGE:
         return None
     doc_id = row.get("instruction_doc_id")

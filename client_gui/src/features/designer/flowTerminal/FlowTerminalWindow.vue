@@ -7,10 +7,10 @@
         <span class="ft-head-square" aria-hidden="true">&gt;_</span>
         <span class="ft-title">{{ w.title }}</span>
         <span class="ft-flow" :title="title">{{ title }}</span>
-        <!-- 0001-R §3.1-6: the working folder is always in the title bar (a long path is cut at its start, the tooltip has all). -->
+        <!-- the working folder is always in the title bar (a long path is cut at its start, the tooltip has all). -->
         <span class="ft-cwd" :title="`${w.cwd}: ${session.cwd}`" data-test="flow-terminal-cwd"><bdi dir="ltr">{{ session.cwd }}</bdi></span>
         <span class="ft-spacer" />
-        <!-- 0015-T A-1: [⇲ To Designer] — the same shell fills the Designer area under the Flow tabs. -->
+        <!-- [⇲ To Designer] — the same shell fills the Designer area under the Flow tabs. -->
         <Button variant="ghost" size="sm" class="ft-head-btn ft-mode-btn" :title="w.toDesigner" :aria-label="w.toDesigner" :disabled="!canFill"
           data-test="flow-terminal-to-designer" @pointerdown.stop @dblclick.stop @click="emit('designer', true)">
           <span aria-hidden="true">⇲</span>{{ w.toDesigner }}
@@ -26,7 +26,7 @@
       </header>
 
       <div v-show="!minimized" class="ft-main">
-        <!-- 0015-T A-2: in Designer mode this part (the xterm.js screen, its overlays and the band) is moved into the
+        <!-- in Designer mode this part (the xterm.js screen, its overlays and the band) is moved into the
              Designer area under the Flow tabs by the Teleport — the same DOM, Terminal, WebSocket and session; nothing is
              made again. Its title bar: the folder, [⇱ To modeless window], [✕]. No split, no height bar. -->
         <Teleport :to="fillTarget ?? 'body'" :disabled="!designer || !fillTarget">
@@ -74,14 +74,14 @@
 </template>
 
 <script setup lang="ts">
-// One floating terminal window = one server session (0078 · 0001-R §3.1·§3.4, 0005-T To-do 3·4). The window connects
+// One floating terminal window = one server session. The window connects
 // to WS /terminal/ws with the one-time ticket at once (it is valid for 30 s), draws the shell with xterm.js (loaded
 // only when a terminal opens) and sends its rows / columns whenever its size changes. Closing the window ends the
 // session (DELETE /sessions/{id}); a running command (busy) asks once first. A connection that drops shows
 // "세션이 끝났습니다" with [새로 열기] — no reattach in this stage. Hidden (another Flow tab) the session goes on.
 // Copy: Ctrl+Shift+C, or Ctrl+C while text is selected (Ctrl+C without a selection is the shell's interrupt).
 // Paste: Ctrl+V / Ctrl+Shift+V go to the browser's paste, which xterm.js sends as input. Korean input uses the IME.
-// 0015-T A: `designer` draws the screen filling the Designer area under the Flow tabs (`fillTarget`) instead of the
+// `designer` draws the screen filling the Designer area under the Flow tabs (`fillTarget`) instead of the
 // window — [⇲ To Designer] / [⇱ To modeless window] ask the Host (`designer` event). The window keeps its place and size meanwhile,
 // so [⇱ To modeless window] brings it back where it was. After each move the screen is fitted again and its rows / columns are
 // sent to the shell (the same resize frame); the area's size is followed by the same ResizeObserver as the window's.
@@ -114,7 +114,7 @@ import { terminalFontSize, uiZoom, zoomStyle } from '@/core/display/fontScale'
 const props = defineProps<{
   flowId: string; title: string; session: TerminalSession; position: number
   visible: boolean; focused: boolean; zIndex: number
-  /** Fills the Designer area under the Flow tabs (0015-T A). */
+  /** Fills the Designer area under the Flow tabs. */
   designer?: boolean
   /** That area; null = nothing to fill ([⇲ To Designer] is unavailable). */
   fillTarget?: HTMLElement | null

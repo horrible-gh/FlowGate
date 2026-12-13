@@ -198,7 +198,7 @@ def review_loop_request(flow_id: str, a: dict) -> dict:
                               reworker=a.get("rework_provider_id"))
 
 
-# ── F166-3: review assignments the server chained by itself, bounded ──
+# ── review assignments the server chained by itself, bounded ──
 #
 # A review assignment opened after the stage's previous one of the attempt (``cur``: ended, the document read as a new
 # submission, ``sa.needs_new_submission``) gets the full review count again. Every path that opens one goes through
@@ -732,7 +732,7 @@ def rerequest_review_locked(ctx, row: dict) -> bool:
 
 # ── a spent review asked again by the person's step / full command ──
 #
-# Beside the the earlier change the earlier implementation re-request above (the same command, inside its Flow guard, so it runs first): when
+# Beside the earlier change the earlier implementation re-request above (the same command, inside its Flow guard, so it runs first): when
 # that one opened ``seq + 1`` for the card, the latest result review is no longer the spent one and nothing is asked
 # here; this asks what it does not admit (e.g. a spent assignment without its rework AI recorded, or a command held by
 # its integrations). Lock order: this runs as a job after the command's guard and fence, and takes the node's hold
@@ -984,7 +984,7 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
     from flowgate.flow.card.settings.wait import question_loop as question_loop_wait  # noqa: PLC0415
 
     if question_loop_wait.handed_on(loop):
-        return                                              # v02test.0051 the earlier implementation: a parked run's row, never a verdict
+        return                                              # a parked run's row, never a verdict
     row = run_reads.node_run(a["run_id"], a["node_key"])
     doc = _doc(review_target(a, row))
     if loop.get("run_id") and question_wait.open_questions(flow_id, loop["run_id"]) != []:
@@ -1089,7 +1089,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
 
 
 def _answer_rework_first(flow_id: str, a: dict, mode: str, jobs: list) -> bool:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1) for a result with no review (``no_review``): once the writer's questions
+    """for a result with no review (``no_review``): once the writer's questions
     are answered (``question_wait._answered`` -> ``_after_work`` inside ``fields.answer_rework``) the same writer
     reworks with the answers — an answer rework loop of this assignment (``fields.answer_rework_loop``: one rework hop,
     no review, no review round) — and only its end approves. True while that rework holds the approval back: requested

@@ -4,7 +4,7 @@
        switches to it. A choice, Escape or a press outside closes it. Arrow keys move between
        menus and items. Items emit commands (or the panel / tab / density / recent events) — the
        Shell connects what already has a target, the rest is the boundary for later Features.
-       No shortcut is shown next to any item. the earlier change the earlier implementation / v02.0043: item
+       No shortcut is shown next to any item. item
        availability follows the `targets` the Shell reports (Project context, chosen Group, open
        Flow — designerTop.ts isMenuCommandEnabled / isSubmenuEnabled); the Window menu, Help and
        the menu titles themselves always open. Edit › Sort / Placement is a submenu of the

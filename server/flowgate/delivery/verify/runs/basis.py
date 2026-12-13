@@ -596,7 +596,7 @@ def source_summary(basis: dict | None) -> dict:
 
 
 def asset_manifest(doc: dict, cases: list[dict]) -> list[dict]:
-    """The TS's test assets with their current on-disk hashes (asset API, the earlier implementation).
+    """The TS's test assets with their current on-disk hashes (asset API).
 
     Authority is the approved specification (automation_ref / test_assets), checked with
     the Test Asset Policy; only those few files are read, never the whole source.
@@ -619,7 +619,7 @@ def metadata_without_basis(doc: dict) -> str:
     """TS approval leaves no Basis -- the next run measures one.
 
     A Basis an earlier approval or run stored moves to ``superseded_test_basis`` (kept
-    for audit, the earlier implementation) and is never judged again.
+    for audit) and is never judged again.
     """
     try:
         meta = json.loads(doc.get("meta") or "{}")

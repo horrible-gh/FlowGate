@@ -9,7 +9,7 @@
 // a document's review·rejection history opens the same way, in its own modeless window
 // (openDocumentHistory, from the history button of a document line).
 // the row actions of a card line open their windows here too (openCardLineAction):
-// [작성] of a line without a document opens its write window (O3 0009-TR §4-2), [AI 호출] of a line with one the
+// [작성] of a line without a document opens its write window, [AI 호출] of a line with one the
 // document's AI call window (§4-3). The lines written there stand for the card's lines until the Canvas read
 // shows them (cardLinesWritten / settleCardLinesWritten, used by the Frame), and a line tells an AI run on its
 // document (cardLineRow).
@@ -18,7 +18,7 @@
 // for a document an upload guards opens its window in the view (0068 L §2.13), and the Frame tells when the
 // Designer is left or the project changes (leaveDocumentIo / forgetDocumentIo).
 // a work plan card's 「작업계획」 line opens the plan in the v0.2 work plan edit window
-// (features/workPlanWindow, the earlier implementation, reached through the document window surface; its Step ✎ opens the the earlier implementation Step window),
+// (features/workPlanWindow, the earlier implementation, reached through the document window surface; its Step ✎ opens the earlier implementation Step window),
 // not in the document window: open and ✎ alike, one window per plan, opening it again brings it back. The window
 // reads its Flow's verdict: read only as the Inspector last showed the Flow (the ownership conflict / revision view —
 // the Frame notes it on every target it shows, noteWorkPlanOpener), and the Flow's run lock as the Designer knows it

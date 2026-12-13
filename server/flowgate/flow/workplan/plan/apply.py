@@ -779,7 +779,7 @@ def _preview_apply_blocker(*, sequence_decided: bool, target_seq: Optional[int],
     return None
 
 
-# ── the earlier implementation — card mode ─────────────────────────────────────
+# ── card mode ─────────────────────────────────────
 # Once this plan has rows in the sequence, a plan step is matched to the row that serves
 # its card (``source_wp_card_id``, classified by work_plan_card_identity for legacy rows),
 # never to "the N-th row of type X". Keep projects onto those rows and refuses an order

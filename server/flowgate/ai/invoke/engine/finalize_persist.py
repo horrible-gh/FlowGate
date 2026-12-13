@@ -361,7 +361,7 @@ def finished_payload(run: dict) -> dict:
         "tool_calls_received": run.get("tool_calls_received"),
         "tool_calls_executed": run.get("tool_calls_executed"),
         "api_turn_trace": list(run.get("api_turn_trace") or []),
-        # -- the earlier change the earlier implementation: same names as the durable row
+        # -- same names as the durable row
         # above and `_run_detail_from_row` below, so a live finish and a
         # restart-restored one answer `GET /ai-invoke/{run_id}` identically.
         "write_requested_by_human": run.get("write_requested_by_human"),

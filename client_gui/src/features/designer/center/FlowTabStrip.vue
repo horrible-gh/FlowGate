@@ -234,7 +234,7 @@ export interface FlowTabStripItem {
   readonly projectId?: string
 }
 
-/** a tab's hover text — `F77 · ID`; F148-3: with its project, `F12(ID) · ToolHub`. */
+/** a tab's hover text — `F77 · ID`; with its project, `F12(ID) · ToolHub`. */
 function tabTitle(tab: FlowTabStripItem): string {
   const label = flowLabel(tab.flowId)
   const project = projectNameOf(tab)

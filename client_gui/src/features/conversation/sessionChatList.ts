@@ -125,7 +125,7 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
       if (state.activeChatId === null) void ctx.loadDraftProvider()
       return
     }
-    // The newest conversation of the Flow opens first — the earlier change: unless an earlier page (F5, a closed
+    // The newest conversation of the Flow opens first — unless an earlier page (F5, a closed
     // panel) left the first message of the draft shown unconfirmed: that draft stays open with the message and its
     // retry, so it is not hidden behind another chat. Within one session the Flow opens as before.
     // the same Flow back after a blink (scope null) reopens the chat that was open, on its AI.

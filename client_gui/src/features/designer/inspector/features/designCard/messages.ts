@@ -1,5 +1,5 @@
 // 설계 card strings, merged under `gui.inspector.designCard` (D#1 §5.5).
-// flowgate.v02.0053 T#5 (0053 CH) — the lines are 지시서 · 레포트 like 조사 · 작업; no type code in a name, no
+// the lines are 지시서 · 레포트 like 조사 · 작업; no type code in a name, no
 // "설명 대기" note. `empty.*` is the hollow dot's tooltip on a line without a document.
 // the two lines are named 「설계 지시」 (DS) · 「설계서」 (D / P / L / DB), as the
 // work plan edit window names a design sheet; the 조사 · 작업 · 테스트 cards keep 지시서 · 레포트.

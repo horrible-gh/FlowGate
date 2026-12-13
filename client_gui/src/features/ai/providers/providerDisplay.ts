@@ -2,7 +2,7 @@
 
 import type { ExecLocation, ProviderExecType, ProviderItem } from '../types'
 
-// The 2x2 execution mode: where (local/remote) x how (CLI/API). F130: local API = this server
+// The 2x2 execution mode: where (local/remote) x how (CLI/API). Local API = this server
 // calls the endpoint (system AI and my AI; my AI's address must be a public one); remote API =
 // the chosen Agent PC calls it (system AI and my AI, like remote CLI).
 export const EXEC_LOCATIONS: ExecLocation[] = ['local', 'remote']

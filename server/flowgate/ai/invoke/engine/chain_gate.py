@@ -162,7 +162,7 @@ def _question_park_has_gate_work(row: dict, target_seq: int) -> bool:
 
     `docs_target` counts only UNFILLED worker slots. A hop parked at its hand-off on the
     LAST step leaves none -- its document is in, still unapproved -- yet the resume has real
-    work: `resume_chain`'s cold gate reviews that slot, or settles it. the earlier implementation: that holds
+    work: `resume_chain`'s cold gate reviews that slot, or settles it. That holds
     for an unreviewed step too (count 0) -- the inbox no longer approves a document whose
     hop left its own question open (`hop_left_own_question_open`), so the gate's answer
     check decides it after the answer. Only a question_pending row qualifies, and only while

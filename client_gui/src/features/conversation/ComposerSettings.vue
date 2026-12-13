@@ -3,7 +3,7 @@
        stays readable and usable while it is open. It moves by its title bar, resizes by its corner, never leaves the
        screen and reopens at its last place, size and tab (localStorage). Tabs: Conversation (send action, context, Command timeout),
        Voice (this person's voice input settings) and AI (📌 pins, Maximum chat duration and title AI) — every
-       tab saves a change at once (F96-8: no Cancel / Save any more; a failed Conversation save puts the confirmed values back and
+       tab saves a change at once (no Cancel / Save any more; a failed Conversation save puts the confirmed values back and
        the session shows the error toast). The height follows the open tab unless the person resized the window; all
        three tabs draw the same row (label left, value right, shared through the --csx-* variables below). A press
        elsewhere does not close it; ⚙, × or Esc inside it does. Opening never re-queries the chat settings: it redraws

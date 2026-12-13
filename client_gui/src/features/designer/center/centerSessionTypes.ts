@@ -121,7 +121,7 @@ export type CanvasViewOperation =
 export type CanvasViewRequest = CanvasViewOperation & { readonly flowId: string; readonly seq: number }
 
 /**
- * Graph read state of one open Flow. the earlier change the earlier implementation: a failed read keeps the HTTP status (`httpStatus`) and a
+ * Graph read state of one open Flow. a failed read keeps the HTTP status (`httpStatus`) and a
  * network failure (`network`) when its error carried them, so a refused Flow (403 / 404) is told apart from a passing
  * failure; neither is set for an error without them.
  */
@@ -293,7 +293,7 @@ export interface DesignerCenterSession {
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
   /**
-   * makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * makes the arrow the one that continues its source card's line and reads the Flow again, so
    * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
    * the server took it (false: nothing to change, not offered now, or refused).
    */

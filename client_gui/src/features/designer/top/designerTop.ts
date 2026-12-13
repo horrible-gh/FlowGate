@@ -68,7 +68,7 @@ export type DesignerTopCommand =
   | 'view.zoom-out'
   | 'view.zoom-reset'
   /**
-   * Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each; F163-5: also the right tools'
+   * Window › Reset Window Layout — Dock sizes, both Docks shown, the first tab of each; also the right tools'
    * order and places, every closed tab on again, the File tool closed.
    */
   | 'window.reset-layout'
@@ -149,7 +149,7 @@ export const DESIGNER_DENSITIES: readonly DesignerDensity[] = ['wide', 'normal',
 
 /**
  * the step, in Canvas (Graph) units, a card drag moves in at each density — widest
- * first, coarse to fine. 0018-TR rework: the step is a lattice — the dragged card lands on the nearest Graph
+ * first, coarse to fine. The step is a lattice — the dragged card lands on the nearest Graph
  * point whose x and y are whole steps, the other dragged cards keep their offset to it (canvasView.ts
  * stepGroupMove), so a dragged selection keeps its relative layout — and the Canvas dot grid draws exactly that
  * lattice (canvasView.ts canvasDotGrid), so a density shows its own dot spacing. freeform (`null`) forces no step
@@ -379,7 +379,7 @@ const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCo
 /**
  * Screen state of the top band, owned by one DesignerShell like its layout. The current density is never persisted (the
  * View menu changes this screen only); a Designer starts at the density the person chose in the Preferences window
- * (F160-4, `designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
+ * (`designer_start_density`, normal until chosen) — the Shell passes it in as `density`.
  */
 export interface DesignerTopState {
   runPhase: DesignerRunPhase
@@ -511,7 +511,7 @@ export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'> 
  * Flow — behind the Edit / Run / View commands, the layout density and Flow Close. `project` is
  * the Project context (the Project opened with Open, 0040) behind the Group / Flow commands,
  * their recent lists and Project Close. `group` is a Group row chosen in the Project Explorer,
- * behind Group Close. The File menu follows each command's own precondition (0043 0001-R §3),
+ * behind Group Close. The File menu follows each command's own precondition,
  * not the work target alone: without it a first Flow could never be opened from the menu.
  */
 export interface DesignerMenuTargets {

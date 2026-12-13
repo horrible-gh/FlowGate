@@ -430,7 +430,7 @@ def group_commit_evidence(group_id: str) -> list[dict[str, Any]]:
     (rule 6): unlike:func:`commit_rows_by_group`
     this keeps terminal-reopened rows and needs no document join — a recorded group
     commit is evidence of group work whatever happened to its document afterwards.
-    Ordered by ``id`` (ledger order = commit order, the earlier implementation).
+    Ordered by ``id`` (ledger order = commit order).
     """
     return get_store()._fetch_all(
         "SELECT id, commit_sha, cancel_commit, created_at FROM tr_commit_ledger "

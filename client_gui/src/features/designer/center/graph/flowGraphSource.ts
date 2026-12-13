@@ -2,7 +2,7 @@
 // -> FlowGraph". Whatever transport a source uses (server JSON field names, ...) stays inside
 // the source; only the FlowGate Graph Model leaves it. The Center session takes a source at
 // creation and falls back to the fixture source (fixtureFlowGraphSource.ts); the Designer Shell
-// passes the server source (serverFlowGraphSource.ts, the earlier change). A server source goes
+// passes the server source (serverFlowGraphSource.ts). A server source goes
 // through the features/project public surface (store loaders), never @shared/api or axios
 // directly (structure.0024).
 import type { RunCommandIdentity, RunCommandLookup } from '@/features/project/flowRunApi'
@@ -88,7 +88,7 @@ export interface FlowDraftError extends Error {
 
 /**
  * one node of a run as the band and the Canvas lock read it — its state, its attempt's
- * result integration and Hold, and its attempt's running / requested AI executions. the earlier implementation: its current attempt
+ * result integration and Hold, and its attempt's running / requested AI executions. Its current attempt
  * (`attemptId`, null when none; absent when not known), a basis of the Time Machine confirmation.
  */
 export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
@@ -122,7 +122,7 @@ export type FlowRunCommand = 'step' | 'full'
 
 /**
  * a Flow's Graph run as the top band shows it. `status` is the server's
- * open key — the earlier change the earlier implementation: `running` | `paused` | `stopping` | `idle` (one run per Flow).
+ * open key — `running` | `paused` | `stopping` | `idle` (one run per Flow).
  */
 export interface FlowRunInfo {
   readonly command?: RunCommandIdentity
@@ -227,7 +227,7 @@ export interface FlowGraphSource {
   /**
    * Reads the Graph of one Flow. Rejects with an Error whose `message` is safe to show to the
    * user when the Graph cannot be read. `view` ('draft' | 'revision' | 'latest') picks the definition a
-   * Graph Flow shows; omitted, the source's default. the earlier change the earlier implementation: with the card Holds (`holds`) when the
+   * Graph Flow shows; omitted, the source's default. With the card Holds (`holds`) when the
    * source keeps Holds.
    */
   loadGraph(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
@@ -294,7 +294,7 @@ export interface FlowGraphSource {
    */
   saveNodeTitle?(projectId: string, flowId: string, nodeKey: string, title: string): Promise<FlowGraphTitleState>
   /**
-   * which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
+   * which arrow of a branch card continues its line (`target` null = the default arrow).
    * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
    */
   setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>

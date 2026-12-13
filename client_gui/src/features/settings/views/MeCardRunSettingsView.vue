@@ -41,7 +41,7 @@
                     data-testid="card-run-reset"
                     @click="reset(field)"
                   >↺</button>
-                  <!-- F123-3 (fix): a row without my value keeps [↺]'s room empty, so the boxes of every row stand in one column
+                  <!-- a row without my value keeps [↺]'s room empty, so the boxes of every row stand in one column
                        (the row is right-aligned: without it the changed row's boxes moved 34px left). -->
                   <span v-else class="card-run-reset-slot" aria-hidden="true" data-testid="card-run-reset-slot" />
                 </div>

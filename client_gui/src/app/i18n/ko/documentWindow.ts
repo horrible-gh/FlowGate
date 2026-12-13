@@ -157,7 +157,7 @@ export default {
       fold: '접기',
       unfold: '펼치기',
     },
-    // [작성] of a card line without a document (O3 0009-TR §4-2).
+    // [작성] of a card line without a document.
     write: {
       title: '{name} 작성',
       editor: '작성할 본문',
@@ -194,7 +194,7 @@ export default {
         other: '저장하지 못했습니다.',
       },
     },
-    // the single AI call on a document (O3 0009-TR §4-3).
+    // the single AI call on a document.
     ai: {
       title: 'AI 호출',
       provider: 'AI',

@@ -44,7 +44,7 @@ export default {
     },
     plan: {
       run_ai: '작업 AI',
-      // flowgate.v02.0083 WP-4 — the 검수 횟수 tooltip of a WP card: a person's WP is reviewed once per submission.
+      // the 검수 횟수 tooltip of a WP card: a person's WP is reviewed once per submission.
       review_count_hint: '사람이 쓴 작업 계획은 제출마다 검수 1회 · 1회 이상과 통과할 때까지가 같게 동작',
     },
     instruction_ai: {

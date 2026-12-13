@@ -53,7 +53,7 @@ REMOTE_COMMAND_FALLBACK = "remote_command_missing"
 
 # Job creation is gated on the deployed Agent honouring the working-directory
 # contract (create the directory it is sent when missing, report a concrete cause when it
-# cannot). the earlier change the discussion: the directory is no longer the fixed relative
+# cannot). the directory is no longer the fixed relative
 # ``flowgate-runs/<job_id>``; it is the Agent's own ``remote_workdir`` setting.
 # (admin instruction, 2026-11-04): opened by the operator so remote
 # CLI connections run. The deployed-Agent contract verification and the cross-path-system

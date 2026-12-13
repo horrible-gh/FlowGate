@@ -112,7 +112,7 @@ def _instruction_mode_fallback_applied(mode: Optional[str]) -> bool:
     return instruction_mode_fallback_applied(mode)
 
 
-# ── the earlier implementation: hop budget, run identity, prompt reuse ───────────────────────
+# ── hop budget, run identity, prompt reuse ───────────────────────
 
 def _resolve_timeout_sec(
     mode: str,

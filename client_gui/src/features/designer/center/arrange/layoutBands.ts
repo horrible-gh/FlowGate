@@ -40,7 +40,7 @@ const expand = (r: NodeRect, by: number): NodeRect => ({ x: r.x - by, y: r.y - b
 /** The card that really moves: shown and movable. */
 export const placeable = (v: LayoutNode) => v.shown && v.movable
 
-// --- 0005-L §2.4 local geometry -----------------------------------------------------------------------------------
+// --- local geometry -----------------------------------------------------------------------------------
 
 interface LocalGeometry {
   readonly cs0: ReadonlyMap<string, number>
@@ -100,7 +100,7 @@ function localGeometry(input: LayoutInput, comp: LayoutComponent, lane: Readonly
   return { cs0, stageOff }
 }
 
-// --- 0005-L §2.5 band placement and obstacle avoidance --------------------------------------------------------------
+// --- band placement and obstacle avoidance --------------------------------------------------------------
 
 export interface BandPlacement {
   /** New rectangles of the band's cards that move. */
@@ -148,7 +148,7 @@ function placeBand(ctx: BandContext, floors: ReadonlyMap<string, number>, extra:
   return { placed, lane, flowOrigin }
 }
 
-// --- 0005-L §2.5a pierce judgement and repair -----------------------------------------------------------------------
+// --- pierce judgement and repair -----------------------------------------------------------------------
 
 /** One pierce: the forward edge source -> target passes through `card`. */
 export interface Pierce {
@@ -231,7 +231,7 @@ export function repairBand(ctx: BandContext): RepairedBand {
   return { ...band, pierces, tried }
 }
 
-// --- bands and unconnected areas (0005-L §2.5 loop, §2.6) -----------------------------------------------------------
+// --- bands and unconnected areas -----------------------------------------------------------
 
 export interface LaidOut {
   /** The new rectangle of every card that moves. */

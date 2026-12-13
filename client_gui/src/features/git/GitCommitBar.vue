@@ -55,7 +55,7 @@
 // commit asks first with the E1 count and sends the index token that dialog showed (§3-3). Both
 // dialogs are bound to the context they were opened in (the snapshot / draft ticket).
 //
-// the bottom of the `File management` tab (0067-R §4-5): with no Stage, or while the
+// the bottom of the `File management` tab: with no Stage, or while the
 // commit cannot run for any reason but an empty message, the message, 🤖 and "커밋" are all disabled;
 // an empty message blocks "커밋" only. No Stage is not worth a line of its own (the button tooltip
 // still says it); other reasons keep their short line. The shared reasons stay as they are; this

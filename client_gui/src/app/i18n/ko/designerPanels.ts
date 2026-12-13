@@ -21,11 +21,11 @@ export default {
       approved: '승인됨',
       rejected: '반려됨',
       revised: '수정됨',
-      // flowgate.v02.0052 묶음 A — the root workflow states, in plain words (never wf_*).
+      // the root workflow states, in plain words (never wf_*).
       wf_in_progress: '진행 중',
       wf_done: '완료',
     },
-    // flowgate.v02.0052 묶음 A — the Graph node run status (graph_node_runs.status) in plain words; an
+    // the Graph node run status (graph_node_runs.status) in plain words; an
     // unknown value shows as sent.
     run_status: {
       pending: '대기',
@@ -63,7 +63,7 @@ export default {
       copy_doc_id: '문서 ID 복사',
       doc_id_copied: '문서 ID 복사됨',
       kind_bug: '버그',
-      // flowgate.v02.0052 묶음 A — the status pill tooltip: the server values behind the one label.
+      // the status pill tooltip: the server values behind the one label.
       state_tip: '문서 상태: {doc} / 실행 상태: {run}',
     },
     // common display parts (parts/): slot line, 🛡 review badge, origin badge,
@@ -147,7 +147,7 @@ export default {
     },
   },
   // Designer top band (Header / Menu Bar / Toolbar).
-  // flowgate.v02.0105 T#3 / NR §4.1: Korean labels use 프로젝트 / 그룹 / 플로우; keys
+  // Korean labels use 프로젝트 / 그룹 / 플로우; keys
   // and Node wording stay as designed. No shortcut text on purpose.
   top: {
     menubar_label: '메뉴',
@@ -337,7 +337,7 @@ export default {
       merge_conflict: '병합 충돌',
       hold: 'Hold로 대기',
       step_done: '다음 단계 완료',
-      needs_intervention: '개입 필요',   // flowgate.v02.0124 T#2
+      needs_intervention: '개입 필요',
       waiting_confirm: '확인 대기',
     },
     run_executions: '실행 {running}/{limit}',
@@ -355,7 +355,7 @@ export default {
       issuer_permission: '해제: 발행자 승인 권한 보완',
       memo_rereview: '카드에 개입 필요 상태가 기록되어 있습니다.',
     },
-    // a stopped run with cards approved meanwhile (O1 0005-TR §4-2).
+    // a stopped run with cards approved meanwhile.
     run_pending: '멈춤 · 다음 카드 {n}개 대기',
     run_pending_keys: '다음으로 넘어갈 카드: {keys}',
     run_command_recovery: {
@@ -418,7 +418,7 @@ export default {
       graph_time_machine_blocked: 'Graph Time Machine을 안전하게 실행할 수 없습니다.',
       graph_time_machine_in_progress: 'Graph Time Machine 작업이 끝나지 않았습니다.',
       graph_engine_owned: '이 흐름은 Graph 엔진이 담당합니다.',
-      // flowgate.v02.0156 T1 R2/R3/R4 — run preparation failures that used to reach the toast with no reason.
+      // run preparation failures that used to reach the toast with no reason.
       run_command_storage_unavailable: '브라우저 저장소를 사용할 수 없어 실행 요청을 기록하지 못했습니다. 저장소 사용을 허용하거나 새로고침한 뒤 다시 시도하세요.',
       run_command_record_corrupt: '이 흐름의 실행 요청 기록을 읽을 수 없습니다. 실행 요청 안내에서 기록을 정리한 뒤 다시 시도하세요.',
       run_command_mode_requires_void: '확인되지 않은 이전 실행 요청과 실행 방식이 다릅니다. 이전 요청을 확인한 뒤 다시 시도하세요.',

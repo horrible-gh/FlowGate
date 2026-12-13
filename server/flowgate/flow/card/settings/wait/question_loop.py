@@ -310,7 +310,7 @@ def item_wait_phases(flow_id: str) -> dict:
 # ── resume ─────────────────────────────────────────────────────────────────────
 
 def resume_stage(wait: dict) -> str:
-    """The hop the resumed loop starts with. F57 ⓪ rule 1 (0057 0001-R 4.3.1): a rework AI that asked inside the loop
+    """The hop the resumed loop starts with. a rework AI that asked inside the loop
     (its rework done, ``resume_stage`` review) works again with the answers first — the successor starts in rework, by the
     loop's rework AI, and the review follows it. That rework opens no review round (``round_no`` stays the stored one;
     rounds are counted by review hops). Any other wait goes on from the stage its checkpoint reserved, as before."""

@@ -176,7 +176,7 @@ def __getattr__(name: str):
 
 def list_runtime_providers(project_id: str, user_id: Optional[str] = None) -> dict:
     """Safe effective-provider view for ordinary document readers. The default is the
-    caller's own default AI when this project can run it (the earlier change the discussion )."""
+    caller's own default AI when this project can run it."""
     effective = (ai_settings_service.resolve_effective(project_id, user_id) if user_id
                  else ai_settings_service.resolve_effective(project_id))
     # the caller's own runnable (remote CLI, Agent-assigned) AI are
@@ -282,7 +282,7 @@ def start_run(
     # provider resolution / docs_target counting / worker item_seq folding agrees with the
     # SAME selection the user made once at the start of the chain.
     continuation_auto_approve_item_seqs: Optional[list] = None,
-    # + the earlier implementation: THIS RUN's wall-clock budget in seconds,
+    # + THIS RUN's wall-clock budget in seconds,
     # picked either in ContinuousWorkDialog's duration section (a continuous hop) or in
     # AiInvokeDialog's time section (a single rejection rework). The `continuation_` prefix is
     # a misnomer kept on purpose — renaming it would move a route field, this argument, an
@@ -422,7 +422,7 @@ def start_run(
         # answered by re-deriving the formula from logs — which is exactly the work the review had
         # to do (and got wrong on its first pass).
         "deadline_at": _deadline_iso(started_at, timeout_sec) if timeout_sec else None,
-        # ── the earlier implementation: two clocks, kept apart by name ───────────────────────
+        # ── two clocks, kept apart by name ───────────────────────
         # `timeout_sec` / `deadline_at` above keep their exact stored meaning and are
         # read from here on as the NO-PROGRESS threshold: the EARLIEST this run may be
         # stopped, and only if it shows nothing new for that long. The ceiling below is

@@ -4,7 +4,7 @@
        contract through the session; nothing here opens a dialog — settings, the
        menus and the manual-copy fallback are inline. the earlier change (v9): input and send on
        the first line; AI picker, source mode icons, settings (⚙) and the ⋯ menu (mention copy,
-       AI call) on the second. the earlier change the earlier implementation: `sourceLocked` turns the source mode icons off with the
+       AI call) on the second. `sourceLocked` turns the source mode icons off with the
        reason (the Flow's Graph run); nothing else changes. -->
   <form
     class="conv-compose"
@@ -381,7 +381,7 @@ function onInput(): void {
   autoGrow()
 }
 
-// ── the earlier change: message images — paste, drop, state of the attached ones ──────────────────────
+// ── message images — paste, drop, state of the attached ones ──────────────────────
 const canAttach = computed(() => !props.disabled && !props.readOnly && !props.sending)
 const dragging = ref(false)
 

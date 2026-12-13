@@ -527,7 +527,7 @@ def _release_of(run_id: str, key: str, found: dict) -> Optional[str]:
     never from the reason text. A system error: None (the automatic retry takes it). ``issuer_lacks_approve``:
     ``issuer_permission`` (before the author, 0083). A person's document (the latest result review's ``author`` is the
     person, an assigned attempt): ``new_submission``. A spent budget of an AI's document with its reviewer and rework AI:
-    None (the next command requests it again, the earlier implementation). Any other: ``memo_rereview``. A failed read: None. A read only."""
+    None (the next command requests it again). Any other: ``memo_rereview``. A failed read: None. A read only."""
     from flowgate.flow.card.intervention import reasons  # noqa: PLC0415
     from flowgate.flow.card.settings.runtime import run_reads  # noqa: PLC0415
     from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415

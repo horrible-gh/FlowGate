@@ -1,4 +1,4 @@
-"""Per-user chat settings and the conversation context window (the earlier change, the earlier implementation).
+"""Per-user chat settings and the conversation context window.
 
 Three things live here and nowhere else:
 
@@ -27,7 +27,7 @@ storages on read; :func:`save_chat_settings` writes each patched half to its own
 storage inside one transaction when both arrive together. The
 ``edit_once`` one-shot claim state machine (claim/commit/rollback) itself lives in
 ``db.user_chat_source_access`` and ``token_service``; this module only owns the
-stale/corrupted-marker recovery sweep (func:`recover_stale_claim`, the earlier implementation)
+stale/corrupted-marker recovery sweep (func:`recover_stale_claim`)
 and the settings-read/PATCH contract around it.
 
 (ported to v0.2 as the earlier change the earlier implementation) adds a third independent per-user
@@ -86,7 +86,7 @@ CONTEXT_CHECKPOINT_FALLBACK_TURNS = 5
 SOURCE_ACCESS_DOMAIN = ("read_only", "execute", "edit", "edit_once")
 SOURCE_ACCESS_DEFAULT = "read_only"
 
-# -- the earlier implementation / the earlier change the earlier implementation: chat command execution policy -- its own storage too ----------
+# -- chat command execution policy -- its own storage too ----------
 COMMAND_POLICY_DOMAIN = ("always_approve", "user_approval", "reject")
 COMMAND_POLICY_DEFAULT = "user_approval"
 

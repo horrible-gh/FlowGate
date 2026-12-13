@@ -37,7 +37,7 @@ router = APIRouter(prefix="/api/v1", tags=["Inbox"])
 
 _CONTENT_MAX_DEFAULT = 10 * 1024 * 1024  # 10 MB
 
-_DRYRUN_MAX_DEFAULT = 5  # max dry-run attempts per token (dry-run, the earlier change)
+_DRYRUN_MAX_DEFAULT = 5  # max dry-run attempts per token (dry-run)
 
 
 def _content_max() -> int:

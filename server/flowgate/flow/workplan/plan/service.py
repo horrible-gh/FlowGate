@@ -643,7 +643,7 @@ def _carries_instruction_mode(step: Any) -> bool:
 def instruction_mode_changes(previous: Optional[dict], plan: dict) -> list[tuple[int, dict]]:
     """``(index, step)`` of the plan's steps carrying an instruction choice (N/T instruction, D/P/L/DB design)
     whose card had another instruction choice in ``previous`` (the body the save replaces; no field counts as
-    ``use``). A card the previous body did not have is new and has no run, so it is never listed (the earlier implementation: a started
+    ``use``). A card the previous body did not have is new and has no run, so it is never listed (a started
     card's choice is locked on save)."""
     before = {
         step["card_id"]: step.get("instruction_mode") or "use"

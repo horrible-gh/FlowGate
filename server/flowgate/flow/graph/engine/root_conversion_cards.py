@@ -3,7 +3,7 @@
 In the conversion's transaction, after the card lines moved: a draft ``document`` card of the old type
 whose ``requirement`` line now holds the converted document takes the new type. Its palette id changes
 only from one reserved root id to the other, and its label only while it is the old type's default name
-(ko / ja / en, normalized as the the earlier implementation 2.1 titles); a label or palette id a person chose stays.
+(ko / ja / en, normalized as the earlier implementation 2.1 titles); a label or palette id a person chose stays.
 Only when a card changed: the draft version goes up by one and ``graph_canvas_changed`` (``draft``) is
 queued for after the commit. Confirmed revisions are never touched.
 

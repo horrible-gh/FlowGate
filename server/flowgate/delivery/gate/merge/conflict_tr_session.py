@@ -173,7 +173,7 @@ def open_tr_conflict_session(
 
 
 def settle_time_machine_conflict(group_id: str, operation_id: str) -> Optional[dict]:
-    """F99-4, server start: a Time Machine conflict whose resolution was committed but whose session stayed open (the
+    """server start: a Time Machine conflict whose resolution was committed but whose session stayed open (the
     server stopped between the commit and the close) is closed now — the group status put back first, as
     ``commit_tr_conflict`` does. Returns the session's ``graph_time_machine`` context when it closed one, else None."""
     from flowgate.delivery.gate.merge import review as _gs

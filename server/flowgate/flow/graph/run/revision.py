@@ -140,7 +140,7 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
 
     The number only labels refusal params. Policy requirements use the candidate's nodes/edges
     and root binding, so an unconfirmed draft needs no stored revision.
-    F146 ``releases`` (a set): filled with the cards the adoption puts back to pending instead of refusing.
+    ``releases`` (a set): filled with the cards the adoption puts back to pending instead of refusing.
     """
     flow_id, run_id = run["group_id"], run["run_id"]
     old_no = int(run["revision_no"])
@@ -176,8 +176,8 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
             "flow_id": flow_id, "run_id": run_id, "reason": "gate_jobs_in_progress",
             "jobs": gate_jobs, "decision_ids": [r["decision_id"] for r in reservations],
             "node_keys": keys[:50], "node_keys_total": len(keys)})
-    # F116-2 card attach rule: a card drawn after a next card that was still waiting at save time is refused here once
-    # that next card has started (requirement 3.5, the third check point). F146: but for a started card that may go
+    # card attach rule: a card drawn after a next card that was still waiting at save time is refused here once
+    # that next card has started (requirement 3.5, the third check point). But for a started card that may go
     # back to pending (``protect_run_definition``).
     found = protect_run_definition(flow_id, record["nodes"], record["edges"], run)
     if releases is not None:
@@ -197,7 +197,7 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
 
 def check_draft_adoption(group: dict, releases=None) -> dict:
     """Read only: no run reconciliation, policy snapshot write, or draft confirmation.
-    F187-2 ``releases`` (a set): filled with the cards the adoption would put back to pending (``check_revision_adoption``)."""
+    ``releases`` (a set): filled with the cards the adoption would put back to pending (``check_revision_adoption``)."""
     flow_id = group["group_id"]
     run = run_store.current_run(flow_id)
     if run is None:
@@ -221,7 +221,7 @@ def check_draft_adoption(group: dict, releases=None) -> dict:
 
 
 def draft_adoption_releases(group: dict) -> frozenset:
-    """F187-2 ``graph_execution_hooks`` ``draft_adoption_releases``, inside the Flow guard of an idle run's draft save
+    """``graph_execution_hooks`` ``draft_adoption_releases``, inside the Flow guard of an idle run's draft save
     adoption (``confirm.adopt_saved_draft``): ``check_draft_adoption`` of the Flow's draft, read only, and the cards
     its adoption would put back to pending (empty: none). A refusal is raised as it is."""
     releases: set = set()
@@ -247,8 +247,8 @@ def _adopted_idle_reason(group: dict, run: dict, actor) -> None:
 
 def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False,
                    judge_idle: bool = False) -> bool:
-    """F154-8 ``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running).
-    F187-2 ``judge_idle``: an idle run's reason is judged again on the adopted definition before the event is made."""
+    """``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running).
+    ``judge_idle``: an idle run's reason is judged again on the adopted definition before the event is made."""
     flow_id, run_id = run["group_id"], run["run_id"]
     latest = definition_store.latest_revision_no(flow_id)
     old_no = int(run["revision_no"])

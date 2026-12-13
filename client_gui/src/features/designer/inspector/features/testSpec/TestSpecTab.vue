@@ -134,7 +134,7 @@ interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: strin
  * the TS in the instruction slot) the TS is decided through `instruction`. The screen shows no instruction line.
  */
 const decisionSlot = (line: Line) => (line.key === 'report' ? 'report' : decisions.resource.data.value?.documents?.scenario ? 'scenario' : 'instruction')
-/** The cases the scenario window lists (F81-9: 0 cases → the scenario cannot be approved). */
+/** The cases the scenario window lists (0 cases → the scenario cannot be approved). */
 const caseCount = computed(() => (stage.value.hasScenario ? card.value?.cases?.value?.length ?? 0 : 0))
 /** `scenario_pre_approval` of the card settings; absent counts as false. */
 const preApproval = computed(() => card.value?.settings?.node?.value?.fields?.scenario_pre_approval?.value === true)

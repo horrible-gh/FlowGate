@@ -277,7 +277,7 @@ export interface TestSpecFormatError {
 }
 
 /**
- * The structured editor contract (F81 case shape). A case is saved with `content` / `check` / `checker`; the
+ * The structured editor contract (case shape). A case is saved with `content` / `check` / `checker`; the
  * earlier `requirement` / `precondition` / `execution_mode` are read (into `content` / `check`) and not sent
  * again. The fields below `checker` are not on the case window: they are sent back as stored so a save keeps them.
  * No client copy of trailing prose is sent.
@@ -314,7 +314,7 @@ export interface TestSpecResultEntry {
   readonly evidence?: readonly TestSpecEvidence[]
 }
 
-// F81 remarks: GET /documents/{ts}/test-spec/remarks · POST …/test-spec/cases/{case}/remarks ·
+// remarks: GET /documents/{ts}/test-spec/remarks · POST …/test-spec/cases/{case}/remarks ·
 // PATCH …/test-spec/remarks/{remark}. People and AIs write into the same per-case list.
 export type TestRemarkPhase = 'case_write' | 'test_run'
 

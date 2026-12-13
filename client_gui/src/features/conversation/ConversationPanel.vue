@@ -422,7 +422,7 @@ useChatEvents(
 
 // T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
 // catches the open chat up. At most once per REVISIT_CATCHUP_MIN_MS (both events fire on one return), never while
-// hidden. the earlier change: events missed meanwhile (a dropped stream, a throttled background tab) are why the
+// hidden. Events missed meanwhile (a dropped stream, a throttled background tab) are why the
 // return recovers everything — the chat's active run included, which the open chat may have missed — and a run
 // being polled is not skipped any more: its poll reads now instead of at the end of its wait. Showing the Dock's
 // chat tab again is a return too; a window focus while another Dock tab is shown is not.

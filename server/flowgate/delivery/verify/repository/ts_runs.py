@@ -366,7 +366,7 @@ def pick_next_running() -> Optional[dict]:
 
 
 def hold_run(run_id: str) -> None:
-    """Keep a running row off the worker (F81: its Group worktree is being made)."""
+    """Keep a running row off the worker (its Group worktree is being made)."""
     get_store()._execute(
         "UPDATE test_runs SET picked_at = ? WHERE run_id = ? AND picked_at IS NULL",
         [now_iso(), run_id],

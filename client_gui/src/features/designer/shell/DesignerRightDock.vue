@@ -109,7 +109,7 @@
     </header>
 
     <!-- each pane is its Designer font size area — Palette and Git Panel, the Conversation Conversation (the tab row
-         above follows All only). F163-4: a tool out in a window takes its content with it (the Teleport), and the window
+         above follows All only). a tool out in a window takes its content with it (the Teleport), and the window
          gives it the same area (`font-area`). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
       <div v-if="mountedTools.palette" v-show="!unselected && shownTool === 'palette' && !inWindow('palette')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
@@ -636,7 +636,7 @@ function placeAt(x: number, y: number): { x: number; y: number } {
 
 // Which parts have been shown at least once. Rendering detail of this Dock, not layout state:
 // it only grows, so nothing already mounted is ever torn down by a switch. A part is not
-// mounted while there is no work target; it mounts once there is one. F163-4: a tool in a window counts as shown. The
+// mounted while there is no work target; it mounts once there is one. a tool in a window counts as shown. The
 // File tool is the exception: with no work target it mounts too, to show its "open a Flow" line (its Explorer, which
 // reads the Flow's files, is not made until there is a Flow).
 const mountedTools = reactive<Record<DesignerRightDockTool, boolean>>({ palette: false, conversation: false, git: false, file: false })

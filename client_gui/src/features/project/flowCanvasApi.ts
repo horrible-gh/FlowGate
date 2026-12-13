@@ -102,8 +102,8 @@ function toGraphNode(raw: Raw | null | undefined): FlowCanvasGraphNode | null {
 // kept for the Inspector; the edge `condition` stays dropped (the top-level `run`: toRun).
 // `awaiting_approval` (O1) and `stage` / `instruction_doc_id` (O2), kept only when sent.
 // the attempt's `integration_status` / `integration_reason`, `hold` and the attempt's running /
-// requested execution counts, kept only when sent. the earlier implementation: the node's current `attempt_id` too (the Time Machine
-// confirmation's basis), kept only when sent. the earlier change the earlier implementation: `node_running` (the card's running lock), kept only when sent.
+// requested execution counts, kept only when sent. the node's current `attempt_id` too (the Time Machine
+// confirmation's basis), kept only when sent. `node_running` (the card's running lock), kept only when sent.
 // (B-2): `approval_wait_reason`, kept only when sent.
 function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
   if (!raw || typeof raw !== 'object') return null
@@ -127,7 +127,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     // the card whose merge this one waits for (its node key), kept only when sent.
     ...('integration_blocked_by' in raw ? { integrationBlockedBy: str(raw.integration_blocked_by) } : {}),
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
-    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
+    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
     // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
@@ -191,7 +191,7 @@ export function toCardDocuments(raw: unknown): FlowCanvasCardDocument[] {
 }
 
 // the top-level `run` block — its status keeps the run lock while the run read is
-// pending or failed. A block without a run id and status is no run. the earlier implementation: its `last_event_seq`, kept only when sent.
+// pending or failed. A block without a run id and status is no run. Its `last_event_seq`, kept only when sent.
 // and the run band's facts of the same read, each kept only when sent.
 function toRun(raw: Raw | null | undefined): FlowCanvasRun | null {
   if (!raw || typeof raw.run_id !== 'string' || typeof raw.status !== 'string') return null

@@ -1,4 +1,4 @@
-"""Flow lines computed from the execution edges (F116-2, requirement 3.1 / 3.4 / 3.7). Pure: no storage, no guard.
+"""Flow lines computed from the execution edges. Pure: no storage, no guard.
 
 A line is the run of cards one branch keeps. The server computes it from the arrows; nobody sets a line number.
 

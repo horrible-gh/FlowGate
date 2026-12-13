@@ -322,7 +322,7 @@ def command_fence(flow_id):
 def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
     """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None.
 
-    F134 ``rerun``: the node is in review on a rejected server report and its test is run again
+    ``rerun``: the node is in review on a rejected server report and its test is run again
     (``node_dispatch.report_rerun``, judged again here). The report it replaces is no refusal; a result being merged
     (``integrating``) or a completion still to be bound is."""
     from flowgate.flow.graph.ports import card_settings_ports
@@ -365,7 +365,7 @@ def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
     ``stage_reinterpret``: its documents stay the card's); an unchanged wait is never replaced. The
     replacement is judged again here (T §4.5): the fence
     held, the current stage assignment, Hold, Time Machine, no result (a lost registration binds first), no execution
-    or AI working. A node in review is never reopened (its result stays) — but for F134 ``rerun``: a TEST card in
+    or AI working. A node in review is never reopened (its result stays) — but for ``rerun``: a TEST card in
     review whose server report was rejected (nobody can rewrite that report) is replaced the same way, invalidated as
     ``report_rerun`` (its scenario and report stay the card's): the new attempt reuses the approved scenario, runs the
     test again and its review judges the new report. Late contacts of the old attempt find it
@@ -557,7 +557,7 @@ def _finish_owned(run):
 
 
 def finish(run):
-    """The execution's ledger end (``terminal.cleanup``). the earlier implementation: only an end owned to its close — the launcher held the
+    """The execution's ledger end (``terminal.cleanup``). Only an end owned to its close — the launcher held the
     lease (or cancelled its own request), the ledger took the end, the attempt is not invalidated, the run is not
     stopping and no Stop / recovery settled the execution first — is marked ``graph_end_owned``; the finalize hands
     nothing else on and settles nothing after it (``finalize._finalize_run``). An owned end the finalize hands on to
@@ -963,7 +963,7 @@ def recover():
 
     _close_unowned_requests(started_before=ai_invoke_service.startup_recovery_started_at())
 
-    # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
+    # Outside all Flow guards and DB transactions. Invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
     # A run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
     from flowgate.flow.graph.run.execution import lines
@@ -1268,7 +1268,7 @@ def _settle():
 
 
 def execution_wire(run_id, flow_id, attempt_id=None):
-    """The execution counts of a run read (``scheduling.wire``); F116-3: the run read itself (no attempt) also tells
+    """The execution counts of a run read (``scheduling.wire``); the run read itself (no attempt) also tells
     the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
     out = scheduling.wire(run_id, flow_id, attempt_id)
     if attempt_id is None:

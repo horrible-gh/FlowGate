@@ -70,7 +70,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const flowActivity = computed(() => (center.canRun
     ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name, run: center.runStatus(tab.flowId).run })))
     : NO_FLOW_AI_ACTIVITY))
-  // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — the earlier implementation: and while
+  // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — and while
   // its run status is not confirmed (the session's `unknown` lock). Messages, viewing, panning and zooming go on.
   const sourceLocked = computed(() => hasWorkTarget.value && center.activeRunMarks.value.lock !== null)
   // Archive and unknown locks restrict editing but do not indicate an active Flow run.

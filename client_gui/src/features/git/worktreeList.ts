@@ -43,7 +43,7 @@ export interface WorktreeFolderView {
   selectable: string[]
 }
 
-/** The folder checkbox: all / some / none of its selectable rows checked (0067-R §4-2). */
+/** The folder checkbox: all / some / none of its selectable rows checked. */
 export type WorktreeFolderSelection = 'all' | 'some' | 'none'
 
 export interface WorktreeSectionView {
@@ -81,7 +81,7 @@ export function isLocked(file: WorktreeFile): boolean {
 
 /**
  * A row can be checked only for what it may do: Stage, or release its Stage. A FlowGate-managed,
- * protected or unsupported row is never checked (0067-R §4-3): its own `−` (when the server lets
+ * protected or unsupported row is never checked: its own `−` (when the server lets
  * it) and the full unstage stay its way out.
  */
 export const isSelectable = (file: WorktreeFile): boolean => (file.canStage || file.canUnstage) && !isLocked(file)

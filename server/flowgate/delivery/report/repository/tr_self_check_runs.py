@@ -1449,7 +1449,7 @@ def _next_queued(store, copy_of: Callable[[dict], str | None] | None = None) -> 
 
 def host_active_runs(host_node_key: str | None, exclude: list[str] | None = None) -> int:
     """How many active (pending/running) runs count against the host, by the same rule as
-    ``host_reservations``. ``exclude``: run ids left out (F127-3: claimed runs still waiting for
+    ``host_reservations``. ``exclude``: run ids left out (claimed runs still waiting for
     the command RAM budget -- the status counts them as waiting, not running)."""
     sql = "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
     params: list[Any] = []
@@ -1485,7 +1485,7 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
     hand-over -- never match each other. The worker passes it as ``claim`` to every write it
     makes on the run (``_claim_fence``).
 
-    F127-3 (the Self-check command line): ``max_runs`` -- at most that many active runs on the
+    (the Self-check command line): ``max_runs`` -- at most that many active runs on the
     host (0 = none start); ``max_share`` -- no run is granted more processors than that.
 
     ``copy_of`` -- the test copy (worktree) of a run; a queued run whose copy an active

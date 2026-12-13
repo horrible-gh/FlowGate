@@ -15,7 +15,7 @@
        window; the line's history, [업로드][다운로드], [작성] (no document yet) and [AI 호출] stay the card line's.
        (R) — one way in: the line has no ✎ (the document icon / name open it).
        no dashed block under the line — a plan with no started cards shows no progress line
-       (the block was not a drop target; the the earlier implementation placeholder is gone). -->
+       (the block was not a drop target; the earlier implementation placeholder is gone). -->
   <section class="inspector-work-plan" data-test="inspector-work-plan" :data-status="status" :data-has-document="hasDocument ? 'true' : 'false'">
     <InspectorSlotList :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" @open="openLine" @history="historyLine" @action="actionLine">
       <!-- a document line's [업로드][다운로드]. -->
@@ -61,7 +61,7 @@ const { view, status, errorKey, reload } = useWorkPlan(() => props.target)
 const hasDocument = computed(() => props.target.docId !== null)
 
 /**
- * The document icon (or the name): the earlier change the earlier implementation — the plan's work plan edit window (read only there when the
+ * The document icon (or the name): the plan's work plan edit window (read only there when the
  * Flow is: ownership conflict, revision view, its run lock).
  */
 function openLine(line: InspectorSlotView) {
@@ -89,7 +89,7 @@ function stateOf(reviewStatus: string | null, docStatus: string | null) {
 
 /**
  * The plan line: the card's plan document (made when the card was placed, the earlier change the earlier implementation), else the bound
- * plan; a line without a document says why. the earlier change the earlier implementation: the one document line (the requirement, the earlier implementation —
+ * plan; a line without a document says why. the one document line (the requirement, the earlier implementation —
  * the deployment line is not shown).
  */
 const lines = computed<InspectorSlotView[]>(() => {

@@ -1,7 +1,7 @@
 <template>
   <!-- left navigation Dock. Assembles the real 0023
        Project Explorer under a one-line 「프로젝트」 title, which is also the Dock's one header
-       row (with the collapse button on its right). F163-6: the File Explorer left this Dock.
+       row (with the collapse button on its right). The File Explorer left this Dock.
        Mount policy: the Explorer is mounted the first time its mode is shown and is only
        hidden afterwards (collapse), so its search / expansion / selection /
        loaded tree survive. The Dock element itself always stays; collapsing turns it into a

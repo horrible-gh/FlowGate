@@ -282,7 +282,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    /** Project to show. Omitted (undefined) = follow the app's current Project. F148-5: with `projectIds`, the active tab's Project. */
+    /** Project to show. Omitted (undefined) = follow the app's current Project. With `projectIds`, the active tab's Project. */
     projectId?: string | null
     /** the open Projects, one root each. Omitted = the one Project of `projectId` (mobile and others). */
     projectIds?: readonly string[] | null
@@ -293,7 +293,7 @@ const props = withDefaults(
     /** Show final-approved / discarded Flows too (the Dashboard's "show" variant). */
     includeTerminal?: boolean
     /**
-     * Makes the refresh button unavailable while the tree stays usable (the earlier implementation: the Designer's
+     * Makes the refresh button unavailable while the tree stays usable (the Designer's
      * initial state with no work target). The search stays available whenever a Project is open
      * (0044). Set by the Designer, not by this part.
      */
@@ -415,7 +415,7 @@ const includeArchived = ref(false)
 const query = ref('')
 const isSearching = computed(() => query.value.trim().length > 0)
 
-// The user's own pick, never derived from the Project context (0039 0001-R §4): opening the
+// The user's own pick, never derived from the Project context: opening the
 // Designer on a Project shows its tree with nothing selected and no current mark; only a
 // click / key on a row sets this, and a Project change clears it again.
 // the one exception is the user's own "열기" in the Project Dialog — that
@@ -503,9 +503,9 @@ const shownRoots = computed<ShownRoot[]>(() => {
 const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids ─────────────────────────────
-// A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only
+// A card id is resolved by the server (the exact match of the document search); the tree itself only
 // knows Flow numbers. A read starts a moment after the last key so typing `F77-12` does not ask for `F77-1` too, and
-// only the answer to the latest query is kept. F148-5: every open Project is asked; the answers are grouped by Project.
+// only the answer to the latest query is kept. Every open Project is asked; the answers are grouped by Project.
 type ProjectCardMatch = CardRefMatch & { projectId: string }
 const CARD_LOOKUP_DELAY_MS = 150
 const cardMatches = ref<ProjectCardMatch[]>([])
@@ -599,7 +599,7 @@ function onSearchEnter(event: KeyboardEvent) {
     openCard(first)
     return
   }
-  // One Flow the number names; F148-5: when several Projects have it, the one of the active tab's Project.
+  // One Flow the number names; when several Projects have it, the one of the active tab's Project.
   const named = shownRoots.value.flatMap((root) => (root.filtered?.idMatchIds ?? []).map((flowId) => ({ flowId, pid: root.pid })))
   const own = named.filter((item) => item.pid === projectId.value)
   const target = named.length === 1 ? named[0] : own.length === 1 ? own[0] : null
@@ -731,9 +731,9 @@ function rowInTree(row: ContextRowRef): boolean {
 }
 
 /**
- * A right click on a row (the innermost row first), or a Group's ⋯ button (v02gui.0027: the click event, anchored at
- * the button): only the menu opens, nothing is selected or toggled. F148-5: a root's ⋯ button opens its menu
- * (New group · Refresh · Close project); F150: a right click on the root opens the same menu.
+ * A right click on a row (the innermost row first), or a Group's ⋯ button (the click event, anchored at
+ * the button): only the menu opens, nothing is selected or toggled. a root's ⋯ button opens its menu
+ * (New group · Refresh · Close project); a right click on the root opens the same menu.
  */
 function onContext(
   event: MouseEvent,
@@ -769,7 +769,7 @@ function onActivateFlow(flow: ExplorerFlow, pid: string) {
 // ── Loading ──────────────────────────────────────────────────────────────────
 // Data comes from the project store's fetchGroupTree (cache + inflight join), the one tree
 // request path v0.2 screens share. The first load may answer from the store cache;
-// refresh/retry/refreshToken force a fresh read. F148-5: only an open (unfolded) root reads its tree and follows its
+// refresh/retry/refreshToken force a fresh read. Only an open (unfolded) root reads its tree and follows its
 // Project's connection; folding it stops both.
 
 // The Project whose tree this part has switched to (one-Project mode, set by the Project watch below). The

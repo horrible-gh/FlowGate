@@ -68,7 +68,7 @@ from flowgate.delivery.gate.merge.conflict_state import (  # noqa: F401 (re-expo
 _SUPERSEDE_CARRIED_LINE_MIN_RATIO = 0.7
 
 
-# ── the earlier implementation: line endings of conflict files ────────────────────────────────────
+# ── line endings of conflict files ────────────────────────────────────
 #
 # merge 98 wrote its six resolved files through `Path.write_text`, which on the
 # Windows server turns every "\n" into "\r\n": the LF i18n files and two LF server files

@@ -97,7 +97,7 @@ export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
  * screen does not know is shown as its code.
  */
 export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
-  // F138 v3 §2: the role assignment stage's causes, told by the server as these codes in the wait's detail
+  // the role assignment stage's causes, told by the server as these codes in the wait's detail
   'system_ai_disabled', 'ai_deleted', 'ai_not_allowed', 'ai_check_unreadable'] as const
 const REFUSAL_PREFIX = 'start_refusal:'
 
@@ -146,7 +146,7 @@ export function cardInterventionCauseText(cause: string | null | undefined, t: (
  * (rej_01M6FFMXBCPX855V): the shown text of a card state's reason, one rule for every screen that
  * shows a `CardStateView` (the Canvas card title, the Inspector state pill): an `incomplete` card's known cause as its
  * ko / en / ja sentence; any other reason (an intervention's, an approval wait's, a cause this screen does not know) as
- * sent; null when the state has no reason. F98-4: an intervention's failure cause (`cause`) follows it after ` · `
+ * sent; null when the state has no reason. An intervention's failure cause (`cause`) follows it after ` · `
  * (`cardInterventionCauseText`); no cause, the same text as before.
  */
 export function cardStateReasonText(

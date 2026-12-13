@@ -191,7 +191,7 @@ def request_sequence_edit(
     """Issue a document-bound token + prompt for an AI worker to EDIT the pending sequence.
 
     Parallel of request_workflow_decision, for the post-decision sequence-edit path
-    (the earlier change). The workflow is ALREADY decided, so instead of a decide token this
+   . The workflow is ALREADY decided, so instead of a decide token this
     mints a ``workflow_sequence_edit``-scoped token bound to the root doc plus a mention that
     hands the worker the current sequence (locked vs pending) and the edit contract. The
     worker applies the change autonomously via PATCH /workflow/sequence — the same endpoint

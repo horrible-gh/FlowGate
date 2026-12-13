@@ -12,7 +12,7 @@ crash or a lost lease is reconciled and resumed at its recorded step. One run of
    them), then M (refs). They are held from the final check to the last delete;
 2. under them, in one short Flow guard, the conditions again: the run still ``idle(completed)``, no decision of the
    group holding a gate (an accepted publish not pinned yet included), no round split pending after an abandoned
-   recovery, no Time Machine, no open merge session, no active attempt (a discarded card's one left out, F137),
+   recovery, no Time Machine, no open merge session, no active attempt (a discarded card's one left out),
    execution or integration. Anything else ends the job with nothing judged (``skipped``) - the next completion
    asks again;
 3. the judgement, as before: the real HEAD of the group branch and the work tree (uncommitted files keep the slot,

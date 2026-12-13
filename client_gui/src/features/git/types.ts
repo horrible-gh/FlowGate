@@ -2,7 +2,7 @@
 // api.ts (and features/project for the read loaders); the session, the cards and whatever a
 // Tool Panel Container does with the part's events only ever see these shapes.
 //
-// Project / Base Git status itself is features/project's ProjectGitStatus (0033-D §4.2: no
+// Project / Base Git status itself is features/project's ProjectGitStatus (no
 // Git-only store); this file adds what the part derives from it and what only it owns.
 //
 // adds the Group worktree models (Worktree* / ManualMerge* / MergeResult* /
@@ -804,7 +804,7 @@ export interface WorktreeNotice {
   link?: 'unstage_all'
 }
 
-/** `git-center-diff-refresh` (worktree session → the panel's Center Diff, the earlier implementation): read the open group diff again, or close it. */
+/** `git-center-diff-refresh` (worktree session → the panel's Center Diff): read the open group diff again, or close it. */
 export interface GitCenterDiffRefresh {
   groupId: string
   // Close a diff opened from the target comparison list (compareBase set) instead of reading it.

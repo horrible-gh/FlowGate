@@ -13,7 +13,7 @@ handler. Nothing here imports ``flowgate``.
                    record, its stop code and review checkpoint already final. A handler marks what
                    ``on_run_ended`` will follow, so the gap between the release and that hook is not
                    taken for "nothing works any more"; it must stay short (no new run here)
-    on_question_answered the earlier change: an answer to a question was committed (``q_service.register_answer``):
+    on_question_answered an answer to a question was committed (``q_service.register_answer``):
                    ``group_id``, ``doc_id``, ``item_id``, ``asker_kind``, ``asker_ai_run_id``, ``author_kind``. A Graph
                    card whose AI asked it goes on once all its questions are answered
 

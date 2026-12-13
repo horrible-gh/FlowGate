@@ -1,5 +1,5 @@
 <template>
-  <!-- F95 Card follow-up: the ⚙ Conversation tab's [Number][up to ▾ / Off], drawn like ComposerDurationInput. The value is a count,
+  <!-- Card follow-up: the ⚙ Conversation tab's [Number][up to ▾ / Off], drawn like ComposerDurationInput. The value is a count,
        or null for Off (the number box is then disabled and shows —). A typed number saves on Enter / blur, Esc puts the
        shown value back; only whole numbers in min~max are kept (pulled to the nearest end). Picking up to from Off
        starts at `fallback`. -->

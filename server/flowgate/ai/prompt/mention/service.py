@@ -422,7 +422,7 @@ def build_mention(
         # task 2.5: fence the 7-field block so downstream Markdown viewers
         # (MdViewer and any other renderer of this mention) preserve its line
         # breaks as-is instead of collapsing them as soft line breaks inside a
-        # normal paragraph (the the earlier change display bug the requirement reported). Only
+        # normal paragraph (the earlier change display bug the requirement reported). Only
         # the wrapper is new -- the inner LF-per-field values are unchanged.
         s2_body = (
             "```text\n"

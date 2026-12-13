@@ -194,7 +194,7 @@ def _profile_groups(user_id: Optional[str]) -> list[dict]:
 
 def group_values(ai_group_id: Any, doc_type: Optional[str], user_id: Optional[str] = None) -> dict:
     """``{role: value}`` the group's profile gives a card of ``doc_type`` (typed cell, else common; a role neither
-    sets is left out). 404 ``ai_group_not_found`` also for another user's own group (F90-49: only the groups
+    sets is left out). 404 ``ai_group_not_found`` also for another user's own group (only the groups
     ``user_id`` may see); 422 ``ai_group_no_profile`` when it gives the card no role."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
     from flowgate.ai.groups import service as ai_group_service

@@ -9,13 +9,13 @@ attempt worktree in node_key order (``predecessors``); a predecessor with no att
 input on. Inputs that reach the start without a commit (an approved root, a gate) start from the run's base
 (``_run_base``): the commit a valid (not invalidated) ``run_base`` attempt of the current base window recorded, not
 the group branch HEAD that has moved since, so a branch integrated meanwhile stays out of the window; a window with no
-such attempt starts from the group branch HEAD. v02gui.0015: the window is what follows the run's
+such attempt starts from the group branch HEAD. The window is what follows the run's
 last command start -- a ``user_start`` / ``user_command`` / ``user_resume`` run status event to ``running`` not from
 ``paused`` / legacy ``stopped`` (not ``command_result._is_command_start``: a paused re-command and an idle
 acknowledge keep the base) -- so a person's new command on an idle run starts its first card from the group HEAD of
 that moment. An attempt belongs to the window its owner marker pinned its base in (``base_since``, copied to its
 workspace event); an event without it (a marker made before) only when its attempt was created in the window.
-v02gui.0025 (Q #622): an automatic wake (``work_resumed``: an approval, a gate publish, a question answered) or an
+an automatic wake (``work_resumed``: an approval, a gate publish, a question answered) or an
 automatic settle opens no window, by intent: a card it opens after the run waited idle takes the base of the last
 person's command, also when the group HEAD moved meanwhile; a newer base needs a person's command. F1: a base pinned
 in a valid attempt's owner marker and not recorded yet is the window's base too (``_pinned_base``), so start cards
@@ -45,7 +45,7 @@ input is its predecessors' results or the run base). Its owner marker pins those
 files (``uncarried``, read under the Git locks from the kept tree or the user_stop snapshot), its preparation records
 them (``prior_changes_not_carried``) and the card's run read counts them (``uncarried_wire``); nothing is carried over.
 
-F116-3 (lines): an attempt whose card is on a line N >= 2 of its run's revision first pins the line's number with the
+(lines): an attempt whose card is on a line N >= 2 of its run's revision first pins the line's number with the
 line's first card in a Flow guard of its own (``lines.reserve``, before the Git locks, so no line branch ever exists
 unpinned), pins that line in its owner marker (``line``: ``lines.plan``) and, once its input is final, finds the line
 branch ``<Flow branch>_0N`` and its worktree
@@ -332,7 +332,7 @@ def _inputs(row):
 # the run to ``running`` from a new run (no ``from_status``) or from idle. Deliberately not
 # ``command_result._is_command_start``: a re-command of a paused run and an idle -> idle acknowledge cut the command
 # window but keep the base (the cards still open of a paused command, and none opened by an acknowledge).
-# v02gui.0025 (Q #622, intended): an automatic wake -- ``work_resumed`` (an approval, a gate publish, a question
+# an automatic wake -- ``work_resumed`` (an approval, a gate publish, a question
 # answered) or an automatic settle (``run_idle`` to ``running``) -- opens no window either. A card such a wake opens on
 # a run that waited idle (``waiting_confirm`` ...) since a person's command takes that command's base even if the group
 # HEAD moved meanwhile; a newer base needs a person's command. Do not widen the causes below.
@@ -415,10 +415,10 @@ def _pinned_base(row, project_id, since, since_at):
 
 def _run_base(row, group_root, project_id=None):
     """under the Git locks: ``(sha, since)`` -- the run's base for an attempt with no input commit, and the base
-    window it belongs to (``since``, pinned in the marker as ``base_since``). v02gui.0015: the
+    window it belongs to (``since``, pinned in the marker as ``base_since``). the
     commit a valid (not invalidated) ``run_base`` attempt recorded first in the window that follows the run's last
     command start (``_base_window``); an attempt done meanwhile in the window and integrated (under the same root) is
-    so not in the input of the window's later start cards. v02gui.0025: with none recorded yet, the commit such an
+    so not in the input of the window's later start cards. With none recorded yet, the commit such an
     attempt already pinned in its owner marker (``_pinned_base``), so the window's start cards share one base whatever
     the order and timing of their preparations. With no such attempt -- the window's first card, a new command on an
     idle run, only invalidated ones left -- the group branch HEAD: a result of the window is integrated only after an
@@ -475,7 +475,7 @@ def _after_join(row, inputs, group_root, head=None):
 def _start(row, group_root, project_id=None):
     """The marker's input half, under the Git locks: ``input_commit`` (the worktree's first commit), its source, the
     attempts in it, and the Join's other heads still to merge (``join_inputs``); a ``run_base`` one also its base
-    window (``base_since``, v02gui.0015), pinned with the base so a recovery keeps both."""
+    window (``base_since``), pinned with the base so a recovery keeps both."""
     inputs = _inputs(row)
     if not inputs:
         sha, since = _run_base(row, group_root, project_id)
@@ -762,7 +762,7 @@ def _materialize(row, project_id):
 
 
 def _input_record(row, project_id):
-    """The input the marker recorded (a marker before the earlier implementation started from the group branch HEAD); v02gui.0015: its base
+    """The input the marker recorded (a marker before the earlier implementation started from the group branch HEAD); its base
     window as pinned (``base_since``, None for a marker made before or a non-``run_base`` input); T2: the earlier
     attempts of the node whose uncommitted changes it does not take (``uncarried``, [] for none or a marker before)."""
     marker = merge_target.read_owner_marker(location(row, project_id)[0]) or {}
@@ -775,7 +775,7 @@ def _input_record(row, project_id):
 
 
 def _failed(exec_id, cause, **detail):
-    """The runtime's invalidation of an attempt whose worktree failed. the earlier implementation: committed under the exclusive hold of
+    """The runtime's invalidation of an attempt whose worktree failed. Committed under the exclusive hold of
     the Flow's Stop gate (``fencing.exclusive``, as the Stop's ``stopping``): a side effect of the attempt's token in
     flight (an inbox registration, a source write) completes before it, and none starts after it — it is judged
     again then and refused. Taken outside every Flow guard; this thread's own shared hold (an approval whose next
@@ -1011,7 +1011,7 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
     """(D-1a-0), under the Git locks, before anything is removed: the owner marker, repository, registration
     and branch still match (else ``unverifiable``); the tree has no uncommitted or untracked change (``status
     --porcelain --untracked-files=all`` prints nothing; ignored files are not judged and go with the tree) and the
-    branch no commit only it holds. the earlier implementation: a ref-layout attempt the same way -- its registered tree detached (no branch),
+    branch no commit only it holds. a ref-layout attempt the same way -- its registered tree detached (no branch),
     its ref and its tree's HEAD the tips judged. Returns what the removal needs; raises ``_Preserved`` otherwise."""
     try:
         directory, root, branch, marker = _marker(row, project_id)
@@ -1132,7 +1132,7 @@ def cleanup(attempt_id):
     tree is never removed. the earlier implementation (D-1a-0): and only once their source is kept elsewhere -- no uncommitted or
     untracked change, no commit only the attempt branch holds, no requested / running execution, the owner marker,
     repository, registered worktree and branch matching, all judged under the Git locks. Anything else keeps the tree
-    and branch (False) and records ``cleanup_preserved``. v02gui.0013: user_stop-invalidated attempts alone
+    and branch (False) and records ``cleanup_preserved``. user_stop-invalidated attempts alone
     may automatically snapshot their source under refs/flowgate/preserved before removal; a failed snapshot
     keeps the original tree. Other invalidation and integrated cleanup retain the original D-1a-0 rule."""
     return _cleanup(attempt_id) == "removed"
@@ -1192,7 +1192,7 @@ def cleanup_ended(attempt_id):
 
 def cleanup_finished():
     """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
-    invalidated or ended with its integration done goes through ``cleanup`` (the earlier implementation: removed only when its source is
+    invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
     kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is."""
     base = git.get_storage_root() / "graph_attempts"
     if not base.is_dir():

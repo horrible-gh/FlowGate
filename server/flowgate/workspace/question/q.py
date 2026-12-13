@@ -264,7 +264,7 @@ def _parse_options(item: dict) -> list[dict]:
     return parsed if isinstance(parsed, list) else []
 
 
-# ── Lazy container creation (keyed by doc_id, the earlier implementation) ────────────────────────
+# ── Lazy container creation (keyed by doc_id) ────────────────────────
 
 def ensure_container(
     doc_id: str,
@@ -306,7 +306,7 @@ def ensure_container(
     return container
 
 
-# ── Question anchor correction (the earlier change) ──────────────────────
+# ── Question anchor correction ──────────────────────
 
 def _resolve_non_ch_predecessor(
     sequence_id: int,
@@ -715,7 +715,7 @@ def register_answer(
     if not body or not body.strip():
         if not selected:
             raise HTTPException(status_code=400, detail="body must not be empty")
-        # Picked-only: the label verbatim becomes the body (BODY_FILL, the earlier implementation).
+        # Picked-only: the label verbatim becomes the body (BODY_FILL).
         body = labels_by_id[selected[0]]
     # A body that is already written stays as written: submitting a pick alongside prose
     # keeps the prose as the body and records the pick in selected_options only.

@@ -168,7 +168,7 @@ def get_by_id(review_id: int) -> Optional[dict]:
     return get_store()._fetch_one("SELECT * FROM document_reviews WHERE id = ?", [review_id])
 
 
-# ── the earlier change the earlier implementation (T-1): who acted, read from the row (existing rows are never rewritten) ──
+# ── who acted, read from the row (existing rows are never rewritten) ──
 
 def review_actor(row: dict) -> dict:
     """The actor of a review: the AI provider that ran it when the row carries provider evidence

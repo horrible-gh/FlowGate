@@ -44,7 +44,7 @@ export function useCheckSettings(target: () => InspectorTarget | null) {
     status: computed(() => context.value?.status.value ?? 'idle'),
     /** A candidate re-read (refresh_merge_targets) is asked for or in flight: blocks a second one, never a lock. */
     refreshing: computed(() => context.value?.refreshing.value === true),
-    /** 0006-T §2: the kept confirmed candidates valid for this target now (project, flow, card, work base, 5 min), or null. */
+    /** the kept confirmed candidates valid for this target now (project, flow, card, work base, 5 min), or null. */
     cachedTargets: computed(() => {
       const c = context.value
       // Reactive on the kept entry and the answer it is checked against; expiry drops the entry by its own timer.

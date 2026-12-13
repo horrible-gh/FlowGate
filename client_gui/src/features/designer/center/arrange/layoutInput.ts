@@ -30,7 +30,7 @@ export interface LayoutNode {
   readonly card: boolean
   readonly width: number
   readonly height: number
-  /** The card's size along the flow axis / the lane axis (0005-L §1.1 axis table). */
+  /** The card's size along the flow axis / the lane axis. */
   readonly flowSize: number
   readonly crossSize: number
   /** Where the card really is (the shown position, else the whole Flow's). */
@@ -56,7 +56,7 @@ function sizeOk(size: { readonly width: number; readonly height: number } | null
   return !!size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0
 }
 
-/** 0005-L §2.1 build_layout_input (with §2.2 order_ids). `basis`: the whole Flow when the shown Graph leaves part out. */
+/** build_layout_input (with §2.2 order_ids). `basis`: the whole Flow when the shown Graph leaves part out. */
 export function buildLayoutInput(graph: FlowGraph, basis: FlowLayoutBasis | undefined, direction: LayoutDirection, sizeOf?: NodeSizeOf): LayoutInput {
   const whole = basis?.whole ?? graph
   const projection = graph.projection ?? whole.projection ?? ''
@@ -181,7 +181,7 @@ export function fnv1a32(text: string): number {
   return hash >>> 0
 }
 
-// --- connection classification (0005-L §2.2 classify) ---------------------------------------------------------------
+// --- connection classification ---------------------------------------------------------------
 
 export interface LayoutGroups {
   /** Connected groups: two or more cards joined by layout edges, or a lone chain card. */
@@ -217,7 +217,7 @@ export function classifyNodes(input: LayoutInput): LayoutGroups {
   return { components, areas }
 }
 
-/** 0005-L §2.2 is_root_start: no incoming, some outgoing layout edge in the group, and a root kind of card. */
+/** is_root_start: no incoming, some outgoing layout edge in the group, and a root kind of card. */
 export function isRootStart(v: LayoutNode, indeg: number, outdeg: number, input: LayoutInput): boolean {
   if (indeg !== 0 || outdeg < 1) return false
   const definition = v.node.definition

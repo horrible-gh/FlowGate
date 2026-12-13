@@ -125,7 +125,7 @@ export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult)
 
 /**
  * the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code.
- * F138 v3 §2: the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
+ * the role assignment stage's causes told as the same codes (system_ai_disabled, ai_deleted, ai_not_allowed,
  * ai_check_unreadable).
  */
 export const REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
@@ -212,7 +212,7 @@ export function timeLabel(at: string | null, locale: string): string {
   return Number.isNaN(date.getTime()) ? at : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-/** An event message's own line (a node moving, or a failure with its detail — [상세] keeps the code, F138 v3 C7). */
+/** An event message's own line (a node moving, or a failure with its detail — [상세] keeps the code). */
 export function eventLine(t: Translate, te: HasKey, event: FlowCommandMessage): string {
   const message = eventFailure(event)
   if (message.error) {

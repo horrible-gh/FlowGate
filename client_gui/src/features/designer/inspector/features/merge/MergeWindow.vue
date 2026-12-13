@@ -11,7 +11,7 @@
     </p>
 
     <!-- automatic conflict resolution (read only: the server runs and ends it): running outside the progress box, or out of tries
-         while a person has to choose (F84-9: only then the big red box; its files open, its tries folded) -->
+         while a person has to choose (only then the big red box; its files open, its tries folded) -->
     <div v-if="autoDetail && autoResolve" class="mz" :class="{ 'is-info': autoResolve.state === 'running' }" data-test="merge-auto-box" :data-auto-state="autoResolve.state">
       <h4 class="mz-title" :class="autoResolve.state === 'running' ? 'is-info' : 'is-danger'">
         <span v-if="autoResolve.state === 'running'" class="mz-spin"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.spinner" /></svg></span>
@@ -305,7 +305,7 @@ const autoResolve = computed(() => state.value?.autoResolve ?? null)
 const autoWaiting = computed(() => mergeAutoWaiting(autoResolve.value))
 /** Running while the merge is in progress: the progress box itself tells it (title, text, the tries). */
 const autoInBox = computed(() => mergeAutoRunning(autoResolve.value) && screen.value === 'catching_up')
-/** The framed box: running anywhere but the progress box, or every try used up while a person has to choose (F84-9: once the
+/** The framed box: running anywhere but the progress box, or every try used up while a person has to choose (once the
  *  merge moved on — catching up again, merged, failed — the old failure is only the folded line below the current step). */
 const autoDetail = computed(() => {
   const auto = autoResolve.value

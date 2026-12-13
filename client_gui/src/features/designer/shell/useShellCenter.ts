@@ -46,7 +46,7 @@ export function useShellCenter() {
     // the document read lets auto-layout follow a v0.1 sequence root's supersede chain.
     // the card Hold of the card context menu goes through the card settings.
     source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite },
-      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),  // F137
+      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),
     // every placement (click, drag, context menu) passes here, so a default
     // card's label is made in the language of the placing moment, not of the selection.
     readDrop: (transfer) => {

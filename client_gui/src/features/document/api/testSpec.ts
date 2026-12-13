@@ -54,7 +54,7 @@ export const testSpecCaseResults: readonly TestCaseResult[] = ['not_run', 'pass'
 const CHECK_BY_MODE: Readonly<Record<string, readonly [TestCaseCheck, TestCaseChecker | null]>> = {
   automated: ['code', null], ai: ['manual', 'ai'], manual: ['manual', 'human'], external: ['manual', 'external'],
 }
-/** `check` / `checker` of a case in either wording: the F81 fields first, else the earlier execution mode. */
+/** `check` / `checker` of a case in either wording: the fields first, else the earlier execution mode. */
 export function testSpecCheckOf(check: unknown, checker: unknown, mode: unknown): { check: TestCaseCheck | null; checker: TestCaseChecker | null } {
   const who = checker === 'ai' || checker === 'human' || checker === 'external' ? checker : null
   if (check === 'code') return { check, checker: null }
@@ -483,7 +483,7 @@ export async function testSpecEvidenceDownload(tsId: string, key: string) {
   return (await downloadBlobRequest(`${evidenceBase(tsId)}/evidence/${encodeURIComponent(key)}/download`)).data
 }
 /**
- * F81 case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
+ * case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
  * so the existing Flow attachment delete removes it, guarded by the file's current sha256 as the Flow file list does.
  */
 export async function testSpecEvidenceDelete(flowId: string, key: string) {

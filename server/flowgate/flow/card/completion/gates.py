@@ -8,7 +8,7 @@ Before a node's result is completed (``card_settings.runtime.auto_approval.appro
                        ``_require_test_gate_for_approval``; a card's TS instruction asks it too (the earlier change the earlier implementation
                        rework, rej_01M6DQW6YF0SCQ5D P1: ``instruction.approve``)
     require_gates      the body, then the test gate (a node's result)
-    tsr_refusal        why a TSR is not a finished result yet, or None (F172-15: a recorded FAIL is a finished result)
+    tsr_refusal        why a TSR is not a finished result yet, or None (a recorded FAIL is a finished result)
     body_complete    the body judgement as a yes / no (``card_documents.lines.has_body``: whether a card line is written)
     text_complete    the same judgement of a body text already read (the card line read)
     fileless         a type the body gate never asked a file of

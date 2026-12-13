@@ -102,7 +102,7 @@ export function useDockSizes(layout: DesignerLayoutState) {
   }
 
   // Window › Reset window layout: the three sizes, both Docks expanded, the first tab of each — at once, with no
-  // confirmation. F163-5: also the right tools back to their first state (the default tab order, the tools
+  // confirmation. Also the right tools back to their first state (the default tab order, the tools
   // out in a window back in the Dock, the File tool in its window place and closed — rightDockTools `resetRightDockTools`)
   // and every tab closed with × or in Preferences › Show tab turned on again (left 「Project」 included). Everything changed
   // is saved too (the sizes here, the tab switches by designerViewSettings, the order / floating tools by

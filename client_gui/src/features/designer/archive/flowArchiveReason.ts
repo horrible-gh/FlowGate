@@ -6,7 +6,7 @@ export interface FlowArchiveReasonState { readonly eligible: boolean; readonly r
 
 /**
  * `state`: the server's archive answer for the Flow (null = not read yet / read failed, which fails closed).
- * `runActive`: the Flow is actually running or stopping on the client (v02test.0083: that alone keeps Archive off).
+ * `runActive`: the Flow is actually running or stopping on the client (that alone keeps Archive off).
  */
 export function flowArchiveReason(
   state: FlowArchiveReasonState | null | undefined,

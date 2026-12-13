@@ -55,7 +55,7 @@ def iso_days_ago(days: int) -> str:
 
     Used to compute date cutoffs in Python and bind them as parameters, instead
     of relying on the SQLite-only datetime('now', '-N days') / strftime() — which
-    are not portable to MariaDB/PostgreSQL (the earlier change). The created_at/expires_at
+    are not portable to MariaDB/PostgreSQL. The created_at/expires_at
     columns store now_iso() strings, so a same-format JST string compares correctly
     everywhere.
     """
@@ -174,7 +174,7 @@ class FlowGateStore:
                 # NOTE this is a partial fix. The production connection factory
                 # lives in the third-party sqloader package (config.get_db_instance),
                 # not in this tree, so read-only connections opened outside a
-                # transaction still get the 5s default. See the the earlier implementation report.
+                # transaction still get the 5s default. See the earlier implementation report.
                 try:
                     txn.execute(f"PRAGMA busy_timeout = {_SQLITE_BUSY_TIMEOUT_MS}")
                 except Exception:
@@ -285,7 +285,7 @@ class FlowGateStore:
     def table_exists(self, name: str) -> bool:
         """Dialect-portable check for whether a table exists.
 
-        Replaces direct sqlite_master probes (the earlier change). Uses information_schema
+        Replaces direct sqlite_master probes. Uses information_schema
         on MySQL/PostgreSQL, sqlite_master on SQLite.
         """
         if self.dialect == _dialect.SQLITE:

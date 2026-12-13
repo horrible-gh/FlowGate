@@ -35,7 +35,7 @@
     </li>
   </ul>
   <ul v-if="rows.length" class="notification-list">
-    <!-- 0016-CH option B card row: [phase icon] [Flow / phase · progress · mode · AI (reason)] [open · stop]. -->
+    <!-- card row: [phase icon] [Flow / phase · progress · mode · AI (reason)] [open · stop]. -->
     <li v-for="run in rows" :key="run.key" class="notification-card" data-test="notification-run" :data-phase="run.phase">
       <span class="notification-status" :class="phaseTone(run.phase)" :title="label('phases', run.phase)" aria-hidden="true"><LineIcon :name="phaseIcon(run.phase)" /></span>
       <div class="notification-main">

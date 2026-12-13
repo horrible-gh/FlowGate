@@ -1,7 +1,7 @@
 <template>
   <!-- Final container for the bottom Dock. Lives inside the CenterColumn, so it is only ever
        as wide as the Center. the earlier change (v7): the Inspector on the left and the
-       Minimap on the right, 7: 3. the earlier change: the real Minimap of the active Flow.
+       Minimap on the right, 7: 3. the real Minimap of the active Flow.
        with no work target the Inspector keeps only its frame and the
        Minimap stays on screen dimmed and unavailable (confirmed initial-state design).
        the Inspector gets the selection context and its

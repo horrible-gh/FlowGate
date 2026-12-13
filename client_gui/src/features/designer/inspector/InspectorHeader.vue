@@ -369,7 +369,7 @@ onScopeDispose(() => {
   }
 }
 
-/* Narrow Inspector (264px up to 560px), the earlier implementation: two lines. The title line keeps the icon, kind,
+/* Narrow Inspector (264px up to 560px), two lines. The title line keeps the icon, kind,
    title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (Read-only, the
    pill, the actions) follow by `order`. The title takes the free room of its line (so the ✎ and ⋯
    stay at its end) and never goes below a few letters; the meta part shares what is left. The pill

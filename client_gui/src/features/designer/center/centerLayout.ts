@@ -63,7 +63,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
 
   /**
    * Puts movable Nodes of a ready Graph at new positions and saves them (a Node not movable, unknown or
-   * already there stays). the earlier change the earlier implementation: the one path of every move — a drop, alignment / distribution,
+   * already there stays). the one path of every move — a drop, alignment / distribution,
    * auto-layout, and an undone / redone move. The draft keeps the same positions. The moves made.
    */
   function placeNodes(flowId: string, placements: readonly NodePlacement[]): NodeMove[] {

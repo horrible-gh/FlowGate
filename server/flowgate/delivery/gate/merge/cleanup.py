@@ -285,7 +285,7 @@ def _auto_abort_session(
     the row is re-read under the lock and judged on that fresh copy — a
     closed row or a ``reconciling``/``applying``/``completed`` one is left alone, an
     existing recovery hold is kept. A session that carries recovery evidence (a
-    human-approved resolution: the the earlier implementation hand-back resolver stage, a clean ``re_review``
+    human-approved resolution: the earlier implementation hand-back resolver stage, a clean ``re_review``
     hand-back or its rejection) is parked in ``recovery_hold`` (trigger ``sweep_ttl``)
     without ``merge --abort``, intent discard or a ``waiting`` transition. Only a session
     without evidence keeps the old abort, after the claim fence.
@@ -363,7 +363,7 @@ def _auto_abort_session(
         session_unlock(lock_ctx, held)
 
 
-# ── the earlier implementation: orphan judgement with the recovery-evidence guard ──────────────
+# ── orphan judgement with the recovery-evidence guard ──────────────
 
 def _observe_merge_head(root: Path) -> Optional[bool]:
     """MERGE_HEAD present (True), absent (False) or not observable (None), read-only.
@@ -480,7 +480,7 @@ def _judge_orphan(session: dict, project_id: str, *, at_boot: bool, trigger: str
     claim; without it nothing happens. Under ``session_lock`` (sweep, no wait — busy is
     retried next cycle) the row is re-read and the disk facts are read again; the verdict
     of ``orphan_guard.orphan_verdict`` is then performed after the claim fence. A resume
-    is written under the lock and the the earlier implementation reconcile is run right after the unlock, still
+    is written under the lock and the earlier implementation reconcile is run right after the unlock, still
     under the same (re-entered) claim. Returns the verdict, or None when nothing was
     judged (no claim, busy lock, closed row, failed fence)."""
     from flowgate.delivery.gate.merge import review as _gs
@@ -1025,7 +1025,7 @@ def startup_recovery() -> None:
 
     A live MERGE_HEAD session is left in 'conflict' (state re-affirmed) but no lock
     is re-acquired — the base is protected by the state gate, not a mutex (0205
-    ). Sessions with no MERGE_HEAD go through the orphan guard (the earlier implementation: closed
+    ). Sessions with no MERGE_HEAD go through the orphan guard (closed
     only without recovery evidence, otherwise resumed or held), each group session under
     its startup claim. Finally a sweep reclaims TTL-expired sessions and the daemon
     repeats it periodically."""

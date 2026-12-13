@@ -3,7 +3,7 @@
 // Graph whenever it is drawn and never written back; the Graph itself is never modified.
 //
 // Every element is read-only for the library (no select / focus / delete): FlowGate owns the
-// selection (Center session) and passes it in as `data.selected`. the earlier change: a Node the
+// selection (Center session) and passes it in as `data.selected`. a Node the
 // Graph marks `movable` can be dragged; the drop is reported back to the session as a move, Vue
 // Flow's own position is never the source of truth. the earlier change S3: a node of an editable
 // draft (`structureEditable`) can start / end a connection; the new edge is reported to the
@@ -35,7 +35,7 @@
 // no line can be removed; an execution line into a done / open / review node is `protected` (never removed, shown
 // with the progressed line's lock mark), and one into a node the work is going through now is `running`. A card
 // carries its attempt's result integration (`integration`: conflict / failed / pending / integrating) and its Hold
-// for the chip. the earlier implementation: they come from the run read's node run of the card (`marks.nodeRuns`, the latest) and else
+// for the chip. They come from the run read's node run of the card (`marks.nodeRuns`, the latest) and else
 // from the Canvas node run, so a draft view (no node runs on its nodes) keeps them for the cards the run knows; a card
 // added to the draft is no node of the run and shows none.
 //

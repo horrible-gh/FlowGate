@@ -35,7 +35,7 @@ from flowgate.ai.invoke.engine.review_providers import (
 AUTO_REJECT_FAILED_STOP_DETAIL = "automatic rejection failed"
 
 
-ANSWER_REWORK_DONE_DETAIL = "answer rework done (the card has no review)"     # F57 ⓪ rule 1
+ANSWER_REWORK_DONE_DETAIL = "answer rework done (the card has no review)"
 
 
 def _answer_rework_only(run: dict) -> bool:

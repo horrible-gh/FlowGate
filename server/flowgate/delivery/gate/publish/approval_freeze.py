@@ -96,7 +96,7 @@ def m_max_cmds_per_hold() -> int:
 
 
 def lockfile_stale_age_sec() -> int:
-    """One value for every git lock rule (``infra.git.lockfile.stale_age_sec``, F128-3)."""
+    """One value for every git lock rule (``infra.git.lockfile.stale_age_sec``)."""
     return lockfile.stale_age_sec()
 
 

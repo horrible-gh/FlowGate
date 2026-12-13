@@ -1,7 +1,7 @@
 // S3-5 + S4 — the draft actions of an open Flow (center/edit): validate the
 // saved draft, and confirm it as the next revision. One action of a Flow runs at a time; a refusal shows
 // its issues (or its code) on the Flow's edit state, and a refusal that means the shown Graph is outdated
-// reads the Flow again. the earlier change the earlier implementation: moved here from draftController.ts as it was (that file
+// reads the Flow again. Moved here from draftController.ts as it was (that file
 // keeps its size bound); the controller hands over its edit state, editors and stop.
 // before the saved draft is checked or confirmed (also the run's confirm, FlowCenter
 // `prepareRun`), the controller takes out what can never be confirmed nor be seen on the Canvas (`tidy`: self edges).

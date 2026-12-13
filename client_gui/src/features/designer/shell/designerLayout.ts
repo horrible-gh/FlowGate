@@ -13,7 +13,7 @@
 // alone, so a larger window shows the chosen size again.
 //
 // The sizes are initial proposals to review on the real screen, not final UX
-// values. the earlier change: the Body / CenterColumn resize handles change these same fields
+// values. the Body / CenterColumn resize handles change these same fields
 // (leftWidth / rightWidth / bottomHeight) within the bounds below.
 // the bottom Dock grew from 200 to 300px so the Inspector (0035 v7: 72px
 // header + tabs above its content) keeps a usable Content area next to the Canvas.
@@ -34,7 +34,7 @@ export const DESIGNER_RIGHT_TOOLS: readonly DesignerRightTool[] = ['conversation
 
 /**
  * the four right tools — the three above and the File tool. Their tab order, floating windows and the File
- * tool's open state are in rightDockTools.ts; this is the fixed key order (the default tab order, F163-1 §4).
+ * tool's open state are in rightDockTools.ts; this is the fixed key order (the default tab order).
  */
 export type DesignerRightDockTool = DesignerRightTool | 'file'
 
@@ -45,7 +45,7 @@ export interface DesignerLayoutState {
   leftCollapsed: boolean
   /** Expanded left Dock width in px. Kept while collapsed. */
   leftWidth: number
-  /** The right Tool Panel tab the person chose (F163-4: any of the four tools). */
+  /** The right Tool Panel tab the person chose (any of the four tools). */
   activeRightTool: DesignerRightDockTool
   /** No trigger yet (Right collapse UI is a later group); the Body already honours it. */
   rightCollapsed: boolean
@@ -55,7 +55,7 @@ export interface DesignerLayoutState {
    * every tab of the left / right Dock is turned off in the Preferences window, so the Dock is folded (drawn as its
    * rail) whatever `leftCollapsed` / `rightCollapsed` say — they keep the person's own choice, so turning a tab on again
    * puts the Dock back as it was. The Shell sets these from the saved tab choice; they are not part of
-   * DESIGNER_LAYOUT_DEFAULTS. F163-5: Window › Reset window layout turns every tab on again (useDockSizes
+   * DESIGNER_LAYOUT_DEFAULTS. Window › Reset window layout turns every tab on again (useDockSizes
    * `resetWindowLayout`), so after it they follow back to false (the right Dock has its three tabs again).
    */
   leftTabsOff?: boolean

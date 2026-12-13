@@ -1,6 +1,6 @@
 <template>
   <!-- top of the Conversation: chat list, editable current
-       title, new chat. Nothing of this lives in the composer below. the earlier change: with
+       title, new chat. Nothing of this lives in the composer below. with
        no chat open the title is the draft's — the one its first send creates the chat with. -->
   <div ref="rootEl" class="conv-head" data-test="conv-head">
     <button
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
-/* phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
+/* phones and tablets — 16px title text (no iOS zoom), a taller chat list. 44px head, 32px buttons. */
 html[data-device]:not([data-device='desktop']) .conv-head {
   height: 44px;
   padding: 5px 7px;

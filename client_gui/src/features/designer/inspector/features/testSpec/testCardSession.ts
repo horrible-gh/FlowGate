@@ -123,7 +123,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
     read: documentHistoryRead, events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
-  // F81 remarks of the scenario's cases: people's and AIs' in one list, read with the card.
+  // remarks of the scenario's cases: people's and AIs' in one list, read with the card.
   const remarks = useInspectorResource({
     target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },

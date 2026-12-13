@@ -64,7 +64,7 @@ const draft = computed(() => sessionDraft<{ text: string }>(card.value!.drafts, 
 const writable = computed(() => !!card.value?.can('remark').enabled)
 const reason = computed(() => { const key = card.value?.can('remark').reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
 const authorOf = (remark: TestRemark) => remark.author.name || t(k(`author_${remark.author.kind}`))
-/** A resolved remark's answer line (one line). Whoever resolved it (`resolved_by`, F81-6 contract) comes first — even when
+/** A resolved remark's answer line (one line). Whoever resolved it (`resolved_by`) comes first — even when
  *  an older AI answer is still stored, e.g. a remark opened again and then resolved by a person. Without `resolved_by` the
  *  stored one-line answer (`ai_reply`) is shown as before. */
 function replyOf(remark: TestRemark): string | null {

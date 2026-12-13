@@ -7,7 +7,7 @@
 //   approve / reject   POST /api/v1/documents/{doc_id}/review_transitions/{approve|reject}
 //                      body { comment } (reject: the reason, required -> rejection_reason)
 //                      -> { document, tr_commit? } (tr_commit only on a TR approval)
-//   mark_revised POST /api/v1/documents/{doc_id}/review_transitions/mark_revised (the earlier change the earlier implementation:
+//   mark_revised POST /api/v1/documents/{doc_id}/review_transitions/mark_revised (
 //                      the work plan window's [제출] of a rejected plan — rejected -> pending_review, document.update)
 //   run / rework       POST /api/v1/ai-invoke/start  { project, module, group, doc_ref,
 //                      action_scope: edit | rework, mode: single } -> { run_id, status, … }

@@ -22,14 +22,14 @@ export const COMMANDS = [
   'multi.editSettings', 'multi.copy', 'multi.arrange', 'multi.delete',
   'edge.disconnect', 'palette.addCard',
 ] as const
-/** `node.copyId` (the card's full display id, as the Inspector's Copy ID — v02test.0077) is outside the mockup's 40 as well. */
+/** `node.copyId` (the card's full display id, as the Inspector's Copy ID) is outside the mockup's 40 as well. */
 /** `group.archive` / `group.restore` (the Group's display-only archive) are outside the 40 too. */
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
-/** `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
+/** `edge.continueLine` (the arrow menu's "continue the original line") is outside the 40 too. */
 /** `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
 /** a multi-selection's Hold Settings / Hold Release / Discard… as well. */
 export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard'
-/** 0006-D §5.3 follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
+/** follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
   'folder.upload', 'folder.delete', 'file.download', 'file.git.changes', 'file.delete',
@@ -46,7 +46,7 @@ export type ProjectTarget =
   /** `more` : opened from the root's ⋯ button. */
   | { readonly kind: 'project'; readonly projectId: string; readonly more?: boolean }
   /** `archived` : the Group's archive state as its row shows it; absent = not archived. */
-  /** `flowTotal` (v02gui.0027 0008-T): every Flow of the Group on the server as its row knows it; absent = unknown. */
+  /** `flowTotal`: every Flow of the Group on the server as its row knows it; absent = unknown. */
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
 interface FileScope {
