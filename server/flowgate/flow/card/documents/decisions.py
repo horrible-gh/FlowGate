@@ -121,10 +121,13 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
     # left behind (``stale_documents``, e.g. after a Stop). It stays card history for
     # the completion until a person approves it (``card_completion.human._document``);
     # old worker tokens stay fenced. Only the body/test gates and rejection safety apply.
+    # F172-24: a person's ✓ on a test report (TSR) approves it, and the scenario (TS) approved with it, on the body
+    # alone; the result's state (FAIL, stale, none, a case result missing, another run) never refuses it.
+    test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
     for target_slot, target, _cause in targets:
         try:
             gates.require_body(target)
-            if action == "approve":
+            if action == "approve" and not test_report:
                 gates.require_test_gate(target)
         except gates.GateRefused as exc:
             if str(exc) == "scenario_no_cases":
@@ -258,8 +261,12 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
             return result
 
         # A scenario recorded with its one-stage report (no instruction used) was run already: no admission
+        # F172-24: nor is one a person's ✓ on its test report (TSR) approves with it (two-stage card): the report is
+        # that run's outcome, so the scenario is judged on its body alone, as in ``_targets`` — no test run is admitted
+        # and no automated test file is asked for (``ts_automation_assets``).
+        test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
         ts = next((d for _s, d, c in targets if d.get("type_code") == "TS"
-                   and (c is None or outputs.instruction_type(flow_id, node))), None)
+                   and (c is None or (not test_report and outputs.instruction_type(flow_id, node)))), None)
         if body["action"] == "approve" and ts:
             try:
                 result = own_effects.run(ts, flow_id=flow_id, issuer=user_id, permissions=context.permissions(user_id),
