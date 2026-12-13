@@ -110,7 +110,8 @@ function failureOf(kind: FlowRunFailure['kind'], error: unknown, seq: number, co
     kind,
     code,
     status,
-    message: kind === 'run' ? '' : error instanceof Error ? error.message : '',
+    // F187-4: a refused draft save before ▶ keeps the server's words (the draft editor's errorMessage, safe to show).
+    message: kind === 'run' && context?.stage !== 'save_draft' ? '' : error instanceof Error ? error.message : '',
     ...context,
     approval: kind === 'approval' ? cardApprovalFailureView(code, status, code === null && status === null) : null,
     refusal: kind === 'approval' ? cardApprovalRefusalOf(refused?.params) : null,
@@ -602,6 +603,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         // run yet — so a save's own Canvas re-read (it asks the archive state again) is answered before the confirmation.
         if (deps.hasDraftToConfirm?.(flowId) && deps.saveDraftBeforeCheck) {
           request.stage = 'save_draft'
+          // F187-4: a refused save rejects with its refusal and is told like a refused ▶ (stage save_draft).
           if (!(await deps.saveDraftBeforeCheck(flowId))) return false
           if (!(await mayGo())) return false
         }
