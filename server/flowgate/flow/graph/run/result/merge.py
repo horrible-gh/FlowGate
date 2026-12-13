@@ -646,11 +646,8 @@ def _merge_commit_of(root: Path, result: str) -> Optional[str]:
 
 def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped: bool = False) -> str:
     """(e) in one Flow guard: integrated, the held approval applied (done, the attempt ended, the run settled). A
-    run holding for its integrations keeps the done's propagation waiting and opens nothing. F116-4: a join card's
-    attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``). F172-27
-    (``merge_skipped``, a test card's waiting merge dropped with no merge in flight): the integration goes back to
-    ``none`` (``TEST_CARD_NO_MERGE``, no merge commit) instead, only while the run may open (never on a stopping
-    run: its Stop invalidates the attempt), and the outcome is ``MERGE_SKIPPED``."""
+    run holding for its integrations keeps the done's propagation waiting and opens nothing. a join card's
+    attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``)."""
     from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
     row = workspace.attempt(attempt_id)
     if not row:

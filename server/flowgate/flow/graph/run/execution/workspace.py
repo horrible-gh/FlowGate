@@ -1202,9 +1202,8 @@ def cleanup_ended(attempt_id):
 
 def cleanup_finished():
     """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
-    invalidated or ended with its integration done goes through ``cleanup`` (the earlier implementation: removed only when its source is
-    kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is.
-    F172-27: an ended test card attempt done with no merge goes the same way (``_finished``)."""
+    invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
+    kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is."""
     base = git.get_storage_root() / "graph_attempts"
     if not base.is_dir():
         return
