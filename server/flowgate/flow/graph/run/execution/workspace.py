@@ -25,6 +25,8 @@ sharing a commit; the merge uses each commit once. A Join whose results conflict
 which holds them all (``integration_head``, recorded by a run event). An ended attempt whose integration ended
 (``integrated``) loses its tree and branch (``cleanup_ended``; its result stays a parent on the group branch), as an
 invalidated one does; the server start removes both (``cleanup_finished``). An active attempt's tree is never removed.
+F172-27: an ended test card attempt done with no merge (integration ``none``, ``_merge_skipped``) is finished with the
+same way, through the same check; as an input it hands on its predecessors' results (``_inputs``).
 
 (D-1a-0): every removal (``cleanup``, which ``cleanup_ended`` and ``cleanup_finished`` go through) first
 proves, under the Git locks, that the attempt's source is kept elsewhere; an attempt it cannot prove that for keeps its
@@ -316,7 +318,10 @@ def _inputs(row):
                 continue
             seen.add(pred)
             prior = _prior(row["run_id"], pred)
-            if prior and prior.get("result_commit"):
+            # F172-27: a test card done with no merge hands on its predecessors' results, never a result commit an
+            # earlier merge wait made (it is in no branch)
+            if prior and prior.get("result_commit") and not (
+                    (prior.get("integration_status") or "none") == "none" and _test_node(record, pred)):
                 found.append((pred, prior["attempt_id"], prior["result_commit"], prior))
             else:
                 follow(pred)
@@ -913,8 +918,34 @@ def _integrated(row):
     return bool(row) and row["status"] == "ended" and row.get("integration_status") == "integrated"
 
 
+def _test_node(record, node_key):
+    """F172-27: ``node_key`` is a test card (TS, ``slots.is_test_card``) in the revision ``record``."""
+    from flowgate.flow.card.documents import slots
+    node = next((n for n in (record or {}).get("nodes") or () if n.get("node_key") == node_key), None) or {}
+    return slots.is_test_card(node.get("node_type"), node.get("doc_type"))
+
+
+def test_card_attempt(row):
+    """F172-27: the attempt is a test card's in its run's revision: it has no code result to merge."""
+    if not row or row.get("revision_no") is None:
+        return False
+    return _test_node(definition_store.revision(row["group_id"], int(row["revision_no"])), row["node_key"])
+
+
+def _merge_skipped(row):
+    """F172-27: an ended test card attempt done with no merge (its integration ``none``): its tree is finished with
+    as an integrated one's is."""
+    return bool(row) and row["status"] == "ended" and (row.get("integration_status") or "none") == "none" \
+        and test_card_attempt(row)
+
+
+def _finished(row):
+    """An ended attempt whose tree is no longer needed: integrated, or a test card's done with no merge."""
+    return _integrated(row) or _merge_skipped(row)
+
+
 def _removable(row):
-    return bool(row) and (row["status"] == "invalidated" or _integrated(row))
+    return bool(row) and (row["status"] == "invalidated" or _finished(row))
 
 
 PRESERVED = "cleanup_preserved"
@@ -1165,9 +1196,10 @@ def cleanup_ended(attempt_id):
     """outside every Flow guard, DB transaction and Git lock: an ended attempt whose integration ended (merged,
     or no source change) loses its worktree and branch — its result commit stays a parent on the group branch. A
     failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again. the earlier implementation:
-    the same check as ``cleanup``; a kept attempt is ``cleanup_preserved``, not a failure."""
+    the same check as ``cleanup``; a kept attempt is ``cleanup_preserved``, not a failure. F172-27: so does an ended
+    test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
     row = attempt(attempt_id)
-    if not _integrated(row):
+    if not _finished(row):
         return False
     record = _mode(row)
     if not record or record.get("mode") != "worktree":
@@ -1181,7 +1213,7 @@ def cleanup_ended(attempt_id):
 
     def note():
         current = attempt(attempt_id)
-        if _integrated(current):
+        if _finished(current):
             _event(current, "cleanup_failed")
     try:
         with_flow_guard(row["group_id"], note)
@@ -1206,7 +1238,7 @@ def cleanup_finished():
             row = attempt(marker["attempt_id"])
             if row and row["status"] == "invalidated":
                 cleanup(row["attempt_id"])
-            elif _integrated(row):
+            elif _finished(row):
                 cleanup_ended(row["attempt_id"])
         except Exception:  # noqa: BLE001 — the next start tries again
             log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)

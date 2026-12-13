@@ -4,6 +4,14 @@ A card's approval (``review_approved``, the card approved as a whole, 0056) of a
 a Git worktree is held back (``defer_done``, inside the approval's Flow guard): the node stays in review, its
 attempt's ``integration_status`` becomes ``pending`` and the integration is requested after the commit (the step's
 jobs). A gate, a node with no attempt, an attempt never prepared and a document-only attempt are done at once.
+F172-27: so is a test card's attempt (``_test_card``): it runs a scenario and writes a report, it has no code result
+to merge, so it never becomes ``pending`` and shows no merge row; its ended worktree is removed after the approval's
+commit (``workspace.cleanup_ended``, the same D-1a-0 check). A test card's attempt approved before and still waiting
+(``pending`` / ``failed`` / ``conflict``) is done by the Flow's drain with no merge (``_drop_test_merge``): its merge
+session, if one is open, is aborted first as a Stop's is (``merge --abort`` under G, never ``reset --hard``), its
+integration goes back to ``none`` (``test_card_no_merge``) and its held approval is applied; its own commits and files
+stay in its tree / ref, which the cleanup keeps when it cannot prove them kept elsewhere. An ``integrating`` one (a
+merge in flight under G) goes on to its end first.
 
 (lines): "the group branch / worktree" below is the branch of the attempt's line. An attempt whose workspace
 record names a line branch (line N >= 2, ``execution.lines``) is merged into ``<Flow branch>_0N`` in that line's own
@@ -139,6 +147,10 @@ HOLD_IDLE, HOLD_RESUME, HOLD_COMMAND = "idle", "resume", "command:"
 CONFLICT_DEFERRED = "conflict_deferred"
 RESOLVE_REQUESTED = "resolve_requested"
 DEFERRED = "deferred"                                       # a ``_merge`` outcome only, never recorded
+# F172-27: a test card's waiting merge dropped (``_drop_test_merge``): its integration goes back to ``none`` with this
+# reason, and ``_finish`` tells it by this outcome (never recorded as a status).
+TEST_CARD_NO_MERGE = "test_card_no_merge"
+MERGE_SKIPPED = "merge_skipped"
 
 
 def _status(row: Optional[dict]) -> str:
@@ -150,6 +162,14 @@ def needs_integration(row: dict) -> bool:
     never-prepared attempts have nothing to merge."""
     record = workspace._mode(row)
     return bool(record and record.get("mode") == "worktree" and row.get("input_commit"))
+
+
+def _test_card(ctx, key: str) -> bool:
+    """F172-27: a test card (TS: scenario and test report, ``slots.is_test_card``) changes no source, so its attempt
+    has nothing to merge even when it worked in a worktree: its approval is never held for a merge."""
+    from flowgate.flow.card.documents import slots
+    node = ctx.node_rows.get(key) or {}
+    return slots.is_test_card(node.get("node_type"), node.get("doc_type"))
 
 
 # ── reads (inside a guard or not) ─────────────────────────────────────────────
@@ -332,6 +352,15 @@ def defer_done(ctx, d) -> bool:
         attempt_id = run_store.active_attempt_id(ctx.run_id, key)
         row = workspace.attempt(attempt_id) if attempt_id else None
         if not row or _status(row) == INTEGRATED or not needs_integration(row):
+            continue
+        if _test_card(ctx, key):
+            if _status(row) == NONE:
+                # F172-27: a test card has nothing to merge, its approval makes it done at once; its ended worktree
+                # goes after the commit (the attempt ends in this decision; ``cleanup_ended`` checks it did)
+                ctx.jobs.append(lambda a=attempt_id: workspace.cleanup_ended(a))
+                continue
+            # one approved before F172-27 still waits for a merge: the drain ends it with no merge (``_drop_test_merge``)
+            deferred = requested = True
             continue
         deferred = True
         if _status(row) == NONE and run_store._affected(
@@ -615,7 +644,7 @@ def _merge_commit_of(root: Path, result: str) -> Optional[str]:
     return git._rev_parse(root, "HEAD")
 
 
-def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
+def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped: bool = False) -> str:
     """(e) in one Flow guard: integrated, the held approval applied (done, the attempt ended, the run settled). A
     run holding for its integrations keeps the done's propagation waiting and opens nothing. a join card's
     attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``)."""
@@ -623,7 +652,11 @@ def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
     row = workspace.attempt(attempt_id)
     if not row:
         return SKIPPED
-    if _join_card(row):
+    if merge_skipped:
+        to_status, to_reason, done, integrated = NONE, TEST_CARD_NO_MERGE, MERGE_SKIPPED, None
+    else:
+        to_status, to_reason, done = INTEGRATED, None, INTEGRATED
+    if _join_card(row) and not merge_skipped:
         from flowgate.flow.graph.run.result import join as join_card
         return join_card.finish(attempt_id, integrated, expect)
     if integrated:
@@ -644,15 +677,16 @@ def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
         run = run_store.run_by_id(current["run_id"])
         # A merge in progress or kept as a session goes on to its end on a stopping run (done stays done); an
         # integration with no merge yet (pending) finishes only while the run may start one.
-        allowed = fencing.OPENING if before == PENDING else (*fencing.OPENING, STOPPING)
+        allowed = fencing.OPENING if before == PENDING or merge_skipped else (*fencing.OPENING, STOPPING)
         if run is None or fencing._status(run["status"]) not in allowed:
             return SKIPPED
         if run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'integrated', integration_reason = NULL, "
+                "UPDATE graph_node_attempts SET integration_status = ?, integration_reason = ?, "
                 "integrated_commit = ? WHERE attempt_id = ? AND status = 'active' "
-                "AND COALESCE(integration_status, 'none') = ?", [integrated, attempt_id, before]) != 1:
+                "AND COALESCE(integration_status, 'none') = ?",
+                [to_status, to_reason, integrated, attempt_id, before]) != 1:
             raise AssertionError("attempt integration changed while finishing")
-        _note(current, INTEGRATED, None, integrated_commit=integrated)
+        _note(current, to_status, to_reason, **({} if merge_skipped else {"integrated_commit": integrated}))
         ctx = run_apply.load_context(run_store.run_by_id(current["run_id"]), workspace._project(current), None, jobs)
         node = _node(current)
         if node and node["status"] == "review" and node.get("result_doc_id") and not _completed(ctx, node):
@@ -661,21 +695,21 @@ def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
             log.warning("Graph integration found the node not complete yet attempt=%s node=%s", attempt_id,
                         current["node_key"])
             run_apply.settle_run(ctx)
-            return INTEGRATED
+            return done
         if node and node["status"] == "review" and node.get("result_doc_id"):
             event = RunEvent("review_approved", current["node_key"], doc_id=node["result_doc_id"])
             d = resolve(ctx.revision, run_apply.read_run_state(ctx), event,
                         policies_of(run_store.policy_entries(ctx.run_id)))
             if not d.ignored:
                 run_apply.apply_decision(ctx, d)
-                return INTEGRATED
+                return done
         log.warning("Graph integration found no approval to apply attempt=%s node=%s", attempt_id,
                     current["node_key"])
         run_apply.settle_run(ctx)
-        return INTEGRATED
+        return done
     outcome = with_flow_guard(row["group_id"], body)
     run_service.run_jobs(jobs)
-    if outcome == INTEGRATED:
+    if outcome == done:
         workspace.cleanup_ended(attempt_id)          # only once the attempt ended (the approval applied)
     return outcome
 
@@ -700,6 +734,68 @@ def _settle_closed(row: dict, expect) -> str:
     if root is not None and result and git._is_ancestor(root, result, "HEAD"):
         return _finish(row["attempt_id"], _merge_commit_of(root, result), expect)
     return FAILED if _set(row["attempt_id"], FAILED, "conflict_aborted", expect) else SKIPPED
+
+
+def _drop_test_merge(attempt_id: str) -> str:
+    """F172-27: a test card's attempt approved before F172-27 and still waiting for a merge it never needs is done with
+    no merge. ``pending`` / ``failed`` and a conflict with no session (``conflict_deferred``) hold no merge in flight:
+    the integration goes back to ``none`` and the held approval is applied (``_finish``, ``merge_skipped``). A conflict
+    whose session is open has it aborted first as a Stop's is (its automatic resolution stopped, then
+    ``conflict.abort_tr_conflict`` under G, no wait: ``merge --abort``, never ``reset --hard`` / ``git clean``); a
+    session it cannot abort (G busy, the abort refused) stays open and the attempt waits for the next pass, and a
+    person's commit that closed it first ends the attempt as that merge (``_settle_closed``). An ``integrating`` one
+    (a merge in flight under G) is left to its end. The attempt's own commits and files stay on its ref / in its tree;
+    its worktree is removed only by the D-1a-0 check (``workspace.cleanup_ended``). Returns ``MERGE_SKIPPED``,
+    ``INTEGRATED`` (that commit) or ``SKIPPED``."""
+    row = workspace.attempt(attempt_id)
+    if not row or row["status"] != "active" or _join_card(row) or not workspace.test_card_attempt(row):
+        return SKIPPED
+    status = _status(row)
+    if status not in (PENDING, CONFLICT, FAILED):
+        return SKIPPED          # integrating: its merge under G goes on to its end; none / integrated: nothing waits
+    if status == CONFLICT:
+        merge_id = _merge_id(row)
+        if _session_open(merge_id):
+            from flowgate.flow.card.merge import auto_resolve
+            try:
+                auto_resolve.stop_by_person(merge_id)
+                conflict.abort_tr_conflict(row["group_id"], merge_id, no_wait=True)
+            except Exception:  # noqa: BLE001 — the session stays open; the next drain pass tries again
+                log.warning("Graph test card merge session %s of attempt %s not aborted yet", merge_id, attempt_id,
+                            exc_info=True)
+            if _session_open(merge_id):
+                return SKIPPED
+        row = workspace.attempt(attempt_id)
+        if not row or row["status"] != "active" or _status(row) != CONFLICT:
+            return SKIPPED
+        _project_id, root, _branch = _group_root(row)
+        result = row.get("result_commit")
+        if root is not None and result and git._is_ancestor(root, result, "HEAD"):
+            return _settle_closed(row, (CONFLICT,))         # its session's commit won: merged, done as any merge
+    return _finish(attempt_id, None, (status,), merge_skipped=True)
+
+
+def _drop_test_merges(flow_id: str) -> bool:
+    """F172-27, at each drain pass start (``retry``, the drain owner): every test card attempt of the run still waiting
+    for a merge goes through ``_drop_test_merge``, in attempt order, before any merge is asked — so it never holds its
+    line's later merges either. True when one ended (the pass repeats)."""
+    run = run_store.active_run(flow_id)
+    if run is None or fencing._status(run["status"]) not in fencing.OPENING:
+        return False
+    ended = False
+    for r in run_store._all(
+            "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
+            "AND integration_status IN ('pending', 'conflict', 'failed') ORDER BY created_at, attempt_id",
+            [run["run_id"]]):
+        try:
+            outcome = _drop_test_merge(r["attempt_id"])
+        except Exception:  # noqa: BLE001 — it keeps waiting; the next pass tries again
+            log.exception("Graph test card merge could not be dropped attempt=%s", r["attempt_id"])
+            continue
+        if outcome in (MERGE_SKIPPED, INTEGRATED):
+            ended = True
+            _after(r["attempt_id"])
+    return ended
 
 
 _local = threading.local()
@@ -988,10 +1084,10 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
                 _again.pop(flow_id, None)
             reclaim_integrating(flow_id, drain_owner=True)     # (D2): the integrating ones a failure left
             aborted = _closed_conflicts(flow_id)
+            progressed = _drop_test_merges(flow_id)          # F172-27: a test card's waiting merge, never merged
             with _drain_lock:
                 _skips[flow_id] |= aborted
                 skip = set(_skips[flow_id])
-            progressed = False
             asked = set(_waiting(flow_id, skip, (PENDING, FAILED) if failed else (PENDING,)))
             held_queues: set = set()
             for attempt_id in _unfinished(flow_id):
