@@ -293,7 +293,7 @@ def overall_comment_author(runner_id: str, *, triggered_via: str, at: str) -> di
     """who wrote the report's overall comment and when, kept beside it as ``overall_comment_by``.
 
     The same shape as a case's ``result_by`` (``{kind, name, id?, at}``). A person on the screen is resolved from the
-    authenticated user. F172-30: a chat writes as the AI on behalf of the person who called it, so its comment keeps
+    authenticated user. A chat writes as the AI on behalf of the person who called it, so its comment keeps
     the path and that person (``{kind: "ai", via: "chat", id, name, at}``) -- the comment alone tells who saved it from
     a chat, whatever record it sits on. Any other caller (a card AI) is the AI, shown without an internal ID.
     """

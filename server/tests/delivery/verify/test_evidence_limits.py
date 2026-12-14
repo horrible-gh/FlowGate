@@ -1,4 +1,4 @@
-"""F172-35: test evidence is counted apart from the Flow's attachments, under its own limit per scenario; a card AI
+"""Test evidence is counted apart from the Flow's attachments, under its own limit per scenario; a card AI
 deletes its scenario's unused files, and the same file sent again for the same case is reused."""
 import json
 
