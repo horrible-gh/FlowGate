@@ -69,6 +69,22 @@ def _chat_requester(request: Request) -> dict:
         run, token = chat_authz.authorize_chat_run(chat_authz.CLI, raw, None)
     except GraphApiError as exc:
         raise _graph_error(exc) from exc
+    return requester_of(run, token)
+
+
+def run_requester(run: dict) -> dict:
+    """API transport: the worker hands over its own live chat run record (in-process tool)."""
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
+    from flowgate.flow.graph.engine.errors import GraphApiError
+
+    try:
+        run, token = chat_authz.authorize_chat_run(chat_authz.API, None, run)
+    except GraphApiError as exc:
+        raise _graph_error(exc) from exc
+    return requester_of(run, token)
+
+
+def requester_of(run: dict, token: dict) -> dict:
     return {
         "project_id": str(run.get("project_id") or token.get("project") or ""),
         "flow_id": token.get("group_id") or run.get("group_id"), "source_doc_id": run.get("doc_ref") or token.get("doc_ref"),
@@ -93,12 +109,15 @@ def _retention_days(project_id: str) -> int:
     return int(request_settings.effective(project_id)["request_retention_days"])
 
 
+def create_request(requester: dict, body: Any) -> dict:
+    return svc.create(requester, body, retention_days=_retention_days(requester["project_id"]), card_name=_card_name)
+
+
 @router.post("/evidence-delete-requests", status_code=201)
 def post_evidence_delete_request(request: Request, body: Any = Body(default=None)):
     try:
         requester = _chat_requester(request)
-        result = svc.create(requester, body, retention_days=_retention_days(requester["project_id"]),
-                            card_name=_card_name)
+        result = create_request(requester, body)
     except svc.DeleteRequestError as exc:
         return _error(exc)
     return JSONResponse(status_code=201, content=result)
