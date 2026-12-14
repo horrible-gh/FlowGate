@@ -11,14 +11,14 @@ afterEach(() => {
 })
 
 describe('the requirement card is made by the server on create', () => {
-  it('the dialog given with-requirement (the desktop Shell) sends with_requirement: true', async () => {
+  it('the dialog given with-requirement (the desktop Shell, the mobile picker) sends with_requirement: true', async () => {
     await openDialog({ withRequirement: true })
     await settle()
     await click('submit')
     expect(createRequests()).toEqual([expect.objectContaining({ title: '새 플로우', with_requirement: true })])
   })
 
-  it('the dialog without it (the mobile picker) sends no with_requirement', async () => {
+  it('the dialog without it sends no with_requirement', async () => {
     await openDialog()
     await settle()
     await click('submit')

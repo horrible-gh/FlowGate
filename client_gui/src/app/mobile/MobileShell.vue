@@ -200,6 +200,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, re
 import { PHONE_MAX_SHORT_SIDE, useDevice } from '@/core/device'
 import MobileNav from './MobileNav.vue'
 import { MOBILE_TABLET_CHROME, useMobileContext, type MobileTab, type MobileTabletChrome } from './mobileContext'
+import { useMobileFlowTitles } from './useMobileFlowTitles'
 import { useMobileMessages } from './mobileMessages'
 import MobileFilesPane from './panes/MobileFilesPane.vue'
 import MobileGitPane from './panes/MobileGitPane.vue'
@@ -219,6 +220,8 @@ const TOOL_TABS: readonly ToolTab[] = ['git', 'files']
 
 const ctx = useMobileContext()
 const device = useDevice()
+// Flow names the server gives later (first replies, a PC rename) reach the tree and the open Flow's name.
+useMobileFlowTitles()
 
 const t = useMobileMessages('tablet', {
   ko: { list: '목록', tools: 'Git·파일', git: 'Git', files: '파일', home: '홈', alerts: '알림', more: '더보기', collapse: '목록 접기', close: '닫기' },
