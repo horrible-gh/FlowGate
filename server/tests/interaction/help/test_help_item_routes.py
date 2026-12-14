@@ -82,7 +82,8 @@ def test_removed_mention_items_are_not_found(worker_client):
     assert refusal_of(response, 404) == "Unknown help item: mention"
 
 
-@pytest.mark.parametrize("name", ["design_template", "cards"])
+# F172-31: "cards" holds cards/test, open to every token; "conversation" stays a chat-only area
+@pytest.mark.parametrize("name", ["design_template", "conversation"])
 def test_item_the_token_may_not_see_is_forbidden_not_hidden_as_unknown(worker_client, name):
     response = worker_client.get(f"/api/v1/help/items/{name}")
 

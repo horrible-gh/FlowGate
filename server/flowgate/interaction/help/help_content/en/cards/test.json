@@ -1,0 +1,48 @@
+{
+  "locale": "en",
+  "title": "Test card runs and result entry",
+  "summary": "Test card actions, writing cases, how results are recorded, TS card settings",
+  "purpose": "A person (screen buttons), the chat AI and the card AI run a test card and record its results with the same action list.",
+  "request": {
+    "authorization": "Bearer {{token}}",
+    "actions": [
+      {"action": "Run all (TS tab [Run])", "route": "{{route:test.run_all}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "no (one case at a time only)"},
+      {"action": "Run one case (case window [▶ Run])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "empty body"},
+      {"action": "Cancel a run (TS tab [Cancel])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "no"},
+      {"action": "Record case results (cases a person checks)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "Save the overall comment (report window)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "`{doc_id, results: [], overall_comment}`"},
+      {"action": "List, preview and download evidence", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "all modes", "card_ai": "yes", "body": "`cases.<case_id>.attempt` in the list is the current attempt number."},
+      {"action": "Upload evidence", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "yes", "body": "multipart `file`, `kind` (input · log · output), `attempt`. Upload each file separately and use the returned `fg-attachment` link."},
+      {"action": "Read remarks", "route": "{{route:test.remarks}}", "permission": "project.document.read", "chat": "all modes", "card_ai": "yes"},
+      {"action": "Add or resolve remarks", "route": ["{{route:test.remark.add}}", "{{route:test.remark.update}}"], "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "yes", "body": "add `{text, phase}`, resolve `{state: \"resolved\"}`"},
+      {"action": "Read or edit test assets", "route": ["{{route:test.assets.read}}", "{{route:test.assets.write}}"], "permission": "project.run", "chat": "read: all modes / edit: edit mode", "card_ai": "no"}
+    ],
+    "cases": {
+      "example": "---\ntest_contract_version: 2\n---\n# Login test\n## Test Specification\n### TC-001: Signing in with the correct password works\n- procedure: On the sign-in screen enter the account and password and press [Sign in]\n- expected: The dashboard opens and the user name is shown\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Pressing Esc cancels editing\n- procedure: Press Esc while editing a message\n- expected: The text before editing comes back and the editor closes\n- check: manual\n- checker: ai",
+      "fields": {
+        "check": "Required. `code` = the server runs run_command; exit code 0 passes / `manual` = checked directly",
+        "checker": "Who checks a manual case: `ai` (default) · `human` · `external`",
+        "run_command": "Required for code. One executable plus arguments, at the repository root. Shells, pipes, git, network and delete tools are refused",
+        "timeout_sec": "60 to 1800 seconds, default 300",
+        "required": "Required when omitted. Only required cases count toward the overall verdict"
+      },
+      "legacy": "The old word `execution_mode: manual` is saved as a person's check (`checker: human`). For an AI self-check write only `check: manual` or add `checker: ai`."
+    },
+    "settings": {
+      "ai_judge_mode": "`case_count`: as many as the self-check cases / `fixed`: the ai_judge_runs value. Default case_count",
+      "ai_judge_runs": "Count when fixed. Default 5",
+      "ai_judge_run_sec": "Time per run. AI check time limit = this value × count. Default 300 seconds"
+    }
+  },
+  "response": {
+    "recording": [
+      {"case": "code", "by": "server", "how": "The case run or run-all API. A result sent directly is refused (`refused_results`)"},
+      {"case": "manual · ai", "by": "card AI (or a chat in execute or edit mode)", "how": "Upload evidence (output) → {{route:test.results}}"},
+      {"case": "manual · human", "by": "a person (or a chat acting on a person's instruction)", "how": "The same {{route:test.results}}"}
+    ],
+    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. Writing \"all PASS\" in the overall comment records no result.",
+    "evidence": "A directly checked case needs an output evidence file of the current attempt to be recorded as PASS.",
+    "verdict": "There is no [Pass] button. The server computes the overall verdict from the required cases and builds the report (TSR)."
+  },
+  "errors": "Permissions are judged for a person. A chat is judged as the person who called it, so when that person lacks the permission the chat also gets 403 `permission_denied`. A chat in read mode calling a write action gets 403 `chat_read_mode_forbidden`. A code case result sent directly is refused item by item as `refused_results`; the rest is recorded."
+}
