@@ -14,6 +14,7 @@
 
 import type { GroupTreeNode } from '@/features/project'
 import { flowLabelOfNumber } from '../cardIds'
+import type { FlowActivityMark } from './useProjectFlowActivity'
 
 export interface ExplorerFlow {
   archived?: boolean
@@ -74,6 +75,11 @@ export interface ProjectExplorerFlowEvent extends ProjectExplorerGroupEvent {
   flowId: string
   flowName: string
 }
+
+/** A Flow or Group row's ⋯ in a tree with row menus (`rowMenu`): the button and the row it belongs to. */
+export type ProjectExplorerRowMenuEvent =
+  | { kind: 'flow'; projectId: string; anchor: HTMLElement; flow: ExplorerFlow; group: ExplorerGroup; mark: () => FlowActivityMark | null }
+  | { kind: 'group'; projectId: string; anchor: HTMLElement; group: ExplorerGroup }
 
 /** The one row the user last clicked. Selection is not activation. */
 export type ExplorerSelection = { kind: 'project' | 'group' | 'flow'; id: string } | null

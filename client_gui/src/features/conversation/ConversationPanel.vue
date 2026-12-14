@@ -33,6 +33,7 @@
       <!-- the container's own middle of the head row (see ConversationHeader's `title` slot). -->
       <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
     </ConversationHeader>
+    <slot name="header-after" />
     <ConversationParticipants :participants="state.participants" />
     <Alert
       v-if="state.notice"

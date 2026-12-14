@@ -168,3 +168,34 @@ describe('useProjectStore().createGroup / createFlow', () => {
     expect(apiFake.requests.find((r) => r.path === '/api/v1/slug/romanize')?.body).toEqual({ text: 'Infra' })
   })
 })
+
+// F188: a tree already on screen re-reads on `archiveRevision`, whichever screen archived or restored (the mobile
+// Conversation header's ⋯ too, not only the tree's own ⋯). A refused change leaves it alone.
+describe('useProjectStore().archiveRevision', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('goes up after a Flow or Group archive / restore the server took, and not after a refusal', async () => {
+    const store = useProjectStore()
+    const state = (archived: boolean) => apiFake.ok({ ok: true, archived, archived_at: archived ? '2026-12-15T00:00:00Z' : null, archived_by: null, eligible: true, reason: null })
+    apiFake.on('POST /api/v1/flows/:flow/archive', state(true), httpError(409, { ok: false, code: 'run_active', error_message: 'x' }))
+    apiFake.on('POST /api/v1/flows/:flow/restore', state(false))
+    const group = (archived: boolean) => apiFake.ok({ ok: true, name: 'ui', archived, archived_at: archived ? '2026-12-15T00:00:00Z' : null })
+    apiFake.on('POST /api/v1/projects/:project/modules/:module/archive', group(true))
+    apiFake.on('POST /api/v1/projects/:project/modules/:module/restore', group(false))
+    expect(store.archiveRevision).toBe(0)
+
+    await store.setFlowArchived('p', 'p.ui.0001', true)
+    expect(store.archiveRevision).toBe(1)
+    await store.setFlowArchived('p', 'p.ui.0001', false)
+    expect(store.archiveRevision).toBe(2)
+    await store.setGroupArchived('p', 'ui', true)
+    expect(store.archiveRevision).toBe(3)
+    await store.setGroupArchived('p', 'ui', false)
+    expect(store.archiveRevision).toBe(4)
+
+    await expect(store.setFlowArchived('p', 'p.ui.0001', true)).rejects.toThrow()
+    expect(store.archiveRevision).toBe(4)
+  })
+})
