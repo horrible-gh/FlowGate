@@ -369,7 +369,7 @@ export default {
       mention_copied: 'メンションをコピーしました',
       settings_failed: '会話設定を保存できませんでした',
       source_mode_failed: 'AI ソースモードを変更できませんでした',
-      // F175-12: the Flow's chat settings could not be read; the next call reads them again (else it goes read-only).
+      // The Flow's chat settings could not be read; the next call reads them again (else it goes read-only).
       settings_read_failed: '会話設定を読み込めませんでした。次の AI 呼び出しの前に再度読み込み、読めなければ読み取りモードで呼び出します',
       checkpoint_failed: 'AI コンテキストの開始位置を保存できませんでした',
       chat_ai_save_failed: 'このチャットの AI 選択を保存できませんでした',

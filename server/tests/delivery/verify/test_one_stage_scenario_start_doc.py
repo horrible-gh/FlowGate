@@ -1,4 +1,4 @@
-"""F172-11: the scenario section of a one-stage test card's mention names the document its cases are written from."""
+"""The scenario section of a one-stage test card's mention names the document its cases are written from."""
 import pytest
 
 from flowgate.delivery.verify.runs import service as runs

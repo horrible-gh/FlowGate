@@ -44,9 +44,9 @@ export type StopOutcome = 'idle' | 'sent' | 'refused' | 'unconfirmed'
  */
 export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: boolean; savedPick?: boolean; modeAt?: number }
 /**
- * F175-12: the mode of a call sent off screen (startAiRunOffScreen). `scope` is the Flow it was made in; `mode` the mode
+ * The mode of a call sent off screen (startAiRunOffScreen). `scope` is the Flow it was made in; `mode` the mode
  * a press decided (absent: the Flow's, decided then); `afterRun` a stopped run whose end comes first -- the mode is then
- * read again after that end (F175-2), whatever was decided before.
+ * read again after that end, whatever was decided before.
  */
 export interface OffScreenCall { scope: ConversationScope | null; mode?: SourceAccessMode | null; afterRun?: string | null }
 
@@ -178,11 +178,11 @@ export interface SessionProvidersMembers {
   settingsMark: () => number
   applySettings: (settings: ChatSettings, scope: ConversationScope | null, answer?: SettingsAnswer) => boolean
   loadSettings: (requestScope: ConversationScope | null, current?: () => boolean) => Promise<void>
-  /** F175-12: the mode a call made in the Flow carries; the only place that decides it. */
+  /** The mode a call made in the Flow carries; the only place that decides it. */
   callMode: (scope: ConversationScope | null, reread?: boolean) => Promise<SourceAccessMode>
-  /** F175-12: what callMode answers at once when nothing is to wait for or read; null otherwise. */
+  /** What callMode answers at once when nothing is to wait for or read; null otherwise. */
   settledMode: (scope: ConversationScope | null) => SourceAccessMode | null
-  /** F175-12: a mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
+  /** A mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
   beginModeSave: (scope: ConversationScope) => (saved: ChatSettings | null) => void
 }
 

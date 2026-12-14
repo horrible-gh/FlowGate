@@ -308,7 +308,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
   }
 
   /**
-   * Server-confirmed only: the selection moves once the PATCH answers. F175-12: the mode shown is saved again too; calls
+   * Server-confirmed only: the selection moves once the PATCH answers. The mode shown is saved again too; calls
    * of the Flow wait for this save (callMode), and a settings read sent meanwhile neither drops nor undoes its answer.
    */
   async function setSourceMode(mode: SourceAccessMode): Promise<void> {

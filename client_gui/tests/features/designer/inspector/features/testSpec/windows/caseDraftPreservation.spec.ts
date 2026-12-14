@@ -64,7 +64,7 @@ describe('the case draft keeps what its window does not show', () => {
   })
 })
 
-// F81-30: the brief is an ordinary document on slot brief, opened in the same document editor as other card lines.
+// The brief is an ordinary document on slot brief, opened in the same document editor as other card lines.
 const BRIEF = 'doc_brief'
 let briefStore: DocumentWindowStore
 const briefCard = { ...cardContext(BRIEF), ownerSlot: 'brief' as const }

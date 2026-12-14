@@ -362,7 +362,7 @@ def _start_acquire_lease(
             issued_to, project_id, group_id,
             token_service.CARD_RUN_REFUSE if chat_followup else token_service.CARD_RUN_DOWNGRADE,
             continuation_locale,
-            # F175-11: a call the screen showed narrower is admitted narrower (a read one as a plain read chat).
+            # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
             client_mode=None if chat_followup else client_source_access_mode)
         read_chat = source_access == "read" and not deferred
     if not project_scoped:

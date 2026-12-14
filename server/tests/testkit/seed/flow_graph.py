@@ -73,7 +73,7 @@ def save_draft(flow: dict, user: dict, nodes: list[dict], edges=()) -> dict:
     saved = graph_service.save_draft(flow, user["user_id"], request, None)
     key_map = saved.get("key_map") or {}
     draft = definition_store.draft(flow["group_id"])
-    # F187-2: an idle run takes the save at once (the draft becomes its revision and stays on it with this version);
+    # An idle run takes the save at once (the draft becomes its revision and stays on it with this version);
     # the version the save answered when no draft is left.
     return {"draft_version": draft["draft_version"] if draft else saved["draft_version"],
             "keys": {node["alias"]: node.get("node_key") or key_map.get(_ref(node["alias"])) for node in nodes}}

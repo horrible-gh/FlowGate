@@ -245,7 +245,7 @@ def test_stale_lock_in_a_failure_message_is_removed_once(git_remote, process_tab
 
 
 def test_command_stopped_before_its_stale_lock_rerun_starts_no_second_git(git_remote, process_table):
-    """F175-10: inside ``git_stop_check`` a stop seen after the failure keeps the stale lock and returns that failure;
+    """Inside ``git_stop_check`` a stop seen after the failure keeps the stale lock and returns that failure;
     the same command without a stop clears the lock and runs again."""
     from flowgate.infra.git import command
 

@@ -1,4 +1,4 @@
-"""F172-12: a finished command run keeps how long its process ran (``command_runs.duration_ms``) and its output
+"""A finished command run keeps how long its process ran (``command_runs.duration_ms``) and its output
 lines as the bytes the command wrote (``command_runs.output_raw``).
 
 The time is measured where the target process starts, on the boundaries of its run: from the moment it may run its
@@ -155,7 +155,7 @@ def test_a_printf_hello_through_the_queue_keeps_its_bytes_and_a_short_time(store
 
 
 def test_one_long_line_through_the_queue_keeps_only_its_last_64_kib(store, tmp_path):
-    # F172-14: one line over 1 MiB, no newline -> the run stores its last 65536 bytes, unchanged
+    # One line over 1 MiB, no newline -> the run stores its last 65536 bytes, unchanged
     source = tmp_path / "long.bin"
     source.write_bytes(b"\xfe" + b"x" * (1024 * 1024) + b"\xfd" + b"y" * 65534 + b"\xff")
     done = run_queued(seed.python_argv(WRITE, str(source)), tmp_path)

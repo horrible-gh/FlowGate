@@ -160,7 +160,7 @@ def test_chat_press_stopped_while_it_is_admitted_cancels_its_run(client, body, c
 
 def test_chat_press_stopped_mid_admission_ends_at_the_next_check(client, body, conversation, flow, provider,
                                                                  provider_process, finished, stop_check_hold):
-    """F175-3: a stop during admission (here after the token is issued) ends it early and leaves nothing behind."""
+    """A stop during admission (here after the token is issued) ends it early and leaves nothing behind."""
     from flowgate.ai.invoke.repository import chat_ai_leases, group_ai_leases
 
     # before/after the worktree, after the first sync, token, then this one: before scratch
@@ -190,7 +190,7 @@ def test_chat_press_stopped_while_its_worktree_is_prepared_skips_the_first_sync(
                                                                                admin_user, provider,
                                                                                provider_process,
                                                                                worktree_prepare_hold):
-    """F175-3: a stop that comes while the worktree is prepared ends admission before the first source sync runs."""
+    """A stop that comes while the worktree is prepared ends admission before the first source sync runs."""
     from flowgate.ai.invoke.repository import chat_ai_leases, group_ai_leases
     from testkit.seed import flow_card
 
@@ -212,7 +212,7 @@ def test_chat_press_stopped_while_its_worktree_is_prepared_skips_the_first_sync(
 
 
 def test_a_stop_seen_once_the_base_checkout_is_ready_ends_admission_before_the_provision_job(git_remote, store):
-    """F175-10: a stop seen once the shared base checkout is made ends admission with 409 start_cancelled before the
+    """A stop seen once the shared base checkout is made ends admission with 409 start_cancelled before the
     Group's provision job runs; the next admission makes the worktree."""
     from fastapi import HTTPException
     from flowgate.ai.invoke.engine import admission_guards
@@ -232,7 +232,7 @@ def test_a_stop_seen_once_the_base_checkout_is_ready_ends_admission_before_the_p
 
 def test_a_stop_seen_inside_the_first_sync_ends_admission_with_start_cancelled_and_the_next_one_syncs(git_remote,
                                                                                                       store):
-    """F175-10: the sync's ``cancelled`` ends admission with 409 start_cancelled and leaves no marker; the next
+    """The sync's ``cancelled`` ends admission with 409 start_cancelled and leaves no marker; the next
     admission syncs."""
     from fastapi import HTTPException
     from flowgate.ai.invoke.engine import admission_guards

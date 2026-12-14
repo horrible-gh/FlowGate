@@ -8,7 +8,7 @@ import {
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
-// System › General: the attachment upload limit (attach_upload_max_mb), one auto-saving line (v02test.0186 F186-8).
+// System › General: the attachment upload limit (attach_upload_max_mb), one auto-saving line.
 
 const GENERAL = '/settings/system/general'
 const LINE = '[data-setting="attach_upload_max_mb"]'

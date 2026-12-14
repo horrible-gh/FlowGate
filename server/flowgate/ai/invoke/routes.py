@@ -166,7 +166,7 @@ class AiInvokeStartRequest(BaseModel):
     # the screen this chat call was made from -- mobile (the phone / tablet screen) or desktop. Fixed on the
     # chat token; a mobile-screen chat works in the chat alone (flowgate.account.identity.tokens.client_device). Chat only.
     client_device: Optional[str] = None
-    # F175-11: the mode the chat screen showed for this call (read_only / execute / edit_once / edit). The call is
+    # The mode the chat screen showed for this call (read_only / execute / edit_once / edit). The call is
     # taken with the narrower of it and the stored mode; it never widens the grant. Omitted: the stored mode. Chat only.
     client_source_access_mode: Optional[str] = None
 

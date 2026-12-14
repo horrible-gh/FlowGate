@@ -1,4 +1,4 @@
-"""F166-3: the review assignments the server chains by itself are bounded (``review.assigned.CHAIN_LIMIT``).
+"""The review assignments the server chains by itself are bounded (``review.assigned.CHAIN_LIMIT``).
 
 A review assignment opened after the stage's previous one (the document read as a new submission) gets the full review
 count again. Every path that opens one goes through ``review.assigned.open_review_stage_locked`` — the take-over after a

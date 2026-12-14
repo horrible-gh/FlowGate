@@ -192,7 +192,7 @@ def standalone_document(flow: dict, owner: dict, *, title: str = "Standalone res
     }, actor_user_id=owner["user_id"])
 
 
-# ── merge states of a card in a run (F144-12: ``flowgate.flow.card.merge``) ──
+# ── merge states of a card in a run (``flowgate.flow.card.merge``) ──
 
 def merge_state(flow: dict, node_key: str, status: str, reason: str, *, files: dict | None = None) -> str:
     """Record the merge of the card's active attempt as ``status`` / ``reason`` the way the result merge records an
