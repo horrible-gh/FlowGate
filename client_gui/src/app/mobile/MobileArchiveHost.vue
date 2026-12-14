@@ -11,7 +11,7 @@
   >
     <template #message><span class="marchive-confirm" :class="{ 'is-tablet': tablet }" hidden /></template>
   </ConfirmDialog>
-  <ToastHost :toasts="archive.toasts.value" :dismiss-label="t('gui.common.close')" :placement="placement" @dismiss="archive.dismissToast" />
+  <ToastHost :toasts="archive.toasts.value" :dismiss-label="t('gui.common.close')" :placement="placement" :position="position" @dismiss="archive.dismissToast" />
 </template>
 
 <script setup lang="ts">
@@ -20,11 +20,14 @@
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import ToastHost, { type ToastHostPlacement } from '@/components/ui/ToastHost.vue'
+import ToastHost, { type ToastHostPlacement, type ToastHostPosition } from '@/components/ui/ToastHost.vue'
 import { MOBILE_TABLET_CHROME } from './mobileContext'
 import type { MobileArchive } from './useMobileArchive'
 
-const props = withDefaults(defineProps<{ archive: MobileArchive; placement?: ToastHostPlacement }>(), { placement: 'bottom-right' })
+const props = withDefaults(defineProps<{ archive: MobileArchive; placement?: ToastHostPlacement; position?: ToastHostPosition | null }>(), {
+  placement: 'bottom-right',
+  position: null,
+})
 
 const { t } = useI18n({ useScope: 'global' })
 const chrome = inject(MOBILE_TABLET_CHROME, null)
