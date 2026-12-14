@@ -1,4 +1,4 @@
-"""F172-31: one help item, cards/test, for the test card AI and the chat AI."""
+"""One help item, cards/test, for the test card AI and the chat AI."""
 import pytest
 
 from flowgate.delivery.verify.runs.spec import parse_spec

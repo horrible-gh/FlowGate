@@ -65,7 +65,7 @@ def test_worker_index_leaves_out_the_items_the_token_may_not_see(worker_client):
     names = {item["name"] for item in response.json()["items"]}
     assert response.status_code == 200, response.text
     assert not names & {"design_template", "chat_control"}
-    # F172-31: the cards area holds only cards/test (open to every token) for a worker token
+    # The cards area holds only cards/test (open to every token) for a worker token
     assert [c["name"] for c in worker_client.get("/api/v1/help/items/cards").json()["children"]] == ["test"]
 
 

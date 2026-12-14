@@ -55,7 +55,7 @@ export interface TestSpecRunFacts {
   readonly startedAt: string | null
   readonly finishedAt: string | null
   readonly createdAt: string | null
-  /** F172-30: the person who called the chat this run was made through. */
+  /** The person who called the chat this run was made through. */
   readonly chatCaller?: { readonly name: string } | null
 }
 
@@ -253,7 +253,7 @@ export interface TestSpecHistoryRow {
   readonly verdictKey: string | null
   readonly counts: TestSpecCountsFacts | null
   readonly at: string | null
-  /** F172-30: the chat caller's name when the run was made through a chat ("채팅에서 (이름)"); null otherwise. */
+  /** The chat caller's name when the run was made through a chat; null otherwise. */
   readonly chatBy: string | null
 }
 

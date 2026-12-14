@@ -517,7 +517,7 @@ def get_help_item_child(
     decision = help_catalog.decide_visibility(name, ctx)
     if decision.reason == "unknown_item":
         return _help_error(404, f"Unknown help item: {name}")
-    # F172-34: a child can be open while its parent is not -- a chat token reads
+    # A child can be open while its parent is not -- a chat token reads
     # authoring_guide/TS (visibility.py) but not the authoring_guide list. Judge the
     # child by its own name, as GET /help?items= already does, before the parent's
     # verdict turns into a 403.
