@@ -30,7 +30,7 @@
           </Button>
         </div>
         <span class="fa-spacer" />
-        <span class="fa-count"><b data-test="flow-attachment-count">{{ w.count(visibleLive.length) }}</b></span>
+        <span class="fa-count"><b data-test="flow-attachment-count">{{ countText }}</b></span>
         <select v-model="sort" class="fa-sort" :aria-label="w.sortLabel" data-test="flow-attachment-sort">
           <option v-for="key in SORT_KEYS" :key="key" :value="key">{{ w.sorts[key] }}</option>
         </select>
@@ -287,6 +287,10 @@ const visible = computed(() => searched.value.filter(f => matchesOrigin(f, filte
 const chipCounts = computed(() => countByOrigin(searched.value.filter(f => !isGone(f))))
 // Keep hidden selections, but scope counts and bulk actions to visible, actionable files.
 const visibleLive = computed(() => visible.value.filter(f => !isGone(f)))
+const countText = computed(() => {
+  const counts = flow.value.counts
+  return counts ? w.value.countSplit(counts.attachments, counts.attachments_limit, counts.test_evidence) : w.value.count(visibleLive.value.length)
+})
 const visibleSelected = computed(() => visibleLive.value.filter(f => selected.value.has(f.key)))
 const bulk = computed(() => { void flow.value.revision; return ops.bulkGroup(scope) })
 const allSelected = computed(() => visibleLive.value.length > 0 && visibleSelected.value.length === visibleLive.value.length)

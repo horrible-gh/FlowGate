@@ -147,7 +147,8 @@ export default {
       project_hint: 'Empty items follow the system value (shown dimmed in the field).',
       fields: {
         max_file_bytes: 'Max size per file',
-        max_attachments_per_doc: 'Max attachments per document',
+        max_attachments_per_doc: 'Max attachments per document · Flow',
+        max_test_evidence_per_card: 'Max test evidence files per card',
         max_pending_per_target: 'Max waiting requests per card',
         max_requests_per_run: 'Max requests per AI run',
         max_pending_bytes_per_project: 'Total size of waiting requests per project',
