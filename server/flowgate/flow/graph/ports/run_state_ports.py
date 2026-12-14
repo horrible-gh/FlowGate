@@ -74,7 +74,7 @@ def _handler(name: str) -> Callable[..., Any]:
 
 
 def require_editable(flow_id: str, definition=None, *, candidate=None):
-    """F154-8 ``definition`` (nodes, edges): True when a running / paused run takes a save that only deletes discarded
+    """``definition`` (nodes, edges): True when a running / paused run takes a save that only deletes discarded
     cards (and bypasses them with new arrows); ``candidate`` (node keys, edge ids, new arrows ``(source, target,
     condition)`` of the request): True when it may be one; otherwise the run lock as before."""
     if candidate is not None:
@@ -92,16 +92,22 @@ def protect_definition(flow_id: str, nodes: list, edges: list, *, restore_missin
 
 
 def protect_placement(flow_id: str, nodes: list, edges: list) -> None:
-    """F116-2 card attach rule (requirement 3.5), next to ``protect_definition``: a new arrow out of a card whose next
+    """card attach rule (requirement 3.5), next to ``protect_definition``: a new arrow out of a card whose next
     card has started is refused (409 ``graph_anchor_closed``). Not registered (an isolated harness): nothing to check."""
     if registered(PROTECT_PLACEMENT):
         _handler(PROTECT_PLACEMENT)(flow_id, nodes, edges)
 
 
-def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False) -> bool:
+def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False,
+                   judge_idle: bool = False) -> bool:
+    """``judge_idle`` (an idle run's draft save adoption): the idle reason follows the adopted definition, judged
+    before the adoption's event is made (``revision.adopt_revision``)."""
+    options = {}
     if keep_step:
-        return _handler(ADOPT_REVISION)(group, run, actor, jobs, keep_step=True)
-    return _handler(ADOPT_REVISION)(group, run, actor, jobs)
+        options["keep_step"] = True
+    if judge_idle:
+        options["judge_idle"] = True
+    return _handler(ADOPT_REVISION)(group, run, actor, jobs, **options)
 
 
 def settle(ctx: Any) -> None:

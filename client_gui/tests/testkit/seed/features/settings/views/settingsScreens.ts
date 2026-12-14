@@ -1,4 +1,5 @@
 // Settings screens fixtures: answers of the workspace, user and security screens, the settings router with its /app base, and the reads every settings frame makes.
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -56,6 +57,7 @@ export async function mountAt(url: string): Promise<{ wrapper: VueWrapper; route
 
 /** The reads every settings screen makes around itself: the workspaces and projects of the menu, and the start-time view. */
 export function serveFrame(workspaces: unknown = { can_create: true, workspaces: [] }) {
+  serveSeededUserRefresh()
   return {
     workspaces: apiFake.on('GET /api/v1/workspaces', apiFake.ok(workspaces)),
     projects: apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] })),

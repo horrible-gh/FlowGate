@@ -16,14 +16,16 @@ afterEach(() => {
 })
 
 describe('compact dialog and accessible lookup feedback', () => {
-  it('uses the shared modal with three labeled fields, branch SVG and only cancel/create in its footer', async () => {
+  it('uses the shared modal with four labeled fields, branch SVG and only cancel/create in its footer', async () => {
     await openDialog()
     await settle()
     const surface = document.querySelector('.dfm-create-dialog')!
     expect(surface.getAttribute('role')).toBe('dialog')
     expect(surface.getAttribute('aria-modal')).toBe('true')
     expect(surface.querySelector('h2')?.textContent).toBe('새 플로우')
-    expect([...surface.querySelectorAll('label')].map((label) => label.textContent)).toEqual(['그룹', '이름', '베이스 브랜치'])
+    expect([...surface.querySelectorAll('label')].map((label) => label.textContent)).toEqual(['프로젝트', '그룹', '이름', '베이스 브랜치'])
+    expect(surface.querySelector('label[for="dfc-project"]')?.textContent).toBe('프로젝트')
+    expect(el<HTMLSelectElement>('project').value).toBe('p')
     expect(surface.querySelector('.dfm-branch-icon')?.getAttribute('aria-hidden')).toBe('true')
     expect(surface.querySelector('.dfm-branch-control .dfm-chevron')).not.toBeNull()
     expect([...surface.querySelectorAll('.dfm-actions button')].map((button) => button.textContent?.trim())).toEqual(['취소', '생성'])

@@ -1,4 +1,4 @@
-// Gives the rendered 파일 비교 panes the layout jsdom does not have: widths of the marked parts, row offsets and scroll positions.
+// Gives the rendered File comparison panes the layout jsdom does not have: widths of the marked parts, row offsets and scroll positions.
 import type { VueWrapper } from '@vue/test-utils'
 
 const GUTTER = 54

@@ -18,10 +18,13 @@ interface Restored extends Fake {
   open: () => Promise<void>
 }
 
-function restored(state: 'owed' | 'claimed' | 'done' | 'manual' | 'failed' | undefined = 'owed', hasUser = true): Restored {
+function restored(state: 'owed' | 'claimed' | 'done' | 'manual' | 'failed' | undefined = 'owed', hasUser = true, hasReply = hasUser): Restored {
   const init: Partial<ConversationFakeData> = {
     chats: [{ id: A, title: 'New chat', updatedAt: null, ...(state ? { autoTitle: marker(state) } : {}) }],
-    turns: { [A]: hasUser ? [{ seq: 1, speaker: 'user', body: 'stored synthetic input', sourceRunId: null, createdAt: null }] : [] },
+    turns: { [A]: [
+      ...(hasUser ? [{ seq: 1, speaker: 'user' as const, body: 'stored synthetic input', sourceRunId: null, createdAt: null }] : []),
+      ...(hasReply ? [{ seq: 2, speaker: 'ai' as const, body: 'stored assistant reply', sourceRunId: null, createdAt: null }] : []),
+    ] },
   }
   const fake = createConversationSourceFake(init)
   const session = createConversationSession({ source: fake.source, sleep: async () => undefined })
@@ -149,7 +152,12 @@ describe('title answers that must not be trusted or repeated', () => {
     const x = restored()
     let finish!: () => void
     x.once('autoTitleChat', () => new Promise((resolve) => {
-      finish = () => resolve({ id: A, title: 'AI: stored synthetic input', updatedAt: null })
+      finish = () => {
+        // The server commits the title before its delayed HTTP response reaches the client.
+        x.data.chats[0].title = 'AI: stored synthetic input'
+        x.data.chats[0].autoTitle = marker('done')
+        resolve({ ...x.data.chats[0] })
+      }
     }))
     await x.open()
     x.once('listChats', async () => [])

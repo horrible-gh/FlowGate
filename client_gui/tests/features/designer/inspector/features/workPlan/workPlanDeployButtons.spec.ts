@@ -79,7 +79,7 @@ describe('WorkPlanActions buttons', () => {
       expect(button.attributes('disabled')).toBeDefined()
       expect(button.attributes('title')).toBe(`${name} — 전개 상태를 읽지 못했습니다`)
     }
-    // The menu cannot open on a disabled trigger, and a click on the disabled "[전개]" sends nothing.
+    // The menu cannot open on a disabled trigger, and a click on the disabled "[Deploy]" sends nothing.
     await screen.openMenu()
     expect(screen.menuItems()).toEqual([])
     await screen.pressDeploy()

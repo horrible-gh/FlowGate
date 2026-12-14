@@ -46,6 +46,7 @@ const ENTRY_READS: readonly RegExp[] = [
   /^\/api\/v1\/ai-invoke\/active-all$/,
   /^\/api\/v1\/ai-invoke\/flow-activity$/,
   /^\/api\/v1\/q$/,
+  /^\/api\/v1\/projects\/[^/]+\/notifications$/,
   /^\/api\/v1\/me\/ui-settings$/,
   /\/capabilities$/,
   /^\/api\/v1\/projects$/,

@@ -4,7 +4,7 @@ envelope, user JWT only, RBAC write.
 
     POST /api/v1/runs/{run_id}/nodes/{node_key}/time-machine        (no body, or {})
 
-200 ``{"time_machine": {...}, "run": {...}}``; 409 ``graph_time_machine_blocked`` (the the earlier implementation assessment with its
+200 ``{"time_machine": {...}, "run": {...}}``; 409 ``graph_time_machine_blocked`` (the earlier implementation assessment with its
 reasons, nothing changed), ``graph_time_machine_in_progress`` (another operation unfinished, via the blocked reason
 ``previous_operation_incomplete``) or ``graph_time_machine_partial_failed`` (Git applied, the DB step failed: the Flow
 stays refused until the server start finishes it). The entry point on the screen is a done card's context menu.

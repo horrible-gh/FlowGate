@@ -97,7 +97,7 @@ describe('card step frames read the flow canvas again once per burst', () => {
   })
 
   it('the step events are their own list; the Canvas refresh list is unchanged', () => {
-    expect(CANVAS_CARD_STEP_EVENTS).toEqual(['doc_review_status_changed', 'ai_invoke_started', 'ai_invoke_finished'])
+    expect(CANVAS_CARD_STEP_EVENTS).toEqual(['document_explorer_refresh', 'doc_review_status_changed', 'ai_invoke_started', 'ai_invoke_finished'])
     expect(CANVAS_REFRESH_EVENTS).toEqual(['graph_canvas_changed', 'flow_ownership_changed', 'graph_run_status_changed', 'graph_node_state_changed'])
   })
 
@@ -106,6 +106,7 @@ describe('card step frames read the flow canvas again once per burst', () => {
     const stop = subscribeFlowCanvasChanges('flowgate', { changed: (flowId) => changed.push(flowId), resync: () => {} })
     const es = eventSource.connections[0]
     es.open()
+    es.emit(docFrame('document_explorer_refresh', F, T), { event: 'document_explorer_refresh' })
     es.emit(docFrame('doc_review_status_changed', F, T), { event: 'doc_review_status_changed' })
     es.emit(docFrame('ai_invoke_started', F, TR), { event: 'ai_invoke_started' })
     es.emit(docFrame('ai_invoke_finished', 'flowgate.v02.0057'), { event: 'ai_invoke_finished' })

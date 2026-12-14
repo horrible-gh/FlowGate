@@ -66,7 +66,7 @@ def wire(flow_id: str, node_key: str) -> Optional[dict]:
 
 
 def cancel_left_requests() -> int:
-    """F127-8: cancel the queue requests of the rows a dead server left running, so none runs again. Called before
+    """cancel the queue requests of the rows a dead server left running, so none runs again. Called before
     the command queue starts (``lifecycle.recover_git_sessions``) and again by ``recover``."""
     from flowgate.infra.process import command_queue
     cancelled = 0

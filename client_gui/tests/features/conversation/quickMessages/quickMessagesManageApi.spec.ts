@@ -14,7 +14,7 @@ import {
   type QuickMessage,
 } from '@/features/conversation/quickMessages/api'
 
-// flowgate.v02test.0072 card 3: add / edit / delete / reorder go through the existing project message API.
+// add / edit / delete / reorder go through the existing project message API.
 beforeEach(() => { resetCapabilities() })
 
 const row = (id: number, sortOrder: number): QuickMessage => ({ id, title: `t${id}`, message: `m${id}`, kind: 'once', sortOrder })

@@ -69,7 +69,7 @@ UNKNOWN_METHOD = "Unknown expected_method."
 
 
 class RecoveryRefused(Exception):
-    """A logical refusal of one document's recovery (P0006 §2.7 / §2.8). Nothing was changed.
+    """A logical refusal of one document's recovery. Nothing was changed.
 
     ``cause`` is the existing exception of a refusal whose single response stays as it is (disposal 409,
     the AI run lock 423); the single route raises it again.
@@ -250,7 +250,7 @@ def _rejections(doc: dict) -> int:
 def body_written(doc_id: str) -> bool:
     """A body was written into this document: a person's save, or a recovery other than an empty card draft.
 
-    The ``doc_body_recovered`` note is parsed here (DB0007 §2.4: no ``LIKE`` on the JSON); an unreadable note
+    The ``doc_body_recovered`` note is parsed here without SQL ``LIKE`` on the JSON; an unreadable note
     counts as a write."""
     from flowgate.infra.db.connection import get_store
 

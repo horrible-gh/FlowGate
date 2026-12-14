@@ -54,7 +54,7 @@ export function cardSettingsBody(instruction: 'use' | 'omit' = 'use', scenarioPr
     locked: false,
     fields: {
       instruction: { value: instruction, stored: instruction === 'omit' ? 'omit' : null, default: 'use', choices: ['use', 'omit'] },
-      // F172-4: the scenario line draws its ✓ only with `scenario_pre_approval`; left out, the field is not sent.
+      // the scenario line draws its ✓ only with `scenario_pre_approval`; left out, the field is not sent.
       ...(scenarioPreApproval === undefined ? {} : { scenario_pre_approval: { value: scenarioPreApproval, stored: scenarioPreApproval, default: false } }),
     },
   }

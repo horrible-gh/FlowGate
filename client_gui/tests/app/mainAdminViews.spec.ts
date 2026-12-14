@@ -15,6 +15,7 @@ import {
   unmountStartedApp,
   warmApp,
 } from '@testkit/seed/app/appBootstrap'
+import { STARTUP_ROUTE, STARTUP_VIEW } from '@testkit/seed/features/settings/components/startupFixtures'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
@@ -62,6 +63,7 @@ describe('an administrator opening a settings screen directly', () => {
   // The registered System Agent is judged like the Users view: its view and its one GET start only now.
   it('mounts the System Agent view and starts its GET only after the answer', async () => {
     const { me } = serveStartup()
+    apiFake.on(STARTUP_ROUTE, apiFake.ok(STARTUP_VIEW))
     const router = await startApp('/settings/system/agents', ['agents'])
     expectStartupLoadingOnly(router, '/settings/system/agents')
 
@@ -74,7 +76,8 @@ describe('an administrator opening a settings screen directly', () => {
     expect(pageElement('[data-testid="app-startup-loading"]')).toBeNull()
     expect(pageElement('.gui-app-shell [data-panel="system-agents"]')).not.toBeNull()
     expect(requestLines()[0]).toBe('GET /auth/me')
-    expect(managementRequests()).toEqual(['GET /api/v1/system/agents'])
+    // The settings shell reads the project list and the system navigation's startup status.
+    expect(managementRequests()).toEqual(['GET /api/v1/projects?status=all', STARTUP_ROUTE, 'GET /api/v1/system/agents'])
   })
 
   // The all-projects table lives on the project selection (the former System > All projects address redirects there),

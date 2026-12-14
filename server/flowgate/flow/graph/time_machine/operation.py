@@ -9,8 +9,8 @@ One operation, in this order (Git first, the DB after it; no Flow guard or DB tr
     refuses step / full commands, edits and other Time Machine requests (``require_no_operation``), and no integration
     of the Flow starts (``result_merge``) until the operation is finished;
 (b) the Git step (``git_revert``: a slot released by gate cleanup is provisioned at its recorded real end HEAD
-    before the normal cancel-session checks; the group's G protects the restores) -> ``git_applied``. F99-4: each
-    target's files are restored from its reflection (반영결과) after checking they are still its "after"; a commit
+    before the normal cancel-session checks; the group's G protects the restores) -> ``git_applied``. each
+    target's files are restored from its reflection after checking they are still its "after"; a commit
     without a recorded reflection refuses (``reflection_unrecorded`` / ``reflection_unavailable``); files that
     differ go to the conflict window (``conflict``: the operation stays unfinished, the answer carries the
     ``conflict_session``, and ``continue_after_conflict`` — the session's close notice — goes on once it is resolved

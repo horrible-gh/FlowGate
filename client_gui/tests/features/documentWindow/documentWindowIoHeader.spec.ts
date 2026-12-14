@@ -3,10 +3,11 @@
 // are; a work plan's header downloads its stored body as `<docId>.json` and offers the plan window's JSON import.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow, setDocumentWindowMinimized } from '@/features/documentWindow'
-import { documentIoReadFile } from '@/features/documentWindow/documentIo'
+import { documentIoReadFile, resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { closeAllWorkPlanEditWindows, setWorkPlanEditOpener, workPlanEditWindowList } from '@/features/workPlanWindow/workPlanEditWindows'
 import { apiFake } from '@testkit/network/apiFake'
+import { signedIn } from '@testkit/network/signedIn'
 import { downloadCapture, type DownloadCapture } from '@testkit/browser/downloadCapture'
 import { cardContext } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { documentWindowStore, type DocumentWindowStore } from '@testkit/seed/features/documentWindow/documentWindowStore'
@@ -26,6 +27,9 @@ let store: DocumentWindowStore
 
 beforeEach(async () => {
   closeAllDocumentWindows()
+  resetDocumentIo()
+  signedIn({ username: 'worker', admin: false })
+  setCurrentUser({ username: 'worker', email: null, isAdmin: false })
   store = documentWindowStore()
   store.files.set(DOC, OLD)
   store.files.set(OTHER, '# 다른 문서\n')
@@ -65,7 +69,7 @@ async function open(docId: string, mode: 'view' | 'edit' = 'view'): Promise<HTML
   return panelOf(docId)
 }
 
-describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]', () => {
+describe('header: [Upload][Download] │ [copy / edit][minimize][close]', () => {
   it('the group leads the actions, parted by a line; the existing icons keep their order', async () => {
     await open(DOC)
     const order = [...titlebar(DOC).querySelectorAll('button, [data-test="document-io-divider"]')].map(
@@ -100,7 +104,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(q(titlebar(DOC), 'document-io')).not.toBeNull()
   })
 
-  it('the bottom bars stay as they are: view [편집][닫기], editor [취소][저장][닫기]', async () => {
+  it('the bottom bars stay as they are: view [Edit][Close], editor [Cancel][Save][Close]', async () => {
     await open(DOC)
     expect([...bar(DOC, 'viewer').querySelectorAll('button')].map((node) => node.textContent?.trim())).toEqual(['편집', '닫기'])
     await click(q(bar(DOC, 'viewer'), 'document-window-edit'))
@@ -115,7 +119,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(bubbled).not.toHaveBeenCalled()
   })
 
-  it('disabled buttons stay with their reason: 권한 없음 (read 403)', async () => {
+  it('disabled buttons stay with their reason: No permission (read 403)', async () => {
     store.denied.set(DOC, 403)
     openDocumentWindow(DOC)
     await waitUntil(() => panelOf(DOC))
@@ -128,7 +132,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
     expect(up.parentElement!.getAttribute('title')).toBe('권한 없음')
   })
 
-  it('a document that is not editable: upload disabled 편집 불가 상태, download usable', async () => {
+  it('a document that is not editable: upload disabled Not editable, download usable', async () => {
     store.record(DOC, { is_editable: false })
     await open(DOC)
     expect((q(titlebar(DOC), 'document-io-upload') as HTMLButtonElement).disabled).toBe(true)
@@ -137,7 +141,7 @@ describe('header: [업로드][다운로드] │ [copy / edit][minimize][close]',
   })
 })
 
-describe('a work plan’s header: [다운로드] the stored body, [업로드] the plan window’s JSON import', () => {
+describe('a work plan’s header: [Download] the stored body, [Upload] the plan window’s JSON import', () => {
   let capture: DownloadCapture
   let planRead: { requests: unknown[] }
   let download: { requests: unknown[] }
@@ -149,11 +153,12 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     download = apiFake.on(DOWNLOAD, apiFake.ok('# md'))
   })
 
-  it('[다운로드]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
+  it('[Download]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
     await open(PLAN)
+    await waitUntil(() => expect(planRead.requests).toHaveLength(1))
     await click(q(titlebar(PLAN), 'document-io-download'))
     await waitUntil(() => expect(capture.downloads).toHaveLength(1))
-    expect(planRead.requests).toHaveLength(1)
+    expect(planRead.requests).toHaveLength(2) // one view read, one fresh download read
     expect(download.requests).toHaveLength(0)
     expect(capture.downloads.map((item) => item.filename)).toEqual([`${PLAN}.json`])
     const blob = capture.downloads[0].blob!
@@ -161,7 +166,13 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     expect(await documentIoReadFile(blob)).toBe(`${JSON.stringify(hiddenPlanBody(), null, 2)}\n`)
   })
 
-  it('[업로드] (with the Designer’s opener): the plan window’s [JSON 가져오기]; no text save', async () => {
+  it('[Upload] (with the Designer’s opener): the plan window’s [JSON Import]; no text save', async () => {
+    apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ active: false, group_id: WP_FLOW }))
+    apiFake.on(`GET /api/v1/documents/${PLAN}/work-plan/deploy`, apiFake.ok({
+      ok: true, doc_id: PLAN, flow_id: WP_FLOW, ownership: 'graph', wp_node_key: 'gn_wp', wp_revision_no: 2,
+      deployable: true, reason: null, deployed_count: 0, target_count: 6, missing_count: 6, orphan_count: 0,
+      mismatch_count: 0, cards: [], modes: { first: true, add: false, cleanup: false },
+    }))
     setWorkPlanEditOpener(() => ({ external: () => null }))
     await open(PLAN)
     const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
@@ -176,7 +187,7 @@ describe('a work plan’s header: [다운로드] the stored body, [업로드] th
     await waitUntil(() => expect(document.body.querySelector('[data-test="wp-json-window"]')?.getAttribute('data-mode')).toBe('import'))
   })
 
-  it('without a Designer to tell the Flow’s verdict the [업로드] stays, off as locked', async () => {
+  it('without a Designer to tell the Flow’s verdict the [Upload] stays, off as locked', async () => {
     await open(PLAN)
     const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
     expect(up.disabled).toBe(true)

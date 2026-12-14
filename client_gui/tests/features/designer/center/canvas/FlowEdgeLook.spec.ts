@@ -1,4 +1,4 @@
-import type { GraphNode } from '@vue-flow/core'
+import type { GraphNode } from '@testkit/seed/features/designer/vueFlowAccess'
 import { describe, expect, it } from 'vitest'
 import { shallowRef } from 'vue'
 import { exposed } from '@testkit/mount/exposed'

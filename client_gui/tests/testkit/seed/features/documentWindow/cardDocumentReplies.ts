@@ -42,6 +42,8 @@ export interface CardDocumentRoutes {
 export interface CardDocumentReplies {
   /** The revision number of each document; a save moves it to the saved revision plus one. */
   revisions: Map<string, number>
+  /** Current document bound to a card node; absent means the original document id in that node key. */
+  bindings: Map<string, string>
   /** Every save sent to a card route, in order. */
   calls: SentRevision[]
   /** Every save sent to the standalone document route, in order (never mixed with `calls`). */
@@ -82,6 +84,7 @@ function afterwards(work: () => Promise<Reply>): Reply {
  */
 export function cardDocumentReplies(contentRead: ContentRead, contentSave: ContentSave): CardDocumentReplies {
   const revisions = new Map<string, number>()
+  const bindings = new Map<string, string>()
   const calls: SentRevision[] = []
   const standaloneCalls: Array<SentRevision & { docId: string }> = []
   const editPaths = new Map<string, string>()
@@ -96,7 +99,10 @@ export function cardDocumentReplies(contentRead: ContentRead, contentSave: Conte
     return { ...base, content: typeof read?.content === 'string' ? read.content : '', body_state: 'readable' }
   }
 
-  const cardDocId = (path: string) => segmentOf(path, 6).replace(/^doc:/, '')
+  const cardDocId = (path: string) => {
+    const original = segmentOf(path, 6).replace(/^doc:/, '')
+    return bindings.get(original) ?? original
+  }
   const sent = (body: RevisionBody, docId: string): SentRevision => ({
     expectedDocId: docId,
     expectedRevision: body.expected_revision,
@@ -106,6 +112,7 @@ export function cardDocumentReplies(contentRead: ContentRead, contentSave: Conte
 
   return {
     revisions,
+    bindings,
     calls,
     standaloneCalls,
     editPaths,

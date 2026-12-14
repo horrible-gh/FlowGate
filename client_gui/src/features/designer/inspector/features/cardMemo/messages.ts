@@ -1,5 +1,5 @@
-// flowgate.v02.0056 F2-2 — card memo strings, merged under `gui.inspector.cardMemo`.
-// flowgate.v02.0056 (0017-CH) — no [AI가 참조] hint, no section head or empty line; `unsaved` is why the header
+// card memo strings, merged under `gui.inspector.cardMemo`.
+// no [AI가 참조] hint, no section head or empty line; `unsaved` is why the header
 // ✎ 메모 cannot write on a card not stored yet. A memo opened to read has [편집] (`edit`) where the form has [저장].
 export default {
   ko: {

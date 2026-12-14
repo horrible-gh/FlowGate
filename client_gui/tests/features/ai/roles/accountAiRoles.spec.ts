@@ -4,16 +4,22 @@ import { httpError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
 import { accountRaw, notUsed } from '@testkit/seed/features/ai/roleReplies'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { applyFirstAiRoleSetup, getMyAiRoles, putMyAiRoles } from '@/features/ai/api'
+import i18n from '@shared/i18n'
+import { registerAppMessages } from '@/app/i18n'
 import AiRoleSelect from '@/features/ai/roles/AiRoleSelect.vue'
 import AiRoleDefaultsSection from '@/features/ai/roles/AiRoleDefaultsSection.vue'
+
+registerAppMessages(i18n)
 
 const ROLES_PATH = '/api/v1/me/ai-roles'
 
 describe('the account AI roles API and shared controls', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'one', email: null, isAdmin: false })
+    serveSeededUserRefresh()
+    i18n.global.locale.value = 'ko'
   })
   afterEach(() => setCurrentUserWithCaps(null))
 
@@ -21,7 +27,7 @@ describe('the account AI roles API and shared controls', () => {
     apiFake.on(`GET ${ROLES_PATH}`, apiFake.ok(accountRaw()))
     const answer = await getMyAiRoles()
     await settle()
-    expect(apiFake.sequence()).toEqual([`GET ${ROLES_PATH}`])
+    expect(apiFake.sequence().filter(request => request !== 'GET /auth/me')).toEqual([`GET ${ROLES_PATH}`])
     expect(answer).toMatchObject({ setupCompleted: false, selectableCount: 1, roles: { instruction: { state: 'unset', value: null } }, options: [{ id: 'a', name: 'None' }] })
   })
 
@@ -40,7 +46,7 @@ describe('the account AI roles API and shared controls', () => {
     }))
     const answer = await applyFirstAiRoleSetup('f', 'req', { ...notUsed, execution: { kind: 'assigned', providerId: 'a' } })
     await settle()
-    expect(apiFake.sequence()).toEqual(['POST /api/v1/flows/f/ai-roles/first-setup'])
+    expect(apiFake.sequence().filter(request => request !== 'GET /auth/me')).toEqual(['POST /api/v1/flows/f/ai-roles/first-setup'])
     expect(apiFake.requests[0].body).toEqual({
       request_id: 'req',
       roles: { instruction: { kind: 'not_used' }, execution: { kind: 'assigned', provider_id: 'a' }, review: { kind: 'not_used' } },

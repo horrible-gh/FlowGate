@@ -19,13 +19,13 @@
 //   document waits while it holds unsaved edits, and a finished upload is read again here.
 // - The Step window edits one row through `stepSession(rowId)`: a copy of the row's pre-instruction values,
 //   and `apply` that puts its values on that row only (parent dirty; the server PUT stays the parent's).
-// - the earlier change the earlier implementation: a row's review is set by the main window's review popover (`setStepReview`, the server's
+// - a row's review is set by the main window's review popover (`setStepReview`, the server's
 //   review_count_choices, the reviewer picker `reviewerOptions`) straight on the draft; the Step window no longer
 //   carries it, so a Step window's save or cancel never writes over a review set meanwhile. Its target names the row
 //   by its card and document (cardType / cardOrdinal) and its place among the shown rows — the Step key stays inside.
 // - Card moves take the screen's positions among the shown cards (DS / T2 cards are not drawn);
 //   the model puts the shown cards back into their slots of the plan, so a hidden card keeps its place.
-// - the earlier change the earlier implementation: JSON on the client only (workPlanJson). `exportJson` is the draft as the save would send it;
+// - JSON on the client only (workPlanJson). `exportJson` is the draft as the save would send it;
 //   `importJson` puts a checked JSON in the draft's place as an edit (dirty; nothing is sent — the save is the one PUT,
 //   whose server check is the final one). Not while locked or while a Step window holds edits; the Step windows open
 //   on the plan it replaces lose their row (the plan epoch moves, as on a read of another plan).
@@ -180,7 +180,7 @@ export function useWorkPlanEditor(options: WorkPlanEditorOptions): WorkPlanEdito
       card: cardTarget.value && own ? { conflict: own.conflict, aiRunning: workPlanCardAiRunning(own, documentAiRunning(options.docId())) } : null,
     })
   })
-  /** flowgate.v02.0083 T#3: the structure actions (「지시 생략」, its deploy) keep the opener's verdict as before. */
+  /** the structure actions (「지시 생략」, its deploy) keep the opener's verdict as before. */
   const structureLockReason = computed<WorkPlanLockReason | null>(() => lockReason.value ?? workPlanLockReason(lockInput()))
   const inputsLocked = computed(
     () =>
@@ -403,7 +403,7 @@ export function useWorkPlanEditor(options: WorkPlanEditorOptions): WorkPlanEdito
     }),
   )
 
-  /** flowgate.v02.0083 T#3 — [제출]: the existing server path of the state the card is in (never a new one). */
+  /** [제출]: the existing server path of the state the card is in (never a new one). */
   async function submit(): Promise<'submitted' | 'failed' | 'blocked'> {
     const state = submitState.value
     const own = card.value

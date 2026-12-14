@@ -5,9 +5,10 @@ import { createConversationSession } from '@/features/conversation/conversationS
 import { buildTimeline } from '@/features/conversation/timeline'
 import type { ChatDocSettings } from '@/features/conversation/types'
 import { conversationTurn, createConversationSourceFake } from '@testkit/seed/features/conversation/conversationSourceFake'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
-import { A, SCOPE, argsOf, lastArgs, setupFlowConversation } from '@testkit/seed/features/conversation/chatDocSettingsFixture'
+import { A, B, SCOPE, argsOf, lastArgs, setupFlowConversation } from '@testkit/seed/features/conversation/chatDocSettingsFixture'
 
 async function mountTimeline(
   props: Record<string, unknown>,
@@ -124,6 +125,7 @@ describe('the checkpoint context setting in the panel', () => {
   async function mountPanel(stored: Record<string, ChatDocSettings>, contextMode: 'recent' | 'checkpoint') {
     const { calls, data, source } = await setupFlowConversation(stored)
     data.settings.contextMode = contextMode
+    servePanelRoutes()
     const { wrapper } = await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: 'p.m.0001', source } })
     await settle()
     return { wrapper, calls }
@@ -151,7 +153,7 @@ describe('the checkpoint context setting in the panel', () => {
     expect(line.attributes('data-kind')).toBe('exclude')
     expect(line.text()).toContain('여기부터 전송됩니다')
 
-    // Closing and reopening shows 체크포인트 사용 selected.
+    // Closing and reopening shows Use checkpoint selected.
     await wrapper.find('[data-test="conv-settings-btn"]').trigger('click')
     await wrapper.find('[data-test="conv-settings-btn"]').trigger('click')
     expect((wrapper.find('[data-test="conv-setting-context"]').element as HTMLSelectElement).value).toBe('checkpoint')

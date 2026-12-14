@@ -1,16 +1,35 @@
-import { afterEach, beforeEach } from 'vitest'
+import { afterAll, afterEach, beforeEach } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
+import { settle } from '@testkit/time/settle'
 
-// A test never reaches a real server: XHR and fetch are replaced by apiFake for every test, and a request
-// that no test set a reply for fails that test.
+// Never expose the real transport between tests. An asynchronous callback from a finished test
+// must be reported as an unserved request, not reach the live server.
+apiFake.install()
+
 beforeEach(() => {
-  apiFake.install()
-})
-
-afterEach(() => {
   try {
     apiFake.assertNoUnmatched()
   } finally {
-    apiFake.uninstall()
+    apiFake.reset()
+    apiFake.install()
+  }
+})
+
+afterEach(async () => {
+  // Allow the unmount and its final promise callbacks to finish against their own routes.
+  await settle()
+  try {
+    apiFake.assertNoUnmatched()
+  } finally {
+    apiFake.reset()
+  }
+})
+
+afterAll(async () => {
+  await settle()
+  try {
+    apiFake.assertNoUnmatched()
+  } finally {
+    apiFake.reset()
   }
 })

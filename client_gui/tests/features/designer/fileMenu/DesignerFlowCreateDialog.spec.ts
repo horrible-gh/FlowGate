@@ -228,7 +228,7 @@ describe('creation states and independent reads', () => {
     expect(createRequests()).toHaveLength(1)
   })
 
-  it('ignores a previous project response and preserves a still-valid selection on project switch', async () => {
+  it('ignores a previous project response and uses the new Project default branch on switch', async () => {
     const slow = apiFake.hold()
     apiFake.on(OPTIONS_ROUTE, (request) => request.path.includes('/p/') ? slow.reply : apiFake.ok(branchOptions(['other'], 'other')))
     const w = await openDialog()
@@ -241,7 +241,8 @@ describe('creation states and independent reads', () => {
     apiFake.on(OPTIONS_ROUTE, apiFake.ok(branchOptions(['other', 'main'], 'main')))
     await w.setProps({ projectId: 'r' })
     await settle(3)
-    expect(el<HTMLButtonElement>('base').value).toBe('other')
+    // F150: even if the old branch exists in r, its own default is selected.
+    expect(el<HTMLButtonElement>('base').value).toBe('main')
   })
 
   it('close/reopen ignores old create success/error and refreshes options for the new session', async () => {

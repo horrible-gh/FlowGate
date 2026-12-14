@@ -8,7 +8,7 @@ import {
 } from '@testkit/seed/features/conversation/composerQuickRowHarness'
 import type { VueWrapper } from '@vue/test-utils'
 
-// flowgate.v02test.0072 card 3: the reorder of the quick message row, and its labels in each language.
+// the reorder of the quick message row, and its labels in each language.
 const drag = async (w: VueWrapper, from: number, to: number) => {
   await items(w)[from].trigger('dragstart')
   await items(w)[to].trigger('dragover')

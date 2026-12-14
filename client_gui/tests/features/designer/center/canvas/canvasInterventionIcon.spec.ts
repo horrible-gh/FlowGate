@@ -58,7 +58,9 @@ describe('intervention icon on a canvas card of the mounted shell', () => {
     const card = wrapper.get('[data-test="designer-canvas-node"][data-node-id="gn_task"]')
     const state = card.get('[data-test="designer-canvas-node-card-state"]')
     expect(state.attributes('role')).toBe('img')
-    expect(state.attributes('aria-label')).toBe(i18n.global.t('gui.designer.center.card_states.needs_intervention'))
+    const label = `${i18n.global.t('gui.designer.center.card_states.needs_intervention')} (completion_missing)`
+    expect(state.attributes('aria-label')).toBe(label)
+    expect(state.attributes('title')).toBe(label)
     expect(state.text()).toBe('')
     expect(card.find('[data-test="designer-canvas-node-approve"]').exists()).toBe(false)
     await settle(6)

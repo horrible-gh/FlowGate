@@ -1,4 +1,4 @@
-"""A chat places one start card — requirement (R) or, F157-3, bug (B) — in one guarded draft transaction.
+"""A chat places one start card — requirement (R) or bug (B) — in one guarded draft transaction.
 
 Transport authorization is shared with work placement. Never ensure a start card before
 the refusal checks: duplicate/ambiguous requests must not mutate the Flow.
@@ -19,8 +19,8 @@ from flowgate.flow.graph.store import definition_store, layout_store
 
 CLIENT_KEY = "tmp_chat_requirement"
 ROOT_TYPES = ("R", "B")
-START_X, START_Y = 0, 0   # F157: where a placed start card is drawn
-# F157-3: the chat's next step after a start card. The kind-choice marker (``kind_tools.MARKER``) goes only under an
+START_X, START_Y = 0, 0   # where a placed start card is drawn
+# the chat's next step after a start card. The kind-choice marker (``kind_tools.MARKER``) goes only under an
 # answer that wrote the card's body, never under a card placed without one.
 NEXT = ("The {kind} card is placed. Read or write its requirement line (card document edit, slot=requirement). "
         "When you write its body in this answer, end the answer with your bug/requirement judgement and its reason "
@@ -29,7 +29,7 @@ NEXT = ("The {kind} card is placed. Read or write its requirement line (card doc
 
 
 def place(group, user_id, card, locale, on_saved=None):
-    """``on_saved`` (F164-3: the account's asked layout preference): called in this guarded transaction after the start
+    """``on_saved`` (the account's asked layout preference): called in this guarded transaction after the start
     card is saved, so a refused request (409) never runs it."""
     from flowgate.interaction.chat.control.service import _definition, require_inside
     from flowgate.interaction.chat.control.kind_tools import marker
@@ -66,7 +66,7 @@ def place(group, user_id, card, locale, on_saved=None):
         saved = graph_service.write_draft(group, user_id, request, None,
                                          registered_doc_types(group.get("project_id")), locale)
         key = saved["key_map"][CLIENT_KEY]
-        # F157: the start card is drawn at (0, 0) -- F164-3: or at the x / y the request gives, kept exactly --, saved in
+        # the start card is drawn at (0, 0) -- or at the x / y the request gives, kept exactly --, saved in
         # this transaction, so it never falls to the auto-placed draft row (x=0, y=320) and stays put when unlinked
         # documents appear later.
         x, y = card.get("at") or (START_X, START_Y)

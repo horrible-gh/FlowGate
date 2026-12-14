@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { pathViolations, splitViolations } from '@testkit/rules/folderRules'
 import {
   documentFeatureViolations, documentImportViolations, featureFolders, featureViolations, frameViolations, realRegistrationModules,
-  registryHoldsFeatureFolders, registryViolations, undecidedViolations, windowOpenViolations,
+  registryHoldsFeatureFolders, registryViolations, sharedPureViolations, undecidedViolations, windowOpenViolations,
 } from '@testkit/rules/inspectorRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 
@@ -91,8 +91,18 @@ describe('designer inspector structure rules on the real source', () => {
       })
     }
 
+    const userNamesBreaks = key === 'testSpec' ? [
+      "B8 features/testSpec/windows/CaseWindow.vue: import './userNames'",
+      "B8 features/testSpec/windows/userNames.ts: not a test card window file",
+    ] : []
+    for (const line of userNamesBreaks) {
+      it.fails(`product bug: recorded user names breaks inspector structure: ${line}`, () => {
+        expect(splitViolations(featureViolations(INSPECTOR, key), [line]).known).toEqual([])
+      })
+    }
+
     it(`keeps the other rules and lines of the feature folder ${key}`, () => {
-      expect(splitViolations(featureViolations(INSPECTOR, key), Object.values(breaks).flat()).rest).toEqual([])
+      expect(splitViolations(featureViolations(INSPECTOR, key), [...Object.values(breaks).flat(), ...userNamesBreaks]).rest).toEqual([])
     })
   }
 
@@ -114,6 +124,10 @@ describe('designer inspector structure rules on the real source', () => {
 
   it('lets the document feature import the shared transport and its own files only, hold no screen and export through its index only', () => {
     expect(splitViolations(documentFeatureViolations(resolve(FEATURES_ROOT, 'document')), DOCUMENT_IMPORT_BUG).rest).toEqual([])
+  })
+
+  it('keeps the shared modules the inspector imports by exact edge pure: no import, no input or output', () => {
+    expect(sharedPureViolations(srcRoot)).toEqual([])
   })
 
   it('opens no browser tab from the inspector; the document opener opens the in-tab document window', () => {

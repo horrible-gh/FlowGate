@@ -1,4 +1,4 @@
-// Reading and saving the Designer tab visibility and start density (F160-4): the five designer_tab_hidden_* flags and
+// Reading and saving the Designer tab visibility and start density: the five designer_tab_hidden_* flags and
 // designer_start_density of the logged-in person's GET / PATCH /api/v1/me/ui-settings. The server keeps one row per person,
 // so every browser of the account shows the same tabs and starts in the same density. What the screen uses is here:
 // `hiddenTabs` (true = the tab is turned off) and `startDensity`; this file only fills and saves them.
@@ -8,7 +8,7 @@
 // failed save puts the last saved value of that item back and says so (`saveFailed`). A failed read — the request
 // failing, or the server saying it could not read the stored values (`unavailable`) — leaves the screen as it is and
 // offers a retry (`loadFailed`). Items never overwrite each other: a save answer confirms only the item it saved, and a
-// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent. F163-5: such a
+// read answer skips every item that has a save waiting or was changed or confirmed after the read was sent. Such a
 // skipped answer still becomes the item's last known server value unless a save answered after the read was sent (a
 // change made while the first read is out, whose save then fails, goes back to what the server holds), and Window ›
 // Reset window layout turns tabs on with `resetTabShown`, which saves a tab already shown while its server value is not
@@ -18,7 +18,7 @@ import { patchRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import { readUiSettings } from './uiSettingsRead'
 
-/** The five tabs the Designer can hide, in the order the 탭 보이기 list draws them. */
+/** The five tabs the Designer can hide, in the order the Show tab list draws them. */
 export const DESIGNER_TAB_KEYS = ['project', 'file', 'palette', 'conversation', 'git'] as const
 export type DesignerTabKey = (typeof DESIGNER_TAB_KEYS)[number]
 
@@ -197,7 +197,7 @@ export function setTabHidden(tab: DesignerTabKey, hidden: boolean): void {
 }
 
 /**
- * Window › Reset window layout turns a tab on (F163-5). Like `setTabHidden(tab, false)`, but a tab already shown on screen
+ * Window › Reset window layout turns a tab on. Like `setTabHidden(tab, false)`, but a tab already shown on screen
  * is saved too while its server value is not known (the read on its way, failed or not sent yet), so a late read answer
  * does not hide it again and the server ends with it shown. Nothing is sent for a tab the server is known to show.
  */

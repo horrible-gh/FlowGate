@@ -157,13 +157,32 @@ def _project(flow_id: str, state: str, snap: FlowSnapshot, row_keys, protected, 
         if mode == "revision" and run is not None:
             view.node_runs = {r["node_key"]: {k: v for k, v in r.items() if k not in ("node_key", "root_bound")}
                               for r in run["node_runs"]}
-        return _with_command_cards(flow_id, project_graph(flow_id, state, snap.documents, view, lookup))
+        return _with_free_document_bodies(state, _with_command_cards(flow_id, project_graph(flow_id, state, snap.documents, view, lookup)),
+                                          snap.docs_by_id)
     draft_view = d.view("draft") if state == "unassigned" and mode == "draft" else None
     hidden = draft_view.hidden_doc_ids if draft_view is not None else frozenset()
     proj = project(flow_id, state, snap.documents, snap.sequence, snap.rows, row_keys, protected, lookup, hidden)
     if draft_view is not None:
         add_draft(proj, state, snap.documents, draft_view, lookup, flow_id=flow_id)
-    return _with_command_cards(flow_id, proj)
+    return _with_free_document_bodies(state, _with_command_cards(flow_id, proj), snap.docs_by_id)
+
+
+def _with_free_document_bodies(state: str, proj: Projection, docs_by_id: dict) -> Projection:
+    """A free document card (no card line owns it) of a Flow the Graph engine owns carries ``has_body`` in its
+    ``document`` block: the screen offers delete only on one that is written nowhere. Only a body read as
+    readable and empty is False; a conversation, an unreadable file or a read error stays True (never deletable)."""
+    if state not in ("graph", "unassigned"):
+        return proj
+    from flowgate.flow.card.documents import document_access   # noqa: PLC0415 - no import cycle at load
+    for key in proj.free_docs:
+        node = next((n for n in proj.nodes if n["node_key"] == key), None)
+        block = node.get("document") if node else None
+        doc = docs_by_id.get(block["doc_id"]) if block else None
+        if doc is None or str(doc.get("type_code") or "").upper() == "CH":
+            continue
+        written, body_state = document_access.line_body_facts(doc)
+        block["has_body"] = bool(written) or body_state != "readable"
+    return proj
 
 
 def _with_command_cards(flow_id: str, proj: Projection) -> Projection:
@@ -254,7 +273,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
 # (W1): and whether an automatic Q&A responder answers the idle run's card now (the header's hold).
 _RUN_BAND_KEYS = ("mode", "idle_reason", "running_execution_count", "requested_execution_count", "execution_limit",
                   "pending_propagation_count", "pending_node_keys", "qa_responding", "qa_responding_node_keys",
-                  # F116-3: the line branches the Flow branch does not hold, and whether the completed run left one
+                  # the line branches the Flow branch does not hold, and whether the completed run left one
                   "unmerged_lines", "has_unmerged_lines")
 
 
@@ -331,7 +350,7 @@ def title_views(flow_id: str) -> tuple[list[GraphView], dict]:
 
 def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, run: Optional[dict],
                  view: Optional[str]):
-    """F116-2: the lines of the definition the Canvas draws (the draft, or the revision of the view), None when it
+    """the lines of the definition the Canvas draws (the draft, or the revision of the view), None when it
     draws no Graph definition (v0.1, a free-document-only Flow)."""
     from flowgate.flow.graph.engine import line_service                                 # noqa: PLC0415
     if mode == "draft" and state in ("unassigned", "graph", "conflict"):
@@ -344,7 +363,7 @@ def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, 
 
 
 def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
-    """F116-5 (requirement 3.7): whether the lines the Canvas shows are git branches (``worktree``) or not
+    """whether the lines the Canvas shows are git branches (``worktree``) or not
     (``document_only``). The run the Canvas shows keeps the mode its first workspace preparation pinned
     (``join._run_mode``, the rule the join card and the line branches follow): a run started document-only stays so
     until the next run, even when git is linked meanwhile and the Flow gets a branch. With no run, or a run nothing was
@@ -354,8 +373,8 @@ def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
 
 
 def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None) -> dict:
-    """F116-5: ``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
-    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, F116-3 ``lines.branch_of``). A line no card is on
+    """``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
+    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, ``lines.branch_of``). A line no card is on
     (a branch arrow straight into a join point) never gets a branch: null. Document-only (no Flow branch, or the shown
     run's pinned mode is ``document_only``: ``_branch_mode``): all null."""
     from flowgate.flow.graph.run.execution import lines as line_branches                 # noqa: PLC0415
@@ -373,7 +392,7 @@ def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Opti
 
 
 def _decorate_lines(proj: Projection, lines) -> None:
-    """F116-2 (for F116-5's line bands): each card's ``line`` (number, ``_02`` suffix, whether it heads / is pinned)
+    """each card's ``line`` (number, ``_02`` suffix, whether it heads / is pinned)
     and ``join_card_needed`` (a plain card fed by two or more lines: "use a join card"); each execution arrow's
     ``line_no`` (the line it carries: a branch arrow that starts a new line carries that line, also into a join point)
     and ``continues_line`` (the line it carries is the line of both its cards). Null / false when no Graph definition

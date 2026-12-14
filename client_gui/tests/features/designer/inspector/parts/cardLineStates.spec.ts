@@ -6,12 +6,14 @@ import { DocumentWindows, closeAllDocumentWindows, documentAiWindowList, documen
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { CARD_FLOW, cardDoc, cardGraph, cardLine, cardNode, mountCardFrame, serveCardLinesOnly } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
+import { reflectionServer } from '@testkit/seed/features/designer/inspector/features/taskCard/reflectionServer'
 import { settle } from '@testkit/time/settle'
 
 let frame: VueWrapper | null = null
 
 beforeEach(async () => {
   serveCardLinesOnly()
+  reflectionServer(0)
   closeAllDocumentWindows()
   await mountApp(DocumentWindows)
 })
@@ -68,8 +70,13 @@ describe('the three states of a card line on the documents tab', () => {
     frame!.unmount()
     frame = null
     await mountFrame(cardNode('gn_t', 'T', [cardLine('instruction', 'T', cardDoc('0011', 'T'), { hasBody: true }), cardLine('report', 'TR', cardDoc('0012', 'TR'), { hasBody: true })]))
-    expect(rows().map((item) => item.attributes('data-blank') ?? 'false')).toEqual(['false', 'false'])
-    expect(rows().map((item) => item.find('[data-test="inspector-slot-state"]').exists())).toEqual([false, false])
+    expect(rows().map((item) => item.attributes('data-slot'))).toEqual(['instruction', 'report', 'reflection'])
+    expect(rows().map((item) => item.attributes('data-blank') ?? 'false')).toEqual(['false', 'false', 'false'])
+    expect(rows().map((item) => item.find('[data-test="inspector-slot-state"]').exists())).toEqual([false, false, false])
+    const reflection = row('reflection')
+    expect(reflection.find('[data-test="inspector-slot-edit"]').exists()).toBe(false)
+    expect(reflection.get('[data-test="inspector-reflection-open"]').attributes('disabled')).toBeDefined()
+    expect(reflection.get('[data-test="inspector-reflection-download"]').attributes('disabled')).toBeDefined()
     expect(actions('report')).toEqual([['ai_invoke', 'AI 호출']])
     frame!.unmount()
     frame = null

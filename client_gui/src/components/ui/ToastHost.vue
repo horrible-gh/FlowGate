@@ -26,7 +26,7 @@
 import { ref, watch } from 'vue'
 import Toast, { type ToastTone } from './Toast.vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
-// F160-3: shown over the Designer, the toasts carry its 전체 font size zoom (1 elsewhere).
+// Shown over the Designer, the toasts follow its overall font size zoom (1 elsewhere).
 import { popupZoom, zoomStyle } from '../../core/display/fontScale'
 
 export interface ToastHostItem {
@@ -37,7 +37,7 @@ export interface ToastHostItem {
 }
 
 // bottom-right (default) keeps toasts off the app header; top sits right under the header, for
-// screens that only ever show error toasts (AI 관리, flowgate.v02.0017 CH0006).
+// screens that only ever show error toasts (such as AI management).
 export type ToastHostPlacement = 'bottom-right' | 'top'
 
 const props = withDefaults(

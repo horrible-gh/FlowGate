@@ -32,12 +32,12 @@ function checkToken(): void {
  * administrator role going away, a pending /auth/me or a lost token ends the epoch; `onExpire`
  * then drops what the view holds, and an answer arriving afterwards is dropped too — it is never
  * rendered, kept or followed by another request. The rule is the one System Agent applies
- * (SystemAgentSettingsView, the earlier implementation), with the same access decision as the router guard.
+ * (SystemAgentSettingsView), with the same access decision as the router guard.
  *
  * A lost session (no token, or the settings access no longer `allow`) is not this view's alone:
  * whichever view sees it — before sending (begin), when an answer arrives (live) or on the periodic
  * token check of a screen with nothing out — ends every mounted view, and `lost` stays true until a
- * request may be sent again. begin() is asked before every request, so 다시 불러오기 / 다시 시도 /
+ * request may be sent again. begin() is asked before every request, so Reload / Retry /
  * choosing a project after that sends nothing.
  */
 export function useLiveRequests(onExpire: () => void) {

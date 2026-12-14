@@ -1,4 +1,4 @@
-"""First-run checklist (F143-5): what is left to set up after the first administrator login.
+"""First-run checklist: what is left to set up after the first administrator login.
 
 One state for the whole system (not per administrator). Every value is its own row in
 ``system_settings`` (``first_run_checklist_*``) so two requests that change different values
@@ -189,7 +189,7 @@ def _check_storage() -> bool | None:
 
 
 def _read_service_mode() -> dict:
-    """``server/.service_mode`` (F143-4: one ``key=value`` per line, ``kind=system|user|none`` and
+    """``server/.service_mode`` (one ``key=value`` per line, ``kind=system|user|none`` and
     ``linger=yes|no``), or {} when it is missing or cannot be read (including bad UTF-8)."""
     try:
         text = SERVICE_MODE_FILE.read_text(encoding="utf-8")

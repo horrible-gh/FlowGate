@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { apiFake } from '@testkit/network/apiFake'
-import { serverError } from '@testkit/network/httpErrors'
+import { withServerWords } from '@testkit/seed/features/project/projectDialogFixtures'
 import { settle } from '@testkit/time/settle'
 import { PROJECTS, project, projectList, rawProject } from '@testkit/seed/features/project/storeFixtures'
 import { useProjectStore } from '@/features/project/store'
@@ -27,7 +27,7 @@ describe('fetchProjects', () => {
   })
 
   it('surfaces the propagated error message and clears loading', async () => {
-    apiFake.on(PROJECTS, serverError('offline'))
+    apiFake.on(PROJECTS, withServerWords(500, 'offline'))
     const store = useProjectStore()
     await store.fetchProjects()
     expect(store.error).toBe('offline')

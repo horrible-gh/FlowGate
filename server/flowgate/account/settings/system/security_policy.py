@@ -1,4 +1,4 @@
-"""System security policy (flowgate.v02.0020, draft 14 시스템 › 보안).
+"""System security policy.
 
 The values live in system_settings under `security.*` and are enforced where they act:
 
@@ -218,7 +218,7 @@ def idle_seconds() -> int:
 
 def coverage() -> list[dict]:
     """Every user who can sign in (active or invited) with admin flag and 2FA state — the people
-    row on the 보안 screen."""
+    row on the security settings screen."""
     from flowgate.account.identity.workspaces.service import user_state
 
     rows = _connection.get_store()._fetch_all(

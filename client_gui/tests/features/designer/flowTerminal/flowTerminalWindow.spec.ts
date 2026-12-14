@@ -127,7 +127,7 @@ describe('FlowTerminalWindow — close', () => {
 })
 
 describe('FlowTerminalWindow — ended session', () => {
-  it('shows "세션이 끝났습니다" with the reason after an idle timeout, and [새로 열기] asks for a new session', async () => {
+  it('shows "Session ended" with the reason after an idle timeout, and [Open new session] asks for a new session', async () => {
     const { wrapper, socket } = await mountWindow()
     socket.open()
     socket.receive(JSON.stringify({ type: 'exit', reason: 'idle_timeout', code: null }))
@@ -166,7 +166,7 @@ describe('FlowTerminalWindow — ended session', () => {
 })
 
 describe('FlowTerminalWindow — a close and a start failure', () => {
-  it('a close with the old 4403 / terminal_disabled is just "세션이 끝났습니다" now (no hidden path)', async () => {
+  it('a close with the old 4403 / terminal_disabled is just "Session ended" now (no hidden path)', async () => {
     const { socket } = await mountWindow()
     socket.open()
     socket.serverClose(4403, 'terminal_disabled')
@@ -175,7 +175,7 @@ describe('FlowTerminalWindow — a close and a start failure', () => {
     expect(q('flow-terminal-reopen')).not.toBeNull()
   })
 
-  it('any other close is still "세션이 끝났습니다"', async () => {
+  it('any other close is still "Session ended"', async () => {
     const { socket } = await mountWindow()
     socket.open()
     socket.serverClose(1006, '')

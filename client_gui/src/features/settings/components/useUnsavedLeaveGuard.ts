@@ -3,7 +3,7 @@ import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { currentSettingsAccess } from '../access'
 
 // Unsaved changes guard, shared by the settings screens that edit something
-// (시스템 › 일반 since T#3, System Agent since T#4). While `unsaved()` holds:
+// (System › General and System Agent). While `unsaved()` holds:
 //
 // - leaving by the app (another route) is held and `open` asks first; `answer(false)` keeps the
 //   screen, `answer(true)` lets the move go — nothing is saved or re-sent either way;

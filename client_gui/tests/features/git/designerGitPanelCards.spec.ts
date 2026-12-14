@@ -1,7 +1,7 @@
 import checkMessages from '@/features/designer/inspector/features/checkSettings/messages'
 import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
-import { callsOf, click, confirmDialog, countOf, mountPanel, PROJECT, GROUP, q, qa, typeInto } from '@testkit/seed/features/git/gitPanelScreen'
+import { callsOf, click, confirmDialog, countOf, mountPanel, PROJECT, GROUP, q, qa, text, typeInto } from '@testkit/seed/features/git/gitPanelScreen'
 import { conflictSession, createGitSourceFake, gitReview, gitStatus, pendingRow, reportConflictSession, resolvingRun } from '@testkit/seed/features/git/gitSourceFake'
 import { settle } from '@testkit/time/settle'
 

@@ -11,7 +11,7 @@ beforeEach(() => {
   server = serveExplorer()
 })
 
-describe('Designer File Explorer — 변경됨 against the configured project Base', () => {
+describe('Designer File Explorer — Changed against the configured project Base', () => {
   it.each(['v0.2', 'main', 'release/2026'])('lists commits + worktree changes against Base %s, never the group work base', async (base) => {
     server.base = base
     const w = await mountExplorer()
@@ -40,7 +40,7 @@ describe('Designer File Explorer — 변경됨 against the configured project Ba
     expect(w.emitted('open-diff')![0][0]).toMatchObject({ status: 'D', baseBranch: base, groupId: FLOW_A.groupId })
   })
 
-  it('shows the same Base-relative badges in the 전체 view', async () => {
+  it('shows the same Base-relative badges in the All view', async () => {
     const w = await mountExplorer()
     await expand(w, 'src')
     expect(row(w, 'src/app.ts').get('[data-test="dfx-status"]').text()).toBe('M')

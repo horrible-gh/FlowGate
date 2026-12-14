@@ -1,4 +1,4 @@
-"""SSE UI push routes (D021 §5).
+"""SSE UI push routes.
 
 GET /api/v1/events/stream
 Authentication: JWT via query param ?token=<jwt> or Authorization Bearer header
@@ -23,7 +23,7 @@ The re-check does NOT re-decode the JWT. An access token expiring mid-stream is
 not a revocation, and ending every stream once per token lifetime would produce
 a reconnect + full-resync storm — the client rotates its token on its own
 schedule and deliberately keeps healthy streams open across rotations
-(client/src/main/composables/useFlowGateSse.ts, the earlier implementation).
+(client/src/main/composables/useFlowGateSse.ts).
 
 All of these lookups are synchronous DB reads, so they go through
 ``anyio.to_thread.run_sync``: an ``async def`` handler may not block the event
@@ -73,8 +73,7 @@ async def _await_next_event(q, shutdown_event, timeout):
 
     Racing the subscriber queue against the shutdown event lets a graceful
     server shutdown stop a long-lived SSE stream immediately, instead of
-    blocking uvicorn's shutdown until the browser disconnects
-    (group 0102 R0001 — open SSE streams blocked graceful shutdown forever).
+    blocking uvicorn's shutdown until the browser disconnects.
     """
     get_task = asyncio.ensure_future(q.get())
     waiters = {get_task}
@@ -222,12 +221,12 @@ async def sse_stream(
 ):
     """SSE UI push stream.
 
-    ``project`` is the project this screen is currently showing (0291 D0005 §3-2).
+    ``project`` is the project this screen is currently showing.
     Broadcast events carrying a different project are not delivered to this stream.
     It is optional: a client that omits it receives every broadcast, as before.
     Because the interest is bound at connect time, the client reconnects when the
     user switches project — and its existing reconnect handler re-reads the screen,
-    which covers the events missed during the switch (§3-3).
+    which covers the events missed during the switch.
     """
     jwt_token = _extract_jwt(request, token)
     if jwt_token is None:

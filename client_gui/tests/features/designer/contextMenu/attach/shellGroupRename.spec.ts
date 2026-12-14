@@ -88,7 +88,7 @@ describe('Rename Group and Rename Flow in the Shell: Group', () => {
 
   it.each([
     ['module_identifier_taken', 409, '"v0.2.test" 그룹이 쓰는 식별자입니다.', { holder: { kind: 'group', module: 'ui2', title: 'v0.2.test' } }],
-    ['module_rename_busy', 409, '이 그룹에서 실행 중인 작업이 있습니다(p.ui.0001)', { busy: [{ group_id: 'p.ui.0001', reason: 'flow_run_active' }] }],
+    ['module_rename_busy', 409, '실행 중인 작업이 있어 식별자를 바꿀 수 없습니다: p.ui.0001', { busy: [{ group_id: 'p.ui.0001', reason: 'flow_run_active' }] }],
     ['module_title_too_long', 422, '이름은 100자 이하여야 합니다.', undefined],
   ] as const)('a Group rename refused with %s says why instead of the general sentence', async (code, status, words, details) => {
     apiFake.on(GROUP_ROUTE, httpError(status, { ok: false, code, error_message: 'refused', ...(details ? { details } : {}) }))
@@ -114,7 +114,7 @@ describe('Rename Group and Rename Flow in the Shell: Group', () => {
     }, 'flowgate.v02test.0036', '플로우 실행 중', '외 1건'],
     ['an archived holder explains how to find it', 'module_identifier_taken', {
       holder: { kind: 'group', module: 'ui2', title: 'v0.2.chat', group_id: 'g1', archived: true },
-    }, '아카이브된 그룹', 'v0.2.chat', '보관 포함'],
+    }, '보관된 그룹', 'v0.2.chat', '보관 포함'],
     ['a large group explains the document count and limit', 'module_rename_too_large', {
       documents: 6049, groups: 1, limit: 1000,
     }, '문서가 6049건', '한도 1000건'],
@@ -181,10 +181,10 @@ describe('Rename Group and Rename Flow in the Shell: Flow', () => {
     const w = await mountShell()
     await openFlow(w, 'Canvas')
     await openFlow(w, 'Designer v0.2')
-    expect(activeTab(w)).toBe('Designer v0.2')
+    expect(activeTab(w)).toBe('F1Designer v0.2')
     rightClick(explorerRow(w, 'Canvas').element)
     await flush()
-    expect(states()).toEqual([['flow.rename', 'false', ''], ['flow.baseBranch', 'false', ''], ['flow.archive', 'true', ''], ['flow.delete', 'false', '']])
+    expect(states()).toEqual([['flow.rename', 'false', ''], ['flow.baseBranch', 'false', ''], ['flow.archive', 'true', '확인 완료된 플로우만 아카이브할 수 있습니다.'], ['flow.delete', 'false', '']])
     await choose('flow.rename')
     expect(q('dma-fact-target')!.textContent).toContain('Canvas')
     expect(q('dma-fact-id')!.textContent).toContain('p.ui.0002')
@@ -193,8 +193,8 @@ describe('Rename Group and Rename Flow in the Shell: Flow', () => {
     submitButton().click()
     await flush()
     expect(mutations()).toEqual([['PUT', '/api/v1/groups/p.ui.0002', { title: 'Canvas 2' }]])
-    expect(tabNames(w)).toEqual(['Canvas 2', 'Designer v0.2'])
-    expect(activeTab(w)).toBe('Designer v0.2')
+    expect(tabNames(w)).toEqual(['F2Canvas 2', 'F1Designer v0.2'])
+    expect(activeTab(w)).toBe('F1Designer v0.2')
     expect(labels(w)).toContain('Canvas 2')
     expect(useProjectStore().recentFlows.find((flow) => flow.id === 'p.ui.0002')?.name).toBe('Canvas 2')
   })
@@ -211,7 +211,7 @@ describe('Rename Group and Rename Flow in the Shell: Flow', () => {
     submitButton().click()
     await flush()
     expect(q('dma-refusal')?.dataset.reason).toBe('disposed')
-    expect(tabNames(w)).toEqual(['Canvas'])
+    expect(tabNames(w)).toEqual(['F2Canvas'])
   })
 })
 

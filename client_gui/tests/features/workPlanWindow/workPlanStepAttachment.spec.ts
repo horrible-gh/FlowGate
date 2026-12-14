@@ -1,3 +1,4 @@
+import { pencil } from '@testkit/seed/features/workPlanWindow/stepWindowHost'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { workPlanUploadInstruction } from '@/features/document'
 import { saveWorkPlanStep, uploadWorkPlanStepFile, workPlanStepPending } from '@/features/workPlanWindow/workPlanStepEditWindows'
@@ -6,7 +7,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import {
   child, chooseFile, confirm, disabled, fill, mountEditWindows, openStep, quantity, refFile, serveSteps, win, type StepServer,
 } from '@testkit/seed/features/workPlanWindow/stepWindowHost'
-import { PLAN_DOC, WP_PATH, click, open, pencil, q, resetWindows } from '@testkit/seed/features/workPlanWindow/planEditHost'
+import { PLAN_DOC, WP_PATH, click, open, q, resetWindows } from '@testkit/seed/features/workPlanWindow/planEditHost'
 import { settle } from '@testkit/time/settle'
 
 // The pre-instruction attachment of a Step: the reserved file the server holds, what an upload refusal does, and late answers.
@@ -119,6 +120,7 @@ describe('reserved attachment lifecycle', () => {
 
   it('a closed parent and reopened parent still wait for the old upload; late response never enters the new draft', async () => {
     await openStep(server)
+    const oldWindow = win().id
     const held = server.holdNextUpload()
     await chooseFile()
     expect(disabled(q('wp-step-save', child()))).toBe(true)
@@ -126,8 +128,12 @@ describe('reserved attachment lifecycle', () => {
     await confirm()
     expect(workPlanStepPending(PLAN_DOC)).toBe(true)
     await open()
+    expect(win()).toBeUndefined()
     await fill(q('wp-edit-default-note'), 'new parent')
     expect(disabled(q('wp-edit-save'))).toBe(true)
+    await pencil('c_t1|main')
+    expect(win().id).not.toBe(oldWindow)
+    expect(win().draft.preInstructionAttachment?.original_filename).toBe('brief.txt')
     held.release(apiFake.ok({ reference: refFile('late.txt') }))
     await settle(2)
     expect(win().draft.preInstructionAttachment?.original_filename).toBe('brief.txt')

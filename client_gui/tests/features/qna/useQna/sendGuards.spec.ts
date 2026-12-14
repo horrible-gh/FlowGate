@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { settle } from '@testkit/time/settle'
 import { serverError } from '@testkit/network/httpErrors'
 import { qnaProbeMount } from '@testkit/seed/features/qna/qnaProbe'
 import { qnaServer } from '@testkit/seed/features/qna/qnaServer'
@@ -15,7 +16,7 @@ beforeEach(() => {
 // Sending waits for the document read: not only the window's form, the send functions themselves.
 describe('sending while the document is not known to be current', () => {
   it.each([
-    ['the document read not back', () => void server.holdNext('document'), 'reason.body_unconfirmed'],
+    ['the document read not back', () => server.holdNext('document'), 'reason.body_unconfirmed'],
     ['the document read failed', () => server.failReads('document', serverError()), 'reason.body_unconfirmed'],
     [
       'the AI activity read failed and the document read says superseded',
@@ -26,7 +27,7 @@ describe('sending while the document is not known to be current', () => {
       'reason.history',
     ],
   ] as const)('sends nothing when %s, and keeps reading and asking', async (_label, arrange, reason) => {
-    arrange()
+    const release = arrange()
     const { state } = await qnaProbeMount(qnaTarget())
     expect(state.items?.map((item) => item.id)).toEqual([10, 13, 12, 11])
     expect(state.availability.answer).toEqual({ visible: false, enabled: false, reason })
@@ -36,6 +37,10 @@ describe('sending while the document is not known to be current', () => {
     expect(await state.answer(10, '', ['o1'])).toBe(false)
     expect(await state.requestAi(13, null)).toBe(false)
     expect(server.writes()).toEqual([])
+    if (typeof release === 'function') {
+      release()
+      await settle(3)
+    }
   })
 
   it('sends once the document is current, and closes answering again after a failed document read until one is back', async () => {

@@ -12,7 +12,7 @@
         :is-archived="locks.isArchived"
       />
       <div class="mconv-panel">
-        <!-- One head row: [채팅 목록] · 프로젝트 › 플로우 ▾ · [새 채팅]. The Flow lock goes in as the PC's right Dock gives
+        <!-- One head row: [Chat list] · Project › Flow ▾ · [New chat]. The Flow lock goes in as the PC's right Dock gives
              it (sourceLocked / flowRunning), so the source modes wait while the Flow's Graph run holds it. -->
         <ConversationPanel
           :project-id="flow.projectId"
@@ -30,7 +30,7 @@
           @toggle-attachments="flowAttachmentUi.toggle?.()"
         >
           <template #header-title>
-            <!-- Tablet only: ☰ shows / folds the list sidebar (upright: opens the drawer), ⑂ opens / closes Git · 파일. -->
+            <!-- Tablet only: ☰ shows / folds the list sidebar (upright: opens the drawer), ⑂ opens / closes Git · Files. -->
             <button
               v-if="chrome?.visible"
               type="button"

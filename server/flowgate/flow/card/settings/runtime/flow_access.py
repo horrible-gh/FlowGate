@@ -72,14 +72,14 @@ def ai_exists(provider_id: str) -> bool:
 
 
 def ai_of_another_user(provider_id: str, user_id: Optional[str]) -> bool:
-    """F138: ``provider_id`` is a personal AI that ``user_id`` does not own. Only its owner may put a personal AI
+    """``provider_id`` is a personal AI that ``user_id`` does not own. Only its owner may put a personal AI
     on a card (it runs on the owner's Agent), the rule the role fields already apply (``availability.ACCOUNT``)."""
     row = db_ai_providers.get_public_row(provider_id)
     return bool(row and row.get("owner_scope") == "user" and row.get("owner_user_id") != user_id)
 
 
 def team_exists(ai_group_id: str, user_id: Optional[str] = None) -> bool:
-    """An AI group the requester may see (F90-49): the administrator's groups and ``user_id``'s own groups. Without a
+    """An AI group the requester may see: the administrator's groups and ``user_id``'s own groups. Without a
     requester only the administrator's groups count; another user's own group never does."""
     from flowgate.ai.groups import service as ai_group_service
     return ai_group_service.visible_row(ai_group_id, user_id) is not None

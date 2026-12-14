@@ -1,5 +1,5 @@
 /**
- * A 자동 배치 whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
+ * A auto-layout whose extra read (the whole Flow, or a root document of a v0.1 Flow) answers late moves nothing when, meanwhile,
  * it was cancelled (the Shell's freeform), the session was disposed, or a read replaced the Graph it was asked for (a retry,
  * a change elsewhere, the re-read of an ignored / failed save, a reset). No card moves, no layout save goes out and no undo
  * entry is made; the next auto-layout lays the Graph now shown out from its own input.
@@ -96,20 +96,20 @@ function start() {
     return { center, shown, positions, scatter }
   }
 
-  return { server, watch, settleSaves, savesOf, stored, serverShown, openSession }
+  return { server, watch, clock, settleSaves, savesOf, stored, serverShown, openSession }
 }
 
-// The last column is where 가로 자동정렬 puts the shown cards: after the chain, the documents in one row below it;
+// The last column is where horizontal auto-align puts the shown cards: after the chain, the documents in one row below it;
 // a hidden document keeps its slot and its real place.
 const HELD_READS = [
   ['the whole Flow read (a hidden conversation)', 'p.ui.0021', () => documentsFlow('p.ui.0021'), 'whole',
     { 'doc:p.ui.0021.0001-R': [0, 0], 'doc:p.ui.0021.0003-D': [520, 0] }],
   ['the root document read (a replaced v0.1 root)', 'p.ui.0022', () => replacedRootFlow('p.ui.0022'), 'document',
-    { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 200], 'doc:p.ui.0022.0004-D': [260, 200] }],
+    { 'doc:p.ui.0022.0005-R': [0, 0], 'doc:p.ui.0022.0003-D': [0, 216], 'doc:p.ui.0022.0004-D': [260, 216] }],
 ] as const
 
-describe('a late 자동 배치 answer moves nothing once it no longer belongs to the shown Graph', () => {
-  it.each(HELD_READS)('cancelAutoLayout (자율형) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
+describe('a late Auto layout answer moves nothing once it no longer belongs to the shown Graph', () => {
+  it.each(HELD_READS)('cancelAutoLayout (Freeform) while waiting on %s', async (_title, flowId, flow, held, laidOut) => {
     const { server, settleSaves, savesOf, serverShown, openSession } = start()
     const { center, positions, scatter } = await openSession(flowId, flow())
     expect(scatter()).toBe(true)
@@ -166,20 +166,24 @@ describe('a late 자동 배치 answer moves nothing once it no longer belongs to
   const REREADS = [
     ['retryGraph', async (center: Session, flowId: string) => center.retryGraph(flowId)],
     ['a change elsewhere', async (_center: Session, flowId: string, watch: { changes: ChangeHandlers | null }) => watch.changes!.changed(flowId)],
-    ['an ignored layout save', async (center: Session, flowId: string, _watch: { changes: ChangeHandlers | null }, saveAnswer: (answer: 'ok' | 'ignored' | 'fail') => void) => {
+    ['an ignored layout save for a retired document', async (center: Session, flowId: string, _watch: { changes: ChangeHandlers | null }, saveAnswer: (answer: 'ok' | 'ignored' | 'fail') => void) => {
       saveAnswer('ignored')
-      center.moveNode(flowId, `doc:${flowId}.0001-R`, 2100, 1600)
+      center.moveNode(flowId, `doc:${flowId}.0003-D`, 2100, 1600)
     }],
-    ['a failed layout save', async (center: Session, flowId: string, _watch: { changes: ChangeHandlers | null }, saveAnswer: (answer: 'ok' | 'ignored' | 'fail') => void) => {
+    ['a failed layout save retried for a retired document', async (center: Session, flowId: string, _watch: { changes: ChangeHandlers | null }, saveAnswer: (answer: 'ok' | 'ignored' | 'fail') => void, clock: FakeClock) => {
       saveAnswer('fail')
-      center.moveNode(flowId, `doc:${flowId}.0001-R`, 2100, 1600)
+      center.moveNode(flowId, `doc:${flowId}.0003-D`, 2100, 1600)
+      await clock.advance(LAYOUT_SAVE_DELAY_MS)
+      await settle(3)
+      saveAnswer('ignored')
+      await clock.advance(1000)
     }],
     ['a reset (reloadDraft)', async (center: Session, flowId: string) => center.reloadDraft(flowId)],
   ] as const
 
-  it.each(REREADS)('a read after %s replaced the Graph: the old whole Flow is not laid over the new one', async (_title, reread) => {
+  it.each(REREADS)('a read after %s replaced the Graph: the old whole Flow is not laid over the new one', async (title, reread) => {
     const flowId = 'p.ui.0023'
-    const { server, watch, settleSaves, savesOf, openSession } = start()
+    const { server, watch, clock, settleSaves, savesOf, openSession } = start()
     const { center, positions, scatter } = await openSession(flowId, documentsFlow(flowId))
     expect(scatter()).toBe(true)
     await settleSaves()
@@ -190,9 +194,10 @@ describe('a late 자동 배치 answer moves nothing once it no longer belongs to
     expect(server.heldCount()).toBe(1)
     server.flows[flowId] = documentsFlow(flowId, { replaced: true })
     const reads = server.collapsedReads()
-    await reread(center, flowId, watch, (answer) => { server.saveAnswer = answer })
+    await reread(center, flowId, watch, (answer) => { server.saveAnswer = answer }, clock)
     await settleSaves()
-    expect(server.collapsedReads()).toBe(reads + 1)
+    // An ignored key is checked for existence before the re-read replaces the shown graph.
+    expect(server.collapsedReads()).toBe(reads + (title.includes('retired document') ? 2 : 1))
     server.saveAnswer = 'ok'
     const replaced = { [`doc:${flowId}.0001-R`]: [0, 0], [`doc:${flowId}.0004-D`]: [520, 0] }
     expect(positions()).toEqual(replaced)
@@ -235,7 +240,7 @@ describe('a late 자동 배치 answer moves nothing once it no longer belongs to
     expect(scatter()).toBe(true)
     expect(await center.autoLayout(flowId, 'horizontal')).toBe(true)
     // the chain R -> slot, then the shown document below it (its slot 0 is the hidden CH's).
-    expect(positions()).toEqual({ [`doc:${flowId}.0001-R`]: [0, 0], slot_31: [260, 0], [`doc:${flowId}.0003-D`]: [520, 200] })
+    expect(positions()).toEqual({ [`doc:${flowId}.0001-R`]: [0, 0], slot_31: [260, 0], [`doc:${flowId}.0003-D`]: [520, 216] })
   })
 
   it('with nothing in between, the late answer still lays the cards out and saves them', async () => {

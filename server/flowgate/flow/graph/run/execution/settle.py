@@ -63,7 +63,7 @@ whose automatic completion path failed (kind ``system_error``) is the error fami
 reconciliation, never a person's wait. The order is now ``completed``, ``no_targets``, ``waiting_confirm``,
 ``needs_intervention``, ``gate_publish``, ``merge_conflict``, ``error``, ``blocked_recovery``, ``blocked_rejected``,
 ``hold``, ``step_done``, ``needs_intervention`` for an unowned open review loop, else ``no_targets``.
-F98-6: confirmed questions in the current attempt/stage loop suppress that card's intervention and orphan
+confirmed questions in the current attempt/stage loop suppress that card's intervention and orphan
 classification. With no other wait, the existing step_done/no_targets rules apply; the card retains its Q marker.
 A run that went idle before stores ``waiting_approval``; it is read as
 ``waiting_confirm`` when a gate of the run is open for its decision, else ``needs_intervention`` (``reason_as_read``) and
@@ -115,7 +115,7 @@ def _node_type(ctx, key: str) -> Optional[str]:
 
 
 def _join_card(ctx, key: str) -> bool:
-    """F116-4: a join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
+    """A join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
     an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
     dispatch, an intervention or a confirm wait."""
     return _node_type(ctx, key) == JOIN_NODE_TYPE
@@ -191,7 +191,7 @@ def _needs_intervention(ctx, row: dict) -> bool:
         return False                                                      # T-2 rework: its error family first
     if row["status"] == "open":
         if kind == engine.NEEDS_INTERVENTION:
-            return True                                                   # v02gui.0015 T3: answered, the action not taken
+            return True                                                   # answered, the action not taken
         from flowgate.flow.graph.ports import card_settings_ports
         judged = card_settings_ports.stage_waits(ctx.flow_id, row)       # an assigned attempt's stage
         if judged == card_settings_ports.STAGE_UNREADABLE:
@@ -273,10 +273,10 @@ def _assignment_unreadable(ctx, row: dict) -> bool:
 
 
 def working(ctx, rows: list[dict]) -> bool:
-    """Only requested/running AI executions count; a person's approval wait does not. the earlier implementation: so does an execution's
+    """Only requested/running AI executions count; a person's approval wait does not. So does an execution's
     run-end hand-off in flight on a running / paused run (``execution_store.handing_off``) — between an execution's
     ledger end and the stage that follows it (the result stage after its instruction, the result's review or approval)
-    the run is not idle. It never wakes an idle run. the earlier implementation: neither is a running / paused run with an approved result
+    the run is not idle. It never wakes an idle run. Neither is a running / paused run with an approved result
     whose merge is pending or in progress (``result_merge.in_progress``). An idle run is woken by its integration
     itself (``result_merge._wake``), never by a settlement."""
     from flowgate.flow.graph.run.execution import store as execution_store
@@ -302,10 +302,10 @@ def working(ctx, rows: list[dict]) -> bool:
 
 
 def _qa_held(ctx, rows: list[dict]) -> bool:
-    """F57 ⓪ (0001-R 4.3.2, Q-5/Q-6/Q-8): an open card of the run whose own AI asked a question an AI holds now — its
+    """an open card of the run whose own AI asked a question an AI holds now — its
     responder answers it, or no responder claimed it yet and the next dispatch puts it to an AI
     (``run_service.qa_responding_nodes``, bounded). The question is part of the run: a running run stays running (the
-    band tells "Q 답변 중", 다음 단계 / 전체 실행 are refused as for any running run, 일시정지 / 중지 are offered, and no
+    band tells "Answering Q", Next Step / Run All are refused as for any running run, Pause / Stop are offered, and no
     "the command ended" notice is shown) instead of going idle as a person's wait. Only for a running / paused run, as
     the other hand-offs above: it never wakes an idle run. Only the open ``rows`` the caller read are judged (none: no
     read); a question handed to a person, failed, answered, or a failed read is not held — the run goes idle as before."""
@@ -321,7 +321,7 @@ def _qa_held(ctx, rows: list[dict]) -> bool:
 
 
 def _qa_held_past(ctx, rows: list[dict]) -> bool:
-    """F57 ⓪ rule 4 (0001-R 4.3.1): a card past its step (no longer open) whose own AI's question an AI still holds
+    """a card past its step (no longer open) whose own AI's question an AI still holds
     keeps a running / paused run working, as ``_qa_held`` does for an open card: the run does not end with it."""
     past = [r for r in rows or () if r.get("status") != "open" and r.get("node_key")]
     blocked = question_blocked(ctx, past) if past else frozenset()      # one Flow-wide read first
@@ -355,7 +355,7 @@ QUESTIONS_UNREAD = _QuestionsUnread()
 
 
 def question_blocked(ctx, rows: list[dict]) -> frozenset:
-    """F57 ⓪ rule 4 (0057 0001-R 4.3.1, Q-4): the run's nodes whose own AI's question is still the AI's turn
+    """the run's nodes whose own AI's question is still the AI's turn
     (``question_turn.blocking_nodes``) — their successors are not opened and the run does not complete while one is
     left. A question handed to a person (rule 3, no other AI, or stopped by a person) never blocks; an AI-side failure
     blocks however many retries it took (rule 2). A failed read is ``QUESTIONS_UNREAD`` — never "nothing blocks": no
@@ -422,21 +422,21 @@ def _orphaned_review_loop(ctx, row: dict) -> bool:
 def idle_reason(ctx, rows: list[dict], state) -> str:
     """Why a run with no work going on and nothing its command may open is idle (the order: module docstring).
     IDLE_GATE_PUBLISH means a parked reservation with no other human wait; priority stays unchanged.
-    F137: a discarded card's row waits for nothing and blocks nothing: it is left out."""
+    A discarded card's row waits for nothing and blocks nothing: it is left out."""
     gone = getattr(state, "discarded", frozenset())
     if gone:
         rows = [r for r in rows if r.get("node_key") not in gone]
     complete, reason = _completion(ctx, state)
     blocked = question_blocked(ctx, rows) if complete else frozenset()
     if blocked is QUESTIONS_UNREAD:
-        # F57 ⓪ rule 4: whether a question is still the AI's is unknown — never "completed" on a failed read; the
+        # whether a question is still the AI's is unknown — never "completed" on a failed read; the
         # error family until a later settlement reads the questions (an idle run's reason is judged again then). An
         # idle run keeps the reason it has: a failed read changes nothing that was judged with the questions read.
         _log.info("graph run not completed run=%s: its questions could not be read", ctx.run_id)
         run = getattr(ctx, "run", None) or {}
         return (run.get("idle_reason") if run.get("status") == engine.IDLE else None) or IDLE_ERROR
     if blocked:
-        # F57 ⓪ rule 4: never "completed" with a question still the AI's (no AI holds it now: nothing claimed it in
+        # never "completed" with a question still the AI's (no AI holds it now: nothing claimed it in
         # time) — a person sees the card and its Q (``question_state``) instead of a run that ended without its answer
         _log.info("graph run not completed run=%s: a card's question is still the AI's turn", ctx.run_id)
         return IDLE_NEEDS_INTERVENTION
@@ -478,7 +478,7 @@ def _candidates(ctx, state) -> list[str]:
     found = scheduling.confirmed_inputs_ready(ctx, engine.command_candidates(ctx.revision, state), state)
     waiting = {p.node_key for p in state.pending}
     if found:
-        # F57 ⓪ rule 4 (0057 0001-R 4.3.1, Q-4): the next card waits for the answer its predecessor's AI asked for
+        # the next card waits for the answer its predecessor's AI asked for
         blocked = question_blocked(ctx, engine.node_runs(ctx.run_id))
         if blocked is QUESTIONS_UNREAD:
             return []                                        # unknown which one waits: none is opened until read
@@ -543,7 +543,7 @@ def _end_cleanup(ctx) -> None:
 
 
 def _line_cleanup(ctx) -> None:
-    """F116-3: after the completion's commit, outside every guard, the run's line branches are settled
+    """After the completion's commit, outside every guard, the run's line branches are settled
     (``lines.end_of_run``): a line the Flow branch holds is closed, an unmerged one keeps its branch for the branch
     merge and loses its worktree. Never raises into the completion."""
     jobs = getattr(ctx, "jobs", None)
@@ -598,10 +598,10 @@ def settle_run(ctx) -> None:
             if value == IDLE_COMPLETED:
                 _end_cleanup(ctx)
             if before == IDLE_GATE_PUBLISH:
-                _tell_stopped(ctx, str(value))                   # F95: the apply work it waited on is over
+                _tell_stopped(ctx, str(value))                   # the apply work it waited on is over
 
 
-# F95: a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
+# a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
 # on (its end settles the run again); a Stop never comes here (``stopped`` is set by the Stop itself).
 _NO_WAKE = (IDLE_GATE_PUBLISH, IDLE_STOPPED)
 

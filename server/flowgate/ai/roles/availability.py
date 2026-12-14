@@ -1,4 +1,4 @@
-"""L-1 §2.2: account selection and card execution availability; public views only."""
+"""Account selection and card execution availability; public views only."""
 from flowgate.ai.roles.role_reads import ai_providers, workspace_service, isolated_read
 
 ACCOUNT, CARD = "account", "card"
@@ -10,7 +10,7 @@ def lookup(provider_id):
 
 def _personal_runnable(row):
     """a user's own AI assigned to a remote Agent runs on that Agent: a remote CLI, or
-    (F130) a remote API whose model calls that Agent makes. (F130) A local API runs too: this
+    a remote API whose model calls that Agent makes. A local API runs too: this
     server makes its calls, for its owner only and toward public addresses only. A local CLI
     does not (it would run a program on this server).
     The card's run start (admission.start_run, requester = the run starter) still refuses it
@@ -33,7 +33,7 @@ def check_availability(provider_id, level, user_id=None, project_id=None):
             return None if (row.get("owner_scope") == "system" or row.get("owner_user_id") == user_id) else "not_selectable"
         runnable_personal = row.get("owner_scope") != "system" and _personal_runnable(row)
         allowed = workspace_service.allowed_resource_ids(project_id, "provider")
-        # The workspace allowlist governs shared AI; a runnable own AI is exempt (approved (A)).
+        # The workspace allowlist governs shared AI; a runnable own AI is exempt.
         if allowed is not None and provider_id not in allowed and not runnable_personal:
             return "not_allowed_in_project"
         if row.get("owner_scope") != "system" and not runnable_personal:
@@ -45,8 +45,8 @@ def check_availability(provider_id, level, user_id=None, project_id=None):
         return "registry_unreadable"
 
 
-# F138 v3 (시안 qek7riij v3 §2): the role assignment stage's cause of an unusable card AI (``check_availability``) as the
-# refusal reason code the screens word -- the run result window's cause box and the AI 사용 불가 badge, the same codes
+# Translate the role assignment stage's cause of an unusable card AI (``check_availability``) to the
+# refusal reason code the screens word -- the run result window's cause box and the unavailable AI badge, the same codes
 # as a start refusal (``ai_disabled`` ...). ``inactive`` splits by whose AI it is (a personal AI's owner or an admin
 # turned it off). Any other cause has no reason code (None: shown as before).
 ASSIGNMENT_REFUSAL_REASONS = {"deleted": "ai_deleted", "not_allowed_in_project": "ai_not_allowed",

@@ -1,5 +1,5 @@
-// 내 카드 실행 시간 (flowgate.v02test.0123 F123-3): the load / save logic behind 설정 › 내 설정 › 카드 실행 시간, over
-// GET/PATCH /api/v1/me/card-run-defaults (the signed-in person only; F123-2 builds the server side). It follows
+// Personal card execution times: load/save logic behind the personal card execution settings, over
+// GET/PATCH /api/v1/me/card-run-defaults (the signed-in person only). It follows
 // ./myAiPreferences: the caller passes its own fetch / save (server calls stay in each feature's api module), a change is
 // shown at once and saved at once, the server's answer (same shape as GET) replaces it and a failure puts the previous
 // back. No module-wide state: each screen reads the server when it opens.
@@ -10,7 +10,7 @@ import { ref, type Ref } from 'vue'
 
 export type CardRunDefaultsField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec' | 'code_case_timeout_sec'
 
-/** In screen order: 작업 카드 (실행 제한 시간 · 검증 1회 시간), then 테스트카드 (AI 판정 1회 시간 · 코드 케이스 시간 제한). */
+/** In screen order: work cards (execution timeout and per-verification timeout), then test cards (per-AI-judgment and per-code-case timeouts). */
 export const CARD_RUN_DEFAULTS_FIELDS: readonly CardRunDefaultsField[] = ['time_limit_sec', 'verify_run_sec', 'ai_judge_run_sec', 'code_case_timeout_sec']
 
 /** The system values the contract starts from (used only while the server has not answered). */

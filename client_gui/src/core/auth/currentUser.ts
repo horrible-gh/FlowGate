@@ -24,7 +24,7 @@ import {
 // is no administrator". Screens that only an administrator may see (Settings: Project/System)
 // wait while it is `loading` and treat every other state without `isAdmin` as not allowed.
 //
-// v02test.0090 (card 5): the answer also carries the server's own judgment — `capabilities` (the
+// The answer also carries the server's own judgment — `capabilities` (the
 // system-scope actions this person may do, one entry per permission ID), the teams the person is in
 // and the projects they hold a role on. The screens only read these values; they never work out a
 // permission from a role name. An older server sends none of the three: the fields stay absent and
@@ -67,7 +67,7 @@ export interface CurrentUser {
   capabilities?: CapabilityBlock
   teams?: readonly MyTeam[]
   projects?: readonly MyProject[]
-  /** v02test.0090: 'os' = signs in with an OS account (no FlowGate password). Absent from an older server. */
+  /** 'os' = signs in with an OS account (no FlowGate password). Absent from an older server. */
   authSource?: 'local' | 'os'
 }
 
@@ -89,7 +89,7 @@ const status = ref<CurrentUserStatus>('idle')
 
 function unwrap(data: unknown): MeResponse | null {
   if (!data || typeof data !== 'object') return null
-  // Tolerate an enveloped `{ data: {...} }` body the same way the the earlier implementation placeholder did.
+  // Tolerate an enveloped `{ data: {...} }` body the same way the earlier implementation placeholder did.
   const inner = 'data' in data ? (data as { data: unknown }).data : data
   return inner && typeof inner === 'object' ? (inner as MeResponse) : null
 }

@@ -106,7 +106,7 @@ _CHAIN_END_MESSAGES = {
         "{doc_id} registered. Review mode: the run waits for the human go before advancing. "
         "Do NOT continue — end this session now."
     ),
-    # Not in §2.12's table, which lists only the branches that stop on their own account. A
+    # A
     # user pause stops the worker just as hard, and leaving it on the default "You may end the
     # session." would leave the mention's "keep going" standing unopposed.
     "user_paused": (
@@ -118,7 +118,7 @@ _CHAIN_END_MESSAGES = {
 
 
 def _chain_message(chain: dict, doc_id: str) -> Optional[str]:
-    """Which sentence the worker gets, in L0007 §2.12's exact order.
+    """Select the worker response in priority order.
 
     A token in hand outranks everything — a semi-manned chain really does have to keep going.
     Otherwise, if the chain stopped, say so: the default "You may end the session." is far too
@@ -145,7 +145,7 @@ def settle_completed_step(
     to_end: bool = False,
     locale: Optional[str] = None,
 ) -> dict:
-    """What happens after a step's output is accepted (0414 L0008 §2.7).
+    """What happens after a step's output is accepted.
 
     Auto-approve -> target reached? -> user pause? -> continue. This used to live inline in
     _continuation_self_chain, which was fine while there was one caller. There are two now:
@@ -158,7 +158,7 @@ def settle_completed_step(
     flag; by the time the engine gets here the hop that carried it has already finished, so
     it reads the durable paused row instead. The ORDER — pause checked after approval and
     before the next hop — is identical either way, which is the part that matters
-    ("finish the in-progress step" includes its approval, P0008 S4/S5).
+    ("finish the in-progress step" includes its approval).
 
     Returns {"outcome": "completed" | "paused" | "continue" | "stopped", "stop_code", ...}.
     Never raises: the submitted document is already saved, and only the CONTINUATION stops.
@@ -320,8 +320,7 @@ def settle_completed_step(
         except Exception:
             import LogAssist.log as logger
             logger.warning("[inbox] paused-row cleanup on chain end failed (ignored)")
-        # R0001 group 0125 / NR0003 recommendation  1: record the explicit "연속작업 종료" signal that the
-        # system previously lacked entirely. State-board aggregation only —
+        # Record the explicit continuous-work-ended signal. State-board aggregation only —
         # never a notification-feed event. Best-effort: a logging failure must not turn the
         # already-saved continuous run's clean stop into an error.
         try:

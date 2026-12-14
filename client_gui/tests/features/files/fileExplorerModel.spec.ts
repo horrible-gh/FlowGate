@@ -10,7 +10,7 @@ import {
   toStatusMap,
 } from '@/features/files/fileExplorerModel'
 
-// The pure "전체 / 변경됨 / 찾기" rules behind the Designer File Explorer, pinned without Vue or a store.
+// The pure "All / Changed / Find" rules behind the Designer File Explorer, pinned without Vue or a store.
 function node(path: string, type: 'folder' | 'file' = 'file'): FlowFileNode {
   const segs = path.split('/')
   const parent = segs.slice(0, -1).join('/')

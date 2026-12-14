@@ -1,4 +1,4 @@
-// Environment Settings (환경 설정) domain types — mirrors the server's
+// Environment Settings (Preferences) domain types — mirrors the server's
 // /api/v1/workspaces and /api/v1/system/{users,security} payloads.
 
 import type { CapabilityBlock, MyProject, MyTeam } from '@/core/auth/currentUser'
@@ -55,7 +55,7 @@ export interface WorkspaceMember {
   last_login_at: string | null
   joined_at: string | null
   project_count: number
-  /** v02test.0090 F90-45: the role of the direct row; null = in only through teams (absent from an older server). */
+  /** the role of the direct row; null = in only through teams (absent from an older server). */
   direct_role?: WorkspaceRole | null
   /** How the person is in the workspace: directly and / or through the teams added to it. */
   sources?: WorkspaceMemberSource[]
@@ -119,7 +119,7 @@ export interface SystemUserWorkspace {
   role: WorkspaceRole
 }
 
-/** v02test.0090: how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
+/** how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
 export type AuthSource = 'local' | 'os'
 
 export interface SystemUser {
@@ -159,14 +159,14 @@ export interface SystemUsersResponse {
   workspaces: { workspace_id: string; name: string }[]
 }
 
-/** POST /system/users. the earlier change the earlier implementation: the screen no longer picks a workspace, so the
+/** POST /system/users. the screen no longer picks a workspace, so the
  *  body carries no workspace_id at all (not even an empty one); the server's field stays. */
 export interface CreateUserInput {
   name: string
   email: string
   start: 'invite' | 'password'
   is_admin: boolean
-  /** v02test.0090: 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
+  /** 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
   auth_source?: AuthSource
   /** The OS account name (DOMAIN\user or user) of an OS user; the server normalises it. */
   username?: string
@@ -210,7 +210,7 @@ export interface SecurityResponse {
   signed_out?: number
 }
 
-// ── 시스템 › 일반 (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
+// ── System › General ─────────────────────────────
 
 /** GET /system/storage-root (storage/paths.describe_storage_root). Read only here. */
 export interface SystemStorageRoot {
@@ -232,7 +232,7 @@ export interface SystemSettingRow {
 
 export type ScratchUnit = 'minute' | 'hour' | 'day'
 
-// ── 시스템 › System Agent (flowgate.v02.0076 T#4, D §2.6) ─────────────────────
+// ── System › System Agent ─────────────────────
 
 export type AgentLocation = 'local' | 'remote'
 export type AgentCapability = 'ai_cli' | 'ai_api' | 'storage'
@@ -299,7 +299,7 @@ export interface AgentEnrollment {
   expires_at: string
 }
 
-// ── Project lookup · 시스템 › 전체 프로젝트 (flowgate.v02.0076 T#5, D §2.3/§2.4/§2.8) ─────
+// ── Project lookup · System › All Projects ─────
 
 /** One module of a project row (GET /projects attaches `name` and `title`). */
 export interface ProjectModuleRef {
@@ -343,12 +343,12 @@ export interface ProjectGitConfig {
   has_secret: boolean
 }
 
-/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is 미설정, not an error. */
+/** GET /projects/{project_id}/git/config. `configured: false` with `config: null` is Not configured, not an error. */
 export type ProjectGitConfigView =
   | { configured: true; config: ProjectGitConfig }
   | { configured: false; config: null }
 
-// ── v02test.0090 card 5: teams, project members and the change protocol ─────────────
+// ── teams, project members and the change protocol ─────────────
 
 /** The four fixed project roles (the server stores nothing else). */
 export type ProjectRoleId = 'role_admin' | 'role_developer' | 'role_reviewer' | 'role_viewer'
@@ -448,7 +448,7 @@ export interface ProjectTeamRole {
   role_id: string
 }
 
-// ── v02test.0090 F90-45: teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
+// ── teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
 
 /** A team's role in a workspace; a team is never Owner. */
 export type WorkspaceTeamRole = Exclude<WorkspaceRole, 'owner'>
@@ -504,7 +504,7 @@ export interface TeamCatalogDetail {
   members: WorkspaceTeamMember[]
 }
 
-// ── System › 환경변수 · PATH (flowgate.v02test.0114, common contract of cards 1~5) ──
+// ── System › Environment variables · PATH ──
 
 /** A row of GET /env-vars. `value` is always null for a secret row (read it with GET /env-vars/{id}/value). */
 export interface EnvVar {

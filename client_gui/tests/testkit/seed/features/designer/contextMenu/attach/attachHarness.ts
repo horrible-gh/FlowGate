@@ -1,6 +1,7 @@
 // Mounts the Designer context menu connector over a real Center session with an editable draft Graph (fake source),
 // the real Center, the real Palette and the real menu view; gives readers for the cards, lines and tabs.
-import { defineComponent, h, ref, type PropType, type Ref } from 'vue'
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
+import { defineComponent, h, onBeforeUnmount, ref, type PropType, type Ref } from 'vue'
 import type { VueWrapper } from '@vue/test-utils'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
 import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
@@ -12,6 +13,7 @@ import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
 import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_ARRANGE_GROUPS, isMenuCommandEnabled, type DesignerArrangeCommand } from '@/features/designer/top/designerTop'
 import type { ArrangeKind } from '@/features/designer/center/arrange/arrangeNodes'
+import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { prepareCanvasEnvironment } from '@testkit/seed/features/designer/contextMenu/attach/shellMount'
 import { settle } from '@testkit/time/settle'
@@ -98,7 +100,7 @@ export function makeSource(editable = true, hold = false, server = false) {
 export interface Calls {
   selectAll: string[]
   groupCreate: number
-  flowCreate: string[]
+  flowCreate: Array<[string, string]>
   palette: PaletteItemDefinition[]
   /** Alignment · layout / alignment reaching the Edit menu path (flowId, command). */
   arrange: Array<[string, string]>
@@ -120,6 +122,7 @@ const Harness = defineComponent({
     layout: { type: Object as PropType<Ref<string>>, required: true },
   },
   setup(props) {
+    onBeforeUnmount(() => props.center.dispose())
     const menu = useDesignerContextMenu({
       center: props.center,
       projectId: () => props.center.state.projectId,
@@ -130,7 +133,7 @@ const Harness = defineComponent({
       },
       openGroupCreate: () => { props.calls.groupCreate += 1 },
       copyDocumentId: (docId) => { props.calls.copied.push(docId) },
-      openFlowCreate: (groupId) => { props.calls.flowCreate.push(groupId) },
+      openFlowCreate: (projectId, groupId) => { props.calls.flowCreate.push([projectId, groupId]) },
       selectPalette: (picked) => { props.calls.palette.push(picked) },
       // The Shell's Edit menu alignment / layout as the Designer Shell lends it (rule: isMenuCommandEnabled with the open
       // Flow and its selected count; path: the Center's arrangeNodes).
@@ -169,6 +172,17 @@ export interface HarnessOptions {
 }
 
 export async function mountHarness(options: HarnessOptions = {}) {
+  serveIdleCanvasCompanions()
+  serveIdleCanvasCompanions('q')
+  // F154: detail and copy/multi-settings can read the real settings endpoints. These fixture cards
+  // have no stored overrides or assigned roles to copy.
+  apiFake.on('GET /api/v1/ai-invoke/providers', apiFake.ok({ providers: [], default_provider_id: null }))
+  apiFake.on('GET /api/v1/flows/:flow/nodes/:node/settings', apiFake.ok({
+    card_kind: 'run', settings_version: 0, context: { run_id: null, graph_revision_no: null, draft_version: 1 },
+    locked: false, node_running: false, settings_capability: { editable: true, reason: null },
+    fields: {}, ai_roles: { options_state: 'ok', options: [], roles: {} },
+  }))
+  apiFake.on('GET /api/v1/groups/:group/git/execution', apiFake.ok({ ok: true, result: {} }))
   prepareCanvasEnvironment()
   const { source, state } = makeSource(options.editable ?? true, options.hold ?? false, options.server ?? false)
   const center = createDesignerCenterSession({

@@ -16,7 +16,7 @@ _LEASE_TZ = timezone(timedelta(hours=9))
 
 
 def stamp_us() -> str:
-    """F175-7: the lease's acquired_at and the startup reclaim's boundary, in microseconds.
+    """The lease's acquired_at and the startup reclaim's boundary, in microseconds.
 
     Every other lease stamp stays whole seconds. With seconds on both sides a lease the dead process took in the very
     second this process started compares equal to the boundary and escaped the reclaim; with microseconds it sorts
@@ -28,7 +28,7 @@ def stamp_us() -> str:
 
 class RunIdCollision(Exception):
     """A caller tried to stamp a run_id onto a lease row that another row already
-    carries (0401 NR0003 §4 / T0004 item 7).
+    carries.
 
     The INSERT's ON CONFLICT target is group_id only (one lease per group), but
     run_id also carries its own UNIQUE index (migration 077 idx_group_ai_leases_run)
@@ -228,7 +228,7 @@ def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None,
     server issued. FlowGate v0.1 shares the table, and its leases are not this
     process's orphans even though they predate its start.
 
-    F175-7: *before_release* (``row -> None``) runs for each reclaimed row while it is still on the table, so the
+    *before_release* (``row -> None``) runs for each reclaimed row while it is still on the table, so the
     caller can act on what the row records (the edit-once restore) before the lease goes. When it raises, that row
     is kept -- not deleted and not returned -- so what it records survives for the next sweep; the other rows go on.
     *before* is a :func:`stamp_us` value, so a lease the dead process took in the startup's own second is reclaimed.
@@ -590,7 +590,7 @@ def release(group_id: str, run_id: str, reason: str = "released") -> bool:
 
 
 def mark_edit_once_commit(group_id: str, run_id: str, user_id: str, committed_at: str) -> bool:
-    """F175-7: keep an edit-once chat call's commit (user, microsecond stamp) on its lease row, so the startup
+    """Keep an edit-once chat call's commit (user, microsecond stamp) on its lease row, so the startup
     reclaim can still give the one time back after a restart (admission_recovery). Released with the row.
 
     Admission runs this inside the commit's own transaction and rolls the commit back when it returns False (no
@@ -608,7 +608,7 @@ def mark_edit_once_commit(group_id: str, run_id: str, user_id: str, committed_at
 
 
 def mark_cancel_requested(group_id: str, run_id: str, at: str) -> bool:
-    """F175-7: a user cancelled this run. Kept on the lease row so the startup reclaim can tell a cancelled call
+    """A user cancelled this run. Kept on the lease row so the startup reclaim can tell a cancelled call
     from one the restart cut off. The first cancel stays; released with the row.
 
     True when the row now records a cancel (this call's or an earlier one), False when this run has no lease row (it

@@ -8,7 +8,7 @@ const node = (id: string, x: number, y: number, extra: Partial<FlowGraphNode> = 
   id, kind: 'design', title: id, x, y, movable: true, ...extra,
 })
 
-describe('정렬 / 균등 분배 of the selected cards', () => {
+describe('Align / Distribute evenly of the selected cards', () => {
   const cards = [node('a', 40, 300), node('b', 300, 100), node('c', 130, 520), node('d', 900, 900)]
   const run = (kind: ArrangeKind, nodes = cards, selected = ['a', 'b', 'c']) =>
     Object.fromEntries(arrangeSelection(nodes, selected, kind).map((p) => [p.nodeId, [p.x, p.y]]))
@@ -44,7 +44,7 @@ describe('정렬 / 균등 분배 of the selected cards', () => {
     expect(run('align-left', outside, ['a', 'b'])).toEqual({ b: [0, 100] })
   })
 
-  it('the Edit menu / Toolbar commands follow the selection size (2 for 정렬, 3 for 균등 분배)', () => {
+  it('the Edit menu / Toolbar commands follow the selection size (2 for Align, 3 for Distribute evenly)', () => {
     const commands = DESIGNER_ARRANGE_GROUPS.flat()
     expect(commands.map((c) => c.slice('edit.'.length))).toEqual([...ARRANGE_KINDS])
     const enabled = (count: number) => commands.filter((c) => isMenuCommandEnabled(c, null, { ...ALL_MENU_TARGETS, selectedCount: count }))
@@ -53,7 +53,7 @@ describe('정렬 / 균등 분배 of the selected cards', () => {
     expect(enabled(2)).toEqual(commands.slice(0, 6))
     expect(enabled(3)).toEqual(commands)
     expect(isMenuCommandEnabled('edit.align-left', null, { project: true, group: false, flow: false, selectedCount: 5 })).toBe(false)
-    // auto-layout (horizontal / 세로 자동정렬) needs the open Flow only.
+    // auto-layout (horizontal / vertical auto-align) needs the open Flow only.
     for (const command of ['edit.auto-layout-horizontal', 'edit.auto-layout-vertical'] as const) {
       expect(isMenuCommandEnabled(command, null, { ...ALL_MENU_TARGETS, selectedCount: 0 })).toBe(true)
       expect(isMenuCommandEnabled(command, null, { project: true, group: false, flow: false })).toBe(false)

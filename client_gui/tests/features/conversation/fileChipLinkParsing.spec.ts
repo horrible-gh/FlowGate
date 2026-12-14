@@ -1,4 +1,4 @@
-// v02test.0074 card "6-화면": the inputs of a file chip, with no screen: the link states the server sends with a turn,
+// the inputs of a file chip, with no screen: the link states the server sends with a turn,
 // the address of a link, the preview kind of a linked file and a person's text with its chips.
 import { describe, expect, it } from 'vitest'
 import { attachmentKeyOf, plainTextWithChips, previewKindOf } from '@/features/conversation/attachmentLinks'

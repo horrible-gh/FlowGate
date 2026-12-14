@@ -50,8 +50,8 @@ async function upload(projectId: string | null = PROJECT) {
 
 const refusalOf = () => workPlanEditWindowOf(PLAN_DOC)!.request.refusal?.() ?? null
 
-describe('[업로드] of a work plan: the window it opens follows the refusal of project.document.update', () => {
-  it('a viewer: the window opens locked with the refusal as the reason, [저장] is off, no import window, nothing is sent', async () => {
+describe('[Upload] of a work plan: the window it opens follows the refusal of project.document.update', () => {
+  it('a viewer: the window opens locked with the refusal as the reason, [Save] is off, no import window, nothing is sent', async () => {
     refused[PROJECT] = VIEWER_SENTENCE
     await upload()
     expect(workPlanEditWindowList().map((win) => win.docId)).toEqual([PLAN_DOC])

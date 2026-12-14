@@ -13,6 +13,7 @@ import { signedIn } from '@testkit/network/signedIn'
 import { SYSTEM_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
+import { STARTUP_ROUTE, STARTUP_VIEW } from '@testkit/seed/features/settings/components/startupFixtures'
 
 export { router }
 
@@ -76,6 +77,7 @@ export async function startSession() {
     { setting_key: 'scratch_ttl_unit', setting_value: 'day', value_type: 'string' },
     { setting_key: 'scratch_ttl_value', setting_value: '7', value_type: 'integer' },
   ] }))
+  apiFake.on(STARTUP_ROUTE, apiFake.ok(STARTUP_VIEW))
   apiFake.on('GET /api/v1/system/agents', apiFake.ok({ agents: [] }))
   apiFake.on('GET /api/v1/projects/p1/storage-root', apiFake.ok({ project_id: 'p1', configured_value: null, project_override: null, effective_value: '/srv/flowgate', effective_source: 'default', env_override: false }))
   apiFake.on('GET /api/v1/projects/p1/git/config', apiFake.ok({ ok: true, configured: false, config: null }))
@@ -86,8 +88,11 @@ export async function startSession() {
 
 const Host = defineComponent({ render: () => h(RouterView) })
 
-export function mountHost(): VueWrapper {
-  return mount(Host, { global: { plugins: [i18n, router], stubs: { teleport: true } } }) as unknown as VueWrapper
+export function mountHost(realTeleport = false): VueWrapper {
+  return mount(Host, {
+    ...(realTeleport ? { attachTo: document.body } : {}),
+    global: { plugins: [i18n, router], stubs: realTeleport ? undefined : { teleport: true } },
+  }) as unknown as VueWrapper
 }
 
 /** Direct entry or refresh: the browser already shows the URL and the router resolves it. */

@@ -11,7 +11,7 @@ import {
 import { draftUserId } from '@/features/conversation/drafts'
 import { loadStickyIds, stickyStorageKey } from '@/features/conversation/quickMessages/useQuickMessages'
 
-// flowgate.v02test.0072 card 3: add / edit / delete on the quick message row itself.
+// add / edit / delete on the quick message row itself.
 describe('permission', () => {
   it('without project.settings.edit there is no add, edit or right-click edit, but the buttons still turn on and off', async () => {
     serveComposerReplies(LIST)

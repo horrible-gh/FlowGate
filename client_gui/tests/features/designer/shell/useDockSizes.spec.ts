@@ -46,12 +46,14 @@ describe('saved Dock sizes', () => {
 
   it('a read that takes too long stops hiding the Body', async () => {
     const clock = fakeClock()
-    serveSizedShell(SAVED).holdReads()
+    const read = serveSizedShell(SAVED).holdReads()
     const { wrapper } = await mountSizedShell(null)
     expect(awaitingSizes(wrapper)).toBe(true)
     await clock.advance(1500)
     await settle()
     expect(awaitingSizes(wrapper)).toBe(false)
+    read.release()
+    await settle(6)
   })
 
   it('saves once when the handle is let go, not while dragging', async () => {

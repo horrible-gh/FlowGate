@@ -16,8 +16,8 @@ import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
-// The `Base 반영` tab of the Git modeless in the real panel over in-memory sources: the first look and
-// its controls, the target choice and its "확인 중" state, `머지` / `머지 + Push` with their dialogs, the
+// The `Base apply` tab of the Git modeless in the real panel over in-memory sources: the first look and
+// its controls, the target choice and its "Checking" state, `Merge` / `Merge + Push` with their dialogs, the
 // approval never a reason, the merge results (conflict, push_rejected, already recorded), a merge button
 // turned on again after a revert, and a Flow switch.
 
@@ -45,18 +45,18 @@ async function check(sel: string, value: boolean) {
   await settle()
 }
 
-/** Mounts the panel and opens the Git modeless on its `Base 반영` tab. */
+/** Mounts the panel and opens the Git modeless on its `Base apply` tab. */
 async function openApply(t: WorktreeSetup, props: Record<string, unknown> = {}) {
   const wrapper = await mountWorktree(t, props, { window: false })
   await openGitWindowTab('merge')
   return wrapper
 }
 
-describe('Base 반영 — first look and controls', () => {
-  it('the `Base 반영` tab shows its body at once; its count is the E8 count of the chosen target', async () => {
+describe('Base Apply — first look and controls', () => {
+  it('the `Base Apply` tab shows its body at once; its count is the E8 count of the chosen target', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 3 }) })
     await mountWorktree(t, {}, { window: false })
-    // Not in the Git tab itself: the `Base 반영` entry opens the modeless on its tab.
+    // Not in the Git tab itself: the `Base apply` entry opens the modeless on its tab.
     expect(q('git-apply')).toBeNull()
     expect(text('git-worktree-summary-changed')).toBe('1')
     await openGitWindowTab('merge')
@@ -67,11 +67,11 @@ describe('Base 반영 — first look and controls', () => {
     expect(q('git-apply-toggle')).toBeNull()
     expect(q('git-apply-status')).toBeNull()
     expect(text('git-apply-ahead')).toBe('3')
-    // The window opens from the footer `Diff` entry, which reads the list once; `Base 반영` adds none.
+    // The window opens from the footer `Diff` entry, which reads the list once; `Base apply` adds none.
     expect(countWorktree(t.wt, 'loadTargetChanges')).toBe(1)
   })
 
-  it('opened: target (E8-admitted targets, default marked), Fetch, 머지 후 Push, 머지 — no approval / commit button', async () => {
+  it('opened: target (E8-admitted targets, default marked), Fetch, Push after merge, Merge — no approval / commit button', async () => {
     const t = setup({
       merge: manualMergeView({
         targets: [
@@ -91,7 +91,7 @@ describe('Base 반영 — first look and controls', () => {
     expect((q('git-apply-target') as HTMLSelectElement).value).toBe('v0.2')
     expect(q('git-apply-fetch')?.getAttribute('title')).toBe('원격 정보 갱신(Fetch) — 작업 파일과 로컬 브랜치는 바뀌지 않습니다')
     expect(pushSwitch().checked).toBe(false)
-    // `Diff` / `상태` are the modeless tabs now, not links of the Base apply body.
+    // `Diff` / `Status` are the modeless tabs now, not links of the Base apply body.
     expect(q('git-apply-diff')).toBeNull()
     expect(q('git-apply-state')).toBeNull()
     expect(text('git-apply-merge')).toBe('머지')
@@ -102,8 +102,8 @@ describe('Base 반영 — first look and controls', () => {
   })
 })
 
-describe('Base 반영 — target choice', () => {
-  it('A→B: summary count is void and the header says "확인 중", merge off with a progress mark; a late A answer changes nothing', async () => {
+describe('Base Apply — target choice', () => {
+  it('A→B: summary count is void and the header says "Checking", merge off with a progress mark; a late A answer changes nothing', async () => {
     const t = setup()
     await openApply(t)
     expect(text('git-worktree-summary-merge')).toBe('1')
@@ -177,8 +177,8 @@ describe('Base 반영 — target choice', () => {
   })
 })
 
-describe('Base 반영 — 머지 / 머지 + Push', () => {
-  it('unchecked: 머지 → dialog with the E8 count and target → E9 push=false', async () => {
+describe('Base Apply — Merge / Merge + Push', () => {
+  it('unchecked: Merge → dialog with the E8 count and target → E9 push=false', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 2 }) })
     await openApply(t)
     await click('git-apply-merge')
@@ -188,7 +188,7 @@ describe('Base 반영 — 머지 / 머지 + Push', () => {
     expect(text('git-apply-notice')).toContain('v0.2에 머지했습니다.')
   })
 
-  it('checked: the label is 머지 + Push and the dialog / request push; a recovery says no new merge', async () => {
+  it('checked: the label is Merge + Push and the dialog / request push; a recovery says no new merge', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 0, recovery: true }) })
     await openApply(t)
     await check('git-apply-push-after', true)
@@ -199,7 +199,7 @@ describe('Base 반영 — 머지 / 머지 + Push', () => {
     expect(callsOfWorktree(t.wt, 'manualMerge')).toContainEqual([GROUP, 'v0.2', true])
   })
 
-  it('pending review / final approval bound / open gate: merge on, no "승인 대기" anywhere', async () => {
+  it('pending review / final approval bound / open gate: merge on, no "Awaiting approval" anywhere', async () => {
     const t = setup(
       {
         merge: manualMergeView({
@@ -236,7 +236,7 @@ describe('Base 반영 — 머지 / 머지 + Push', () => {
   })
 })
 
-describe('Base 반영 — merge results', () => {
+describe('Base Apply — merge results', () => {
   it('conflict: git/status is read and the conflict card appears above; the area says so and stays', async () => {
     const t = setup()
     await openApply(t)
@@ -264,7 +264,7 @@ describe('Base 반영 — merge results', () => {
     expect(q('git-apply')).not.toBeNull()
   })
 
-  it('push_rejected (new merge): no "되돌려졌", re-reads, then "이번 머지는 남아 있지 않음"; no push failure card', async () => {
+  it('push_rejected (new merge): no "Reverted", re-reads, then "This merge did not remain"; no push failure card', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 1 }) })
     await openApply(t)
     await check('git-apply-push-after', true)
@@ -321,8 +321,8 @@ describe('Base 반영 — merge results', () => {
   })
 })
 
-describe('Base 반영 — the merge button after a revert', () => {
-  it('reverting the last uncommitted file turns 머지 on without a refresh', async () => {
+describe('Base Apply — the merge button after a revert', () => {
+  it('reverting the last uncommitted file turns Merge on without a refresh', async () => {
     const t = setup({
       merge: manualMergeView({
         canMerge: false,
@@ -346,8 +346,8 @@ describe('Base 반영 — the merge button after a revert', () => {
   })
 })
 
-describe('Base 반영 — a Flow switch', () => {
-  it('turns 머지 후 Push OFF and closes a merge dialog and the Git modeless', async () => {
+describe('Base Apply — a Flow switch', () => {
+  it('turns Push after merge OFF and closes a merge dialog and the Git modeless', async () => {
     const t = setup()
     const w = await openApply(t)
     await check('git-apply-push-after', true)
@@ -365,7 +365,7 @@ describe('Base 반영 — a Flow switch', () => {
   })
 })
 
-describe('Base 반영 — no branch input', () => {
+describe('Base Apply — no branch input', () => {
   it('has no text input in the Base apply body', async () => {
     const t = setup()
     await openApply(t)

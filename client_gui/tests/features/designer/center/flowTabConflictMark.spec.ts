@@ -17,14 +17,14 @@ const tabMark = (w: VueWrapper, id: string) =>
 /** Puts tab `id` outside the strip's view and lets the strip measure again. */
 async function hideTab(w: VueWrapper, id: string): Promise<void> {
   const strip = w.get('[data-test="designer-flow-tabs"]').element as HTMLElement
-  elementSize(strip, { width: 300, height: 36 })
+  elementSize(strip, { width: 300, height: 36, scrollWidth: 900 })
   elementSize(w.get(`[data-test="designer-flow-tab"][data-flow-id="${id}"]`).element as HTMLElement, { left: 420, width: 140, height: 36 })
   strip.dispatchEvent(new Event('scroll'))
   await settle(2)
 }
 
 describe('flow tab conflict and AI resolving marks', () => {
-  it('shows 병합 충돌 for a conflict and AI 해결 중 · n/m while an AI resolves it, in the same 14px mark', async () => {
+  it('shows Merge conflict for a conflict and AI resolving · n/m while an AI resolves it, in the same 14px mark', async () => {
     const w = await mountConflicts({ conflicts: { a: true, b: { state: 'conflict' }, c: { state: 'resolving', done: 1, total: 46 } } })
     for (const id of ['a', 'b']) {
       expect(tabMark(w, id).attributes('title')).toBe('병합 충돌')
@@ -54,7 +54,7 @@ describe('flow tab conflict and AI resolving marks', () => {
     expect(tabMark(w, 'b').exists()).toBe(false)
   })
 
-  it('says AI 해결 중 without numbers while the server gave no count', async () => {
+  it('says AI resolving without numbers while the server gave no count', async () => {
     const w = await mountConflicts({ conflicts: { b: { state: 'resolving', done: null, total: null }, c: { state: 'resolving', done: 0, total: 0 } } })
     expect(tabMark(w, 'b').attributes('title')).toBe('AI 해결 중')
     expect(tabMark(w, 'c').attributes('title')).toBe('AI 해결 중')
@@ -77,6 +77,8 @@ describe('flow tab conflict and AI resolving marks', () => {
     const w = await mountConflicts({ conflicts: { c: mark } })
     await setStripWidths(w, 900, 300)
     expect(listButton(w).attributes('data-has-mark')).toBeUndefined()
+    const shownTitle = tabMark(w, 'c').attributes('title')
+    expect(shownTitle).toBe(mark === true ? '병합 충돌' : 'AI 해결 중 · 1/46')
     await hideTab(w, 'c')
     expect(listButton(w).attributes('data-has-mark')).toBe('true')
     expect(listButton(w).attributes('aria-label')).toBe('열린 플로우 목록 — 가려진 탭에 확인할 표시가 있습니다')
@@ -84,7 +86,7 @@ describe('flow tab conflict and AI resolving marks', () => {
     await settle(2)
     const inList = listItems()[2].querySelector<HTMLElement>('[data-test="designer-flow-tab-list-conflict"]')
     expect(inList).not.toBeNull()
-    expect(inList!.getAttribute('title')).toBe(tabMark(w, 'c').attributes('title'))
+    expect(inList!.getAttribute('title')).toBe(shownTitle)
     expect(inList!.classList.contains('is-resolving')).toBe(mark !== true)
     expect(listItems()[0].querySelector('[data-test="designer-flow-tab-list-conflict"]')).toBeNull()
     // The mark gone (resolved): the dot goes too.

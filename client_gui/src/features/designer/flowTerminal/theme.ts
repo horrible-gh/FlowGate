@@ -1,4 +1,4 @@
-// The terminal's font and colors follow the FlowGate dark navy windows (0001-R §3.4-3: no theme choice in this stage).
+// The terminal's font and colors follow the FlowGate dark navy windows (no theme choice in this stage).
 import type { ITheme } from '@xterm/xterm'
 
 // D2Coding / Nanum Gothic Coding keep Hangul at two columns on screens that have them.

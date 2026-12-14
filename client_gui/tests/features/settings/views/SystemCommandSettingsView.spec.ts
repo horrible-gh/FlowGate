@@ -64,6 +64,7 @@ describe('command execution screen', () => {
     const w = await screen()
     await commit(w, '[data-setting="command_ai_ram_mb"] input', '5')
     await waitUntil(() => w.find('[data-testid="budget-over"]').exists())
+    await waitUntil(() => w.get('[data-testid="autosave"]').text() === '저장됨')
     expect(saved(save)).toEqual([{ updates: { command_ai_ram_mb: 5120 } }])
     expect(w.get('[data-testid="autosave"]').text()).toBe('저장됨')
   })

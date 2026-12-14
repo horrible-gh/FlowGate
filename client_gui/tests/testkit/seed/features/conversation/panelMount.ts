@@ -27,6 +27,12 @@ export function servePanelRoutes(): void {
   apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({ settings: {} }))
 }
 
+// The panel also checks for another live chat in the group. These mounts have no other live run.
+export function serveIdlePanelRoutes(): void {
+  servePanelRoutes()
+  apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ active: false }))
+}
+
 export interface MountedPanel {
   wrapper: VueWrapper
   source: ConversationSource

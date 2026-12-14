@@ -4,6 +4,7 @@ import { ConversationPanel } from '@/features/conversation'
 import { outboxStorageKey } from '@/features/conversation/conversationSession'
 import { draftUserId } from '@/features/conversation/drafts'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveIdlePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { createConversationSourceFake } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { EMPTY_PAGE, SEND_SCOPE, setupSend, signInAs, storedSends } from '@testkit/seed/features/conversation/sendFlowSetup'
 import { deferred } from '@testkit/time/deferred'
@@ -133,6 +134,7 @@ describe('ConversationPanel: the bubble is on screen during create and load', ()
     const create = deferred<NewChat>()
     const history = deferred<typeof EMPTY_PAGE>()
     fake.once('createChat', () => create.promise)
+    serveIdlePanelRoutes()
     const { wrapper } = await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: SEND_SCOPE.groupId, source: fake.source } })
     await settle()
     const find = (sel: string) => wrapper.find(`[data-test="${sel}"]`)

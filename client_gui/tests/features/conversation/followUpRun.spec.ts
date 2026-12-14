@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 describe('one follow-up after the running answer', () => {
-  it('a second message waits (대기 + the follow-up line), then is answered once the first answer ends', async () => {
+  it('a second message waits (Waiting + the follow-up line), then is answered once the first answer ends', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     expect(rig.session.state.runId).toBe('run-live')
@@ -87,7 +87,7 @@ describe('one follow-up after the running answer', () => {
     expect(rig.countOf('startChatRun')).toBe(1)
   })
 
-  it('[저장만] (send action none): no 대기, no line, no follow-up', async () => {
+  it('[Save only] (send action none): no Waiting, no line, no follow-up', async () => {
     const rig = followUpRig({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'none' } })
     await openScope(rig.session)
     expect(await rig.session.send('just a note')).toBe(true)
@@ -98,7 +98,7 @@ describe('one follow-up after the running answer', () => {
     expect(rig.countOf('startChatRun')).toBe(0)
   })
 
-  it('after [중지] (the run ends cancelled) there is no follow-up; the message stays stored', async () => {
+  it('after [Stop] (the run ends cancelled) there is no follow-up; the message stays stored', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     expect(await rig.session.send('one more')).toBe(true)
@@ -127,10 +127,10 @@ describe('one follow-up after the running answer', () => {
   })
 })
 
-// F175-2: [중지] lets the screen go as soon as the server takes the stop. The run's end is still read behind it and
+// [중지] lets the screen go as soon as the server takes the stop. The run's end is still read behind it and
 // judged when it really ends; the next call waits for that end and reads the settings before it is sent (a cancelled
 // edit-once comes back on the server), and a call the server held back is never lost.
-describe('F175-2: [중지] lets the screen go at once', () => {
+describe('[Stop] lets the screen go at once', () => {
   it('the input opens when the server takes the stop; the end is read and judged when the run really ends', async () => {
     const rig = followUpRig()
     await openScope(rig.session)

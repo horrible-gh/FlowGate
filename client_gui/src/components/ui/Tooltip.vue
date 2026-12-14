@@ -22,7 +22,7 @@
 // id onto the bubble and sets/clears `aria-describedby` on the trigger's first element in
 // lockstep with show()/hide(), so the caller never has to wire it by hand.
 //
-// F160-3: opened from the Designer, the bubble carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere) and
+// Opened from the Designer, the bubble follows its overall font size zoom (`popupZoom`, 1 elsewhere) and
 // its viewport-px place is divided by that zoom (`popupPx`), so it still points at the trigger.
 import { ref } from 'vue'
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'

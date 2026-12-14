@@ -66,7 +66,7 @@ afterEach(() => {
   setCurrentUser(null)
 })
 
-describe('설정 › 프로젝트 › 멤버', () => {
+describe('Settings › Project › Members', () => {
   it('a project administrator sees the people and teams with their roles and can change them', async () => {
     await serveLists(['workspace.view'], block(MEMBER_ACTIONS, MEMBER_ACTIONS))
     serveMembers()
@@ -79,7 +79,7 @@ describe('설정 › 프로젝트 › 멤버', () => {
     expect(w.get('[data-testid="member-add-user"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('previews "리뷰어 → 개발자 (승인 권한 없어짐)" and applies with the preview\'s revision only on 적용', async () => {
+  it('previews "Reviewer → Developer (Approval permission removed)" and applies with the preview\'s revision only on Apply', async () => {
     await serveLists(['workspace.view'], block(MEMBER_ACTIONS, MEMBER_ACTIONS))
     serveMembers()
     apiFake.on('POST /rbac/users/:user/roles', changeAnswer([REVIEWER_TO_DEVELOPER]))

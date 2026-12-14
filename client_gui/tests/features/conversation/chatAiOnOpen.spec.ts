@@ -19,7 +19,7 @@ describe('a chat with no stored AI opens on the AI that last answered in it', ()
     expect(session.state.notice).toBeNull()
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'last_answered'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'last_answered', 'read_only'])
   })
 
   it('falls back to my default only when that AI is gone, and says which AI it was', async () => {
@@ -62,7 +62,7 @@ describe('the Flow blinking away (scope null) and back', () => {
     expect(session.state.chatProviderStatus).toBe('ready')
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'user_pick'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'user_pick', 'read_only'])
   })
 
   it('another Flow in between opens the newest chat as before', async () => {

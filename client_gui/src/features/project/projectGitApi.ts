@@ -79,7 +79,7 @@ interface RawGitUnpushedMerge {
   blocked_reason?: string | null
 }
 
-// S1 is detected by the field being there at all, not by its value (0033-D §3.4).
+// S1 is detected by the field being there at all, not by its value.
 function toPendingPlan(raw: RawGitPendingRow): ProjectGitPendingPlan | null {
   if (!('planned_action' in raw) && !('planned_target_branch' in raw)) return null
   return {
@@ -188,7 +188,7 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
       status: active ? data.status || null : null,
       actionScope: active ? data.action_scope || null : null,
     }
-    // flowgate.v02test.0066 (#36-1): only when asked, so every other reader keeps the same answer shape.
+    // only when asked, so every other reader keeps the same answer shape.
     if (options.conflictProgress) {
       const p = data.conflict_progress
       activity.conflictProgress = active && p && typeof p.done === 'number' && typeof p.total === 'number'

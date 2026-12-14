@@ -4,7 +4,7 @@ import { BASICS_CHAT_A, BASICS_CHAT_B, BASICS_SCOPE, neverSleep, sessionRig, set
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
-const AI_CALL = [BASICS_CHAT_A, 'opus', expect.any(String), expect.any(String)]
+const AI_CALL = [BASICS_CHAT_A, 'opus', expect.any(String), expect.any(String), 'read_only']
 
 describe('the send action after an accepted message', () => {
   it('copies the mention or starts the AI run after an accepted send, as the setting says', async () => {

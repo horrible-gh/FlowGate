@@ -238,7 +238,7 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
         tail = group_id.rsplit(".", 1)[-1]
         return tail if tail and tail.isdigit() else None
 
-    from flowgate.flow.card.identity.card_ids import flow_label as _flow_label   # F77: display id, not stored
+    from flowgate.flow.card.identity.card_ids import flow_label as _flow_label   # display id, not stored
 
     def _build_doc_node(doc_row, parent_id: str) -> dict[str, Any]:
         doc = dict(doc_row)

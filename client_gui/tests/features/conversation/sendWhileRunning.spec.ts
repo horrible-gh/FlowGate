@@ -6,7 +6,7 @@ import {
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
-// A message sent while the chat's AI answers is stored at once and shown as 대기; its AI call is not started next to the
+// A message sent while the chat's AI answers is stored at once and shown as waiting; its AI call is not started next to the
 // running one but once that run has ended (one follow-up per chat), unless the answer already read it.
 let clock: FakeClock
 
@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 describe('sending while the AI answers', () => {
-  it('stores the message at once, marks it 대기 and starts no second run while the first runs', async () => {
+  it('stores the message at once, marks it Waiting and starts no second run while the first runs', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     expect(rig.session.state.runId).toBe('run-live')
@@ -39,7 +39,7 @@ describe('sending while the AI answers', () => {
     expect(rig.session.timeline.value.filter((item) => item.kind === 'message' && 'waiting' in item && item.waiting)).toHaveLength(2)
   })
 
-  it('starts one follow-up call once the run has ended, then the 대기 marks go', async () => {
+  it('starts one follow-up call once the run has ended, then the Waiting marks go', async () => {
     const rig = followUpRig()
     await openScope(rig.session)
     rig.data.activeRun = null

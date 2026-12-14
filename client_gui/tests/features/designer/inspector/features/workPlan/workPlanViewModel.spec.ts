@@ -77,7 +77,7 @@ describe('workPlanAvailability', () => {
 
   // The registration decides the card kind (plan only); the Model never disables a query.
   it.each(INSPECTOR_CARD_KINDS.flatMap((kind) => ownerships.map((ownership) => [kind, ownership] as const)))(
-    '%s card × %s Flow: read and ↗ 열기 open',
+    '%s card × %s Flow: read and ↗ Open open',
     (_kind, ownership) => {
       const readOnly = inspectorReadOnly(ownership, ownership === 'graph' ? 'draft' : null)
       expect(workPlanAvailability({ readOnly, hasDocument: true })).toEqual({ read: OPEN, open: OPEN })

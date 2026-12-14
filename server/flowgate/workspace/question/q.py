@@ -38,7 +38,7 @@ QuestionInput = Union[str, dict]
 
 # ── Option limits ─────────────────────────────────────────────────────
 # question_items.options / answers.selected_options carry no DB-level CHECK — JSON
-# validation has no common syntax across the three dialects (DB0007 §2) — so the
+# validation has no common syntax across the three dialects — so the
 # validation below is the ONLY enforcement of every invariant in DB0007 §5.
 MAX_OPTIONS = 10          # hard cap on options per question item (abuse guard)
 MAX_OPTION_LABEL = 200    # max label length (after strip); long proposals go in the question body
@@ -200,14 +200,14 @@ def _assign_option_ids(labels: list[str], requires: Optional[list[Optional[str]]
     An id only has to be unique within its item (an answer references it in item scope),
     and the 1-based position makes that structural. Options are immutable once registered
     — v1 has no edit/delete API — so ids are never reassigned and selected_options keeps
-    referential integrity over time (DB0007 §5).
+    referential integrity over time.
     """
     out: list[dict] = []
     for n, label in enumerate(labels, start=1):
         option = {"id": f"o{n}", "label": label}
         need = requires[n - 1] if requires and n - 1 < len(requires) else None
         if need:
-            option["requires"] = need              # v02gui.0015 T3: only when set — other options stay byte-identical
+            option["requires"] = need              # only when set — other options stay byte-identical
         out.append(option)
     return out
 
@@ -264,7 +264,7 @@ def _parse_options(item: dict) -> list[dict]:
     return parsed if isinstance(parsed, list) else []
 
 
-# ── Lazy container creation (keyed by doc_id, the earlier implementation) ────────────────────────
+# ── Lazy container creation (keyed by doc_id) ────────────────────────
 
 def ensure_container(
     doc_id: str,
@@ -306,7 +306,7 @@ def ensure_container(
     return container
 
 
-# ── Question anchor correction (the earlier change) ──────────────────────
+# ── Question anchor correction ──────────────────────
 
 def _resolve_non_ch_predecessor(
     sequence_id: int,
@@ -632,7 +632,7 @@ def register_answer(
 
     An answer may pick an option, write freely, or do both. Picking alone fills
     body with the chosen option's label, so answers.body stays non-blank and every existing
-    body-only reader (ment assembly, the answer list) works unchanged (DB0007 §5).
+    body-only reader (ment assembly, the answer list) works unchanged.
 
     ``writer_ai_run_id`` is the server-verified run bound to the AI
     token that is answering — NOT a request field. The run that registered the question
@@ -715,7 +715,7 @@ def register_answer(
     if not body or not body.strip():
         if not selected:
             raise HTTPException(status_code=400, detail="body must not be empty")
-        # Picked-only: the label verbatim becomes the body (BODY_FILL, the earlier implementation).
+        # Picked-only: the label verbatim becomes the body (BODY_FILL).
         body = labels_by_id[selected[0]]
     # A body that is already written stays as written: submitting a pick alongside prose
     # keeps the prose as the body and records the pick in selected_options only.
@@ -755,7 +755,7 @@ def register_answer(
         )
         if item.get("responder_state"):
             # whoever answered (the dispatched AI responder, a manual
-            # [AI 답변 요청] run or a person), the item is no longer waiting on a responder.
+            # [Request AI answer] run or a person), the item is no longer waiting on a responder.
             db_question_items.set_responder_state(
                 item_id, db_question_items.RESPONDER_ANSWERED, None, None,
             )
@@ -938,7 +938,7 @@ def escalate_to_user(
 ) -> dict:
     """The assigned AI responder says a HUMAN must decide this question.
 
-    F57 ⓪ rule 3 (0057 0001-R 4.3.1): ``policy_item`` — the question policy's item that makes it a person's — is kept
+    ``policy_item`` — the question policy's item that makes it a person's — is kept
     on the item as the first line of its hand-off message (``question_turn.escalation_message``), so the Q tells why
     (read back as ``handoff_policy_item``).
 
@@ -1010,7 +1010,7 @@ def is_question_responder_run(run_id: Optional[str]) -> bool:
     """Was ``run_id`` dispatched as an answer-only responder for some question item?
 
     Durable (question_items.responder_run_id), so it holds across a restart and for a
-    manual [AI 답변 요청] run alike. False on lookup failure — the caller uses it to
+    manual [Request AI answer] run alike. False on lookup failure — the caller uses it to
     deny a responder a second kind of write, and an unknown run keeps the ordinary rules.
     """
     if not run_id:

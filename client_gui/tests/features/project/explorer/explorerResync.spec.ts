@@ -157,7 +157,7 @@ describe('ProjectExplorer — own resync', () => {
   })
 })
 
-describe('ProjectExplorer — 다시 연결하는 중…', () => {
+describe('ProjectExplorer — Reconnecting…', () => {
   it('says reconnecting while the first load GET is re-sent', async () => {
     const first = apiFake.hold()
     apiFake.on(TREE_ROUTE, first.reply)

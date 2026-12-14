@@ -88,7 +88,7 @@ function newCard(body: WorkPlanEditBody, type: string): WorkPlanCard {
 }
 
 /**
- * Sets the type's quantity (v0.1 setQuantity, the earlier implementation): only that type's cards change and the order a person made
+ * Sets the type's quantity (v0.1 setQuantity): only that type's cards change and the order a person made
  * stays. Growing brings back the cards removed in this session first (their id and values, at their place but never in
  * front of a started card), then appends new cards at the end; shrinking removes the type's last cards that have not
  * started. A type the body does not count yet joins counted_types / quantities. Call planQuantity first.

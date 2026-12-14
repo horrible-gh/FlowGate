@@ -5,7 +5,7 @@ import { DesignerFileExplorer } from '@/features/files'
 import { useProjectStore, type FlowRef, type Project } from '@/features/project'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type Hold, type RecordedRequest, type Reply } from '@testkit/network/apiFake'
-import { serverError } from '@testkit/network/httpErrors'
+import { notFound, serverError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 
 export const PID = 'demo'
@@ -116,6 +116,21 @@ export function serveExplorer(): ExplorerServer {
   })
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/changes', (request) => server.changesHold?.reply
     ?? changesReply(server, groupOf(request), request.query.base))
+  // The read-only viewer checks size and reads the file in the current Flow.
+  apiFake.on('HEAD /api/v1/projects/:project/files/src-content', apiFake.ok('', 200, { 'content-length': '8' }))
+  apiFake.on('GET /api/v1/projects/:project/files/src-content', apiFake.ok('read me\n', 200, { 'content-type': 'text/plain' }))
+  apiFake.on('GET /api/v1/projects/:project/git/groups/:group/diff', (request) => {
+    const changeSet = server.changes(request.query.base)
+    if (changeSet === 'fail') return serverError()
+    const entry = changeSet.changes.find((change) => change.path === request.query.path)
+    if (!entry) return notFound()
+    const status = entry.status === '?' ? 'A' : entry.status
+    const side = (exists: boolean, content: string) => ({ exists, binary: false, truncated: false, size: content.length, content: exists ? content : '' })
+    return apiFake.ok({ data: {
+      group_id: groupOf(request), branch: 'flow', commit: 'c0ffee', base_branch: changeSet.base_branch,
+      path: entry.path, status, old: side(status !== 'A', 'old\n'), new: side(status !== 'D', 'new\n'),
+    } })
+  })
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => server.active === 'fail'
     ? serverError()
     : apiFake.ok({ ok: true, active: server.active, group_id: request.query.group_id }))

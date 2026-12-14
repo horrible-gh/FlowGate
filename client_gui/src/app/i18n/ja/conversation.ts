@@ -23,7 +23,7 @@ export default {
       list_loading: 'チャット一覧を読み込み中...',
       list_failed: 'チャット一覧を読み込めませんでした。',
       list_empty: 'このフローにはチャットがありません。',
-      // flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart.
+      // the Flow's card run and the chat's own AI call, told apart.
       flow_running: 'フロー実行中',
       chat_running: 'チャット呼び出し中',
     },
@@ -71,13 +71,13 @@ export default {
       // a message sent while the AI answered.
       waiting: '待機',
       waiting_title: '現在の回答が終わると、AI がこのメッセージまで読んで続けて回答します。',
-      // flowgate.v02test.0067 #2: a read chat's answer written while a card of the flow ran.
+      // a read chat's answer written while a card of the flow ran.
       seen_during_card_run: 'カード実行中に見た内容',
       seen_during_card_run_title: 'カードの実行中に読んだ内容です。カードが修正中のファイルは変わっている可能性があります。',
       copy: '原文をコピー',
       copied: 'コピーしました',
       copy_failed: 'コピーできませんでした',
-      // v02test.0074: a message's linked Flow attachments (file chips, the linked file list).
+      // a message's linked Flow attachments (file chips, the linked file list).
       file: {
         deleted: '削除済み',
         replaced: '変更済み',
@@ -93,7 +93,7 @@ export default {
         preview_failed: 'プレビューを読み込めませんでした。',
         preview_none: 'プレビューできないファイルです。ダウンロードして確認してください。',
       },
-      // flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer.
+      // the card kind choice row at the end of the latest AI answer.
       kind_choice: {
         group: 'カードの種類の選択',
         requirement: '要件',
@@ -185,14 +185,14 @@ export default {
     },
     status: {
       run_running: 'AIが回答中…',
-      // flowgate.v02test.0067 #46: messages sent while the AI answered wait for the answer after it.
+      // messages sent while the AI answered wait for the answer after it.
       follow_up_waiting: '前の回答が終わると続けて回答します',
       follow_up_waiting_count: '待機中のメッセージ {n}件',
-      // flowgate.v02test.0067 card 3: stop the running answer now and answer again.
+      // stop the running answer now and answer again.
       follow_up_reply_now: '今すぐ止めてもう一度回答',
       follow_up_reply_now_stopping: '停止中…',
       follow_up_reply_now_edit_warning: '作業中の修正が途中まで残る場合があります',
-      // flowgate.v02test.0067 #2: an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
+      // an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
       follow_up_flow_waiting: 'カードの実行が終わったら続けて回答します',
       follow_up_flow_cancel: '中止',
       follow_up_flow_cancel_title: '待機だけを取り消します。カードの実行は続きます。',
@@ -210,7 +210,7 @@ export default {
       remote_path_invalid: 'Agent が作業ディレクトリのパスを使用できません。リモート作業ディレクトリを確認してください',
       remote_agent_rejected: 'Agent が実行を拒否しました',
       remote_agent_failed: 'Agent が実行を開始できませんでした',
-      // F107-14: the last message of a run that ended without a reply turn (preview box under run_no_reply).
+      // the last message of a run that ended without a reply turn (preview box under run_no_reply).
       dying_title: '最後のメッセージ · 会話に登録されていません',
       dying_more: '… ほか {n} 行',
       dying_open: '全文を見る',
@@ -238,7 +238,7 @@ export default {
       provider: 'AI を選択',
       provider_loading: '読み込み中',
       provider_failed: 'AI 一覧エラー',
-      // flowgate.v02test.0096 — the AI picker's 자주 쓰는 AI / 내 AI / 시스템 AI sections and its search.
+      // the AI picker's Frequently used AI / My AI / System AI sections and its search.
       provider_frequent: 'よく使う AI',
       provider_mine: 'マイ AI',
       provider_system: 'システム AI',
@@ -319,14 +319,14 @@ export default {
       context_all: 'すべて',
       context_custom: 'ユーザー入力',
       context_checkpoint_recent: 'チェックポイント + 最大Xターン',
-      // flowgate.v02test.0108 F108-6 — コマンド実行制限 (会話 tab) / チャット最大時間 (AI tab) and their [数値][単位▾] units.
+      // コマンド実行制限 (会話 tab) / チャット最大時間 (AI tab) and their [数値][単位▾] units.
       command_limit: 'コマンド実行制限',
-      // F139 — コマンド承認 (会話タブ, all chats of mine): user approval / always / refuse all.
+      // コマンド承認 (会話タブ, all chats of mine): user approval / always / refuse all.
       command_policy: 'コマンド承認',
       command_policy_user_approval: 'ユーザー承認',
       command_policy_always_approve: '常に承認',
       command_policy_reject: 'すべて拒否',
-      // F95 — カード後続処理 (会話タブ): [3][回まで ▾ / しない].
+      // カード後続処理 (会話タブ): [3][回まで ▾ / しない].
       card_followup: 'カード後続処理',
       card_followup_times: '回まで',
       card_followup_none: 'しない',
@@ -337,7 +337,7 @@ export default {
       duration_unit_second: '秒',
       context_checkpoint: 'チェックポイントを使用',
       context_invalid: '{min}〜{max} の整数を入力してください',
-      // flowgate.v02test.0096 ④ — the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
+      // the ⚙ settings window (modeless, tabs Chat / Voice / AI) and its AI tab.
       window_title: '設定',
       tab_chat: '会話',
       tab_voice: '音声',
@@ -379,7 +379,7 @@ export default {
       create_group_disposed: '廃棄されたフローには新しいチャットを作成できません',
       command_already_handled: 'すでに処理されたコマンド実行リクエストです',
       command_decision_forbidden: 'このコマンド実行リクエストを決定する権限がありません',
-      // flowgate.v02test.0157 F157-4: a refused card kind switch of the kind choice row (the server code follows).
+      // a refused card kind switch of the kind choice row (the server code follows).
       kind_choice_failed: 'カードの種類を変更できませんでした',
     },
   },

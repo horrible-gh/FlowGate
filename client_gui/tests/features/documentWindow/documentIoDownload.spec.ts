@@ -9,6 +9,7 @@ import { apiFake, type Reply, type RouteHandle } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 import { cardContext, cardDocumentReplies } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { deferred } from '@testkit/time/deferred'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -37,7 +38,7 @@ const READ = 'GET /api/v1/documents/:doc'
 const DOWNLOAD = 'GET /api/v1/document/:doc/download'
 const CONNECTION = 'GET /auth/connection-check'
 
-const http = (status: number, data: unknown = { detail: 'x' }) => ({ isAxiosError: true, response: { status, data } })
+const http = (status: number, data: unknown = { error: { code: status === 403 ? 'permission_denied' : 'node_not_found', params: {} } }) => ({ isAxiosError: true, response: { status, data } })
 const md = (text: string) => new File([text], 'upload.md', { type: 'text/markdown' })
 const info = (isEditable = true, downloadAvailable = true) => ({
   doc_id: A,
@@ -103,7 +104,8 @@ beforeEach(() => {
   apiFake.on(CONNECTION, networkError())
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await restoreConnection(clock)
   clock.restore()
   registered.length = 0
   resetDocumentEditRegistry()
@@ -112,7 +114,13 @@ afterEach(() => {
 
 /** Runs a download (or a read that retries on a lost connection) while the fake clock moves on. */
 async function through(work: Promise<unknown>): Promise<void> {
-  await clock.advance(30_000)
+  let done = false
+  void work.then(() => { done = true }, () => { done = true })
+  for (let elapsed = 0; !done && elapsed < 60_000; elapsed += 1_000) {
+    await settle()
+    await clock.advance(1_000)
+  }
+  if (!done) throw new Error('download did not settle within sixty seconds of fake time')
   await work
 }
 
@@ -177,12 +185,15 @@ describe('download: the server’s file', () => {
     [networkError(), 'network', null],
     [httpError(500), 'download_failed', null],
   ])('the download’s own refusal → its notice and state: %#', async (error, key, state) => {
-    apiFake.on(READ, { kind: 'hold', gate: deferred<Reply>() })
+    const hold = apiFake.hold()
+    apiFake.on(READ, hold.reply)
     apiFake.on(DOWNLOAD, error)
     const run = documentIoDownload(A, { save: vi.fn() })
     await through(run)
     expect(notices()).toEqual([`download.${key}`])
     if (state) expect(documentIoInfo(A).state).toBe(state)
+    hold.release(apiFake.ok(info()))
+    await settle()
   })
 
   it('the browser save fails → download_failed', async () => {
@@ -249,7 +260,8 @@ describe('the buttons’ document state', () => {
     await through(waitUntil(() => expect(documentIoInfo(A).state).toBe('ERROR')))
     expect(documentIoButtons(A)).toMatchObject({ upload: { enabled: true }, download: { enabled: true } })
     apiFake.on(DOWNLOAD, httpError(403))
-    await documentIoDownload(A, { save: vi.fn() })
+    apiFake.on(CONNECTION, apiFake.ok({ ok: true }))
+    await through(documentIoDownload(A, { save: vi.fn() }))
     expect(documentIoInfo(A).state).toBe('DENIED')
   })
 
@@ -267,7 +279,7 @@ describe('the buttons’ document state', () => {
     expect(documentIoInfo(A).state).toBe('GONE')
   })
 
-  it('READY is reused when drawn again; a refresh always reads; an older answer is dropped', async () => {
+  it('READY is reused when drawn again; concurrent refreshes share one read and a later refresh reads again', async () => {
     documentIoDraw(A)
     await waitUntil(() => expect(documentIoInfo(A).state).toBe('READY'))
     documentIoDraw(A)
@@ -277,12 +289,22 @@ describe('the buttons’ document state', () => {
     const refresh = apiFake.on(READ, { kind: 'hold', gate: slow }, { kind: 'hold', gate: fast })
     documentIoRefresh(A)
     documentIoRefresh(A)
-    await waitUntil(() => expect(refresh.requests).toHaveLength(2))
-    fast.resolve(apiFake.ok(info(true)))
-    await waitUntil(() => expect(documentIoInfo(A).record?.isEditable).toBe(true))
-    slow.resolve(apiFake.ok(info(false)))
-    await settle()
-    expect(documentIoInfo(A).record?.isEditable).toBe(true)
+    try {
+      // The real getRequest shares identical in-flight GETs; only a later refresh makes another request.
+      await waitUntil(() => expect(refresh.requests).toHaveLength(1))
+      await settle()
+      expect(refresh.requests).toHaveLength(1)
+      slow.resolve(apiFake.ok(info(false)))
+      await waitUntil(() => expect(documentIoInfo(A).record?.isEditable).toBe(false))
+      documentIoRefresh(A)
+      await waitUntil(() => expect(refresh.requests).toHaveLength(2))
+      fast.resolve(apiFake.ok(info(true)))
+      await waitUntil(() => expect(documentIoInfo(A).record?.isEditable).toBe(true))
+    } finally {
+      slow.resolve(apiFake.ok(info(false)))
+      fast.resolve(apiFake.ok(info(true)))
+      await settle()
+    }
   })
 
   it('a content change of a known document reads it again (and clears an upload refusal)', async () => {
@@ -313,9 +335,8 @@ describe('a newer answer supersedes a pending read; a download 200 refreshes', (
     ['download', 404],
   ] as const)('%s %i cannot be cleared by an older successful read; an explicit recheck can recover', async (operation, status) => {
     const old = deferred<Reply>()
-    // the first read hangs; a download 404 is checked with one more read, then the next draw reads again
+    // The first read hangs; the real transport shares a download's 404 check with it. After a write, it does not share.
     const replies: Reply[] = [{ kind: 'hold', gate: old }]
-    if (operation === 'download' && status === 404) replies.push(httpError(404))
     replies.push(apiFake.ok(info(true)))
     const reads = apiFake.on(READ, ...replies)
     documentIoDraw(A)
@@ -325,15 +346,20 @@ describe('a newer answer supersedes a pending read; a download 200 refreshes', (
       await documentIoUpload(A, { card: cardContext(A), pick: async () => md('NEW') })
     } else {
       apiFake.on(DOWNLOAD, httpError(status))
-      await documentIoDownload(A)
+      const download = documentIoDownload(A)
+      if (status === 404) {
+        await settle(5)
+        old.resolve(httpError(404))
+      }
+      await download
     }
     const refused = { ...documentIoInfo(A) }
+    old.resolve(apiFake.ok(info(true)))
+    await settle()
     expect(documentIoButtons(A).upload.enabled).toBe(false)
     if (status === 404) expect(refused.state).toBe('GONE')
     else if (operation === 'upload') expect(refused.uploadDenied).toBe(true)
     else expect(refused.state).toBe('DENIED')
-    old.resolve(apiFake.ok(info(true)))
-    await settle()
     expect(documentIoInfo(A)).toEqual(refused)
     documentIoDraw(A)
     await waitUntil(() => expect(documentIoInfo(A).state).toBe('READY'))

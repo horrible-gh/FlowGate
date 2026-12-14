@@ -19,7 +19,7 @@ let archived: string[] = []
 let deleteAnswer: Reply | null = null
 
 /**
- * The server: "ui" has 3 Flows (one archived, so the default tree lists 2) and "api" (서버) none. A deleted Group leaves
+ * The server: "ui" has 3 Flows (one archived, so the default tree lists 2) and "api" (server) none. A deleted Group leaves
  * every tree read; an archived one leaves the default read.
  */
 function serveDelete(totals: Record<string, number> = { ui: 3, api: 0 }) {
@@ -122,7 +122,9 @@ describe('Delete Group in the Shell', () => {
   it('an archived Group follows the same rule: with Flows it is only told why; empty it is deleted', async () => {
     serveDelete({ ui: 2, api: 0 })
     archived = ['ui', 'api']
-    const w = await mountShell()
+    const w = await mountShell('Alpha')
+    expect(labels(w)).not.toContain('UI 개선')
+    expect(labels(w)).not.toContain('서버')
     await w.get('[data-test="project-explorer-include-archived"]').setValue(true)
     await flush()
     rightClick(explorerRow(w, 'UI 개선').element)

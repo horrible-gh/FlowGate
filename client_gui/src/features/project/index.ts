@@ -3,7 +3,7 @@
 // ProjectDialog once and opens it via `useProjectStore().openDialog()` — it
 // never reaches ProjectList/ProjectRow/ProjectCreateDialog or the API/persistence helpers
 // directly, so those stay internal to this feature. The group tree types are exported for
-// features that read the project tree through the store (Designer, the earlier change).
+// features that read the project tree through the store (Designer).
 export { useProjectStore } from './store'
 // Group tree types and Flow file context read models (the earlier change
 // ) — type-only, so the runtime surface stays the store factory + ProjectDialog.
@@ -130,6 +130,6 @@ export type {
   SourceUploadResult,
 } from './types'
 export { default as ProjectDialog } from './ProjectDialog.vue'
-// F91: the mobile project picker shows the same list and create dialog without the Dialog around them.
+// the mobile project picker shows the same list and create dialog without the Dialog around them.
 export { default as ProjectList } from './ProjectList.vue'
 export { default as ProjectCreateDialog } from './ProjectCreateDialog.vue'

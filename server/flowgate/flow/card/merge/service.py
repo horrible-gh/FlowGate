@@ -20,7 +20,7 @@ actions the state offers now (else 409 ``merge_state_changed``):
                    to one AI run. In the group session the group is ``ours`` (HEAD) and the result ``theirs``
                    (MERGE_HEAD); a person's whole-side pick is recorded as a supersede of that side (no AI check:
                    it is a person's explicit choice). A side that deleted the file cannot be picked (422). With no file
-                   left to the AI, the merge goes on at once ([이대로 맞추고 병합]).
+                   left to the AI, the merge goes on at once ([Match these choices and merge]).
     merge          every file resolved: the existing session commit (``tr_commit_service.commit_conflict_resolution``);
                    the card is then done through the session's close notice as before
     retry          ``failed``: the merge is asked again as is (``pending`` / ``retry``, the Flow's drain)
@@ -115,7 +115,7 @@ def _empty(flow_id: str, node_key: str, attempt_id: Optional[str]) -> dict:
 
 def _waiting_cards(flow_id: str, row: dict) -> list[dict]:
     """The other cards of the run whose merge waits behind this one (``blocked_by`` names it): the tab's
-    "기다리는 카드". Never raises."""
+    "Waiting card". Never raises."""
     try:
         rows = run_store._all(
             "SELECT run_id, node_key, integration_status, integration_reason FROM graph_node_attempts "
@@ -399,7 +399,7 @@ def act(flow_id: str, node_key: str, user_id: str, body: Any, *, request=None,
                 started = _start_ai(flow_id, merge_id, request, user_id, choice["provider_id"],
                                     state["default_provider"], to_ai)
             elif MERGE in view(flow_id, node_key)["actions"]:
-                # [이대로 맞추고 병합]: every file was picked by a person, so the merge goes on at once
+                # [Match these choices and merge]: every file was picked by a person, so the merge goes on at once
                 _commit(flow_id, merge_id)
         else:
             started = _start_ai(flow_id, merge_id, request, user_id, choice["provider_id"], state["default_provider"])

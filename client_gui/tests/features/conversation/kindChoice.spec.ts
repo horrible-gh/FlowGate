@@ -118,7 +118,7 @@ describe('the row in a message', () => {
     for (const wrapper of [refused, notHere, readOnly]) expect(row(wrapper).exists()).toBe(false)
   })
 
-  it('🐞버그 switches the kind only, then closes the row', async () => {
+  it('🐞Bug switches the kind only, then closes the row', async () => {
     const host = hostOf({ shown: true, kind: 'R' })
     const wrapper = await mountMessage(turn(2, 'ai', answer()), host)
     await settle(6)
@@ -128,7 +128,7 @@ describe('the row in a message', () => {
     expect(wrapper.emitted('kind-choice-close')).toHaveLength(1)
   })
 
-  it('a card that already has that kind is not switched; 그대로 only closes', async () => {
+  it('a card that already has that kind is not switched; Keep as is only closes', async () => {
     const host = hostOf({ shown: true, kind: 'R' })
     const wrapper = await mountMessage(turn(2, 'ai', answer()), host)
     await settle(6)
@@ -182,7 +182,7 @@ describe('the row in the timeline', () => {
     expect(row(blocked).exists()).toBe(false)
   })
 
-  it('그대로 closes the row and it is not drawn again', async () => {
+  it('Keep as is closes the row and it is not drawn again', async () => {
     const wrapper = await mountTimeline([item(turn(1, 'ai', answer()))], hostOf())
     await settle(6)
     await wrapper.find('[data-test="tl-kind-choice-keep"]').trigger('click')

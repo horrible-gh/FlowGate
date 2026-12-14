@@ -36,7 +36,7 @@ def publish_canvas_changed(
     draft_version: Optional[int] = None,
     revision_no: Optional[int] = None,
 ) -> None:
-    """``reason``: "layout" | "draft" | "revision" | "identity_rematch" | "hold" (the earlier implementation: a card's
+    """``reason``: "layout" | "draft" | "revision" | "identity_rematch" | "hold" (a card's
     Hold was set / released, with or without a run; ``node_keys`` names the card),
     or "documents" when document body facts changed without a draft change, or "title" (0064 T-B4b, the plan:
     a card's title was saved; ``node_keys`` names that one card)."""
@@ -96,7 +96,7 @@ def publish_module_deleted(*, project_id: str, module: str, actor_user_id: Optio
 
 def publish_flow_tree_changed(*, project_id: Optional[str], flow_id: str, reason: str,
                               actor_user_id: Optional[str]) -> None:
-    """F150: a Flow was created ("flow_created") or its title / Group changed ("flow_updated").
+    """A Flow was created ("flow_created") or its title / Group changed ("flow_updated").
 
     Same project-wide ``group_view_refresh`` as the Group events (``group_id`` None), so every open
     tree of the project follows another session's change and per-Flow listeners ignore it."""

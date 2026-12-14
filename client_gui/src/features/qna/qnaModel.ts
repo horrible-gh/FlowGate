@@ -30,7 +30,7 @@
 // the questions only; the ↗ window shows the document id, the full question, who asked and when, then the answer form.
 // Answering, picking and asking an AI need a body that can be checked (`qnaBodyContext`): the document's card line says
 // its body is there and reads, and the document is not history (an earlier document opened exactly, a superseded one).
-// Otherwise they are not offered — the window says why in one line (history: its 읽기 전용 badge) — and the questions
+// Otherwise they are not offered — the window says why in one line (history: its Read-only badge) — and the questions
 // and their answers stay readable. Asking a question is not changed.
 import type { QnaReadOnly } from './qnaTarget'
 

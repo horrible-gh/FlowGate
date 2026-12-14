@@ -1,4 +1,4 @@
-"""L#2 §2.8: fail-closed body/path gates and transaction-bound storage grants."""
+"""fail-closed body/path gates and transaction-bound storage grants."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -751,7 +751,7 @@ _clock = time.monotonic  # module_rename's lock deadline (a test replaces it to 
 
 
 def module_rename(group_ids, docs, call, lock_wait_sec=None):
-    """Hold every Flow of a module (and its non-card documents) for a module key rename (v02gui.0012).
+    """Hold every Flow of a module (and its non-card documents) for a module key rename.
 
     The rename moves every document of the module — card documents included, which no other gate lets a
     non-card writer touch — so it takes what each of those writers takes, all at once: the Flow lock and guard

@@ -61,7 +61,7 @@ afterEach(() => {
 
 describe('a request is frozen from the draft base and judged by its own answer', () => {
   it('raw text goes to the revisions route with the pinned revision; the own ACK is the confirmed N+1 and carries the submitted text', async () => {
-    apiFake.on(REVISE, ack(5))
+    apiFake.on(`POST ${REVISE}`, ack(5))
     const result = await reviseTs(ownerRaw(), base(4), { raw: '---\na: 1\n---\n전체 원문' })
     expect(result).toMatchObject({
       ok: true,
@@ -77,8 +77,8 @@ describe('a request is frozen from the draft base and judged by its own answer',
   })
 
   it('cases and brief use their structured routes on the draft base, never the raw content field', async () => {
-    apiFake.on(SPEC, ack(5))
-    apiFake.on(BRIEF, ack(6))
+    apiFake.on(`POST ${SPEC}`, ack(5))
+    apiFake.on(`POST ${BRIEF}`, ack(6))
     const spec = await reviseTs(tsOwnerOf('cases', CTX, DOC), base(4), {
       command: { kind: 'ts_spec', cases: [{ case_id: 'TC-1' }], title: 'H1' },
     })
@@ -92,15 +92,15 @@ describe('a request is frozen from the draft base and judged by its own answer',
   })
 
   it('a replay answer is the same ACK; a damaged or mismatching success is uncertain, never a success', async () => {
-    apiFake.on(REVISE, ack(5, true))
+    apiFake.on(`POST ${REVISE}`, ack(5, true))
     expect(await reviseTs(ownerRaw(), base(4), { raw: 'x' })).toMatchObject({ ok: true, confirmed: { replayed: true } })
 
-    apiFake.on(REVISE, apiFake.ok({}))
+    apiFake.on(`POST ${REVISE}`, apiFake.ok({}))
     expect(await reviseTs(ownerRaw(), base(4), { raw: 'x' })).toMatchObject({ ok: false, kind: 'uncertain' })
     resetTsEditSessions()
     resetDocumentEditRegistry()
 
-    apiFake.on(REVISE, apiFake.ok({ ok: true, doc_id: DOC, revision_no: 9, updated_at: 'u', replayed: false, line: {} }))
+    apiFake.on(`POST ${REVISE}`, apiFake.ok({ ok: true, doc_id: DOC, revision_no: 9, updated_at: 'u', replayed: false, line: {} }))
     expect(await reviseTs(ownerRaw(), base(4), { raw: 'x' })).toMatchObject({ ok: false, kind: 'uncertain' })
     resetTsEditSessions()
     resetDocumentEditRegistry()
@@ -115,7 +115,7 @@ describe('a request is frozen from the draft base and judged by its own answer',
 describe("the document's one request is shared with uploads and windows (single_inflight)", () => {
   it('INFLIGHT is visible to the registry while the request is sent', async () => {
     const gate = apiFake.hold()
-    apiFake.on(REVISE, gate.reply)
+    apiFake.on(`POST ${REVISE}`, gate.reply)
     const pending = reviseTs(ownerRaw(), base(4), { raw: 'x' })
     expect(documentIoHasUnresolved(DOC)).toBe(true)
     expect(documentIoConflict(DOC)).toBe(true)
@@ -139,7 +139,7 @@ describe("the document's one request is shared with uploads and windows (single_
   })
 
   it('an uncertain TS result keeps its own lock, and the upload cannot clear it', async () => {
-    apiFake.on(REVISE, networkError())
+    apiFake.on(`POST ${REVISE}`, networkError())
     await reviseTs(ownerRaw(), base(4), { raw: 'x' })
     expect(documentIoUnresolvedOwner(DOC)).toBe(ownerRaw())
     documentIoMarkUnresolved(DOC, false) // the upload tries to clear: not its lock
@@ -151,7 +151,7 @@ describe('REJECTED answers', () => {
   it.each([[409, 'revision_conflict'], [422, 'invalid_content'], [409, 'slot_document_changed']])(
     '%s %s is rejected: nothing is held, the next explicit save is a new intent with a new key',
     async (status, code) => {
-      apiFake.on(REVISE, reject(status, code), ack(5))
+      apiFake.on(`POST ${REVISE}`, reject(status, code), ack(5))
       const result = await reviseTs(ownerRaw(), base(4), { raw: 'x' })
       expect(result).toMatchObject({ ok: false, kind: 'rejected', failure: { code } })
       expect(tsHasUnresolved(DOC)).toBe(false)
@@ -162,7 +162,7 @@ describe('REJECTED answers', () => {
   )
 
   it('the base never moves on a rejection: the same pinned revision is sent again', async () => {
-    apiFake.on(SPEC, reject(409, 'revision_conflict'), ack(5))
+    apiFake.on(`POST ${SPEC}`, reject(409, 'revision_conflict'), ack(5))
     await reviseTs(tsOwnerOf('cases', CTX, DOC), base(4), { command: { kind: 'ts_spec', cases: [] } })
     await reviseTs(tsOwnerOf('cases', CTX, DOC), base(4), { command: { kind: 'ts_spec', cases: [] } })
     expect(sent(0).body.expected_revision).toBe(4)
@@ -172,7 +172,7 @@ describe('REJECTED answers', () => {
   it('401 keeps the ORIGINAL request: the same actor resends the same key and bytes', async () => {
     // While a logout is in progress the transport does not refresh the token, so the 401 reaches the session as it is.
     sessionStorage.setItem(LOGOUT_FLAG, '1')
-    apiFake.on(REVISE, reject(401, 'unauthorized'), ack(5))
+    apiFake.on(`POST ${REVISE}`, reject(401, 'unauthorized'), ack(5))
     const first = await reviseTs(ownerRaw(), base(4), { raw: '첫 원문' })
     expect(first).toMatchObject({ ok: false, kind: 'rejected', failure: { code: 'unauthorized' } })
     expect(tsHasUnresolved(DOC)).toBe(true)
@@ -182,7 +182,7 @@ describe('REJECTED answers', () => {
   })
 
   it('403 token_kind_not_allowed sends nothing more until the setting is corrected, then the same request goes out', async () => {
-    apiFake.on(REVISE, reject(403, 'token_kind_not_allowed'), ack(5))
+    apiFake.on(`POST ${REVISE}`, reject(403, 'token_kind_not_allowed'), ack(5))
     await reviseTs(ownerRaw(), base(4), { raw: 'x' })
     const blocked = await reviseTs(ownerRaw(), base(4), { raw: 'x' })
     expect(blocked).toMatchObject({ ok: false, kind: 'blocked', failure: { code: 'token_kind_not_allowed' } })
@@ -193,7 +193,7 @@ describe('REJECTED answers', () => {
   })
 
   it('idempotency_key_reused is not repeated with a new key: a new intent must be started explicitly', async () => {
-    apiFake.on(REVISE, reject(409, 'idempotency_key_reused'), ack(5))
+    apiFake.on(`POST ${REVISE}`, reject(409, 'idempotency_key_reused'), ack(5))
     await reviseTs(ownerRaw(), base(4), { raw: 'x' })
     expect(await reviseTs(ownerRaw(), base(4), { raw: 'x' })).toMatchObject({ ok: false, kind: 'blocked' })
     expect(posts()).toHaveLength(1)
@@ -206,7 +206,7 @@ describe('REJECTED answers', () => {
 
 describe('UNCERTAIN: one frozen request per document', () => {
   it('a network failure holds the request; only its owner resends it, as it is (same key, same bytes), with the submitted text in the ACK', async () => {
-    apiFake.on(REVISE, networkError(), ack(5))
+    apiFake.on(`POST ${REVISE}`, networkError(), ack(5))
     const first = await reviseTs(ownerRaw(), base(4), { raw: '첫 원문' })
     expect(first).toMatchObject({ ok: false, kind: 'uncertain' })
     expect(tsHasUnresolved(DOC)).toBe(true)
@@ -227,7 +227,7 @@ describe('UNCERTAIN: one frozen request per document', () => {
   })
 
   it('a retry is sent with the original card coordinates and another card cannot take the request over', async () => {
-    apiFake.on(REVISE, networkError(), ack(5))
+    apiFake.on(`POST ${REVISE}`, networkError(), ack(5))
     await reviseTs(ownerRaw(CTX), base(4, CTX), { raw: 'A' })
     // card B opens the same document: a different owner (coordinates are part of it) is busy, nothing is sent
     expect(await reviseTs(ownerRaw(CTX_B), base(4, CTX_B), { raw: 'B' })).toMatchObject({ ok: false, kind: 'busy' })
@@ -240,7 +240,7 @@ describe('UNCERTAIN: one frozen request per document', () => {
   })
 
   it('a resend that is rejected before commit releases the document', async () => {
-    apiFake.on(REVISE, reject(500, 'internal_error'), reject(409, 'revision_conflict'))
+    apiFake.on(`POST ${REVISE}`, reject(500, 'internal_error'), reject(409, 'revision_conflict'))
     await reviseTs(ownerRaw(), base(4), { raw: 'x' })
     expect(tsHasUnresolved(DOC)).toBe(true)
     const result = await reviseTs(ownerRaw(), base(4), { raw: 'x' })

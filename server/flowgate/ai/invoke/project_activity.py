@@ -1,4 +1,4 @@
-"""F91-20: each Flow of one project with a locked Graph run or a live chat, for the mobile/tablet tree.
+"""Each Flow of one project with a locked Graph run or a live chat, for the mobile/tablet tree.
 
     {"ok": true, "flows": [{"group_id", "run_status": "running"|"paused"|"stopping"|null, "chat_running"}]}
 

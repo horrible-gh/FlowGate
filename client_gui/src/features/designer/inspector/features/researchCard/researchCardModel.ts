@@ -1,4 +1,4 @@
-// flowgate.v02.0051 stage 2 — the 조사 card's own lines (0035 v7 research.*: instruction + report). Pure functions over
+// the investigation card's own lines (0035 v7 research.*: instruction + report). Pure functions over
 // the target: which lines the card shows, what each shows and whether it opens. Nothing here reads the
 // server. The run / stop / history operations of the card have no Inspector API yet (D#1 §8.4).
 // (CH) — the lines are the documents the server made when the card was placed

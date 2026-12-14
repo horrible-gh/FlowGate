@@ -343,7 +343,7 @@ def get_document_detail(doc_id: str) -> dict | None:
                 source_bucket = "processed"
     source_header, source_body = _split_header_and_body(source_content or "") if source_content else (None, "")
 
-    # ── Group Chain (L001 §4) ─────────────────────────────────────
+    # ── Group Chain ─────────────────────────────────────
     group_id = (doc.get("group_id") or "").strip() or None
     chain: dict | None = None
     chain_unavailable_reason: str | None = None
@@ -742,12 +742,12 @@ def _assign_group_id(
     project: str,
     module: str | None,
 ) -> tuple[str | None, list[str]]:
-    """Issue or inherit a group_id based on L001 §2-1.
+    """Issue or inherit a group_id.
 
     Returns:
         (group_id, gap_warnings) — group_id may be None
     Raises:
-        ValueError: Numbering sequence upper limit exceeded (L001 §5)
+        ValueError: Numbering sequence upper limit exceeded
     """
     warnings: list[str] = []
 
@@ -773,7 +773,7 @@ def _assign_group_id(
 
 
 def detect_gaps(group_id: str) -> list[str]:
-    """Return the list of workflow gap warnings within the group based on L001 §4-2."""
+    """Return the list of workflow gap warnings within the group."""
     docs = db.get_documents_by_group_id(group_id)
     warnings: list[str] = []
 
@@ -818,7 +818,7 @@ def build_chain_tree(
     docs: list[dict],
     current_doc_id: str,
 ) -> tuple[list[dict], list[str]]:
-    """Return BFS-ordered chain node list based on L001 §4-3.
+    """Return BFS-ordered chain node list.
 
     a document made by a succession conversion (``meta.converted_from``) is no
     root candidate; its tree parent is the document it succeeded, so the chain keeps one root.
@@ -1241,13 +1241,13 @@ def update_metadata(doc_id: str, owner: str | None, priority: str | None, due_da
 class BriefContext:
     """Per-request prefetch shared by the brief / gaps / queue / handover path.
 
-    0276 NR0003 finding 3: these four entry points each re-queried the same data.
+    Previously these four entry points each re-queried the same data.
     A single /brief request ran get_open_documents() up to four times, executed
     detect_workflow_gaps() twice in full, and issued five separate N+1 cascades
     (one query per open document, per queue item, per conflict event) — 100+
     queries for 30 open documents, growing linearly with the document count.
 
-    Design decision (CH0004): the shared state is an *explicit object* threaded
+    The shared state is an *explicit object* threaded
     as an optional argument, not a module-level request-scoped cache. The server
     has no request-scope plumbing to hang a cache on, and a module-level one
     would leak a stale snapshot across requests and threads. Passing it also
@@ -1392,7 +1392,7 @@ def rebuild_index_view() -> dict:
 # ── TV Dashboard Summary ─────────────────────────────────────────────
 
 def get_tv_dashboard_summary() -> dict:
-    """Return TV status summary for the dashboard (D008 §3 V-06).
+    """Return TV status summary for the dashboard.
 
     Return structure:
         {

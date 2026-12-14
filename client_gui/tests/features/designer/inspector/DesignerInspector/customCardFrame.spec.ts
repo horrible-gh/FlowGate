@@ -11,6 +11,7 @@ import {
 } from '@/features/palette/paletteCatalog'
 import { apiFake } from '@testkit/network/apiFake'
 import { CARD_SETTINGS_ROUTE, cardLine, mountCardFrame } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
+import { reflectionSummaryBody } from '@testkit/seed/features/designer/inspector/features/taskCard/reflectionServer'
 import { runCardSettingsRaw } from '@testkit/seed/features/designer/inspector/features/settings/cardSettingsServer'
 import { PLACED_FLOW, placedDoc, placedGraph } from '@testkit/seed/features/designer/inspector/placedCards'
 import { answerReadsNotFound } from '@testkit/seed/features/designer/inspector/silentReads'
@@ -37,6 +38,7 @@ let settingsReads: ReturnType<typeof apiFake.on>
 beforeEach(() => {
   frames = projectEventFrames()
   answerReadsNotFound()
+  apiFake.on(`GET /api/v1/flows/${PLACED_FLOW}/nodes/gn_c/reflections/summary`, apiFake.ok({ ...reflectionSummaryBody(0), flow_id: PLACED_FLOW, node_key: 'gn_c' }))
   // Both cards meet the same server: it keeps a Custom card as a run card.
   const body = { ...runCardSettingsRaw({ run_id: null, graph_revision_no: null, draft_version: 1 }), fields: Object.fromEntries(RUN_FIELDS.map(([name, def, choices]) => [name, { value: def, stored: false, default: def, choices }])) }
   settingsReads = apiFake.on(CARD_SETTINGS_ROUTE, apiFake.ok(body))
@@ -91,7 +93,16 @@ async function inspect(node: FlowGraphNode) {
   const titleElement = w.find('[data-test="designer-inspector-title"]')
   const title = titleElement.exists() ? titleElement.text() : null
   const tabs = tabsOf(w).map((tab) => tab.text())
-  const lines = w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]').map((row) => [
+  const rows = w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]')
+  const reflectionRow = w.find('[data-test="inspector-reflection-line"]')
+  const reflection = reflectionRow.exists() ? {
+    name: reflectionRow.get('[data-test="inspector-slot-name"]').text(),
+    empty: reflectionRow.attributes('data-empty'),
+    openDisabled: reflectionRow.get('[data-test="inspector-reflection-open"]').attributes('disabled') !== undefined,
+    downloadDisabled: reflectionRow.get('[data-test="inspector-reflection-download"]').attributes('disabled') !== undefined,
+    editable: reflectionRow.find('[data-test="inspector-slot-edit"]').exists(),
+  } : null
+  const lines = rows.filter((row) => row.attributes('data-slot') !== 'reflection').map((row) => [
     row.get('[data-test="inspector-slot-name"]').text(),
     row.get('[data-test="inspector-slot-open"]').attributes('title'),
     row.get('[data-test="inspector-slot-edit"]').attributes('title'),
@@ -102,7 +113,7 @@ async function inspect(node: FlowGraphNode) {
   const settings = w.findAll('[data-test="inspector-control-row"]').map((row) => row.attributes('data-label'))
   const text = w.text()
   w.unmount()
-  return { title, tabs, lines, ask, settings, text }
+  return { title, tabs, lines, reflection, ask, settings, text }
 }
 
 describe('a Custom card placed from the Palette [+]', () => {
@@ -117,7 +128,9 @@ describe('a Custom card placed from the Palette [+]', () => {
     expect(research.ask).toBe(true)
     // AI and execution controls belong to the AI tab; the settings tab keeps instruction mode.
     expect(research.settings).toEqual(['지시서'])
-    expect({ ...custom, title: null, text: null }).toEqual({ ...research, title: null, text: null })
+    expect(research.reflection).toBeNull()
+    expect(custom.reflection).toEqual({ name: '반영결과', empty: 'true', openDisabled: true, downloadDisabled: true, editable: false })
+    expect({ ...custom, reflection: null, title: null, text: null }).toEqual({ ...research, title: null, text: null })
     // both cards read their own card settings (the server keeps a Custom card as a run card)
     expect(settingsReads.requests.map((request) => request.path)).toEqual(
       expect.arrayContaining([`/api/v1/flows/${PLACED_FLOW}/nodes/gn_n/settings`, `/api/v1/flows/${PLACED_FLOW}/nodes/gn_c/settings`]),

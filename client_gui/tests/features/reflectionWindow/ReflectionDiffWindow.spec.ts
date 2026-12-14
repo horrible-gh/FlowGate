@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { THIRTEEN, currentNumbers, openDiff, positionOf, side, texts } from '@testkit/seed/features/reflectionWindow/diffWindow'
 
-// The 파일 비교 window moves between changes: it opens at the first change, ▲▼ and the marks beside the scrollbar step
+// The File comparison window moves between changes: it opens at the first change, ▲▼ and the marks beside the scrollbar step
 // through them, unchanged stretches fold, and a replaced line marks the part that changed.
 describe('reflection diff window', () => {
   it('opens at change 1/13 (line 179), steps through the 13 changes with ▲▼ and marks the current one on both sides', async () => {
@@ -46,7 +46,7 @@ describe('reflection diff window', () => {
     expect(wrapper.get('[data-side="after"] [data-test="reflection-diff-inline"]').text()).toBe('2')
   })
 
-  it('shows no position, no steps and no marks without a change, and keeps the empty 반영 전 of a new file', async () => {
+  it('shows no position, no steps and no marks without a change, and keeps the empty Before apply of a new file', async () => {
     const same = await openDiff('a\nb', 'a\nb')
     expect(positionOf(same)).toBe('변경된 줄 없음')
     expect(same.get('[data-test="reflection-diff-prev"]').attributes('disabled')).toBeDefined()

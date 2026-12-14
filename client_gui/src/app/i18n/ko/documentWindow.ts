@@ -1,8 +1,8 @@
 // The gui.document_io, gui.document_window, gui.reflection_window strings. Merged by ../ko.ts.
 
 export default {
-  // flowgate.v02.0053 T#3 — the document window (features/documentWindow): title line, editor, MD Viewer.
-  // flowgate.v02.0068 T#1 — the document upload / download of the Inspector's document lines and the document
+  // the document window (features/documentWindow): title line, editor, MD Viewer.
+  // the document upload / download of the Inspector's document lines and the document
   // window's header (one coordinator; its notices are toasts).
   document_io: {
     upload: '업로드',
@@ -55,13 +55,13 @@ export default {
   },
   document_window: {
     untitled: '문서',
-    // F81-9 (0017-T): the role a TS document's title shows in place of a stored 「지시서」.
+    // the role a TS document's title shows in place of a stored 「지시서」.
     scenario_title: '시나리오',
     edit: '편집',
     editor: '문서 본문',
     save: '저장',
     cancel: '취소',
-    // flowgate.v02.0056 F1 — [닫기] of the editor bar: the window closes (unsaved text is asked about first).
+    // [닫기] of the editor bar: the window closes (unsaved text is asked about first).
     close: '닫기',
     discard: {
       title: '저장하지 않은 내용을 버릴까요?',
@@ -128,7 +128,7 @@ export default {
       copy_code: '코드 복사',
       copy_failed: '복사하지 못했습니다',
     },
-    // flowgate.v02.0056 F1 — the 검수·반려 이력 window (the v0.1 '검수·반려 전체보기' dialog on ModelessShell).
+    // the 검수·반려 이력 window (the v0.1 '검수·반려 전체보기' dialog on ModelessShell).
     history: {
       title: '검수·반려 이력',
       filter_label: '이력 종류',
@@ -157,7 +157,7 @@ export default {
       fold: '접기',
       unfold: '펼치기',
     },
-    // flowgate.v02.0056 F2-2 — [작성] of a card line without a document (O3 0009-TR §4-2).
+    // [작성] of a card line without a document.
     write: {
       title: '{name} 작성',
       editor: '작성할 본문',
@@ -194,7 +194,7 @@ export default {
         other: '저장하지 못했습니다.',
       },
     },
-    // flowgate.v02.0056 F2-2 — the single AI call on a document (O3 0009-TR §4-3).
+    // the single AI call on a document.
     ai: {
       title: 'AI 호출',
       provider: 'AI',
@@ -218,9 +218,9 @@ export default {
         other: 'AI를 실행하지 못했습니다.',
       },
     },
-    // flowgate.v02.0053 T#4 — special document views: type names, the work plan table, the test views.
+    // special document views: type names, the work plan table, the test views.
     types: {
-      // flowgate.v02.0074 T#3 (D#1 §7.6): 「설계 지시」 everywhere — R §3 forbids 「설계 지시서」.
+      // 「설계 지시」 everywhere — R §3 forbids 「설계 지시서」.
       DS: '설계 지시',
       D: '기본 설계',
       P: '프로토콜',
@@ -238,7 +238,7 @@ export default {
     },
     work_plan: {
       label: '작업계획',
-      // flowgate.v02.0056 F1 — the totals tiles (design · work · steps) are gone; the quantity boxes are the count.
+      // the totals tiles (design · work · steps) are gone; the quantity boxes are the count.
       quantities: '수량',
       assignments: '단계별 담당',
       sets: {
@@ -330,7 +330,7 @@ export default {
       conflicts: '겹친 결과 {n}건',
     },
   },
-  // F99-3: the 반영결과 line of a 작업 card, its window and the 파일 비교 window (features/reflectionWindow).
+  // the 반영결과 line of a 작업 card, its window and the 파일 비교 window (features/reflectionWindow).
   reflection_window: {
     title: '반영결과',
     diff_title: '파일 비교',

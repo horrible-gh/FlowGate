@@ -31,7 +31,7 @@ beforeEach(() => {
   server = connectServer()
 })
 
-/** Attach a file in the open Step window: chosen in its hidden file input (the "[선택]" path) or dropped on its attachment area. */
+/** Attach a file in the open Step window: chosen in its hidden file input (the "[Select]" path) or dropped on its attachment area. */
 
 async function attach(name: string, how: 'choose' | 'drop' = 'choose') {
   const file = new File(['xy'], name)
@@ -42,7 +42,7 @@ async function attach(name: string, how: 'choose' | 'drop' = 'choose') {
   }
 }
 
-/** The parent's inputs and the open Step window's inputs, "[저장]" and attachment, locked by the run or free together. */
+/** The parent's inputs and the open Step window's inputs, "[Save]" and attachment, locked by the run or free together. */
 function expectStepWindow(locked: boolean, label: string) {
   if (locked) expect(byDataTest('wp-edit-lock')?.dataset.reason, label).toBe('run_locked')
   else expect(byDataTest('wp-edit-lock'), label).toBeNull()
@@ -53,7 +53,7 @@ function expectStepWindow(locked: boolean, label: string) {
   expect(isDisabled(byDataTest('wp-step-file', stepWindow())), label).toBe(locked)
 }
 
-/** The parent alone (no Step window open): its inputs and "[저장]" (it has an edit to save). */
+/** The parent alone (no Step window open): its inputs and "[Save]" (it has an edit to save). */
 function expectParent(locked: boolean, label: string) {
   if (locked) expect(byDataTest('wp-edit-lock')?.dataset.reason, label).toBe('run_locked')
   else expect(byDataTest('wp-edit-lock'), label).toBeNull()
@@ -96,7 +96,7 @@ describe('the open plan window follows the run of its own Flow, whatever is sele
     expect(workPlanStepWindowList()).toHaveLength(0)
     expectParent(false, 'idle, the Step applied')
 
-    // A new run locks the parent's "[저장]" as well: nothing is sent, the edit stays; the run's end lets it save.
+    // A new run locks the parent's "[Save]" as well: nothing is sent, the edit stays; the run's end lets it save.
     await designer.run(PLAN_FLOW, 'running')
     expectParent(true, 'running again')
     await pressElement(byDataTest('wp-edit-save'))

@@ -1,4 +1,4 @@
-"""API chat tool descriptors for the card document (L#3 §2.1 W2, §2.6.2; P#2 §5.1·§5.2).
+"""API chat tool descriptors for the card document.
 
 ``CHAT_TOOL_KEYS`` (name, description, schema, handler) is unchanged. The descriptors add
 the optional keys ``own_validation`` (the worker skips its generic schema validation; the
@@ -202,7 +202,7 @@ def cli_document_mention_section(api_base: str, raw_token: str) -> str:
 
 
 def contract_mention_section(api_base: str, raw_token: str) -> str:
-    """L#3 §2.12: one section for both routes, independent of command permission."""
+    """One section for both routes, independent of command permission."""
     base = api_base.rstrip("/")
     if base.endswith("/api/v1"):
         base = base[:-len("/api/v1")] + "/api/v2/chat"

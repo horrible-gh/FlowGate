@@ -74,7 +74,7 @@ describe('directional auto layout in the session', () => {
   it.each([
     ['horizontal', LAID_H, 'right'],
     ['vertical', LAID_V, 'bottom'],
-  ] as const)('%s: one 자동정렬 is one undo entry; redo and a read give the same positions and sides', async (dir, laid, side) => {
+  ] as const)('%s: one Auto align is one undo entry; redo and a read give the same positions and sides', async (dir, laid, side) => {
     const s = await open()
     expect(s.center.autoLayout('f1', dir)).toBe(true)
     expect(s.positions()).toEqual(laid)
@@ -102,6 +102,7 @@ describe('directional auto layout in the session', () => {
     expect(s.center.autoLayout('f1', 'horizontal')).toBe(true)
     // The tall card widens the lane; the fork and join center on their neighbours.
     expect(s.positions()).toMatchObject({ R: [0, 222], NA: [260, 0], NB: [260, 348], TA: [520, 0], TB: [520, 348], Z: [780, 174], P: [0, 564] })
-    expect(s.sides({ NA: { width: 176, height: 300 } }).every((x) => x === 'right')).toBe(true)
+    // Edge anchors remain geometry-driven: the two branches approach the join from above and below.
+    expect(s.sides({ NA: { width: 176, height: 300 } })).toEqual(['right', 'right', 'right', 'right', 'bottom', 'top'])
   })
 })

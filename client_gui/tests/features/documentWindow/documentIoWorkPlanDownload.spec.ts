@@ -10,6 +10,7 @@ import { httpError, networkError } from '@testkit/network/httpErrors'
 import { workPlanDocuments, type WorkPlanDocuments } from '@testkit/seed/features/documentWindow/workPlanDocuments'
 import { DOC, FLOW, hiddenPlanBody, readAnswer } from '@testkit/seed/features/workPlanWindow/workPlanFixtures'
 import { deferred } from '@testkit/time/deferred'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -70,7 +71,11 @@ beforeEach(() => {
   docs.records[TR] = { doc_id: TR, type_code: 'TR', project_id: 'flowgate', group_id: FLOW, is_editable: true }
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await settle()
+  docs.releaseHeldReads()
+  await settle()
+  await restoreConnection(clock)
   resetAll()
 })
 
@@ -102,6 +107,9 @@ describe('a work plan is told by its read type, else by its id', () => {
     expect(documentIoIsWorkPlan(`${FLOW}.0006-wp`)).toBe(true)
     expect(documentIoIsWorkPlan(TR)).toBe(false)
 
+    await settle()
+    docs.releaseHeldReads()
+    await settle()
     for (const status of [500, 403, 404]) {
       resetDocumentIo()
       docs.access[DOC] = status

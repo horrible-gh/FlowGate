@@ -1,4 +1,4 @@
-import { useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { FlowDraftContent } from '@/features/designer/center/graph/flowGraphSource'
 import { settle } from '@testkit/time/settle'

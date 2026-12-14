@@ -1,4 +1,6 @@
-import { setCurrentUser, type CurrentUser } from '@/core/auth/currentUser'
+import { setCurrentUser, useCurrentUser, type CurrentUser } from '@/core/auth/currentUser'
+import { apiFake } from '@testkit/network/apiFake'
+import { forbidden } from '@testkit/network/httpErrors'
 import {
   parseCapabilities,
   resetCapabilities,
@@ -74,4 +76,20 @@ export function grantNewProject(allowed: boolean): void {
   setWorkspaceCapabilityList([{
     workspace_id: 'ws_default', is_default: true, capabilities: wireBlock(WORKSPACE_ACTIONS, 'member', refused),
   }])
+}
+
+
+// The server refreshes /auth/me after mutations or permission refusals. For fixtures that seed a user,
+// return that same person's current server-side role; don't turn unrelated permission checks into admin access.
+export function serveSeededUserRefresh(): void {
+  apiFake.on('GET /auth/me', () => {
+    const user = useCurrentUser().user.value
+    if (!user) return forbidden()
+    const refused = user.isAdmin ? {} : Object.fromEntries(SYSTEM_ACTIONS.map((action) => [action, { reason: 'system_admin_only' }]))
+    return apiFake.ok({
+      username: user.username, email: user.email, is_admin: user.isAdmin,
+      capabilities: user.capabilities ?? wireBlock(SYSTEM_ACTIONS, user.isAdmin ? 'system_admin' : null, refused),
+      teams: user.teams ?? [], projects: user.projects ?? [], auth_source: user.authSource,
+    })
+  })
 }

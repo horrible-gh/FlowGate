@@ -82,7 +82,7 @@ describe('center diff intent, badge, read-only and 403', () => {
     expect(w.emitted('open-diff')).toBeUndefined()
   })
 
-  it('a 403 on a write keeps every write disabled as 권한 없음', async () => {
+  it('a 403 on a write keeps every write disabled as No permission', async () => {
     const t = setupWorktree(worktreeStatus({ files: [worktreeFile('src/a.ts'), worktreeFile('src/b.ts')] }))
     t.wt.once('stage', async () => {
       throw gitError(403, 'forbidden')

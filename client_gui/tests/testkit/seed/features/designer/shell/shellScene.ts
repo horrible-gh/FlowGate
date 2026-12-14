@@ -19,7 +19,7 @@ export type Positions = Record<string, Pos>
 
 const treeNode = (partial: Record<string, unknown>) => ({ type_code: null, number: null, filename: null, has_md: false, md_path: null, ...partial })
 
-/** The tree of Project Alpha: the Group `ui` (UI 개선) holding one Flow row for each given `[id, label]`. */
+/** The tree of Project Alpha: the Group `ui` (UI improvements) holding one Flow row for each given `[id, label]`. */
 export function flowTree(flows: ReadonlyArray<readonly [string, string]>) {
   return [
     treeNode({ id: 'project:p', parent_id: null, node_type: 'project', label: 'Alpha' }),
@@ -100,6 +100,8 @@ export function startShellScene(options: SceneOptions): ShellScene {
     data: { group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee', base_branch: 'v0.2', changes: [] },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => apiFake.ok({ ok: true, active: false, group_id: request.query.group_id }))
+  // The real Designer keeps the Flow read-only until its archive read confirms it is active.
+  apiFake.on('GET /api/v1/flows/:flow/archive', apiFake.ok({ ok: true, archived: false, eligible: false, reason: 'run_not_completed' }))
   apiFake.on('GET /api/v1/flows/:flow/canvas', (request) => options.canvas(flowOf(request), request))
   if (options.document) {
     apiFake.on('GET /api/v1/documents/:doc', (request) => options.document!(decodeURIComponent(request.path.split('/')[4] ?? ''), request))
@@ -137,7 +139,7 @@ export async function doubleClick(w: VueWrapper, label: string) {
   await settle(3)
 }
 
-/** Open a Flow by its row, unfolding the Group `UI 개선` first when the row is not shown yet. */
+/** Open a Flow by its row, unfolding the Group `UI improvements` first when the row is not shown yet. */
 export async function openFlow(w: VueWrapper, label: string) {
   if (!w.findAll('[data-explorer-row]').some((r) => labelOf(r) === label)) await doubleClick(w, 'UI 개선')
   await doubleClick(w, label)

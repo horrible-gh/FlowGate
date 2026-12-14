@@ -1,9 +1,9 @@
-// flowgate.v02test.0053 1-D — the card's `검증` line state. The tab's visibility supplier (one per Inspector Frame) owns the
+// the card's `verification` line state. The tab's visibility supplier (one per Inspector Frame) owns the
 // reading: on selection, again soon while the line is shown, at the moment a running card's line would appear, otherwise
 // slowly; 403 / 404 hide the line and stop asking. The answers are shared per card, so the line part (mounted only while
 // the line is shown) draws the same answer and its actions write back into it. A button always names the exact run the
 // line was drawn for; a refused action reads the line again (409 selfcheck_not_waiting: the request has just started).
-// flowgate.v02test.0084 #13: [끝난 것으로 처리] (`mark_ended`) is confirmed like [강제 종료] (in a dialog, see VerificationRow)
+// [끝난 것으로 처리] (`mark_ended`) is confirmed like [강제 종료] (in a dialog, see VerificationRow)
 // and its answer replaces the line like any other action; a new `stop_failed` answer brings its own `stop_reason`.
 import { computed, getCurrentScope, inject, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
 import {
@@ -177,7 +177,7 @@ export function useVerificationRow(target: () => InspectorTarget | null): Verifi
     try {
       const next = await cardVerificationAct(current.flowId, current.nodeId, runId, action)
       const reader = readers.get(key)
-      // Ended / 취소됨 stay briefly; the next read hides them.
+      // Ended / Cancelled stay briefly; the next read hides them.
       const settled = next.state === 'stopped' || next.state === 'cancelled'
       if (reader) reader.take(next, settled ? VERIFICATION_FEEDBACK_MS : undefined)
       else answers.set(key, next)

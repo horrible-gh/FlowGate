@@ -2,22 +2,22 @@
 // Pure: no Vue, no transport. The Canvas draws it with the shared ContextMenu (components/ui) and sends the chosen key
 // back; the Center session acts on it.
 //
-// - Hold 설정 / Hold 해제 (T#11, R's Hold): every stored Graph card (a `tmp_` card not saved yet has no settings) of a
+// - Set Hold / Release Hold: every stored Graph card (a `tmp_` card not saved yet has no settings) of a
 //   Flow the Graph engine may run (not one v0.1 owns, nor an ownership conflict: Hold means nothing there). The one that
 //   changes the card's current Hold is offered; an unknown Hold uses the new-card default (OFF) for this menu.
-//   F154-6: the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);
-//   running / paused take it. 설정 is never offered enabled on a done card (Q8, 409 graph_hold_done_node). A release
+//   the item waits only while the Flow's run is stopping or its status is not confirmed (409 graph_run_locked);
+//   running / paused take it. Settings is never offered enabled on a done card (Q8, 409 graph_hold_done_node). A release
 //   settles the run, so a running run opens the card at once.
-// - 되돌리기 (Graph Time Machine, WP answer 3): only on a done card of a Graph-owned Flow, for the card and every card
+// - Rewind (Graph Time Machine, WP answer 3): only on a done card of a Graph-owned Flow, for the card and every card
 //   below it — the server finds those by the run's execution history (never the shown Graph or its draft). It waits
 //   unless the Flow's run is confirmed idle (the server's the earlier implementation assessment decides the rest).
 // - While another card action of the Flow is answered (a command, a Hold, an approval, a Time Machine) every item waits.
-// - F137 폐기… / 폐기 취소: every stored card of a Flow the Graph engine may run, whatever its run state — also while it
-//   runs or waits for review (the server asks its AI to end). 폐기… waits on a done card (409 graph_discard_done_node:
-//   되돌리기 takes a done card back) and while another action is answered; it opens the confirmation (once, reason
-//   optional). A discarded card offers only 폐기 취소 and 삭제 (no Hold: it is never opened anyway). F154-6: 삭제 is the
-//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). F154-8: a
-//   running / paused run does not lock 삭제 (`deleteLock`).
+// - Discard… / Undo discard: every stored card of a Flow the Graph engine may run, whatever its run state — also while it
+//   runs or waits for review (the server asks its AI to end). Discard… waits on a done card (409 graph_discard_done_node:
+//   Rewind takes a done card back) and while another action is answered; it opens the confirmation (once, reason
+//   optional). A discarded card offers only Undo discard and Delete (no Hold: it is never opened anyway). Delete is the
+//   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). a
+//   running / paused run does not lock Delete (`deleteLock`).
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'
 
@@ -31,7 +31,7 @@ export interface FlowCardMenuItem {
   readonly disabled: boolean
   /** Why it is disabled, or null. */
   readonly reason: FlowCardMenuReason | null
-  /** A change the user should read twice (되돌리기, 폐기…). */
+  /** A change the user should read twice (Rewind, Discard…). */
   readonly danger: boolean
 }
 
@@ -56,13 +56,13 @@ export interface FlowCardMenuInput {
   /** The source can hold cards / has the Time Machine. */
   readonly canHold: boolean
   readonly canTimeMachine: boolean
-  /** F137: the card is discarded (null / absent: not known, read as not discarded). */
+  /** the card is discarded (null / absent: not known, read as not discarded). */
   readonly discarded?: boolean | null
-  /** F137: the source can discard cards. */
+  /** the source can discard cards. */
   readonly canDiscard?: boolean
-  /** F154-6: the Canvas card delete takes the card now (absent: it does not). */
+  /** the Canvas card delete takes the card now (absent: it does not). */
   readonly deletable?: boolean
-  /** F154-8: the lock 삭제 waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
+  /** the lock Delete waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
   readonly deleteLock?: FlowEditLock
 }
 

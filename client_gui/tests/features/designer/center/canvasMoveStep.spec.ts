@@ -1,5 +1,5 @@
 /**
- * The move step of the 배치 밀도 (pure): the one table of steps, the dragged card on its nearest step point, one offset
+ * The move step of the layout density (pure): the one table of steps, the dragged card on its nearest step point, one offset
  * for a dragged group, the group pushed back inside the Canvas origin in whole steps, and the Canvas dot grid that draws the step.
  */
 import { describe, expect, it } from 'vitest'
@@ -22,7 +22,7 @@ import {
 import { DENSITY_MOVE_STEP, DESIGNER_DENSITIES } from '@/features/designer/top/designerTop'
 
 describe('move step of the density', () => {
-  it('is one constant: 넓게 40, 보통 20, 좁게 10 (coarse to fine) and none for 자율형', () => {
+  it('is one constant: Coarse 40, Normal 20, Fine 10 (coarse to fine) and none for Freeform', () => {
     expect(Object.keys(DENSITY_MOVE_STEP)).toEqual([...DESIGNER_DENSITIES])
     expect(DENSITY_MOVE_STEP).toEqual({ wide: 40, normal: 20, narrow: 10, free: null })
   })
@@ -79,7 +79,7 @@ describe('move step of the density', () => {
     expect(clampGroupToCanvas([at(20, 0), at(-7, -3)], null)).toEqual([at(27, 3), at(0, 0)])
   })
 
-  it('leaves every position as dragged without a step (자율형) or without a known start', () => {
+  it('leaves every position as dragged without a step (Freeform) or without a known start', () => {
     const moved = [card('a', 12.5, 7.25), card('b', 300.75, 41)]
     const starts: Record<string, { x: number; y: number }> = { a: { x: 0, y: 0 }, b: { x: 288, y: 34 } }
     expect(stepGroupMove(moved, (id) => starts[id], null)).toEqual(moved)
@@ -90,7 +90,7 @@ describe('move step of the density', () => {
 })
 
 describe('Canvas dot grid of the move step', () => {
-  it('draws the step itself: 넓게 40, 보통 20, 좁게 10 apart; 자율형 (no step) draws no grid', () => {
+  it('draws the step itself: Coarse 40, Normal 20, Fine 10 apart; Freeform (no step) draws no grid', () => {
     const view = { x: 37, y: -12, zoom: 1 }
     expect(canvasDotGrid(view, DENSITY_MOVE_STEP.wide)).toEqual({ gap: 40, size: 40, x: 37, y: -12 })
     expect(canvasDotGrid(view, DENSITY_MOVE_STEP.normal)).toEqual({ gap: 20, size: 20, x: 37, y: -12 })

@@ -24,7 +24,7 @@ describe('question readiness', () => {
     ['text around blanks', '  질문 \n', true],
     ['blanks only', ' \n\t', false],
     ['nothing', '', false],
-  ])('%s is ready: %s', (_label, body, ready) => {
+  ])('%s has readiness %s', (_label, body, ready) => {
     expect(qnaAskReady(body)).toBe(ready)
   })
 })

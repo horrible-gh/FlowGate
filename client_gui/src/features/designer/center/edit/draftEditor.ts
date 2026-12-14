@@ -9,9 +9,9 @@
 //   status becomes `conflict` and edits are kept on screen until the Graph is read again.
 // - `dispose` (tab closed) sends what waits; edits made while a save ran still go out right after
 //   it, and that save's `onKeys` still reports the renames (the owner stores the new positions).
-// - the earlier change the earlier implementation: every stored save is reported (`onSaved`) with what the server answered,
+// - every stored save is reported (`onSaved`) with what the server answered,
 //   so the Center can show the card lines the save made without reading the Flow again.
-// - the earlier change the earlier implementation: an undone entry waits in a redo stack (same renames as the undo stack);
+// - an undone entry waits in a redo stack (same renames as the undo stack);
 //   a new edit empties it, a fresh read of the Flow empties both.
 // - the earlier change the earlier implementation (CH contract C): card moves go on the same stacks (editHistory.ts
 //   `move` entries, `record`); stepping one hands its positions to `onMove` (the Center's move path and
@@ -26,7 +26,7 @@ import { createHistoryStacks, editEntry, moveEntry, movePlacements, remapEntry, 
 import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand } from './graphEditCommands'
 
 /**
- * F116-5: the placement rules' refusals of a save (F116-2: a card attached after a card whose next card started, an arrow
+ * the placement rules' refusals of a save (a card attached after a card whose next card started, an arrow
  * feeding a plain card from two lines). Sending the same draft again is refused the same way, so the editor keeps the edit
  * on screen without retrying it; the next edit (an undo included) is saved as usual. The Canvas tells the server's words.
  */
@@ -61,15 +61,17 @@ export interface DraftEditor {
   status(): DraftEditStatus
   /** The refusal code of a failed save (`error` / `conflict`), else null. */
   errorCode(): string | null
-  /** F116-5: the server's words for that refusal (safe to show), else null. */
+  /** the server's words for that refusal (safe to show), else null. */
   errorMessage?(): string | null
+  /** the refusal itself as the save rejected with it (its code, status, params), else null. */
+  errorCause?(): unknown
   canUndo(): boolean
   canRedo(): boolean
   /** True while an edit is waiting or a save runs — a Graph read now could be older. */
   busy(): boolean
   /** `undoable: false` — the edit is saved but never offered to undo (a Flow's default node). */
   apply(command: EditCommand, undoable?: boolean): boolean
-  /** F154-7: several commands as one edit (one undo entry); false when any does not apply. */
+  /** several commands as one edit (one undo entry); false when any does not apply. */
   applyAll(commands: readonly EditCommand[]): boolean
   undo(): boolean
   redo(): boolean
@@ -79,7 +81,10 @@ export interface DraftEditor {
   place(placements: readonly NodePlacement[]): void
   /** Sends a waiting save now. */
   flush(): void
-  /** Resolves when nothing waits or runs: true when the draft is saved, false when refused. */
+  /**
+   * Resolves when nothing waits or runs: true when the draft is saved, false when refused. a draft refused
+   * before is sent again first and the answer of that save decides (no early false for the earlier refusal).
+   */
   settled(): Promise<boolean>
   /** A fresh read of the Flow: the draft as stored, its version, and no undo / redo. */
   reset(model: DraftModel, version: number): void
@@ -118,6 +123,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
   let status: DraftEditStatus = 'idle'
   let errorCode: string | null = null
   let errorMessage: string | null = null
+  let errorCause: unknown = null
   const history = createHistoryStacks(UNDO_LIMIT)
   let timer: ReturnType<typeof setTimeout> | null = null
   let editSeq = current === model ? 0 : 1
@@ -198,6 +204,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
         sentModel = null
         errorCode = (error && typeof error.code === 'string' && error.code) || 'save_failed'
         errorMessage = (error && typeof error.message === 'string' && error.message) || null
+        errorCause = error ?? null
         failures += 1
         setStatus(errorCode === 'draft_version_conflict' ? 'conflict' : 'error')
         settle(false)
@@ -281,6 +288,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
     status: () => status,
     errorCode: () => errorCode,
     errorMessage: () => (errorCode === null ? null : errorMessage),
+    errorCause: () => (errorCode === null ? null : errorCause),
     canUndo: () => history.size('undo') > 0 && status !== 'conflict',
     canRedo: () => history.size('redo') > 0 && status !== 'conflict',
     busy,
@@ -314,7 +322,8 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
     },
     flush,
     settled() {
-      if (status === 'error' || status === 'conflict') { flush(); return Promise.resolve(false) }
+      // a refused draft (`error` / `conflict`) still waits to be sent (`busy`): it is sent again here and the
+      // answer of that save resolves the wait, so a retry the server now stores counts as saved and not as the old refusal.
       if (!busy()) return Promise.resolve(status === 'idle')
       return new Promise((resolve) => {
         waiters.push(resolve)

@@ -31,7 +31,7 @@
 // never decides what "select" or "open" means (that is ProjectDialog's job) and never
 // touches the store itself. `selected` (the Dialog-local candidate the person picked) is a
 // non-color-only signal — a visible checkmark plus aria-pressed —
-// so it is never expressed by border/background color alone. the earlier change: the row no
+// so it is never expressed by border/background color alone. the row no
 // longer marks the store's current Project ("현재" Badge / aria-current); nothing is shown as
 // chosen until the person picks a row.
 //
@@ -55,13 +55,13 @@ import type { Project } from './types'
 const props = defineProps<{
   project: Project
   selected: boolean
-  /** F148-5: the Project is open in the Designer's Explorer (「열림」). */
+  /** the Project is open in the Designer's Explorer (「열림」). */
   opened?: boolean
 }>()
 const emit = defineEmits<{ select: [project: Project]; open: [project: Project] }>()
 const { t } = useI18n()
 
-// "최종 수정" only — never framed as "최근 사용/최근 열기" (D0004 §2.3, T#2 §3). A computed,
+// "Last modified" only — never framed as "Recently used/Recently opened". A computed,
 // not a plain value read once at setup: ProjectList's keyed rows are reused across a list
 // refresh (e.g. right after this Project is created), so the same ProjectRow instance can
 // receive a new `updatedAt` on an existing prop object -- a value captured once here would

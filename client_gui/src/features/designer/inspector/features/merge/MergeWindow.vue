@@ -11,7 +11,7 @@
     </p>
 
     <!-- automatic conflict resolution (read only: the server runs and ends it): running outside the progress box, or out of tries
-         while a person has to choose (F84-9: only then the big red box; its files open, its tries folded) -->
+         while a person has to choose (only then the big red box; its files open, its tries folded) -->
     <div v-if="autoDetail && autoResolve" class="mz" :class="{ 'is-info': autoResolve.state === 'running' }" data-test="merge-auto-box" :data-auto-state="autoResolve.state">
       <h4 class="mz-title" :class="autoResolve.state === 'running' ? 'is-info' : 'is-danger'">
         <span v-if="autoResolve.state === 'running'" class="mz-spin"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.spinner" /></svg></span>
@@ -44,14 +44,14 @@
         {{ autoInBox ? autoText : state.resolving ? tc('gui.inspector.merge.catching_up.resolving', state.files.length) : t('gui.inspector.merge.catching_up.merging') }}
       </p>
       <div class="mz-prog" :class="{ 'is-indeterminate': !state.files.length }"><i :style="progressStyle" /></div>
-      <!-- F84-9: a retry after a failed try keeps the past tries folded under the progress (the title tells the current try) -->
+      <!-- a retry after a failed try keeps the past tries folded under the progress (the title tells the current try) -->
       <MergeAutoResolve v-if="autoInBox && autoResolve" :auto="autoResolve" :history-folded="pastFailed" />
       <div v-else class="mz-log" data-test="merge-log">
         <div v-for="step in steps" :key="step.key" :data-step="step.state"><span :class="`mz-log-${step.state}`">{{ STEP_MARKS[step.state] }}</span> {{ step.text }}</div>
       </div>
     </div>
 
-    <!-- ② could not reconcile (red); after every automatic try failed, the box above tells it (one box, 시안 jvj9ff9t §1) -->
+    <!-- ② could not reconcile (red); after every automatic try failed, the box above tells it (one box, Mockup jvj9ff9t §1) -->
     <div v-else-if="screen === 'needs_choice' && state && !exhaustedBox" class="mz" data-test="merge-box">
       <h4 class="mz-title is-danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.conflict" /></svg>{{ t(allResolved ? 'gui.inspector.merge.needs_choice.title_resolved' : 'gui.inspector.merge.needs_choice.title') }}</h4>
       <p class="mz-text" data-test="merge-summary">
@@ -111,14 +111,14 @@
       </p>
     </div>
 
-    <!-- ④ merged (green); a merge an AI resolved offers [병합 취소] (시안 jvj9ff9t §2) -->
-    <!-- F84-9: a plain merge closes itself after a countdown (held while the pointer is on the window); the tries are not repeated here -->
+    <!-- ④ merged (green); a merge an AI resolved offers [Cancel merge] (Mockup jvj9ff9t §2) -->
+    <!-- a plain merge closes itself after a countdown (held while the pointer is on the window); the tries are not repeated here -->
     <div v-else-if="screen === 'merged'" class="mz is-ok" data-test="merge-box" :data-ai-merged="aiResolved ? 'true' : 'false'" :data-auto-close="closeLeft === null ? undefined : hovering ? 'held' : String(closeLeft)">
       <h4 class="mz-title is-ok" data-test="merge-merged-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.check" /></svg>{{ mergedTitle }}</h4>
       <p class="mz-text" data-test="merge-merged-text">{{ t(aiResolved ? 'gui.inspector.merge.merged.body_ai' : 'gui.inspector.merge.merged.body') }}</p>
     </div>
 
-    <!-- F84-9: below the current step — the short automatic-resolution line and the past tries as one folded line (shown once) -->
+    <!-- below the current step — the short automatic-resolution line and the past tries as one folded line (shown once) -->
     <p v-if="autoNote" class="mz-note" role="status" data-test="merge-auto-note">{{ autoNote }}</p>
     <MergeAutoResolve v-if="historyFolded && autoResolve" :auto="autoResolve" history-folded />
 
@@ -130,7 +130,7 @@
     <p v-if="errorText" class="mz-alert" role="alert" data-test="merge-error">{{ errorText }}</p>
     <p v-if="undoFailed" class="mz-alert" role="alert" data-test="merge-undo-failed">{{ t('gui.inspector.merge.undo.failed') }}</p>
 
-    <!-- The window's buttons stay at its bottom: seen without scrolling at the default size (시안 jvj9ff9t §1). -->
+    <!-- The window's buttons stay at its bottom: seen without scrolling at the default size (Mockup jvj9ff9t §1). -->
     <div v-if="footShown" class="mz-foot" data-test="merge-foot">
       <template v-if="screen === 'catching_up' && autoInBox">
         <div class="mz-btns">
@@ -305,7 +305,7 @@ const autoResolve = computed(() => state.value?.autoResolve ?? null)
 const autoWaiting = computed(() => mergeAutoWaiting(autoResolve.value))
 /** Running while the merge is in progress: the progress box itself tells it (title, text, the tries). */
 const autoInBox = computed(() => mergeAutoRunning(autoResolve.value) && screen.value === 'catching_up')
-/** The framed box: running anywhere but the progress box, or every try used up while a person has to choose (F84-9: once the
+/** The framed box: running anywhere but the progress box, or every try used up while a person has to choose (once the
  *  merge moved on — catching up again, merged, failed — the old failure is only the folded line below the current step). */
 const autoDetail = computed(() => {
   const auto = autoResolve.value
@@ -335,9 +335,9 @@ const autoText = computed(() => {
 })
 /** Every automatic try failed and nothing is settled yet: the automatic box is the window's one box (its files and tries). */
 const exhaustedBox = computed(() => autoDetail.value && autoResolve.value?.state === 'exhausted')
-/** F84-9: a try already failed (not running, not resolved): the tries are then past failures, kept folded wherever drawn. */
+/** a try already failed (not running, not resolved): the tries are then past failures, kept folded wherever drawn. */
 const pastFailed = computed(() => !!autoResolve.value?.attempts.some((attempt) => attempt.result !== 'running' && attempt.result !== 'resolved'))
-/** F84-9: past tries with a failure, drawn once as a folded line under the current step when no box above already holds them
+/** past tries with a failure, drawn once as a folded line under the current step when no box above already holds them
  *  (also under the per-file pick a person opened after the tries ran out). */
 const historyFolded = computed(() => {
   if (!autoResolve.value?.attempts.length || autoDetail.value || autoInBox.value || screen.value === 'loading') return false
@@ -426,7 +426,7 @@ async function discard(): Promise<void> {
   await discardRerun()
 }
 
-// flowgate.v02test.0084 (F84-8, 시안 jvj9ff9t §2): [병합 취소] of a merge an AI resolved — the Designer's Graph Time Machine
+// [Cancel merge] of a merge an AI resolved — the Designer's Graph Time Machine
 // of this card (props.win.undo): a confirmation names the cards it takes back and the ones it leaves, then it runs and the
 // Designer shows the outcome. Disabled with the reason while the card cannot be rewound (the run not idle, …).
 const undoShown = computed(() => screen.value === 'merged' && aiResolved.value && !!props.win?.undo)
@@ -467,10 +467,10 @@ async function runUndo(): Promise<void> {
   else void reload()
 }
 
-// F84-9: a merge an AI resolved stays open (its [병합 취소]); [닫기] and a short "done" line sit beside it.
+// a merge an AI resolved stays open (its [병합 취소]); [닫기] and a short "done" line sit beside it.
 const doneShown = computed(() => screen.value === 'merged' && aiResolved.value && !!props.win)
 
-// F84-9: a plain merge this window saw finish closes after AUTO_CLOSE_SECONDS. The pointer on the window holds the count;
+// a plain merge this window saw finish closes after AUTO_CLOSE_SECONDS. The pointer on the window holds the count;
 // leaving it counts again from the start. A window opened on a merge already done does not close by itself.
 // "Saw finish": the screen moved to merged from a work screen, or from loading when the card showed merge work as the window
 // opened (the merge ended before the first read came back) — a card already integrated at opening is the done one.

@@ -1,13 +1,15 @@
+import { apiFake } from '@testkit/network/apiFake'
+import { developerProject, projectRow } from '@testkit/seed/shared/permissions/capabilityAnswers'
 import { describe, expect, it } from 'vitest'
 import { exposed } from '@testkit/mount/exposed'
 import type { FlowWorkBase } from '@/features/project'
-import { clickEl, GROUP, mountPanel, PROJECT, q, text } from '@testkit/seed/features/git/gitPanelScreen'
+import { GROUP, mountPanel, PROJECT, q, text, serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
 import { DesignerGitPanel } from '@/features/git'
 import { mountApp } from '@testkit/mount/mountApp'
 import { createGitSourceFake, gitError, gitNetworkError, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
 import { flowWorkBase, manualMergeView, worktreeFile, worktreeStatus } from '@testkit/seed/features/git/worktreeData'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
-import { countWorktree, openGitWindowTab, worktreeEntry } from '@testkit/seed/features/git/worktreePanelScreen'
+import { clickEl, countWorktree, openGitWindowTab, worktreeEntry } from '@testkit/seed/features/git/worktreePanelScreen'
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
@@ -250,6 +252,7 @@ describe('DesignerGitPanel Git unlinked or a permission or status failure', () =
     const w = await render(t)
     await openGitWindowTab('status')
     await clickEl(shell()!.querySelector<HTMLElement>('[data-modeless-action="minimize"]'))
+    apiFake.on('GET /api/v1/projects', apiFake.ok({ data: [projectRow('p2', developerProject())] }))
     t.wt.db.workBase = { projectId: 'p2', effectiveWorkBaseRef: 'release/p2' }
     await w.setProps({ projectId: 'p2', flow: { groupId: 'p2.m.0001', name: 'P2' } })
     await settle()
@@ -290,6 +293,7 @@ describe('existing refresh and locale contracts', () => {
     ['ja', 'フローベース', 'プロジェクトベース'],
   ] as const)('the %s labels distinguish Flow scope from project scope', async (locale, flowLabel, projectLabel) => {
     const t = setup()
+    serveGitPanelRoutes()
     const { wrapper: w } = await mountApp(DesignerGitPanel, { props: { projectId: PROJECT, flow: FLOW, source: t.fake.source }, locale })
     await settle()
     await openGitWindowTab('status')

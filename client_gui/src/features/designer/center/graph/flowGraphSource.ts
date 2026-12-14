@@ -2,7 +2,7 @@
 // -> FlowGraph". Whatever transport a source uses (server JSON field names, ...) stays inside
 // the source; only the FlowGate Graph Model leaves it. The Center session takes a source at
 // creation and falls back to the fixture source (fixtureFlowGraphSource.ts); the Designer Shell
-// passes the server source (serverFlowGraphSource.ts, the earlier change). A server source goes
+// passes the server source (serverFlowGraphSource.ts). A server source goes
 // through the features/project public surface (store loaders), never @shared/api or axios
 // directly (structure.0024).
 import type { RunCommandIdentity, RunCommandLookup } from '@/features/project/flowRunApi'
@@ -88,7 +88,7 @@ export interface FlowDraftError extends Error {
 
 /**
  * one node of a run as the band and the Canvas lock read it — its state, its attempt's
- * result integration and Hold, and its attempt's running / requested AI executions. the earlier implementation: its current attempt
+ * result integration and Hold, and its attempt's running / requested AI executions. Its current attempt
  * (`attemptId`, null when none; absent when not known), a basis of the Time Machine confirmation.
  */
 export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
@@ -111,18 +111,18 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly runningExecutionCount?: number
   readonly requestedExecutionCount?: number
   readonly attemptId?: string | null
-  /** F57-5: the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
+  /** the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
   readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
-  /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
+  /** the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
 
-/** flowgate.v02.0061 T#14: the server's step / full command (다음 단계 / 전체 실행). */
+/** the server's step / full command (Next Step / Run All). */
 export type FlowRunCommand = 'step' | 'full'
 
 /**
  * a Flow's Graph run as the top band shows it. `status` is the server's
- * open key — the earlier change the earlier implementation: `running` | `paused` | `stopping` | `idle` (one run per Flow).
+ * open key — `running` | `paused` | `stopping` | `idle` (one run per Flow).
  */
 export interface FlowRunInfo {
   readonly command?: RunCommandIdentity
@@ -147,7 +147,7 @@ export interface FlowRunInfo {
   readonly lastEventSeq?: number
   /**
    * cards approved while the run was stopped whose successors wait
-   * ("멈춤 · 다음 카드 N개 대기"), and their node keys. Absent = none (a source that does not know them).
+   * ("Stopped · N next cards waiting"), and their node keys. Absent = none (a source that does not know them).
    */
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
@@ -162,7 +162,7 @@ export interface FlowRunInfo {
    */
   readonly qaResponding?: boolean
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q 답변") — the bell's run
+   * the run read's Q-answer AIs (`qa_responders`, "<card name> · Q Answer") — the bell's run
    * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
    */
   readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]
@@ -206,10 +206,10 @@ export interface FlowTimeMachineResult {
   readonly invalidatedAttemptCount: number
   readonly revokedTokenCount: number
   readonly idleReason: string | null
-  /** F99-4: the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
+  /** the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
   readonly conflictFiles?: readonly string[]
   readonly conflictMergeId?: number | null
-  /** F99-4: the steps of the screen: the cards done, the one in conflict, the ones waiting. */
+  /** the steps of the screen: the cards done, the one in conflict, the ones waiting. */
   readonly conflictNodeKey?: string | null
   readonly revertSteps?: ReadonlyArray<{ readonly nodeKey: string; readonly revertCommit: string | null; readonly outcome: string | null }>
   readonly waitingNodeKeys?: readonly string[]
@@ -227,7 +227,7 @@ export interface FlowGraphSource {
   /**
    * Reads the Graph of one Flow. Rejects with an Error whose `message` is safe to show to the
    * user when the Graph cannot be read. `view` ('draft' | 'revision' | 'latest') picks the definition a
-   * Graph Flow shows; omitted, the source's default. the earlier change the earlier implementation: with the card Holds (`holds`) when the
+   * Graph Flow shows; omitted, the source's default. With the card Holds (`holds`) when the
    * source keeps Holds.
    */
   loadGraph(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
@@ -277,7 +277,7 @@ export interface FlowGraphSource {
    */
   writeCardHold?(projectId: string, flowId: string, nodeKey: string, on: boolean): Promise<boolean>
   /**
-   * F137: discards (`on`) a card / takes its discard back (폐기 취소); answers whether it is discarded now. A refusal
+   * discards (`on`) a card / takes its discard back (Undo discard); answers whether it is discarded now. A refusal
    * rejects with the server's Error (`code`, `status`). Absent = the Canvas discards nothing.
    */
   discardCard?(projectId: string, flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
@@ -294,8 +294,10 @@ export interface FlowGraphSource {
    */
   saveNodeTitle?(projectId: string, flowId: string, nodeKey: string, title: string): Promise<FlowGraphTitleState>
   /**
-   * F116-5: which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
+   * which arrow of a branch card continues its line (`target` null = the default arrow).
    * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
    */
   setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>
+  /** deletes a document (the server's document delete); a refusal rejects. Absent = no orphan card delete. */
+  deleteDocument?(projectId: string, docId: string): Promise<void>
 }

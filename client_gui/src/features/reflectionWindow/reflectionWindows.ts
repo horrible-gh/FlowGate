@@ -1,4 +1,4 @@
-// the 반영결과 window (one per card) and the 파일 비교 window (one per card file), kept like the document windows:
+// the Commit reflection window (one per card) and the Compare files window (one per card file), kept like the document windows:
 // module state of this tab, opening one again brings it back. Both are modeless and view-only; the card screen stays
 // usable while they are open. Nothing here reads the server (the windows do).
 import { reactive } from 'vue'
@@ -51,7 +51,7 @@ const offset = () => (cascade++ % CASCADE_STEPS) * CASCADE_PX
 export const reflectionResultWindowList = (): readonly ReflectionResultWin[] => resultWindows
 export const reflectionDiffWindowList = (): readonly ReflectionDiffWin[] => diffWindows
 
-/** Opens the card's 반영결과 window; one already open is brought back. */
+/** Opens the card's Commit reflection window; one already open is brought back. */
 export function openReflectionResultWindow(card: ReflectionCard): void {
   if (!card.flowId || !card.nodeKey) return
   const key = resultKey(card)
@@ -65,7 +65,7 @@ export function openReflectionResultWindow(card: ReflectionCard): void {
   resultWindows.push({ key, card, minimized: false, x: RESULT_ORIGIN.x + step, y: RESULT_ORIGIN.y + step, raise: 0 })
 }
 
-/** Opens the 파일 비교 window of one file of the card; one already open is brought back. */
+/** Opens the Compare files window of one file of the card; one already open is brought back. */
 export function openReflectionDiffWindow(card: ReflectionCard, file: ReflectionDiffRequest): void {
   if (!card.flowId || !card.nodeKey) return
   const key = diffKey(card, file.fileId)
@@ -99,7 +99,7 @@ export function closeReflectionDiffWindow(key: string): void {
   if (index !== -1) diffWindows.splice(index, 1)
 }
 
-/** Closes every 반영결과 window (sign-out, tests). */
+/** Closes every Commit reflection window (sign-out, tests). */
 export function closeAllReflectionWindows(): void {
   resultWindows.splice(0, resultWindows.length)
   diffWindows.splice(0, diffWindows.length)

@@ -1,19 +1,19 @@
-// flowgate.v02.0053 T#7 — the settings of a Graph card of the run / test kinds (조사 · 작업 · 설계 · Custom ·
-// 테스트), as the T#2 card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
+// the settings of a Graph card of the run / test kinds (investigation · work · design · Custom ·
+// test), as the card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
 // value per change, saved at once — v7 has no save button). Pure functions over the card's settings read
 // (value · default · choices of each field), the values sent and not answered yet, and the AI choices.
 //
 // Fields (`fields._FIELDS`, in v7 order): run — instruction use / omit, instruction_ai (the earlier change
-// O2 0007-TR §4-1: the 지시 AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
-// and under 고급 time_limit_sec and review_basis; test — instruction and the 시나리오 작성 block's run_ai (작성 AI),
+// the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
+// and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
 // change while it runs (`locked`). the earlier change F2-1: the progress-after-review choice is no setting any
 // more (O1 0005-TR §1-1, §4-3 — the server always goes on as the run mode says).
 //
-// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the 지시 AI the
+// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the Instruction AI the
 // run AI then the assignee AI, sent as null);
 // restart and review count are the server's repeat choices (-1 until done / until it passes, 0 none, n);
-// the time limit is seconds (flowgate.v02test.0081: `time_limit_sec`, shown as [number][unit]); the review basis is type / last.
+// the time limit is seconds (`time_limit_sec`, shown as [number][unit]); the review basis is type / last.
 //
 // plan: a Graph work plan (WP) card's settings — the AI pre-instruction writing switch
 // (`pre_instruction_auto`, true / false, off by default) and the same run block (run_ai shown as task AI, restart,
@@ -27,7 +27,7 @@ export interface CardSettingsFieldFacts {
   readonly value: unknown
   /** Whether the card keeps its own value (the server's `stored`: a boolean, or the stored value itself; null = none). */
   readonly stored?: unknown
-  /** The value the card takes without its own: for a time setting, the reader's own effective value (F123-2). */
+  /** The value the card takes without its own: for a time setting, the reader's own effective value. */
   readonly default?: unknown
   readonly choices: readonly unknown[] | null
 }
@@ -80,10 +80,10 @@ export function cardSettingsSwitchOn(value: unknown): boolean {
 const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count', 'case_review_count', 'restart', 'review_count']
 
 /**
- * flowgate.v02test.0081 (0029-T common contract): the time settings, kept in whole seconds and drawn as [number][unit ▾]
+ * the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
- * (60..1800, default 300 since flowgate.v02test.0123); a test card's test run: one AI judgement's time (60..1800,
- * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
+ * (60..1800, default 300); a test card's test run: one AI judgement's time (60..1800,
+ * default 300; a code case's own time limit is set on the case). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
 export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec'
@@ -95,9 +95,9 @@ export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly
   ai_judge_run_sec: [60, 1800],
 }
 /**
- * The contract's defaults, used only when the server sends no `default` (flowgate.v02test.0123: the system values are
- * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — 내 설정 ›
- * 카드 실행 시간, else the system's — so a card without its own value shows what will run for this person.
+ * The contract's defaults, used only when the server sends no `default` (the system values are
+ * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — My settings ›
+ * Card run duration, else the system's — so a card without its own value shows what will run for this person.
  */
 export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number>> = {
   time_limit_sec: 14400,
@@ -106,7 +106,7 @@ export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number
 }
 
 /**
- * flowgate.v02test.0123 F123-3: the card keeps its own value for a time setting (`● 이 카드만` and [↺] on its row). A value
+ * the card keeps its own value for a time setting (`● This card only` and [↺] on its row). A value
  * sent and not answered yet counts as the card's own unless it is null (the [↺] that clears it).
  */
 export function cardSettingsDurationStored(
@@ -127,7 +127,7 @@ export function cardSettingsDurationDefault(node: CardSettingsFacts | null, fiel
 
 /**
  * A time setting's shown seconds: the value sent and not answered yet, else the card's own stored value, else its default
- * (the server's `value` may stay null for a card without its own value, F123-2).
+ * (the server's `value` may stay null for a card without its own value).
  */
 export function cardSettingsDurationShown(
   node: CardSettingsFacts | null,
@@ -168,7 +168,7 @@ export function cardSettingsDurationSeconds(value: unknown): number | null {
 }
 
 /**
- * flowgate.v02test.0081: how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
+ * how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
  * left out, so no count is stored or shown) or `fixed` (`ai_judge_runs` times). Switching keeps the stored count.
  */
 export const AI_JUDGE_MODES = ['case_count', 'fixed'] as const
@@ -181,7 +181,7 @@ export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
 }
 
 /**
- * The count options with a 사용자 정의 entry, managed per card only (there is no system setting): a work card's verification
+ * The count options with a Custom entry, managed per card only (there is no system setting): a work card's verification
  * count (default 10) and a test card's fixed AI judgement count (default 5; its choices are the verification count's). A
  * card with no stored value shows the server's default; the server's `choices` are the combo's presets (the common presets
  * below for the judgement count when it sends none) and any whole number inside the range below is a value too (the combo's custom entry, the
@@ -189,7 +189,7 @@ export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
  */
 export type CardSettingsVerifyField = 'verify_max_runs' | 'ai_judge_runs'
 export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs', 'ai_judge_runs']
-/** The value of the combo's 사용자 정의 entry: it opens the number box, it is never sent. */
+/** The value of the combo's Custom entry: it opens the number box, it is never sent. */
 export const VERIFY_CUSTOM = '__custom'
 /** The common count presets (1 · 2 · 3 · 5 · 10 times). */
 export const COUNT_PRESETS: readonly number[] = [1, 2, 3, 5, 10]
@@ -236,7 +236,7 @@ export function cardSettingsIsAiField(field: CardSettingsField): field is CardSe
 }
 
 /**
- * flowgate.v02.0056 F2-1 (O2 0007-TR §4-1, 0056 CH turn 6 §3): the 지시 AI is a RUN card's, shown only while its
+ * the instruction AI is a RUN card's, shown only while its
  * instruction is used — an omitted instruction has no instruction step, so the server does not read it. Before the
  * card is read (a card just placed, a read on its way) the value is unknown and the row is drawn with the rest of
  * the form (off), as the server default is `use`.
@@ -370,7 +370,7 @@ export function cardSettingsReviewOff(reviewCount: unknown): boolean {
 /** Kinds of a refused change or a failed read (the `@/features/document` settingsNodeErrorOf kinds). */
 export type CardSettingsFailureKind = 'roles_unavailable' | 'locked' | 'disposed' | 'unavailable' | 'invalid' | 'forbidden' | 'not_found' | 'network' | 'other'
 
-/** 422 reasons a refused value has its own sentence for (O2 0007-TR §4-1). */
+/** 422 reasons a refused value has its own sentence for. */
 export const CARD_SETTINGS_INVALID_REASONS: readonly string[] = ['unknown_ai', 'not_a_text', 'invalid_text', 'not_a_setting_of_this_card', 'not_a_boolean', 'out_of_range']
 
 /**

@@ -341,13 +341,18 @@ export const apiFake = {
     globalThis.fetch = fakeFetch as unknown as typeof fetch
   },
 
-  /** Put the real XMLHttpRequest and fetch back and forget every route and record. The setup calls this after every test. */
-  uninstall(): void {
+  /** Discard per-test replies and pending transports without ever exposing the real network. */
+  reset(): void {
     state.pending.forEach((transport) => transport.cancel())
     state.pending.clear()
     state.routes = []
     state.requests = []
     state.unmatched = []
+  },
+
+  /** Restore the browser only when explicitly requested by a standalone harness. */
+  uninstall(): void {
+    apiFake.reset()
     if (!state.installed) return
     state.installed = false
     globalThis.XMLHttpRequest = state.realXhr

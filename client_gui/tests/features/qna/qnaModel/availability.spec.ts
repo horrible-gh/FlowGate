@@ -75,7 +75,7 @@ describe('AI answer request availability', () => {
     ['a request on its way', { requesting: true, asking: true, busy: true }, 'ai_reason.requesting', true],
     ['a question on its way', { asking: true, busy: true }, 'ai_reason.asking', true],
     ['an answer on its way', { busy: true }, 'ai_reason.busy', true],
-  ] as const)('%s gives reason %s, shown %s', (_label, fields, reason, shown) => {
+  ] as const)('%s yields availability reason %s, shown %s', (_label, fields, reason, shown) => {
     const input = { ...base, ...(fields as Partial<QnaInput>) }
     expect(qnaAiDisabledReason(input)).toBe(reason)
     expect(qnaAvailability(input).ai_request).toEqual({ visible: shown, enabled: reason === null, reason })

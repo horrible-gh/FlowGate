@@ -144,6 +144,6 @@ function askApprove(): void {
   })
 }
 
-// flowgate.v02test.0052 (0008): [병합 중단] here is the same one as on the conflict card (same dialog, same end).
+// [병합 중단] here is the same one as on the conflict card (same dialog, same end).
 const { askAbort } = useAbortMergeConfirm()
 </script>

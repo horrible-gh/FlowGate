@@ -137,7 +137,7 @@ const docNode = (id: string, x: number, y: number, supersedes: string[] = [], ex
     ...extra,
   })
 
-describe('자동 배치 of a shown Graph', () => {
+describe('Auto layout of a shown Graph', () => {
   it('a graph projection: Graph nodes by their execution edges, the rest as documents — the server coordinates', () => {
     const c = SERVER_CASES[0]
     const graph: FlowGraph = {

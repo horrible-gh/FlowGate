@@ -7,17 +7,12 @@ import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
 import { buildQuickBody, type QuickMarkupItem } from '@/features/conversation/quickMessages/quickMarkup'
 import type { ConversationTurn } from '@/features/conversation/types'
 
-// flowgate.v02test.0072 card 4: the sent bubble of a message with quick messages shows the typed text and its titles.
-const STICKY: QuickMarkupItem = { kind: 'sticky', title: 'Dev2확인', message: '서버 정보를 확인해 주세요.\
-둘째 줄' }
+// the sent bubble of a message with quick messages shows the typed text and its titles.
+const STICKY: QuickMarkupItem = { kind: 'sticky', title: 'Dev2확인', message: '서버 정보를 확인해 주세요.\n둘째 줄' }
 const ONCE: QuickMarkupItem = { kind: 'once', title: '반려정리', message: '반려 사유를 정리해 주세요.' }
 
 /** What the server stores: NFC, CRLF -> LF, line ends and the whole body trimmed (normalize_body). */
-const stored = (body: string) => body.normalize('NFC').replace(/\r\
-?/g, '\
-').split('\
-').map((l) => l.trimEnd()).join('\
-').trim()
+const stored = (body: string) => body.normalize('NFC').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).join('\n').trim()
 
 const userTurn = (body: string): ConversationTurn => ({ seq: 7, speaker: 'user', body, createdAt: '2026-11-22T09:00:00Z', displayName: null })
 
@@ -56,11 +51,9 @@ describe('the sent bubble', () => {
   })
 
   it('an old message and a broken marker are shown as written', async () => {
-    const old = await mountMessage(userTurn('요약해 줘\
-근거를 붙여 주세요.'))
+    const old = await mountMessage(userTurn('요약해 줘\n근거를 붙여 주세요.'))
     expect(old.find('[data-test="tl-quick-msg"]').exists()).toBe(false)
-    expect(old.get('.tl-text').text()).toBe('요약해 줘\
-근거를 붙여 주세요.')
+    expect(old.get('.tl-text').text()).toBe('요약해 줘\n근거를 붙여 주세요.')
     const brokenBody = buildQuickBody('질문', [ONCE]).replace('<!--/fg-quick-->', '')
     const broken = await mountMessage(userTurn(brokenBody))
     expect(broken.find('[data-test="tl-quick-msg"]').exists()).toBe(false)

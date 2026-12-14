@@ -137,8 +137,8 @@ describe('five independent menu parts and eleven kinds', () => {
   })
   it.each([
     ['project', { currentProject: false }, ['project.newGroup']],
-    ['group', { currentProject: false }, ['group.newFlow', 'group.rename']],
-    ['flow', { currentProject: false }, ['flow.delete']],
+    ['group', { currentProject: false }, []],
+    ['flow', { currentProject: false }, []],
     ['flow', { disposed: true }, ['flow.rename', 'flow.delete']],
     ['folder', { expanded: true }, ['folder.open']],
     ['folder', { canMutate: false }, ['folder.newFolder', 'folder.newFile', 'folder.upload', 'folder.git.revert', 'folder.delete']],
@@ -153,8 +153,11 @@ describe('five independent menu parts and eleven kinds', () => {
     ['folder', { hasHeadChanges: false }, ['folder.git.revert']],
     ['tab', { openTabIds: ['f'] }, ['tab.closeOthers']],
     ['tab', { openTabIds: [] }, ['tab.close', 'tab.closeOthers', 'tab.closeAll']],
-    ['canvas', { editable: false }, ['canvas.addCard']],
+    ['canvas', { editable: false }, ['canvas.addCard', 'canvas.paste']],
     ['canvas', { hasSaveTarget: false }, ['canvas.addCard']],
+    ['canvas', { canPaste: false }, ['canvas.paste']],
+    ['multi', { writable: false }, ['multi.editSettings']],
+    ['project', { currentProject: false, newGroupElsewhere: true }, []],
     ['canvas', { canSelectAll: false }, ['canvas.selectAll']],
     ['canvas', { graphReady: false }, ['canvas.selectAll']],
     ['node', { editable: false }, ['node.delete']],

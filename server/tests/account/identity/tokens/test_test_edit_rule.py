@@ -21,8 +21,8 @@ TURNS = [
 
 
 @pytest.fixture
-def review(client, flow):
-    return {"path": f"/api/v1/groups/{flow['group_id']}/git/merge/{identity_seed.pending_merge_review(flow)}/review-message",
+def review(client, project, flow, git_remote, storage_root):
+    return {"path": f"/api/v1/groups/{flow['group_id']}/git/merge/{identity_seed.pending_merge_review(project, flow, git_remote("main"))}/review-message",
             "provider": seed.providers.register_provider()["id"]}
 
 
@@ -35,8 +35,8 @@ def send(client, review, **turn):
 def test_the_write_turn_names_the_test_path_rule_the_reviewer_chose(client, review, ai_executor, turn, present, absent):
     response = send(client, review, **turn)
 
+    assert response.status_code == 200 and response.json()["result"]["status"] == "accepted", response.json()
     prompt = wait.until(lambda: ai_executor.prompts and ai_executor.prompts[0], message="the review run never started")
-    assert response.status_code == 200 and response.json()["result"]["status"] == "accepted"
     assert absent not in prompt
     if present:
         assert present in prompt and "## Write plan submission" in prompt

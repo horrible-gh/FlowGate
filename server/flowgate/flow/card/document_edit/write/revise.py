@@ -1,4 +1,4 @@
-"""L#1 §2.2: the single decision/store path. Returns plans; never executes contacts."""
+"""The single decision/store path. Returns plans; never executes contacts."""
 import logging
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import in_transaction, after_commit
@@ -85,7 +85,7 @@ def judge_and_store(ctx, req, flow, holder, restore_log):
         raise conflict(req, current)
     probe = None
     if req.structured is not None:
-        # §2.15.2: build the next body only here, from the fresh protected read.
+        # Build the next body only here, from the fresh protected read.
         from flowgate.flow.card.document_edit.rules import structured_ts_adapter
         text = structured_ts_adapter.build_text(req.structured, current, body)
     else:

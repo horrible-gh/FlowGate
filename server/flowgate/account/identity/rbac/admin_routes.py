@@ -248,7 +248,7 @@ def get_my_permissions(
 ):
     """List permissions of the current user for the given project.
 
-    Called from frontend useAuthStore.loadPermissions() (D011 r1 §6-1).
+    Called from frontend useAuthStore.loadPermissions().
     Admins are considered to hold all permissions.
     """
     if current_user.get("is_admin"):
@@ -263,7 +263,7 @@ def get_my_permissions(
 
 @router.get("/system/my-permissions")
 def get_my_system_permissions(current_user: dict = Depends(get_current_user)):
-    """List the current user's own System-scope permissions (flowgate.default.0623 T0004 §1).
+    """List the current user's own System-scope permissions.
 
     Additive to the project-scoped /rbac/projects/{project_id}/my-permissions
     above: this one takes no project_id and resolves permission_service's

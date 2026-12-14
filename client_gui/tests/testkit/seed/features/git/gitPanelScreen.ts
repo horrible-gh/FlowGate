@@ -3,6 +3,8 @@ import { DesignerGitPanel, type GitSource } from '@/features/git'
 import type { GitConfigSave, GitConfigView } from '@/features/git/types'
 import { mountApp } from '@testkit/mount/mountApp'
 import { GIT_GROUP_ID, GIT_PROJECT_ID, createGitSourceFake, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
+import { apiFake } from '@testkit/network/apiFake'
+import { developerProject, projectRow } from '@testkit/seed/shared/permissions/capabilityAnswers'
 import { settle } from '@testkit/time/settle'
 
 export const PROJECT = GIT_PROJECT_ID
@@ -40,7 +42,14 @@ export function offlineSource(overrides: Partial<GitSource> = {}): GitFake {
   return fake
 }
 
-export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}) {
+export function serveGitPanelRoutes(capabilities: ReturnType<typeof developerProject> | null = developerProject(), serveEmptyRun = true) {
+  apiFake.on('GET /api/v1/projects', capabilities ? apiFake.ok({ data: [projectRow(PROJECT, capabilities)] }) : apiFake.hold().reply)
+  if (serveEmptyRun) apiFake.on('GET /api/v1/flows/:flow/runs/current', apiFake.ok({ run: null }))
+  apiFake.on('GET /api/v1/projects/:project/capabilities', capabilities ? apiFake.ok({ capabilities }) : apiFake.hold().reply)
+}
+
+export async function mountPanel(fake: GitFake, props: Record<string, unknown> = {}, capabilities: ReturnType<typeof developerProject> | null = developerProject(), serveEmptyRun = true) {
+  serveGitPanelRoutes(capabilities, serveEmptyRun)
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: PROJECT, flow: FLOW, source: fake.source, ...props },
   })

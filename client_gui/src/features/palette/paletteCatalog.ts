@@ -5,7 +5,7 @@
 // Reuse, not a parallel structure: an item's `nodeKind` is the open Node kind key
 // of the Graph model (center/graph/flowGraph.ts `FlowGraphNode.kind`); the default items use
 // the known keys of flowNodeKinds.ts. `docType` is the FlowGate document type
-// code (D / P / L / DB / N / WP / T / TS) a default item stands for, so the four 설계 items
+// code (D / P / L / DB / N / WP / T / TS) a default item stands for, so the four Design items
 // that share the 'design' kind stay distinguishable. User-defined items have no document type
 // and use their own id as an open kind key — the Canvas draws an unknown kind with the default
 // look until the Designer gives it one.
@@ -81,10 +81,10 @@ function builtin(
   return { id, category, nodeKind, docType, icon, accent, custom: false, labelKey: id }
 }
 
-/** The Palette id of the command card (실행); its Graph node type is `exec`. */
+/** The Palette id of the command card (Run); its Graph node type is `exec`. */
 export const COMMAND_PALETTE_ITEM_ID = 'exec'
 
-/** flowgate.v02.0045 T0019: every 설계 card is purple — the Canvas color of the 'design' kind. */
+/** every design card is purple — the Canvas color of the 'design' kind. */
 const DESIGN_ACCENT = flowNodeKindDisplay('design').accent
 
 /** The default Palette of 03-designer-shell, in display order. */
@@ -102,9 +102,9 @@ export const DEFAULT_PALETTE_ITEMS: readonly BuiltinPaletteItem[] = [
 ]
 
 /**
- * F116-5: the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
+ * the join card (node type `join`, palette id `join`, no document) — the only card that takes arrows
  * from two or more lines (requirement 3.3 / 3.4). Offered in the Canvas menu's add-card submenu next to the default
- * items, and shown by the Palette (PalettePanel) in the 제어 section after them, so it can be dragged or clicked like
+ * items, and shown by the Palette (PalettePanel) in the Control section after them, so it can be dragged or clicked like
  * any other card. It is still not one of DEFAULT_PALETTE_ITEMS (their list and names stay as they are). Its name is
  * `gui.designer.lines.join_card`.
  */
@@ -119,7 +119,7 @@ export const JOIN_PALETTE_ITEM: BuiltinPaletteItem = {
   labelKey: 'join',
 }
 
-/** F116-5: the i18n key of the join card's name. */
+/** the i18n key of the join card's name. */
 export const JOIN_CARD_LABEL_KEY = 'gui.designer.lines.join_card'
 
 export function isPaletteCategory(value: string): value is PaletteCategoryKey {
@@ -286,7 +286,7 @@ export function paletteNodeSpec(definition: PaletteItemDefinition): {
   label: string
   kind: string
 } {
-  // F116-5: the join card is a node of its own type (no document, no settings).
+  // the join card is a node of its own type (no document, no settings).
   const nodeType = definition.docType ? 'document' : definition.custom ? 'custom'
     : definition.itemId === COMMAND_PALETTE_ITEM_ID ? 'exec'
     : definition.itemId === JOIN_PALETTE_ITEM.id ? 'join' : 'gate'

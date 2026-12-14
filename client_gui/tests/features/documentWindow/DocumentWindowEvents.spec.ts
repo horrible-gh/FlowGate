@@ -154,7 +154,8 @@ describe('document window follows the server on the v0.2 project event hub', () 
     frames.emit('doc_review_status_changed', { docId: REPORT, payload: { new_status: 'approved' } })
     await settleWindow()
     expect(tone(REPORT)).toBe('success')
-    expect(store.recordReads(REPORT)).toBe(recordReads + 1)
+    // The title and upload/download controls each refresh their own record, neither reads the body.
+    expect(store.recordReads(REPORT)).toBe(recordReads + 2)
     expect(store.contentReads(REPORT)).toBe(contentReads)
   })
 
@@ -173,7 +174,7 @@ describe('document window follows the server on the v0.2 project event hub', () 
     expect(tone(REPORT)).toBe('danger')
     expect(store.saves()).toEqual([])
 
-    // Leaving the editor (버리기) shows what the server has now.
+    // Leaving the editor (Discard) shows what the server has now.
     await click(q(panel, 'document-window-cancel'))
     await click([...document.body.querySelectorAll<HTMLElement>('.ui-confirm-actions .ui-btn')][1]!)
     expect(q(panel, 'md-viewer-content')!.querySelector('h1')!.textContent).toBe('서버에서 바뀜')

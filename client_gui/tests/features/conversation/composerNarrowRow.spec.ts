@@ -8,7 +8,7 @@ import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import ComposerSettings from '@/features/conversation/ComposerSettings.vue'
 import ComposerToolsMenu from '@/features/conversation/ComposerToolsMenu.vue'
 
-// F91-10: the composer row fits narrow widths (AI icon below 420px, ⚙ into the ⋯ menu below 370px).
+// the composer row fits narrow widths (AI icon below 420px, ⚙ into the ⋯ menu below 370px).
 const A = 'p.m.0001.0002-CH'
 const NAME = 'Claude Opus 5.5'
 
@@ -18,7 +18,7 @@ const mountNarrow = () => mountPanel(
   { listProviders: async () => ({ providers: [{ id: 'opus', name: NAME }, { id: 'sonnet', name: 'Sonnet 5' }], defaultProviderId: 'opus' }) },
 )
 
-describe('composer row at narrow widths (F91-10)', () => {
+describe('composer row at narrow widths', () => {
   it('keeps the AI name in title and aria-label for the icon button', async () => {
     const panel = await mountNarrow()
     const btn = panel.find('conv-provider-btn')
@@ -37,12 +37,19 @@ describe('composer row at narrow widths (F91-10)', () => {
     await item.trigger('click')
     expect(panel.find('conv-more-menu').exists()).toBe(false)
     expect(panel.find('conv-settings').exists()).toBe(true)
+    expect(panel.find('conv-settings-save').exists()).toBe(false)
     await panel.find('conv-setting-send-action').setValue('copy_mention')
+    await settle(3)
     await panel.find('conv-setting-context').setValue('all')
-    await panel.find('conv-settings-save').trigger('click')
     await settle(3)
     const saves = panel.calls.filter((call) => call.method === 'saveChatSettings').map((call) => call.args)
-    expect(saves).toContainEqual([{ send_action: 'copy_mention', context_mode: 'all' }, { projectId: 'p', groupId: 'p.m.0001' }])
+    const scope = { projectId: 'p', groupId: 'p.m.0001' }
+    expect(saves).toEqual([
+      [{ send_action: 'copy_mention', context_mode: 'checkpoint_recent', checkpoint_max_turns: 5 }, scope],
+      [{ send_action: 'copy_mention', context_mode: 'all' }, scope],
+    ])
+    expect(panel.find('conv-settings').exists()).toBe(true)
+    await panel.find('conv-settings-close').trigger('click')
     expect(panel.find('conv-settings').exists()).toBe(false)
   })
 

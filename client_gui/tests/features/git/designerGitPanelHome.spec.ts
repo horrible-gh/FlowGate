@@ -1,3 +1,4 @@
+import { viewportSize } from '@testkit/browser/viewportSize'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
@@ -19,8 +20,7 @@ import { settle } from '@testkit/time/settle'
 const VIEWPORT = { width: window.innerWidth, height: window.innerHeight }
 
 function setViewport(width: number, height: number) {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
-  Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: height })
+  viewportSize(width, height)
   window.dispatchEvent(new Event('resize'))
 }
 
@@ -320,7 +320,7 @@ describe('Git modeless — opened again, in front, on screen', () => {
   })
 })
 
-describe('`상태` tab', () => {
+describe('`Status` tab', () => {
   it('three numbers and four rows from the session — never a fixed branch', async () => {
     const status: WorktreeStatus = worktreeStatus({ branch: 'flowgate_v02_0042', files: [worktreeFile('a.ts'), staged('b.ts')] })
     const t = setup({ status, merge: manualMergeView({ aheadOfTarget: 0, mergeNeeded: false }) })

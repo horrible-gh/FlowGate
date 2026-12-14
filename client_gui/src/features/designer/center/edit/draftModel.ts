@@ -1,10 +1,10 @@
-// flowgate.v02.0045 S3 — the Graph draft the Center edits (D0004 §2.3 center/edit "편집 명령"):
+// the Graph draft the Center edits:
 // the draft's nodes and execution edges taken from the shown Graph, the whole-draft content a
 // save sends, key remapping once a save answers the keys of new nodes / edges, and the shown
 // Graph rebuilt from an edited draft. Pure: no Vue, no transport.
 // a Graph Flow's latest revision shown with no draft is offered for
 // editing as is (`editableRevision`) — its first edit saves a new draft (version 0, the revision's
-// nodes and edges with their keys), so 편집 needs no button and the revision itself never changes.
+// nodes and edges with their keys), so Edit needs no button and the revision itself never changes.
 // the shown Graph keeps a draft node's documents while its kind stays, and takes
 // the card lines a save answered (withCardDocuments).
 // a card's title state is no part of the draft — the draft content, its saves and its undo /
@@ -152,8 +152,14 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       // move); a retyped node shows none until its save answers the new card lines (withCardDocuments).
       ...(sameKind(before, n) ? keptDocuments(before!) : {}),
       ...(before?.titleState !== undefined ? { titleState: before.titleState } : {}),
-      // F116-5: the line the server last placed the card on stays shown until the next read of the lines.
+      // the line the server last placed the card on stays shown until the next read of the lines.
       ...(before?.line !== undefined ? { line: before.line } : {}),
+      // the card number (`#20`), its slot, run state and command summary the server sent stay shown
+      // after an edit until the next read; dropping them blanked the card number on every save.
+      ...(before?.cardRef !== undefined ? { cardRef: before.cardRef } : {}),
+      ...(before?.slot !== undefined ? { slot: before.slot } : {}),
+      ...(before?.nodeRun !== undefined ? { nodeRun: before.nodeRun } : {}),
+      ...(before?.commands !== undefined ? { commands: before.commands } : {}),
     }
   })
   // Draft edges are exactly the editable ones; reference edges to a removed node are skipped
@@ -162,7 +168,7 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
   const shownEdges = new Map(graph.edges.map((edge) => [edge.id, edge] as const))
   const edges: FlowGraphEdge[] = model.edges.map((e) => {
     const shown = shownEdges.get(e.key)
-    // F116-5: an arrow keeps the line it carried while its ends stay the same.
+    // an arrow keeps the line it carried while its ends stay the same.
     const same = shown && shown.source === e.source && shown.target === e.target ? shown : undefined
     return {
       id: e.key, source: e.source, target: e.target, edgeClass: 'execution', editable: true,

@@ -166,7 +166,7 @@ def issue_test_run_request(
 
     Two callers ('s two entrances): the manned delegation route
     (POST /documents/test-run-request — ordinary token, continuation fields NULL) and
-    the unmanned chain (advance_workflow's TSR-head wiring, the earlier change — the token
+    the unmanned chain (advance_workflow's TSR-head wiring, the token
     inherits the chain's continuation fields, and those persisted fields are how
     _maybe_chain_auto_approve_tsr later recognizes a chain run).
     """
@@ -224,10 +224,10 @@ def _build_test_run_mention(
     rejected_report_id: Optional[str] = None,
     start_doc_id: Optional[str] = None,
 ) -> str:
-    """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
-    listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
+    """``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
+    listed after the TS in the reference section; none keeps the mention byte for byte. ``one_stage`` (a test
     card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
-    F172-11: ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
+    ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
@@ -238,7 +238,7 @@ def _build_test_run_mention(
     hand_off_note = ""
     if continuous:
         # Reuse the exact unmanned-chain directive every other chain mention carries so
-        # the worker reads an identical framing on the test-run hop (the earlier change).
+        # the worker reads an identical framing on the test-run hop.
         from flowgate.ai.prompt.mention.service import _CONTINUOUS_TEXT
 
         chain_text = _CONTINUOUS_TEXT.get(locale or "ko", _CONTINUOUS_TEXT["ko"])
@@ -275,7 +275,7 @@ def _build_test_run_mention(
 
 
 def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[list] = None) -> str:
-    """The test-run mention's reference section: the TS, then ``ref_doc_ids`` (F116-4) each once."""
+    """The test-run mention's reference section: the TS, then ``ref_doc_ids``  each once."""
     refs = [d for d in dict.fromkeys(ref_doc_ids or []) if d and d != doc_id]
     if not refs:
         return f"## Reference document\n---\nGET {api_base_url}/document/{doc_id}\n\n"
@@ -283,7 +283,7 @@ def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[lis
     return f"## Reference documents\n---\n{listed}\n"
 
 
-# F172-3: what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
+# what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
 # ``with_cases``: cases were written beforehand (a chat AI or a person); ``without_cases``: it writes them. The kinds of a
 # change reason (``scenario_fix`` / ``expected_change``) are the ones the report reads (``tsr_report.SCENARIO_CHANGE_KINDS``).
 _ONE_STAGE_SCENARIO_TEXT = {
@@ -402,10 +402,10 @@ _ONE_STAGE_SCENARIO_TEXT = {
 
 def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str],
                               rejected_report_id: Optional[str] = None, start_doc_id: Optional[str] = None) -> str:
-    """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default).
-    F172-9: ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
+    """the scenario section of a one-stage test card's mention, in its locale (Korean by default).
+    ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
     the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was.
-    F172-11: ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
+    ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
     cases are written from is read, with or without cases; None (not found) keeps the section as it was."""
     words = _ONE_STAGE_SCENARIO_TEXT.get(locale or "ko") or _ONE_STAGE_SCENARIO_TEXT["ko"]
     body = words["with_cases"] if has_cases else words["without_cases"]
@@ -434,7 +434,7 @@ def _build_spec_result_mention(
     had the worker run the automated Cases in its own environment and submit
     them. Since 0632/0684 the server runs them: their official result comes from
     a server run only and the inbox refuses them. This token therefore carries only the
-    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI 확인)
+    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI check)
     is the worker's own check: it verifies the Case and records the verdict with its evidence,
     which is how an AI-checked Case gets its result. An automated Case no server
     runner exists for is not entered either; it stays NOT_RUN. POSTing without results hands
@@ -467,7 +467,7 @@ def _build_spec_result_mention(
     entry_block = "\n".join(_case_line(case) for case in entry_cases) or "- (none)"
     server_block = "\n".join(_case_line(case) for case in server_cases) or "- (none)"
     project = doc.get("project_id")
-    # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
+    # a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
     scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
                                                 and test_spec_service.has_cases(text), locale, rejected_report_id,
                                                 start_doc_id)

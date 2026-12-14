@@ -36,7 +36,7 @@ async function stepSessionOf(rowId: string): Promise<WorkPlanStepEditSession> {
 const reviewTwice = { preInstructionText: '바꾼 지시', preInstructionAttachment: null }
 
 describe('work plan edit window locks that change while it is open', () => {
-  it('locks every input and the Step window on [다시 읽기] over unsaved edits until the answer, and loses nothing typed meanwhile', async () => {
+  it('locks every input and the Step window on [Read again] over unsaved edits until the answer, and loses nothing typed meanwhile', async () => {
     server.failNextSave(httpError(409, { code: 'wp_revision_conflict', updated_by: 'kim', updated_at: '2026-10-19T08:00' }))
     await open()
     const session = await stepSessionOf('c_t1|main')

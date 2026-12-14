@@ -1,4 +1,4 @@
-"""Per-user policies, one per section of the policy layer (flowgate.v02test.0057 F57-4).
+"""Per-user policies, one per section of the policy layer.
 
 A section is what the policy layer checks at one point of the work (R 3.1-3.2):
 

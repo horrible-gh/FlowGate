@@ -20,12 +20,12 @@
        the Conversation gets the project event stream (`subscribe-events`) and whether it is the
        part shown (`active`, as the Git part already did), so it follows the server's chat events and catches up when
        its tab is shown again.
-       F163-4: four tools (대화 · 팔레트 · Git · 파일; state in rightDockTools.ts). A tab is dragged along the row to change
+       four tools (Conversation · Palette · Git · Files; state in rightDockTools.ts). A tab is dragged along the row to change
        the order, or dropped outside the row to put the tool out in a floating window (ModelessShell) where it was
        dropped; its small × closes it. A window's 「오른쪽 탭으로」 puts the tool back in its place in the order, ✕ closes it.
        Each part is made once: its content moves between its Dock pane and its window by a Teleport (the same DOM and
        component, so the chat stream, the text being typed and the scroll positions stay). The File tool is the File
-       Explorer of the active Flow under one line `프로젝트 이름 › F번호(Flow 이름)` with 「창으로」 (as a window that line is
+       Explorer of the active Flow under one line `Project name › FNumber(Flow Name)` with 「To window」 (as a window that line is
        the window title). With no work target the File tool alone is still shown, with only its "open a Flow" line (as a
        tab it is then the tab shown, whichever tab was chosen).
        From the keyboard the focused tab closes with Delete (the × is the pointer's). -->
@@ -75,7 +75,7 @@
                 <circle cx="4.2" cy="9" r="1.2" fill="#b584ef" />
                 <circle cx="7.1" cy="11.9" r="1.1" fill="#efaa38" />
               </g>
-              <!-- F163-4: the File tool — a folder. -->
+              <!-- the File tool — a folder. -->
               <g v-else-if="tab.key === 'file'">
                 <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3.1l1.4 1.5h5.5c.7 0 1.25.55 1.25 1.25v6.5c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25Z" fill="#8cc4ff" stroke="#4f8fd6" stroke-width="0.75" />
               </g>
@@ -88,7 +88,7 @@
             </svg>
             <span class="designer-right-tab-label">{{ tab.label }}</span>
           </span>
-          <!-- F163-4: the tab's small × (drawn by CSS so the tab's text stays its name). It stops its click, so it never
+          <!-- the tab's small × (drawn by CSS so the tab's text stays its name). It stops its click, so it never
                selects the tab; unavailable with the tab row while there is no work target. It sits inside the tab's button,
                where a second control cannot take focus, so it is the pointer's way only (hidden from assistive technology,
                not part of the tab's name); from the keyboard the focused tab closes with Delete (WAI-ARIA tabs pattern),
@@ -108,8 +108,8 @@
       <span :id="closeHintId" class="designer-right-sr-only" data-test="designer-right-close-hint">{{ t('gui.designer.shell.tool_close_hint') }}</span>
     </header>
 
-    <!-- F160-3: each pane is its Designer font size area — Palette and Git 패널, the Conversation 대화 (the tab row
-         above follows 전체 only). F163-4: a tool out in a window takes its content with it (the Teleport), and the window
+    <!-- each pane is its Designer font size area — Palette and Git Panel, the Conversation Conversation (the tab row
+         above follows All only). a tool out in a window takes its content with it (the Teleport), and the window
          gives it the same area (`font-area`). -->
     <div v-show="!collapsed" class="designer-right-body" data-test="designer-right-body">
       <div v-if="mountedTools.palette" v-show="!unselected && shownTool === 'palette' && !inWindow('palette')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
@@ -160,7 +160,7 @@
           </div>
         </Teleport>
       </div>
-      <!-- F163-4: the File tool is the one part shown with no work target — it then reads nothing and only says to open a
+      <!-- the File tool is the one part shown with no work target — it then reads nothing and only says to open a
            Flow. As a tab it is then the tab shown whichever tab was chosen (`shownTool`), so its line is always reached;
            it still cannot be dragged or closed while the tab row is unavailable. -->
       <div v-if="mountedTools.file" v-show="shownTool === 'file' && !inWindow('file')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-file">
@@ -185,7 +185,7 @@
       </div>
     </div>
 
-    <!-- F163-4: the tools out in a window. Each window is made when its tool goes out (at the place it was dropped) and
+    <!-- the tools out in a window. Each window is made when its tool goes out (at the place it was dropped) and
          gone when it comes back or closes; the window keeps no place or size of its own (not saved). Escape does not close
          it: closing a tool turns its 「탭 보이기」 switch off, which a key pressed while typing must not do. -->
     <ModelessShell
@@ -222,7 +222,7 @@
       <div :ref="targetRefs[key]" class="designer-right-window-body" data-test="designer-right-window" :data-tool="key" />
     </ModelessShell>
 
-    <!-- F163-4: what is being dragged, following the pointer; outside the tab row it reads as a window to be. -->
+    <!-- what is being dragged, following the pointer; outside the tab row it reads as a window to be. -->
     <Teleport to="body">
       <div
         v-if="drag?.active"
@@ -237,7 +237,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, reactive, ref, shallowReactive, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onUpdated, reactive, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
@@ -246,7 +246,7 @@ import { DesignerGitPanel } from '@/features/git'
 import { DesignerFileExplorer } from '@/features/files'
 import { useProjectStore, type FlowRef, type ProjectEventSubscription } from '@/features/project'
 import { flowLabel } from '@/features/project/cardIds'
-// v02test.0074: the chat's file chips go to a file's row of the attachment window through this (the chat itself never
+// the chat's file chips go to a file's row of the attachment window through this (the chat itself never
 // imports the Designer).
 import { focusAttachment } from '@/features/flowAttachments/focus'
 import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
@@ -269,8 +269,8 @@ const props = withDefaults(
     activeFlow: FlowRef | null
     tool: DesignerRightDockTool
     /**
-     * F160-4: the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good.
-     * F163-4: the Dock's tabs in tab order — open tools that are not out in a window (rightDockTools `dockedTools`).
+     * the tools still shown (the others are turned off in the Preferences window); none = the Dock is folded for good.
+     * the Dock's tabs in tab order — open tools that are not out in a window (rightDockTools `dockedTools`).
      */
     tools?: readonly DesignerRightDockTool[]
     collapsed: boolean
@@ -283,9 +283,9 @@ const props = withDefaults(
     flowRunning?: boolean
     /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
     gitStationRequest?: number
-    /** flowgate.v02test.0157 F157-4: the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
+    /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
-    /** F163-4: bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
+    /** bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
     fileRefreshToken?: number
   }>(),
   {
@@ -296,7 +296,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:tool': [tool: DesignerRightDockTool]
-  /** F163-4: a tool that is a tab was asked forward (rightDockTools `focusTool`): the Shell opens the Dock on that tab. */
+  /** a tool that is a tab was asked forward (rightDockTools `focusTool`): the Shell opens the Dock on that tab. */
   reveal: [tool: DesignerRightDockTool]
   'palette-select': [definition: PaletteItemDefinition]
   'palette-drag-start': []
@@ -327,7 +327,7 @@ function onSelect(key: string) {
   if (tool) emit('update:tool', tool)
 }
 
-// --- floating windows (F163-4) -------------------------------------------------------------------
+// --- floating windows -------------------------------------------------------------------
 
 /** A new window's size; its place is where the tab was dropped (or beside the right Dock when it opens by itself). */
 const WINDOW_WIDTH = 360
@@ -386,7 +386,7 @@ const toolRefs = perTool((tool) => (el: unknown) => {
 /** The tool's content is in its window now (the window is up and has given its element). */
 const teleported = (tool: DesignerRightDockTool) => inWindow(tool) && windowTargets[tool] !== null
 
-/** The words that name the open Flow: `프로젝트 이름 › F번호(Flow 이름)` (the File tool's line and window title). */
+/** The words that name the open Flow: `Project name › FNumber(Flow Name)` (the File tool's line and window title). */
 const fileTitle = computed(() => {
   const flow = partFlow.value
   if (!flow) return toolLabel('file')
@@ -459,6 +459,8 @@ watch(
   () => { if (restorePending.size > 0) restoreScroll() },
   { flush: 'post' },
 )
+// The pane's v-show is applied after that watcher runs, so a box moved back to its tab is laid out only by now.
+onUpdated(() => { if (restorePending.size > 0) restoreScroll() })
 
 // rightDockTools `focusTool`: a window is restored and raised; a tab is selected (the Shell opens the Dock on it).
 watch(() => rightDockTools.focus.seq, async () => {
@@ -473,7 +475,7 @@ watch(() => rightDockTools.focus.seq, async () => {
   }
 })
 
-// --- the tab row: × and drag (F163-4) ------------------------------------------------------------
+// --- the tab row: × and drag ------------------------------------------------------------
 
 function onCloseTab(tool: string) {
   const key = props.tools.find((k) => k === tool)
@@ -634,7 +636,7 @@ function placeAt(x: number, y: number): { x: number; y: number } {
 
 // Which parts have been shown at least once. Rendering detail of this Dock, not layout state:
 // it only grows, so nothing already mounted is ever torn down by a switch. A part is not
-// mounted while there is no work target; it mounts once there is one. F163-4: a tool in a window counts as shown. The
+// mounted while there is no work target; it mounts once there is one. a tool in a window counts as shown. The
 // File tool is the exception: with no work target it mounts too, to show its "open a Flow" line (its Explorer, which
 // reads the Flow's files, is not made until there is a Flow).
 const mountedTools = reactive<Record<DesignerRightDockTool, boolean>>({ palette: false, conversation: false, git: false, file: false })
@@ -815,7 +817,7 @@ const subscribeChatEvents = projectStore
   overflow: hidden;
 }
 
-/* F163-4: the tab's small × — drawn here (no text, no image) so the tab's text stays its name. */
+/* the tab's small × — drawn here (no text, no image) so the tab's text stays its name. */
 .designer-right-tab-close {
   position: absolute;
   top: 50%;
@@ -871,7 +873,7 @@ const subscribeChatEvents = projectStore
   border: 0;
 }
 
-/* F163-4: a tab being dragged, and where it will go (a bar on the left of the tab it goes in front of, or after the last). */
+/* a tab being dragged, and where it will go (a bar on the left of the tab it goes in front of, or after the last). */
 .designer-right-tabs :deep(.ui-tab) {
   touch-action: none;
 }
@@ -898,7 +900,7 @@ const subscribeChatEvents = projectStore
   box-shadow: 4px 0 0 -1px var(--fg2-blue);
 }
 
-/* F163-4: a tool's content box — the same box in its pane and in its window; it scrolls its part (the Conversation
+/* a tool's content box — the same box in its pane and in its window; it scrolls its part (the Conversation
    scrolls its own timeline). */
 .designer-right-tool {
   box-sizing: border-box;

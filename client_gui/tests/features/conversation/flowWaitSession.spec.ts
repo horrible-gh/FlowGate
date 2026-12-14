@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ConversationRequestError, DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
+import { RUN_POLL_MS } from '@/features/conversation/conversationSession'
 import { readFollowUps } from '@/features/conversation/followUps'
 import type { AiRunState } from '@/features/conversation/types'
 import { conversationTurn as turn } from '@testkit/seed/features/conversation/conversationSourceFake'
@@ -32,7 +33,7 @@ beforeEach(() => {
 })
 
 describe('an edit chat while a card runs waits and answers by itself', () => {
-  it('409 graph_run_locked: no error, «카드 종료 후 답변», then one call once the Flow run is over', async () => {
+  it('409 graph_run_locked: no error, «Reply after card finishes», then one call once the Flow run is over', async () => {
     const { session, countOf, callsOf, failNext, flowStatus } = flowRig()
     await openScope(session)
     failNext('startChatRun', locked())
@@ -122,7 +123,7 @@ describe('an edit chat while a card runs waits and answers by itself', () => {
     expect(session.followUp.value).toBeNull()
   })
 
-  it('[중지] cancels the wait only: the message stays, no call follows and the card is not touched', async () => {
+  it('[Stop] cancels the wait only: the message stays, no call follows and the card is not touched', async () => {
     const { session, source, countOf, flowStatus, failNext } = flowRig()
     await openScope(session)
     failNext('startChatRun', locked())
@@ -147,7 +148,7 @@ describe('an edit chat while a card runs waits and answers by itself', () => {
     expect(countOf('startChatRun')).toBe(1)
   })
 
-  it('the line\'s [중지] (cancelFlowWait) does the same', async () => {
+  it('the line\'s [Stop] (cancelFlowWait) does the same', async () => {
     const { session, countOf, flowStatus, failNext } = flowRig()
     await openScope(session)
     failNext('startChatRun', locked())
@@ -191,7 +192,8 @@ describe('an edit chat while a card runs waits and answers by itself', () => {
     failNext('startChatRun', Object.assign(new ConversationRequestError('busy', 409, 'run_in_progress'), { runId: 'run-x' }))
     expect(await session.send('question')).toBe(true)
     await settle(6)
-    await flowTick(clock)
+    await clock.advance(RUN_POLL_MS)
+    await settle(6)
     expect(session.state.runId).toBe('run-x')
     expect(session.followUp.value?.reason).toBe('run')
     await flowTick(clock)
@@ -269,7 +271,7 @@ describe('an edit chat while a card runs waits and answers by itself', () => {
     expect(countOf('startChatRun')).toBe(2)
   })
 
-  it('a bare [AI 호출] refused for the Flow waits too (answers the chat as it stands)', async () => {
+  it('a bare [Invoke AI] refused for the Flow waits too (answers the chat as it stands)', async () => {
     const { session, countOf, failNext, flowStatus } = flowRig()
     await openScope(session)
     failNext('startChatRun', locked())

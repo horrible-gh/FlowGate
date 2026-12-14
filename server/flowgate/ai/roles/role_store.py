@@ -2,19 +2,19 @@
 
 Migration 163: ``user_ai_role_defaults``, ``graph_node_role_slots``, ``graph_node_role_init``.
 
-- An account row means setup completed (L-1 ``AccountRoles``). Its three values are written by one statement
-  (W-1) and ``setup_completed_at`` only by the INSERT, so the first completion time stays when two first saves
+- An account row means setup completed. Its three values are written by one statement
+  and ``setup_completed_at`` only by the INSERT, so the first completion time stays when two first saves
   race; the last commit decides the values. A transaction-level failure (lock, deadlock) runs the save again,
-  three attempts in all (DB-1 §4.3).
-- A slot row is the role's explicit marker (L-1 ``RoleSlot``). There are exactly two DELETE statements: W-2's
-  replace (the same key is inserted again at once) and W-3, the WP re-deploy's removal of a ``wp_plan`` slot.
-- An init row is the card's init state (L-1 ``CardInit``); no row = ``LEGACY``. It only moves
-  ``pending_init -> initialized`` (W-5).
+  three attempts in all.
+- A slot row is the role's explicit marker. There are exactly two DELETE statements: the
+  replace (the same key is inserted again at once) and the WP re-deploy's removal of a ``wp_plan`` slot.
+- An init row is the card's init state; no row = ``LEGACY``. It only moves
+  ``pending_init -> initialized``.
 - Slot and init writes run inside the caller's Flow guard; when one changed something the caller moves the card
-  settings version once (W-6, ``card_settings.repository.bump_version``) in the same transaction.
-- No AI id column references ``ai_providers`` (DB-D4): a deleted AI keeps its original id and name snapshot.
-- Nothing here reads or writes ``graph_node_settings`` (DB-1 I-19).
-- the earlier change the earlier implementation rework (M, migration 166): ``first_setup`` is the source of a slot written by the
+  settings version once (``card_settings.repository.bump_version``) in the same transaction.
+- No AI id column references ``ai_providers``: a deleted AI keeps its original id and name snapshot.
+- Nothing here reads or writes ``graph_node_settings``.
+- Migration 166: ``first_setup`` is the source of a slot written by the
   account's first AI setup applied to every AI-settings card of one Flow (``first_setup.apply``). One
   ``ai_role_setup_requests`` row per applied request (account, request id) keeps its answer: the same request sent again
   answers it and writes nothing. Its rows are only inserted.
@@ -38,8 +38,8 @@ ASSIGNED, NOT_USED = "assigned", "not_used"
 FIRST_SETUP = "first_setup"     # the first AI setup's bulk apply (migration 166)
 SLOT_SOURCES = ("creation_copy", "wp_plan", "pending_fill", "card_explicit", FIRST_SETUP)
 PENDING_INIT, INITIALIZED = "pending_init", "initialized"
-NAME_SNAPSHOT_MAX = 100          # DB-D10: the AI name limit (ai_settings_service.NAME_MAX)
-ACCOUNT_SAVE_ATTEMPTS = 3        # DB-1 §4.3 W-1: first attempt included
+NAME_SNAPSHOT_MAX = 100          # The AI name limit (ai_settings_service.NAME_MAX)
+ACCOUNT_SAVE_ATTEMPTS = 3        # First attempt included
 
 _ACCOUNT_VALUE_COLUMNS = tuple(f"{role}_{part}" for role in ROLES for part in ("kind", "provider_id", "provider_name"))
 _ACCOUNT_UPDATE = (
@@ -57,12 +57,12 @@ _SLOT_COLUMNS = "role, kind, provider_id, provider_name, source, set_by, set_at"
 
 
 class AccountRolesWriteError(RuntimeError):
-    """The account's three values were not stored (nothing was written, L-1 S-19)."""
+    """The account's three values were not stored (nothing was written)."""
 
 
 @dataclass(frozen=True)
 class RoleValue:
-    """One role's value: L-1 ``AccountRoleValue`` and the value part of a ``RoleSlot``."""
+    """One role's value: an account role value or the value part of a card role slot."""
     kind: str                                  # ASSIGNED | NOT_USED
     provider_id: Optional[str] = None          # ASSIGNED only; kept as it is when the AI is deleted
     provider_name: Optional[str] = None        # name snapshot when the value was set (None = none)
@@ -70,7 +70,7 @@ class RoleValue:
 
 @dataclass(frozen=True)
 class AccountRoles:
-    """L-1 ``AccountRoles``: the row exists = setup completed."""
+    """Account roles: the row exists = setup completed."""
     values: Mapping[str, RoleValue]            # instruction / execution / review
     setup_completed_at: str
     updated_at: str
@@ -78,7 +78,7 @@ class AccountRoles:
 
 @dataclass(frozen=True)
 class RoleSlot:
-    """L-1 ``RoleSlot`` of one role of one card."""
+    """Role slot of one role of one card."""
     role: str
     value: RoleValue
     source: str                                # SLOT_SOURCES
@@ -88,7 +88,7 @@ class RoleSlot:
 
 @dataclass(frozen=True)
 class CardInit:
-    """L-1 ``CardInit`` (no row = LEGACY)."""
+    """Card initialization state (no row = LEGACY)."""
     state: str                                 # PENDING_INIT | INITIALIZED
     creator_id: Optional[str]
     created_at: str
@@ -101,7 +101,7 @@ def _now() -> str:
 
 
 def name_snapshot(name: Optional[str]) -> Optional[str]:
-    """DB-D10: the name is a display aid (the id identifies the AI), so a longer one keeps its first 100 chars."""
+    """The name is a display aid (the id identifies the AI), so a longer one keeps its first 100 chars."""
     if name is None:
         return None
     return str(name)[:NAME_SNAPSHOT_MAX]
@@ -113,7 +113,7 @@ def available() -> bool:
     return all(store.table_exists(name) for name in (ACCOUNT_TABLE, SLOT_TABLE, INIT_TABLE))
 
 
-# ── account role defaults (R-1, W-1) ─────────────────────────────────────────
+# ── account role defaults ─────────────────────────────────────────
 
 def _account_from_row(row: Optional[dict]) -> Optional[AccountRoles]:
     if not row:
@@ -124,7 +124,7 @@ def _account_from_row(row: Optional[dict]) -> Optional[AccountRoles]:
 
 
 def account_roles(user_id: str) -> Optional[AccountRoles]:
-    """R-1. None = no row = the account has not completed setup (every role UNSET)."""
+    """None = no row = the account has not completed setup (every role UNSET)."""
     return _account_from_row(get_store()._fetch_one(
         "SELECT * FROM user_ai_role_defaults WHERE user_id = ?", [user_id]))
 
@@ -141,7 +141,7 @@ def _account_params(values: Mapping[str, RoleValue]) -> list:
 
 
 def _locked_account_row(store, user_id: str) -> Optional[dict]:
-    """The committed row after a lost first insert (MySQL REPEATABLE READ needs a locking read, DB-1 §4.3)."""
+    """The committed row after a lost first insert (MySQL REPEATABLE READ needs a locking read)."""
     sql = "SELECT * FROM user_ai_role_defaults WHERE user_id = ?"
     if store.dialect == MYSQL:
         sql += " FOR UPDATE"
@@ -163,9 +163,9 @@ def _save_account_once(store, user_id: str, params: list, at: str) -> None:
 
 
 def save_account_roles(user_id: str, values: Mapping[str, RoleValue], now: Optional[str] = None) -> AccountRoles:
-    """W-1: store the account's three role values at once and return the stored row.
+    """Store the account's three role values at once and return the stored row.
 
-    The service validated the values (L-1 §2.3.2); the CHECKs are the last line. Its own transaction, run again
+    The service validated the values; the CHECKs are the last line. Its own transaction, run again
     on a lock / deadlock failure up to ``ACCOUNT_SAVE_ATTEMPTS`` times. Inside a caller's transaction there is
     one attempt and its failure is the caller's.
     """
@@ -193,7 +193,7 @@ def save_account_roles(user_id: str, values: Mapping[str, RoleValue], now: Optio
     raise AccountRolesWriteError("account role values were not stored after retries") from failure
 
 
-# ── card role slots (R-2, W-2, W-3) ──────────────────────────────────────────
+# ── card role slots ──────────────────────────────────────────
 
 def _slot_from_row(row: dict) -> RoleSlot:
     return RoleSlot(row["role"], RoleValue(row["kind"], row["provider_id"], row["provider_name"]),
@@ -201,7 +201,7 @@ def _slot_from_row(row: dict) -> RoleSlot:
 
 
 def slots(flow_id: str, node_key: str) -> dict[str, RoleSlot]:
-    """R-2: ``role -> RoleSlot`` of one card (a missing role = no marker)."""
+    """``role -> RoleSlot`` of one card (a missing role = no marker)."""
     found = get_store()._fetch_all(
         "SELECT role, kind, provider_id, provider_name, source, set_by, set_at FROM graph_node_role_slots "
         "WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
@@ -209,7 +209,7 @@ def slots(flow_id: str, node_key: str) -> dict[str, RoleSlot]:
 
 
 def write_slot(flow_id: str, node_key: str, slot: RoleSlot) -> bool:
-    """W-2: replace one role's slot (delete + insert, the same statements on every dialect), inside the caller's
+    """Replace one role's slot (delete + insert, the same statements on every dialect), inside the caller's
     Flow guard. True when the stored value, source or setter changed (the caller then moves the version)."""
     store = get_store()
     before = slots(flow_id, node_key).get(slot.role)
@@ -226,17 +226,17 @@ def write_slot(flow_id: str, node_key: str, slot: RoleSlot) -> bool:
 
 
 def remove_wp_plan_slot(flow_id: str, node_key: str, role: str) -> bool:
-    """W-3: the WP re-deploy's plan no longer sets this role. Only a ``wp_plan`` slot goes; a slot of any other
-    source stays (DB-1 I-4). True when a row was removed."""
+    """The WP re-deploy's plan no longer sets this role. Only a ``wp_plan`` slot goes; a slot of any other
+    source stays. True when a row was removed."""
     return get_store()._execute_affected(
         "DELETE FROM graph_node_role_slots WHERE group_id = ? AND node_key = ? AND role = ? AND source = 'wp_plan'",
         [flow_id, node_key, role]) > 0
 
 
-# ── card init state (R-3, W-4, W-5) ──────────────────────────────────────────
+# ── card init state ──────────────────────────────────────────
 
 def card_init(flow_id: str, node_key: str) -> Optional[CardInit]:
-    """R-3. None = no row = LEGACY."""
+    """None = no row = LEGACY."""
     row = get_store()._fetch_one(
         "SELECT state, creator_id, created_at, initialized_at FROM graph_node_role_init "
         "WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
@@ -247,7 +247,7 @@ def card_init(flow_id: str, node_key: str) -> Optional[CardInit]:
 
 def create_card_init(flow_id: str, node_key: str, state: str, creator_id: Optional[str],
                      now: Optional[str] = None) -> CardInit:
-    """W-4: the card's first init row (new card, WP deploy, or a LEGACY card becoming ``initialized``). The
+    """The card's first init row (new card, WP deploy, or a LEGACY card becoming ``initialized``). The
     primary key refuses a second row."""
     at = now or _now()
     initialized_at = at if state == INITIALIZED else None
@@ -258,7 +258,7 @@ def create_card_init(flow_id: str, node_key: str, state: str, creator_id: Option
 
 
 def mark_initialized(flow_id: str, node_key: str, now: Optional[str] = None) -> bool:
-    """W-5: ``pending_init -> initialized``, the only state change (``creator_id`` stays). True when it moved."""
+    """``pending_init -> initialized``, the only state change (``creator_id`` stays). True when it moved."""
     return get_store()._execute_affected(
         "UPDATE graph_node_role_init SET state = 'initialized', initialized_at = ? "
         "WHERE group_id = ? AND node_key = ? AND state = 'pending_init'", [now or _now(), flow_id, node_key]) > 0

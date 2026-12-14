@@ -14,6 +14,7 @@ import {
   setupFlowSwitch,
 } from '@testkit/seed/features/conversation/flowSwitchServer'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveIdlePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 
@@ -276,6 +277,7 @@ describe('ConversationPanel: send in Flow A, move to Flow B at once, come back',
     const x = createFlowSwitchServer()
     const create = deferred()
     x.creates.push(create.promise)
+    serveIdlePanelRoutes()
     const { wrapper } = await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: FLOW_A.groupId, source: x.source } })
     const find = (sel: string) => wrapper.find(`[data-test="${sel}"]`)
     await settle()

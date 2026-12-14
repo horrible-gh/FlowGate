@@ -1,7 +1,7 @@
 // Stored files, document records and their server routes for the document window specs: one body and one record per document.
 import { apiFake, type RouteHandle } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
-import { cardDocumentReplies, type CardDocumentReplies } from './cardDocumentReplies'
+import { cardDocumentReplies, type CardDocumentReplies } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 
 export const WINDOW_FLOW = 'flowgate.v02.0053'
 const FRONT = '---\ntitle: 레포트\n---'

@@ -1,12 +1,12 @@
-// flowgate.v02.0048 T#13 — WP summary strings, merged under `gui.inspector.workPlan` (D#1 §5.5). The three
+// WP summary strings, merged under `gui.inspector.workPlan` (D#1 §5.5). The three
 // locales keep the same keys (structure.0048 B12). The section only reads; the header's deploy buttons (0074 T#5)
 // keep their names, reasons, blockers, failures and the cleanup dialog here.
-// flowgate.v02.0056 F1 (0056 CH §5) — the details' strings (rev, totals, provider assignment, per-card rows,
+// the details' strings (rev, totals, provider assignment, per-card rows,
 // "where to edit") are gone with the details; what stays under the lines is the progress and the warning.
 export default {
   ko: {
-    // flowgate.v02.0051 stage 2 — the v7 slot lines and header actions.
-    // flowgate.v02.0074 T#1 — the author badge (R §1.2) and the no-cards text (R §1.1) are gone.
+    // the v7 slot lines and header actions.
+    // the author badge (R §1.2) and the no-cards text (R §1.1) are gone.
     slot: {
       plan: '작업계획',
       deploy: '전개',
@@ -14,7 +14,7 @@ export default {
     slot_empty: {
       deploy: '전개 전',
     },
-    // flowgate.v02.0074 T#5 — the deploy buttons' names, why one is off, and the one line after a deploy call.
+    // the deploy buttons' names, why one is off, and the one line after a deploy call.
     deploy: {
       label: '전개',
       deploy: '전개',

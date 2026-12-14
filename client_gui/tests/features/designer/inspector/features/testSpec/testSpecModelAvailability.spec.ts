@@ -98,13 +98,13 @@ describe('availability', () => {
     expect(testSpecAvailability(input(fields)).run).toEqual({ visible: true, enabled: reason === null, reason })
   })
 
-  it('a live run: [▶ 실행] is not shown (run_active is its reason if asked), [■ 취소] is', () => {
+  it('a live run: [▶ Run] is not shown (run_active is its reason if asked), [■ Cancel] is', () => {
     const fields = { view: ts({ active_run: liveRun('r') }) }
     expect(testSpecRunDisabledReason(input(fields))).toBe('reason.run_active')
     expect(testSpecAvailability(input(fields))).toMatchObject({ run: { visible: false }, cancel: { visible: true, enabled: true, reason: null } })
   })
 
-  it('a cancel the answer lists only in its history: [▶ 실행] is not shown, [■ 취소] is disabled as accepted', () => {
+  it('a cancel the answer lists only in its history: [▶ Run] is not shown, [■ Cancel] is disabled as accepted', () => {
     const fields = { view: ts({ last_execution: liveRun('r', { status: 'cancelling', created_at: '2026-10-09T11:00:00Z' }) }) }
     expect(testSpecRunDisabledReason(input(fields))).toBe('reason.run_active')
     expect(testSpecAvailability(input(fields))).toMatchObject({
@@ -140,7 +140,7 @@ describe('availability', () => {
     expect(availability.open).toEqual({ visible: true, enabled: true, reason: null })
   })
 
-  it('the legacy TS document id stays readable for ↗ 열기', () => {
+  it('the legacy TS document id stays readable for ↗ Open', () => {
     expect(legacy().docId).toBe(LEGACY_TS_DOC)
   })
 })

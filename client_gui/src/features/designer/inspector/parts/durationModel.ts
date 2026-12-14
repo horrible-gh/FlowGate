@@ -1,4 +1,4 @@
-// flowgate.v02test.0081 (0029-T, 시안 v4): a time setting is two boxes — [number][unit ▾] — and is kept in seconds.
+// a time setting is two boxes — [number][unit ▾] — and is kept in seconds.
 // Pure functions behind InspectorDurationInput: the units (hour · minute · second), the unit a value is first shown
 // in (the largest one that divides it: 14400 → 4 hours, 150 → 150 seconds), the seconds a number and a unit stand
 // for, and the nearest value inside a field's range (with which edge it was moved to).

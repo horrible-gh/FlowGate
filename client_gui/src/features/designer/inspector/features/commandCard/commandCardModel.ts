@@ -1,4 +1,4 @@
-// The command card (실행) in the Inspector: pure helpers of its two lines and its two detail windows. No Vue, no API.
+// The command card (Run) in the Inspector: pure helpers of its two lines and its two detail windows. No Vue, no API.
 // Message keys are relative to `gui.inspector.commandCard`.
 
 export type CommandCardTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -95,7 +95,7 @@ export interface CommandLineText {
   readonly params: Readonly<Record<string, string | number>>
 }
 
-/** The 커맨드 line's summary: the count only ("2개"); null for none. */
+/** The Command line's summary: the count only ("2 items"); null for none. */
 export function commandsSummary(count: number): CommandLineText | null {
   if (count <= 0) return null
   return { key: 'commands.summary', params: { count } }
@@ -113,7 +113,7 @@ export interface RunLine extends CommandLineText {
   readonly tone: CommandCardTone
 }
 
-/** How a run is named: 실행 중 1/3 · 성공 3/3 · 일부 실패 2/3 · 1/2에서 멈춤 · 중단됨. */
+/** How a run is named: Running 1/3 · Success 3/3 · Partial failure 2/3 · Stopped at 1/2 · Aborted. */
 export function commandRunLine(run: RunFacts): RunLine {
   const params = {
     total: run.total,
@@ -128,7 +128,7 @@ export function commandRunLine(run: RunFacts): RunLine {
   return { key: run.stoppedAt ? 'run.stopped' : 'run.failed', params, tone: 'danger' }
 }
 
-/** The 실행 기록 line's one badge: 실행 중 · 성공 2/2 · 일부 실패 1/2 · 실패 1/2 · 중단됨 (no run no., time or stop point). */
+/** The Run log line's one badge: Running · Success 2/2 · Partial failure 1/2 · Failed 1/2 · Aborted (no run no., time or stop point). */
 export function commandRunBadge(run: RunFacts): RunLine {
   const params = { total: run.total, succeeded: run.succeeded }
   if (run.status === 'running') return { key: 'badge.running', params: {}, tone: 'info' }

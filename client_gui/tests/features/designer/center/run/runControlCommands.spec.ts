@@ -1,5 +1,5 @@
-// The run commands on the run control: 다음 단계 / 전체 실행 are one step / full command (no stop after it, the draft
-// confirmed on an idle Flow only); 일시정지 / 재개 / 중지 are one call each; a refusal keeps the server's code and message.
+// The run commands on the run control: Next step / Run all are one step / full command (no stop after it, the draft
+// confirmed on an idle Flow only); Pause / Resume / Stop are one call each; a refusal keeps the server's code and message.
 // A run status not confirmed yet (being read, read failed) is not treated as idle, and the run commands wait for it.
 import { describe, expect, it } from 'vitest'
 import { reactive } from 'vue'

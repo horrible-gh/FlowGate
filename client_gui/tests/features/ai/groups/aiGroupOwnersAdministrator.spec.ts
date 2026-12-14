@@ -4,7 +4,7 @@ import i18n from '@shared/i18n'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { registerAppMessages } from '@/app/i18n'
@@ -60,6 +60,7 @@ const head = (wrapper: VueWrapper) => wrapper.get('.group-detail-head h2').text(
 const roleOption = () => document.querySelector('#ai-group-edit-type option[value="role"]') as HTMLOptionElement
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   apiFake.on('GET /api/v1/ai-groups/:id/role-profiles', (request) => apiFake.ok(roleProfiles(groupIdOf(request.path))))
   apiFake.on('GET /api/v1/ai-groups/:id/role-profile-options', apiFake.ok({
     types: [], providers: [], review_count_choices: [0, 1], review_count_default: 0,
@@ -110,7 +111,7 @@ describe('an administrator', () => {
   it('keeps each owner\'s 409 role recovery apart: my conflict does not release the unread shared one', async () => {
     apiFake.on('POST /api/v1/ai-groups', httpError(409, { error: { code: 'ai_role_group_exists', message: 'role exists' } }))
     apiFake.on('GET /api/v1/ai-groups',
-      httpError(500, { detail: 'lookup offline' }),
+      httpError(500, { error: { code: 'lookup_failed', message: 'lookup offline' } }),
       apiFake.ok({ items: [group('shared', 'system', true), group('my-roles', 'user', true, 'role')] }),
       apiFake.ok({ items: [group('shared', 'system', true), group('shared-roles', 'system', true, 'role'), group('my-roles', 'user', true, 'role')] }))
     const wrapper = await panel([group('shared', 'system', true)])

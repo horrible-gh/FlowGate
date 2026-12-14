@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { apiFake, type Hold } from '@testkit/network/apiFake'
-import { PROJECT_ACTIONS, grantProject, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { PROJECT_ACTIONS, grantProject, resetCapabilities, serveSeededUserRefresh, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { conversationTurn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { mountPanel } from '@testkit/seed/features/conversation/panelMount'
 import type { ConversationSource } from '@/features/conversation/conversationSource'
 
-// flowgate.v02test.0090 (rework): the chat input is a card edit entry point. Posting, editing and deleting a message are the
+// the chat input is a card edit entry point. Posting, editing and deleting a message are the
 // server's `project.document.update` (documents/routers/conversation_turns.py), so a person that answer refuses sees the
 // input, send and the message menus off, with the server's sentence, and a stale click sends nothing.
 const A = 'p.m.0001.0002-CH'
@@ -16,6 +16,7 @@ const VIEWER = { 'project.document.update': { reason: 'role_limit', minimum_role
 
 beforeEach(() => {
   setCurrentUser({ username: 'tester', email: null, isAdmin: false })
+  serveSeededUserRefresh()
 })
 afterEach(() => {
   setCurrentUser(null)

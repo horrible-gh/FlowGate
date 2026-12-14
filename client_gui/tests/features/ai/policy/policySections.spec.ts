@@ -6,10 +6,12 @@ import type { PolicySectionKey, PolicySectionState } from '@/features/ai/policy/
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { networkError, serverError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 
-// 방침 › 질의 · 레포트 · 테스트: one box per section of the policy layer, each with its own text, its policy-AI check
-// (on/off, checking AI) and "AI와 정하기" drafting that section.
+// Policy > Q&A / Report / Test: one box per section of the policy layer, each with its own text, its policy-AI check
+// (on/off, checking AI) and "Decide with AI" drafting that section.
 
 // The ModelessShell window is replaced by a plain box that shows its content while open.
 const PassThroughShell = defineComponent({
@@ -53,13 +55,13 @@ async function mountPanel(section: PolicySectionKey) {
   return wrapper
 }
 
-describe('policy sections of the 방침 tab', () => {
-  it('lists 질의, 레포트 and 테스트 on the 방침 tab and opens each section in its own box', async () => {
+describe('policy sections of the Policy tab', () => {
+  it('lists Questions, Report and Test on the Policy tab and opens each section in its own box', async () => {
     routes()
     const { wrapper: w } = await mountApp(AiPolicyPanel, { stubs })
     await settle()
     const items = w.findAll('.policy-nav-item')
-    // The former 질의 방침 is the policy layer's QA section.
+    // The former Q&A policy is the policy layer's QA section.
     expect(items.map(b => b.text())).toEqual(['QA (질의)', '레포트', '테스트'])
     expect(w.get('[data-test="question-policy"]').attributes('data-policy-section')).toBe('qa')
     expect(w.get('.qp-title').text()).toBe('QA 방침 (질의)')
@@ -71,7 +73,7 @@ describe('policy sections of the 방침 tab', () => {
     w.unmount()
   })
 
-  it('report: reads and saves its text through the section route and keeps the question policy route for 질의', async () => {
+  it('report: reads and saves its text through the section route and keeps the question policy route for Questions', async () => {
     routes()
     const w = await mountPanel('report')
     expect(apiFake.sequence()).not.toContain('GET /api/v1/me/question-policy')
@@ -109,6 +111,7 @@ describe('policy sections of the 방침 tab', () => {
   })
 
   it('a failed settings save puts the switch back and says so', async () => {
+    const clock = fakeClock()
     routes()
     apiFake.on(`PUT ${SECTION_PATH}/:section`, networkError())
     const w = await mountPanel('qa')
@@ -118,6 +121,7 @@ describe('policy sections of the 방침 tab', () => {
     expect((w.get('[data-test="qp-check-enabled"]').element as HTMLInputElement).checked).toBe(true)
     expect(w.find('[role="alert"]').exists()).toBe(true)
     w.unmount()
+    await restoreConnection(clock)
   })
 
   it('test: only the text and a note that nothing checks it yet', async () => {
@@ -131,7 +135,7 @@ describe('policy sections of the 방침 tab', () => {
     w.unmount()
   })
 
-  it('"AI와 정하기" drafts the open section: report sends its section, 질의 sends none as before', async () => {
+  it('"Decide with AI" drafts the open section: report sends its section, Questions sends none as before', async () => {
     routes()
     for (const [section, body, extra] of [['report', '- 표 위주로', { section: 'report' }], ['qa', '질의 방침', {}]] as const) {
       const w = await mountPanel(section)

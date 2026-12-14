@@ -3,7 +3,6 @@
 // session, the way a button does, and reads the windows from the DOM.
 import type { VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, shallowRef, watchEffect, type Component, type ShallowRef } from 'vue'
-import BriefWindow from '@/features/designer/inspector/features/testSpec/windows/BriefWindow.vue'
 import ScenarioWindow from '@/features/designer/inspector/features/testSpec/windows/ScenarioWindow.vue'
 import CaseWindow from '@/features/designer/inspector/features/testSpec/windows/CaseWindow.vue'
 import RemarkWindow from '@/features/designer/inspector/features/testSpec/windows/RemarkWindow.vue'
@@ -13,10 +12,10 @@ import { useTestCard, type TestCardContext, type TestCardWindowKind } from '@/fe
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
-import { makeTarget } from './testCardSessionHarness'
+import { makeTarget } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionHarness'
 
 const WINDOWS: Record<TestCardWindowKind, Component> = {
-  brief: BriefWindow, scenario: ScenarioWindow, case: CaseWindow, remark: RemarkWindow, report: ReportWindow, follow: FollowWindow,
+  scenario: ScenarioWindow, case: CaseWindow, remark: RemarkWindow, report: ReportWindow, follow: FollowWindow,
 }
 /** The kinds that take a case id when opened; the others take none. */
 const TAKES_CASE: readonly TestCardWindowKind[] = ['case', 'remark', 'report']
@@ -27,7 +26,7 @@ export interface WindowsUi {
   /** The session of the card, once mounted. */
   readonly session: () => TestCardContext
   /** Mount the card's windows, then open each kind (a case id for the case, remark and report windows). */
-  render: (kinds: readonly TestCardWindowKind[], caseId?: string | null) => Promise<VueWrapper>
+  render: (kinds: readonly TestCardWindowKind[], caseId?: string | null, locale?: 'ko' | 'en' | 'ja') => Promise<VueWrapper>
   /** Unmount the last render (also run by each spec's afterEach). */
   dispose: () => void
 }
@@ -50,8 +49,8 @@ export function windowsUi(initial: InspectorTarget = makeTarget()): WindowsUi {
       if (session.value === null) throw new Error('the card session is not mounted yet')
       return session.value
     },
-    render: async (kinds, caseId = 'TC-1') => {
-      const mounted = await mountApp(Host, { locale: 'ko', stubs: { teleport: true } })
+    render: async (kinds, caseId = 'TC-1', locale = 'ko') => {
+      const mounted = await mountApp(Host, { locale, stubs: { teleport: true } })
       wrapper = mounted.wrapper as unknown as VueWrapper
       await settle(3)
       for (const kind of kinds) session.value?.openWindow(kind, TAKES_CASE.includes(kind) ? caseId : null)

@@ -2,6 +2,8 @@
 // from a fresh page, and helpers to bring the File tool into the Dock as a tab and to switch right Dock tabs.
 import type { VueWrapper } from '@vue/test-utils'
 import { openFile, resetRightDockToolsForTest, setFloating } from '@/features/designer/shell/rightDockTools'
+import { resetRightDockSettingsForTest } from '@/features/settings/preferences/rightDockSettings'
+import { resetDesignerViewSettingsForTest } from '@/features/settings/preferences/designerViewSettings'
 import { eventSourceFake } from '@testkit/browser/eventSourceFake'
 import type { ResizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { apiFake } from '@testkit/network/apiFake'
@@ -24,9 +26,12 @@ export function failUnservedShellReads(): void {
  * the shell replies of `serveShellProject`, the Flow canvas and archive reads, and the Vue Flow environment.
  */
 export function prepareShell(replies: ShellProjectReplies = {}, ownership = 'unassigned'): ResizeObserverFake {
+  resetRightDockSettingsForTest()
   resetRightDockToolsForTest()
+  resetDesignerViewSettingsForTest()
   eventSourceFake()
   failUnservedShellReads()
+  apiFake.on('PATCH /api/v1/me/ui-settings', (request) => apiFake.ok({ ok: true, settings: request.body }))
   serveShellProject(replies)
   flowCanvasReplies(ownership)
   return canvasEnvironment()

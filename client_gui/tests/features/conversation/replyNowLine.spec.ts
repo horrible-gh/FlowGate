@@ -12,7 +12,7 @@ const line = (code = 'follow_up_waiting'): StatusActivity => ({
 const find = (wrapper: { find: (selector: string) => any }, sel: string) => wrapper.find(`[data-test="${sel}"]`)
 
 describe('the follow-up line\'s button', () => {
-  it('shows the waiting line with [멈추고 재답변] and emits reply-now when pressed', async () => {
+  it('shows the waiting line with [Stop and reply again] and emits reply-now when pressed', async () => {
     const { wrapper } = await mountApp(TimelineActivity, { props: { activity: line(), replyNow: { stopping: false, editsFiles: false } } })
     expect(wrapper.text()).toContain('이어 답변 대기')
     const button = find(wrapper, 'tl-reply-now')
@@ -42,7 +42,7 @@ describe('the follow-up line\'s button', () => {
     expect(wrapper.emitted('reply-now')).toBeUndefined()
   })
 
-  it('edit mode: the button carries 「하던 수정이 중간까지 남을 수 있음」 as its hover text; read mode does not', async () => {
+  it('edit mode: the button carries 「Partial edits may remain」 as its hover text; read mode does not', async () => {
     const edit = await mountApp(TimelineActivity, { props: { activity: line(), replyNow: { stopping: false, editsFiles: true } } })
     expect(find(edit.wrapper, 'tl-reply-now').attributes('title')).toBe('하던 수정이 중간까지 남을 수 있음')
     expect(find(edit.wrapper, 'tl-reply-now-warning').text()).toBe('하던 수정이 중간까지 남을 수 있음')

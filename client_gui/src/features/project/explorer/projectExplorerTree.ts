@@ -25,7 +25,7 @@ export interface ExplorerFlow {
   /** v0.1 group number (e.g. "0023"), when the node carries one. */
   number: string | null
   /**
-   * flowgate.v02test.0077: the Flow's display number (`"F77"`) drawn ahead of its name — the server's `flow_label`,
+   * the Flow's display number (`"F77"`) drawn ahead of its name — the server's `flow_label`,
    * else made from `number` the same way (F + the number without leading zeros). Absent when neither is known.
    */
   label?: string | null
@@ -39,15 +39,15 @@ export interface ExplorerGroup {
   /** v0.1 module key (the server's `label`), the value a Flow create sends as `module`. */
   moduleName: string
   flows: ExplorerFlow[]
-  /** v02gui.0027: the Group is display-archived (only present in an "아카이브 포함" tree). */
+  /** the Group is display-archived (only present in an "아카이브 포함" tree). */
   archived?: boolean
   /**
-   * v02gui.0027 (0008-T): every Flow of the Group on the server (archived and discarded included), unlike `flows`,
+   * every Flow of the Group on the server (archived and discarded included), unlike `flows`,
    * which follows the tree's filters. What the Group menu says ahead of a delete; absent when the server did not say.
    */
   flowTotal?: number
   /**
-   * flowgate.v02test.0077: the widest Flow number of the Group, in characters (`F77` = 3, `F100` = 4). Every Flow row
+   * the widest Flow number of the Group, in characters (`F77` = 3, `F100` = 4). Every Flow row
    * of the Group gives its number that width, so the names start at the same place on every line.
    */
   flowLabelWidth?: number
@@ -88,7 +88,7 @@ export interface ExplorerStateRequest {
   select: ExplorerSelection
   expand?: readonly string[]
   collapse?: readonly string[]
-  /** F150-2: the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
+  /** the Project the selected row is in, for a row not in a tree yet (created a moment ago). */
   projectId?: string
   /**
    * false = the selection is set without opening the rows above it (the F5 restore gives the
@@ -97,7 +97,7 @@ export interface ExplorerStateRequest {
   reveal?: false
 }
 
-/** F150-2: the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
+/** the Designer asks one open root to read its tree again (a row menu changed that Project). Applied once per `seq`. */
 export interface ExplorerRootRefresh {
   seq: number
   projectId: string
@@ -110,7 +110,7 @@ export interface FilteredExplorerTree {
   revealIds: Set<string>
   /** Ids of rows whose own name matched (empty without a query). */
   matchIds: Set<string>
-  /** flowgate.v02test.0077: ids of the Flows the query named by number (`F77`, `77`, `F77-12`, …), in tree order. */
+  /** ids of the Flows the query named by number (`F77`, `77`, `F77-12`, …), in tree order. */
   idMatchIds: string[]
 }
 
@@ -203,13 +203,13 @@ function matches(name: string, q: string): boolean {
 }
 
 /**
- * flowgate.v02test.0077 (0005-T §4): a Flow / card display id typed into the search.
+ * a Flow / card display id typed into the search.
  *
  * - `flow`: `F77`, `f0077`, `v02test.F77`, `flowgate.v02test.F77`, or digits only (`77`, `bare`).
  * - `card`: the same with a card number — `F77-12`, `F77-012`, `v02test.F77-12`, `flowgate.v02test.F77-12`.
  * - `local`: `#12`, a card of the Flow the Designer has open.
  *
- * Case and leading zeros are ignored. A stored id (`flowgate.v02test.0077`, `…0077.0003-T`) is not a display id.
+ * Case and leading zeros are ignored. A stored id (`project.module.0077`, `…0077.0003-T`) is not a display id.
  */
 export type ExplorerIdQuery =
   | { kind: 'flow'; flowNo: number; project?: string; module?: string; bare?: true }
@@ -251,12 +251,12 @@ function idNames(id: ExplorerIdQuery | null, flow: ExplorerFlow, group: Explorer
   return flowNumberOf(flow) === id.flowNo
 }
 
-/** F148-5: a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
+/** a number search (`F77`, `F77-12`, `#12`) — as opposed to a name search. */
 export function isExplorerIdQuery(query: string): boolean {
   return parseExplorerId(query) !== null
 }
 
-/** F148-5: the active tab's Project first, the other open Projects in their order. */
+/** the active tab's Project first, the other open Projects in their order. */
 export function activeProjectFirst<T>(items: readonly T[], projectOf: (item: T) => string, activeProjectId: string | null): T[] {
   return [...items.filter((item) => projectOf(item) === activeProjectId), ...items.filter((item) => projectOf(item) !== activeProjectId)]
 }
@@ -285,7 +285,7 @@ export function filterExplorerProject(
   const idMatchIds: string[] = []
   if (!project || !q) return { project, revealIds, matchIds, idMatchIds }
 
-  // flowgate.v02test.0077: a Flow also matches by its number (`F77`, `77`, `f0077`, `F77-12`, the full id).
+  // a Flow also matches by its number (`F77`, `77`, `f0077`, `F77-12`, the full id).
   const id = parseExplorerId(q)
   const projectKey = projectKeyOf(project)
   const contextFlowId = options.contextFlowId ?? null

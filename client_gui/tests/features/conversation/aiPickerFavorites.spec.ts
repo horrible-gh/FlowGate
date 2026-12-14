@@ -20,8 +20,11 @@ import type { ProviderItem } from '@/features/ai/types'
 
 const USER = 'member'
 const key = (owner = USER) => AI_FAVORITES_KEY_PREFIX + owner
-const store = (value: { pinned?: string[]; recent?: string[] }, owner = USER) =>
+const store = (value: { pinned?: string[]; recent?: string[] }, owner = USER) => {
   localStorage.setItem(key(owner), JSON.stringify({ pinned: value.pinned ?? [], recent: value.recent ?? [] }))
+  // Simulate a reload after the browser's persisted favorites have been seeded.
+  resetAiFavoritesCache()
+}
 
 const sys = (id: string, name = id): ChatProvider => ({ id, name, owner: 'system' })
 const mine = (id: string, name = id): ChatProvider => ({ id, name, owner: 'user' })
@@ -90,7 +93,7 @@ describe('useAiFavorites', () => {
 })
 
 describe('ComposerModelPicker favorites', () => {
-  it('puts 자주 쓰는 AI on top, then 내 AI before 시스템 AI, each AI once', async () => {
+  it('puts Frequently used AI on top, then My AI before System AI, each AI once', async () => {
     store({ pinned: ['s2'], recent: ['m2', 's3', 's2'] })
     await mountPicker({ providers: [sys('s1'), sys('s2'), sys('s3'), mine('m1'), mine('m2')], selectedId: 's1', defaultId: 'm1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
@@ -103,7 +106,7 @@ describe('ComposerModelPicker favorites', () => {
     expect(wrapper!.find('[role="separator"]').exists()).toBe(true)
   })
 
-  it('without pins or recent use lists my default, then 내 AI, then 시스템 AI', async () => {
+  it('without pins or recent use lists my default, then My AI, then System AI', async () => {
     await mountPicker({ providers: [sys('s1'), sys('s2'), mine('m1'), mine('m2')], selectedId: 's2', defaultId: 's1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
     expect(shown()).toEqual(['frequent:s1', 'mine:m1', 'mine:m2', 'system:s2'])
@@ -120,7 +123,7 @@ describe('ComposerModelPicker favorites', () => {
     expect((scrolled.calls[0]!.element as Element).getAttribute('data-provider-id')).toBe('s11')
   })
 
-  it('records the picked AI as recently used, so it shows in 자주 쓰는 AI next time', async () => {
+  it('records the picked AI as recently used, so it shows in Frequently used AI next time', async () => {
     await mountPicker({ providers: [sys('s1'), sys('s2'), sys('s3')], selectedId: 's1', defaultId: 's1' })
     await wrapper!.get('[data-test="conv-provider-btn"]').trigger('click')
     await options().find((o) => o.attributes('data-provider-id') === 's3')!.trigger('click')
@@ -144,7 +147,8 @@ describe('ComposerModelPicker favorites', () => {
     const search = wrapper!.get('[data-test="conv-provider-search"]')
     expect(document.activeElement).toBe(search.element)
     await search.setValue('gem')
-    expect(options().map((o) => o.text())).toEqual(['Gemini Pro', 'Gemini Flash'])
+    expect(options().map((o) => o.attributes('title'))).toEqual(['Gemini Pro', 'Gemini Flash'])
+    expect(options().map((o) => o.attributes('aria-selected'))).toEqual(['false', 'false'])
     await search.trigger('keydown', { key: 'ArrowDown' })
     await search.trigger('keydown', { key: 'Enter' })
     expect(wrapper!.emitted('select')).toEqual([['id4']])

@@ -1,4 +1,6 @@
 // Graphs, sessions and screen readers shared by the canvas selection specs.
+import { serveIdleCanvasCompanions } from '@testkit/seed/features/designer/center/canvasCompanionReads'
+import { vi } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { useVueFlow, type GraphEdge } from '@vue-flow/core'
 import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
@@ -6,6 +8,7 @@ import { createDesignerCenterSession, type DesignerCenterSession } from '@/featu
 import { LAYOUT_SAVE_DELAY_MS } from '@/features/designer/center/layoutSaveQueue'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowLayoutChange } from '@/features/designer/center/graph/flowGraphSource'
+import { resizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import type { FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
@@ -111,10 +114,14 @@ export async function runDueSaves(clock: FakeClock): Promise<void> {
 
 /** Mounts the Designer Center on `center` and opens Flow f1, the way every canvas spec starts. */
 export async function mountCanvasScreen(center: DesignerCenterSession): Promise<VueWrapper<any>> {
+  serveIdleCanvasCompanions()
+  resizeObserverFake()
   center.setProject('p')
   const { wrapper } = await mountApp(DesignerCenter, { props: { center } })
   center.openFlow({ projectId: 'p', flowId: 'f1', flowName: 'F1' })
   await settle(4)
+  // Vue Flow emits its initialized event from a 1 ms timer after viewport setup.
+  if (vi.isFakeTimers()) { await vi.advanceTimersByTimeAsync(1); await settle(2) }
   return wrapper as VueWrapper<any>
 }
 

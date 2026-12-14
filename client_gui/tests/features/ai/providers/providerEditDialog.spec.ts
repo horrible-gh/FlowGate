@@ -3,7 +3,7 @@ import AiProviderEditDialog from '@/features/ai/providers/AiProviderEditDialog.v
 import { validateProvider } from '@/features/ai/providers/providerValidation'
 import type { ProviderItem } from '@/features/ai/types'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -24,6 +24,7 @@ async function dialog(provider: ProviderItem | null = apiItem) {
 }
 
 beforeEach(() => {
+  serveSeededUserRefresh()
   setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
   cliPresetAnswers()
 })
@@ -44,7 +45,7 @@ describe('provider field rules', () => {
     ['over-long API model', 'api_model', 'x'.repeat(201), 'too_long'],
     ['over-long API base URL', 'api_base_url', 'x'.repeat(501), 'too_long'],
     ['over-long API key', 'api_key', 'x'.repeat(1001), 'too_long'],
-  ])('rejects an %s', (_label, field, value, reason) => {
+  ])('rejects a malformed %s', (_label, field, value, reason) => {
     expect(validateProvider({ ...apiItem, [field]: value })).toContainEqual({ field, reason })
   })
   it('accepts exact field lengths and counts Unicode like the server', () => {
@@ -55,10 +56,11 @@ describe('provider field rules', () => {
     const w = await dialog(null)
     // Wait until the first kind's command is composed, so the kind change starts from a settled form.
     await waitUntil(() => (document.querySelector('.command-preview')?.textContent ?? '').includes('--model'))
-    // 사용자 정의 starts with the command typed by hand (the other kinds compose it).
+    // Custom starts with the command typed by hand (the other kinds compose it).
     const kind = document.querySelector('#provider-kind') as HTMLSelectElement
     kind.value = 'custom'
     kind.dispatchEvent(new Event('change'))
+    await settle()
     input('#provider-command', '')
     input('#provider-name', 'CLI')
     await settle()

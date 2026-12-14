@@ -5,6 +5,7 @@ import { getRetryDelayMs } from '@shared/api'
 import { fixedRandom } from '@testkit/browser/fixedRandom'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { apiFake } from '@testkit/network/apiFake'
 import { networkError } from '@testkit/network/httpErrors'
 
@@ -19,7 +20,7 @@ const retryWait = (): number => [0, 1, 2, 3, 4].reduce((total, attempt) => total
 describe('gate UI wire contract', () => {
   it('retains attempt, server action/lock facts, receipt and phase evidence', () => {
     const facts = {
-      can_decide: false, settings_locked: true, decision_in_progress: true, recovery_reset_required: false, archived: false,
+      can_decide: false, can_cancel: false, settings_locked: true, decision_in_progress: true, recovery_reset_required: false, archived: false,
       decision: { decision_id: 'd1', result: 'in_progress', status: 'recovery_required', actor_user_id: 'kim', comment: 'reason', effects: [{ phase: 'push', status: 'unknown' }] },
       recovery: { decision_id: 'd1', decision_version: 7, evidence_version: 5, evidence_refs: ['d1/push@2'], resolvable: true },
       job: { job_id: 'j1', status: 'recovery_required' },
@@ -68,6 +69,7 @@ describe('gate UI wire contract', () => {
     await clock.advance(retryWait())
     await settle()
     expect((await failed)?.nodes[0]!.gate?.decision?.settingsUnavailable).toBe(true)
+    await restoreConnection(clock)
   })
 
   it('reads history and sends recovery to the scoped path with reviewed evidence unchanged', async () => {

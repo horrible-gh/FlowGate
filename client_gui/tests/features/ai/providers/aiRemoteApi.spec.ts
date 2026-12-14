@@ -65,7 +65,7 @@ const unmountAll = (...wrappers: VueWrapper[]) => {
 beforeEach(() => { cliCatalogReplies() })
 
 describe('remote API connections of AI providers', () => {
-  it('shows the target Agent next to 실행 방식 with the curl hint', async () => {
+  it('shows the target Agent next to Execution method with the curl hint', async () => {
     await open(null, [agent('a')])
     await choose('provider-exec', 'remote_api')
     expect(agentSelect().closest('.form-group')!.classList.contains('ghost')).toBe(false)

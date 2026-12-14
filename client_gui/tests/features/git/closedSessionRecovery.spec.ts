@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { createGitSourceFake } from '@testkit/seed/features/git/gitSourceFake'
-import { GROUP, click, mountPanel, q, qa, text } from '@testkit/seed/features/git/gitPanelScreen'
-import { closedNode, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
+import { GROUP, click, q, qa, text } from '@testkit/seed/features/git/gitPanelScreen'
+import { mountRecoveryPanel, closedNode, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
 
 // An approval whose merge session is closed: the retry is off, and the cancel leads to the check card.
 let runs: Record<string, RawRun>
@@ -22,7 +22,7 @@ describe('an approval whose merge session is closed cannot be retried', () => {
   })
 
   it('the card turns the retry off with the reason and leads with the cancel, which goes to the check card', async () => {
-    await mountPanel(createGitSourceFake())
+    await mountRecoveryPanel(createGitSourceFake())
     const retry = q('git-push-retry') as HTMLButtonElement
     expect(retry.disabled).toBe(true)
     expect(text('git-closed-note')).toContain('병합 세션이 이미 닫혔습니다')
@@ -39,7 +39,7 @@ describe('an approval whose merge session is closed cannot be retried', () => {
   })
 
   it('the cancel of the closed session cancels the decision and leaves the way to the check card', async () => {
-    await mountPanel(createGitSourceFake())
+    await mountRecoveryPanel(createGitSourceFake())
     await click('git-push-cancel', 6)
     expect(posts().map((request) => request.path)).toEqual(['/api/v1/runs/r1/nodes/g1/gate-decisions/d1/cancel'])
     expect(posts()[0]!.body).toEqual({ request_id: expect.any(String), expected_decision_version: 7 })
@@ -48,7 +48,7 @@ describe('an approval whose merge session is closed cannot be retried', () => {
   })
 
   it('the detail window has the same set: the cancel first, and the retry off with the reason', async () => {
-    await mountPanel(createGitSourceFake())
+    await mountRecoveryPanel(createGitSourceFake())
     await click('git-push-detail', 6)
     const buttons = qa('[data-test="git-push-window"] .gx-actions button')
     expect(buttons.map((button) => button.textContent!.trim())).toEqual(['이 승인 취소', '재시도'])
@@ -66,7 +66,7 @@ describe('an approval whose merge session is still open', () => {
         { job: { job_id: 'j1', status: 'recovery_required', phase: 'push', phase_note: 'gate_failed', last_error_code: 'push_remote_race' } },
       ),
     ])
-    await mountPanel(createGitSourceFake())
+    await mountRecoveryPanel(createGitSourceFake())
     expect((q('git-push-retry') as HTMLButtonElement).disabled).toBe(false)
     expect(q('git-push-cancel')).toBeNull()
     expect(q('git-closed-note')).toBeNull()

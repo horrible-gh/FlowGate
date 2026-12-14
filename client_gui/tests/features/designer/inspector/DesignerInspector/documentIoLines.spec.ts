@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FlowGraphCardDocument, FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import { closeAllDocumentWindows, documentIoForget, documentIoGuarded, documentIoUpload, documentWindowList } from '@/features/documentWindow'
 import { closeAllWorkPlanEditWindows, workPlanEditWindowList } from '@/features/workPlanWindow'
-import { downloadCapture } from '@testkit/browser/downloadCapture'
+import { downloadCapture, readBlobText } from '@testkit/browser/downloadCapture'
 import { cardLine, cardNode } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
 import {
   docIoDoc,
@@ -138,7 +138,7 @@ describe('card document lines in the Frame', () => {
       expect(saved.downloads.map((download) => download.filename)).toEqual([`${plan}.json`])
       const blob = saved.downloads[0].blob!
       expect(blob.type).toBe('application/json;charset=utf-8')
-      expect(await new Response(blob).text()).toBe(`${JSON.stringify(docIoPlanBody, null, 2)}\n`)
+      expect(await readBlobText(blob)).toBe(`${JSON.stringify(docIoPlanBody, null, 2)}\n`)
     })
 
     it("asks for the plan window's import on upload, with no file pick and no content save", async () => {

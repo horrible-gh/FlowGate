@@ -1,6 +1,6 @@
 // The rewind dialog holds a title, the card, one line and its buttons; the result a title, one line and a confirm
 // button. The card reads as its canvas head ("실행 #2", never the gn_ key), the dialog is drawn like ConfirmDialog
-// (badge, large title, wide buttons), and a conflict lists at most 3 files plus one "외 N개" line.
+// (badge, large title, wide buttons), and a conflict lists at most 3 files plus one "and N more" line.
 import { describe, expect, it } from 'vitest'
 import { mountApp } from '@testkit/mount/mountApp'
 import GraphTimeMachineDialog from '@/features/designer/center/run/GraphTimeMachineDialog.vue'

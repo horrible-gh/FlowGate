@@ -30,8 +30,8 @@ POST           /api/v1/groups/{group_id}/git/merge/{merge_id}/resolve
 POST           /api/v1/groups/{group_id}/git/merge/{merge_id}/resolve-token
 POST           /api/v1/groups/{group_id}/git/merge/{merge_id}/hold
 POST           /api/v1/groups/{group_id}/git/merge/{merge_id}/abort
-GET/POST /api/v1/groups/{group_id}/git/merge/{merge_id}/force-cleanup (v02test.0052 the earlier implementation — administrator only; GET = preview)
-GET /api/v1/projects/{project_id}/git/merge-abort-failures (v02test.0052 the earlier implementation — administrator only)
+GET/POST /api/v1/groups/{group_id}/git/merge/{merge_id}/force-cleanup (administrator only; GET = preview)
+GET /api/v1/projects/{project_id}/git/merge-abort-failures (administrator only)
 GET /api/v1/groups/{group_id}/git/merge/{merge_id}/review
 GET /api/v1/groups/{group_id}/git/merge/{merge_id}/review-diff
 POST /api/v1/groups/{group_id}/git/merge/{merge_id}/approve (human only)

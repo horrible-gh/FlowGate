@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setCurrentUser } from '@/core/auth/currentUser'
+import { serveSeededUserRefresh } from '@testkit/seed/shared/permissions/capabilities'
 import { workPlanEditWindowList } from '@/features/workPlanWindow'
 import { workPlanStepWindowList } from '@/features/workPlanWindow/workPlanStepEditWindows'
 import { httpError } from '@testkit/network/httpErrors'
@@ -108,6 +109,7 @@ describe('the Step window of a plan opened from the Inspector', () => {
 
   it('closes the edit windows and their Step windows without asking when the user signs out', async () => {
     setCurrentUser({ username: 'kim', email: null, isAdmin: false })
+    serveSeededUserRefresh()
     await mountConnect(connectSelection(PLAN_CARD))
     await openStepWindow(FIRST_STEP)
     await typeInto(byDataTest('wp-step-text', stepWindow()), '로그아웃 전')

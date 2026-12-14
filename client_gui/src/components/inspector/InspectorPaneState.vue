@@ -2,8 +2,8 @@
   <!-- empty / loading / error state of an Inspector section (the earlier implementation
        parts). Display only: the caller decides the state and the message, and owns what a retry
        does (the `retry` event). Without a message the Frame's common wording is used.
-       `disabled`: the v7 item exists but its operation is not connected yet
-       (0051-R §2.3: shown as an inactive state, never removed and never a working-looking button). -->
+       `disabled`: the item exists but its operation is not connected yet
+       (shown as an inactive state, never removed and never a working-looking button). -->
   <div class="inspector-pane-state" data-test="inspector-pane-state" :data-state="state">
     <LoadingState v-if="state === 'loading'" size="sm" :label="message ?? t('gui.designer.inspector.pane.loading')" />
     <EmptyState v-else-if="state === 'empty'" compact :title="message ?? t('gui.designer.inspector.pane.empty')" />

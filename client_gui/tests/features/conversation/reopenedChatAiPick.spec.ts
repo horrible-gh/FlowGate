@@ -5,6 +5,7 @@ import type { ChatDocSettings, ChatSettings } from '@/features/conversation/type
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { conversationRequestError } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { A, B, EMPTY, SCOPE, callsOf, openAiPick, pickSaves } from '@testkit/seed/features/conversation/chatAiPickFixture'
 
@@ -26,7 +27,7 @@ describe('a reopened chat waits for its stored AI', () => {
     expect(session.state.selectedProviderId).toBe('sonnet')
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'stored'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'stored', 'read_only'])
   })
 
   it('a pick cached for the chat never makes it sendable: it waits for the Flow\'s AI, changed meanwhile in another chat', async () => {
@@ -58,7 +59,7 @@ describe('a reopened chat waits for its stored AI', () => {
     expect(session.state.providerOrigin).toBe('stored')
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'opus', expect.any(String), 'stored'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'opus', expect.any(String), 'stored', 'read_only'])
   })
 
   it('a Flow read sent before a pick was saved never brings the earlier AI back, also when the save answers first', async () => {
@@ -87,8 +88,8 @@ describe('a reopened chat waits for its stored AI', () => {
     expect(session.state.settings.providerId).toBe('opus')
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'opus', expect.any(String), 'stored'])
-    expect(callsOf(calls, 'startChatRun')).not.toContainEqual([B, 'sonnet', expect.any(String), expect.anything()])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'opus', expect.any(String), 'stored', 'read_only'])
+    expect(callsOf(calls, 'startChatRun')).not.toContainEqual([B, 'sonnet', expect.any(String), expect.anything(), expect.anything()])
   })
 
   it('two picks in a row are saved one after the other, the newest last; the next draft sends on the newest', async () => {
@@ -120,7 +121,7 @@ describe('a reopened chat waits for its stored AI', () => {
     expect(session.state.selectedProviderId).toBe('opus')
     expect(await start.send('hello')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun').at(-1)).toEqual([expect.any(String), 'opus', expect.any(String), 'stored'])
+    expect(callsOf(calls, 'startChatRun').at(-1)).toEqual([expect.any(String), 'opus', expect.any(String), 'stored', 'read_only'])
   })
 
   it('of the picks made while a save of the Flow is out only the newest is sent, and the Flow ends on it', async () => {
@@ -187,7 +188,7 @@ describe('a reopened chat waits for its stored AI', () => {
     expect(session.state.chatProviderStatus).toBe('ready')
     expect(await session.send('go')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'user_pick'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([B, 'sonnet', expect.any(String), 'user_pick', 'read_only'])
   })
 
   it('a server without per-chat settings (404) is a chat with nothing stored, not a failure', async () => {
@@ -203,6 +204,7 @@ describe('a reopened chat waits for its stored AI', () => {
     const { source, reads } = await openAiPick()
     const read = deferred<ChatDocSettings>()
     reads.doc = () => read.promise
+    servePanelRoutes()
     const { wrapper } = await mountApp(ConversationPanel, {
       props: { projectId: 'p', groupId: 'p.m.0001', source },
       locale: 'ko',

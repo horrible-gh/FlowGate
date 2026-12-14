@@ -19,7 +19,7 @@ const field = (id: string) => select(id).closest('.form-group') as HTMLElement
 const save = () => $<HTMLButtonElement>('.dialog-actions .ui-btn--primary')!
 const nameInput = () => $<HTMLInputElement>('#provider-name')!
 const command = () => $<HTMLTextAreaElement>('#provider-command')
-// The 직접 편집 button sits next to the command preview and opens the command editor.
+// The Edit manually button sits next to the command preview and opens the command editor.
 const commandSwitch = () => $<HTMLButtonElement>('.command-edit-btn')!
 const preview = () => $('.command-preview')
 const link = (text: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.link-btn')).find((b) => b.textContent?.trim() === text)
@@ -73,7 +73,7 @@ describe('composition', () => {
     expect(saved(w)!.cli_command).toContain('claude-nova-5-6')
   })
 
-  it('opens a new AI with the composed command on the preview line, which stays while 직접 편집 is open', async () => {
+  it('opens a new AI with the composed command on the preview line, which stays while Manual edit is open', async () => {
     await open(null)
     expect(nameInput().value).toBe('Claude Opus 5.5')
     expect(command()).toBeNull()
@@ -112,7 +112,7 @@ describe('composition', () => {
     expect(command()!.value).toContain('agy --output-format stream-json')
   })
 
-  it('stops only the name when the name is edited, and "자동 이름으로" brings it back', async () => {
+  it('stops only the name when the name is edited, and "Use automatic name" brings it back', async () => {
     await open(null)
     commandSwitch().click()
     await settle()
@@ -158,7 +158,7 @@ describe('composition', () => {
     const executable = $<HTMLInputElement>('#provider-executable')!
     expect(executable.getAttribute('aria-invalid')).toBe('true')
     expect(executable.classList.contains('is-invalid')).toBe(true)
-    // The 형식 오류 sits right under the wrong field, not in the top .form-error.
+    // The Format error sits right under the wrong field, not in the top .form-error.
     const error = $('#provider-executable-error')!
     expect(error.textContent?.trim()).toBe('형식 오류')
     expect(field('provider-executable').contains(error)).toBe(true)
@@ -167,7 +167,7 @@ describe('composition', () => {
     expect(save().disabled).toBe(true)
   })
 
-  it('shows 형식 오류 right under 추론도 for a malformed value, not in the top error, and clears it once fixed', async () => {
+  it('shows Invalid format right under Reasoning effort for a malformed value, not in the top error, and clears it once fixed', async () => {
     await open(null)
     await choose('provider-effort', 'high;echo')
     const error = $('#provider-effort-error')!
@@ -179,7 +179,7 @@ describe('composition', () => {
     expect($('#provider-effort-error')).toBeNull()
   })
 
-  it('without 직접 편집 there is only the preview line, which follows the selection', async () => {
+  it('without Manual edit there is only the preview line, which follows the selection', async () => {
     await open(null)
     expect(command()).toBeNull()
     expect($('#provider-executable')).toBeNull()
@@ -187,7 +187,7 @@ describe('composition', () => {
     expect(preview()!.textContent).toContain('claude-haiku-5-5')
   })
 
-  it('사용자 정의 drops version/model/effort and shows the command editor under the preview line', async () => {
+  it('Custom drops version/model/effort and shows the command editor under the preview line', async () => {
     await open(null)
     await choose('provider-kind', 'custom')
     expect($('.model-row')).toBeNull()

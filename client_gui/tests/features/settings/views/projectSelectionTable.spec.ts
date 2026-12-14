@@ -73,7 +73,7 @@ describe('project selection: the all-projects table', () => {
     expect(w.find('[data-testid="project-select-hint"]').exists()).toBe(false)
     expect(rowIds(w)).toEqual(['p1', 'p2', 'p3'])
     expect(table.findAll('[data-project-row]').map((row) => Array.from(row.element.children).slice(0, 5).map((c) => c.textContent?.trim()))).toEqual([
-      ['p1', 'Alpha', 'First project', '활성', 'v01'],
+      ['p1', 'Alpha', 'First project', '활성', 'v01, v02'],
       ['p2', 'Bravo', '—', '비활성', '—'],
       ['p3', 'Charlie', '—', '활성', 'main'],
     ])

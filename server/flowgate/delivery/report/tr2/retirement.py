@@ -1,4 +1,4 @@
-"""TR2 retirement (F99-5, requirement §7).
+"""TR2 retirement.
 
 v0.2 no longer runs work through a TR2 apply proposal (instruction → proposal → approval).
 New work never enters TR2; a TR2 document made earlier stays readable only.

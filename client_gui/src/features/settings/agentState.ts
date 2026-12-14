@@ -1,4 +1,4 @@
-// How a system Agent's state reads on screen (mockup ⑩, the earlier change), shared by System Agent
+// How a system Agent's state reads on screen (mockup ⑩), shared by System Agent
 // and the overview's "확인 필요" list. Everything is derived from one GET /system/agents answer
 // (services/agent_registry.detail); nothing here sends a request.
 import type { AgentCapability, SystemAgent } from './types'
@@ -23,7 +23,7 @@ export const AGENT_STATE_TONE: Record<AgentState, AgentTone> = {
   offline: 'warn',
 }
 
-/** One state per Agent, in the order the server's detail decides it (local first, then 사용 중지,
+/** One state per Agent, in the order the server's detail decides it (local first, then Disable,
  *  registration, protocol and the heartbeat). Online means a recent compatible heartbeat only. */
 export function agentState(a: SystemAgent): AgentState {
   if (a.location === 'local') return a.enabled ? 'local' : 'local_disabled'

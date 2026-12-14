@@ -90,7 +90,7 @@ describe('SettingsTab AI rows', () => {
     expect(waiting.wrapper.get('[data-test="inspector-run-settings-after_review_exhausted"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('without scenario_pre_approval draws a test card as 지시서 작성 and one 작성 · 실행 zone that holds the run role rows', async () => {
+  it('without scenario_pre_approval draws a test card as Write instruction and one Write · Run zone that holds the run role rows', async () => {
     const { wrapper } = await mountAiTab({ kind: 'test' })
     const zone = (name: string) => wrapper.get(`[data-test="ai-acc"][data-zone="${name}"]`)
     expect(wrapper.findAll('[data-test="ai-acc"]').map((item) => item.attributes('data-zone'))).toEqual(['brief', 'write_run'])

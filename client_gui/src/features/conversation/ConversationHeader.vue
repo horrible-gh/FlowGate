@@ -1,6 +1,6 @@
 <template>
   <!-- top of the Conversation: chat list, editable current
-       title, new chat. Nothing of this lives in the composer below. the earlier change: with
+       title, new chat. Nothing of this lives in the composer below. with
        no chat open the title is the draft's — the one its first send creates the chat with. -->
   <div ref="rootEl" class="conv-head" data-test="conv-head">
     <button
@@ -13,11 +13,11 @@
       :disabled="!hasScope"
       @click="toggleList"
     >
-      <!-- F91-18: the tablet head already has ☰ for its list sidebar / drawer, so the chat list there is a chat bubble. -->
+      <!-- the tablet head already has ☰ for its list sidebar / drawer, so the chat list there is a chat bubble. -->
       <LineIcon v-if="listIcon === 'message'" name="message" class="conv-head-icon" />
       <span v-else aria-hidden="true">☰</span>
     </button>
-    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "프로젝트 › 플로우 ▾"); the title
+    <!-- a container may put its own middle in the head row (the mobile frame's "Project › Flow ▾"); the title
          input is then not shown. Without the slot the head is as before. -->
     <slot name="title">
     <input
@@ -36,7 +36,7 @@
       @blur="commitTitle"
     />
     </slot>
-    <!-- flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
+    <!-- the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
     <span v-if="flowRunning" class="conv-head-st conv-head-st--flow" data-test="conv-flow-running" role="status">
       <span class="conv-head-dot" aria-hidden="true" />{{ t('gui.conversation.header.flow_running') }}
     </span>
@@ -103,11 +103,11 @@ const props = defineProps<{
   draft?: boolean
   /** The title shown: the open chat's, or the draft's. */
   title: string
-  /** flowgate.v02test.0067 #2: the Flow's Graph run is running / paused / stopping («플로우 실행 중»). */
+  /** the Flow's Graph run is running / paused / stopping («Flow running»). */
   flowRunning?: boolean
-  /** flowgate.v02test.0067 #2: the open chat's AI call is starting or running («채팅 호출 중»). */
+  /** the open chat's AI call is starting or running («Chat call in progress»). */
   chatRunning?: boolean
-  /** F91-18: the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
+  /** the chat list button's icon — ☰ (default) or a chat bubble where ☰ already means another list. */
   listIcon?: 'menu' | 'message'
 }>()
 
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
-/* F91: phones and tablets — 16px title text (no iOS zoom), a taller chat list. F91-13: 44px head, 32px buttons. */
+/* phones and tablets — 16px title text (no iOS zoom), a taller chat list. 44px head, 32px buttons. */
 html[data-device]:not([data-device='desktop']) .conv-head {
   height: 44px;
   padding: 5px 7px;

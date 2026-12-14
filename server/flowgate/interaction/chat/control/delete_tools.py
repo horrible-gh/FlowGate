@@ -1,4 +1,4 @@
-"""F164-5: the chat's card delete - ``DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}`` removes a card nobody used.
+"""the chat's card delete - ``DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}`` removes a card nobody used.
 
 It is the card menu's own delete: one whole-draft save without the card (``graph_service.write_draft``: ownership, run
 lock, draft version, protected cards, card documents cleanup - empty documents go, a card number is never reused). The
@@ -21,7 +21,7 @@ canvas events are left for after the commit.
   ``deletable.links_ambiguous``, the context read answers the same). The save does not take the join rule: deleting a
   join card where two lines meet joins both lines to the one card after it, which is not refused (422
   ``graph_join_card_required``) but left marked ``join_card_needed``, as a Flow drawn before the rule is.
-- A running / paused Flow: in the same guard the card is discarded (``discard.change``) and then deleted (F154-8: such a
+- A running / paused Flow: in the same guard the card is discarded (``discard.change``) and then deleted (such a
   save may only drop discarded cards and their arrows). The arrows that join the cards before and after the card
   (A -> B -> C becomes A -> C) are such a save when each one only bypasses the discarded card: ``editing.discard_deletion``
   / ``discard_candidate`` take a new arrow only along a path of the run's execution revision that runs through the
@@ -135,7 +135,7 @@ def _draft_body(record: dict, version: int, node_key: str, kept: list, new: list
 
 
 def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict) -> bool:
-    """Inside the Flow guard: a running / paused Flow takes the delete only after the card is discarded (F154-8).
+    """Inside the Flow guard: a running / paused Flow takes the delete only after the card is discarded.
     Answers whether this call discarded it. The discard is written in the caller's transaction (``discard.change``, the
     body of ``discard.write``), so a later refusal or failure of the save undoes it and the run settlement it did - the
     arrows that join the cards around the card are judged by that save too (``editing.discard_deletion`` takes the ones

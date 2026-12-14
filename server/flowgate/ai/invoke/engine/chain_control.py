@@ -38,7 +38,7 @@ def cancel_run(run_id: str) -> dict:
         # Cancel raced the natural finish — idempotent OK, no kill.
         return {"ok": True, "run_id": run_id, "status": "finished"}
     if run.get("action_scope") == "chat" and run.get("chat_edit_once_token_id"):
-        # F175-7: an edit-once call's cancel goes on its lease row before anything is stopped, so a restart before
+        # An edit-once call's cancel goes on its lease row before anything is stopped, so a restart before
         # its cleanup still gives the one time back. Unrecorded, nothing is cancelled and the caller is told to retry
         # -- answering "cancelling" would let the startup reclaim read the user's cancel as a restart cut-off. False
         # (no lease row left) needs nothing: no restart can find the run.
@@ -87,12 +87,12 @@ def cancel_run(run_id: str) -> dict:
 # ── Pause / resume / global active list ──────
 
 def pause_run(run_id: str, user_id: str) -> dict:
-    """Accept a user pause for a continuous run (L0009 §2.1).
+    """Accept a user pause for a continuous run.
 
     The run is NOT interrupted: the in-flight step runs to completion and the inbox
-    self-chain withholds the next token at the step boundary (P0008 S4). The paused
-    row is persisted immediately so a server restart cannot lose the user's intent
-    (D0007 decision 2). Repeat pause is idempotent (upsert).
+    self-chain withholds the next token at the step boundary. The paused
+    row is persisted immediately so a server restart cannot lose the user's intent.
+    Repeat pause is idempotent (upsert).
     """
     from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
@@ -163,11 +163,11 @@ def pause_run(run_id: str, user_id: str) -> dict:
             # — this row is where the run object's memory ends, so the per-hop budget pick must
             # be written here or resume_chain has nothing to restore it from.
             continuation_step_timeout_sec=run.get("continuation_step_timeout_sec"),
-            # 0443 T0002 (R0001): the "재시작 횟수" pick is exactly as perishable — write it
+            # The restart-count selection is exactly as perishable — write it
             # here too or a resumed chain silently falls back to the default retry count.
             continuation_restart_max_attempts=run.get("continuation_restart_max_attempts"),
             # [normal] pause→resume round trip: the pause is where the run object's memory
-            # of the [검수] selection ends, so this row is the only thing that can hand it
+            # of the review selection ends, so this row is the only thing that can hand it
             # back to resume_chain.
             continuation_review_count_overrides=run.get("continuation_review_count_overrides"),
             continuation_reviewer_overrides=run.get("continuation_reviewer_overrides"),
@@ -218,7 +218,7 @@ def mark_user_paused(group_id: str, run_id: Optional[str]) -> bool:
     return True
 
 
-# ── Per-hop re-spawn for unmanned continuous chains (Q153 opt-1) ────────
+# ── Per-hop re-spawn for unmanned continuous chains ────────
 
 def has_active_run(group_id: Optional[str]) -> bool:
     """True when an engine-driven run is live for this group. The inbox self-chain uses this

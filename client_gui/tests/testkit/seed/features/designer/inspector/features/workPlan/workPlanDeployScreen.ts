@@ -29,7 +29,7 @@ export interface DeployScreen {
   wrapper: VueWrapper
   deployButton: () => ReturnType<VueWrapper['get']>
   redeployButton: () => ReturnType<VueWrapper['get']>
-  /** The "[재전개 ▾]" item of an operation (`add` or `cleanup`) while the menu is open, else null. */
+  /** The "[Redeploy ▾]" item of an operation (`add` or `cleanup`) while the menu is open, else null. */
   menuItem: (operation: string) => HTMLButtonElement | null
   menuItems: () => HTMLButtonElement[]
   /** The one line under the buttons (it does not exist while nothing is said). */
@@ -40,7 +40,7 @@ export interface DeployScreen {
   /** Choose a menu item (opening the menu first when it is closed). */
   pickItem: (operation: string) => Promise<void>
   clickDialog: (button: 'confirm' | 'cancel') => Promise<void>
-  /** Press "[전개]" and let the preview, the execution and the status read again run. */
+  /** Press "[Deploy]" and let the preview, the execution and the status read again run. */
   pressDeploy: () => Promise<void>
 }
 

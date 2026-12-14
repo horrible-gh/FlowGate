@@ -1,4 +1,4 @@
-// flowgate.v02test.0090 — the server's "no" for changing a card's documents, as one sentence per action, shared by every
+// the server's "no" for changing a card's documents, as one sentence per action, shared by every
 // editing entry point of the Inspector (✎, [작성], the memo ✎ / [+] / trash). The Frame provides it once for the card's
 // project (provideDocumentRefusals); an entry point reads it (useDocumentRefusals) and goes off with the sentence as its tooltip.
 //

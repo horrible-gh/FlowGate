@@ -1,4 +1,4 @@
-import { useVueFlow, type GraphEdge } from '@vue-flow/core'
+import { useVueFlow, type GraphEdge } from '@testkit/seed/features/designer/vueFlowAccess'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent } from '@/features/designer/center/graph/flowGraphSource'

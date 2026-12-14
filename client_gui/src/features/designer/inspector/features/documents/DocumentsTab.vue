@@ -2,10 +2,10 @@
   <!-- documents tab: the selected Node's document as the v0.1
        API gives it — type · seq · title, review status, rejection reason and history, AI review
        existence, the documents it superseded — with the v0.1 sequence slot or the Graph node run
-       of the Node. ↗ 열기 opens a document in its document window, where ✎ edits it.
+       of the Node. ↗ Open opens a document in its document window, where ✎ edits it.
        A thin container: useDocuments reads, documentsModel decides what is shown.
-       flowgate.v02.0052 묶음 A — no prose line in the body: where writing and editing happen is the
-       ↗ 열기 button's hover text (v7 keeps explanations in tooltips).
+       no prose line in the body: where writing and editing happen is the
+       ↗ Open button's hover text (v7 keeps explanations in tooltips).
        (CH) — every open button is the document icon (tooltip: open_hint).
        a line of a document (the current one, a superseded one that reads) has the
        document's [업로드][다운로드] before its open button. -->
@@ -81,7 +81,7 @@
       </ul>
     </section>
 
-    <!-- F57-5 (0057 0001-R 3.3): the card record of the report section's policy check — policy rejections of the
+    <!-- the card record of the report section's policy check — policy rejections of the
          attempt with their reasons (no card review round) and the "방침 미충족" mark of a report passed after the cap. -->
     <section v-if="reportPolicy" class="inspector-documents-section" data-test="documents-report-policy" :data-rejections="reportPolicy.rejections" :data-unmet="reportPolicy.unmet">
       <h4 class="inspector-documents-heading">{{ t(k('policy.title')) }}</h4>
@@ -143,7 +143,7 @@ const k = (key: string) => `gui.inspector.documents.${key}`
 
 const { view, availability, status, stale, errorKey, reload, open } = useDocuments(() => props.target)
 
-/** F57-5: the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
+/** the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
 const reportPolicy = computed(() => {
   const record = props.target.nodeRun?.reportPolicy
   return record && (record.rejections > 0 || record.unmet) ? record : null

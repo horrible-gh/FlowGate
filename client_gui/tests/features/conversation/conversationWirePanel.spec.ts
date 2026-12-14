@@ -3,6 +3,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import i18n from '@shared/i18n'
 import { ConversationPanel } from '@/features/conversation'
 import { mountApp } from '@testkit/mount/mountApp'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { signedIn } from '@testkit/network/signedIn'
@@ -41,6 +42,7 @@ function fixture(): Raw {
 const isLive = (status: unknown) => ['running', 'cancelling', 'pause_requested'].includes(String(status))
 
 function installRoutes() {
+  servePanelRoutes()
   apiFake.on('GET /api/v1/documents', apiFake.ok([{ doc_id: A, title: 'isolated chat' }, { doc_id: B, title: 'other chat' }]))
   apiFake.on(`GET /api/v1/documents/${A}/conversation/turns`, (request) => {
     if (getFailure && request.query.after_seq !== undefined) return httpError(500, { detail: 'isolated read unavailable' })
@@ -49,6 +51,7 @@ function installRoutes() {
     return apiFake.ok({ turns, head_seq: 2, next_after_seq: null, prev_before_seq: null })
   })
   apiFake.on(`GET /api/v1/documents/${B}/conversation/turns`, apiFake.ok({ turns: [], head_seq: 0, next_after_seq: null, prev_before_seq: null }))
+  apiFake.on('GET /api/v1/documents/:doc/conversation/settings', apiFake.ok({ settings: { context_checkpoint_seq: null, context_checkpoint_kind: null } }))
   apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({ settings: {}, source_access_scope: { project_id: 'p', group_id: 'p.m.0001' } }))
   apiFake.on('POST /api/v1/documents/*', apiFake.ok({}))
   apiFake.on('GET /api/v1/chat-activity/*', (request) => apiFake.ok({ commands: request.path.endsWith(A) ? raw.commands : [], changes: [] }))
@@ -129,7 +132,7 @@ describe('isolated server wire through the panel', () => {
     await clock.advance(2500); await settle(2)
     // The adopted run shows its AI and the access the server applied.
     expect(statuses()).toEqual([`${i18n.global.t('gui.conversation.status.run_running')} · isolated provider · ${i18n.global.t('gui.conversation.composer.source.edit')}`])
-    expect(wrapper!.find('[data-test="conv-stop"]').exists()).toBe(true)
+    expect(wrapper!.get('[data-test="conv-send"]').classes()).toContain('is-stop')
     raw.runs[0] = { ...raw.runs[0], status: 'finished', end_reason: 'exited', outcome: 'complete', exit_code: 0 }
     await clock.advance(2500); await settle(2)
     expect(statuses()).toEqual([])
@@ -170,7 +173,9 @@ describe('isolated server wire through the panel', () => {
     expect(statuses().some((s) => s.includes(String(i18n.global.t('gui.conversation.status.run_no_reply'))))).toBe(false)
     expect(wrapper!.find('[data-test="conv-stop"]').exists()).toBe(false)
     getFailure = false
-    window.dispatchEvent(new Event('online'))
+    // Returning to the active panel performs catch-up; online now resumes only interrupted submissions.
+    window.dispatchEvent(new Event('focus'))
+    await clock.advance(2500)
     await settle(2)
     expect(statuses()).toHaveLength(1)
     expect(statuses()[0]).toContain('timeout')

@@ -1,4 +1,4 @@
-// Opens the 파일 비교 window on a served file read and builds the texts it compares.
+// Opens the File comparison window on a served file read and builds the texts it compares.
 import { defineComponent, h } from 'vue'
 import type { VueWrapper } from '@vue/test-utils'
 import ReflectionDiffWindow from '@/features/reflectionWindow/ReflectionDiffWindow.vue'

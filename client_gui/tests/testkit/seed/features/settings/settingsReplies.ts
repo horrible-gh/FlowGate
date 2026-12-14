@@ -35,6 +35,12 @@ export function serveAccessLists(workspaces: readonly object[] | 'refused', proj
   if (workspaces === 'refused') apiFake.on('GET /api/v1/workspaces', unprocessable('workspaces unavailable'))
   else apiFake.on('GET /api/v1/workspaces', apiFake.ok({ can_create: false, workspaces }))
   apiFake.on('GET /api/v1/projects', apiFake.ok({ projects }))
+  // Capability refreshes name the actual project and carry the same permission answer as the list.
+  for (const project of projects) {
+    if ('project_id' in project && typeof project.project_id === 'string' && 'capabilities' in project) {
+      apiFake.on(`GET /api/v1/projects/${encodeURIComponent(project.project_id)}/capabilities`, apiFake.ok({ capabilities: project.capabilities }))
+    }
+  }
 }
 
 /** A route record for every settings page, each rendering nothing, for a memory router. */

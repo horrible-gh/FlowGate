@@ -16,6 +16,8 @@ export function resizeObserverFake(): ResizeObserverFake {
       observers.add(this)
     }
     observe(target: Element): void {
+      // A native observer may be reused after disconnect(), including when Vue replaces its refs.
+      observers.add(this)
       this.targets.add(target)
     }
     unobserve(target: Element): void {

@@ -28,9 +28,9 @@ describe('toolbar terminal button', () => {
     flowTerminalUi.status = NOT_ADMIN
     await settle()
     expect(buttonOf(w).exists()).toBe(false)
-    // The attachments button is still the last one of its group.
+    // Non-admins see the attachments and files buttons, with no terminal or placeholder between them.
     const group = w.get('[data-test="flow-attachments-open"]').element.parentElement!
-    expect(group.lastElementChild).toBe(w.get('[data-test="flow-attachments-open"]').element)
+    expect([...group.children].map(el => el.getAttribute('data-test'))).toEqual(['flow-attachments-open', 'flow-files-open'])
   })
 
   it('sits right after the attachments button in the same group, with the same shape', async () => {
@@ -39,6 +39,7 @@ describe('toolbar terminal button', () => {
     await settle()
     const attachment = w.get('[data-test="flow-attachments-open"]').element
     expect(attachment.nextElementSibling).toBe(buttonOf(w).element)
+    expect(buttonOf(w).element.nextElementSibling).toBe(w.get('[data-test="flow-files-open"]').element)
     expect(buttonOf(w).classes()).toEqual(expect.arrayContaining(['designer-tool', 'designer-tool-attachment']))
     expect(buttonOf(w).find('svg').exists()).toBe(true)
     expect(buttonOf(w).find('span').text()).toBe('터미널')

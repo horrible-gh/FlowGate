@@ -1,3 +1,4 @@
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 // The Project entries of the Designer File menu on the real Shell: Open, New, Close and Recent.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useProjectStore } from '@/features/project'
@@ -6,7 +7,10 @@ import {
   rowLabels, serveFileMenu,
 } from '@testkit/seed/features/designer/fileMenu/fileMenuShell'
 
-beforeEach(() => { serveFileMenu() })
+beforeEach(() => {
+  scrollIntoViewCapture()
+  serveFileMenu()
+})
 
 describe('File menu Project commands', () => {
   it('opens the Project Dialog for Open and asks it for the create child for New', async () => {
@@ -44,14 +48,18 @@ describe('File menu Project commands', () => {
     // Another Project opened (as the Dialog's Open does) goes to the front of the list.
     store.openRecentProject({ id: 'q', name: 'Beta' })
     await flush()
-    expect(rowLabels(w)).toEqual(['Beta', 'm'])
+    expect(rowLabels(w)).toEqual(['Alpha', 'UI 개선', 'core', 'Beta', 'm'])
+    expect(explorerRow(w, 'Alpha').attributes('aria-selected')).toBe('false')
+    expect(explorerRow(w, 'Beta').attributes('aria-current')).toBe('true')
     expect(explorerRow(w, 'Beta').attributes('aria-selected')).toBe('true')
     expect(recentEntries(await openRecent(w, 'project'))).toEqual([['q', 'Beta'], ['p', 'Alpha']])
 
     await chooseRecent(w, 'project', 'p')
     expect(store.currentProjectId).toBe('p')
     expect(localStorage.getItem('fg_current_project_id')).toBe('p')
-    expect(rowLabels(w)).toEqual(['Alpha', 'UI 개선', 'core'])
+    expect(rowLabels(w)).toEqual(['Alpha', 'UI 개선', 'core', 'Beta', 'm'])
+    expect(explorerRow(w, 'Alpha').attributes('aria-current')).toBe('true')
+    expect(explorerRow(w, 'Beta').attributes('aria-current')).toBeUndefined()
     expect(explorerRow(w, 'Alpha').attributes('aria-selected')).toBe('true')
     expectUnselected(w)
     expect(store.explicitOpenProjectId).toBeNull()

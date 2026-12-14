@@ -1,4 +1,4 @@
-"""Remarks on the cases of a test scenario (F81)."""
+"""Remarks on the cases of a test scenario."""
 from __future__ import annotations
 
 import uuid

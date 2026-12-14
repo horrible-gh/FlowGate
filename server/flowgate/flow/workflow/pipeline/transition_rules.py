@@ -1,4 +1,4 @@
-"""Transition rules — state-machine allowed transitions, permissions, and precondition mapping (D017 r1 §4, §9-1).
+"""Transition rules — state-machine allowed transitions, permissions, and precondition mapping.
 
 Each transition is defined as (current_state, action) → (next_state, required_permission_list, validation_hint).
 """
@@ -125,7 +125,7 @@ GROUP_TRANSITIONS: dict[tuple[str, str], TransitionRule] = {
     ),
 }
 
-# ── Automatic Q state management (D017 r1 §8-5) ──────────────────────────────
+# ── Automatic Q state management ──────────────────────────────
 # On A registration → Q.status = 'answered'
 # On user Q AC → Q.status = 'closed'
 # On user Q RJ → Q.status = 'open' (unchanged)
@@ -138,7 +138,7 @@ Q_AUTO_TRANSITIONS = {
 
 
 # ── Document review (doc_review_status) transition matrix ────────────────────
-# M026 §8-1 6 transition rules (T427)
+# M026 §8-1 6 transition rules
 # Key: (current doc_review_status, action) → next doc_review_status
 
 DOC_REVIEW_TRANSITIONS: dict[tuple[str, str], str] = {
@@ -148,7 +148,7 @@ DOC_REVIEW_TRANSITIONS: dict[tuple[str, str], str] = {
     ('revised',        'reject'):       'rejected',
     ('rejected',       'mark_revised'): 'pending_review',
     ('approved',       'mark_revised'): 'pending_review',  # regression after approval → re-review
-    # submit: automatic transition when a worker document is registered (M026 §8-1, DB004 §6.1)
+    # submit: automatic transition when a worker document is registered
     ('',               'submit'):       'pending_review',  # initial registration
     ('approved',       'submit'):       'pending_review',  # re-registration after approval
     ('rejected',       'submit'):       'revised',         # re-registration after rejection

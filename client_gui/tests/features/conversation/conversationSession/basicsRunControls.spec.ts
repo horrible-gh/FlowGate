@@ -11,7 +11,7 @@ describe('AI run', () => {
     await settle()
     session.selectProvider('sonnet')
     await session.invokeAi()
-    expect(callsOf('startChatRun')).toContainEqual([BASICS_CHAT_A, 'sonnet', expect.any(String), expect.any(String)])
+    expect(callsOf('startChatRun')).toContainEqual([BASICS_CHAT_A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
     await settle()
     expect(session.running.value).toBe(false)
     expect(session.state.turns.at(-1)?.body).toBe('reply')
@@ -40,7 +40,7 @@ describe('AI run', () => {
     expect(session.state.runId).toBe('run-live')
     await session.stopRun()
     expect(callsOf('cancelRun')).toContainEqual(['run-live'])
-    // F175-2: the stop the server took lets the screen go at once; the run's end is still read behind it.
+    // the stop the server took lets the screen go at once; the run's end is still read behind it.
     expect(session.state.cancelling).toBe(false)
     expect(session.state.runId).toBeNull()
   })

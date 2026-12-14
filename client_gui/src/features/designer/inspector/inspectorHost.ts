@@ -11,11 +11,11 @@ import type { NodeTitleSaveOutcome } from '../center/graph/nodeTitle'
 import type { InspectorTarget } from './inspectorTarget'
 
 export type InspectorHostIntent =
-  /** Select another Node of the same Flow ("→ 해당 카드"). */
+  /** Select another Node of the same Flow ("→ This card"). */
   | { readonly kind: 'select-node'; readonly nodeId: string }
   /**
    * Read a Flow's Canvas again quietly (after a change that sends no event): the given open Flow, or the
-   * selected (active) Flow when none is given. the earlier change the earlier implementation: an answer that comes after another
+   * selected (active) Flow when none is given. An answer that comes after another
    * Flow tab was activated names the Flow it was asked for.
    */
   | {

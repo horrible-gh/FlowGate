@@ -53,7 +53,7 @@ export interface FlowTimeMachineDialog {
 }
 
 /**
- * F137: a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
+ * a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
  * message). Shown once; the reason is optional. A discard that went through closes it.
  */
 export interface FlowCardDiscardDialog {
@@ -61,16 +61,16 @@ export interface FlowCardDiscardDialog {
   readonly flowId: string
   readonly nodeId: string
   readonly phase: 'confirm' | 'running' | 'failed'
-  /** What was asked: the discard (its confirmation) or a 폐기 취소 (shown only when it was refused). */
+  /** What was asked: the discard (its confirmation) or a Undo discard (shown only when it was refused). */
   readonly action: 'discard' | 'cancel'
   readonly errorCode: string | null
   readonly errorMessage: string | null
-  /** F154-7: a multi-selection's 폐기… — every card it discards (`nodeId` is the first) and the cards left out. */
+  /** a multi-selection's Discard… — every card it discards (`nodeId` is the first) and the cards left out. */
   readonly nodeIds?: readonly string[]
   readonly skipped?: number
 }
 
-/** F154-7: what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
+/** what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
 export interface CardEditTally {
   readonly seq: number
   readonly kind: 'delete' | 'apply' | 'hold' | 'discard'
@@ -78,13 +78,13 @@ export interface CardEditTally {
   readonly skipped: number
 }
 
-/** F154-7: the values the shared settings window of a multi-selection may set. */
+/** the values the shared settings window of a multi-selection may set. */
 export const MULTI_CARD_SETTINGS_FIELDS = ['run_ai', 'review_ai', 'instruction_ai', 'time_limit_sec', 'restart', 'review_count'] as const
 export type MultiCardSettingsField = typeof MULTI_CARD_SETTINGS_FIELDS[number]
 /** A field left out keeps each card's own value. */
 export type MultiCardSettingsValues = Partial<Record<MultiCardSettingsField, unknown>>
 
-/** F154-7: the shared settings window of a multi-selection (`running` while the values are written). */
+/** the shared settings window of a multi-selection (`running` while the values are written). */
 export interface MultiCardSettingsDialog {
   readonly seq: number
   readonly flowId: string
@@ -121,7 +121,7 @@ export type CanvasViewOperation =
 export type CanvasViewRequest = CanvasViewOperation & { readonly flowId: string; readonly seq: number }
 
 /**
- * Graph read state of one open Flow. the earlier change the earlier implementation: a failed read keeps the HTTP status (`httpStatus`) and a
+ * Graph read state of one open Flow. a failed read keeps the HTTP status (`httpStatus`) and a
  * network failure (`network`) when its error carried them, so a refused Flow (403 / 404) is told apart from a passing
  * failure; neither is set for an error without them.
  */
@@ -138,7 +138,7 @@ export interface CenterFlowOpenRequest {
 }
 
 export interface DesignerCenterState {
-  /** F148-2: the active tab's project; with no active tab, the one setProject gave. */
+  /** the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
   tabs: FlowTabsState['tabs']
   activeFlowId: string | null
@@ -157,13 +157,13 @@ export interface DesignerCenterState {
   holds: Record<string, Record<string, boolean>>
   /** the open Graph Time Machine dialog, or null. */
   timeMachine: FlowTimeMachineDialog | null
-  /** F137: per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
+  /** per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
   discards: Record<string, Record<string, boolean>>
-  /** F137: the open card discard confirmation, or null. */
+  /** the open card discard confirmation, or null. */
   cardDiscard: FlowCardDiscardDialog | null
-  /** F154-7: the latest multi-card command that left cards out, or null. */
+  /** the latest multi-card command that left cards out, or null. */
   cardEditTally?: CardEditTally | null
-  /** F154-7: the open shared settings window, or null. */
+  /** the open shared settings window, or null. */
   multiSettings?: MultiCardSettingsDialog | null
 }
 
@@ -173,9 +173,9 @@ export interface DesignerCenterSession {
   /** True when Graphs come from sample data (the Canvas shows a badge). */
   readonly isSampleSource: boolean
   readonly activeTab: ComputedRef<DeepReadonly<FlowTab> | null>
-  /** Same object for as long as the same tab stays active (0003-D §4.1.3). */
+  /** Same object for as long as the same tab stays active. */
   readonly activeFlowRef: ComputedRef<FlowRef | null>
-  /** F148-2: the active tab's project (null: no tab). */
+  /** the active tab's project (null: no tab). */
   readonly activeProjectId: ComputedRef<string | null>
   readonly activeGraphLoad: ComputedRef<FlowGraphLoad | null>
   readonly activeView: ComputedRef<DeepReadonly<CanvasViewState> | null>
@@ -192,20 +192,20 @@ export interface DesignerCenterSession {
    */
   readonly canvasSize: ComputedRef<CanvasSize | null>
 
-  /** F148-2: the project shown while no tab is active. Tabs, Graphs and drafts stay. */
+  /** the project shown while no tab is active. Tabs, Graphs and drafts stay. */
   setProject(projectId: string | null): void
   /**
    * Project Explorer activation: open a new tab (and read its Graph) or activate the open one.
-   * F157-2: a just created Flow opens the same way — its 요구사항 start card is made by the server.
+   * a just created Flow opens the same way — its Requirement start card is made by the server.
    */
   openFlow(request: CenterFlowOpenRequest): void
   /** Activates an open tab (tab click / arrow keys). Never re-reads the Graph. */
   activateFlow(flowId: string): void
-  /** F150: renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
+  /** renames an open tab in place (its Flow was renamed). The active tab stays; nothing is read. */
   renameFlow(flowId: string, name: string): void
   /** Closes a tab and drops its Graph, Viewport and Selection. */
   closeFlow(flowId: string): void
-  /** F148-2: closes the tabs of one project only (closeFlow each). */
+  /** closes the tabs of one project only (closeFlow each). */
   closeProjectTabs(projectId: string): void
   /**
    * moves an open tab to `toIndex` in screen order (tab drag / Alt+←→). Only the order changes —
@@ -223,11 +223,11 @@ export interface DesignerCenterSession {
   refreshFlow(flowId: string, answered?: { readonly originClientId: string }): void
   /** Single selection of one Node, or none. */
   selectNode(flowId: string, nodeId: string | null): void
-  /** flowgate.v02.0059 T#1: the Selection becomes these Nodes of the Flow (the Canvas in 선택 mode). */
+  /** the Selection becomes these Nodes of the Flow (the Canvas in Select mode). */
   selectNodes(flowId: string, nodeIds: readonly string[]): void
-  /** flowgate.v02.0059 T#1: 전체 선택 — every Node of the Flow's ready Graph, in 선택 mode. Whether it ran. */
+  /** Select all — every Node of the Flow's ready Graph, in Select mode. Whether it ran. */
   selectAll(flowId: string): boolean
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on (area / click multi-selection). */
+  /** the Toolbar's [선택] mode is on (area / click multi-selection). */
   readonly selectMode: ComputedRef<boolean>
   /** Turns [선택] mode on / off; off drops every Selection of more than one Node (and nothing else). */
   setSelectMode(on: boolean): void
@@ -251,7 +251,7 @@ export interface DesignerCenterSession {
   /** alignment / distribution of the Flow's selected Nodes (one undo entry). Whether any Node moved. */
   arrangeNodes(flowId: string, kind: ArrangeKind): boolean
   /**
-   * flowgate.v02.0068 T#2: horizontal / 세로 자동정렬 of every movable shown Node (one undo entry), at spacing scale 1.
+   * horizontal / Vertical auto-layout of every movable shown Node (one undo entry), at spacing scale 1.
    * Whether any Node moved — at once, or once the Flow read whole answers when the shown Graph leaves part of the
    * input out. A refused candidate moves nothing and gives a `layoutNotice`.
    */
@@ -283,17 +283,17 @@ export interface DesignerCenterSession {
   validateDraft(flowId: string): Promise<void>
   confirmDraft(flowId: string): Promise<void>
   /**
-   * flowgate.v02.0045 TR0020 rev2: 실행 is about to start on the Flow — its edited draft is
+   * Run is about to start on the Flow — its edited draft is
    * confirmed first (no separate confirmation on screen). Whether the run may start — at once when there
    * is nothing to confirm, else once the confirmation answered.
    */
   prepareRun(flowId: string): boolean | Promise<boolean>
-  /** flowgate.v02.0045 TR0020 rev2: 검증 can run on the active Flow now (the Toolbar's button). */
+  /** verification can run on the active Flow now (the Toolbar's button). */
   readonly activeCanValidate: ComputedRef<boolean>
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
   /**
-   * F116-5: makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * makes the arrow the one that continues its source card's line and reads the Flow again, so
    * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
    * the server took it (false: nothing to change, not offered now, or refused).
    */
@@ -304,21 +304,21 @@ export interface DesignerCenterSession {
   readonly canRun: boolean
   /** The active Flow's run state, or null (none read yet). */
   readonly activeRun: ComputedRef<DeepReadonly<FlowRunState> | null>
-  /** 다음 단계 (`next`) / 전체 실행 (`all`): confirms the draft (idle only), then one step / full command. */
+  /** Next Step (`next`) / Run All (`all`): confirms the draft (idle only), then one step / full command. */
   runFlow(flowId: string, mode: FlowRunMode): Promise<boolean>
   /**
-   * flowgate.v02test.0001 B0001 §2: a v0.1 (sequence) Flow has no Graph run — its 다음 단계 / 전체 실행 go to the
+   * a v0.1 (sequence) Flow has no Graph run — its Next Step / Run All go to the
    * existing v0.1 single run of its work documents (run/v01RunControl.ts). Whether the Flow is one, and its command.
    */
   isV01Flow(flowId: string): boolean
   runV01(flowId: string, mode: V01RunMode): Promise<V01RunOutcome>
-  /** 중지 (T#7 Stop) of the Flow's running or paused run. Whether the server took it. */
+  /** Stop the Flow's running or paused run. Whether the server took it. */
   stopRun(flowId: string): Promise<boolean>
-  /** flowgate.v02.0061 T#14: the source can pause a run (일시정지). */
+  /** the source can pause a run (Pause). */
   readonly canPause: boolean
-  /** flowgate.v02.0061 T#14 일시정지 of the Flow's running run. */
+  /** Pause the Flow's active run. */
   pauseRun(flowId: string): Promise<boolean>
-  /** flowgate.v02.0061 T#14 재개 of the Flow's paused run (its own command). */
+  /** Resume the Flow's paused run (its own command). */
   resumeRun(flowId: string): Promise<boolean>
   /**
    * what the Flow's run means for its Canvas — the edit lock (running / paused / stopping),
@@ -331,10 +331,10 @@ export interface DesignerCenterSession {
   runStatus(flowId: string): FlowRunStatus
   /** the active Flow's run status (no active Flow: no run). */
   readonly activeRunStatus: ComputedRef<FlowRunStatus>
-  /** flowgate.v02.0056 F2-1: the source can approve a card (the Canvas offers [승인]). */
+  /** the source can approve a card (the Canvas offers [승인]). */
   readonly canApprove: boolean
   /**
-   * flowgate.v02gui.0002 B: the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
+   * the Flow's confirm cards may offer [승인] now — a run source, a writable Flow and a confirmed
    * run read; each card still needs the server's `gate.can_decide` (`waiting_confirm`). Not read or archived: no [승인].
    */
   canApproveFlow(flowId: string): boolean
@@ -344,7 +344,11 @@ export interface DesignerCenterSession {
   // a card's context menu (run/flowCardMenu.ts).
   /** The items of the card's context menu now (empty: none). */
   cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[]
-  /** A menu item was chosen: Hold 설정 / 해제, or the Time Machine confirmation. Ignored when it is disabled now. */
+  /** the card is an orphan empty document card whose Delete is on now (the server's document delete). */
+  orphanDeletable(flowId: string, nodeId: string): boolean
+  /** deletes that card's document and reads the Flow again; whether it was deleted. */
+  deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean>
+  /** A menu item was chosen: Hold Settings / Release, or the Time Machine confirmation. Ignored when it is disabled now. */
   chooseCardMenu(flowId: string, nodeId: string, key: FlowCardMenuKey): void
   /**
    * The card's Hold: this tab's Hold write a later read has not taken over yet, else the run's node run, else the Canvas
@@ -367,35 +371,35 @@ export interface DesignerCenterSession {
   confirmTimeMachine(): Promise<boolean>
   /** Closes the dialog (not while its request is answered). */
   closeTimeMachine(): void
-  /** F137: the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
+  /** the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
   cardDiscarded(flowId: string, nodeId: string): boolean
-  /** F137: the discarded cards of the Flow's shown Graph (by node id). */
+  /** the discarded cards of the Flow's shown Graph (by node id). */
   cardDiscards(flowId: string): ReadonlyMap<string, boolean>
-  /** F137: the card discard confirmation, or null. */
+  /** the card discard confirmation, or null. */
   readonly cardDiscard: ComputedRef<DeepReadonly<FlowCardDiscardDialog> | null>
-  /** F137: discards the confirmation's card (`reason` optional). Whether it is discarded now. */
+  /** discards the confirmation's card (`reason` optional). Whether it is discarded now. */
   confirmCardDiscard(reason: string): Promise<boolean>
-  /** F137: takes a card's discard back (폐기 취소). Whether it is no longer discarded. */
+  /** takes a card's discard back (Undo discard). Whether it is no longer discarded. */
   cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean>
-  /** F137: closes the confirmation (not while its request is answered). */
+  /** closes the confirmation (not while its request is answered). */
   closeCardDiscard(): void
 
-  // F154-7: card edit commands and multi-selection commands (centerCardEdit.ts).
+  // card edit commands and multi-selection commands (centerCardEdit.ts).
   /** The latest multi-card command that left cards out (the Shell shows it once), or null. */
   readonly cardEditTally: ComputedRef<DeepReadonly<CardEditTally> | null>
   /** Removes the deletable cards among `nodeIds` as one edit (one undo); the rest are left out. */
   removeNodes(flowId: string, nodeIds: readonly string[]): { readonly done: number; readonly skipped: number }
   /** Copies the cards (kind, title, card settings) and the arrows between them; whether anything was copied. */
   copyNodes(flowId: string, nodeIds: readonly string[]): boolean
-  /** 복사 + 삭제. */
+  /** Copy + Delete. */
   cutNodes(flowId: string, nodeIds: readonly string[]): boolean
   /** The copied cards can be pasted on this Flow now (the Flow they were copied from, editable). */
   canPaste(flowId: string): boolean
   /** Puts the copied cards as new cards a little off where they were (one undo). */
   pasteNodes(flowId: string): boolean
-  /** Hold 설정 (true) / 해제 (false) of every card among `nodeIds` that allows it, one by one. */
+  /** Hold Settings (true) / Release (false) of every card among `nodeIds` that allows it, one by one. */
   holdNodes(flowId: string, nodeIds: readonly string[], on: boolean): Promise<void>
-  /** Opens the one 폐기 confirmation of the cards among `nodeIds` that allow it. Whether it opened. */
+  /** Opens the one Discard confirmation of the cards among `nodeIds` that allow it. Whether it opened. */
   askDiscardNodes(flowId: string, nodeIds: readonly string[]): boolean
   /** The shared settings window, or null. */
   readonly multiSettings: ComputedRef<DeepReadonly<MultiCardSettingsDialog> | null>
@@ -423,7 +427,7 @@ export interface DesignerCenterSessionOptions {
   readonly readArchive?: (flowId: string) => Promise<{ archived: boolean }>
   readonly beforeRunPrepare?: (flowId: string, mode: FlowRunMode) => Promise<boolean>
   readonly runSetupCurrent?: () => boolean
-  /** The v0.1 single run calls behind 다음 단계 / 전체 실행 of a v0.1 Flow (the Shell hands them in); absent = none. */
+  /** The v0.1 single run calls behind Next Step / Run All of a v0.1 Flow (the Shell hands them in); absent = none. */
   readonly v01Run?: V01RunDeps
   /** Graph source; the fixture source when omitted. Tests pass a fake one. */
   source?: FlowGraphSource

@@ -259,7 +259,7 @@ def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> boo
         return len(current) >= max(1, int(bundle.get("round_no") or 1))
     if kind == REWORK_HOP_KIND:
         if not current and bundle.get("starts_with_rework") and doc.get("doc_review_status") != "rejected":
-            # F57 ⓪ rule 1: the writer's answer rework (a start in rework on a document no review rejected) read the
+            # the writer's answer rework (a start in rework on a document no review rejected) read the
             # answers; a document it left unchanged is its answer too — done, never the same rework again
             return True
         latest = latest or (current[0] if current else {})

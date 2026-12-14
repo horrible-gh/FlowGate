@@ -75,7 +75,7 @@ def _truncate(text: Optional[str], limit: int) -> str:
 
 
 def _short_doc_id(doc_id: str) -> str:
-    """Group + doc-code short form, e.g. 'the earlier change' -> '0152.0005-TS'."""
+    """Group + doc-code short form, e.g. 'project.module.0152.0005-TS' -> '0152.0005-TS'."""
     parts = (doc_id or "").split(".")
     if len(parts) >= 2:
         return ".".join(parts[-2:])

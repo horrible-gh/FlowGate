@@ -1,10 +1,10 @@
-// flowgate.v02.0053 T#9 — the run buttons run the Flow on the server. 다음 단계 / 전체 실행 / 중지 go to
+// the run buttons run the Flow on the server. Next Step / Run All / Stop go to
 // the Center session (center/run/flowRunControl.ts: start or resume, one step, stop); the buttons' state
 // (`top.runMode`) and the Toolbar's run dot follow the run the session read back, never the click alone.
 // A refused run shows one short toast (its reason in plain words, no code); nothing else is written.
 //
 // the run buttons follow the open Flow's run phase (idle / running / paused / stopping) and
-// each sends one command to the Center session — 다음 단계 / 전체 실행 (step / full), 일시정지, 재개, 중지; 재실행 is never
+// each sends one command to the Center session — Next Step / Run All (step / full), Pause, Resume, Stop; Rerun is never
 // available. The band shows the run's status, command, idle reason and executions. The 0061 refusals whose wording is
 // the server's (graph_run_locked, graph_git_required, …) show the server's message in the same toast. While the Flow's
 // run locks it, the Conversation's AI source access mode cannot change (`sourceLocked`, WP answer 2) — its messages
@@ -16,7 +16,7 @@
 // selection alike. Choosing a density moves no card, saves nothing, adds no undo entry, changes no zoom and
 // neither starts nor stops auto-layout.
 //
-// flowgate.v02.0056 F2-1: a stopped run with cards approved meanwhile shows "멈춤 · 다음 카드 N개 대기" in the band.
+// a stopped run with cards approved meanwhile shows "Stopped · Next card: N waiting" in the band.
 // Refused run commands, [승인] and Hold are toasts (useShellToasts.ts).
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -60,17 +60,17 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     if (!center.canRun) return top.runPhase
     // Show the pending Stop immediately; the existing action guard prevents duplicate requests.
     if (center.activeRun.value?.action === 'stop') return 'stopping'
-    // F57-3 (Q-7): an idle run an AI answers for offers 일시정지 / 중지 as a running run does (`runButtonPhase`).
+    // an idle run an AI answers for offers Pause / Stop as a running run does (`runButtonPhase`).
     return runButtonPhase(center.activeRunStatus.value.run)
   })
   // The band: status, command, idle reason, executions and the cards waiting for the next command (O1 §4-2's place).
   const runBand = computed(() => (hasWorkTarget.value ? runBandView(center.activeRunStatus.value.run) : null))
-  // F57-3 (0057 0001-R 4.3.2, Q-9): the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
-  // and the run tab's "<card name> · Q 답변" rows. A sample source (no server run) tells none.
+  // the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
+  // and the run tab's "<card name> · Q Answer" rows. A sample source (no server run) tells none.
   const flowActivity = computed(() => (center.canRun
     ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name, run: center.runStatus(tab.flowId).run })))
     : NO_FLOW_AI_ACTIVITY))
-  // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — the earlier implementation: and while
+  // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — and while
   // its run status is not confirmed (the session's `unknown` lock). Messages, viewing, panning and zooming go on.
   const sourceLocked = computed(() => hasWorkTarget.value && center.activeRunMarks.value.lock !== null)
   // Archive and unknown locks restrict editing but do not indicate an active Flow run.
@@ -80,7 +80,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const zoom = computed(() => zoomPercent(center.activeView.value?.viewport?.zoom))
 
   // Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
-  // F160-4: a panel whose tabs are all turned off (Preferences › 탭 보이기) is folded and shows as hidden; the tab shown is
+  // a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
   // the chosen one unless that one is turned off; the turned-off tabs' rows are unavailable.
   const windowState = computed<DesignerWindowState>(() => ({
     panels: { left: !leftFolded(layout), right: !rightFolded(layout), inspector: true, minimap: true },
@@ -97,11 +97,11 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     }
   }
 
-  // A tab move opens its panel when hidden, then switches to that tab (0001-R §3.5). A tab turned off in the Preferences
+  // A tab move opens its panel when hidden, then switches to that tab. A tab turned off in the Preferences
   // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
   function onShowTab(tab: DesignerWindowTab) {
     if (hiddenTabs[tab]) return
-    // F163-6: the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
+    // the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.
     if (tab === 'file') return
     if (tab === 'project') {
       layout.leftCollapsed = false
@@ -131,7 +131,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runUnknown: center.canRun && !center.activeRunStatus.value.known,
     // 0090: the server refused this person `project.run` in this project (Run menu and Toolbar buttons off, Stop stays).
     runRefused: runRefusal.value !== null,
-    // flowgate.v02.0143 T#1 / F57-3: an AI holds a question of the open Flow's idle / paused run — 다음 단계 / 전체 실행 / 재개 wait.
+    // an AI holds a question of the open Flow's idle / paused run — Next Step / Run All / Resume wait.
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,

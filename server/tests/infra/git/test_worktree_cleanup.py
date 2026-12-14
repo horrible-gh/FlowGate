@@ -1,3 +1,7 @@
+import os
+import shutil
+from pathlib import Path
+
 import pytest
 
 import config as server_settings  # noqa: F401  (importing it exports FLOWGATE_* values: load it before the env guard looks)
@@ -6,6 +10,7 @@ from flowgate.infra import db  # noqa: F401  (loaded first: the git modules impo
 from flowgate.delivery.gate.merge import review  # noqa: F401
 from flowgate.delivery.gate.merge import cleanup as merge_cleanup
 from flowgate.delivery.gate.repository import git_integration
+from flowgate.delivery.gate.jobs import runner as job_runner
 from flowgate.delivery.gate.jobs import store as job_store
 from flowgate.infra.git.worktree import cleanup
 from testkit.seed import infra_git as seed_git
@@ -127,3 +132,208 @@ def test_sweep_skips_a_group_whose_lock_is_busy_and_cleans_it_next_time(provisio
     group_lock.release()
     assert merge_cleanup.cleanup_terminal_slots(slot.project_id)["result"] == {"cleaned": [slot.group_id], "failed": []}
     seed_git.assert_slot_gone(slot)
+
+
+# -- the Flow's work folder (self-check copies) goes with the slot -------------------------------------------
+
+def work_of(slot) -> Path:
+    from flowgate.infra.storage.paths import flow_work_dir
+    return flow_work_dir(slot.project["project_name"], slot.branch)
+
+
+def fill_work(slot) -> Path:
+    """The Flow's work folder as self-check leaves it: worktree copies and a run folder."""
+    work = work_of(slot)
+    (work / "test" / "flow").mkdir(parents=True)
+    (work / "test" / "flow" / "copy.txt").write_text("x\n", encoding="utf-8")
+    (work / "test" / "run" / "r1").mkdir(parents=True)
+    return work
+
+
+def set_work_dir(value: str) -> None:
+    from flowgate.account.settings.repository import system_settings
+    system_settings.set_value("flow_work_dir", value)
+
+
+def test_disposed_slot_takes_the_flows_work_folder_with_it(provisioned):
+    slot = provisioned
+    work = fill_work(slot)
+    seed_git.dispose(slot)
+    assert dispose_cleanup(slot) == {"ok": True, "cleaned": True}
+    seed_git.assert_slot_gone(slot)
+    assert not work.exists()
+
+
+def test_finished_slot_swept_inline_takes_the_flows_work_folder_with_it(provisioned):
+    slot = provisioned
+    work = fill_work(slot)
+    seed_git.finish_slot(slot, "merged-and-contained")
+    swept = merge_cleanup.cleanup_terminal_slots(slot.project_id)
+    assert swept["result"] == {"cleaned": [slot.group_id], "failed": []}
+    seed_git.assert_slot_gone(slot)
+    assert not work.exists()
+
+
+CLEAN_PATHS = [
+    pytest.param("disposed-job", id="disposed-job"),
+    pytest.param("finished-inline", id="finished-inline"),
+]
+
+
+def end_the_flow(slot, how: str) -> None:
+    """Dispose the Flow and clean it through its job, or finish it and let the inline sweep clean it."""
+    if how == "disposed-job":
+        seed_git.dispose(slot)
+        assert dispose_cleanup(slot) == {"ok": True, "cleaned": True}
+    else:
+        seed_git.finish_slot(slot, "merged-and-contained")
+        swept = merge_cleanup.cleanup_terminal_slots(slot.project_id)
+        assert swept["result"] == {"cleaned": [slot.group_id], "failed": []}
+    seed_git.assert_slot_gone(slot)
+
+
+def flow_ids(slot) -> tuple:
+    """The project name, module and number the flow_work_dir variables are filled from."""
+    from flowgate.infra.storage.paths import flow_of_branch
+    return (slot.project["project_name"], *flow_of_branch(slot.branch))
+
+
+def work_of_flow(value: str, project_name: str, module: str, number: str) -> Path:
+    from flowgate.infra.storage.paths import expand_flow_work_dir
+    return expand_flow_work_dir(value, project_name, module, number)
+
+
+PER_FLOW = "/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}"
+
+
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+def test_a_moved_work_folder_is_deleted_where_the_setting_puts_it_and_other_flows_keep_theirs(
+        provisioned, tmp_path, how):
+    slot = provisioned
+    value = str(tmp_path / "moved") + PER_FLOW + "/work"
+    set_work_dir(value)
+    work = fill_work(slot)
+    assert tmp_path / "moved" in work.parents
+    default = slot.path.parent / "work"
+    (default / "test").mkdir(parents=True)
+    project_name, module, number = flow_ids(slot)
+    others = [work_of_flow(value, *ids) for ids in ((project_name + "x", module, number),
+                                                    (project_name, module + "x", number),
+                                                    (project_name, module, number + "1"))]
+    for other in others:
+        (other / "test" / "run").mkdir(parents=True)
+    end_the_flow(slot, how)
+    assert not work.exists()
+    assert (default / "test").is_dir()
+    assert all((other / "test" / "run").is_dir() for other in others)
+
+
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+@pytest.mark.parametrize("value, other_flow", [
+    pytest.param("/shared/work", lambda p, m, n: (p, m, n + "1"), id="no-flow-variable"),
+    pytest.param("/shared/${FLOWGATE_FLOW_NUMBER}/work", lambda p, m, n: (p, m + "x", n),
+                 id="number-only-another-module"),
+    pytest.param("/shared/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work", lambda p, m, n: (p + "x", m, n),
+                 id="module-and-number-another-project"),
+])
+def test_a_work_folder_other_flows_also_get_is_left_for_them(provisioned, tmp_path, value, other_flow, how):
+    from flowgate.infra.git.worktree import service
+    slot = provisioned
+    value = str(tmp_path) + value
+    set_work_dir(value)
+    ids = flow_ids(slot)
+    work = fill_work(slot)
+    assert work_of_flow(value, *other_flow(*ids)) == work  # another Flow runs its self-checks in the same folder
+    assert service.flow_work_target(ids[0], slot.branch, slot.base_root) is None
+    end_the_flow(slot, how)
+    assert (work / "test" / "flow" / "copy.txt").is_file()
+    assert (work / "test" / "run" / "r1").is_dir()
+
+
+def alias_of_base_checkout(slot, tmp_path) -> Path:
+    """A per-Flow work setting whose Flow-number folder is a symlink to the base checkout's parent and whose last
+    name is the base checkout's: spelled outside every kept path, it lands on the base checkout itself."""
+    project_name, module, number = flow_ids(slot)
+    value = str(tmp_path / "alias") + PER_FLOW + "/" + slot.base_root.name
+    set_work_dir(value)
+    work = work_of_flow(value, project_name, module, number)
+    work.parent.parent.mkdir(parents=True)
+    return work
+
+
+def base_checkout_files(slot) -> list:
+    return sorted(entry.name for entry in slot.base_root.iterdir())
+
+
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+def test_a_work_setting_that_reaches_the_base_checkout_through_a_symlink_is_left_alone(provisioned, tmp_path, how):
+    from flowgate.infra.git.worktree import service
+    slot = provisioned
+    work = alias_of_base_checkout(slot, tmp_path)
+    os.symlink(slot.base_root.parent, work.parent, target_is_directory=True)
+    assert work.resolve() == slot.base_root.resolve()
+    files = base_checkout_files(slot)
+    assert service.flow_work_target(slot.project["project_name"], slot.branch, slot.base_root) is None
+    end_the_flow(slot, how)
+    assert base_checkout_files(slot) == files
+    assert (slot.base_root / ".git").exists()
+
+
+def test_a_recorded_work_folder_that_became_a_symlink_to_the_base_checkout_is_left_alone(
+        provisioned, tmp_path, group_lock):
+    slot = provisioned
+    work = alias_of_base_checkout(slot, tmp_path)
+    fill_work(slot)
+    seed_git.dispose(slot)
+    group_lock.hold(slot)
+    result = dispose_cleanup(slot)
+    assert result["reason"] == "queued"
+    assert cleanup._payload(job_store.get_job(result["job_id"]))["work_path"] == str(work)
+    files = base_checkout_files(slot)
+    shutil.rmtree(work.parent)
+    os.symlink(slot.base_root.parent, work.parent, target_is_directory=True)
+    group_lock.release()
+    assert dispose_cleanup(slot) == {"ok": True, "cleaned": True}
+    seed_git.assert_slot_gone(slot)
+    assert base_checkout_files(slot) == files
+    assert (slot.base_root / ".git").exists()
+
+
+def test_a_work_folder_back_after_the_slot_was_unregistered_sends_the_recovery_back_to_emptying(provisioned):
+    """Stopped in files_emptied after the worktree registration went but before the phase was written, and the
+    work folder made again meanwhile: recovery must empty it first, not move on to unregistered."""
+    slot = provisioned
+    seed_git.dispose(slot)
+    job = cleanup.register_for_dispose(slot.project_id, slot.group_id)
+    assert (job.get("phase") or "start") == "start"
+    slot.base("worktree", "remove", "--force", str(slot.path))
+    work = fill_work(slot)
+    cleanup.install()
+    decided = job_runner.decide(dict(job, phase="files_emptied"))
+    assert (decided.verdict, decided.resume_phase) == (job_runner.NOT_APPLIED, "start")
+    assert job_runner.decide(dict(job, phase="start")).verdict == job_runner.NOT_APPLIED
+    assert dispose_cleanup(slot) == {"ok": True, "cleaned": True}
+    seed_git.assert_slot_gone(slot)
+    assert not work.exists()
+
+
+@pytest.mark.parametrize("value", [
+    "${FLOWGATE_STORAGE_ROOT}",
+    "${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}",
+    "relative/${FLOWGATE_FLOW_NUMBER}/work",
+])
+def test_a_work_setting_that_would_take_more_than_the_flow_is_left_alone(provisioned, value):
+    from flowgate.infra.git.worktree import service
+    slot = provisioned
+    set_work_dir(value)
+    assert service.flow_work_target(slot.project["project_name"], slot.branch, slot.base_root) is None
+    seed_git.dispose(slot)
+    assert dispose_cleanup(slot) == {"ok": True, "cleaned": True}
+    seed_git.assert_slot_gone(slot)
+    assert (slot.base_root / ".git").exists()
+
+
+def test_a_branch_that_is_not_a_flow_has_no_work_folder_to_delete(provisioned):
+    from flowgate.infra.git.worktree import service
+    assert service.flow_work_target(provisioned.project["project_name"], "main", provisioned.base_root) is None
+

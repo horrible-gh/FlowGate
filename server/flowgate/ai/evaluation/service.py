@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 SCOPE = connection.EVALUATION_SCOPE
 
-# Minimum categories the product keeps from the original design (R §2 / T §3.5).
+# Minimum evaluation categories retained by the product.
 CRITERIA = (
     ("instruction_understanding", "Instruction understanding: grasped the goal, constraints and deliverables."),
     ("task_decomposition", "Task decomposition: broke the work into sensible steps and ordered them."),

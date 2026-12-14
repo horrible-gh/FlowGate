@@ -1,5 +1,5 @@
 <template>
-  <!-- F81: the modeless remark window. One at a time: a case's remark button shows that case's remarks here,
+  <!-- the modeless remark window. One at a time: a case's remark button shows that case's remarks here,
        and editing the case window or picking another case in the list never closes it. -->
   <ModelessShell kind-color="#f0a23a" v-if="card && state && state.caseId" ref="shell" :open="state.open" :minimized="state.minimized"
     :title="`${t(k('title'))} · ${state.caseId}`" :initial-x="geometry('x', 960)" :initial-y="geometry('y', 130)" :initial-width="geometry('width', 420)" :initial-height="geometry('height', 560)"
@@ -12,7 +12,7 @@
         <p v-if="!open.length && !resolved.length" class="empty" data-test="remark-empty">{{ t(k('empty')) }}</p>
         <article v-for="remark in open" :key="remark.remarkId" class="remark" data-test="remark-open" :data-remark="remark.remarkId">
           <header><b>{{ authorOf(remark) }}</b><span class="phase" data-test="remark-phase">{{ t(k(`phase_${remark.phase}`)) }}</span><time>{{ documentHistoryWhen(remark.createdAt) }}</time>
-            <!-- F81: a person resolves a remark too; the server records who did in the AI's answer place (resolved_by). -->
+            <!-- a person resolves a remark too; the server records who did in the AI's answer place (resolved_by). -->
             <Button size="sm" variant="secondary" :disabled="!writable" :title="reason || t(k('resolve'))" data-test="remark-resolve" @click="card.setRemarkState(remark.remarkId, 'resolved')">{{ t(k('resolve')) }}</Button></header>
           <p>{{ remark.text }}</p>
           <p v-if="remark.aiReply" class="reply" data-test="remark-reply">↳ {{ remark.aiReply }}</p>
@@ -64,7 +64,7 @@ const draft = computed(() => sessionDraft<{ text: string }>(card.value!.drafts, 
 const writable = computed(() => !!card.value?.can('remark').enabled)
 const reason = computed(() => { const key = card.value?.can('remark').reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
 const authorOf = (remark: TestRemark) => remark.author.name || t(k(`author_${remark.author.kind}`))
-/** A resolved remark's answer line (one line). Whoever resolved it (`resolved_by`, F81-6 contract) comes first — even when
+/** A resolved remark's answer line (one line). Whoever resolved it (`resolved_by`) comes first — even when
  *  an older AI answer is still stored, e.g. a remark opened again and then resolved by a person. Without `resolved_by` the
  *  stored one-line answer (`ai_reply`) is shown as before. */
 function replyOf(remark: TestRemark): string | null {

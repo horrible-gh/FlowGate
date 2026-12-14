@@ -348,13 +348,13 @@ def complete_naming(project_id, executor_id, prompt, user_id, *, timeout, max_to
 
 
 def is_personal_local_api(provider) -> bool:
-    """F130: the caller's own API connection that this server calls (personal_api)."""
+    """the caller's own API connection that this server calls (personal_api)."""
     from flowgate.ai.invoke.engine.providers import personal_api
     return personal_api.is_personal_local_api(provider)
 
 
 def complete_personal_api(provider, prompt, *, timeout, max_tokens):
-    """F130: one run-less prompt on the caller's own local API connection, called by this
+    """one run-less prompt on the caller's own local API connection, called by this
     server toward a public address only. (text, None) or (None, failure code)."""
     from flowgate.ai.providers import connection_test as connection
     from flowgate.ai.invoke.engine import runtime as probe
@@ -366,7 +366,7 @@ def complete_personal_api(provider, prompt, *, timeout, max_tokens):
 
 
 def complete_remote_api(provider, prompt, *, timeout, max_tokens):
-    """F130: one run-less prompt on a remote API connection (system or the caller's own),
+    """one run-less prompt on a remote API connection (system or the caller's own),
     called by its Agent. (text, None) or (None, failure code)."""
     from flowgate.ai.providers import connection_test as connection
     from flowgate.ai.invoke.engine import runtime as probe

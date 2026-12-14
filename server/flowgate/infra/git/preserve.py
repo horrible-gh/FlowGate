@@ -132,7 +132,7 @@ def parse_preserve_ref(ref: str) -> Optional[tuple[int, int]]:
 def preserve_ref_namespace() -> str:
     """The namespace every preservation ref lives under, for READ-ONLY listings
     (``for-each-ref``) outside this module — the earlier implementation's orphan guard reads it to find a
-    merge's refs on disk. Deletion stays this module's alone (§5.2/§5.4)."""
+    merge's refs on disk. Only this module deletes preservation refs."""
     return PRESERVE_REF_PREFIX
 
 
@@ -189,7 +189,7 @@ def _fail(reason: str, ref: Optional[str], expected: Optional[str], *,
 
 
 def _check_commit(repo: Path, sha: str, context: dict, ref: Optional[str]) -> Optional[dict]:
-    """§3.1-2 object / parent / remote-ancestor checks. None when every check passes."""
+    """Object / parent / remote-ancestor checks. None when every check passes."""
     proc = _git(repo, ["rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"])
     if proc.returncode != 0 or (proc.stdout or "").strip() != sha:
         return _fail(REASON_COMMIT_MISSING, ref, sha)
@@ -216,7 +216,7 @@ def _check_commit(repo: Path, sha: str, context: dict, ref: Optional[str]) -> Op
 
 
 def _target_ref(merge_id: int, context: dict, sha: str) -> tuple[Optional[str], Optional[dict]]:
-    """This round's ref name, or the §3.2 conflict result (a different SHA is already
+    """This round's ref name, or the conflict result (a different SHA is already
     recorded for this round — never silently replaced, never a round bump here)."""
     ref = preserve_ref_name(int(merge_id), _round_of(context))
     recorded_sha = context.get(KEY_SHA)
@@ -354,7 +354,7 @@ def _plus_days(iso_value: str, days: int) -> str:
 
 
 def record_preserved(context: dict, result: dict, *, now: str) -> dict:
-    """§3.3: write the preservation facts of a ``created``/``same`` result into the
+    """Write the preservation facts of a ``created``/``same`` result into the
     context (the caller persists it under its lock BEFORE any push). A repeated
     ``same`` keeps the first ``preserved_at``."""
     sha = result["expected_sha"]
@@ -369,7 +369,7 @@ def record_preserved(context: dict, result: dict, *, now: str) -> dict:
 
 
 def close_round(context: dict, reason: str, *, now: str) -> bool:
-    """§3.2: the resolution commit leaves the session (re_review success /
+    """The resolution commit leaves the session (re_review success /
     remote-unchanged reset). Move the current preservation into ``preserve_history``
     (last 20), clear the live fields and advance the round. The ref itself is kept.
     A session that never preserved anything is left as it is (False)."""
@@ -583,8 +583,8 @@ def release_preserved_ref(repo: Path, ref: str, expected_sha: str, *, now: str,
     ``expected_sha`` (no remote request) and the retention period is over. The delete
     is a CAS on ``expected_sha``. Returns ``{"released": bool, "reason": str}``.
 
-    The delete is a session ref move, so it runs through ``_run_session_git`` (the earlier implementation
-    §5.3): success or failure, ``ref_operations`` of the owning session gets the
+    The delete is a session ref move, so it runs through ``_run_session_git``. On success or failure, the owning session's
+    ``ref_operations`` gets the
     operation, reason, time, instance and the real return code, persisted at once.
     A caller that holds the session's live ``context`` passes it so the audit entry is
     appended to that same object and survives the caller's later whole-JSON write."""

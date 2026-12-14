@@ -24,8 +24,7 @@
 // Domain-free layout primitive: splits its container into two areas along one
 // axis and lets the user drag (or arrow-key) the boundary between them. It owns the split
 // interaction only -- it never knows whether `#first`/`#second` hold Designer panels, Git
-// history, or anything else, and never persists the result itself (the earlier implementation,
-// §16: no localStorage/API/store).
+// history, or anything else, and never persists the result itself (no localStorage, API or store).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { createAxisResize } from '../../core/interaction/axisResize'
 
@@ -43,7 +42,7 @@ const props = withDefaults(
     /** Minimum px the second pane must keep, so dragging the splitter can never collapse
      *  it to nothing even when `maxSize` alone would allow it. */
     secondMinSize?: number
-    /** px moved per arrow-key press (T0010 §5.2 "keyboard로 splitter 조절 가능"). */
+    /** Pixels moved per arrow-key press when adjusting the splitter. */
     step?: number
   }>(),
   {

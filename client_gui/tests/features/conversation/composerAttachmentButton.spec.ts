@@ -1,4 +1,4 @@
-// v02test.0074 card 1 (0011-T: drawn like the mockup — paperclip line icon, bordered square, corner badge): the attachments
+// The paperclip line icon, bordered square and corner badge distinguish the attachments
 // button of the chat input (right of the AI picker and the source mode icons). It asks the container to open / close the
 // Flow's attachment window and shows the waiting AI upload requests as a yellow badge.
 import { beforeEach, describe, expect, it, vi } from 'vitest'

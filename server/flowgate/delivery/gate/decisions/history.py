@@ -1,4 +1,4 @@
-"""The decision history of a confirm gate (flowgate.v02.0085 T#1, D0007 §7.2 "결정 이력").
+"""The decision history of a confirm gate.
 
 One ordered list per gate (Flow + node key) with two sources:
 

@@ -269,7 +269,7 @@ def active_all(user_id: str) -> dict:
             # [handover]: a chain the SYSTEM parked looks like one a person parked,
             # so the existing card and its [resume] button work unchanged — these four
             # fields only say which it was and why. A legacy row has no stop_kind: it predates
-            # system stops, so it can only have been a person (DB0008 §2.3).
+            # System stops, so it can only have been a person.
             "stop_kind": row.get("stop_kind") or "user",
             "stop_code": row.get("stop_code"),
             # and WHY, in words. A code cannot carry an exception string, and

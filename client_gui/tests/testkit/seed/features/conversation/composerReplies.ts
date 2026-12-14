@@ -30,7 +30,7 @@ export function serveComposerReplies(rows: QuickMessage[] = [], options: Compose
       ? wireBlock(PROJECT_ACTIONS, 'role_developer')
       : wireBlock(PROJECT_ACTIONS, 'role_viewer', { 'project.settings.edit': { reason: 'role_limit' } }),
   }))
-  apiFake.on('GET /api/v1/voice/status', apiFake.ok({}))
-  apiFake.on('GET /api/v1/voice/catalog', apiFake.ok({}))
-  apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({}))
+  apiFake.on('GET /api/v1/voice/status', apiFake.ok({ enabled: false, state: 'not_installed', can_manage: false }))
+  apiFake.on('GET /api/v1/voice/catalog', apiFake.ok({ services: [] }))
+  apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({ settings: {} }))
 }

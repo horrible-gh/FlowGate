@@ -36,7 +36,7 @@ name that no database has is simply not found.
 
 adds a second failure mode: this file only ever
 described *one* rename per collision, but 078/079 turned out to have **two
-independent already-applied histories** for the same content. Group 0408's own
+independent already-applied histories** for the same content. The later branch's
 checkout carried 078_continuation_auto_approve.sql / 078_seed_work_plan_doctype.sql
 / 079_ai_invoke_step_timeout.sql / 079_workflow_sequence_note_source.sql under
 their original bare numbers, while a sibling group's checkout (surfaced through
@@ -53,8 +53,8 @@ one-`new`-per-`old` constraint is dropped. See `apply_migration_renames`'s "both
 rows present" branch: it already deletes the disqualified duplicate instead of
 raising, which is exactly what makes convergence safe.
 
-080 collided the same way (0406's
-ai_invoke_prompt_audit.sql against 0408's workflow_sequence_provider.sql), split
+080 collided the same way (ai_invoke_prompt_audit.sql against
+workflow_sequence_provider.sql), split
 into 080a/080b in sort order. The shared dev preview's database (the earlier implementation's boot
 failure) turned out to hold a THIRD name for the provider file —
 081_workflow_sequence_provider.sql, from before 081/082 were claimed elsewhere and
@@ -101,8 +101,8 @@ RENAMES: tuple[tuple[str, str], ...] = (
     ("079_workflow_sequence_note_source.sql", "079b_workflow_sequence_note_source.sql"),
     ("079a_workflow_sequence_note_source.sql", "079b_workflow_sequence_note_source.sql"),
     # 080 ordinal collided between
-    # 080_ai_invoke_prompt_audit.sql (0406) and 080_workflow_sequence_provider.sql
-    # (0408). 0408 is the later arrival, so it moves to the next free ordinal
+    # 080_ai_invoke_prompt_audit.sql and 080_workflow_sequence_provider.sql.
+    # The provider file is the later arrival, so it moves to the next free ordinal
     # instead of taking a letter suffix.
     #
     # the ordinal it landed on, 081, turned out to already be taken
@@ -123,7 +123,7 @@ RENAMES: tuple[tuple[str, str], ...] = (
     #   081_… databases migrated after the earlier implementation but before this fix. This is what the stg
     #           deployment's PostgreSQL ledger holds.
     #
-    # The 0406 side of the same collision is a pure letter-suffix rename on an unchanged
+    # The prompt-audit side of the same collision is a pure letter-suffix rename on an unchanged
     # ordinal, so `reconcile_renamed_migrations` carries it dynamically; the entry is kept
     # anyway because that dynamic pass runs after this one and nothing else pins the pair.
     ("080_ai_invoke_prompt_audit.sql", "080a_ai_invoke_prompt_audit.sql"),
@@ -174,7 +174,7 @@ RENAMES: tuple[tuple[str, str], ...] = (
     # 093_openai_api_base_url_contract.sql, 094_ai_invoke_provider_selection.sql,
     # 094_register_context_failures.sql, 095_… and 096_…, so both of this group's files
     # move to the next free ordinals -- the same "later arrival takes the next free
-    # number" rule the earlier implementation and 0332 applied. Neither file creates anything a second
+    # number" rule as the other renames. Neither file creates anything a second
     # run would survive (the sqlite/postgres CREATE TABLE carry IF NOT EXISTS, but the
     # MySQL project_ai_leases INDEX clause does not), and any checkout that already ran
     # this branch under the old names is carried across by these two lines.
@@ -185,8 +185,8 @@ RENAMES: tuple[tuple[str, str], ...] = (
     # 102_ai_invoke_review_loop_card_dismissed.sql, 103_group_ai_lease_events.sql,
     # 103_tr_commit_ledger_terminal_reopen.sql and 104_document_review_provider_provenance.sql,
     # so all three of this group's files move to the ordinals that are free on both sides --
-    # the same "later arrival takes the next free number" rule the earlier implementation, 0332 and the earlier implementation
-    # applied. Neither renumbered file survives a second run (the sqlite tokens rebuild drops
+    # the same "later arrival takes the next free number" rule. Neither renumbered
+    # file survives a second run (the sqlite tokens rebuild drops
     # and recreates the table; the MySQL/postgres ADD COLUMNs carry no IF NOT EXISTS), so any
     # checkout that already ran this branch under the old numbers is carried by these lines.
     #
@@ -202,8 +202,8 @@ RENAMES: tuple[tuple[str, str], ...] = (
     # this group authored its work-base migration as 118 against
     # a main whose newest file was 117. The unmerged sibling the earlier change already
     # carries 118_snapshot_lineage.sql in all three dialects, so this file takes the next
-    # ordinal free on both sides -- the same "later arrival takes the next free number" rule
-    # 0332, the earlier implementation and the earlier implementation applied. The MySQL/postgres ADD COLUMN
+    # ordinal free on both sides, following the same later-arrival rule as the earlier
+    # renames. The MySQL/postgres ADD COLUMN
     # carries no IF NOT EXISTS, so a checkout that already ran this branch under 118 (the
     # preview slot, a developer database) would fail to boot without this line.
     ("118_group_work_base_ref.sql", "119_group_work_base_ref.sql"),

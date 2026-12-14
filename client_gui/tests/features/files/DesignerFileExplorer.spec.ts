@@ -8,6 +8,7 @@ import {
   type ExplorerServer,
 } from '@testkit/seed/features/files/explorerServer'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 
 let server: ExplorerServer
 beforeEach(() => {
@@ -54,9 +55,14 @@ describe('Designer File Explorer — tree, scope and interaction', () => {
     expect(w.emitted('open')).toHaveLength(2)
     await row(w, 'README.md').trigger('contextmenu')
     expect((w.emitted('context')![0][0] as Record<string, any>).node.path).toBe('README.md')
-    // Opening is an intent only — the explorer never navigates or opens anything itself.
+    // The explorer sends the intent and opens its read-only viewer, never a separate blob navigation.
     await settle()
     expect(requestsTo('/blob')).toHaveLength(0)
+    await waitUntil(() => expect(document.body.querySelector('[data-test="file-viewer-text"]')?.textContent).toContain('read me'))
+    const reads = requestsTo('/files/src-content')
+    expect(reads.filter((request) => request.method === 'HEAD')).toHaveLength(2)
+    expect(reads.some((request) => request.method === 'GET')).toBe(true)
+    expect(reads.every((request) => request.query.path === 'README.md' && request.query.group_id === FLOW_A.groupId)).toBe(true)
   })
 
   it('finds by name inside the loaded tree, revealing ancestors, and shows a no-result state', async () => {

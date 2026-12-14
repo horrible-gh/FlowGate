@@ -86,16 +86,16 @@ class TestResultsBody(BaseModel):
     source_identity: Optional[dict] = None
     replace: bool = False
     overall: Optional[str] = None
-    # F81: the AI's few lines over the whole run (shown under the scenario list).
+    # the AI's few lines over the whole run (shown under the scenario list).
     overall_comment: Optional[str] = None
 
 
 @router.post("/documents/test-results")
 def post_test_results(body: TestResultsBody, request: Request):
-    """Record results for an approved specification TS (0549 T0008).
+    """Record results for an approved specification TS.
 
     Manual, external and imported automated (JUnit XML) results share this one model.
-    0684 T#3 (D#1 §3-8): a result for an automated Case the server runs is refused item by
+    A result for an automated Case the server runs is refused item by
     item (``refused_results``) -- its official result comes from a server run only.
 
     Same permission gate as starting a run (admin or project.run). The server maps the
@@ -125,7 +125,7 @@ def post_test_results(body: TestResultsBody, request: Request):
         return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
     locale = request.headers.get("x-locale") or "ko"
     if not body.results and not body.junit_xml:
-        # F81-24: no result at all. The report window saves only its overall comment; split
+        # no result at all. The report window saves only its overall comment; split
         # it off before any Basis measurement, result mapping or gate: only the newest
         # record's comment changes and no new record is written. An empty or blank comment
         # (nothing to save) is refused there with 422 spec_results_required, so an empty
@@ -133,6 +133,8 @@ def post_test_results(body: TestResultsBody, request: Request):
         try:
             saved = test_run_service.save_overall_comment(
                 doc_id=body.doc_id, overall_comment=body.overall_comment or "",
+                runner_id=auth.get("issued_to") or "",
+                triggered_via="ui" if auth.get("_is_user_jwt") else "token",
             )
         except Exception as exc:
             if hasattr(exc, "status_code"):
@@ -167,14 +169,14 @@ def post_test_results(body: TestResultsBody, request: Request):
 
 @router.post("/documents/test-run/{run_id}/cancel")
 def post_test_run_cancel(run_id: str, request: Request):
-    """Immediate cancel for a running/cancelling test run (flowgate.default.0358 T0004).
+    """Immediate cancel for a running/cancelling test run.
 
     Plain `def`, like the two routes above: FastAPI runs it in the threadpool, so the
     synchronous DB/process work below never blocks the event loop
     (test_event_loop_blocking_0279.py only flags `async def` handlers).
 
     Same permission gate as starting a run (admin or project.run) rather than
-    start-author-only — NR0003 §permissions: another operator must be able to reclaim a
+    start-author-only — another operator must be able to reclaim a
     runaway execution, and start-author-only would be inconsistent with the admin
     bypass that already exists. Worker tokens (test_run/repair_token scopes) are not
     accepted here; consumed automation tokens are not widened into a cancel grant.
@@ -467,7 +469,7 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
 
 
 def _review_reads_evidence(auth, doc) -> bool:
-    """F134: a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
+    """a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
     whose target is that TS, in the same Flow) it reviews. The report lists its evidence files by key only; its
     reviewer was refused them (``evidence_scope_forbidden``) and rejected the report for evidence it could not open."""
     if auth.get("action_scope") != "review" or auth.get("group_id") != doc.get("group_id"):

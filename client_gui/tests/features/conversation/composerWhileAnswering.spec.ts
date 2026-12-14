@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import ConversationComposer from '@/features/conversation/ConversationComposer.vue'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveComposerReplies } from '@testkit/seed/features/conversation/composerReplies'
 import { settle } from '@testkit/time/settle'
 
 // The composer while the chat's AI answers: the send button turns into the stop button only while the text is empty.
 async function mountComposer(onSend = vi.fn(async () => true)) {
+  serveComposerReplies()
   const { wrapper } = await mountApp(ConversationComposer, {
     props: {
       chatId: 'p.m.0001.0002-CH-composer',

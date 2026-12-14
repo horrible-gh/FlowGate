@@ -3,9 +3,12 @@ import i18n from '@shared/i18n'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
+import { waitUntil } from '@testkit/time/waitUntil'
 import { mountApp } from '@testkit/mount/mountApp'
 import { copy, initialProfiles, roleProfileServer, team } from '@testkit/seed/features/ai/roleProfileServer'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import AiGroupsPanel from '@/features/ai/groups/AiGroupsPanel.vue'
 import AiSettingsView from '@/features/ai/AiSettingsView.vue'
 import type { AiGroup } from '@/features/ai/types'
@@ -36,6 +39,7 @@ async function submitRole(wrapper: VueWrapper): Promise<void> {
 describe('creating a role group from the groups panel', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     roleProfileServer(initialProfiles())
   })
   afterEach(() => setCurrentUserWithCaps(null))
@@ -118,8 +122,9 @@ describe('creating a role group from the groups panel', () => {
   it.each([
     ['a network failure', () => networkError(), () => i18n.global.t('error.network')],
     ['a forbidden answer', () => httpError(403, { detail: 'forbidden' }), () => i18n.global.t('error.forbidden')],
-    ['a name conflict', () => httpError(409, { detail: 'name conflict' }), () => 'name conflict'],
-  ])('keeps a failed creation visible without treating other errors as role conflicts: %s', async (_label, reply, text) => {
+    ['a name conflict', () => httpError(409, { error: { code: 'ai_group_name_conflict', message: 'name conflict' } }), () => i18n.global.t('gui.ai.errors.ai_group_name_conflict')],
+  ])('keeps a failed creation visible without treating other errors as role conflicts: %s', async (label, reply, text) => {
+    const clock = label === 'a network failure' ? fakeClock() : null
     apiFake.on('POST /api/v1/ai-groups', reply())
     const wrapper = await panel()
     await submitRole(wrapper)
@@ -128,14 +133,19 @@ describe('creating a role group from the groups panel', () => {
     expect(wrapper.find('.role-matrix').exists()).toBe(false)
     expect(wrapper.emitted('changed')).toBeUndefined()
     expect(listGets()).toHaveLength(0)
+    if (clock) {
+      await restoreConnection(clock)
+      clock.restore()
+    }
   })
 
   it('recovers an explicit duplicate from the server and opens the existing role', async () => {
-    apiFake.on('POST /api/v1/ai-groups', httpError(409, { detail: { code: 'ai_role_group_exists', message: 'role exists' } }))
+    apiFake.on('POST /api/v1/ai-groups', httpError(409, { error: { code: 'ai_role_group_exists', message: 'role exists' } }))
     apiFake.on('GET /api/v1/ai-groups', apiFake.ok({ items: [team('general', 'general'), team('existing', 'role')] }))
     const wrapper = await panel()
     await submitRole(wrapper)
     expect(requestsOf('POST', groupsPath)).toHaveLength(1)
+    await waitUntil(() => wrapper.get('.group-detail-head h2').text() === 'existing')
     expect(listGets()).toHaveLength(1)
     expect(wrapper.get('.group-detail-head h2').text()).toBe('existing')
     expect(wrapper.findAll('.role-matrix-row')).toHaveLength(1)
@@ -143,27 +153,29 @@ describe('creating a role group from the groups panel', () => {
   })
 
   it.each(['failed', 'missing'])('retries only GET after duplicate recovery is %s', async (mode) => {
-    apiFake.on('POST /api/v1/ai-groups', httpError(409, { detail: { code: 'ai_role_group_exists', message: 'role exists' } }))
+    apiFake.on('POST /api/v1/ai-groups', httpError(409, { error: { code: 'ai_role_group_exists', message: 'role exists' } }))
     const existing = team('existing', 'role')
     apiFake.on('GET /api/v1/ai-groups',
-      mode === 'failed' ? httpError(500, { detail: 'lookup offline' }) : apiFake.ok({ items: [team('general', 'general')] }),
+      mode === 'failed' ? httpError(500, { error: { code: 'lookup_failed', message: 'lookup offline' } }) : apiFake.ok({ items: [team('general', 'general')] }),
       apiFake.ok({ items: [team('general', 'general'), existing] }))
     const wrapper = await panel()
     await submitRole(wrapper)
+    await waitUntil(() => wrapper.find('.role-entry[role="alert"]').exists())
     expect(wrapper.get('.role-entry[role="alert"]').text()).toContain(mode === 'failed' ? 'lookup offline' : '다시 조회')
     expect(wrapper.find('.role-matrix').exists()).toBe(false)
     // The normal dialog cannot offer another role POST while recovery is pending.
     await wrapper.get('.detail-actions button').trigger('click'); await settle()
     expect((document.querySelector('#ai-group-edit-type option[value="role"]') as HTMLOptionElement).disabled).toBe(true)
     ;(document.querySelector('.dialog-actions .ui-btn--secondary') as HTMLButtonElement).click(); await settle()
-    await wrapper.get('.role-entry button').trigger('click'); await settle()
+    await wrapper.get('.role-entry button').trigger('click')
+    await waitUntil(() => wrapper.get('.group-detail-head h2').text() === 'existing')
     expect(requestsOf('POST', groupsPath)).toHaveLength(1)
     expect(listGets()).toHaveLength(2)
     expect(wrapper.get('.group-detail-head h2').text()).toBe('existing')
   })
 
   it('keeps a general selection made while duplicate recovery is loading', async () => {
-    apiFake.on('POST /api/v1/ai-groups', httpError(409, { detail: { code: 'ai_role_group_exists', message: 'role exists' } }))
+    apiFake.on('POST /api/v1/ai-groups', httpError(409, { error: { code: 'ai_role_group_exists', message: 'role exists' } }))
     const lookup = apiFake.hold()
     apiFake.on('GET /api/v1/ai-groups', lookup.reply)
     const wrapper = await panel()
@@ -225,6 +237,7 @@ describe('creating a role group from the groups panel', () => {
 describe('the role entry while the group list loads', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     roleProfileServer(initialProfiles())
   })
   afterEach(() => setCurrentUserWithCaps(null))
@@ -238,10 +251,12 @@ describe('the role entry while the group list loads', () => {
     await settle()
     expect(wrapper.find('.view-loading').exists()).toBe(true)
     expect(wrapper.find('.role-entry').exists()).toBe(false)
-    first.release(httpError(500, { detail: 'initial groups offline' })); await settle()
+    first.release(httpError(500, { error: { code: 'lookup_failed', message: 'initial groups offline' } }))
+    await waitUntil(() => wrapper.find('.view-error').exists())
     expect(wrapper.get('.view-error').text()).toContain('initial groups offline')
     expect(wrapper.find('.role-entry').exists()).toBe(false)
-    await wrapper.get('.view-error button').trigger('click'); await settle()
+    await wrapper.get('.view-error button').trigger('click')
+    await waitUntil(() => wrapper.find('.role-matrix-row').exists())
     expect(listGets()).toHaveLength(2)
     expect(wrapper.get('.group-detail-head h2').text()).toBe('roles')
     expect(wrapper.findAll('.role-matrix-row')).toHaveLength(1)

@@ -1,4 +1,4 @@
-"""L#2 §2.15.2: request identity of a structured TS command (never the rendered body)."""
+"""Request identity of a structured TS command (never the rendered body)."""
 import hashlib
 import json
 from dataclasses import dataclass

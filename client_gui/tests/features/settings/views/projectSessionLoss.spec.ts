@@ -6,7 +6,7 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import router from '@/app/router/index'
 import { SESSION_CHECK_MS } from '@/features/settings/components/useLiveRequests'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { apiFake } from '@testkit/network/apiFake'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -23,7 +23,7 @@ const Host = defineComponent({ render: () => h(RouterView) })
 const ADMIN = { username: 'admin', email: 'admin@flowgate.local', isAdmin: true }
 
 let mark = 0
-const requests = (): string[] => callLog().slice(mark).filter((call) => !call.startsWith('GET /api/v1/projects?status=active'))
+const requests = (): string[] => callLog().slice(mark).filter((call) => !call.startsWith('GET /api/v1/projects?status=active') && call !== 'GET /auth/me' && call !== 'GET /api/v1/workspaces')
 
 async function open(url: string): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)
@@ -46,6 +46,7 @@ beforeEach(async () => {
   resetProjectState()
   serveProjects()
   setCurrentUserWithCaps(ADMIN)
+  serveSeededUserRefresh()
   window.history.replaceState({}, '', '/app/')
   await router.replace('/')
 })

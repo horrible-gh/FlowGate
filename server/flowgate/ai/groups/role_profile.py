@@ -1,11 +1,11 @@
 """group role settings only; does not resolve or mutate card/runtime AI.
 
-(T, A-server): each profile row also keeps a default review count (``review_count``,
+Each profile row also keeps a default review count (``review_count``,
 migration 191). NULL on a type row inherits the common row; NULL on the common row is the existing card default 0;
 0 is an explicit "no review". It has its own write (``set_review_count``), separate from the AI cells, and is copied
 into a card only when the card is created (``flowgate.ai.roles.card_init``) — existing cards never change.
 
-F90-49: reads need a group the viewer may see, writes one they may edit (``groups._editable_row``, the one
+Reads need a group the viewer may see, writes one they may edit (``groups._editable_row``, the one
 judgment). An administrator's role group takes system AI only (422 ``ai_group_system_ai_only``); a user's own role
 group also takes its owner's own AI. The options list offers exactly what the group may take.
 """
@@ -33,14 +33,14 @@ def _types(locale: str = "ko") -> list[dict]:
 
 
 def review_count_choices(user_id=None) -> tuple[int, ...]:
-    """The values a new group review count may take: the server policy's choices with 0 ("안 함"), without -1
-    ("until it passes") — the same new-selection rule as the card Inspector's 검수 횟수 (SettingsTab ``optionsOf``).
+    """The values a new group review count may take: the server policy's choices with 0 (no review), without -1
+    ("until it passes") — the same new-selection rule as the card Inspector's review count (SettingsTab ``optionsOf``).
     The finite tail follows the effective repeat-count maximum; no fixed list."""
     return policy.repeat_count_choices(allow_zero=True, allow_unlimited=False, user_id=user_id)
 
 
 def card_review_count_choices() -> tuple[int, ...]:
-    """The card 검수 횟수 values a new card may store (-1, 0, 1..the effective max) — the same policy call as the
+    """The card review count values a new card may store (-1, 0, 1..the effective max) — the same policy call as the
     creation copy's ``flowgate.ai.roles.role_reads.card_review_count_choices``. ``effective_review_count`` is
     judged against these, so the API's effective value is what a new card copies today."""
     return policy.repeat_count_choices(allow_zero=True)

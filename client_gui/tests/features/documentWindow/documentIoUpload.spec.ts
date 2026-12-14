@@ -9,26 +9,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { cardContext, cardDocumentReplies, type CardDocumentReplies } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { deferred, type Deferred } from '@testkit/time/deferred'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { waitUntil } from '@testkit/time/waitUntil'
-import { documentIoBusy, documentIoDesignerExit, documentIoGuarded, registerDocumentEditEntry, resetDocumentEditRegistry, type DocumentEditEntry, type DocumentReflectResult } from '@/features/documentWindow/documentEditRegistry'
+import { documentIoBusy, documentIoDesignerExit, documentIoGuarded, documentIoHasUnresolved, registerDocumentEditEntry, resetDocumentEditRegistry, type DocumentEditEntry, type DocumentReflectResult } from '@/features/documentWindow/documentEditRegistry'
 import { documentIoButtons, documentIoLeave, documentIoNotices, documentIoUpload, resetDocumentIo } from '@/features/documentWindow/documentIo'
 
 const A = 'flowgate.v02.0068.0007-T'
 const B = 'flowgate.v02.0068.0008-TR'
 const GROUP = 'flowgate.v02.0068'
 const READ = 'GET /api/v1/documents/:doc'
-
-const http = (status: number, data: unknown = { detail: 'x' }) => ({ isAxiosError: true, response: { status, data } })
+const http = (status: number, data: unknown = { error: { code: ({ 403: 'permission_denied', 404: 'node_not_found', 422: 'not_editable' } as Record<number, string>)[status] ?? 'internal_error', params: {} } }) => ({ isAxiosError: true, response: { status, data } })
 const network = () => ({ isAxiosError: true })
-
 const md = (text: string, name = 'upload.md', type = 'text/markdown') => new File([text], name, { type })
-
 const notices = () => documentIoNotices().map((item) => item.key)
-
 /** The stand-in windows' unregister functions (their unmount). */
 const registered: (() => void)[] = []
-
 /** Closes every stand-in window (the registry's other state stays). */
 function closeWindows() {
   for (const unregister of registered.splice(0)) unregister()
@@ -100,8 +96,18 @@ beforeEach(() => {
   window.addEventListener('fg:document_content_changed', onChanged)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await restoreConnection(clock)
   window.removeEventListener('fg:document_content_changed', onChanged)
+  closeWindows()
+  saveGate = null
+  saveFailure = null
+  for (const docId of [A, B]) {
+    if (documentIoHasUnresolved(docId)) {
+      await documentIoUpload(docId)
+      expect(documentIoHasUnresolved(docId)).toBe(false)
+    }
+  }
   clock.restore()
   resetDocumentEditRegistry()
   resetDocumentIo()
@@ -252,17 +258,18 @@ describe('upload: the refused save, the guard and the notices', () => {
   it.each([
     [http(403), 'save.forbidden'],
     [http(404), 'save.gone'],
-    [http(409, { detail: 'busy' }), 'save.busy'],
+    [http(409, { error: { code: 'GROUP_AI_RUN_LOCKED', params: {} } }), 'save.busy'],
     [http(409, { detail: 'file_exists_unrecorded' }), 'save.file_exists_unrecorded'],
     [http(422), 'save.locked'],
-    [network(), 'save.network'],
-    [http(500), 'save.save'],
+    [network(), 'save.uncertain'],
+    [http(500), 'save.uncertain'],
   ])('a refused save still reflects (the server may have stored it), releases and tells: %#', async (error, key) => {
     const a = win([A])
     saveFailure = error
     await expect(documentIoUpload(A, { card: cardContext(A), pick: async () => md('# a') })).resolves.toBeUndefined()
     expect(a.log).toEqual([`guard:${A}`, `reflect:${A}`, `release:${A}`])
     expect(notices()).toEqual([key])
+    expect(documentIoHasUnresolved(A)).toBe(key === 'save.uncertain')
     expect(changed).toEqual([])
     expect(documentIoBusy(A)).toBe(false)
   })
@@ -321,7 +328,6 @@ describe('leaving the Designer during an upload', () => {
     expect(written).toEqual([[A, '# new']])
     expect(notices()).toEqual(['upload_done'])
   })
-
   it('U2: the save was sent → leave → the document stays guarded in the new Designer until it answers; then a change signal, no notice', async () => {
     saveGate = deferred<void>()
     const old = documentIoUpload(A, { card: cardContext(A), pick: async () => md('# a') })
@@ -343,7 +349,6 @@ describe('leaving the Designer during an upload', () => {
     await documentIoUpload(A, { card: cardContext(A), pick: async () => md('# again') })
     expect(written.at(-1)).toEqual([A, '# again'])
   })
-
   it('U2: a previous save that failed without an answer also signals the change; a refused one does not', async () => {
     for (const [error, signals] of [[network(), true], [http(403), false]] as const) {
       changed.length = 0
@@ -356,11 +361,18 @@ describe('leaving the Designer during an upload', () => {
       await old
       expect(changed.length > 0).toBe(signals)
       expect(documentIoGuarded(A)).toBe(false)
+      expect(notices()).toEqual([])
+      if (documentIoHasUnresolved(A)) {
+        saveGate = null
+        await restoreConnection(clock)
+        await documentIoUpload(A)
+        expect(documentIoHasUnresolved(A)).toBe(false)
+        resetDocumentIo()
+      }
     }
     saveGate = null
     expect(notices()).toEqual([])
   })
-
   it('U3: the file is picked after the Designer was left → nothing happens', async () => {
     const pick = deferred<File | null>()
     const run = documentIoUpload(A, { card: cardContext(A), pick: () => pick.promise })
@@ -371,7 +383,6 @@ describe('leaving the Designer during an upload', () => {
     expect(notices()).toEqual([])
     expect(documentIoBusy(A)).toBe(false)
   })
-
   it('U4: leaving while the windows reflect → no change signal, no notice', async () => {
     const a = win([A])
     a.reflect = () => {

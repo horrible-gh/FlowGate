@@ -21,8 +21,8 @@
        the body element is provided to the tab parts (INSPECTOR_BODY) so a part can
        take input over the whole tab; a `fill` tab's section takes the body's
        free height.
-       flowgate.v02.0053 T#9: one more header place — the ✎ 메모 part (`headerMemo`, the first that applies);
-       without one the header keeps its dim, disabled ✎ 메모.
+       one more header place — the ✎ Memo part (`headerMemo`, the first that applies);
+       without one the header keeps its dim, disabled ✎ Note.
        (B1): the host also carries the card title save (`save-title`, the Center column's) — the
        header edits the card's title in its title area and saves it through the host.
        the features' modeless windows hosts (`windows`) are drawn outside the selection branches, for
@@ -160,12 +160,12 @@ const props = withDefaults(
      * tells it (its own card).
      */
     cardRun?: WorkPlanCardRun | null
-    /** F137: the card's 폐기… / 폐기 취소 items now (the Center session's card menu); null = none. */
+    /** the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
     cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
-    /** F137: choosing one of them. */
+    /** choosing one of them. */
     chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
     /**
-     * flowgate.v02test.0042: a request to show one tab of one card (the Canvas card's 병합 충돌, a notification's [열기],
+     * a request to show one tab of one card (the Canvas card's merge conflict, a notification's [Open],
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
@@ -194,7 +194,7 @@ provide(INSPECTOR_HOST, host)
 const bodyElement = ref<HTMLElement | null>(null)
 provide(INSPECTOR_BODY, { element: bodyElement })
 
-// flowgate.v02.0056 F2-2: a card line written from here ([작성]) stands for the card's line until the Canvas read
+// a card line written from here ([작성]) stands for the card's line until the Canvas read
 // shows its document; every read shown settles them (and opens a document a refused [작성] waits for).
 const readTarget = computed(() => toInspectorTarget(props.selection))
 const target = computed(() => withWrittenCardLines(readTarget.value, cardLinesWritten(readTarget.value)))
@@ -245,9 +245,9 @@ onBeforeUnmount(
     }
   }),
 )
-// flowgate.v02.0074 T#2: a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
-// 작업계획 line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
-// flowgate.v02test.0090 (rejection): and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
+// a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
+// Work plan line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
+// For a rejection, and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
 // the upload asked with, not the selected card's), so a view-only person's window is locked with the reason from here too.
 onBeforeUnmount(setWorkPlanEditOpener((_docId, flowId, projectId) =>
   workPlanOpener(flowId, host, () => documentRefusalOf(projectId, DOCUMENT_UPDATE, (key, params) => t(key, params ?? {}))),
@@ -298,7 +298,7 @@ const headerMetas = computed(() => contributions.value.filter((entry) => entry.h
 const headerActions = computed(() => contributions.value.filter((entry) => entry.headerAction))
 const headerKind = computed(() => contributions.value.find((entry) => entry.headerKind) ?? null)
 const headerMenus = computed(() => contributions.value.filter((entry) => entry.headerMenu))
-// F137: the selected card's 폐기… / 폐기 취소 in the ⋯ menu (only while the card is the target and writable).
+// the selected card's Discard… / Undo discard in the ⋯ menu (only while the card is the target and writable).
 type CardAction = { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }
 const headerCardActions = computed<CardAction[]>(() => {
   const current = props.unselected ? null : target.value
@@ -315,16 +315,16 @@ const headerMemo = computed(() => contributions.value.find((entry) => entry.head
 
 const tabs = computed(() => {
   if (!target.value || props.unselected) return []
-  // A 확인 card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
+  // A Confirm card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
   if (inspectorSettingsKind(target.value) === 'check') return ['settings'] as InspectorTabKey[]
-  // A command card (실행) has no run settings and no AI: the documents tab (its 커맨드 · 실행 기록 lines) and Q&A only.
+  // A command card (Run) has no run settings and no AI: the documents tab (its Command · Run log lines) and Q&A only.
   if (target.value.nodeType === 'exec') return ['documents', 'qna'] as InspectorTabKey[]
   const requirement = ['R', 'B'].includes(target.value.cardDocType ?? '')
   return INSPECTOR_TABS.filter(key => {
     if (key === 'ai' || (key === 'settings' && requirement)) {
       return contributions.value.some(entry => entry.tab?.key === key)
     }
-    // flowgate.v02test.0042: a conditional tab (병합 · 충돌) only while a contribution to it is visible.
+    // a conditional tab (merge · conflict) only while a contribution to it is visible.
     if (INSPECTOR_CONDITIONAL_TABS.includes(key)) {
       return contributions.value.some(entry => entry.tab?.key === key && tabVisible(entry))
     }
@@ -389,7 +389,7 @@ const emptyTabMessage = computed(() => {
   if (!target.value?.docId && activeTab.value === 'qna') return ''
   // (CH): every card with settings has its form now (a Graph card, just placed
   // or done); a Node with none (a work plan card, a v0.1 document outside the sequence) keeps an empty
-  // settings area — no "why not" sentence (the 0052 T#2 reasons, "v0.1 단계에 속하지 않은 Node" among them).
+  // settings area — no "why not" sentence (including the reason that a Node is not part of a v0.1 stage).
   if (activeTab.value === 'settings') return ''
   return t('gui.designer.inspector.pane.empty')
 })

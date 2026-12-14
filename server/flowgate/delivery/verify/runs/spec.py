@@ -42,7 +42,7 @@ CATEGORIES = ("normal", "negative", "boundary", "regression")
 EXECUTION_MODES = ("automated", "ai", "manual", "external")
 STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_RUN")
 
-# ── Scenario-case shape (F81) ────────────────────────────────────────────────────
+# ── Scenario-case shape ────────────────────────────────────────────────────
 # A case is checked one of two ways: ``code`` (the server runs its command) or ``manual``
 # (someone checks it by hand and records the result). For a manual case ``checker`` says who
 # checks it. The four execution modes above are still read: a document or a stored result
@@ -81,7 +81,7 @@ MAX_JUNIT_BYTES = 5 * 1024 * 1024
 
 # Canonical field keys (grammar tokens, never translated — the same convention as ``cmd``)
 # in render order, plus the aliases a human or an AI may type.
-# ``content`` / ``check`` / ``checker`` are the F81 case fields. A case is written with them;
+# ``content`` / ``check`` / ``checker`` are the case fields. A case is written with them;
 # ``requirement`` / ``precondition`` / ``execution_mode`` are read from a document saved
 # before them and are not written again (their text is carried in ``content`` / ``check``).
 SPEC_FIELDS = (
@@ -89,7 +89,7 @@ SPEC_FIELDS = (
     "timeout_sec", "required", "category", "input", "check_points", "automation_ref",
     "test_assets",
 )
-# F81: a code case's own time limit in seconds (the card setting it replaces is gone).
+# a code case's own time limit in seconds (the card setting it replaces is gone).
 # A value outside the range is moved to the nearest edge; a case without one runs with
 # the default. A new case starts from the user's own default (``run_defaults``).
 CASE_TIMEOUT_RANGE = (60, 1800)
@@ -460,7 +460,7 @@ def _build_case(case_id: str, title: str, values: dict, errors: list[dict]) -> d
         errors.append(_err("missing_field", f"{case_id}: title is required.",
                            case_id=case_id, field="title"))
     # A case that names its execution_mode and no check is an earlier case: it keeps the
-    # rules it was written under. Every other case is judged as an F81 case.
+    # rules it was written under. Every other case is judged as a case.
     earlier = "execution_mode" in values and "check" not in values
     for field in (REQUIRED_SPEC_FIELDS if earlier else REQUIRED_CASE_FIELDS):
         if not (values.get(field) or "").strip():
@@ -775,7 +775,7 @@ def _normalize_source_identity(raw: Any) -> dict:
         "bundle_id", "bundle_hash", "git_revision", "tree", "worktree", "branch",
         "runner", "runner_version", "tool", "tool_version", "executed_at", "ci_url",
         # Basis identity; bundle_sha256 is read only from v2 rows recorded before
-        # removed Source Bundle (stored results stay as written, the earlier implementation).
+        # removed Source Bundle (stored results stay as written).
         "kind", "basis_id", "content_fingerprint", "bundle_sha256", "exclusion_policy_version",
     )
     return {key: _clip(raw.get(key), 500) for key in keys if raw.get(key) not in (None, "")}
@@ -839,7 +839,7 @@ def normalize_results(raw_results: Any, *, submitted_by: str, now: str,
             continue
         raw_id = item.get("case_id")
         case_id = normalize_case_id(str(raw_id)) if raw_id not in (None, "") else ""
-        # F81: ``result`` (not_run / pass / fail / skip) is the case result as the case
+        # ``result`` (not_run / pass / fail / skip) is the case result as the case
         # window records it; it wins over ``status`` and a skip must say why.
         raw_result = item.get("result")
         skip_reason = _clip(item.get("skip_reason"), 500).strip()
@@ -1462,7 +1462,7 @@ _REPORT_STRINGS = {
 
 
 def scenario_words(doc: dict, ts_name: Optional[str]) -> str:
-    """How a report names its scenario in a sentence. F134: by the card holding it (``ts_name``, e.g.
+    """How a report names its scenario in a sentence. By the card holding it (``ts_name``, e.g.
     ``F3-2(Checkout)'s scenario``) -- its reader knows cards, not document numbers, and a reviewer sent a report back
     for naming its scenario ``TS <doc_id>``. Without a numbered card: ``TS <doc_id>``, as before. The doc_id inside an
     API address is not a name and stays."""
@@ -1514,7 +1514,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
     lines.extend(["", s["evidence_heading"], ""])
     if any(str(item.get("value") or "").startswith("fg-attachment:")
            for row in rows for item in (row.get("evidence") or [])):
-        # F134: the files are listed by key only; the report says where they open (its reviewer rejected a report
+        # the files are listed by key only; the report says where they open (its reviewer rejected a report
         # whose evidence it could not open from the report)
         lines.extend([s["evidence_open"].format(ts=ts, doc_id=doc.get("doc_id")), ""])
     for row in rows:
@@ -1526,7 +1526,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
             detail.append(f"  - [{item.get('kind')}] {label}{_cell(item.get('value'))}")
         duration = row.get("duration_ms")
         if isinstance(duration, int) and not isinstance(duration, bool):
-            # F172-12: a Case the server ran, with its execution time -- the value and the words of its evidence
+            # a Case the server ran, with its execution time -- the value and the words of its evidence
             # summary (``…-exit.txt``, ``evidence.record_execution``). Written as an evidence line: the case table
             # keeps the columns the report window reads.
             detail.append(f"  - [structured] {s['duration']}: {duration} ms")

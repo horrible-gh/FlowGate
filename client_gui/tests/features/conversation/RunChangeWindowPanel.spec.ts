@@ -8,8 +8,10 @@ import type { ConversationSource } from '@/features/conversation/conversationSou
 import type { RunFileDiff } from '@/features/conversation/types'
 import { exposed } from '@testkit/mount/exposed'
 import { mountApp } from '@testkit/mount/mountApp'
+import { serveIdlePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { deferred } from '@testkit/time/deferred'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 import {
   conversationRequestError,
   conversationTurn,
@@ -32,6 +34,7 @@ const session = () => exposed<{ session: ConversationSession }>(wrapper!).sessio
 const diffReads = (fake: Fake) => fake.calls.filter((call) => call.method === 'fetchRunFileDiff').map((call) => call.args)
 
 async function mountPanel(fake: Fake, locale: 'ko' | 'en' | 'ja' = 'ko') {
+  serveIdlePanelRoutes()
   wrapper = (await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: 'p.m.0001', source: fake.source }, locale })).wrapper
   await settle(2)
 }
@@ -52,6 +55,7 @@ async function open(init: Partial<ConversationFakeData> = {}, overrides: Partial
 }
 
 async function openCard(index = 0) {
+  await waitUntil(() => wrapper!.findAll('[data-test="tl-change-open"]')[index])
   await wrapper!.findAll('[data-test="tl-change-open"]')[index].trigger('click')
   await settle()
 }

@@ -64,7 +64,7 @@ export function createWorktreeScreen(state: WorktreeState) {
     }
   }
 
-  // `전체 선택` checks what matches the search and filter; a second press clears those again.
+  // `Select all` checks what matches the search and filter; a second press clears those again.
   function toggleSelectAll(): void {
     const targets = selectAllTargets(state.status as WorktreeStatus | null, state.search, state.filter)
     if (!targets.length) return
@@ -74,7 +74,7 @@ export function createWorktreeScreen(state: WorktreeState) {
       : [...state.selected, ...targets.filter((p) => !state.selected.includes(p))]
   }
 
-  // The folder checkbox (0067-R §4-2): a selection only — what each path may do is still its row's.
+  // The folder checkbox: a selection only — what each path may do is still its row's.
   function selectPaths(paths: readonly string[], selected: boolean): void {
     const set = new Set(paths)
     if (!selected) {
@@ -96,7 +96,7 @@ export function createWorktreeScreen(state: WorktreeState) {
     state.message = message.slice(0, WORKTREE_MESSAGE_MAX)
   }
 
-  // Folding closes the `상태` / `Diff` pane (§3-7 section open).
+  // Folding closes the `Status` / `Diff` pane (§3-7 section open).
   function toggleApply(): void {
     state.applyOpen = !state.applyOpen
     if (!state.applyOpen) state.infoPane = null

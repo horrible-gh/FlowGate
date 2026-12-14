@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { forbidden } from '@testkit/network/httpErrors'
-import { callsOf, click, confirmDialog, dialogMessage, GROUP, mountPanel, q, text } from '@testkit/seed/features/git/gitPanelScreen'
+import { callsOf, click, confirmDialog, dialogMessage, GROUP, q, text } from '@testkit/seed/features/git/gitPanelScreen'
 import {
   ADMIN_LIST_GROUP as OTHER,
   forceCleanupSource,
@@ -9,6 +9,7 @@ import {
   rawRun,
   serveRuns,
   type RawRun,
+  mountRecoveryPanel,
 } from '@testkit/seed/features/git/gitRecoveryRuns'
 
 // A failed session of another group in the list: its approval is cancelled in that group's own run, and its card is the one shown.
@@ -26,7 +27,7 @@ beforeEach(() => {
 /** The list item's forced cleanup on a panel whose own conflict is a different one (merge 7 of the shown group). */
 async function openOtherDialog(overrides = {}) {
   const fake = forceCleanupSource(true, overrides)
-  await mountPanel(fake, { isAdmin: true })
+  await mountRecoveryPanel(fake, { isAdmin: true })
   await click('git-abort-failure-force', 6)
   expect(callsOf(fake, 'fetchForceCleanupPreview')).toContainEqual([OTHER, 451])
   return fake
@@ -98,7 +99,7 @@ describe('the shown group own conflict with no approval parked', () => {
   it('does not promise a cancel either', async () => {
     runs[GROUP] = rawRun('r1', [])
     const fake = forceCleanupSource(true)
-    await mountPanel(fake, { isAdmin: true })
+    await mountRecoveryPanel(fake, { isAdmin: true })
     await click('git-conflict-force', 6)
     expect(dialogMessage()).not.toContain('이 승인도 취소합니다')
     expect(dialogMessage()).toContain('취소할 승인은 없습니다')

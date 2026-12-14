@@ -1,4 +1,4 @@
-// settings command time limit and chat max time (v02test.0108 F108-6): number and unit rows save at once and show what the server kept.
+// settings command time limit and chat max time: number and unit rows save at once and show what the server kept.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 import type { VueWrapper } from '@vue/test-utils'
@@ -22,7 +22,7 @@ beforeEach(() => {
   serveAiPrefs()
 })
 
-describe('settings command time limit and chat max time (v02test.0108 F108-6)', () => {
+describe('settings command time limit and chat max time', () => {
   it('chat tab: command time limit starts at 5 minutes with no-limit, hour, minute, second options; the old timeout row is gone', async () => {
     const w = await mountSettings()
     await open(w)
@@ -100,7 +100,6 @@ describe('settings command time limit and chat max time (v02test.0108 F108-6)', 
     expect(unit(z, 'chat-limit').disabled).toBe(true)
   })
 
-  // Review rej_01M8H1QY7FT8KQFR
   it('a unit pick pulled back to the shown unit puts the select back (30 minutes stays 30 minutes, no save)', async () => {
     const w = await mountSettings({ settings: { ...DEFAULT_CHAT_SETTINGS, commandTimeoutSeconds: 1800 } })
     await open(w)

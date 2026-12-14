@@ -1,5 +1,5 @@
 // A work plan in the document window, as the App Shell mounts it (DocumentWindows): the plan table (read only, the quantity
-// boxes and one row per Step), ✎ edits the stored plan text in the same window and 저장 writes it and reads the table again;
+// boxes and one row per Step), ✎ edits the stored plan text in the same window and Save writes it and reads the table again;
 // a plan the server cannot read as a table shows one short line and its raw text; any other failed read hands the document
 // to the MD Viewer.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -121,7 +121,7 @@ describe('work plan in the document window', () => {
     expect(q(panel, 'work-plan-sheet')!.querySelectorAll('p')).toHaveLength(0)
   })
 
-  it('✎ edits the stored plan text in the same window; 저장 writes it and the table reads the plan again', async () => {
+  it('✎ edits the stored plan text in the same window; Save writes it and the table reads the plan again', async () => {
     const panel = await open(PLAN)
     await click(q(panel, 'document-window-edit'))
     const area = q(panel, 'document-window-textarea') as HTMLTextAreaElement
@@ -139,7 +139,7 @@ describe('work plan in the document window', () => {
     expect(planRoute.requests).toHaveLength(2)
   })
 
-  it('취소 drops the edit and the table comes back unchanged', async () => {
+  it('Cancel drops the edit and the table comes back unchanged', async () => {
     const panel = await open(PLAN)
     await click(q(panel, 'document-window-edit'))
     await click(q(panel, 'document-window-cancel'))

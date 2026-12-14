@@ -39,7 +39,7 @@ const { t } = useI18n()
   font-weight: 600;
 }
 
-/* F91-13: a 34px row on touch screens, like the file and folder rows. */
+/* a 34px row on touch screens, like the file and folder rows. */
 @media (pointer: coarse) {
   .dfx-root {
     min-height: 34px;

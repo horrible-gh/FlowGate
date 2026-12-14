@@ -1,4 +1,4 @@
-// flowgate.v02.0068 T#2 (0005-L §2.7 / §2.8) — horizontal / 세로 자동정렬 of a shown Graph: the input (layoutInput.ts), the
+// horizontal / Vertical auto-layout of a shown Graph: the input (layoutInput.ts), the
 // groups' order, stages and lanes (layoutLanes.ts), the bands with obstacle avoidance and pierce repair and the
 // unconnected areas (layoutBands.ts) give a candidate — the new position of every card that moves (shown and
 // movable). The candidate is checked whole before anything moves; one failed check refuses all of it:
@@ -18,7 +18,7 @@ import { orderLayout, type LayoutComponent } from './layoutLanes'
 
 export const COORD_LIMIT = 10_000_000
 
-/** Why a candidate was refused (0005-L §2.7). */
+/** Why a candidate was refused. */
 export type LayoutRefusal = 'missing' | 'duplicate' | 'invalid_coordinate' | 'overlap' | 'direction' | 'pierce'
 
 export interface DirectionalLayoutPlan {

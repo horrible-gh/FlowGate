@@ -107,7 +107,7 @@ def reference_status(doc_id: str, reference: Optional[dict]) -> dict:
 class PreInstructionAttachmentError(Exception):
     """A sequence item's pre-instruction attachment reference failed validation.
 
-    0554 T0014 §5: the hop must stop before the AI is invoked rather than run without it —
+    The hop must stop before the AI is invoked rather than run without it —
     unlike a stored step note, a bad reference here is never silently dropped.
     """
 

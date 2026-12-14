@@ -1,4 +1,4 @@
-// The test section's guards and its live view: ▶ 실행 blocked by an AI run, a disposed group or a read-only Flow; a
+// The test section's guards and its live view: ▶ Run blocked by an AI run, a disposed group or a read-only Flow; a
 // written TS that was never run starts without an approval; the test run events of the TS (started, progress, finished,
 // execution failure) and a reconnect read again; frames of other documents and Flows are ignored.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -13,7 +13,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { projectEventFrames, type ProjectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
-import { TSR_NODE, TS_DOC, liveRun } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { TSR_DOC, TSR_NODE, TS_DOC, liveRun } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import {
   FLOW, OTHER_TS, click, el, emitFrame, historyRuns, isDisabled, reasonOf, stateOfPage, tabTarget, testSpecTabServer, textOf,
   type Page, type TestSpecTabServer,
@@ -43,6 +43,7 @@ afterEach(() => {
 
 async function mountTab(target: InspectorTarget): Promise<Page> {
   const { wrapper } = await mountApp(TestSpecTab, { props: { target } })
+  await settle(3)
   return wrapper as unknown as Page
 }
 const reads = (): RecordedRequest[] => server.calls('GET', '/test-document')
@@ -51,7 +52,7 @@ const approvesOf = (): RecordedRequest[] => server.calls('POST', '/review_transi
 const READ_ONLY_REVISION = '확정된 Graph revision 보기라 읽기 전용입니다. draft 보기에서 테스트를 실행합니다.'
 
 describe('test section — the guard and the TS state', () => {
-  it('AI running: ▶ 실행 disabled with the reason, nothing sent; ai_invoke_finished of the Flow opens it again', async () => {
+  it('AI running: ▶ Run disabled with the reason, nothing sent; ai_invoke_finished of the Flow opens it again', async () => {
     server.flags.running = true
     const w = await mountTab(tabTarget())
     events.open()
@@ -89,7 +90,7 @@ describe('test section — the guard and the TS state', () => {
     expect(el(w, 'test-spec-failure').exists()).toBe(false)
   })
 
-  it('a refused run on ▶ is told under the report and nothing starts', async () => {
+  it('a refused run on ▶ draws no sentence under the report and nothing starts', async () => {
     server.state().review = 'pending_review'
     server.state().history = []
     server.state().last = null
@@ -98,7 +99,7 @@ describe('test section — the guard and the TS state', () => {
     await click(w, 'test-spec-run')
     expect(approvesOf()).toHaveLength(0)
     expect(runsOf()).toHaveLength(1)
-    expect(el(w, 'test-spec-failure').exists()).toBe(true)
+    expect(el(w, 'inspector-test-spec').findAll(':scope > :not([data-test="inspector-slot-list"])')).toHaveLength(0)
   })
 
   it('an approved TS or one that already ran starts its run as before, without an approval', async () => {
@@ -146,8 +147,10 @@ describe('test section — run events', () => {
     server.finishLive(TS_DOC, 'passed', 'FAIL')
     await emitFrame(events, clock, 'test_run_finished', TS_DOC)
     expect(stateOfPage(w)).toBe('done')
-    expect(textOf(w, 'test-card-report-summary')).toContain('통과')
+    expect(textOf(w, 'test-spec-state')).toBe('확인 필요 2')
+    expect(el(w, 'test-card-report-summary').exists()).toBe(false)
     expect(await historyRuns(w)).toEqual(['tr_9', 'tr_0'])
+    expect(document.querySelector('[data-test="test-spec-history-row"][data-run="tr_9"]')?.textContent).toContain('통과 1 · 실패 1 · 막힘 0 · 미실행 1')
     expect(el(w, 'test-spec-run').exists()).toBe(true)
   })
 
@@ -192,7 +195,7 @@ describe('test section — run events', () => {
 })
 
 describe('test section — read-only Flows', () => {
-  it('Graph revision view: ▶ 실행 shown but disabled with the read-only reason; reading and ↗ 열기 work', async () => {
+  it('Graph revision view: ▶ Run shown but disabled with the read-only reason; reading and ↗ Open work', async () => {
     const w = await mountTab(tabTarget('graphRevision'))
     expect(isDisabled(w, 'test-spec-run')).toBe(true)
     expect(reasonOf(w)).toBe(READ_ONLY_REVISION)
@@ -203,7 +206,7 @@ describe('test section — read-only Flows', () => {
     expect(isDisabled(w, 'test-spec-open')).toBe(false)
   })
 
-  it('Graph draft view: enabled; ■ 취소 of a live run in revision view is disabled the same way', async () => {
+  it('Graph draft view: enabled; ■ Cancel of a live run in revision view is disabled the same way', async () => {
     const draft = await mountTab(tabTarget('graph'))
     expect(isDisabled(draft, 'test-spec-run')).toBe(false)
     draft.unmount()

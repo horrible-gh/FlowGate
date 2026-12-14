@@ -109,7 +109,7 @@ def provider_group_label(provider: dict) -> str:
 
 
 def snapshot_candidates(provider_ids: list[str], providers: list[dict]) -> list[dict]:
-    """Freeze display names at the moment of choosing (DS0006 §7)."""
+    """Freeze display names at the moment of choosing."""
     by_id = {p["id"]: p for p in providers}
     snapshots = []
     for provider_id in provider_ids:

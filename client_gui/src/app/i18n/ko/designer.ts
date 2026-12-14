@@ -1,7 +1,7 @@
 // Part of the gui.designer strings: center, nodeTitle, palette and the rest up to shell. Merged by ../ko.ts.
 
 export default {
-  // flowgate.v02.0026 — Designer Center (Flow Tabs + read-only Canvas).
+  // Designer Center (Flow Tabs + read-only Canvas).
   center: {
     document: '문서',
     open_card_document: '{kind} 열기: {title}',
@@ -21,21 +21,18 @@ export default {
     card_document_scenario: '시나리오',
     card_document_brief: '지시서',
     card_document_brief_blank: '{kind} · 비어 있음 — 눌러서 쓰기',
-    latest_definition_notice: '최신 정의 {latest} 표시 중. 실행은 개정 {revision}을 유지합니다. 보호된 카드와 입력은 변경할 수 없습니다.',
-    pinned_revision_notice: '실행에 고정된 개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
-    past_revision_notice: '개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
     tabs_label: '열린 플로우',
     close_tab: '{name} 닫기',
-    // flowgate.v02gui.0023: the tab strip's list button (only while the tabs overflow) and its list header.
+    // the tab strip's list button (only while the tabs overflow) and its list header.
     open_tabs_list: '열린 플로우 목록',
     open_tabs_list_marked: '열린 플로우 목록 — 가려진 탭에 확인할 표시가 있습니다',
     open_tabs_count: '열린 플로우 {count}개',
-    // flowgate.v02gui.0001: a tab's run mark (its accessible name).
+    // a tab's run mark (its accessible name).
     tab_run: { running: '실행 중', paused: '일시정지', stopping: '중지 중' },
     tab_chat: '채팅 AI 응답 중',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AI 해결 중', resolving_progress: 'AI 해결 중 · {done}/{total}' },
-    // flowgate.v02test.0035: an archived Flow's tab, and the ends seen while another tab was active.
+    // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: '아카이브됨',
     tab_run_end: { completed: '실행 완료', ended: '실행 끝남' },
     tab_chat_end: { done: '채팅 답변이 끝났습니다', failed: '채팅 답변이 끝나지 못했습니다' },
@@ -43,14 +40,13 @@ export default {
     graph_load_failed: '그래프를 불러오지 못했습니다',
     document_storage_unwritable: '저장 실패: 문서 저장소 오류. 편집 내용은 유지됩니다.',
     retry: '다시 시도',
-    sample_data: '샘플 데이터',
     canvas_label: '{name} 캔버스',
-    // flowgate.v02.0045 T0019 — a selected Canvas edge: remove button / why it cannot be removed.
+    // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
       remove: '연결선 삭제',
       locked: '이미 진행된 연결선은 삭제할 수 없습니다',
     },
-    // flowgate.v02.0061 T#14 — the run lock note, a card's result integration and Hold.
+    // the run lock note, a card's result integration and Hold.
     run_lock: '실행 중에는 카드와 연결선을 편집할 수 없습니다 (보기·이동·확대는 가능)',
     run_lock_pending: '실행 상태를 확인하기 전에는 카드와 연결선을 편집할 수 없습니다 (보기·이동·확대는 가능)',
     integration: {
@@ -59,14 +55,14 @@ export default {
       conflict: '병합 충돌',
       failed: '병합 실패',
       open_conflict: '카드의 ‘병합 · 충돌’ 탭에서 처리합니다',
-      // flowgate.v02test.0042 — a waiting merge's hourglass tooltip.
+      // a waiting merge's hourglass tooltip.
       waiting_for: '‘{title}’ 카드 충돌 해결을 기다리는 중',
       waiting_behind: '‘{title}’ 카드의 병합이 끝나기를 기다리는 중',
       waiting_turn: '병합 차례를 기다리는 중',
-      // v02gui.0015 T4 — the result failed the integration's syntax check.
+      // the result failed the integration's syntax check.
       verification_failed: '결과에 구문 오류가 있는 파일이 있어 병합하지 않았습니다. 다시 작업하려면 중지한 뒤 실행하세요(새 시도로 열립니다).',
     },
-    // v02gui.0015 T2 — an earlier attempt's uncommitted changes the card's attempt did not take.
+    // an earlier attempt's uncommitted changes the card's attempt did not take.
     uncarried: {
       flag: '미인계 {files}',
       flag_unknown: '미인계 ?',
@@ -74,9 +70,9 @@ export default {
       unknown: '일부 시도는 변경 수를 읽지 못했습니다.',
     },
     hold: 'Hold',
-    // flowgate.v02.0061 T#15 — the Hold mark, a card's context menu and the Graph Time Machine dialog.
+    // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — 이 카드는 실행에서 열리지 않습니다',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ 폐기됨',
     discarded_icon: '폐기된 카드 — 실행에서 열리지 않고, 아래 카드와 Flow는 이 카드를 기다리지 않습니다',
     discard: {
@@ -116,7 +112,7 @@ export default {
         busy: '다른 요청 처리 중',
       },
       hold_failed: 'Hold를 바꾸지 못했습니다',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: '삭제 {done} · 제외 {skipped}',
         apply: '적용 {done} · 제외 {skipped}',
@@ -185,7 +181,7 @@ export default {
       done: '완료',
       blocked: '보류',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: '모델 수용량 초과로 호출이 종료되었습니다.',
@@ -193,17 +189,17 @@ export default {
       timeout: '제한 시간을 넘겨 호출이 종료되었습니다.',
       providers_exhausted: '실행할 수 있는 AI 제공자가 없어 호출이 종료되었습니다.',
     },
-    // flowgate.v02.0125 T#2 — a needs_intervention card's known reason as a sentence (cardStateReasonText); other reasons are shown as sent.
+    // a needs_intervention card's known reason as a sentence (cardStateReasonText); other reasons are shown as sent.
     card_intervention_reasons: {
       review_count_exhausted: '검수 횟수를 모두 사용했고 마지막 수정본은 아직 검수되지 않았습니다. `다음 단계` 또는 `전체 실행`으로 다시 검수하세요. 승인만으로는 완료되지 않습니다.',
-      // flowgate.v02gui.0015 T3
+
       action_required_new_attempt: 'Q&A 답변에서 새 attempt가 필요하다고 정했지만 아직 열리지 않아 카드를 다시 부르지 않았습니다. `다음 단계` 또는 `전체 실행`을 누르면 새 attempt로 다시 엽니다. 검토 중인 카드는 중지한 뒤 실행하세요.',
       // flowgate.v02test.F134
       review_retry_exhausted: '검수가 통과하지 못한 채 끝나 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
       // flowgate.v02test.F166-3
       review_chain_limit: '서버가 스스로 이어 연 검수가 상한에 닿아 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
     },
-    // flowgate.v02test.F98-4 — an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
+    // an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
     // other causes are shown as sent (cardInterventionCauseText).
     card_intervention_causes: {
       model_not_found: '모델을 지원하지 않음',
@@ -211,11 +207,11 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
-      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      // the review loop's own stops, shown as the sentence alone.
       auto_reject_failed: '검수 결과로 자동 반려하지 못함',
       awaiting_author_revision: '작성자의 수정 대기',
     },
-    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
       owner_inactive: '카드 AI 소유자 계정 비활성',
@@ -225,15 +221,15 @@ export default {
       project_inactive: '프로젝트가 비활성',
       owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
       stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
-      // F138 v3 §2: the role assignment stage's causes
+      // the role assignment stage's causes
       system_ai_disabled: '관리자가 카드 AI를 꺼 둠',
       ai_deleted: '카드 AI가 삭제됨',
       ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
       ai_check_unreadable: 'AI 정보 확인 실패',
     },
-    // F138 v3 (C4/C5): the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
+    // the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
     ai_unavailable_tip_more: '실행 결과 [상세]에서 원인을 볼 수 있습니다',
-    // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
+    // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {
       canceled: '취소됨',
@@ -245,7 +241,7 @@ export default {
       recovery_required: '복구 필요',
       confirmed: '확인 완료',
 
-      // flowgate.v02.0113 T#1 (0002-D 개정 §3.11): a person's writing wait by its role, a review card that waits, ◌ = actually running.
+      // a person's writing wait by its role, a review card that waits, ◌ = actually running.
       instruction_write_wait: '지시서 작성 대기',
       result_write_wait: '결과 작성 대기',
       waiting: '대기',
@@ -254,9 +250,9 @@ export default {
       ai_unavailable: 'AI 사용 불가',
       no_result: '결과 없음',
       incomplete: '실행 미완료',
-      // flowgate.v02.0083 T#4: an open card no AI execution works on — it waits for an answer or for its writer.
+      // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '응답 대기',
-      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      // the card [Q] split by whose turn it is (`question_state`).
       answering_ai: 'AI 답변 중',
       waiting_human_answer: '사람 답 대기',
       waiting_writer: '작성 대기',
@@ -264,7 +260,7 @@ export default {
       writing_result: '◌ 결과 작성 중',
       working: '◌ 실행 중',
       awaiting_approval: '승인 대기',
-      // flowgate.v02.0105 T#2 (B-5): an automatic approval that was missed or failed (the reason is in the tooltip).
+      // an automatic approval that was missed or failed (the reason is in the tooltip).
       auto_approval_failed: '자동 승인 실패',
       approved: '완료',
       rejected: '반려됨',
@@ -272,7 +268,7 @@ export default {
       pending: '준비',
       closed: '닫힘',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: '승인',
       hint: '이 카드의 지시서와 결과를 승인합니다',
@@ -299,7 +295,7 @@ export default {
       approved_documents_named: '앞서 승인된 문서: {docs}',
     },
   },
-  // flowgate.v02.0064 T#4 — a card's inline title edit (0062 D0005 §3.2, 0064 P0006 §4.2.3 / §6.5).
+  // a card's inline title edit (0062 D0005 §3.2, 0064 P0006 §4.2.3 / §6.5).
   nodeTitle: {
     edit: '제목 편집',
     input: '카드 제목',
@@ -318,11 +314,11 @@ export default {
       flow_disposed: '폐기된 플로우는 변경할 수 없습니다.',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: '합류',
   },
-  // flowgate.v02.0030 — Designer Palette part (categories, default items, add dialog).
+  // Designer Palette part (categories, default items, add dialog).
   palette: {
     label: '팔레트',
     categories: {
@@ -400,7 +396,7 @@ export default {
       teal: '청록',
     },
   },
-  // flowgate.v02.0023 — Designer Project Explorer (Project > Group > Flow).
+  // Designer Project Explorer (Project > Group > Flow).
   archive: {
     action: '아카이브', restore: '복원', include: '아카이브 포함',
     run_not_completed: '확인 완료된 플로우만 아카이브할 수 있습니다.',
@@ -414,7 +410,7 @@ export default {
     unavailable: '아카이브 상태를 확인할 수 없습니다.',
     failed: '아카이브 상태를 변경하지 못했습니다.',
     group_restore_failed: '그룹을 복원하지 못했습니다.',
-    // v02test.0083: asked once before archiving a Flow that is not completed.
+    // asked once before archiving a Flow that is not completed.
     confirm_title: '플로우 아카이브',
     confirm_incomplete: '완료되지 않은 플로우입니다. 아카이브할까요? 우클릭 → 복원으로 되돌릴 수 있습니다.',
     cancel: '취소',
@@ -434,16 +430,16 @@ export default {
     project_menu: '프로젝트 메뉴',
     no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
     reconnecting: '다시 연결하는 중…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · ID에 쓰는 이름: {key}',
     archived: '아카이브',
     cards: '카드',
     enter_open: 'Enter 열기',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before 열기.
     no_project: '프로젝트를 여세요',
     open_project: '프로젝트 열기',
   },
-  // flowgate.v02.0024 T0005 — Designer File Explorer.
+  // Designer File Explorer.
   file_explorer: {
     reconnecting: '다시 연결하는 중…',
     title: '파일',
@@ -488,7 +484,7 @@ export default {
     no_flow: '활성 플로우가 없습니다.',
     no_project: '프로젝트를 선택하세요.',
   },
-  // flowgate.v02.0025 — Designer Shell (left Dock, placeholders of the final containers).
+  // Designer Shell (left Dock, placeholders of the final containers).
   shell: {
     explorer_title: '탐색기',
     mode_tabs_label: '탐색기 모드',
@@ -498,12 +494,12 @@ export default {
     expand_left: '좌측 패널 펼치기',
     minimap_label: 'MINIMAP',
     minimap_parts: 'Minimap',
-    // flowgate.v02.0037 — right Tool Panel tabs.
+    // right Tool Panel tabs.
     tool_tabs_label: '도구 패널',
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: '파일',
     tool_close: '{tool} 닫기',
     tool_to_tab: '오른쪽 탭으로',

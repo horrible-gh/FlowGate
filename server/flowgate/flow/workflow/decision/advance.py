@@ -190,7 +190,7 @@ def advance_workflow(
     api_base_url : str
         API base URL used for the mention (e.g. http://host:port/context/flow_gate/api/v1)
     ref_doc_ids : list[str] | None
-        Additional reference document list for the mention (T358). Array of canonical doc_ids. Ignored when None.
+        Additional reference document list for the mention. Array of canonical doc_ids. Ignored when None.
 
     Returns
     -------
@@ -301,7 +301,7 @@ def advance_workflow(
     doc_class = _resolve_doc_class(doc)
     project_id: str = doc.get("project_id") or ""
 
-    # ── Unmanned chain × TSR head → server-run test hand-off (the earlier change) ──────────────
+    # ── Unmanned chain × TSR head → server-run test hand-off ──────────────
     # In a continuous chain the TSR is not hand-written: after its TS is approved, the
     # worker's next step is to REQUEST the run (inbox action:test_run) and FlowGate
     # executes the TS and auto-assembles the TSR on all-green.
@@ -429,7 +429,7 @@ def advance_workflow(
     # The owning root still drives target_id / prev_doc_id / token doc_ref via parent_doc.
     pred_doc_id = db_wfseq.get_predecessor_result_doc_id(seq["id"], head.get("id"))
     head_context_doc = db_documents.get_by_id(pred_doc_id) if pred_doc_id else doc
-    # #1 / the earlier implementation: Section 3 'Reference documents' should carry the two most recent
+    # #1 / Section 3 'Reference documents' should carry the two most recent
     # predecessor documents (the previous step's result + the one before it) so the worker
     # gets "previous + previous-previous + R" = 3 docs. The live client (NextActionModal)
     # already passes the spine R and the step's own instruction in ref_doc_ids; appending

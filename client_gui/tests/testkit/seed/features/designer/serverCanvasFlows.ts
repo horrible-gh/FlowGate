@@ -358,6 +358,8 @@ export const SERVER_CANVAS: Record<string, ServerFlow> = {
       {"doc_id": "p.ui.0016.0005-TR", "group_id": "p.ui.0016", "status": "open", "superseded_by": null, "type_code": "TR", "seq": 5, "title": "TR 5"},
       {"doc_id": "p.ui.0016.0006-NR", "group_id": "p.ui.0016", "status": "open", "superseded_by": null, "type_code": "NR", "seq": 6, "title": "NR 6"},
     ],
+  },
+}
 
 const flowOf = (request: RecordedRequest) => decodeURIComponent(request.path.split('/')[4] ?? '')
 

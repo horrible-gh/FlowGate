@@ -64,9 +64,8 @@ describe('DesignerShell with the Designer Center: opening Flows', () => {
     expect(canvas.attributes('data-flow-id')).toBe('p.ui.0002')
     const nodes = wrapper.findAll('[data-test="designer-canvas-node"]')
     expect(nodes.length).toBeGreaterThan(0)
-    // real Flow Nodes from the canvas read, no sample badge and no ownership badge.
+    // real Flow Nodes from the canvas read, no ownership badge.
     expect(nodes.map((node) => node.attributes('data-node-id'))).toEqual(['doc:p.ui.0002.0001-R', 'doc:p.ui.0002.0002-N'])
-    expect(wrapper.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="designer-canvas-ownership"]').exists()).toBe(false)
     expect(canvas.text()).not.toContain('담당')
     expect(apiFake.requests.some((request) => request.method === 'GET' && request.path === '/api/v1/flows/p.ui.0002/canvas')).toBe(true)
@@ -162,12 +161,22 @@ describe('DesignerShell with the Designer Center: Explorers follow the active ta
     expect(wrapper.find('[data-test="designer-right-file-no-flow"]').exists()).toBe(true)
   })
 
-  it('clears every tab and the active Flow of both Explorers when the current Project changes', async () => {
+  it('keeps the active project tabs on a second project opening, and clears both Explorers when the first project closes', async () => {
     const wrapper = await mountDesignerShell()
     await activate(wrapper, 'Designer v0.2', 'Canvas')
     await openFileToolAsTab(wrapper)
 
-    useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
+    const projects = useProjectStore()
+    projects.setCurrentProject(shellProject('q', 'Beta'))
+    await settle(6)
+
+    // The active tab remains the work target when another project is opened.
+    expect(projects.openProjectIds).toEqual(['p', 'q'])
+    expect(projects.currentProjectId).toBe('p')
+    expect(tabIds(wrapper)).toEqual(['p.ui.0001', 'p.ui.0002'])
+    expect(fileFlow(wrapper)).toEqual({ groupId: 'p.ui.0002', name: 'Canvas' })
+
+    projects.closeProject('p')
     await settle(6)
 
     expect(tabIds(wrapper)).toEqual([])

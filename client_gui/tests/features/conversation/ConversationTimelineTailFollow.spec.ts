@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ConversationTimeline from '@/features/conversation/ConversationTimeline.vue'
 import { elementSize } from '@testkit/browser/elementSize'
 import { mountApp } from '@testkit/mount/mountApp'
+import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import type { TimelineItem } from '@/features/conversation/timeline'
 import type { ConversationTurn } from '@/features/conversation/types'
@@ -16,6 +17,7 @@ function messageItem(seq: number, body: string): TimelineItem {
 }
 
 async function mountTimeline() {
+  const clock = fakeClock(undefined, { animationFrames: true })
   const { wrapper } = await mountApp(ConversationTimeline, {
     props: { items: [messageItem(1, 'q'), messageItem(2, '| a |')], status: 'ready', hasMoreBefore: false, loadingOlder: false,
       deciding: [], emptyText: '', chatId: 'c' },
@@ -23,27 +25,32 @@ async function mountTimeline() {
   const el = wrapper.get('[data-test="conv-log"]').element as HTMLElement
   elementSize(el, { height: 200, scrollHeight: 1000 })
   await settle()
-  return { wrapper, el, grow: (height: number) => elementSize(el, { height: 200, scrollHeight: height }) }
+  // Finish both initial paint frames before the reader changes scroll position.
+  await clock.advance(32)
+  expect(el.scrollTop).toBe(1000)
+  return { wrapper, el, clock, grow: (height: number) => elementSize(el, { height: 200, scrollHeight: height }) }
 }
 
 describe('ConversationTimeline tail follow on an in-place body update', () => {
   it('keeps a reader at the bottom with the newest message as its body grows', async () => {
-    const { wrapper, el, grow } = await mountTimeline()
+    const { wrapper, el, clock, grow } = await mountTimeline()
     el.scrollTop = 800
     await wrapper.get('[data-test="conv-log"]').trigger('scroll')
     grow(1600)
     await wrapper.setProps({ items: [messageItem(1, 'q'), messageItem(2, '| a |\n| --- |\n| 1 |')] })
     await settle()
+    await clock.advance(32)
     expect(el.scrollTop).toBe(1600)
   })
 
   it('never moves a reader who scrolled up into history', async () => {
-    const { wrapper, el, grow } = await mountTimeline()
+    const { wrapper, el, clock, grow } = await mountTimeline()
     el.scrollTop = 100
     await wrapper.get('[data-test="conv-log"]').trigger('scroll')
     grow(1600)
     await wrapper.setProps({ items: [messageItem(1, 'q'), messageItem(2, '| a |\n| --- |\n| 1 |')] })
     await settle()
+    await clock.advance(32)
     expect(el.scrollTop).toBe(100)
   })
 })

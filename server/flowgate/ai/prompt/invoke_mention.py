@@ -1,4 +1,4 @@
-"""Server-side ports of the client-only mention builders (the earlier change).
+"""Server-side ports of the client-only mention builders.
 
 The in-app AI invoke must feed the worker the SAME text a human would have
 copied from the matching [copy mention] button (byte-identical principle,
@@ -58,7 +58,7 @@ _DESIGN_SINGLE_TEMPLATE = {
     "ja": "ワーカーさん、次のステップは{label}({code})です。次のステップを開始してください。\n対象: {docRef}",
 }
 
-# ── the earlier implementation: the previous-run handoff block ────────────────────────────
+# ── the previous-run handoff block ────────────────────────────
 # Added to a rework prompt ONLY when the run right before it on the same document was
 # stopped by the clock. Everything here is a label around data the server already
 # stored; the diagnosis sentence itself comes from the `ai_invoke_runs` row and, like
@@ -331,7 +331,7 @@ def _compact_chat_mention(
         materials = [f"## {title}\n{request}"] if request else []
         if image_count:
             materials.append(f"## {image_title}\n{image_note}")
-        # flowgate.v02test.0057 F57-4: the chat user's section policies (qa, report, test) in their own words.
+        # The chat user's section policies (qa, report, test) in their own words.
         policy_block = question_policy.prompt_block(token.get("issued_to"), group_id, locale=lang)
         if policy_block:
             materials.append(f"## {question_policy.heading(lang)}\n{policy_block}")
@@ -494,7 +494,7 @@ def build_conversation_mention(
     if command_execution:
         from flowgate.ai.invoke import chat_run_hooks
 
-        # F137: the card discard is refused in reading mode too (403 chat_read_mode_forbidden); F157-3: so is the
+        # Card discard is refused in reading mode too (403 chat_read_mode_forbidden); so is the
         # start card kind conversion.
         omit = () if may_run else ("run_command", "discard_flow_card", "convert_flow_root_kind")
         sections = chat_run_hooks.chat_mention_sections(
@@ -507,7 +507,7 @@ def build_conversation_mention(
         for section in sections:
             lines += ["", section]
     from flowgate.workspace.question import policy as question_policy
-    # flowgate.v02test.0057 F57-4: the policies themselves, not a help link to them (qa, report and test sections).
+    # The policies themselves, not a help link to them (qa, report and test sections).
     policy = question_policy.prompt_block(user_id, locale=_locale(locale))
     if policy:
         lines += ["", f"## {question_policy.heading(_locale(locale))}", "---", policy]
@@ -561,9 +561,9 @@ def build_previous_run_section(handoff: Optional[dict], locale: Optional[str]) -
     `handoff` is exactly what `ai_invoke_service.previous_timeout_handoff()` returned, so
     it has ALREADY been narrowed to "the newest finished run on this document ended on the
     clock". Anything falsy returns "" and the caller then adds nothing at all — that empty
-    string is what keeps every other rework prompt byte-identical (§4-2).
+    string is what keeps every other rework prompt byte-identical.
 
-    Two things are deliberately absent (§4-4). The stored stdout/stderr tails are
+    Two things are deliberately absent. The stored stdout/stderr tails are
     post-mortem material for a person reading the run card, not an instruction to a worker.
     And the previous run's scratch directory is gone as far as this worker is concerned —
     every run gets its own — so naming it would be handing over something unopenable.
@@ -691,11 +691,10 @@ def build_rework_mention(
     continuous: bool = False,
     continuous_review_mode: bool = False,
 ) -> Optional[str]:
-    """The [AI 수정] prompt: rejection history section + the standard edit mention.
+    """The AI rework prompt: rejection history section + the standard edit mention.
 
-    0414 L0008 §2.6 pulled this out of ai_invoke_routes so the human [AI 수정] button and the
-    engine's automatic rework hop share ONE assembly. Kept in the route, the engine would
-    have grown a second copy, and two copies of a prompt always drift.
+    The human rework button and the engine's automatic rework hop share one assembly
+    to prevent prompt drift.
 
     The edit mention it wraps is the ordinary one, which matters: it reads
     doc_review_status == "rejected" and therefore offers edit_reason="rejected", and THAT is
@@ -730,7 +729,7 @@ def build_rework_mention(
     # re-applies the same item's WorkPlan pre-instruction — the
     # reviewer never sees this (its own prompt is a different assembly, review_mention.py),
     # only the worker being asked to fix the document does. May raise
-    # PreInstructionAttachmentError (fail-closed, the earlier implementation); the caller decides cleanup.
+    # PreInstructionAttachmentError (fail-closed); the caller decides cleanup.
     pre = _resolve_rework_pre_instruction(doc_id)
     if pre:
         mention = prepend_pre_instruction_section(

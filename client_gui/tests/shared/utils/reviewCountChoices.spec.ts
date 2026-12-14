@@ -26,8 +26,11 @@ describe('shared review-count choices', () => {
     expect([-1, 0, 1, 7].map(reviewCountKind)).toEqual(['until_pass', 'none', 'times', 'times'])
   })
 
-  it('is the rule the Inspector uses with the same hidden set, the same label keys and the same shown options', () => {
+  it('the Inspector reuses the shared hidden review-count set instead of duplicating it', () => {
     expect(AI_REVIEW_COUNT_HIDDEN).toBe(REVIEW_COUNT_HIDDEN)
+  })
+
+  it('the Inspector uses the same label keys and visible review-count options', () => {
     expect([-1, 0, 2].map(settingsReviewCountKey)).toEqual(['count.until_pass', 'count.none', 'count.times'])
     const options = cardSettingsChoiceOptions('review_count', [-1, 0, 1, 2, 3], 5)
     expect(visibleReviewCountOptions(options, '5').map(o => o.value)).toEqual(['0', '1', '2', '3', '5'])

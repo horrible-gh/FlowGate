@@ -6,6 +6,7 @@ import {
 
 const USERS = '/settings/manage/users'
 const LIST = 'GET /api/v1/system/users'
+const DETAIL = 'GET /api/v1/system/users/u2'
 const CONFIRM = '[data-testid="confirm-ok"]'
 const DRAWER = '[data-testid="user-drawer"]'
 const REFRESH_ERROR = '[data-testid="users-refresh-error"]'
@@ -28,7 +29,7 @@ const fillCreateForm = async (w: Awaited<ReturnType<typeof open>>) => {
 }
 
 describe('system users screen: workspace UI gone, guards kept', () => {
-  it('no workspace tile / filter / column / drawer chips / create picker; no disabled "준비 중" row', async () => {
+  it('no workspace tile / filter / column / drawer chips / create picker; no disabled "Preparing" row', async () => {
     const w = await open(USERS)
     expect(calls()).toEqual([LIST])
     expect(w.find('[data-testid="tile-nows"]').exists()).toBe(false)
@@ -81,7 +82,7 @@ describe('system users screen: workspace UI gone, guards kept', () => {
     await click(w, '[data-user="u2"]')
     await click(w, '[data-testid="drawer-disable"]')
     await click(w, CONFIRM)
-    expect(calls()).toEqual([LIST, 'POST /api/v1/system/users/u2/disable', LIST])
+    expect(calls()).toEqual([LIST, DETAIL, 'POST /api/v1/system/users/u2/disable', LIST])
     expect(w.get('[data-user="u2"]').classes()).toContain('dim')
     await click(w, '[data-testid="drawer-enable"]')
     expect(calls().slice(-2)).toEqual(['POST /api/v1/system/users/u2/enable', LIST])
@@ -109,7 +110,7 @@ describe('system users screen: a re-read that fails after a change is not a succ
     await click(w, '[data-testid="drawer-disable"]')
     server.failUsersGet = status
     await click(w, CONFIRM)
-    expect(calls()).toEqual([LIST, 'POST /api/v1/system/users/u2/disable', LIST])
+    expect(calls()).toEqual([LIST, DETAIL, 'POST /api/v1/system/users/u2/disable', LIST])
     expect(w.find(REFRESH_ERROR).exists()).toBe(true)
     expect(w.text()).toContain('사용자 목록을 다시 불러오지 못했습니다')
     expect(w.text()).toContain('결과를 확인하지 못했습니다')
@@ -150,7 +151,7 @@ describe('system users screen: a re-read that fails after a change is not a succ
     expect(w.get(DRAWER).classes()).not.toContain('on')
   })
 
-  it('create 201 then the re-read 500: the invite link (shown once) stays, no "생성됨", the error stays over the list', async () => {
+  it('create 201 then the re-read 500: the invite link (shown once) stays, no "Created", the error stays over the list', async () => {
     const w = await open(USERS)
     await fillCreateForm(w)
     server.failUsersGet = 500

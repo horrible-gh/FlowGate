@@ -16,7 +16,7 @@
 </template>
 
 <script lang="ts">
-// flowgate.v02test.0068 — the line icons of the approved Git tab mockup (v16, 9cn8mjxm), path for
+// the line icons of the approved Git tab mockup (v16, 9cn8mjxm), path for
 // path, so the tab draws the same shapes as the mockup instead of letter glyphs (⑂ ◫ ☷ ⟳).
 export const GIT_ICON_PATHS = {
   commit: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M3 12h6 M15 12h6',

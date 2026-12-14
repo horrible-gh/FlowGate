@@ -166,7 +166,7 @@ def dispose_group(group_id: str, reason_option: str = "", reason_detail: str = "
 
     # (atomicity): previously insert_document committed on its own and the
     # group_disposed event was written afterward. When the event failed (the FK bug
-    # below) the DC placeholder document was already committed, and the §2080 idempotency guard then
+    # below) the DC placeholder document was already committed, and the idempotency guard then
     # refused to retry — leaving a half-disposed "zombie" group. Wrap the document
     # creation, review-status reset, and the event in ONE transaction (re-entrant: the
     # inner insert_document/insert_group_event reuse this txn) so a failure rolls back

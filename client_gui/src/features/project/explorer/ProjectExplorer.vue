@@ -10,7 +10,7 @@
     <!-- No visible title row: the surrounding Dock tab already names this view
          . Search and refresh share one compact row. -->
     <div class="project-explorer-search" :class="{ 'is-unavailable': !hasRoots }">
-      <!-- flowgate.v02test.0077: Enter in the search opens what an id names — the card of `F77-12` (its Flow opened,
+      <!-- Enter in the search opens what an id names — the card of `F77-12` (its Flow opened,
            the card selected), else the one Flow `F77` / `77` names. A name search keeps Enter as it was (nothing). -->
       <div class="project-explorer-search-field" @keydown.enter="onSearchEnter">
         <Input
@@ -54,7 +54,7 @@
       {{ t('gui.designer.archive.include') }}
     </label>
 
-    <!-- flowgate.v02test.0077: the card a card id (`F77-12`, `flowgate.v02test.F77-12`, `#12` in the open Flow) names,
+    <!-- the card a card id (`F77-12`, `flowgate.v02test.F77-12`, `#12` in the open Flow) names,
          above the tree that shows its Flow. The first one is what Enter opens; a click opens any of them. -->
     <div
       v-if="cardSearch && isSearching && cardMatches.length > 0"
@@ -62,7 +62,7 @@
       data-test="project-explorer-card-results"
     >
       <div class="project-explorer-cards-head">{{ t('gui.designer.project_explorer.cards') }}</div>
-      <!-- F148-5: the same number in several open Projects: one group per Project, the active tab's Project first. -->
+      <!-- the same number in several open Projects: one group per Project, the active tab's Project first. -->
       <template v-for="group in cardGroups" :key="group.projectId">
         <div v-if="cardGroups.length > 1" class="project-explorer-cards-project" data-test="project-explorer-card-project">{{ group.name }}</div>
         <button
@@ -83,7 +83,7 @@
     </div>
 
     <div class="project-explorer-body">
-      <!-- flowgate.v02test.0090 F90-33 (Q 659): before 열기 there is no Project. The panel says so and its button opens
+      <!-- before a project is opened there is no Project. The panel says so and its button opens
            the existing project window (the taskbar's [프로젝트 열기]); nothing is read here until a Project is open. -->
       <EmptyState
         v-if="!hasRoots"
@@ -168,7 +168,7 @@
           />
         </template>
       </template>
-      <!-- F148-5: one root per open Project; the active tab's Project has the left band. A folded root reads nothing. -->
+      <!-- one root per open Project; the active tab's Project has the left band. A folded root reads nothing. -->
       <div v-else class="project-explorer-roots" data-explorer-roots>
         <ProjectTree
           v-for="root in shownRoots"
@@ -282,9 +282,9 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    /** Project to show. Omitted (undefined) = follow the app's current Project. F148-5: with `projectIds`, the active tab's Project. */
+    /** Project to show. Omitted (undefined) = follow the app's current Project. With `projectIds`, the active tab's Project. */
     projectId?: string | null
-    /** F148-5: the open Projects, one root each. Omitted = the one Project of `projectId` (mobile and others). */
+    /** the open Projects, one root each. Omitted = the one Project of `projectId` (mobile and others). */
     projectIds?: readonly string[] | null
     /** The Flow the Designer currently has open. Owned by the Designer, not by this part. */
     activeFlowId?: string | null
@@ -293,7 +293,7 @@ const props = withDefaults(
     /** Show final-approved / discarded Flows too (the Dashboard's "show" variant). */
     includeTerminal?: boolean
     /**
-     * Makes the refresh button unavailable while the tree stays usable (the earlier implementation: the Designer's
+     * Makes the refresh button unavailable while the tree stays usable (the Designer's
      * initial state with no work target). The search stays available whenever a Project is open
      * (0044). Set by the Designer, not by this part.
      */
@@ -304,7 +304,7 @@ const props = withDefaults(
      * selection it sets is reported upward like a click.
      */
     request?: ExplorerStateRequest | null
-    /** F150-2: one open root to read again (a row menu changed a Project other than the active tab's). */
+    /** one open root to read again (a row menu changed a Project other than the active tab's). */
     rootRefresh?: ExplorerRootRefresh | null
     /**
      * the Designer's own read of this Project's tree failed (the F5 restore's complete
@@ -313,12 +313,12 @@ const props = withDefaults(
      */
     restoreError?: string | null
     /**
-     * F91-4: whether a card id (`F77-12`, `#12`) in the search also asks the server for that card and lists it above the
+     * whether a card id (`F77-12`, `#12`) in the search also asks the server for that card and lists it above the
      * tree (its click / Enter opens the card in the Designer). false = the search stays a Flow search only: no card
      * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
      */
     cardSearch?: boolean
-    /** F91-19: run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    /** run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
     activityMarks?: boolean
   }>(),
   {
@@ -340,7 +340,7 @@ const emit = defineEmits<{
   'select-group': [payload: ProjectExplorerGroupEvent]
   'select-flow': [payload: ProjectExplorerFlowEvent]
   'activate-flow': [payload: ProjectExplorerFlowEvent]
-  /** F148-5: 새 그룹 from the root of an open Project that is not the active tab's. */
+  /** New group from the root of an open Project that is not the active tab's. */
   'new-group': [projectId: string]
   /** Every change of the user's selection, including the reset on a Project change. */
   'update:selection': [selection: ExplorerSelection]
@@ -358,7 +358,7 @@ const projectId = computed<string | null>(() =>
   props.projectId === undefined ? projectStore.currentProjectId : props.projectId,
 )
 
-// F148-5: several roots (the Designer) or the one Project of `projectId` (as before).
+// several roots (the Designer) or the one Project of `projectId` (as before).
 const multi = computed(() => props.projectIds !== undefined && props.projectIds !== null)
 const rootIds = computed<string[]>(() => {
   if (multi.value) return [...props.projectIds!]
@@ -415,10 +415,10 @@ const includeArchived = ref(false)
 const query = ref('')
 const isSearching = computed(() => query.value.trim().length > 0)
 
-// The user's own pick, never derived from the Project context (0039 0001-R §4): opening the
+// The user's own pick, never derived from the Project context: opening the
 // Designer on a Project shows its tree with nothing selected and no current mark; only a
 // click / key on a row sets this, and a Project change clears it again.
-// flowgate.v02.0040: the one exception is the user's own "열기" in the Project Dialog — that
+// the one exception is the user's own "열기" in the Project Dialog — that
 // is an explicit choice, handed over once through the store (see the Project watch below).
 // the Designer's File menu (Group / Flow Open, recent items, a new Group / Flow,
 // Group Close) sets it too, through the `request` prop — also the user's own choice.
@@ -428,8 +428,8 @@ const selection = ref<ExplorerSelection>(null)
 //. Only changes are reported: entering the Designer emits nothing.
 watch(selection, (next) => emit('update:selection', next))
 
-// flowgate.v02test.0090 F90-33 (Q 659): the no-Project state's button opens the same project window as the taskbar's
-// [프로젝트 열기] (DesignerShell onTaskbarPin). The window reads the list itself; 열기 there sets the current Project.
+// the no-Project state's button opens the same project window as the taskbar's
+// [Open project] (DesignerShell onTaskbarPin). The window reads the list itself; Open there sets the current Project.
 function openProjectWindow() {
   projectStore.openDialog({ window: true })
 }
@@ -482,8 +482,8 @@ function shownRoot(pid: string, project: ExplorerProject, filtered: FilteredExpl
   }
 }
 
-// flowgate.v02test.0077: `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
-// F148-5: a number search shows the active tab's Project first. A root not read yet stays while no query hides its name.
+// `#12` names a card of the Flow the Designer has open, so that Flow is the search's context.
+// a number search shows the active tab's Project first. A root not read yet stays while no query hides its name.
 const shownRoots = computed<ShownRoot[]>(() => {
   const q = normalizeExplorerQuery(query.value)
   const list: ShownRoot[] = []
@@ -502,10 +502,10 @@ const shownRoots = computed<ShownRoot[]>(() => {
 
 const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
-// ── Card ids (flowgate.v02test.0077, 0005-T §4) ─────────────────────────────
-// A card id is resolved by the server (the exact match of the document search, 0004-TR §3.4); the tree itself only
+// ── Card ids ─────────────────────────────
+// A card id is resolved by the server (the exact match of the document search); the tree itself only
 // knows Flow numbers. A read starts a moment after the last key so typing `F77-12` does not ask for `F77-1` too, and
-// only the answer to the latest query is kept. F148-5: every open Project is asked; the answers are grouped by Project.
+// only the answer to the latest query is kept. Every open Project is asked; the answers are grouped by Project.
 type ProjectCardMatch = CardRefMatch & { projectId: string }
 const CARD_LOOKUP_DELAY_MS = 150
 const cardMatches = ref<ProjectCardMatch[]>([])
@@ -576,7 +576,7 @@ function locateFlow(flowId: string, pid?: string): { flow: ExplorerFlow; pid: st
 }
 
 // The window event the Designer shows one card with (its Flow opened or activated, the card selected once its Graph
-// is shown) — `OPEN_CARD_EVENT` of the Inspector's verification model, the same contract the `검증` line's [→] uses.
+// is shown) — `OPEN_CARD_EVENT` of the Inspector's verification model, the same contract the `Verification` line's [→] uses.
 const OPEN_CARD_EVENT = 'fg:open_card'
 
 /** Opens the card's Flow (selected here, opened by the Designer like a double click) and selects the card. */
@@ -599,7 +599,7 @@ function onSearchEnter(event: KeyboardEvent) {
     openCard(first)
     return
   }
-  // One Flow the number names; F148-5: when several Projects have it, the one of the active tab's Project.
+  // One Flow the number names; when several Projects have it, the one of the active tab's Project.
   const named = shownRoots.value.flatMap((root) => (root.filtered?.idMatchIds ?? []).map((flowId) => ({ flowId, pid: root.pid })))
   const own = named.filter((item) => item.pid === projectId.value)
   const target = named.length === 1 ? named[0] : own.length === 1 ? own[0] : null
@@ -731,9 +731,9 @@ function rowInTree(row: ContextRowRef): boolean {
 }
 
 /**
- * A right click on a row (the innermost row first), or a Group's ⋯ button (v02gui.0027: the click event, anchored at
- * the button): only the menu opens, nothing is selected or toggled. F148-5: a root's ⋯ button opens its menu
- * (새 그룹 · 새로 고침 · 프로젝트 닫기); F150: a right click on the root opens the same menu.
+ * A right click on a row (the innermost row first), or a Group's ⋯ button (the click event, anchored at
+ * the button): only the menu opens, nothing is selected or toggled. a root's ⋯ button opens its menu
+ * (New group · Refresh · Close project); a right click on the root opens the same menu.
  */
 function onContext(
   event: MouseEvent,
@@ -745,8 +745,8 @@ function onContext(
   const target: ContextRowRef = row.kind === 'project'
     ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
     : row.kind === 'group'
-      // v02gui.0027: the Group's archive state as this row shows it (the menu offers Archive Group or Restore Group).
-      // v02gui.0027 (0008-T): and its server Flow count, which the Delete Group item says ahead of a delete.
+      // the Group's archive state as this row shows it (the menu offers Archive Group or Restore Group).
+      // and its server Flow count, which the Delete Group item says ahead of a delete.
       ? { kind: 'group', projectId: pid, groupId: row.group.id, archived: !!row.group.archived,
           ...(typeof row.group.flowTotal === 'number' ? { flowTotal: row.group.flowTotal } : {}) }
       : { kind: 'flow', projectId: pid, groupId: row.flow.groupId, flowId: row.flow.id }
@@ -760,7 +760,7 @@ function onContext(
 
 // Double click / Enter. The Flow is also selected (the user pointed at it), but whether it
 // becomes the ACTIVE Flow is the Designer's call — it answers through `activeFlowId`.
-// F148-5: the Flow's own Project goes with it (CenterFlowOpenRequest.projectId).
+// the Flow's own Project goes with it (CenterFlowOpenRequest.projectId).
 function onActivateFlow(flow: ExplorerFlow, pid: string) {
   selection.value = { kind: 'flow', id: flow.id }
   emit('activate-flow', flowEvent(flow, pid))
@@ -769,7 +769,7 @@ function onActivateFlow(flow: ExplorerFlow, pid: string) {
 // ── Loading ──────────────────────────────────────────────────────────────────
 // Data comes from the project store's fetchGroupTree (cache + inflight join), the one tree
 // request path v0.2 screens share. The first load may answer from the store cache;
-// refresh/retry/refreshToken force a fresh read. F148-5: only an open (unfolded) root reads its tree and follows its
+// refresh/retry/refreshToken force a fresh read. Only an open (unfolded) root reads its tree and follows its
 // Project's connection; folding it stops both.
 
 // The Project whose tree this part has switched to (one-Project mode, set by the Project watch below). The
@@ -939,7 +939,7 @@ watch(
   { immediate: true },
 )
 
-// F148-5: the folded roots, so the Designer's own tree subscription (useFlowArchive) stops for them too.
+// the folded roots, so the Designer's own tree subscription (useFlowArchive) stops for them too.
 const foldedHere = new Set<string>()
 watch(
   [() => liveRootIds.value.join('\n'), () => rootIds.value.join('\n')],
@@ -958,7 +958,7 @@ watch(
   { immediate: true },
 )
 
-// F148-5: a Flow number (`F77`) is asked of every open Project. A root whose tree lacks a Flow the server names reads
+// a Flow number (`F77`) is asked of every open Project. A root whose tree lacks a Flow the server names reads
 // again; a folded one opens for this search.
 let flowSeq = 0
 let flowTimer: ReturnType<typeof setTimeout> | null = null
@@ -1009,7 +1009,7 @@ onBeforeUnmount(() => {
   clearFlowLookup()
 })
 
-// F148-5: a closed root takes its selection with it.
+// a closed root takes its selection with it.
 watch(rootNodeIds, (ids) => {
   const selected = selection.value
   if (!multi.value || !selected) return
@@ -1021,17 +1021,17 @@ watch(
   () => props.refreshToken,
   (next, prev) => {
     if (next === prev) return
-    // F150-5: any open Project's change (another session's event too) bumps it, so every open root reads again.
+    // any open Project's change (another session's event too) bumps it, so every open root reads again.
     refresh()
   },
 )
 
-// flowgate.v02.0043: 열기 of the Project this part already shows (File › Project Open… / Recent
+// Open of the Project this part already shows (File › Project Open… / Recent
 // Project from inside the Designer) changes no Project, so the Project watch above never
 // runs; the one-shot signal is taken here instead and selects the Project root the same way.
 // A signal for another Project is not touched: the Project watch takes it when it switches.
 // A search with no result hides the root row too, so such a search is cleared first.
-// F148-5: with several roots, 열기 adds the root (or finds the open one); the root is unfolded, selected and
+// with several roots, Open adds the root (or finds the open one); the root is unfolded, selected and
 // scrolled into view. No tab is closed.
 // The signal can come before the new root reaches `projectIds`, so the roots are watched too.
 watch(
@@ -1075,7 +1075,7 @@ watch(
   },
 )
 
-// F150-2: that Project's root reads again; a folded root reads when it is opened.
+// that Project's root reads again; a folded root reads when it is opened.
 watch(
   () => props.rootRefresh,
   (next) => {
@@ -1083,7 +1083,7 @@ watch(
   },
 )
 
-// F148-5: a Group made from another Project's root: that root opens and reads again, and the Group is selected.
+// a Group made from another Project's root: that root opens and reads again, and the Group is selected.
 function showCreatedGroup(pid: string, groupId: string) {
   if (!rootIds.value.includes(pid)) return
   const target = { kind: 'group' as const, id: groupId }

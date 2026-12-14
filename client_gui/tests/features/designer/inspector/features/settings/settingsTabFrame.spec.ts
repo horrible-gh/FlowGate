@@ -24,7 +24,7 @@ const openTab = async (w: VueWrapper, label: string) => {
 }
 
 describe('settings tab in the Frame (real registry, on a sequence Flow)', () => {
-  it('a sequence step Node with a document: 설정 is the tab right after 문서; it reads nothing until opened', async () => {
+  it('a sequence step Node with a document: Settings is the tab right after Document; it reads nothing until opened', async () => {
     const { wrapper: w } = await mountFrame(selectionOf(SEQUENCE_GRAPH, STARTED.id))
     const server = serveSequenceSettings()
     expect(tabLabels(w).slice(0, 2)).toEqual(['문서', '설정'])
@@ -59,7 +59,7 @@ describe('settings tab in the Frame (real registry, on a sequence Flow)', () => 
   it.each([
     ['graph', ['settings', 'testRunSettings'], 'card'],
     ['graphGate', ['checkSettings'], null],
-    ['unassigned', ['requirementSettings'], null],
+    ['unassigned', [], null],
     ['conflict', [], null],
   ] as const)('the %s fixture: its settings parts, no v0.1 sequence read', async (name, parts, source) => {
     const { wrapper: w } = await mountFrame(SELECTIONS[name])
@@ -71,14 +71,14 @@ describe('settings tab in the Frame (real registry, on a sequence Flow)', () => 
     expect(server.sequence.requests).toHaveLength(0)
   })
 
-  it('the empty 설정 tab (a conflict Flow’s document) says nothing', async () => {
+  it('the empty Settings tab (a conflict Flow’s document) says nothing', async () => {
     const { wrapper: w } = await mountFrame(SELECTIONS.conflict)
     await openTab(w, '설정')
     expect(w.get('[data-test="designer-inspector-tab-state"]').text()).toBe('')
     expect(w.text()).not.toContain('실행 설정')
   })
 
-  it('R/B, AC and WP cards on a sequence Flow: no sequence run settings; R/B and AC draw their own, WP has none', async () => {
+  it('R/B, AC and WP cards on a sequence Flow: no sequence run settings; only AC draws settings; historical R/B delegation and WP have none', async () => {
     const card = (id: string, type: string, kind: string): FlowGraphNode => ({
       id,
       kind: kind as FlowGraphNode['kind'],
@@ -91,7 +91,7 @@ describe('settings tab in the Frame (real registry, on a sequence Flow)', () => 
       slot: { itemId: 50 + id.length, itemSeq: 1, order: 1, type, label: type, derivedStatus: 'done', protected: true, sourceWpCardId: null },
     })
     const graph: FlowGraph = { ...SEQUENCE_GRAPH, nodes: [ROOT, card('wp', 'WP', 'plan'), card('acx', 'AC', 'approval'), card('bbbb', 'B', 'requirement')] }
-    const expected: Record<string, string[]> = { [ROOT.id]: ['requirementSettings'], wp: [], acx: ['checkSettings'], bbbb: ['requirementSettings'] }
+    const expected: Record<string, string[]> = { [ROOT.id]: [], wp: [], acx: ['checkSettings'], bbbb: [] }
     for (const node of graph.nodes) {
       const { wrapper: w } = await mountFrame(selectionOf(graph, node.id))
       const server = serveSequenceSettings()

@@ -144,7 +144,7 @@ describe('which turns count as the reply of a run', () => {
     data.turns[RUNS_CHAT_A].push(turn(2, 'ai', 'other answer', null, { sourceRunId: 'other' }), turn(3, 'ai', ' \n ', null, { sourceRunId: 'r1' }))
     await time.tick()
     expect(statusCodes(session)).toEqual(['run_no_reply'])
-    // F175-2: every end of the tracked run reads the settings again (a cancelled edit-once comes back, a used one goes).
+    // every end of the tracked run reads the settings again (a cancelled edit-once comes back, a used one goes).
     expect(countOf('fetchChatSettings')).toBe(n + 1)
   })
 

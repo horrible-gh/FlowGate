@@ -6,7 +6,7 @@ import {
 import { PLAN_DOC, PLAN_FLOW } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
 
 // The model of a work plan a person writes while its Flow runs: which plan is its run card's own, its content lock,
-// the [제출] state and why a [제출] was refused.
+// the [Submit] state and why a [Submit] was refused.
 const own = (fields: Partial<WorkPlanRunCard> = {}): WorkPlanRunCard => ({
   flowId: PLAN_FLOW,
   nodeKey: 'gn_wp',

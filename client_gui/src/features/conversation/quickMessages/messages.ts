@@ -1,4 +1,4 @@
-// Screen strings of the chat quick message row (flowgate.v02test.0072), merged under `gui.quickMessages`.
+// Screen strings of the chat quick message row, merged under `gui.quickMessages`.
 // Card 2: the row itself. Card 3: ＋ 추가 / ✎ 편집 / the add-edit window / delete confirm / failure notices.
 
 const ko = {

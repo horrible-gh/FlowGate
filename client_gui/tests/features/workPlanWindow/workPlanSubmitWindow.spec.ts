@@ -5,15 +5,16 @@ import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { serveDeploy } from '@testkit/seed/features/workPlanWindow/omitDeployHost'
 import {
-  PLAN_DOC, PLAN_FLOW, click, mountWindows, open, q, resetWindows, row, servePlan, typeInto, type PlanServer,
+  PLAN_DOC, PLAN_FLOW, card, click, mountWindows, open, q, resetWindows, row, servePlan, typeInto, type PlanServer,
 } from '@testkit/seed/features/workPlanWindow/planEditHost'
 import { planReadAnswer } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
+import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
 // The work plan window of a WP card a person writes while its Flow runs, opened the way the card's 「작업계획」 line opens it
 // (the Flow's verdict as `external`, the card as `card`, the Flow told through `submitted`): the person edits, saves and
-// [제출]s it; the card's own running execution locks it, the Flow's AI run on another document does not; a rejected plan's
-// [제출] is mark_revised; an ownership conflict locks it; a plan whose card is not waiting on it stays read only.
+// [Submit]s it; the card's own running execution locks it, the Flow's AI run on another document does not; a rejected plan's
+// [Submit] is mark_revised; an ownership conflict locks it; a plan whose card is not waiting on it stays read only.
 const SUBMIT_ROUTE = 'POST /api/v1/flows/:flow/nodes/:node/slots/:slot/document'
 const REVISED_ROUTE = 'POST /api/v1/documents/:doc/review_transitions/mark_revised'
 const SUBMIT_PATH = `/api/v1/flows/${encodeURIComponent(PLAN_FLOW)}/nodes/gn_wp/slots/plan/document`
@@ -52,7 +53,7 @@ const posts = () => apiFake.requests.filter((request) => request.method === 'POS
 const openFromCard = () => open({ external: () => 'read_only', card: () => runCard, submitted })
 
 describe('a person’s WP while its Flow runs', () => {
-  it('revision view of a running Flow, the card open: edit → [저장] → automatic registration (the card line write, no body) → the Flow is read again', async () => {
+  it('revision view of a running Flow, the card open: edit → [Save] → automatic registration (the card line write, no body) → the Flow is read again', async () => {
     await openFromCard()
     // Not 'read_only' / 'run_locked' any more.
     expect(q('wp-edit-lock')).toBeNull()
@@ -80,7 +81,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(posts()).toEqual([])
   })
 
-  it('a plan whose card waits on nothing (no node run, or done) stays read only in the revision view, with no [제출]', async () => {
+  it('a plan whose card waits on nothing (no node run, or done) stays read only in the revision view, with no [Submit]', async () => {
     runCard.status = null
     await openFromCard()
     expect(q('wp-edit-lock')!.dataset.reason).toBe('read_only')
@@ -99,7 +100,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(disabled(q('wp-edit-save'))).toBe(true)
   })
 
-  it('a rejected plan of a card in review: edit → [저장] → automatic registration is mark_revised', async () => {
+  it('a rejected plan of a card in review: edit → [Save] → automatic registration is mark_revised', async () => {
     plan.answer = planReadAnswer({ status: 'open', doc_review_status: 'rejected' })
     runCard.status = 'review'
     runCard.resultDocId = PLAN_DOC
@@ -112,7 +113,7 @@ describe('a person’s WP while its Flow runs', () => {
     expect(q('wp-edit-notice')!.dataset.key).toBe('submitted')
   })
 
-  it('a refused [제출] says why (작업 0세트: 422 empty_body) and the plan stays editable', async () => {
+  it('a refused [Submit] says why (Work 0sets: 422 empty_body) and the plan stays editable', async () => {
     apiFake.on(SUBMIT_ROUTE, httpError(422, { ok: false, error: { code: 'invalid_request', message: 'x', params: { errors: [{ field: 'content', reason: 'empty_body' }] } } }))
     await openFromCard()
     await click(q('wp-edit-save'))
@@ -122,12 +123,12 @@ describe('a person’s WP while its Flow runs', () => {
     expect(disabled(note())).toBe(false)
   })
 
-  it('「지시 생략」 stays a structure action: off in the revision view while the content is editable', async () => {
+  it('instruction omission remains locked for a started card, while an unstarted card in an editable plan can configure it', async () => {
+    plan.answer = planReadAnswer({ status: 'draft', doc_review_status: null, step_execution_status: [{ card_id: 'c_t1', step_key: 'T#1', started: true }] })
     await openFromCard()
     expect(disabled(note())).toBe(false)
-    const omit = q('wp-edit-step-omit', row('c_t2|main')!)
-    expect(omit).not.toBeNull()
-    expect(disabled(omit)).toBe(true)
+    expect(disabled(q('wp-edit-instruction-mode', card('c_t1')!))).toBe(true)
+    expect(disabled(q('wp-edit-instruction-mode', card('c_t2')!))).toBe(false)
   })
 
   it('failed PUT never registers a result and keeps the edits', async () => {
@@ -140,6 +141,8 @@ describe('a person’s WP while its Flow runs', () => {
   })
 
   it('registration failure retries through Save without writing the saved body twice', async () => {
+    const clock = fakeClock()
+    apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
     apiFake.on(SUBMIT_ROUTE, httpError(503, {}), () => apiFake.ok(SUBMITTED))
     await openFromCard()
     await typeInto(note(), 'retry saved plan')
@@ -150,6 +153,8 @@ describe('a person’s WP while its Flow runs', () => {
     expect(plan.saves()).toHaveLength(1)
     expect(posts()).toEqual([[SUBMIT_PATH, { content: null }], [SUBMIT_PATH, { content: null }]])
     expect(disabled(q('wp-edit-save'))).toBe(true)
+    await clock.advance(5000)
+    await settle(6)
   })
 
   it('locks Save during automatic registration and ignores repeated clicks', async () => {

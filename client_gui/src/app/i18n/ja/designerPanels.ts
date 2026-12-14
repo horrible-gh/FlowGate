@@ -120,26 +120,26 @@ export default {
       restart: '再開',
       review_ai: 'レビューAI',
       review_count: 'レビュー回数',
-      // flowgate.v02test.0081: the time settings are kept in seconds and drawn as [number][unit ▾].
+      // the time settings are kept in seconds and drawn as [number][unit ▾].
       time_limit_sec: '実行制限時間',
-      // flowgate.v02test.0053 0003-T: the two 검증 options of a work card (실행 AI's advanced settings).
+      // the two verification options of a work card (Run AI's advanced settings).
       verify_max_runs: '検証 最大回数',
       verify_run_sec: '検証 1回の時間',
-      // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
+      // a test card's time settings (the test run work AI's ⚙).
       ai_judge_mode: 'AI 判定',
       ai_judge_run_sec: '1回の時間',
       ai_judge_runs: '回数',
-      // flowgate.v02test.0081: the [number][unit ▾] boxes (InspectorDurationInput).
+      // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: '時間', minute: '分', second: '秒', part_hour: '{n}時間', part_minute: '{n}分', part_second: '{n}秒', clamped_min: '最小値 {value} に合わせました', clamped_max: '最大値 {value} に合わせました', amount: '{label} 数値', unit: '{label} 単位' },
       review_basis: 'レビュー基準',
-      // flowgate.v02.0053 T#7 — the 테스트 card's 시나리오 작성 block and a refused change's icon name.
+      // the test card's Write scenario block and a refused change's icon name.
       scenario_title: 'シナリオ作成',
       writer_ai: '作成AI',
       failed: '保存失敗',
     },
   },
   // Designer top band (Header / Menu Bar / Toolbar). No shortcut text on
-  // purpose (0007-T §7).
+  // purpose.
   top: {
     menubar_label: 'メニュー',
     toolbar_label: 'ツールバー',
@@ -158,7 +158,7 @@ export default {
       },
       project_only: 'プロジェクト {name} のタスクです。実行数は実行中のAIタスクのみです。',
       empty_runs: '実行・待機・結果回収中のタスクはありません。',
-      // flowgate.v02test.0042 — a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
+      // a card result's merge waiting in a Flow (its 'merge · conflict' tab opens from [Open]).
       merge: {
         needs_choice: '「{title}」カードのマージ競合 — 選択が必要',
         failed: '「{title}」カードのマージ失敗 — 選択が必要',
@@ -167,7 +167,7 @@ export default {
         catching_up: '「{title}」カードのマージ進行中',
         open: '開く',
       },
-      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
       qa_open: '質問文書を開く',
       empty_ai: 'AI通知はありません。',
@@ -335,7 +335,7 @@ export default {
     run_completed_ack: 'すでに完了した実行のため、コマンドは何も行いませんでした。新しい構成を確定すると再度実行できます。',
     run_requested: '要求 {n}',
     run_waiting_cards: '次のカード {n} 件待ち',
-    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
     run_qa_responding: '実行中 · Q回答中',
     run_qa_responders: 'Q回答: {cards}',
     bell_ai_running: 'フローでAI実行中',
@@ -447,7 +447,7 @@ export default {
     base_branch: 'ベースブランチ',
     base_branch_required: 'ベースブランチを選択してください。',
     base_branch_failed: 'ベースブランチを読み込めませんでした。',
-    // flowgate.v02gui.0020 — remote-only base branches in 새 플로우 (mock ①).
+    // remote-only base branches in New Flow (mock ①).
     remote_group: 'リモートのみ',
     remote_needed: '取得が必要',
     remote_selected: 'リモートブランチです。取得してからフローを作成できます。',

@@ -198,7 +198,7 @@ def assert_sequence_notes_fit(new_items: list[dict]) -> None:
 
 
 def assert_sequence_item_sources(new_items: list[dict]) -> None:
-    """Refuse a revision number that names no document (0399 DB0012 §5 invariant 2).
+    """Refuse a revision number that names no document.
 
     The same rule is a CHECK constraint in the postgres/mysql schema. Catching it here as
     well is not redundancy for its own sake: it turns a raw driver error into the reason,

@@ -29,14 +29,14 @@ afterEach(() => setCurrentUserWithCaps(null))
 
 describe('a non-administrator opening an administrator address directly', () => {
   for (const [label, person] of NON_ADMINS) {
-    it.each(ADMIN_URLS)(`${label}: %s is replaced by the overview with the no-access notice and no request`, async (url) => {
+    it.each(ADMIN_URLS)(`${label}: %s is replaced by the overview with the no-access notice and no management request`, async (url) => {
       setCurrentUserWithCaps(person)
       const w = await enterDirectly(url)
       expect(router.currentRoute.value.fullPath).toBe('/settings')
       expect(shownUrl()).toBe('/app/settings')
       expect(w.get('[data-testid="settings-access-notice"]').text()).toContain('이 화면을 열 권한이 없어')
       expectNoManagementDom(w)
-      expect(requestLines()).toEqual([])
+      expectOnlyPermissionListReads(requestLines())
     })
   }
 
@@ -61,7 +61,7 @@ describe('a non-administrator opening an administrator address directly', () => 
     expect(router.currentRoute.value.fullPath).toBe('/settings')
     expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
     expectNoManagementDom(w)
-    expect(requestLines()).toEqual([])
+    expectOnlyPermissionListReads(requestLines())
   })
 
   it('the notice is shown once: leaving and coming back to the overview drops it', async () => {

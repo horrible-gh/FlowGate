@@ -21,7 +21,7 @@ describe('Flow tab merge conflict', () => {
 })
 
 describe('archived Flow tab', () => {
-  it('is dimmed with the archive icon and its "아카이브됨" tooltip; the active one too', async () => {
+  it('is dimmed with the archive icon and its "Archived" tooltip; the active one too', async () => {
     const w = await mountMarks({ archived: { a: true, b: true, c: false } })
     for (const id of ['a', 'b']) {
       const tab = tabOf(w, id)
@@ -59,7 +59,7 @@ describe('ended run mark', () => {
     expect(mark.find(glyph).exists()).toBe(true)
   })
 
-  it('gives way to a running mark and names an unknown reason "실행 끝남"', async () => {
+  it('gives way to a running mark and names an unknown reason "Run ended"', async () => {
     const w = await mountMarks({ runEnds: { b: { tone: 'neutral', reason: 'whatever' } } })
     expect(tabOf(w, 'b').get('[data-test="designer-flow-tab-run-end"]').attributes('title')).toBe('실행 끝남')
     await w.setProps({ runStates: { b: 'running' } })

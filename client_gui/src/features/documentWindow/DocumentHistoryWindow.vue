@@ -123,7 +123,7 @@
 
 <script setup lang="ts">
 // a document's review·rejection history in its own modeless window (CH): the v0.1
-// '검수·반려 전체보기' dialog (QaReviewHistoryDialog.vue — rejections, AI reviews and the AI responses to the
+// 'Review·View all rejections' dialog (QaReviewHistoryDialog.vue — rejections, AI reviews and the AI responses to the
 // rejections on one timeline, newest first, with the "전체" / "반려" / "AI 검수" filter and the fold of each entry)
 // brought to v0.2 on ModelessShell, the document windows' look. Opened from the history button of a
 // document line (openDocumentHistoryWindow); one window per document. Read through `@/features/document`
@@ -187,7 +187,7 @@ async function reload(): Promise<void> {
   }
 }
 
-// F81-9: a TS document never shows a stored 「지시서」 role in its title (documentTitleShown).
+// a TS document never shows a stored 「지시서」 role in its title (documentTitleShown).
 const title = computed(() => documentTitleShown(history.value?.record.title, history.value?.record.typeCode, t('gui.document_window.scenario_title')) || props.win.docId)
 
 // --- The timeline and the filter --------------------------------------------------------------------

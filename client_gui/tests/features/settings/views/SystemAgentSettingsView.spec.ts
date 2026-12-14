@@ -8,6 +8,8 @@ import {
 } from '@testkit/seed/features/settings/views/systemSession'
 import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 
 const AGENTS = '/settings/system/agents'
 const LIST = 'GET /api/v1/system/agents'
@@ -78,7 +80,7 @@ describe('system agents list', () => {
     expect(rows[0].get('[data-edit-agent]').attributes('title')).toBe('수정')
     expect(rows[0].get('[data-edit-agent]').attributes('aria-label')).toBe('build-online 수정')
     expect(rows[0].findAll('button')).toHaveLength(2)
-    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'env', 'voice'])
+    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
   })
 
   it('disabled takes priority; incompatible and revoked are never presented as online; edit has read-only status and OS', async () => {
@@ -153,11 +155,13 @@ describe('system agents deletion and failed confirmation', () => {
   })
 
   it.each([403, 503])('PATCH and DELETE %i retain input and rows without success', async (status) => {
+    const clock = fakeClock()
     const w = await open(AGENTS)
     await pick(w, 'agt_e_new')
     await typeInto(w, '[data-testid="edit-name"]', 'kept-input')
     server.failNext(/^PATCH /, status, { detail: 'refused' })
     await click(w, '[data-testid="edit-save"]')
+    if (status === 503) await restoreConnection(clock)
     expect(editName(w)).toBe('kept-input')
     expect(server.find('agt_e_new')!.name).toBe('fresh-remote')
     expect(w.get('[data-testid="agent-action-error"]').text()).toBeTruthy()
@@ -166,6 +170,7 @@ describe('system agents deletion and failed confirmation', () => {
     await deleteRow(w)
     server.failNext(/^DELETE /, status, { detail: 'refused' })
     await click(w, '[data-testid="agent-confirm-ok"]')
+    if (status === 503) await restoreConnection(clock)
     expect(w.find('[data-agent="agt_e_new"]').exists()).toBe(true)
     expect(w.get('[data-testid="agent-action-error"]').text()).toBeTruthy()
     expect(toastText(w)).toBe('')

@@ -277,7 +277,7 @@ def validate(
             errors.append(_error("count_out_of_range", f"{loc}.count",
                                  min=COUNT_MIN, max=COUNT_MAX))
         elif count > 0 and enforce_provider_scope and _is_retired_type(code):
-            # F99-5: a write (create / save / inbox) never expands a new T2 (→ TR2) card.
+            # a write (create / save / inbox) never expands a new T2 (→ TR2) card.
             # A plan already on disk (load_body, enforce_provider_scope=False) still opens.
             errors.append(_error("type_retired", f"{loc}.count", code=code))
     if errors:
@@ -624,14 +624,14 @@ INSTRUCTION_MODE_DESIGN_TYPES = ("D", "P", "L", "DB")
 
 def instruction_mode_allowed(step: dict) -> bool:
     """The step carries its card's instruction choice (``instruction_mode``): an N/T instruction step, or a
-    D/P/L/DB design step, whose own pre-instruction is the card's 설계 지시 (DS) line (T0017 rework)."""
+    D/P/L/DB design step, whose own pre-instruction is the card's Design instruction (DS) line."""
     return (card_stages.is_instruction(step) or (step.get("type") in INSTRUCTION_MODE_PAIR_TYPES and step.get("pair_role") == "instruction")
             or (step.get("type") in INSTRUCTION_MODE_DESIGN_TYPES and step.get("pair_role") == "single"))
 
 
 def instruction_omitted(step: dict) -> bool:
     """A stored N/T instruction remains intact but contributes no execution stage. An omitted design card's step
-    is not this: it is the card's 설계서 and still runs; only the card's 설계 지시 stage goes."""
+    is not this: it is the card's Design document and still runs; only the card's Design instruction stage goes."""
     return (instruction_mode_allowed(step) and step.get("pair_role") == "instruction"
             and step.get("instruction_mode") == "omit")
 
@@ -643,7 +643,7 @@ def _carries_instruction_mode(step: Any) -> bool:
 def instruction_mode_changes(previous: Optional[dict], plan: dict) -> list[tuple[int, dict]]:
     """``(index, step)`` of the plan's steps carrying an instruction choice (N/T instruction, D/P/L/DB design)
     whose card had another instruction choice in ``previous`` (the body the save replaces; no field counts as
-    ``use``). A card the previous body did not have is new and has no run, so it is never listed (the earlier implementation: a started
+    ``use``). A card the previous body did not have is new and has no run, so it is never listed (a started
     card's choice is locked on save)."""
     before = {
         step["card_id"]: step.get("instruction_mode") or "use"

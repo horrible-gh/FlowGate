@@ -4,10 +4,10 @@
       {{ t('gui.git.conflict.title_target', { target }) }}
     </div>
     <!-- (mockup v7 item 3): a card result's merge conflict is no dead end here — it is handled in the
-         card; [카드로 이동] opens that card's '병합 · 충돌' tab. No resolve action is offered in this panel. -->
+         card; [Go to card] opens that card's 'Merge · Conflict' tab. No resolve action is offered in this panel. -->
     <div v-if="unsupported && graphMerge" class="gx-card-handled" data-test="git-conflict-card-handled">
       <b>{{ t('gui.git.conflict.card_handled') }}</b>
-      <!-- F91: a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
+      <!-- a phone / tablet has no Designer centre to open the card in, so no [카드로 이동] here; the note says where it is handled. -->
       <span v-if="isDesktop">{{ t('gui.git.conflict.card_handled_desc') }}</span>
       <span v-else data-test="git-conflict-card-handled-mobile">{{ mobileText('card_handled_mobile') }}</span>
       <div v-if="isDesktop" class="gx-card-handled-btns">
@@ -49,7 +49,7 @@
         </button>
       </div>
       <p v-if="outcome && !failedAttempt" class="gx-reason" data-test="git-conflict-ai-outcome">{{ outcomeText }}</p>
-      <!-- flowgate.v02test.0068: the server's record of the last AI attempt that failed (it ended with conflicts left),
+      <!-- the server's record of the last AI attempt that failed (it ended with conflicts left),
            with the reason of the refusal and the lines it had lost. Unlike the line above it is still here after a
            tab switch or a reload, so "did it fail or is it still working" is never a guess. -->
       <div v-if="failedAttempt" class="gx-reason gx-ai-failed" role="alert" data-test="git-conflict-ai-failed">
@@ -127,8 +127,8 @@ const dismissedPickers = new Set<string>()
 // merge conflict card. `unsupported` is the TR-revert (or
 // unknown) conflict this screen does not process: title and one line, no buttons (§3.7).
 // the one place a conflict is worked on: file states, a file
-// opens the direct resolver, [AI 해결 ▾] picks the AI right under the button before it starts,
-// an AI run that ended with conflicts left offers [다른 AI로 ▾] / [직접 해결], and
+// opens the direct resolver, [AI Resolve ▾] picks the AI right under the button before it starts,
+// an AI run that ended with conflicts left offers [Use another AI ▾] / [Resolve manually], and
 // the §B re-approval path sits below when a held approval is parked on this conflict.
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
@@ -194,7 +194,7 @@ const target = computed(() => {
   return conflict?.targetBranch ?? conflict?.baseBranch ?? session.state.status?.baseBranch ?? t('gui.git.header.base_unset')
 })
 // No action before the conflicts answer says this is an ordinary merge, not a TR conflict;
-// readOnly / 403 / busy turn all three off, `직접 해결` included (0033-D §5.1).
+// readOnly / 403 / busy turn all three off, `Resolve manually` included.
 const actionable = computed(() => session.canMerge.value && session.conflictActionable.value && !worktree?.state.busy)
 // Conflict handling is under project.git.merge: the server's sentence when it sent one, else the generic wording.
 const mergeBlockedText = computed(() => session.state.mergeReason ?? t(session.state.readOnly ? 'gui.git.conflict.blocked.read_only' : 'gui.git.conflict.blocked.merge_read_only'))
@@ -282,7 +282,7 @@ function fitPicker(): void {
   if (!node) return
   const box = node.getBoundingClientRect()
   const edge = (node.closest('.designer-right-pane') ?? document.documentElement).getBoundingClientRect().right - 8
-  // F160-3: measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
+  // measured in viewport px; the popover's own px are the Git panel's, which the Designer font size zooms.
   const shift = Math.max(0, Math.round((box.right - edge) / zoomOf(node)))
   pickerShift.value = shift ? { transform: `translateX(-${shift}px)`, '--gx-arrow-x': `${16 + shift}px` } : {}
 }
@@ -372,7 +372,7 @@ const { askAbort, askForceCleanup } = useAbortMergeConfirm()
 .gx-ai-failed { display: flex; flex-direction: column; gap: 3px; }
 .gx-ai-failed code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
 .gx-companions { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-/* flowgate.v02test.0042 (mockup v7 item 3): a card result's conflict is a blue note with [→ 카드로 이동], never a dead end. */
+/* a card result's conflict is a blue note with [→ Go to card], never a dead end. */
 .gx-card-handled { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(75, 163, 255, 0.4); border-radius: 8px; background: rgba(75, 163, 255, 0.1); }
 .gx-card-handled b { color: #7cc0ff; font-size: 12.5px; }
 .gx-card-handled span { color: #c0d0e2; font-size: 12px; line-height: 1.5; }

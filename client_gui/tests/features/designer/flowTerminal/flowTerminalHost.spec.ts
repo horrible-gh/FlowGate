@@ -114,7 +114,7 @@ describe('terminal Host', () => {
     expect(document.body.textContent).not.toContain('다시 시도해 주세요')
   })
 
-  it('[새로 열기] starts a new session for the same Flow', async () => {
+  it('[Open new session] starts a new session for the same Flow', async () => {
     const open = apiFake.on(SESSIONS_ROUTE, apiFake.ok(session('s1')), apiFake.ok(session('s2')))
     const w = await mountHost()
     flowTerminalUi.open!()

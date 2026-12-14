@@ -24,7 +24,7 @@ describe('sending a message', () => {
   })
 
   it('keeps the draft and offers a retry when sending fails', async () => {
-    const { find } = await mountPanel(panelChats(), {}, {
+    const { find, wrapper } = await mountPanel(panelChats(), {}, {
       postTurn: async () => { throw Object.assign(new Error('nope'), { status: 422 }) },
     })
     const input = find('conv-input')
@@ -35,7 +35,7 @@ describe('sending a message', () => {
     expect(find('tl-retry').exists()).toBe(true)
     // The failure is a line of the timeline, not the notice above the composer.
     expect(find('conv-notice').exists()).toBe(false)
-    expect(find('tl-status').text()).toContain('메시지를 보내지 못했습니다')
+    expect(wrapper.get('[data-test="tl-status"][data-code="send_failed"]').text()).toContain('메시지를 보내지 못했습니다')
   })
 
   it('selects the AI, calls it and turns the send button into stop while it runs', async () => {
@@ -47,7 +47,7 @@ describe('sending a message', () => {
     await find('conv-more-btn').trigger('click')
     await find('conv-invoke-ai').trigger('click')
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String)])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
     const send = find('conv-send')
     expect(send.classes()).toContain('is-stop')
     expect(send.attributes('aria-label')).toBe('AI 호출 중지')

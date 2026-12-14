@@ -10,12 +10,11 @@ import {
   countOf,
   dialogButtons,
   dialogMessage,
-  mountPanel,
   q,
   qa,
   text,
 } from '@testkit/seed/features/git/gitPanelScreen'
-import { ABORT_REASON, ADMIN_LIST_GROUP, forceCleanupSource, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
+import { mountRecoveryPanel, ABORT_REASON, ADMIN_LIST_GROUP, forceCleanupSource, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
 import { settle } from '@testkit/time/settle'
 
 // The forced cleanup of a merge that git refuses to abort is for administrators only; the list of failed sessions too.
@@ -33,7 +32,7 @@ const posts = () => apiFake.requests.filter((request) => request.method === 'POS
 describe('forced cleanup and the failed-cleanup list are for administrators', () => {
   it("shows git's reason and the next step on the card for everyone, and the forced cleanup only to an administrator", async () => {
     const fake = forceCleanupSource(false)
-    await mountPanel(fake, { isAdmin: false })
+    await mountRecoveryPanel(fake, { isAdmin: false })
     expect(text('git-conflict-abort-reason')).toBe(ABORT_REASON)
     expect(text('git-conflict-abort-next')).toBe('다시 눌러도 같습니다. 관리자에게 [강제 정리]를 요청하세요.')
     expect(q('git-conflict-force')).toBeNull()
@@ -44,7 +43,7 @@ describe('forced cleanup and the failed-cleanup list are for administrators', ()
 
   it('an administrator gets the forced cleanup, and the dialog says what is put back before anything is sent', async () => {
     const fake = forceCleanupSource(true)
-    await mountPanel(fake, { isAdmin: true })
+    await mountRecoveryPanel(fake, { isAdmin: true })
     expect(text('git-conflict-abort-next')).toContain('[강제 정리]로 작업공간을 되돌릴 수 있습니다')
     await click('git-conflict-force', 6)
     expect(callsOf(fake, 'fetchForceCleanupPreview')).toContainEqual([GROUP, 7])
@@ -64,7 +63,7 @@ describe('forced cleanup and the failed-cleanup list are for administrators', ()
 
   it('the back button of the dialog sends nothing', async () => {
     const fake = forceCleanupSource(true)
-    await mountPanel(fake, { isAdmin: true })
+    await mountRecoveryPanel(fake, { isAdmin: true })
     await click('git-conflict-force', 6)
     qa('.ui-confirm-actions button')[0]!.click()
     await settle(6)
@@ -77,14 +76,14 @@ describe('forced cleanup and the failed-cleanup list are for administrators', ()
       { status: gitStatus({ pending: [pendingRow()] }) },
       { fetchAbortFailures: async () => [] },
     )
-    await mountPanel(fake, { isAdmin: true })
+    await mountRecoveryPanel(fake, { isAdmin: true })
     expect(q('git-conflict-force')).toBeNull()
     expect(q('git-abort-failures')).toBeNull()
   })
 
   it('lists the sessions marked as failed to clean up, for an administrator, with the reason and the forced cleanup', async () => {
     const fake = forceCleanupSource(true)
-    await mountPanel(fake, { isAdmin: true })
+    await mountRecoveryPanel(fake, { isAdmin: true })
     expect(callsOf(fake, 'fetchAbortFailures')).toContainEqual([PROJECT])
     expect(qa('[data-test="git-abort-failure-item"]')).toHaveLength(1)
     expect(text('git-abort-failure-item')).toContain('451 · p.m.0031 → feature/v0.2.0')

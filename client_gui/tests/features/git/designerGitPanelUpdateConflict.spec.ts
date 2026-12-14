@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callsOf, clickEl, GROUP, mountPanel, PROJECT, q } from '@testkit/seed/features/git/gitPanelScreen'
+import { callsOf, GROUP, serveGitPanelRoutes, PROJECT, q } from '@testkit/seed/features/git/gitPanelScreen'
 import { conflictSession, createGitSourceFake, gitStatus } from '@testkit/seed/features/git/gitSourceFake'
 import { worktreeStatus } from '@testkit/seed/features/git/worktreeData'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
@@ -8,7 +8,7 @@ import { exposed } from '@testkit/mount/exposed'
 import { DesignerGitPanel } from '@/features/git'
 import { mountApp } from '@testkit/mount/mountApp'
 
-// The Git tab with an open update (받아오기) conflict session that the git/status answer gives no conflict row for:
+// The Git tab with an open update (update) conflict session that the git/status answer gives no conflict row for:
 // the panel shows the session in the conflict card, with its actions, instead of a bare open-session line.
 const OPS = ['stage', 'unstage', 'commit', 'revert', 'remove']
 
@@ -20,6 +20,7 @@ async function open(kind: string) {
     { status: gitStatus({ pending: [] }), conflicts: { ...conflictSession(), mergeId: 553 } },
     { worktree: wt.source },
   )
+  serveGitPanelRoutes()
   const { wrapper } = await mountApp(DesignerGitPanel, {
     props: { projectId: PROJECT, flow: { groupId: GROUP, name: 'Flow' }, source: fake.source, readOnly: false },
   })

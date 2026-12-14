@@ -10,7 +10,7 @@ import { conversationTurn as turn } from '@testkit/seed/features/conversation/co
 import { FU_CHAT_A } from '@testkit/seed/features/conversation/followUpRig'
 import { mountApp } from '@testkit/mount/mountApp'
 
-describe('«카드 실행 중 조회», the wait line and the header', () => {
+describe('«Read while card runs», the wait line and the header', () => {
   it('the turn carries observed_during_card_run (an AI answer of a read chat during a card run)', () => {
     expect(toTurn({ seq: 5, speaker: 'ai', body: 'x', observed_during_card_run: true }).observedDuringCardRun).toBe(true)
     expect(toTurn({ seq: 5, speaker: 'ai', body: 'x', observed_during_card_run: false }).observedDuringCardRun).toBeUndefined()
@@ -35,7 +35,7 @@ describe('«카드 실행 중 조회», the wait line and the header', () => {
     expect(user.wrapper.find('[data-test="tl-seen-during-run"]').exists()).toBe(false)
   })
 
-  it('the wait line says «카드 종료 후 답변» with its count and a [중지] that emits cancel-wait', async () => {
+  it('the wait line says «Reply after card finishes» with its count and a [Stop] that emits cancel-wait', async () => {
     const { wrapper } = await mountApp(TimelineActivity, {
       props: { activity: { kind: 'status', id: 'local-status-follow-up', chatId: FU_CHAT_A, createdAt: null, tone: 'info', code: 'follow_up_flow_waiting', text: '2' } },
     })
@@ -48,7 +48,7 @@ describe('«카드 실행 중 조회», the wait line and the header', () => {
     expect(wrapper.emitted('cancel-wait')).toHaveLength(1)
   })
 
-  it('a read-only screen has no [중지] on the wait line', async () => {
+  it('a read-only screen has no [Stop] on the wait line', async () => {
     const { wrapper } = await mountApp(TimelineActivity, {
       props: { readOnly: true, activity: { kind: 'status', id: 'x', chatId: FU_CHAT_A, createdAt: null, tone: 'info', code: 'follow_up_flow_waiting', text: null } },
     })
@@ -56,7 +56,7 @@ describe('«카드 실행 중 조회», the wait line and the header', () => {
     expect(wrapper.find('[data-test="tl-flow-wait-cancel"]').exists()).toBe(false)
   })
 
-  it('the header tells «플로우 실행 중» and «채팅 호출 중» apart', async () => {
+  it('the header tells «Flow running» and «Chat invocation running» apart', async () => {
     const base = { chats: [], chatsStatus: 'ready', activeChat: null, hasScope: true, creating: false, renaming: false, title: 'Chat' }
     const both = await mountApp(ConversationHeader, { props: { ...base, flowRunning: true, chatRunning: true } })
     expect(both.wrapper.find('[data-test="conv-flow-running"]').text()).toBe('플로우 실행 중')

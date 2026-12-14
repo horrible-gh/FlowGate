@@ -24,8 +24,8 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
   { key: 'settings', path: '/settings', glyph: 'gear', accent: '#b7c9e4' },
 ]
 
-/** Screens that exist only as a "준비 중" placeholder in this step (T0011 §8/§9).
- *  "시스템 AI" / "내 AI" live in /ai ("AI 관리") since flowgate.v02.0017 T0004 §1;
+/** Screens that exist only as a "Coming soon" placeholder in this step.
+ *  "System AI" / "My AI" live in /ai ("AI management");
  *  /designer is the Designer Shell since the earlier change, and /settings is the
  *  Environment Settings feature since the earlier change. */
 export const PLACEHOLDER_NAV_KEYS: readonly AppNavKey[] = ['projects', 'git']

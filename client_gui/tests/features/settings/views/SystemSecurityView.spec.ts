@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { mountAt, security, serveFrame } from '@testkit/seed/features/settings/views/settingsScreens'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -9,7 +9,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 const READ = 'GET /api/v1/system/security'
 const WRITE = 'PUT /api/v1/system/security'
 
-beforeEach(() => setCurrentUserWithCaps({ username: 'Jung-Min Shin', email: 'admin@flowgate.local', isAdmin: true }))
+beforeEach(() => { setCurrentUserWithCaps({ username: 'Jung-Min Shin', email: 'admin@flowgate.local', isAdmin: true }); serveSeededUserRefresh() })
 afterEach(() => setCurrentUserWithCaps(null))
 
 async function openSecurity(policy: Parameters<typeof security>[0] = {}) {

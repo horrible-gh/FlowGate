@@ -66,7 +66,7 @@ export default {
     pending_n: '承認待ち {n}件',
     target: '対象: {title}',
     by_ai: '{name} の依頼',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: '添付ファイルウィンドウで表示: {name}',
     tab_pending: '待ち {n}',
     tab_section: 'AI添付の承認待ち {n}件',
@@ -164,9 +164,7 @@ export default {
       no_block: '制限なし',
       none: 'なし',
       inherit_all: 'すべてシステム値にする',
-      required: '{name}を入力してください。',
-      integer: '{name}は0以上の整数である必要があります。',
-      out_of_range: '{name}が許容範囲外です。',
+      reset_inherit: 'システム値に戻す',
       expand: '展開 ▾',
       collapse: '折りたたむ ▴',
       project_overrides: 'プロジェクト別の上書き',
@@ -206,7 +204,7 @@ export default {
     no_role_group: "AIロールグループがありません。",
     create_role_group: "AIロールグループを作成",
     role_lookup_missing: "AIロールグループを確認できませんでした。再取得してください。",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "誰のグループ",
     owner_system: "共用グループ",
     owner_user: "自分のグループ",
@@ -436,12 +434,12 @@ export default {
     panel_empty: 'まだ接続されていません。今後のタスクで実際のデータが反映されます。',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in ja/designer.ts).
+  // the join card's name (the `lines` messages are in ja/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
   ...documentWindow,
-  // ~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: 'プロジェクトを開く',
@@ -496,7 +494,7 @@ export default {
     body: '{path} に該当する v0.2 画面はありません。',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

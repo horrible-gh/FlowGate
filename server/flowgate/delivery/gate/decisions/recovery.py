@@ -432,7 +432,7 @@ def _remote_holds(slot, row: dict, branch: Optional[str], sha: str) -> bool:
 
 
 def _keep_recovery_refs(row: dict) -> dict:
-    """abandon: the frozen SHA, a local merge result and the last remote sync commit (``-sync``, the earlier implementation) become
+    """abandon: the frozen SHA, a local merge result and the last remote sync commit (``-sync``) become
     non-consuming recovery refs (create-only, never deleted here). ``{phase: {"sha", "ref", "kept"}}`` - one entry per SHA, kept or not. A ref that cannot be written
     now (no slot, M busy, a ref error) is NOT stood in for by another ref: it is reported unkept and becomes a
     retention obligation, and the abandon goes on."""

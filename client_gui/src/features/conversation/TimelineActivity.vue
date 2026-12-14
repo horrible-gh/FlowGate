@@ -110,7 +110,7 @@
   </div>
 
   <div v-else-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
-    <!-- flowgate.v02test.0126 (0073 #41): with more than 5 files the whole header is the fold button
+    <!-- with more than 5 files the whole header is the fold button
          (keyboard, aria-expanded / aria-controls); up to 5 files it stays the plain header it always was. -->
     <component
       :is="foldable ? 'button' : 'div'"
@@ -137,7 +137,7 @@
         </span>
       </div>
       <!-- 0126: an unfolded long list must show that it scrolls — its own visible scrollbar, a half-cut last row,
-           a fade while rows remain below and a 「N개 더」 line under it (the app-wide thin dark scrollbar hid it). -->
+           a fade while rows remain below and a 「N more」 line under it (the app-wide thin dark scrollbar hid it). -->
       <div
         v-if="!foldable || changeOpen"
         class="tl-change-scroll"
@@ -183,7 +183,7 @@
   </div>
 
   <div v-else class="tl-status-group">
-  <!-- F107-14: one root for the line and its last-message box; `display: contents` keeps both laid out as before. -->
+  <!-- one root for the line and its last-message box; `display: contents` keeps both laid out as before. -->
   <div
     ref="rootEl"
     class="tl-status"
@@ -192,14 +192,14 @@
     :data-code="activity.code ?? undefined"
     role="status"
   >
-    <!-- flowgate.v02gui.0026: the run in progress looks like the question policy conversation's "AI가 답하는 중…". -->
+    <!-- the run in progress looks like the question policy conversation's "AI가 답하는 중…". -->
     <span v-if="running" class="tl-dots" data-test="tl-running-dots" aria-hidden="true"><i /><i /><i /></span>
-    <!-- flowgate.v02test.0067 #46: messages wait for the answer after the current one. -->
+    <!-- messages wait for the answer after the current one. -->
     <span v-if="activity.code === 'follow_up_waiting'" data-test="tl-follow-up" aria-hidden="true">⏳</span>
-    <!-- flowgate.v02test.0067 #2: an edit / edit-once / execute call waits for the card's run of the Flow. -->
+    <!-- an edit / edit-once / execute call waits for the card's run of the Flow. -->
     <span v-if="activity.code === 'follow_up_flow_waiting'" data-test="tl-flow-wait" aria-hidden="true">⏳</span>
     <span class="tl-status-text">{{ statusText }}</span>
-    <!-- flowgate.v02test.0067 #2: [중지] gives up the wait only; the card's run goes on. -->
+    <!-- [중지] gives up the wait only; the card's run goes on. -->
     <button
       v-if="activity.code === 'follow_up_flow_waiting' && !readOnly"
       type="button"
@@ -208,7 +208,7 @@
       :title="t('gui.conversation.status.follow_up_flow_cancel_title')"
       @click="emit('cancel-wait')"
     >{{ t('gui.conversation.status.follow_up_flow_cancel') }}</button>
-    <!-- flowgate.v02test.0067 card 3: drop the running answer now and answer again with the waiting messages. -->
+    <!-- drop the running answer now and answer again with the waiting messages. -->
     <template v-if="activity.code === 'follow_up_waiting' && replyNow">
       <button
         type="button"
@@ -236,9 +236,9 @@
     >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
     <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
   </div>
-  <!-- F107-14: a remote CLI run that ended without a reply turn left its last message on the run record only.
+  <!-- a remote CLI run that ended without a reply turn left its last message on the run record only.
        Its content lines (marks removed, secrets and local paths masked) run on as one paragraph clamped to
-       3 screen lines; "… 외 n줄" counts the original lines the clamp does not show whole (measured). The
+       3 screen lines; "… n more lines" counts the original lines the clamp does not show whole (measured). The
        whole text opens in the AI notification detail window (modeless, one at a time), never in place. -->
   <div
     v-if="dying"
@@ -273,7 +273,7 @@ const props = defineProps<{
   busy?: boolean
   readOnly?: boolean
   /**
-   * flowgate.v02test.0067 card 3: the [지금 멈추고 다시 답하기] of the follow-up line (code `follow_up_waiting`). Given only
+   * the [Stop now and answer again] of the follow-up line (code `follow_up_waiting`). Given only
    * while a message waits; `stopping`: it was pressed and the stop is under way; `editsFiles`: the running call may
    * edit files, so the button warns that a stop can leave an edit half done.
    */
@@ -294,7 +294,7 @@ const summary = computed(() =>
   summarizeChange(props.activity.kind === 'change' ? props.activity : { files: [], filesChanged: 0, insertions: null, deletions: null }),
 )
 
-/** [승인]/[거절] only for a pending request this user was not refused on (D0006 §6.1, §6.2). */
+/** [Approve]/[Reject] only for a pending request this user was not refused on. */
 const decidable = computed(
   () => props.activity.kind === 'command' && props.activity.state === 'pending_approval' && !props.activity.decisionForbidden,
 )
@@ -312,7 +312,7 @@ const commandStateText = computed(() => {
   return te(key) ? t(key) : a.state
 })
 
-// flowgate.v02test.0126 (0073 #41): the fold state of a change card lives outside this component (per run id).
+// the fold state of a change card lives outside this component (per run id).
 const foldable = computed(() => props.activity.kind === 'change' && isChangeFoldable(props.activity.files.length))
 const changeOpen = computed(() => props.activity.kind === 'change' && isChangeOpen(props.activity.runId))
 const changeFilesId = computed(() => `tl-change-files-${props.activity.kind === 'change' ? props.activity.runId : props.activity.id}`)
@@ -425,13 +425,13 @@ const statusText = computed(() => {
       : a.run?.access === 'read' ? t('gui.conversation.composer.source.read_only') : ''
     return [t('gui.conversation.status.run_running'), a.run?.providerName, access].filter(Boolean).join(' · ')
   }
-  // flowgate.v02test.0067 #46: the follow-up line, with how many messages wait (text: the count, none when no waiting message is on screen).
+  // the follow-up line, with how many messages wait (text: the count, none when no waiting message is on screen).
   if (a.code === 'follow_up_waiting') {
     const count = Number(a.text ?? 0)
     const head = t('gui.conversation.status.follow_up_waiting')
     return count > 0 ? `${head} · ${t('gui.conversation.status.follow_up_waiting_count', { n: count })}` : head
   }
-  // flowgate.v02test.0067 #2: the same line while the call waits for the Flow's card run.
+  // the same line while the call waits for the Flow's card run.
   if (a.code === 'follow_up_flow_waiting') {
     const count = Number(a.text ?? 0)
     const head = t('gui.conversation.status.follow_up_flow_waiting')
@@ -446,7 +446,7 @@ const statusText = computed(() => {
   return known || a.text || a.code || ''
 })
 
-// ── F107-14: the last message of a run that ended without a reply turn ──
+// ── the last message of a run that ended without a reply turn ──
 /** the preview under a `run_no_reply` line, or null (no message, or not a remote CLI run: the badge stays alone). */
 const dying = computed(() => {
   const a = props.activity
@@ -590,7 +590,7 @@ async function copyError(): Promise<void> {
 <style scoped src="./timelineActivity.css"></style>
 
 <style>
-/* F91-13: PC-like sizes (buttons 28px, file rows 26px), 44px ::after touch areas; the card no longer clips them. */
+/* PC-like sizes (buttons 28px, file rows 26px), 44px ::after touch areas; the card no longer clips them. */
 html[data-device]:not([data-device='desktop']) .tl-act {
   overflow: visible;
 }

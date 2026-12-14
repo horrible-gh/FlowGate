@@ -1,17 +1,17 @@
-// 내 최대 반복 횟수 / 내 제목 짓기 AI (flowgate.v02test.0096 F96-5): the one load / save logic behind both places that
-// edit my own values of GET/PATCH /api/v1/me/ai-preferences — AI 관리 › 기타 설정 (내 값 column) and the ⚙ settings
-// window's AI tab. Before F96-5 each screen carried its own copy of the shape check, the optimistic save with rollback,
-// the −/＋ bounds, the "back to the default" reset and the title choice; they now share this composable.
-// F96-11: my value ranges over repeat_count_min ~ repeat_count_hard_max (1~30); the system value is only the default.
-// F96-13: the title AI has no '자동' choice any more (no administrator setting to follow); a stored 'auto' is shown and
-// handled as 'executor' (답한 AI 그대로), which is what the server's administrator value resolves it to.
+// Personal maximum repeat count and title AI: the one load / save logic behind both places that
+// edit my own values of GET/PATCH /api/v1/me/ai-preferences — AI management preferences (personal value column) and the ⚙ settings
+// window's AI tab. The composable centralizes the shape check, the optimistic save with rollback,
+// the −/＋ bounds, the "back to the default" reset and the title choice.
+// The personal repeat count ranges over repeat_count_min ~ repeat_count_hard_max (1~30); the system value is only the default.
+// The title AI has no automatic choice (no administrator setting to follow); a stored 'auto' is shown and
+// handled as 'executor' (the responding AI), which is what the server's administrator value resolves it to.
 //
 // Server calls stay in each feature's own api module (feature boundary rules), so the caller passes its fetch / save
 // functions in. The composable keeps no module-wide state: each screen reads the server when it opens, which is how a
 // value changed in one screen shows in the other.
 import { ref, type Ref } from 'vue'
 
-/** The body of GET/PATCH /me/ai-preferences (v02test.0089). Structural, so both features' own types fit. */
+/** The body of GET/PATCH /me/ai-preferences. Structural, so both features' own types fit. */
 export interface MyAiPreferencesShape {
   title_provider: string
   title_provider_effective: string
@@ -44,7 +44,7 @@ export function isMyAiPreferences(value: unknown): value is MyAiPreferencesShape
 
 /** The title AI value an earlier '자동' was saved as; the screens no longer offer it. */
 export const TITLE_AUTO_LEGACY = 'auto'
-/** The default title AI choice: the AI that answered names the chat (답한 AI 그대로). */
+/** The default title AI choice: the AI that answered names the chat. */
 export const TITLE_EXECUTOR = 'executor'
 
 function normalized<T extends MyAiPreferencesShape>(p: T): T {

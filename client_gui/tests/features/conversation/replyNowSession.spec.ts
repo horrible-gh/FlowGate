@@ -15,8 +15,8 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
-  it('stops the run like [중지] and, once the run has ended, answers once with the new message', async () => {
+describe('[Stop now and reply again] replies after the stop', () => {
+  it('stops the run like [Stop] and, once the run has ended, answers once with the new message', async () => {
     const { session, data, callsOf, countOf } = await waitingChat()
 
     await session.replyNow()
@@ -87,7 +87,7 @@ describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
     expect(countOf('cancelRun')).toBe(0)
   })
 
-  it('a message sent with [저장만] does not make the button appear', async () => {
+  it('a message sent with [Save only] does not make the button appear', async () => {
     const rig = followUpRig({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'none' } })
     await openScope(rig.session)
     expect(await rig.session.send('just a note')).toBe(true)
@@ -127,7 +127,7 @@ describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
     expect(readFollowUps('guest', FU_CHAT_A)).toEqual([])
   })
 
-  it('a plain [중지] after an unanswered stop request cancels the new call (it is the person giving up)', async () => {
+  it('a plain [Stop] after an unanswered stop request cancels the new call (it is the person giving up)', async () => {
     const { session, countOf, data, failNext } = await waitingChat()
     // the stop got no answer (network): it may have arrived, so the press stays — until the person presses [중지].
     failNext('cancelRun', new ConversationRequestError('no answer', null, null))
@@ -144,7 +144,7 @@ describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
     expect(countOf('startChatRun')).toBe(0)
   })
 
-  it('[중지] alone still never calls again ', async () => {
+  it('[Stop] alone still never calls again ', async () => {
     const { session, countOf, data } = await waitingChat()
     await session.stopRun()
     data.runDetails['run-live'] = runState('run-live', 'finished')
@@ -193,7 +193,7 @@ describe('[지금 멈추고 다시 답하기] replies after the stop', () => {
   })
 })
 
-describe('F175-2: [지금 멈추고 다시 답하기] keeps the run on screen until it ends', () => {
+describe('[Stop now and reply again] keeps the run on screen until it ends', () => {
   it('the run stays on screen until it ends; one that then ends failed is not answered again', async () => {
     const { session, data, countOf } = await waitingChat()
     await session.replyNow()

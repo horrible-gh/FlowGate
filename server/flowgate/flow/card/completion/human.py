@@ -56,15 +56,18 @@ def evidence(flow_id, node):
         decision = decision_repository.valid_approval(flow_id, node['node_key'], slot, doc)
         if not decision:
             continue
+        # a test report (TSR) a person approved is judged on its body alone, and so is the instruction
+        # approved with it; its result's state (FAIL, stale, none) never holds the card back.
+        check = gates.require_body if str(doc.get('type_code') or '').upper() == 'TSR' else gates.require_gates
         try:
-            gates.require_gates(doc)
+            check(doc)
             wanted = outputs.instruction_type(flow_id, node)
             instruction = _document(flow_id, node, slots.INSTRUCTION) if wanted else None
             # A new attempt has no stage yet; do not mistake that for a legacy one-stage card.
             if wanted and str(doc.get('type_code') or '').upper() != wanted:
                 if not instruction or instruction.get('type_code') != wanted:
                     return None
-                gates.require_gates(instruction)
+                check(instruction)
                 projection = decision_repository.projection(flow_id, node['node_key'],
                     slots.preparation_slot(node.get("node_type"), node.get("doc_type")), instruction)
                 if projection.get('doc_review_status', instruction.get('doc_review_status')) not in outputs.APPROVED:

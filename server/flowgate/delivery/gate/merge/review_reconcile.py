@@ -38,7 +38,7 @@ def reconcile_push_session(merge_id: int, trigger: str = "periodic") -> Optional
     """``reconcile_push_session`` — settles a session stuck in
     ``reconciling`` after a push whose result this process never learned.
 
-    after the lock, the kind re-check and the the earlier implementation preservation gate, one
+    after the lock, the kind re-check and the earlier implementation preservation gate, one
     reconcile *cycle* runs the non-destructive state machine of
     ``git/reconcile_plan.py``. It never discards the resolution commit: an unchanged
     remote gets the SAME preserved commit pushed again (``--force-with-lease`` on the

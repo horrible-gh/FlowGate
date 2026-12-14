@@ -1,5 +1,5 @@
 /**
- * Horizontal / 세로 자동정렬, pure (arrange/directionalLayout.ts):
+ * Horizontal / vertical auto-align, pure (arrange/directionalLayout.ts):
  * - the layout rules L1 ~ L15, horizontal and vertical, at the coordinates the rules give (card size 176 x 92 unless
  *   given, movable and shown unless said). The real card is 176 x 108 now; the rule coordinates are still the 176 x 92
  *   ones, so the helpers hand that size in as a measured one (`RULE_CARD`). What an unmeasured card gets (176 x 108)
@@ -23,7 +23,7 @@ type Size = { width: number; height: number }
 const RULE_CARD: Size = { width: 176, height: 92 }
 
 let scatter = 0
-/** A card (a Graph node) somewhere away from where it will go. `root`: a 요구사항 (R) document card. */
+/** A card (a Graph node) somewhere away from where it will go. `root`: a requirement (R) document card. */
 function card(id: string, label: string, opts: { seq?: number; root?: boolean; movable?: boolean; at?: [number, number] } = {}): FlowGraphNode {
   scatter += 1
   const [x, y] = opts.at ?? [3000 + 37 * scatter, 2000 - 53 * scatter]
@@ -257,7 +257,7 @@ describe('layout rules L1 ~ L15', () => {
   })
 })
 
-describe('자동정렬 cases', () => {
+describe('Auto align cases', () => {
   it('a cycle is laid out by the fallback rule; its way back is not judged, the Graph is not changed', () => {
     const g = graph([R(), card('A', 'A'), card('B', 'B')], [['R', 'A'], ['A', 'B'], ['B', 'A']])
     const edgesBefore = JSON.stringify(g.edges)

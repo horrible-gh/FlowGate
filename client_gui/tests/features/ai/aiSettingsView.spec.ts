@@ -7,7 +7,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// AI 관리 as one screen: one list of AI, evaluations and groups. It needs no current project.
+// AI management as one screen: one list of AI, evaluations and groups. It needs no current project.
 
 const systemProviders: ProviderItem[] = [
   { id: 'p1', name: 'Enabled Sonnet', exec_type: 'cli', kind: 'claude', enabled: true },
@@ -37,7 +37,7 @@ type View = Awaited<ReturnType<typeof mountView>>
 const tabs = (wrapper: View) => wrapper.findAll('.ui-tab')
 
 describe('AiSettingsView', () => {
-  it('opens on the AI list with the AI 관리 tabs and needs no current project', async () => {
+  it('opens on the AI list with the AI Management tabs and needs no current project', async () => {
     answerAiScreen()
     const wrapper = await mountView()
     expect(useProjectStore().currentProject).toBeFalsy()
@@ -71,7 +71,8 @@ describe('AiSettingsView', () => {
     await tabs(wrapper)[2].trigger('click')
     await settle()
     expect(wrapper.findComponent({ name: 'AiGroupsPanel' }).exists()).toBe(false)
-    expect(wrapper.find('.view-error').text()).toContain('Internal server error loading groups')
+    expect(wrapper.find('.view-error').text()).toContain('AI 그룹을 불러오지 못했습니다.')
+    expect(wrapper.find('.view-error').text()).not.toContain('Internal server error loading groups')
     const retry = wrapper.find('.view-error button')
     expect(retry.text()).toContain('다시 시도')
     await retry.trigger('click')

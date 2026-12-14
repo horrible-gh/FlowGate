@@ -4,7 +4,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
 import { copy, initialProfiles, roleProfileServer, team } from '@testkit/seed/features/ai/roleProfileServer'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import AiGroupsPanel from '@/features/ai/groups/AiGroupsPanel.vue'
 import AiGroupEditDialog from '@/features/ai/groups/AiGroupEditDialog.vue'
 import type { AiGroup } from '@/features/ai/types'
@@ -21,6 +21,7 @@ async function groupsPanel(initialGroups: AiGroup[]) {
 describe('the AI groups panel with role groups', () => {
   beforeEach(() => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    serveSeededUserRefresh()
     roleProfileServer(initialProfiles())
   })
   afterEach(() => setCurrentUserWithCaps(null))

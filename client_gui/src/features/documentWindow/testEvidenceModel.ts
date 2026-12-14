@@ -1,4 +1,4 @@
-// F81 case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
+// case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
 // Listing, upload, attempt and pass eligibility work as TestEvidenceFiles did; the list is read once per
 // case/revision, so 20 or 200 files cost the same one request. Previews are read only for a kind whose
 // evidence window is open.
@@ -48,7 +48,7 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
     clearUrls()
     for (const key of Object.keys(previews)) delete previews[key]
     ready.value = false; failure.value = ''; hooks.eligibility('evidence_unavailable')
-    // Another case (or none): its rows, [전체 N] and windows are emptied before the new list is read. The same case
+    // Another case (or none): its rows, [All N] and windows are emptied before the new list is read. The same case
     // read again (after an upload, a delete or a reload) keeps its list on screen, with add and delete off until read.
     if (!at || sourceKey(at) !== listedFor) { files.value = []; listedFor = null }
     if (!at) return

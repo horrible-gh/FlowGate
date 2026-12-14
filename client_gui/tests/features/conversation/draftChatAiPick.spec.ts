@@ -26,7 +26,7 @@ describe('a new chat keeps the AI picked in its draft', () => {
     expect(made).toBeTruthy()
     expect(data.settings.providerId).toBe('sonnet') // stored as the Flow's AI
     // The first message's AI call ran on the picked AI, said to be the user's pick.
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'sonnet', expect.any(String), 'user_pick'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'sonnet', expect.any(String), 'user_pick', 'read_only'])
     // The chat open meanwhile is a chat of the same Flow: once the pick is stored it shows the Flow's AI too (and its
     // next send goes on it); the made chat reopens on the picked one.
     expect(session.state.activeChatId).toBe(A)
@@ -34,7 +34,7 @@ describe('a new chat keeps the AI picked in its draft', () => {
     expect(session.state.providerOrigin).toBe('stored')
     expect(await session.send('on A')).toBe(true)
     await settle()
-    expect(callsOf(calls, 'startChatRun').at(-1)).toEqual([A, 'sonnet', expect.any(String), 'stored'])
+    expect(callsOf(calls, 'startChatRun').at(-1)).toEqual([A, 'sonnet', expect.any(String), 'stored', 'read_only'])
     await session.selectChat(made)
     await settle()
     expect(session.state.selectedProviderId).toBe('sonnet')
@@ -85,20 +85,34 @@ describe("a new chat's draft takes its Flow's stored AI; only a pick made in the
     await settle()
     const made = session.state.activeChatId!
     expect(made).toBeTruthy()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'sonnet', expect.any(String), 'stored'])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'sonnet', expect.any(String), 'stored', 'read_only'])
     expect(pickSaves(calls)).toEqual([])
     expect(data.settings.providerId).toBe('sonnet')
   })
 
-  it('an AI picked in the draft is used at once and stored as the Flow\'s new AI', async () => {
-    const { session, data, calls, start } = await slowFlow('sonnet')
+  async function sendWithEarlyPick() {
+    const { session, data, calls, start, gate } = await slowFlow('sonnet')
     start.startNew()
     session.selectProvider('opus') // picked by hand while the Flow's AI is still being read
     expect(session.state.chatProviderStatus).toBe('ready')
     expect(await start.send('hello')).toBe(true)
     await settle()
+    return { session, data, calls, gate }
+  }
+
+  it('an early draft AI pick invokes the selected AI once the pending Flow settings answer', async () => {
+    const { session, data, calls, gate } = await sendWithEarlyPick()
     const made = session.state.activeChatId!
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'opus', expect.any(String), 'user_pick'])
+    expect(made).toBeTruthy()
+    expect(data.turns[made].map((t) => t.body)).toEqual(['hello'])
+    expect(callsOf(calls, 'startChatRun')).toEqual([])
+    gate.resolve()
+    await settle()
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'opus', expect.any(String), 'user_pick', 'read_only'])
+  })
+
+  it('an AI picked in the draft is stored as the Flow’s new AI before its pending settings read finishes', async () => {
+    const { data, calls } = await sendWithEarlyPick()
     expect(pickSaves(calls)).toEqual([[{ provider_id: 'opus' }, SCOPE]])
     expect(data.settings.providerId).toBe('opus')
   })

@@ -147,7 +147,10 @@ def test_revision_adoption_while_the_run_is_running_tells_the_refusal(client, fl
     assert body["error"]["params"]["run_id"] == run["run_id"] and body["error"]["message"]
 
 
-def test_a_newer_revision_with_an_added_card_is_adoptable_and_the_next_command_adopts_it(client, flow, admin_user):
+def test_a_newer_revision_with_an_added_card_is_adoptable_and_the_next_command_adopts_it(client, flow, admin_user,
+                                                                                          keep_saved_draft):
+    # F187-2: an idle run takes a Canvas save at once; this case is a confirmed revision the run has not taken (a save
+    # whose adoption was refused), so here the save keeps its draft.
     first = flow_graph.linear(flow, admin_user, 1)
     run = flow_graph.start(flow, admin_user)
     record = definition_store.revision(flow["group_id"], first["revision_no"])

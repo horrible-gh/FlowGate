@@ -21,7 +21,7 @@ class WorkPlanValidationError(Exception):
 
 
 class WorkPlanUnreadable(Exception):
-    """The stored body cannot be opened as a table (P0009 §4.5)."""
+    """The stored body cannot be opened as a table."""
 
     def __init__(self, reason: str, detail: str = "", raw: Optional[str] = None):
         self.reason = reason
@@ -440,7 +440,7 @@ def _error(code: str, loc: str, key: Optional[str] = None, /, **params) -> dict:
 
 
 def _is_retired_type(code: Any) -> bool:
-    """F99-5: a T2 (→ TR2) card is retired; see ``delivery.report.tr2.retirement``."""
+    """a T2 (→ TR2) card is retired; see ``delivery.report.tr2.retirement``."""
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     return retirement.is_retired_type(code)
 

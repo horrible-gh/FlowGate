@@ -31,6 +31,8 @@ TARGETS = {
 
 
 ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
+# The only routes a signed-in user still on an issued password may use, matched by exact method and path.
+PASSWORD_CHANGE_ROUTES = frozenset({"POST /auth/password/change", "GET /auth/me", "POST /auth/logout"})
 
 
 def route_key(route, method, context):
@@ -94,7 +96,7 @@ def exempt_machine_routes(app, limiter):
     return sorted(machine)
 
 
-def authenticate(raw, *, replay=False, machine=False):
+def authenticate(raw, *, replay=False, machine=False, key=""):
     if not raw:
         raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
     if machine:
@@ -106,7 +108,10 @@ def authenticate(raw, *, replay=False, machine=False):
             raise HTTPException(exc.status, exc.code) from exc
     # JWT errors cannot turn a signed session into a worker identity.
     if raw.count(".") == 2:
-        return {"user": get_current_user(verify_token(raw))}
+        user = get_current_user(verify_token(raw))
+        if user.get("first_login_required") and key not in PASSWORD_CHANGE_ROUTES:
+            raise HTTPException(403, "password_change_required")
+        return {"user": user}
     from flowgate.account.identity.tokens import service as token_service
     token = token_service.inspect_for_replay(raw) if replay else token_service.verify(raw)
     from flowgate.ai.source.auth_outbound import _load_active_user
@@ -210,7 +215,7 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 raw = request.query_params.get("token") or raw
             replay = key == "POST /api/v1/conversation/{doc_id}/turn"
             identity = await anyio.to_thread.run_sync(
-                lambda: authenticate(raw, replay=replay, machine=policy == "machine")
+                lambda: authenticate(raw, replay=replay, machine=policy == "machine", key=key)
             )
             if policy != "machine":
                 path_params = child.get("path_params", {})

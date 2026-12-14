@@ -22,7 +22,7 @@ const card = (nodeType: string, docType: string | null, fields: Partial<Inspecto
 })
 
 const entry = (key: string) => inspectorRegistry.entries.find((item) => item.key === key)!
-const SETTINGS_PARTS = ['settings', 'requirementSettings', 'testRunSettings', 'checkSettings']
+const SETTINGS_PARTS = ['settings', 'testRunSettings', 'checkSettings']
 const partsOf = (target: InspectorTarget) => inspectorRegistry.entries.filter((item) => SETTINGS_PARTS.includes(item.key) && registrationApplies(item, target)).map((item) => item.key)
 
 describe('inspector settings kind of a target', () => {
@@ -97,10 +97,10 @@ describe('settingsKinds (registry condition)', () => {
     expect(registrationViolations(modules)).toEqual(["features/a: settingsKinds has unknown value 'deploy'"])
   })
 
-  it('the four settings parts declare their kinds', () => {
+  it('the three settings parts declare their kinds and historical delegation has no part', () => {
     expect(entry('settings').settingsKinds).toEqual(['run', 'test', 'plan'])
     expect(entry('testRunSettings').settingsKinds).toEqual(['test'])
-    expect(entry('requirementSettings').settingsKinds).toEqual(['requirement'])
+    expect(inspectorRegistry.entries.some(item => item.key === 'requirementSettings')).toBe(false)
     expect(entry('checkSettings').settingsKinds).toEqual(['check'])
   })
 
@@ -112,8 +112,8 @@ describe('settingsKinds (registry condition)', () => {
     ['DB design', 'document', 'DB', ['settings']],
     ['custom', 'custom', null, ['settings']],
     ['test', 'document', 'TS', ['settings', 'testRunSettings']],
-    ['requirement', 'document', 'R', ['requirementSettings']],
-    ['bug', 'document', 'B', ['requirementSettings']],
+    ['requirement', 'document', 'R', []],
+    ['bug', 'document', 'B', []],
     ['check gate', 'gate', null, ['checkSettings']],
     // the settings tab draws the WP card's switch and run block.
     ['work plan', 'document', 'WP', ['settings']],
