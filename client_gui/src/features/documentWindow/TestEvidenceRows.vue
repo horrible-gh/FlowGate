@@ -30,7 +30,7 @@ const dictionary = {
 }
 const words = computed(() => dictionary[locale.value.split('-')[0] as keyof typeof dictionary] ?? dictionary.en)
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''))
-const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value)
+const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value || props.evidence.locked.value)
 const count = (kind: TestEvidenceKind) => props.evidence.byKind.value[kind].length
 function choose(event: Event, kind: TestEvidenceKind) { const input = event.target as HTMLInputElement; void props.evidence.upload(Array.from(input.files ?? []), kind); input.value = '' }
 function drop(event: DragEvent, kind: TestEvidenceKind) { void props.evidence.upload(Array.from(event.dataTransfer?.files ?? []), kind) }

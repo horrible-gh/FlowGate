@@ -117,6 +117,17 @@ export function runChanged(draft: CaseDraft): boolean {
   return draft.check !== draft.original.check || draft.run_command !== shownCommand(draft.original)
 }
 
+/**
+ * The draft differs from the stored case in something [저장] writes (mergeCase): a text, the check, the checker,
+ * the command or the time limit. An unchanged draft has nothing to save — a save would only raise the scenario's
+ * revision and leave the results of the run on the old one.
+ */
+export function caseChanged(draft: CaseDraft): boolean {
+  if (caseTextFields.some(field => field !== 'run_command' && draft[field] !== (draft.original[field] ?? ''))) return true
+  if (draft.check === 'code') return runChanged(draft) || timeoutChanged(draft)
+  return draft.check !== draft.original.check || draft.checker !== draft.original.checker
+}
+
 export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null, runTimeout: number | null = null): CaseDraft {
   const original = testSpecCasePayload(item)
   const timeout = original.timeout_sec ?? runTimeout ?? CASE_TIMEOUT.default

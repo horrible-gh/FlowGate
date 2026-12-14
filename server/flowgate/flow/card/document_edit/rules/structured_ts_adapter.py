@@ -93,6 +93,30 @@ def build_text(command, current, body):
     return out
 
 
+def _h2_lines(content):
+    return [line.strip() for line in content.split("\n") if line.startswith("## ")]
+
+
+def same_text(command, before, after):
+    """The built body would mean what the stored one means (a save that changes nothing).
+
+    A cases save is validated by rendering and re-parsing (``validate_cases_payload``), so
+    the parsed cases are everything it can carry: the same parse, frontmatter fields,
+    intro, section headings and trailing prose mean nothing changed even when the stored
+    text was written in another layout (by the AI, or by hand in the raw editor).
+    """
+    from flowgate.delivery.verify.runs import spec
+    if before == after:
+        return True
+    if command.input_kind == INPUT_TS_BRIEF:
+        return tuple(part.strip() for part in spec.brief_parts(before)) == tuple(part.strip() for part in spec.brief_parts(after))
+    return (spec.parse_spec(before) == spec.parse_spec(after)
+            and spec.split_frontmatter(before)[0] == spec.split_frontmatter(after)[0]
+            and spec.spec_intro(before) == spec.spec_intro(after)
+            and _h2_lines(before) == _h2_lines(after)
+            and spec.spec_trailing_body(before).strip() == spec.spec_trailing_body(after).strip())
+
+
 def projection(kind, snapshot_body):
     """Server-side projection of the same snapshot; null when unreadable."""
     from flowgate.delivery.verify.runs import spec

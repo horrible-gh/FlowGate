@@ -87,7 +87,23 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
 })
 
 describe('verification modes and the case save contract', () => {
-  it.each([['코드 실행', 'code', null], ['AI 확인', 'manual', 'ai'], ['사람 확인', 'manual', 'human']] as const)('selects, saves and reopens %s', async (label, mode, checker) => {
+  it('keeps [저장] off while the case is unchanged, so a save never raises the revision for nothing', async () => {
+    const w = await ui.render(['case'], 'TC-2'); await settle(3)
+    const save = () => w.get('[data-test="case-save"]')
+    expect(save().attributes('disabled')).toBeDefined()
+    expect(save().attributes('title')).toBe('바꾼 내용이 없습니다')
+    await save().trigger('click'); await settle(3)
+    expect(server.saved('spec')).toHaveLength(0)
+    // a change turns it on; changing it back (사람 확인 → AI 확인 → 사람 확인) turns it off again.
+    await pick(w, 'case-mode', 'AI 확인'); await settle(2)
+    expect(save().attributes('disabled')).toBeUndefined()
+    await pick(w, 'case-mode', '사람 확인'); await settle(2)
+    expect(save().attributes('disabled')).toBeDefined()
+    await save().trigger('click'); await settle(3)
+    expect(server.saved('spec')).toHaveLength(0)
+  })
+
+  it.each([['코드 실행', 'code', null], ['AI 확인', 'manual', 'ai']] as const)('selects, saves and reopens %s', async (label, mode, checker) => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
     expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
     if (checker === 'human') await pick(w, 'case-mode', 'AI 확인')

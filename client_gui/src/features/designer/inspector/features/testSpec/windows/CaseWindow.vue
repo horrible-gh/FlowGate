@@ -64,7 +64,7 @@
       <!-- Existing card footer: [삭제] · [저장] · [닫기]. Unimplemented actions stay hidden. -->
       <div class="case-bar">
         <Button v-if="!adding" size="sm" variant="secondary" class="case-delete" :disabled="!card.can('caseDelete').enabled || conflict || confirming" :title="deleteReason" data-test="case-delete" @click="confirming = true">{{ t(k('delete')) }}</Button>
-        <Button size="sm" variant="primary" :disabled="!valid || locked || conflict || checking || timeoutReading" :loading="checking || timeoutReading" :title="saveReason" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
+        <Button size="sm" variant="primary" :disabled="!valid || locked || unchanged || conflict || checking || timeoutReading" :loading="checking || timeoutReading" :title="saveReason || (unchanged ? unchangedWords : '')" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
         <Button size="sm" variant="secondary" data-test="case-close" @click="close">{{ t(k('close')) }}</Button>
       </div>
       <!-- The text and evidence windows of this case: modeless, beside the case window, any number at once. -->
@@ -103,7 +103,7 @@ import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { testCardReadOnly } from '../testCardSession'
 import { loadUserNames, personName } from './userNames'
-import { besideSpot, caseDraft, evidenceToOpen, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
+import { besideSpot, caseChanged, caseDraft, evidenceToOpen, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
@@ -178,6 +178,9 @@ function builderFor(deleting: boolean, d: CaseDraft) {
   return (cases: Parameters<typeof mergeCase>[0]) => deleting ? cases.filter(item => item.caseId !== d.original.case_id).map(testSpecCasePayload) : adding.value ? addedCase(cases, d) : mergeCase(cases, d)
 }
 const locked = computed(() => !card.value?.can(adding.value ? 'caseAdd' : 'caseSave').enabled)
+/** An existing case with nothing changed: [저장] is off (a save would only raise the revision and drop the run's results). */
+const unchanged = computed(() => !adding.value && !!draft.value && !caseChanged(draft.value))
+const unchangedWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '바꾼 내용이 없습니다' : lang === 'ja' ? '変更がありません' : 'Nothing has changed' })
 /**
  * a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. The sentence is no longer
  * repeated under the result, the run button and the save bar (the reasons below stay silent while the view is read only).
@@ -245,7 +248,7 @@ const passBlock = computed(() => savedCheck.value === 'manual' ? null : passReas
  * on the line for every reason a code case cannot pass (output evidence, exit code 0, evidence state); like the output
  * row's ＋ Add it is off while the evidence is being read or uploaded.
  */
-const passAddsOutput = computed(() => !!passBlock.value && !!evidenceSource.value)
+const passAddsOutput = computed(() => !!passBlock.value && !!evidenceSource.value && !evidence.locked.value)
 function addOutput(event: Event) { const input = event.target as HTMLInputElement; void evidence.upload(Array.from(input.files ?? []), 'output'); input.value = '' }
 const outputAddWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '＋ 출력 증거 추가' : lang === 'ja' ? '＋ 出力証拠を追加' : '＋ Add output evidence' })
 const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)) })))
@@ -348,6 +351,8 @@ const evidenceSource = computed(() => {
 const evidence = useTestEvidence(() => evidenceSource.value, {
   eligibility: (value) => { passReason.value = value },
   changed: () => { void card.value?.reload() },
+  // the same lock as the case's other buttons (the 🔒 badge): an archived Flow's evidence is not added to or deleted.
+  locked: () => !!testCardReadOnly(props.target),
 })
 function toggleKind(kind: TestEvidenceKind) {
   if (openKinds.value.includes(kind)) { openKinds.value = openKinds.value.filter(item => item !== kind); return }
@@ -373,6 +378,7 @@ function openRemarks() { const id = state.value?.caseId; if (id && !adding.value
 async function commit(deleting: boolean) {
   const c = card.value, d = draft.value, op = deleting ? 'caseDelete' : adding.value ? 'caseAdd' : 'caseSave'
   if (!current() || !c || !d || checking.value || conflict.value || (!deleting && !valid.value) || !c.can(op).enabled) return
+  if (!deleting && !adding.value && !caseChanged(d)) return
   commandCode.value = deleting ? null : commandProblem(d)
   if (commandCode.value) return
   checking.value = true
