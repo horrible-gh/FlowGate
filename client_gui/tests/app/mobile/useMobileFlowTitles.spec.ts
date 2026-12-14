@@ -3,6 +3,8 @@ import { effectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useMobileContext } from '@/app/mobile/mobileContext'
 import { useMobileFlowTitles } from '@/app/mobile/useMobileFlowTitles'
+import { useProjectStore } from '@/features/project'
+import { RECENT_FLOWS_KEY } from '@/features/project/recentStorage'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { apiFake } from '@testkit/network/apiFake'
 import { TREE, treeBody } from '@testkit/seed/features/project/storeFixtures'
@@ -75,6 +77,55 @@ describe('mobile Flow names follow the server', () => {
     expect(ctx.state.flow?.flowName).toBe('새 플로우')
     expect(apiFake.requests).toHaveLength(reads)
     expect(ctx.state.treeRevision).toBe(before + 1)
+  })
+
+  // Home 「이어서 하기」 with nothing open (F189 T7): the newest recent entry follows the server name too.
+  const recent = (name: string) => localStorage.setItem(RECENT_FLOWS_KEY, JSON.stringify([
+    { id: FLOW, name, projectId: 'p', groupId: 'module:p:ui' },
+  ]))
+  const storedRecentName = () => JSON.parse(localStorage.getItem(RECENT_FLOWS_KEY) ?? '[]')[0]?.name
+
+  it('reads the Home entry name when the app starts with no Flow open', async () => {
+    recent('3차')
+    apiFake.on(TREE, tree([FLOW, '4차']))
+    scope.run(() => useMobileFlowTitles())
+    await settle()
+
+    expect(ctx.state.flow).toBeNull()
+    expect(useProjectStore().recentFlows[0].name).toBe('4차')
+    expect(storedRecentName()).toBe('4차')
+  })
+
+  it('renames the Home entry when its Flow is renamed while no Flow is open', async () => {
+    recent('3차')
+    apiFake.on(TREE, tree([FLOW, '3차']))
+    scope.run(() => useMobileFlowTitles())
+    await settle()
+    expect(useProjectStore().recentFlows[0].name).toBe('3차')
+
+    apiFake.on(TREE, tree([FLOW, '4차']))
+    streams.latest().open()
+    streams.latest().emit(named(FLOW), { event: 'group_view_refresh' })
+    await settle()
+
+    expect(ctx.state.flow).toBeNull()
+    expect(useProjectStore().recentFlows[0].name).toBe('4차')
+    expect(storedRecentName()).toBe('4차')
+  })
+
+  it('does not read the tree for an event of a Flow that is neither open nor recent', async () => {
+    recent('3차')
+    apiFake.on(TREE, tree([FLOW, '3차']))
+    scope.run(() => useMobileFlowTitles())
+    await settle()
+    const reads = apiFake.requests.length
+
+    streams.latest().open()
+    streams.latest().emit(named('p.ui.0002'), { event: 'group_view_refresh' })
+    await settle()
+
+    expect(apiFake.requests).toHaveLength(reads)
+    expect(useProjectStore().recentFlows[0].name).toBe('3차')
   })
 
   it('closes its stream when stopped', async () => {
