@@ -48,8 +48,9 @@
 
     <GroupCreateDialog v-if="dialog === 'group'" :open="true" :project-id="dialogProjectId" @update:project-id="onDialogProject"
       @close="dialog = null" @created="onGroupCreated" />
-    <FlowCreateDialog v-if="dialog === 'flow' && canCreateFlow" :open="true" :project-id="dialogProjectId" @update:project-id="onDialogProject"
-      @close="dialog = null" @created="onFlowCreated" />
+    <!-- with-requirement as on the PC: the server names a Flow (its title too) only when it has its requirement card. -->
+    <FlowCreateDialog v-if="dialog === 'flow' && canCreateFlow" :open="true" :project-id="dialogProjectId" with-requirement
+      @update:project-id="onDialogProject" @close="dialog = null" @created="onFlowCreated" />
     <ProjectCreateDialog v-if="canCreateProject" :open="dialog === 'project'" @close="dialog = null" @created="dialog = null" />
   </div>
 </template>
@@ -132,7 +133,9 @@ const canCreateProject = isAdmin
 
 const menuOpen = ref(false)
 const dialog = ref<'group' | 'flow' | 'project' | null>(null)
-const refreshToken = ref(0)
+// a create here, or a tree change on the server (useMobileFlowTitles: a Flow named or renamed), reads the tree again.
+const createdToken = ref(0)
+const refreshToken = computed(() => createdToken.value + ctx.state.treeRevision)
 // the create dialogs' 「Project」 field — they create in the Project picked there (null = the current one).
 const dialogProject = ref<string | null>(null)
 const dialogProjectId = computed(() => dialogProject.value ?? projectId.value)
@@ -160,14 +163,14 @@ function open(flow: ProjectExplorerFlowEvent): void {
 
 function onGroupCreated(): void {
   dialog.value = null
-  refreshToken.value += 1
+  createdToken.value += 1
 }
 
 function onFlowCreated(flow: DesignerCreatedFlow): void {
   // the dialog's Project, read before closing it clears the field.
   const pid = dialogProjectId.value
   dialog.value = null
-  refreshToken.value += 1
+  createdToken.value += 1
   if (pid) open({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.title })
 }
 
