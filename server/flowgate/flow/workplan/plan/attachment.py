@@ -208,7 +208,7 @@ def _prepare_upload(doc_id: str, actor: Optional[dict]) -> tuple[dict, Path]:
             422, "WORK_PLAN_REQUIRED", "Pre-instruction attachments require a WorkPlan."
         )
     assert_mutable(doc, actor, "work plan pre-instruction attachment upload")
-    if registry_count(doc_id) + 1 > ATTACH_MAX_COUNT_PER_DOC:
+    if registry_count(doc_id, without_evidence=True) + 1 > ATTACH_MAX_COUNT_PER_DOC:
         raise AttachmentError(
             409, "ATTACHMENT_EXISTS",
             "This document already holds the maximum number of attachments.",

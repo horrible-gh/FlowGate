@@ -39,11 +39,12 @@ def registry_has_same(doc_id: str, content_sha256: str) -> bool:
     return row is not None
 
 
-def registry_count(doc_id: str) -> int:
-    """Count attachments for the per-document ceiling."""
-    row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM attachments WHERE doc_id = ?", [doc_id]
-    )
+def registry_count(doc_id: str, *, without_evidence: bool = False) -> int:
+    """Count attachments for the per-document ceiling. ``without_evidence`` leaves test evidence rows out."""
+    sql = "SELECT COUNT(*) AS cnt FROM attachments WHERE doc_id = ?"
+    if without_evidence:
+        sql += " AND (test_evidence IS NULL OR test_evidence = '')"
+    row = get_store()._fetch_one(sql, [doc_id])
     return int(row["cnt"]) if row else 0
 
 
@@ -132,6 +133,12 @@ def registry_replace(
         [original_filename, int(size), content_type, content_sha256, uploaded_by, uploaded_at,
          doc_id, filename, expected_sha256],
     )
+
+
+def registry_set_test_evidence(doc_id: str, filename: str, test_evidence: str, uploaded_at: str) -> None:
+    """A kept evidence file reused by a later upload: the tag takes the new attempt and ``uploaded_at`` the reuse."""
+    get_store()._execute("UPDATE attachments SET test_evidence = ?, uploaded_at = ? WHERE doc_id = ? AND filename = ?",
+                         [test_evidence, uploaded_at, doc_id, filename])
 
 
 def registry_delete(doc_id: str, filename: str) -> None:

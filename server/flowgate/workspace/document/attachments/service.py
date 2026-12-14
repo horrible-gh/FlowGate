@@ -179,7 +179,7 @@ def _prepare_upload(doc_id: str, part_count: int, actor: Optional[dict]) -> tupl
             field="file",
             limit=ATTACH_MAX_FILES_PER_REQUEST,
         )
-    if registry_count(doc_id) + part_count > ATTACH_MAX_COUNT_PER_DOC:
+    if registry_count(doc_id, without_evidence=True) + part_count > ATTACH_MAX_COUNT_PER_DOC:
         raise AttachmentError(
             409,
             "ATTACHMENT_EXISTS",

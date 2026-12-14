@@ -69,7 +69,7 @@ delivery/verify -> ai/source	2
 delivery/verify -> flow/card	8
 delivery/verify -> flow/graph	8
 delivery/verify -> flow/workflow	15
-delivery/verify -> workspace/document	16
+delivery/verify -> workspace/document	14
 delivery/verify -> workspace/project	4
 flow/card -> interaction/chat	2
 flow/graph -> card_commands	3
