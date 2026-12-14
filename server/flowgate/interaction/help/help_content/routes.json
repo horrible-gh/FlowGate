@@ -404,6 +404,11 @@
     "path": "/documents/{ts_id}/test-spec/evidence/{key}",
     "api": "v1"
   },
+  "test.evidence.delete_request": {
+    "method": "POST",
+    "path": "/evidence-delete-requests",
+    "api": "v1"
+  },
   "test.remarks": {
     "method": "GET",
     "path": "/documents/{ts_id}/test-spec/remarks",

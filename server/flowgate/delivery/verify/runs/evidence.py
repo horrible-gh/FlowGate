@@ -2,6 +2,7 @@
 from __future__ import annotations
 import io
 import json
+import threading
 from pathlib import Path
 from urllib.parse import quote
 from starlette.datastructures import UploadFile
@@ -11,6 +12,7 @@ from flowgate.delivery.report.self_check.executor import OUTPUT_BYTES
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
 from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.document.attachments import service
 from flowgate.workspace.document.attachments.errors import AttachmentError
 
 
@@ -203,36 +205,63 @@ def upload(doc, case_id, kind, part, user, attempt=None):
         return result
 
 
+_removal = threading.local()  # rebuilt: the last evidence_removed of this thread rebuilt the report (False: failed)
+
+
+def rebuild_report(doc):
+    """Rebuild the scenario's report md; False (logged) when the rebuild failed."""
+    from flowgate.delivery.verify.runs.card_changes import regenerate
+    try:
+        regenerate(doc)
+        return True
+    except Exception:  # noqa: BLE001 - the caller decides what a failed rebuild means
+        import logging
+        logging.getLogger(__name__).exception("test evidence report rebuild failed after delete: %s", doc["doc_id"])
+        return False
+
+
 def evidence_removed(raw_tag):
     """A tagged evidence file was deleted through the Flow attachment delete: the report md is rebuilt as on upload.
 
     The file is already gone when this runs, so a failed rebuild is logged instead of failing the delete; the next
-    result, evidence or case change rebuilds the report again.
+    result, evidence or case change rebuilds the report again. The outcome is kept for this thread
+    (``remove_approved`` reads it).
     """
     tag = spec.load_result_meta(raw_tag)
     doc = documents.get_by_id(tag["ts_doc_id"]) if tag.get("ts_doc_id") else None
     if not doc or doc.get("type_code") != "TS":
         return
-    from flowgate.delivery.verify.runs.card_changes import regenerate
-    try:
-        regenerate(doc)
-    except Exception:  # noqa: BLE001 - the delete is committed; only the report rebuild failed.
-        import logging
-        logging.getLogger(__name__).exception("test evidence report rebuild failed after delete: %s", doc["doc_id"])
+    _removal.rebuilt = rebuild_report(doc)
 
 
-def remove(doc, key, user):
-    """Deletes one evidence file of this TS as the Flow attachment delete does; a file the report lists stays."""
+def remove(doc, key, user, expected_sha=None):
+    """Deletes one evidence file of this TS as the Flow attachment delete does; a file the report lists stays.
+    ``expected_sha``: only the file with those bytes -- another file now under the key (the named one was deleted and
+    a file of the same name uploaded) is refused as ``evidence_not_found``, and bytes that change under the delete
+    as ``ATTACHMENT_CHANGED``."""
     from flowgate.delivery.verify.runs.service import _admission_lock
     with _admission_lock:
         row = file_row(doc, key)
+        if expected_sha is not None and row.get("content_sha256") != expected_sha:
+            raise HTTPException(404, detail={"error": "evidence_not_found"})
         try:
             report = report_files(doc, strict=True)
         except ReportUnreadable:
             raise HTTPException(409, detail={"error": "evidence_report_unreadable"})
         if report is not None and key in report["keys"]:
             raise HTTPException(409, detail={"error": "evidence_in_report"})
-        return flow.remove(doc["group_id"], key, user, row["content_sha256"])
+        return flow.remove(doc["group_id"], key, user, expected_sha or row["content_sha256"])
+
+
+def remove_approved(doc, key, user, expected_sha):
+    """``remove`` of the file with ``expected_sha`` for an approved delete request. True when the report was rebuilt
+    after the delete, False when that rebuild failed (the file is gone either way)."""
+    _removal.rebuilt = None
+    try:
+        remove(doc, key, user, expected_sha)
+        return _removal.rebuilt is not False
+    finally:
+        _removal.rebuilt = None
 
 
 def file_row(doc, key):
@@ -242,9 +271,20 @@ def file_row(doc, key):
     return row
 
 
+def scenario(ts_id):
+    """The TS document ``ts_id``, None when there is no such TS."""
+    doc = documents.get_by_id(ts_id) if ts_id else None
+    return doc if doc and doc.get("type_code") == "TS" else None
+
+
+def download(doc, key):
+    """(path, response meta) of one evidence file of this TS, as the attachment download serves it."""
+    row = file_row(doc, key)
+    return service.resolve_download(row["doc_id"], row["filename"])
+
+
 def preview(doc, key):
     row = file_row(doc, key)
-    from flowgate.workspace.document.attachments import service
     path, _ = service.resolve_download(row["doc_id"], row["filename"])
     suffix = Path(row["filename"]).suffix.lower()
     if suffix in (".csv", ".json", ".txt", ".log"):

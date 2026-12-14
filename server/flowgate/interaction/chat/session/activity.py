@@ -176,6 +176,7 @@ def list_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_seq: Optiona
         "commands": [commands.public(row) for row in repo.list_commands_for_doc(doc_id, **window)],
         "changes": [run_changes.public(row) for row in repo.list_run_changes_for_doc(doc_id, **window)],
         "attachments": attachment_request_groups(doc_id),
+        "evidence_deletes": evidence_delete_groups(doc_id),
     }
 
 
@@ -190,4 +191,27 @@ def attachment_request_groups(doc_id: str) -> list[dict]:
         return attachment_requests.chat_groups(doc_id)
     except Exception:
         logger.warning("chat attachment request read failed doc=%s", doc_id, exc_info=True)
+        return []
+
+
+def run_anchor(doc_id: str, run_id: Optional[str], run_start_seq: Optional[int]) -> Anchor:
+    """The place of one run's request block: right after the run's (last) AI reply."""
+    replies: list[int] = []
+    if run_id:
+        try:
+            replies = repo.reply_seqs(doc_id, run_id)
+        except Exception:
+            replies = []
+    return compute(KIND_CHANGE, replies, run_start_seq)
+
+
+def evidence_delete_groups(doc_id: str) -> list[dict]:
+    """The evidence delete requests this chat made, one block per run like the attachment requests. A failure here
+    never fails the activity read."""
+    try:
+        from flowgate.delivery.verify.runs import delete_requests
+
+        return delete_requests.chat_groups(doc_id, run_anchor)
+    except Exception:
+        logger.warning("chat evidence delete request read failed doc=%s", doc_id, exc_info=True)
         return []

@@ -2899,6 +2899,7 @@
         "test.evidence.download",
         "test.evidence.upload",
         "test.evidence.delete",
+        "test.evidence.delete_request",
         "test.remarks",
         "test.remark.add",
         "test.remark.update",
