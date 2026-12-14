@@ -135,6 +135,8 @@
               :subscribe-events="subscribeChatEvents"
               :attachment-request-row="AttachmentRequestItem"
               :attachment-request-bulk="AttachmentRequestBulkBar"
+              :evidence-delete-request-row="EvidenceDeleteRequestItem"
+              :evidence-delete-request-bulk="EvidenceDeleteRequestBulkBar"
               :attachments-open="flowAttachmentUi.currentOpen"
               :attachments-pending="attachmentsPending"
               :focus-attachment="focusAttachment"
@@ -240,6 +242,8 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onUpdated, rea
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
+import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
+import EvidenceDeleteRequestItem from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue'
 import { ConversationPanel, type KindChoiceHost } from '@/features/conversation'
 import { DesignerGitPanel } from '@/features/git'
 import { DesignerFileExplorer } from '@/features/files'
