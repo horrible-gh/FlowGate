@@ -203,7 +203,7 @@ def review_loop_request(flow_id: str, a: dict) -> dict:
 # A review assignment opened after the stage's previous one of the attempt (``cur``: ended, the document read as a new
 # submission, ``sa.needs_new_submission``) gets the full review count again. Every path that opens one goes through
 # ``open_review_stage_locked`` — the take-over after a loop's verdict (``take_over_submission``) and the run read's
-# reconciliation (RC-3 / RC-5 / RC-6) alike. F166-2 stopped the loop's own rework from reading as a new submission; this
+# reconciliation (RC-3 / RC-5 / RC-6) alike. The loop's own rework is not a new submission; this
 # is the safety net for what that judgement misses: such an assignment is chained by the server itself unless the
 # submission it links — the document read inside the same Flow guard — is proven a person's save (``written_by``);
 # chained ones (their ``stage_assigned`` event carries ``chain_cause`` ``server_chained``) are at most ``CHAIN_LIMIT`` per

@@ -6,7 +6,7 @@ area, direction and the places a next card could go. It re-reads the same projec
 (``service._canvas_raw``) inside the same read snapshot: nothing is reconciled, placed, saved or deleted here.
 
 Not decided here (other cards own them): how a new card is placed, the delete route.
-F164-7 merged their rules in: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
+The context includes: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
 Flow's ``direction`` and ``layout`` block (``card_tidy.judge`` / ``card_tidy.plan``, the same judgement and decision
 as a chat placement). Both are judged on the definition those writes change (``edit_definition``: the draft, else the
 latest revision) and its drawn positions (``drawn_positions``), not on the viewed projection, so the answer here is
@@ -174,7 +174,7 @@ def _judged(cards: list[dict], edges: list[dict]) -> tuple[card_tidy.Judgement, 
 
 
 def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at: dict) -> Optional[dict]:
-    """The ``layout`` block (F164-1 R1, filled by F164-7 from F164-3 / F164-4): the tidy judgement (``tidy``, its
+    """The ``layout`` block: the tidy judgement (``tidy``, its
     ``direction``, the ``wrap`` shape z / rieul a tidy Flow already wraps in, ``lane``, ``gap``, ``reasons``), the
     account's ``preference``, and ``next``: what a placement without ``layout`` fields would do (``card_tidy.plan``,
     as the placement decides it). ``preference_required``: such a placement is refused with 409
@@ -219,7 +219,7 @@ def _free(x: float, y: float, nodes: list[dict]) -> bool:
 
 
 def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> list[dict]:
-    """Where a next card could go, as candidates only (F164-3 / F164-4 decide the placement): after each last card of
+    """Where a next card could go, as candidates only (the layout planner decides the placement): after each last card of
     a line, along the Flow's direction (to the right for ``horizontal`` / none), and a new line under the
     area. ``free`` says no card stands there now."""
     out: list[dict] = []

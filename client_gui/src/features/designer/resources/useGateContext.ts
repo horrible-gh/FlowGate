@@ -102,9 +102,9 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   // bumped when the Inspector leaves this card. An answer to a GET / PATCH sent before that may still
   // set the values it carries, but it can no longer keep candidates: only a request sent after the return can.
   let targetEpoch = 0
-  // Review rej_01M6QXCBVZYSAGRV: the Inspector parts that show this card now (CheckSettings in Settings, GateSlots in Document).
+  // The Inspector parts that show this card now (CheckSettings in Settings, GateSlots in Document).
   let consumers = 0
-  // Review rej_01M6R14HCES8QJJ5: the Inspector's selection of the card outlives its gate parts - the Q&A tab
+  // The Inspector's selection of the card outlives its gate parts - the Q&A tab
   // of the same card mounts none. While no part is mounted but the Frame still shows this card, `selectedHold`
   // watches that selection and leaves the card when it moves (another card or kind, nothing selected, the Frame closed).
   let selectedHold: EffectScope | null = null
@@ -474,7 +474,7 @@ export function useGateContext(target: () => InspectorTarget | null) {
   // card selected, or another tab of the same card), releases it. When neither a part nor the Frame's selection shows
   // the card any more it is left: the kept candidates are dropped and an answer still on its way (a GET or PATCH sent
   // before, or the follow-up read of such a PATCH) can no longer keep them again. A tab change on the same card is no
-  // move (rej_01M6R14HCES8QJJ5).
+  // move.
   const frame = hasInjectionContext() ? inject(INSPECTOR_SELECTION, null) : null
   const selected = frame ? () => frame.target : null
   let held: ReturnType<typeof createContext> | null = null

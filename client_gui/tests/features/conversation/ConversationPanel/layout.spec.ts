@@ -80,7 +80,7 @@ describe('the panel layout', () => {
     await find('conv-more-btn').trigger('click')
     await find('conv-invoke-ai').trigger('click')
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String)])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
   })
 
   it('closes a popover on Esc and on a press outside', async () => {

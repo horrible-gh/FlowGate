@@ -11,7 +11,7 @@ describe('AI run', () => {
     await settle()
     session.selectProvider('sonnet')
     await session.invokeAi()
-    expect(callsOf('startChatRun')).toContainEqual([BASICS_CHAT_A, 'sonnet', expect.any(String), expect.any(String)])
+    expect(callsOf('startChatRun')).toContainEqual([BASICS_CHAT_A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
     await settle()
     expect(session.running.value).toBe(false)
     expect(session.state.turns.at(-1)?.body).toBe('reply')

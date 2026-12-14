@@ -1,5 +1,4 @@
 # Korean comment baseline v1: path<TAB>sha256<TAB>count
-server/flowgate/flow/workplan/deploy/CARD_STAGES.md	806dbe87e404e1f72adfe1f69beb4980b52a7c2f330f6c50c87f517b4f6d4816	1
 server/sql/migrations/mysql/064_tokens_resolve_conflict_scope.sql	062593db5f455d2eb7fe8a16f0b437e5d20547247db753f5b5aedbfe9f4a923b	1
 server/sql/migrations/mysql/076a_ai_invoke_paused_provider.sql	b2f1e50042925279bed3944fdc61e327ae8e2808e42848cc3bc9263edf1e0ba8	1
 server/sql/migrations/mysql/078a_continuation_auto_approve.sql	a11c66fbcc3b973253844caf31ac2a4cd10a77ea91b76d7213a735d882f11c5d	1

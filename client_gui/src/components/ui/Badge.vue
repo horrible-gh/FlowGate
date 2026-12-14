@@ -53,7 +53,7 @@ withDefaults(
 }
 
 /* info/success/warning/danger reuse the same --fg2-status-* triplet Toast consumes
-   (theme.css the earlier implementation rework) -- these are the values this component originally
+   (theme.css) -- these are the values this component originally
    established, now shared instead of duplicated. */
 .ui-badge--info {
   border-color: var(--fg2-status-info-border);

@@ -876,7 +876,7 @@ def on_session_closed(callback) -> None:
     _close_listeners.append(callback)
 
 
-# (review rej_01M6ZWFPF1E6JE2M): guards run BEFORE each session-row
+# Guards run BEFORE each session-row
 # write (context, context CAS, close). The merge session claim registers one: a session an
 # automatic pass processes under its claim is written only while that claim is still valid
 # in the DB; a guard that raises stops the write. No guard registered → no change.

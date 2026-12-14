@@ -461,7 +461,7 @@
   text-decoration: line-through;
 }
 
-/* flowgate.v02test.0157 F157-4: the card kind choice row at the end of the latest AI answer (kindChoice.ts HTML, hence
+/* The card kind choice row at the end of the latest AI answer (kindChoice.ts HTML, hence
    :deep). One line of three buttons; the AI's suggestion is emphasised. Theme variables only. */
 .tl-text :deep(.tl-kind-choice) {
   display: flex;

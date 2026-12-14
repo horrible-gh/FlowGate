@@ -1,4 +1,4 @@
-/* F108-4: spacing follows ModalShell (24px side gutter of .ui-modal-body), type follows the shared
+/* Spacing follows ModalShell (24px side gutter of .ui-modal-body), type follows the shared
    --fg2-fs-* scale and every colour is a --fg2-* token; nothing below hardcodes a hex value. */
 .dialog-header {
   display: flex;

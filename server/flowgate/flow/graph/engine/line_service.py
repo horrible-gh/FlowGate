@@ -2,7 +2,7 @@
 line pin.
 
 - ``lines_of(flow_id, record)``: the lines of a stored draft / revision (``line_model.compute`` with the Flow's stored
-  choices, pins and arrow connection order). The Canvas and the auto layout read them; a run never does (F116-3 will).
+  choices, pins and arrow connection order). The Canvas and the auto layout read them; workspace preparation reads the pinned line information.
 - ``require_join_rule``: called by ``graph_service.write_draft`` for the placement paths (a person's Canvas save, a
   chat's card placement). A new arrow that makes a plain card take arrows from two or more lines is refused (422
   ``graph_join_card_required``, "use a join card"). A violation the definition already had before this save, with no
@@ -11,8 +11,8 @@ line pin.
   (``target`` null: back to the arrow connected first). Lines not pinned are renumbered at once; pinned ones keep theirs.
   A change that would move a card that has started (it ran on its line's branch) to another line is refused (409
   ``graph_line_mainline_started``, nothing stored).
-- ``pin_line``: pins the line a card heads (its number never changes again). F116-3 calls it when it creates the line's
-  branch; nothing in F116-2 does.
+- ``pin_line``: pins the line a card heads (its number never changes again). Workspace preparation calls it when it creates the line's
+  branch.
 The same computation serves a Flow with or without a git repository (requirement 3.7).
 """
 from __future__ import annotations

@@ -782,7 +782,7 @@ const instructionAiShown = computed(() => {
 const legacyAiShown = computed(() => source.value === 'card' && card.node.value !== null && !card.node.value.aiRoles)
 
 /**
- * Why the server refused the field's last change (the ! icon's tooltip), or null. the earlier change F2-1: on the
+ * Why the server refused the field's last change (the ! icon's tooltip), or null. On the
  * Instruction AI the server's own message (x-locale) follows the code's sentence (cardSettingsFailureText).
  */
 function failureOf(field: CardSettingsField): string | null {

@@ -29,6 +29,7 @@ import type {
   ProviderOrigin,
   ProviderList,
   RunFileDiff,
+  SourceAccessMode,
   TurnsPage,
 } from './types'
 
@@ -57,7 +58,9 @@ export interface ConversationSource {
   listProviders(projectId: string): Promise<ProviderList>
   /** `clientRequestId` names the press; a resend with the same id gets the run already admitted. */
   /** `providerOrigin` — how the AI was chosen; kept on the run (client_provider_origin). */
-  startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin): Promise<string | null>
+  /** F175-12: `sourceAccessMode` — the mode the screen shows for this call (client_source_access_mode). */
+  startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
+    sourceAccessMode?: SourceAccessMode): Promise<string | null>
   fetchRun(runId: string): Promise<AiRunState>
   listRuns(scope: ConversationScope, limit: number, cursor?: string, chatId?: string): Promise<AiRunList>
   cancelRun(runId: string): Promise<void>
