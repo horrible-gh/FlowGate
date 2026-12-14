@@ -9,6 +9,8 @@
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
       <div class="report-tally" data-test="report-tally">
         <span v-for="word in TALLY" :key="word" class="report-result" :class="`report-result--${word}`" :data-test="`report-tally-${word}`">{{ t(s(`result_${word}`)) }} {{ tally[word] }}</span>
+        <!-- F172-30: the record shown was made through a chat: say so, with the person who called the chat. -->
+        <span v-if="recordChatBy" class="report-chat-by" data-test="report-chat-by">{{ t(k('chat_by'), { name: recordChatBy }) }}</span>
       </div>
       <table v-if="shownRows.length" class="report-cases" data-test="report-cases">
         <thead><tr><th>{{ t(s('id')) }}</th><th>{{ t(s('title')) }}</th><th>{{ t(s('result')) }}</th><th /></tr></thead>
@@ -80,8 +82,11 @@ const commentReady = computed(() => !!tsDocId.value && !commentSaving.value && c
 const commentBy = computed(() => {
   const by = savedComment.value.trim() ? reportCommentBy(card.value?.view.value?.scenario?.overallCommentBy) : null
   if (!by) return ''
-  return by.at ? t(k('comment_by'), { who: by.who, at: documentHistoryWhen(by.at) }) : by.who
+  const who = by.chat ? t(k('chat_by'), { name: by.who }) : by.who
+  return by.at ? t(k('comment_by'), { who, at: documentHistoryWhen(by.at) }) : who
 })
+/** F172-30: the caller's name when the record the report shows was made through a chat. */
+const recordChatBy = computed(() => card.value?.view.value?.latest?.chatCaller?.name || '')
 function revertComment() { comment.value = savedComment.value; commentFailed.value = false }
 async function saveComment() {
   if (!commentReady.value || !tsDocId.value) return
@@ -105,6 +110,7 @@ const pending = computed(() => {
 <style scoped>
 .report { display: flex; flex-direction: column; gap: 12px; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 .report-tally { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.report-chat-by { color: var(--fg2-muted); font-size: 12px; }
 .report-result { display: inline-block; padding: 1px 8px; border: 1px solid var(--fg2-status-info-fg, #5b9cf5); border-radius: 999px; white-space: nowrap; color: var(--fg2-status-info-fg, #5b9cf5); font-size: 12px; }
 .report-result--pass { border-color: var(--fg2-status-success-fg, #3fb27f); color: var(--fg2-status-success-fg, #3fb27f); }
 .report-result--fail { border-color: var(--fg2-status-danger-fg, #e5677a); color: var(--fg2-status-danger-fg, #e5677a); }

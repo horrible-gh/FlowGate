@@ -35,7 +35,7 @@
 import { documentErrorOf } from '../documentError'
 import { normalizeApiInput, normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest, postRequest, postFormRequest, downloadBlobRequest, deleteRequest } from '@shared/api'
-import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
+import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestChatCaller, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
 
 // The testSpec types live in testSpecTypes.ts; they stay importable from here.
 export * from './testSpecTypes'
@@ -86,11 +86,23 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
   }
 }
-/** the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. */
+/**
+ * the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. A comment saved from a chat
+ * carries `via: 'chat'` and the caller's name (its ID when the name is unknown).
+ */
 function toOverallCommentBy(raw: unknown): TestOverallCommentBy | null {
   const by = record(raw)
   const kind = by.kind === 'ai' ? 'ai' : by.kind === 'human' ? 'human' : null
-  return kind ? { kind, name: text(by.name) ?? '', at: text(by.at) } : null
+  if (!kind) return null
+  return by.via === 'chat'
+    ? { kind, name: text(by.name) ?? text(by.id) ?? '', at: text(by.at), via: 'chat' }
+    : { kind, name: text(by.name) ?? '', at: text(by.at) }
+}
+/** F172-30: `chat_caller {id, name}` of a run made through a chat; null for any other run. */
+function toChatCaller(raw: unknown): TestChatCaller | null {
+  const caller = record(raw)
+  const name = text(caller.name) ?? text(caller.id)
+  return name ? { id: text(caller.id), name } : null
 }
 /** Server `scenario_report` -> TestScenarioReport; null when the answer carries none. */
 export function toTestSpecScenario(raw: unknown): TestScenarioReport | null {
@@ -156,6 +168,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     startedAt: text(row.started_at),
     finishedAt: text(row.finished_at),
     createdAt: text(row.created_at),
+    chatCaller: toChatCaller(row.chat_caller),
   }
 }
 

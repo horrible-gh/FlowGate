@@ -14,7 +14,7 @@ from flowgate.delivery.verify.runs.tsr_report import (
 
 def _continuation_token_for_doc(doc: dict, run: Optional[dict] = None) -> Optional[dict]:
     """Return the consumed unmanned-chain token, never an ordinary/manual token."""
-    if run is not None and run.get("triggered_via") == "ui":
+    if run is not None and run.get("triggered_via") in ("ui", "chat"):
         return None
     try:
         from flowgate.account.identity.repository import tokens as db_tokens
