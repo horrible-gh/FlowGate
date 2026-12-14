@@ -121,3 +121,19 @@ def test_removed_flat_help_names_are_unknown_for_every_worker_and_chat_token(tok
         assert listed.status_code == 404
         assert listed.json()["unavailable"] == [{"name": name, "http_status": 404, "reason": "unknown_item"}]
         assert name not in names_of(client)
+
+
+@pytest.mark.parametrize("mode", ["read", "execute", "edit"])
+def test_chat_token_reads_the_ts_guide_directly_and_no_other_guide(chat_client, mode):
+    # F172-34: the parent authoring_guide stays closed to a chat; the TS child alone opens, on its own address too.
+    client = chat_client(mode=mode)
+
+    guide = client.get("/api/v1/help/items/authoring_guide/TS")
+    bulk = client.get("/api/v1/help?items=authoring_guide/TS")
+
+    assert guide.status_code == 200, guide.text
+    assert guide.json()["content"]["body"].strip()
+    assert bulk.status_code == 200 and guide.json()["content"] == bulk.json()["items"][0]["content"]
+    assert client.get("/api/v1/help/items/authoring_guide").status_code == 403
+    for other in ("T", "TR", "N", "nope"):
+        assert client.get(f"/api/v1/help/items/authoring_guide/{other}").status_code == 403, other
