@@ -1,10 +1,11 @@
-"""F172-30: a chat takes the test card actions through the same routes and the same judgement as the person who
+"""A chat takes the test card actions through the same routes and the same judgement as the person who
 called it; reading-mode chats only view, and only an edit-mode chat edits a test asset."""
 import hashlib
 
 import pytest
 
 from testkit import seed
+from testkit.fakes.delivery_verify import hide_route_targets  # noqa: F401 (fixture)
 from testkit.seed import delivery_verify
 from testkit.seed import help as help_seed
 
@@ -168,7 +169,7 @@ def test_a_chat_does_not_reach_a_scenario_of_another_project(chat, admin_user, s
     assert response.status_code == 403 and error_of(response) == "permission_denied"
 
 
-# --- F172-30 rework: the run actually admitted, the comment saved, evidence read, and the path shown -------------------
+# --- The run actually admitted, the comment saved, evidence read, and the path shown -------------------
 
 @pytest.mark.parametrize("path", ["test-spec/runs", "test-spec/cases/TC-002/run"])
 def test_an_execute_chat_starts_a_run_recorded_as_the_person_who_called_it(chat, auto_ts, admin_user, path):
@@ -260,32 +261,18 @@ def test_a_chat_previews_and_downloads_evidence_as_the_person(chat, client, spec
     assert download.status_code == 200 and download.content == b"hello\n"
 
 
-class _Gone:
-    """The route's own reads of the target answer nothing: the target is gone after the access check passed it."""
-
-    @staticmethod
-    def get_by_id(_doc_id):
-        return None
-
-    @staticmethod
-    def get_run(_run_id):
-        return None
-
-
 def test_a_card_token_out_of_scope_is_refused_before_the_route_reads_its_target(
-        api_client, worker_token, chat, client, spec_ts, legacy_ts, source_mirror, monkeypatch, error_of):
+        api_client, worker_token, chat, client, spec_ts, legacy_ts, source_mirror, hide_route_targets, error_of):
     """Results, cancel and test assets refused a card token before reading the document or run; a target the route
     cannot read does not turn that refusal into a 404. (The access boundary answers a target missing before the route
     with 404 to every caller; this is the route's own order once the request reaches it.)"""
-    from flowgate.delivery.verify.runs import routes
     started = client.post("/api/v1/documents/test-run", json={"doc_id": legacy_ts["doc_id"]})
     assert started.status_code == 202, started.json()
     run_id, doc_id = started.json()["run_id"], spec_ts["doc_id"]
     edit_token = api_client(token=worker_token(spec_ts, "edit"))
     run_token = api_client(token=worker_token(spec_ts, "test_run"))
     assets = f"/api/v1/documents/{doc_id}/test-spec/assets"
-    monkeypatch.setattr(routes, "db_docs", _Gone)
-    monkeypatch.setattr(routes, "db_test_runs", _Gone)
+    hide_route_targets()
 
     responses = {
         "result_other_scope": edit_token.post("/api/v1/documents/test-results", json={"doc_id": doc_id, "results": MANUAL_PASS}),
