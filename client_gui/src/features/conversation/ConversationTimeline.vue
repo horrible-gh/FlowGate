@@ -72,6 +72,7 @@
           @checkpoint="(seq, kind) => (seq == null ? emit('checkpoint', null) : emit('checkpoint', seq, kind))"
         />
         <TimelineAttachments v-else-if="item.kind === 'attachments'" :activity="item.activity" />
+        <TimelineEvidenceDeletes v-else-if="item.kind === 'evidence_deletes'" :activity="item.activity" />
         <TimelineActivity
           v-else
           :activity="item.activity"
@@ -105,6 +106,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TimelineActivity from './TimelineActivity.vue'
 import TimelineAttachments from './TimelineAttachments.vue'
+import TimelineEvidenceDeletes from './TimelineEvidenceDeletes.vue'
 import TimelineMessage from './TimelineMessage.vue'
 import { kindChoiceCandidate, kindChoiceSuperseded } from './kindChoice'
 import type { TimelineItem } from './timeline'
@@ -349,6 +351,7 @@ function activitySignature(): string {
       }
       if (item.kind === 'change') return `${item.key}|${item.activity.files.length}`
       if (item.kind === 'attachments') return `${item.key}|${item.activity.requests.length}|${item.activity.pending}`
+      if (item.kind === 'evidence_deletes') return `${item.key}|${item.activity.requests.length}|${item.activity.pending}`
       return ''
     })
     .join('\n')

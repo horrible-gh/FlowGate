@@ -1546,6 +1546,12 @@ def sweep_orphans(project_id: str, now_ts: Optional[float] = None) -> int:
 def sweep_all() -> dict:
     with _sweep_lock:
         expired = expire_due()
+        try:
+            from flowgate.delivery.verify.runs import delete_requests as evidence_delete_requests
+
+            evidence_delete_requests.sweep()
+        except Exception:
+            logger.warning("evidence delete request sweep failed", exc_info=True)
         orphans = 0
         try:
             from flowgate.workspace.project.repository import projects as db_projects

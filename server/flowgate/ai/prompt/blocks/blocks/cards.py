@@ -1,4 +1,4 @@
-"""Card blocks: the bound Graph state read.
+"""Card blocks: the bound Graph state read and the chat AI test evidence delete request.
 
 ``graph_state_read`` moved verbatim from ``flowgate.flow.graph.read.tools.cli_mention``;
 that function now delegates here. The card control and card
@@ -35,3 +35,39 @@ def graph_state_read(api_base, _raw_token=None):
 
 
 register(Block("cards.state", brief=graph_state_read, detail=graph_state_read, help_leaf="cards/state"))
+
+
+def _evidence_delete_request_lines(base, raw_token):
+    return [
+        "## Test evidence delete request",
+        "---",
+        "To delete test evidence files of this chat's Flow, ask a person to approve the deletion. The answer comes",
+        "at once with pending requests: do not wait for the decision and do not resend the same files — continue",
+        "your work and mention the request in your reply. Nothing is deleted until a person approves it in the",
+        "chat; the decision may come after this run ends. Reading mode can request too.",
+        "",
+        f"POST {base}/evidence-delete-requests",
+        f"Authorization: Bearer {raw_token}",
+        "Content-Type: application/json",
+        "",
+        '{"items": [{"ts_doc_id": "<TS doc_id>", "key": "<evidence key>"}], "note": "why"}',
+        "",
+        "items: 1 to 100 files (key = the key in the scenario's evidence list); note: at most 500 characters.",
+        "A direct evidence DELETE from a chat is 403 chat_evidence_delete_forbidden: ask with this request.",
+    ]
+
+
+def evidence_delete_request_contract(api_base, raw_token):
+    """The whole contract."""
+    base = api_base.rstrip("/")
+    return "\n".join(_evidence_delete_request_lines(base, raw_token))
+
+
+def evidence_delete_request_brief(api_base, raw_token):
+    """What a chat mention carries (descriptor ``cli_mention``), every chat mode."""
+    base = api_base.rstrip("/")
+    return "\n".join([*_evidence_delete_request_lines(base, raw_token), f"GET {base}/help/items/cards/test"])
+
+
+register(Block("cards.evidence_delete_request", brief=evidence_delete_request_brief,
+               detail=evidence_delete_request_contract, help_leaf="cards/test"))

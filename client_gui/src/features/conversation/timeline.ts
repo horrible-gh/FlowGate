@@ -7,6 +7,7 @@ import type {
   CommandRequestActivity,
   ConversationActivity,
   ConversationTurn,
+  EvidenceDeleteRequestActivity,
   StatusActivity,
   WorkChangeActivity,
   ProviderOrigin,
@@ -85,6 +86,7 @@ export type TimelineItem =
   | { kind: 'change'; key: string; activity: WorkChangeActivity }
   | { kind: 'status'; key: string; activity: StatusActivity }
   | { kind: 'attachments'; key: string; activity: AttachmentRequestActivity }
+  | { kind: 'evidence_deletes'; key: string; activity: EvidenceDeleteRequestActivity }
 
 function timeOf(iso: string | null | undefined): number | null {
   if (!iso) return null
@@ -140,6 +142,7 @@ function activityItem(activity: ConversationActivity): TimelineItem {
   if (activity.kind === 'command') return { kind: 'command', key, activity }
   if (activity.kind === 'change') return { kind: 'change', key, activity }
   if (activity.kind === 'attachments') return { kind: 'attachments', key, activity }
+  if (activity.kind === 'evidence_deletes') return { kind: 'evidence_deletes', key, activity }
   return { kind: 'status', key, activity }
 }
 
@@ -286,8 +289,8 @@ function pendingItem(p: PendingTurn): TimelineItem {
 }
 
 function kindRank(activity: ConversationActivity): number {
-  // At the same place: a run's commands, then its change, then its attachment requests (right below its message).
-  return activity.kind === 'command' ? 0 : activity.kind === 'attachments' ? 2 : 1
+  // At the same place: a run's commands, then its change, then its attachment requests, then its evidence delete requests.
+  return activity.kind === 'command' ? 0 : activity.kind === 'attachments' ? 2 : activity.kind === 'evidence_deletes' ? 3 : 1
 }
 
 /** Seq of the first unread turn when some turn above it was read, else 0. */

@@ -95,6 +95,27 @@ def evidence_with_room(monkeypatch):
     return record
 
 
+@pytest.fixture
+def report_rebuilds(monkeypatch):
+    """Watch the scenario report rebuild (``card_changes.regenerate``, which still runs): ``calls`` holds, per rebuild,
+    the scenario and the evidence keys it had at that moment; ``fail(True)`` makes the rebuild raise until
+    ``fail(False)``."""
+    from types import SimpleNamespace
+
+    from flowgate.delivery.verify.runs import card_changes, evidence
+
+    real, state, calls = card_changes.regenerate, {"fail": False}, []
+
+    def regenerate(doc):
+        calls.append((doc["doc_id"], [row["key"] for row in evidence.tagged(doc)]))
+        if state["fail"]:
+            raise RuntimeError("report rebuild failed")
+        return real(doc)
+
+    monkeypatch.setattr(card_changes, "regenerate", regenerate)
+    return SimpleNamespace(calls=calls, fail=lambda on: state.update(fail=on))
+
+
 class _GoneRouteTarget:
     """Simulate a target disappearing after the access check, before the route reads it."""
 
