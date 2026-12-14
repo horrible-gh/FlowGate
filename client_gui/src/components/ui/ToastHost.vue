@@ -9,7 +9,13 @@
         :dismiss-label="dismissLabel"
         @dismiss="emit('dismiss', item.id)"
       >
-        {{ item.message }}
+        {{ item.message }}<span v-if="item.actions?.length" class="ui-toast-actions"><button
+          v-for="(action, index) in item.actions"
+          :key="index"
+          type="button"
+          class="ui-toast-action"
+          @click="action.run()"
+        >{{ action.label }}</button></span>
       </Toast>
     </div>
   </Teleport>
@@ -29,11 +35,18 @@ import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 // Shown over the Designer, the toasts follow its overall font size zoom (1 elsewhere).
 import { popupZoom, zoomStyle } from '../../core/display/fontScale'
 
+export interface ToastHostAction {
+  label: string
+  run: () => void
+}
+
 export interface ToastHostItem {
   id: string | number
   message: string
   tone?: ToastTone
   duration?: number | null
+  /** Buttons after the message. */
+  actions?: readonly ToastHostAction[]
 }
 
 // bottom-right (default) keeps toasts off the app header; top sits right under the header, for
@@ -96,5 +109,37 @@ watch(
 
 .ui-toast-host :deep(.ui-toast) {
   pointer-events: auto;
+}
+
+.ui-toast-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.ui-toast-action {
+  position: relative;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--fg2-control-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ui-toast-action::after {
+  content: '';
+  position: absolute;
+  inset: -10px -2px;
+}
+
+.ui-toast-action:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 1px;
 }
 </style>
