@@ -11,6 +11,7 @@
   "DELETE /api/v1/documents/{doc_id}/attachments/{name}": "project:project.document.read",
   "DELETE /api/v1/documents/{doc_id}/tr2/items/{item_id}": "project:project.document.read",
   "DELETE /api/v1/documents/{doc_id}/tr2/spec": "project:project.document.read",
+  "DELETE /api/v1/documents/{ts_id}/test-spec/evidence/{key}": "project:project.document.read",
   "DELETE /api/v1/documents/delete": "authenticated",
   "DELETE /api/v1/documents/types/{type_id}": "authenticated",
   "DELETE /api/v1/engine-recipes/{recipe_id}": "authenticated",
