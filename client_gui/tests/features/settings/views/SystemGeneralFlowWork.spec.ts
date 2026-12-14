@@ -6,7 +6,7 @@ import {
 } from '@testkit/seed/features/settings/views/systemSession'
 import { settle } from '@testkit/time/settle'
 
-// System › General: the Flow work folder (flow_work_dir, v02test.0186 F186-5), one auto-saving line (F186-8).
+// System › General: the Flow work folder (flow_work_dir), one auto-saving line.
 
 const GENERAL = '/settings/system/general'
 const LINE = '[data-setting="flow_work_dir"]'

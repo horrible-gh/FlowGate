@@ -7,7 +7,7 @@ import { serveUsers } from '@testkit/seed/features/settings/views/usersServer'
 import { settle } from '@testkit/time/settle'
 import { apiFake } from '@testkit/network/apiFake'
 
-// v02test.0186 F186-8: the general screen saves each line when its field is left, so it has no
+// The general screen saves each line when its field is left, so it has no
 // 「저장하지 않은 변경」 question any more — neither on a move to another screen nor on a refresh / tab close.
 // (System Agent keeps its own question; see its specs.)
 

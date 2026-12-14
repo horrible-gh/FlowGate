@@ -1,4 +1,4 @@
-"""F168-8: the old ``src/<project>/<branch>`` folders move to the ``src_root`` layout (temp storage, real git)."""
+"""The old ``src/<project>/<branch>`` folders move to the ``src_root`` layout (temp storage, real git)."""
 from __future__ import annotations
 
 import json

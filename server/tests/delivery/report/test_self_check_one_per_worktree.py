@@ -1,6 +1,6 @@
-"""F186-4: one Self-check run at a time per worktree.
+"""One Self-check run at a time per worktree.
 
-"The same worktree" is the same test copy (F186-3: ``{work}/test/flow/``, ``{work}/test/line/NN/``). A queued request
+"The same worktree" is the same test copy (``{work}/test/flow/``, ``{work}/test/line/NN/``). A queued request
 whose copy a pending or running run is using is skipped and the next request is taken; it is taken once that run ends.
 Requests of the Flow worktree and of a line worktree, or of two lines, run side by side.
 """

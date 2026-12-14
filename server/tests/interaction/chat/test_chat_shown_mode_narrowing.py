@@ -1,4 +1,4 @@
-"""F175-11: a chat call is taken with the narrower of the mode its screen showed and the stored mode, never wider;
+"""A chat call is taken with the narrower of the mode its screen showed and the stored mode, never wider;
 a narrowed call leaves the stored mode and the edit-once claim as they were."""
 import pytest
 

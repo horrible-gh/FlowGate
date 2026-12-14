@@ -11,7 +11,7 @@ const GENERAL = '/settings/system/general'
 const SETTINGS_GET = 'GET /api/v1/system/settings'
 const ROOT_GET = 'GET /api/v1/system/storage-root'
 const SETTINGS_PATCH = 'PATCH /api/v1/system/settings'
-// Scratch retention is one auto-saving line (v02test.0186 F186-8): the amount and its unit, no save button.
+// Scratch retention is one auto-saving line: the amount and its unit, no save button.
 const LINE = '[data-setting="scratch_ttl"]'
 const SCRATCH = `${LINE} [data-testid="setting-input"]`
 const SCRATCH_UNIT = `${LINE} [data-testid="setting-unit"]`

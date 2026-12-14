@@ -1,6 +1,6 @@
 """The run's editing lock (``run.editing``): a running or paused run locks its Flow's graph; a stopped run frees it.
 
-F187-2: an idle run takes a Canvas save at once (``graph_service.write_draft`` -> ``confirm.adopt_saved_draft``): the
+An idle run takes a Canvas save at once (``graph_service.write_draft`` -> ``confirm.adopt_saved_draft``): the
 draft becomes the next revision and the run adopts it, or the save stays a draft when the adoption is refused."""
 import json
 
@@ -105,7 +105,7 @@ def test_draft_save_is_taken_once_the_run_is_stopped(flow, admin_user, line):
     saved = flow_graph.save_draft(flow, admin_user, *extended(line))
 
     assert saved["keys"]["c"].startswith("gn_")
-    # F187-2: the idle (stopped) run takes the save at once: the draft is the next revision and the run adopted it.
+    # The idle (stopped) run takes the save at once: the draft is the next revision and the run adopted it.
     # The draft stays on that revision with the version the save wrote, holding nothing to confirm.
     latest = definition_store.latest_revision_no(flow["group_id"])
     draft = definition_store.draft(flow["group_id"])
@@ -115,7 +115,7 @@ def test_draft_save_is_taken_once_the_run_is_stopped(flow, admin_user, line):
 
 
 def test_idle_run_leaves_out_a_card_whose_arrows_a_save_removed(flow, admin_user, line):
-    """F187-2: a card whose arrows were all removed on an idle run's Canvas is out of the run at once, and the
+    """A card whose arrows were all removed on an idle run's Canvas is out of the run at once, and the
     designer's ▶ that confirms the draft it saved is answered with the revision the save made."""
     keys = line["keys"]
     run = flow_graph.start(flow, admin_user)
@@ -137,7 +137,7 @@ def test_idle_run_leaves_out_a_card_whose_arrows_a_save_removed(flow, admin_user
 
 
 def test_join_waits_only_for_the_lines_left_once_a_save_cut_a_test_card_off(client, card_flow, admin_user):
-    """F187-2 (the user's case): a join takes three lines; the test card t of one line is cut off on the Canvas of
+    """A join takes three lines; the test card t of one line is cut off on the Canvas of
     the idle run (every arrow of it removed) before it started. From that save on the run neither holds t nor waits
     for it: the join goes on with the two lines left."""
     flow_id = card_flow["group_id"]
@@ -178,7 +178,7 @@ def test_join_waits_only_for_the_lines_left_once_a_save_cut_a_test_card_off(clie
 
 
 def test_completed_idle_run_goes_on_with_a_card_a_save_added(client, flow, admin_user):
-    """F187-2: a save that adds a card after a completed run is adopted at once, and the run's ``completed`` follows the
+    """A save that adds a card after a completed run is adopted at once, and the run's ``completed`` follows the
     new definition, so the next ▶ opens the added card instead of only acknowledging the command. The adoption's
     event and stored history tell the idle reason the run has after it."""
     flow_id = flow["group_id"]
@@ -202,7 +202,7 @@ def test_completed_idle_run_goes_on_with_a_card_a_save_added(client, flow, admin
 
 
 def test_save_made_on_an_older_read_does_not_undo_a_save_the_idle_run_took(client, flow, admin_user):
-    """F187-2: two Canvases read the same revision with no draft. The first saves a new card and the idle run takes it;
+    """Two Canvases read the same revision with no draft. The first saves a new card and the idle run takes it;
     the second then saves its older layout (``draft_version`` 0): refused as a draft version conflict, so the card
     stays in the revision and the run. The first Canvas goes on saving the version it was answered."""
     flow_id = flow["group_id"]
@@ -236,7 +236,7 @@ def test_save_made_on_an_older_read_does_not_undo_a_save_the_idle_run_took(clien
 
 
 def test_adoption_a_save_queued_takes_only_that_save(flow, admin_user, queued_draft_adoptions):
-    """F187-2: a second person's save commits before the first save's adoption runs. The first adoption takes nothing
+    """A second person's save commits before the first save's adoption runs. The first adoption takes nothing
     (the draft is no longer the one it saved); the second save's own adoption makes the revision as that person."""
     flow_id = flow["group_id"]
     run_id, k = completed_line(flow, admin_user)
@@ -265,7 +265,7 @@ def test_adoption_a_save_queued_takes_only_that_save(flow, admin_user, queued_dr
 
 @pytest.mark.parametrize("case", ["structure", "adoption_refused", "releases"])
 def test_save_whose_adoption_is_refused_stays_a_draft(client, flow, admin_user, draft_adoption_releases, case):
-    """F187-2: the real save path of an idle run's Canvas with an adoption refused — a structure issue
+    """The real save path of an idle run's Canvas with an adoption refused — a structure issue
     (``check_draft``: a second run start), a refusal of ``check_draft_adoption`` (a rejected confirm card), or cards
     the adoption would put back to pending (``releases``) — answers the save, keeps the draft as saved and leaves the
     run's revision, idle reason and card states as they were."""

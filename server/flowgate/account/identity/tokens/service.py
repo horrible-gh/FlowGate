@@ -133,7 +133,7 @@ def scratch_dir_path(project_id: str, token_id: str) -> str:
 # the execute capability of a chat token (tokens.command_access).
 CHAT_EXECUTE = "execute"
 
-# F175-11: the mode the screen showed on a chat call (client_source_access_mode). It only narrows: the call is taken
+# The mode the screen showed on a chat call (client_source_access_mode). It only narrows: the call is taken
 # with the narrower of it and the stored mode, which stays the cap. edit_once and edit are equally wide.
 CLIENT_SOURCE_ACCESS_FIELD = "client_source_access_mode"
 _MODE_WIDTH = {"read_only": 0, "execute": 1, "edit_once": 2, "edit": 2}
@@ -280,7 +280,7 @@ def issue(
     client_device: Optional[str] = None,
     # a chat call while a card holds its Flow (CARD_RUN_DOWNGRADE / CARD_RUN_REFUSE / CARD_RUN_READ); chat only.
     chat_while_card_runs: str = CARD_RUN_DOWNGRADE,
-    # F175-11: the mode the screen showed on this chat call; it only narrows the stored mode. Chat only.
+    # The mode the screen showed on this chat call; it only narrows the stored mode. Chat only.
     client_source_access_mode: Optional[str] = None,
 ) -> dict:
     """Issue a token → return dict containing (raw_token, token_id, expires_at, scratch_dir).

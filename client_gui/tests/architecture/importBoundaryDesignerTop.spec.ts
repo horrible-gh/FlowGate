@@ -38,7 +38,7 @@ const FEATURE_BUG = importBugLines({
   ],
   'DesignerToolbar.vue': ['@/features/flowAttachments/words', '@/features/flowAttachments/state'],
 }, FORBIDDEN)
-const SHORTCUT_BUG = ['DesignerHeader.vue', 'DesignerToolbar.vue', 'designerTop.ts'].map((name) => `${name}: /Ctrl|F5|Shift\\+/`)
+const TOP_SHORTCUT_TEXT = ['DesignerHeader.vue', 'DesignerToolbar.vue', 'designerTop.ts'].map((name) => `${name}: /Ctrl|F5|Shift\\+/`)
 const TOOLBAR_BUG = ['toolbar has a command outside edit, view and validate']
 const LABEL_BUG = ['the header has 1 labels, expected 2']
 
@@ -108,12 +108,12 @@ describe('designer top band boundaries', () => {
     expect(storageWriteViolations(topFiles(), 'DesignerHeader.vue', ["setItem('preferred_locale', code)"])).toEqual([])
   })
 
-  it.fails('product bug: header, toolbar and model texts carry the words Ctrl, F5 or Shift+', () => {
-    expect(splitViolations(shortcutViolations(topFiles()), SHORTCUT_BUG).known).toEqual([])
+  it('header, toolbar and model texts carry no shortcut words', () => {
+    expect(splitViolations(shortcutViolations(topFiles()), TOP_SHORTCUT_TEXT).known).toEqual([])
   })
 
   it('binds no keyboard event of its own and carries no shortcut word in any other top file', () => {
-    expect(splitViolations(shortcutViolations(topFiles()), SHORTCUT_BUG).rest).toEqual([])
+    expect(splitViolations(shortcutViolations(topFiles()), TOP_SHORTCUT_TEXT).rest).toEqual([])
   })
 
   it.fails('product bug: the toolbar has a command outside edit, view and validate', async () => {

@@ -38,7 +38,7 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
  * `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
- * F175-12: `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
+ * `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
  */
 export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
   sourceAccessMode?: SourceAccessMode): Promise<string | null> {
