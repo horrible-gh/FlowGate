@@ -200,6 +200,10 @@ function onFlowCreated(flow: DesignerCreatedFlow): void {
 // A Flow or Group row's ⋯: Archive / Restore. A change the server took reads the tree again.
 const { t: gt } = useI18n({ useScope: 'global' })
 const archive = useMobileArchive({ onChange: () => { refreshToken.value += 1 } })
+// An archive / restore from elsewhere (the Conversation header's ⋯ or its 「복원」 row, a toast's 「되돌리기」) reads the
+// tree again too: this list stays mounted beside the Conversation (tablet sidebar, drawer) or behind it (phone). The
+// same change from this list's own ⋯ bumps both, and the second forced read joins the first (fetchGroupTree).
+watch(() => projectStore.archiveRevision, () => { refreshToken.value += 1 })
 const rowMenu = ref<ProjectExplorerRowMenuEvent | null>(null)
 const rowMenuOpen = ref(false)
 
