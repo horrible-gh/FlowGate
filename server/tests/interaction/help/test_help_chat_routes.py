@@ -97,7 +97,11 @@ def test_worker_tokens_of_documents_never_get_the_chat_help(token_client, type_c
     index = client.get("/api/v1/help").json()
     bulk = client.get("/api/v1/help?items=" + ",".join(CHAT_LEAVES))
 
-    assert not {"cards", "conversation"} & {item["name"] for item in index["items"]}
+    names = {item["name"] for item in index["items"]}
+    assert "conversation" not in names
+    # F172-31: cards/test is open to every token; the chat card items stay hidden
+    assert "cards" in names
+    assert [c["name"] for c in client.get("/api/v1/help/items/cards").json()["children"]] == ["test"]
     assert "hidden" not in index
     assert bulk.status_code == 403, bulk.text
     unavailable = bulk.json()["unavailable"]
