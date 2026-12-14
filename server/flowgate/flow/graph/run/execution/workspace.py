@@ -1195,8 +1195,9 @@ def cleanup_invalidated():
 def cleanup_ended(attempt_id):
     """outside every Flow guard, DB transaction and Git lock: an ended attempt whose integration ended (merged,
     or no source change) loses its worktree and branch — its result commit stays a parent on the group branch. A
-    failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again. As in
-    ``cleanup``, a kept attempt is ``cleanup_preserved``, not a failure. The same rule applies to an ended test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
+    failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again.
+    The same check as ``cleanup``; a kept attempt is ``cleanup_preserved``, not a failure. So does an ended
+    test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
     row = attempt(attempt_id)
     if not _finished(row):
         return False
@@ -1224,7 +1225,8 @@ def cleanup_ended(attempt_id):
 def cleanup_finished():
     """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
     invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
-    kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is."""
+    kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is.
+    An ended test card attempt done with no merge goes the same way (``_finished``)."""
     base = git.get_storage_root() / "graph_attempts"
     if not base.is_dir():
         return

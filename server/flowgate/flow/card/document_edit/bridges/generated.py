@@ -224,6 +224,7 @@ def render_result(doc, run, cases, locale):
             locale=locale,
             overall_comment=meta.get("overall_comment"),
             ts_name=scenario_name(doc, locale),
+            overall_comment_by=meta.get("overall_comment_by"),
         )
         # A one-stage card's report lists the scenario changes since its stage started -- only the start of the
         # attempt this run belongs to (a run of another attempt, a two-stage one above all: no section)

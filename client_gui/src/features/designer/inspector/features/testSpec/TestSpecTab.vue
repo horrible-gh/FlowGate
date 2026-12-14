@@ -36,6 +36,8 @@
                 <template v-if="row.number !== null">#{{ row.number }} · </template>{{ t(k(row.statusKey)) }} · {{ row.at }}
                 <span v-if="row.counts">{{ t(k('counts'), { ...row.counts }) }}</span>
                 <span v-if="row.verdictKey">{{ t(k(row.verdictKey)) }}</span>
+                <!-- F172-30: a run made through a chat says so, with the person who called the chat. -->
+                <span v-if="row.chatBy" data-test="test-spec-history-chat">{{ t(k('card.chat_by'), { name: row.chatBy }) }}</span>
               </li>
             </ul>
           </Dropdown>

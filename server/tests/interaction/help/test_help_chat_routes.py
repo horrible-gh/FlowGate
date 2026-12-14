@@ -97,7 +97,11 @@ def test_worker_tokens_of_documents_never_get_the_chat_help(token_client, type_c
     index = client.get("/api/v1/help").json()
     bulk = client.get("/api/v1/help?items=" + ",".join(CHAT_LEAVES))
 
-    assert not {"cards", "conversation"} & {item["name"] for item in index["items"]}
+    names = {item["name"] for item in index["items"]}
+    assert "conversation" not in names
+    # F172-31: cards/test is open to every token; the chat card items stay hidden
+    assert "cards" in names
+    assert [c["name"] for c in client.get("/api/v1/help/items/cards").json()["children"]] == ["test"]
     assert "hidden" not in index
     assert bulk.status_code == 403, bulk.text
     unavailable = bulk.json()["unavailable"]
@@ -117,3 +121,19 @@ def test_removed_flat_help_names_are_unknown_for_every_worker_and_chat_token(tok
         assert listed.status_code == 404
         assert listed.json()["unavailable"] == [{"name": name, "http_status": 404, "reason": "unknown_item"}]
         assert name not in names_of(client)
+
+
+@pytest.mark.parametrize("mode", ["read", "execute", "edit"])
+def test_chat_token_reads_the_ts_guide_directly_and_no_other_guide(chat_client, mode):
+    # F172-34: the parent authoring_guide stays closed to a chat; the TS child alone opens, on its own address too.
+    client = chat_client(mode=mode)
+
+    guide = client.get("/api/v1/help/items/authoring_guide/TS")
+    bulk = client.get("/api/v1/help?items=authoring_guide/TS")
+
+    assert guide.status_code == 200, guide.text
+    assert guide.json()["content"]["body"].strip()
+    assert bulk.status_code == 200 and guide.json()["content"] == bulk.json()["items"][0]["content"]
+    assert client.get("/api/v1/help/items/authoring_guide").status_code == 403
+    for other in ("T", "TR", "N", "nope"):
+        assert client.get(f"/api/v1/help/items/authoring_guide/{other}").status_code == 403, other

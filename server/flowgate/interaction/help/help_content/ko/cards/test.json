@@ -1,0 +1,48 @@
+{
+  "locale": "ko",
+  "title": "테스트 카드 실행과 결과 기록",
+  "summary": "테스트 카드의 액션 목록, 케이스 작성, 결과가 기록되는 길, TS 카드 설정",
+  "purpose": "사람(화면 버튼)·채팅 AI·카드 AI가 같은 액션 목록으로 테스트 카드를 실행하고 결과를 남깁니다.",
+  "request": {
+    "authorization": "Bearer {{token}}",
+    "actions": [
+      {"action": "전체 실행 (TS 탭 [실행])", "route": "{{route:test.run_all}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "안 됨 (케이스 단위만)"},
+      {"action": "케이스 하나 실행 (케이스 창 [▶ 실행])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "빈 본문"},
+      {"action": "실행 취소 (TS 탭 [취소])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "안 됨"},
+      {"action": "케이스 결과 기록 (사람 확인 케이스)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "총평 저장 (성적 창)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "`{doc_id, results: [], overall_comment}`"},
+      {"action": "증빙 목록·미리보기·내려받기", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨", "body": "목록의 `cases.<case_id>.attempt`가 이번 시도 번호입니다."},
+      {"action": "증빙 올리기", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "됨", "body": "multipart `file`, `kind`(input · log · output), `attempt`. 파일마다 따로 올리고 돌려받은 `fg-attachment` 링크를 씁니다."},
+      {"action": "비고 보기", "route": "{{route:test.remarks}}", "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨"},
+      {"action": "비고 달기·해결", "route": ["{{route:test.remark.add}}", "{{route:test.remark.update}}"], "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "됨", "body": "달기 `{text, phase}`, 해결 `{state: \"resolved\"}`"},
+      {"action": "시험 자산 보기·고치기", "route": ["{{route:test.assets.read}}", "{{route:test.assets.write}}"], "permission": "project.run", "chat": "보기: 모든 모드 / 고치기: 편집 모드", "card_ai": "안 됨"}
+    ],
+    "cases": {
+      "example": "---\ntest_contract_version: 2\n---\n# 로그인 시험\n## 시험 사양\n### TC-001: 올바른 비밀번호로 로그인된다\n- procedure: 로그인 화면에서 계정과 비밀번호를 넣고 [로그인]을 누른다\n- expected: 대시보드로 이동하고 사용자 이름이 보인다\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Esc를 누르면 편집이 취소된다\n- procedure: 메시지 편집 중 Esc를 누른다\n- expected: 편집 전 내용으로 돌아가고 편집 창이 닫힌다\n- check: manual\n- checker: ai",
+      "fields": {
+        "check": "필수. `code` = 서버가 run_command 실행, 종료 코드 0이면 합격 / `manual` = 직접 확인",
+        "checker": "manual일 때 누가 확인하나: `ai`(생략 시) · `human` · `external`",
+        "run_command": "code면 필수. 실행 파일 하나 + 인수, 저장소 루트. 셸·파이프·git·네트워크·삭제 도구 거부",
+        "timeout_sec": "60~1800초, 기본 300초",
+        "required": "생략하면 필수. 필수 케이스만 종합 판정에 들어감"
+      },
+      "legacy": "옛 단어 `execution_mode: manual`은 사람 확인(`checker: human`)으로 저장됩니다. AI 셀프체크는 `check: manual`만 쓰거나 `checker: ai`를 적습니다."
+    },
+    "settings": {
+      "ai_judge_mode": "`case_count`: 셀프체크 케이스 수만큼 / `fixed`: ai_judge_runs 값. 기본 case_count",
+      "ai_judge_runs": "fixed일 때 횟수. 기본 5",
+      "ai_judge_run_sec": "1회분 시간. AI 확인 제한 시간 = 이 값 × 횟수. 기본 300초"
+    }
+  },
+  "response": {
+    "recording": [
+      {"case": "code", "by": "서버", "how": "케이스 실행 또는 전체 실행 API. 결과를 직접 보내면 거절(`refused_results`)"},
+      {"case": "manual · ai", "by": "카드 AI (또는 실행·편집 모드 채팅)", "how": "증빙(output) 올리기 → {{route:test.results}}"},
+      {"case": "manual · human", "by": "사람 (또는 사람의 지시를 받은 채팅)", "how": "같은 {{route:test.results}}"}
+    ],
+    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. 총평에 \"전체 PASS\"라고 써도 결과로 기록되지 않습니다.",
+    "evidence": "직접 확인 케이스를 PASS로 남기려면 이번 시도의 output 증빙이 있어야 합니다.",
+    "verdict": "[합격] 버튼은 없습니다. 서버가 필수 케이스로 종합 판정을 계산하고 성적서(TSR)를 만듭니다."
+  },
+  "errors": "권한은 사람 기준으로 판정합니다. 채팅은 부른 사람으로 판정하므로 사람이 권한이 없으면 채팅도 403 `permission_denied`입니다. 읽기 모드 채팅이 쓰기 액션을 부르면 403 `chat_read_mode_forbidden`입니다. code 케이스 결과를 직접 보내면 그 항목만 `refused_results`로 거절되고 나머지는 기록됩니다."
+}

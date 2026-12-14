@@ -21,8 +21,14 @@ export type TestCaseResult = 'not_run' | 'pass' | 'fail' | 'skip'
 
 /** Who recorded a result. */
 export interface TestCaseResultBy { readonly kind: 'ai' | 'human'; readonly name: string }
-/** Who wrote the report's overall comment and when it was saved. */
-export interface TestOverallCommentBy extends TestCaseResultBy { readonly at: string | null }
+/**
+ * Who wrote the report's overall comment and when it was saved. F172-30: `via: 'chat'` = the chat AI saved it for the
+ * person who called the chat, and `name` is that person.
+ */
+export interface TestOverallCommentBy extends TestCaseResultBy { readonly at: string | null; readonly via?: 'chat' | null }
+
+/** F172-30: the person who called the chat a run or result record was made through (server `chat_caller`). */
+export interface TestChatCaller { readonly id: string | null; readonly name: string }
 
 /** Evidence files of a case's latest attempt, by kind (the `test_evidence` tag of a flow attachment). */
 export interface TestCaseEvidenceCounts { readonly input: number; readonly log: number; readonly output: number; readonly total: number }
@@ -98,6 +104,8 @@ export interface TestSpecRun {
   readonly startedAt: string | null
   readonly finishedAt: string | null
   readonly createdAt: string | null
+  /** F172-30: made through a chat — the person who called it; null / absent for the screen, a card AI or a chain. */
+  readonly chatCaller?: TestChatCaller | null
 }
 
 /** The TS / TSR test view of one document (`GET /documents/{doc_id}/test-document`). */
