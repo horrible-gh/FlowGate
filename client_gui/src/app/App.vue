@@ -37,7 +37,7 @@
 // — this file never touches ProjectList/ProjectRow/ProjectCreateDialog or Dialog-local
 // state. The GUI-generation switch stays in the Topbar.
 //
-// A route with `meta.fullscreen` (the Designer, the earlier change the earlier implementation) is a dedicated
+// A route with `meta.fullscreen` (such as the Designer) is a dedicated
 // workspace: Topbar and Sidebar are not rendered and the routed screen gets the whole
 // viewport. Every other route keeps the App chrome exactly as before.
 //

@@ -200,7 +200,7 @@
   min-width: 0;
 }
 
-/* F91-10: below 420px the spacer's extra gap is dropped; 📎 pushes ⚙ / ⋯ to the right instead. */
+/* Below 420px the spacer's extra gap is dropped; 📎 pushes ⚙ / ⋯ to the right instead. */
 @container (max-width: 419.98px) {
   .conv-assist-spacer {
     display: none;

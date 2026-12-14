@@ -143,7 +143,7 @@ export function cardInterventionCauseText(cause: string | null | undefined, t: (
 }
 
 /**
- * (rej_01M6FFMXBCPX855V): the shown text of a card state's reason, one rule for every screen that
+ * The shown text of a card state's reason, one rule for every screen that
  * shows a `CardStateView` (the Canvas card title, the Inspector state pill): an `incomplete` card's known cause as its
  * ko / en / ja sentence; any other reason (an intervention's, an approval wait's, a cause this screen does not know) as
  * sent; null when the state has no reason. An intervention's failure cause (`cause`) follows it after ` · `

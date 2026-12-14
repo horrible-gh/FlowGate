@@ -451,7 +451,7 @@ button.tl-change-fold:focus-visible {
   display: contents;
 }
 
-/* F107-14: the last-message box under the no-reply badge — at most 3 lines, never expanded in place. */
+/* The last-message box under the no-reply badge — at most 3 lines, never expanded in place. */
 .tl-dying {
   align-self: center;
   box-sizing: border-box;

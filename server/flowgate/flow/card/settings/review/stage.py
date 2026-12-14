@@ -113,10 +113,9 @@ a new revision of it (``revised``), the same document put back in review (``mark
   the approve button resolves it, the v0.1 transition rules and the TR hook; without it nothing is tried and a person
   approves). Never the author's own authority.
 
-A person's run / test card is not followed: a person approves it. (the earlier change the earlier implementation rework, rej_01M6DQW6YF0SCQ5D P1 —
-superseded: no person approves a card any more, so a pre-feature attempt of any card a person writes with a result stage —
+The older rule left a person's run or test card to manual approval. No person approves a card as a whole now, so a pre-feature attempt of any card a person writes with a result stage —
 run, test or plan, ``fields.after_result`` — follows its submissions here as the plan does, see the note after this
-docstring.) The guards are the existing parts: the binder marks the
+docstring. The guards are the existing parts: the binder marks the
 node as worked on (``_handoffs``, as the earlier implementation's run end does) before its own settlement, so the run is not judged waiting
 for an approval until the job has started or refused the step; the job takes nothing on a stopped run or while a Time
 Machine operation is unfinished (``run_reads.person_stage_open``, ``wake_graph_run``'s conditions); it is judged for the
@@ -166,8 +165,7 @@ stage's start (``start_result_stage`` ``idle_ok``), and an approved instruction 
 # ``review_result_unknown``) make it a ``system_error`` instead: the reconciliation below (B-3) tries the path again
 # while ``card_intervention.reasons.retry_due`` allows it (a needs_intervention reason never; system errors up to
 # ``SYSTEM_ERROR_RETRY_LIMIT`` records of the submission), where it tried once before.
-# (rej_01M6DQW6YF0SCQ5D P1, the discussion seq 9 T-3 "human-authored results receive AI review when configured; otherwise
-# complete as human_submitted on submission"): a pre-feature attempt (no stage assignment record: ``manual_stage.person_result``
+# Human-authored results receive AI review when configured; otherwise complete as human_submitted on submission. A pre-feature attempt (no stage assignment record: ``manual_stage.person_result``
 # answers ``LEGACY``) of a run / test card a person writes is no longer left to a person's card approval, which is gone —
 # its submissions (the result, a new revision, ``mark_revised``, a lost contact's binding) take the same post-commit step
 # as the 0083 WP-4 plan: its card's review set (review count not 0) -> one AI review of the submission (no rework AI;
@@ -1085,7 +1083,7 @@ def _person_card(flow_id: str, node_key: str) -> Optional[dict]:
 
 
 def _reconcile_person_result(flow_id: str, run_row: dict, row: dict) -> None:
-    """(rej_01M6DQW6YF0SCQ5D P1): a pre-feature attempt's person result in review whose
+    """A pre-feature attempt's person result in review whose
     post-commit step was lost — a restart between the binder's commit and its job, a job that failed — is judged again on
     a run read, as that job judges it (``follow_person_result``), and only when it has something left to do:
 

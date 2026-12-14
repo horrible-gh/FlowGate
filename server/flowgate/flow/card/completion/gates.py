@@ -5,8 +5,7 @@ Before a node's result is completed (``card_settings.runtime.auto_approval.appro
 
     require_body       a readable, non-blank body after the front matter
     require_test_gate  a TSR's test gate, a TS's specification contract (a contract v2 TS validates) — the v0.1
-                       ``_require_test_gate_for_approval``; a card's TS instruction asks it too (the earlier change the earlier implementation
-                       rework, rej_01M6DQW6YF0SCQ5D P1: ``instruction.approve``)
+                       ``_require_test_gate_for_approval``; a card's TS instruction asks it too (``instruction.approve``)
     require_gates      the body, then the test gate (a node's result)
     tsr_refusal        why a TSR is not a finished result yet, or None (a recorded FAIL is a finished result)
     body_complete    the body judgement as a yes / no (``card_documents.lines.has_body``: whether a card line is written)

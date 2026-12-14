@@ -140,8 +140,8 @@ export interface DesignerRecentRequest {
 }
 
 /**
- * Canvas layout density, widest first: wide / normal / narrow / freeform. the earlier change the earlier implementation
- * (rejection: the terms are wide, normal, narrow): the three stepped densities were renamed — the steps stay 40 / 20 / 10.
+ * Canvas layout density, widest first: wide / normal / narrow / freeform.
+ * The three stepped densities use 40 / 20 / 10.
  */
 export type DesignerDensity = 'wide' | 'normal' | 'narrow' | 'free'
 
@@ -346,7 +346,7 @@ export interface DesignerRunHoldFacts {
 }
 
 /**
- * (NR the earlier change; F57-3, 0057 0001-R 4.3.2 Q-6) — while an AI holds a card's question (the server's
+ * While an AI holds a card's question (the server's
  * `qa_responding`: its responder answers, or it waits for a responder to start) the card goes on by itself once
  * answered, and the server refuses to go on (`resume_run`, 409 `qa_responding`) for an idle or a paused run: those
  * commands wait (`DesignerMenuTargets.runHold`) — Next Step / Run All on an idle run, Resume on a paused one. Only on the

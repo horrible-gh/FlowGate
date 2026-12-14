@@ -76,7 +76,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'work', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-work', path: '/settings/system/work', labelKey: 'gui.settings.system_nav.work', icon: 'timer', groupKey: 'gui.settings.system_groups.ai' },
   { key: 'commands', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-commands', path: '/settings/system/commands', labelKey: 'gui.settings.system_nav.commands', icon: 'server', groupKey: 'gui.settings.system_groups.ai' },
   // Environment variables · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin
-  // (those tabs stay with a system administrator). F127-2 put the AI CLI environment passthrough here, a start-time
+  // (those tabs stay with a system administrator). The AI CLI environment passthrough belongs here, a start-time
   // value that system.settings.manage has always changed, so that action opens the screen too (same rule as access.ts).
   { key: 'env', scope: 'system', requires: { system: ['system.settings.manage'], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.ai' },
   { key: 'agents', scope: 'system', requires: SYSTEM_MANAGE, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.ai' },

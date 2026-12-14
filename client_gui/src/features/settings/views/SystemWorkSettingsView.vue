@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-// System › AI · Command execution › AI work (F113; F127-2 renamed it from AI execution). The numbers an operator used to
+// System › AI · Command execution › AI work. The numbers an operator used to
 // set through FLOWGATE_* environment variables: job workers and retries, the size of a document an AI may
 // submit, the source check limits. GET/PATCH /system/runtime-settings; a saved value applies at once (no
 // restart) and there is no save button -- see AutoSettingRow. The Self-check lines and the Blocked commands

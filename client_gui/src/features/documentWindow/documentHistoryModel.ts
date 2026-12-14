@@ -1,6 +1,4 @@
-// what the review history window decides without a screen or a server call (0056
-// CH §2): the one timeline of a document's AI reviews and rejections (newest first, as the v0.1
-// QaReviewHistoryDialog ordered them; the earlier change F2-2: whatever order the read sends), the filter and
+// what the review history window decides without a screen or a server call: the one timeline of a document's AI reviews and rejections (newest first, regardless of the server read order), the filter and
 // its counts, and the short display words. Pure.
 import type { DocumentHistory, DocumentHistoryRejection, DocumentHistoryReview } from '@/features/document'
 

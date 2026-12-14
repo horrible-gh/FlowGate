@@ -1,4 +1,4 @@
-"""Where a chat's new cards are drawn (F164-3: F164-1 R2 = F92-1 R8.1~R8.3, R8.7). Pure: no storage, no guard.
+"""Where a chat's new cards are drawn. Pure: no storage, no guard.
 
 - horizontal: the next card on its predecessor's row, ``STEP_X`` (260) to the right; vertical: in its predecessor's
   column, ``STEP_Y`` (160) below.

@@ -217,8 +217,7 @@ def _review_pending_ttl_expired(session: dict) -> bool:
 def _session_ttl_expired(session: dict, review_state: Optional[str]) -> bool:
     """The sweep's TTL of a group merge/review session with MERGE_HEAD on disk: a resolved
     session waiting for its review has its own TTL (activity, capped from creation for a
-    base-holding one); every other conflict session has the activity TTL. the earlier implementation (review
-    rej_01M6ZWFPF1E6JE2M): judged once on the sweep's fresh row and once more on the row
+    base-holding one); every other conflict session has the activity TTL. The TTL is judged once on the sweep's fresh row and once more on the row
     re-read under the TTL lock (``_auto_abort_session``)."""
     from flowgate.delivery.gate.merge import review as _gs
     if review_state in _gs.REVIEW_PENDING_STATES:
@@ -290,7 +289,7 @@ def _auto_abort_session(
     without ``merge --abort``, intent discard or a ``waiting`` transition. Only a session
     without evidence keeps the old abort, after the claim fence.
 
-    Review rej_01M6ZWFPF1E6JE2M: the TTL itself is judged again on the fresh row — a person
+    The TTL itself is judged again on the fresh row — a person
     who opened the conflict list or the review after the sweep read the row (activity bump)
     makes this a no-op; the review wait keeps its cap from creation. A failed read of the
     evidence (the preservation refs, MERGE_HEAD) aborts nothing either."""
@@ -370,7 +369,7 @@ def _observe_merge_head(root: Path) -> Optional[bool]:
 
     The shared base checkout (a ``.git`` directory) keeps ``_merge_in_progress``'s file
     check; a linked managed worktree asks git, where exit 1 is "absent" and anything else
-    (a timeout, 128) is "not observed" — never read as absent (review rej_01M6ZWFPF1E6JE2M)."""
+    (a timeout, 128) is "not observed" — never read as absent."""
     from flowgate.delivery.gate.merge import review as _gs
     try:
         git_path = Path(root) / ".git"
@@ -393,7 +392,7 @@ def _orphan_facts(fresh: dict, context: dict, *, root: Optional[Path] = None) ->
     preservation refs and ``preserve.verify_preserved``. A missing root contributes no
     disk evidence (the context evidence alone decides).
 
-    Review rej_01M6ZWFPF1E6JE2M: a successful empty ref listing and a failed one are not the
+    A successful empty ref listing and a failed one are not the
     same fact. A failed (non-zero exit, timeout, exception) ``for-each-ref`` or MERGE_HEAD
     read (``_observe_merge_head`` over ``_merge_in_progress`` / ``rev-parse``) is named in
     ``Facts.unobserved``; the verdict is then ``unobserved`` and nothing is closed,
@@ -917,7 +916,7 @@ def _startup_group_session(session: dict, project_id: str) -> bool:
     branches are the pre-the earlier implementation ones; the orphan close goes through:func:`_judge_orphan`
     (``at_boot``). True when this path may have changed the row (``touched``).
 
-    Review rej_01M6ZWFPF1E6JE2M: the listed ``session`` is only a candidate. The judgement
+    The listed ``session`` is only a candidate. The judgement
     runs on the row re-read under the session's workspace domain + R (``sweep``, no wait:
     the same lock the sweep's completed/interrupted recoveries hold; busy is left to the
     sweep) — claim → session_lock → fresh re-read (still open?) → the pre-the earlier implementation decisions →

@@ -1,10 +1,10 @@
-# v0.2 card-internal stage contract — T0017 / D0006 revision
+# v0.2 card-internal stage contract
 
-Implementation contract following the latest rejection, rej_01M5C0BVVSBAWARX. The following replaces the single design step in D0006 §3.3·3.4·7.7, the interpretation of design-result pre-instructions as an independent DS structure, and the deferral of note forwarding. Existing deployment transactions, document protection, and approval authority contracts remain in force.
+Design cards use paired instruction and result steps instead of a single design step or an independent DS card. Each stage forwards its own note. Existing deployment transactions, document protection, and approval authority contracts remain in force.
 
 ## Storage
 
-- v0.2 WP uses `card_stage_model: paired`. Each D/P/L/DB design card stores two steps, instruction/result, sharing a card_id. The design instruction key is `DS{설계종류}#{ordinal}` (where 설계종류 is the design type), its type is DS for compatibility with existing document storage, and pair_key is the result key. Preserve the result's existing key/type. Do not create independent DS cards.
+- v0.2 WP uses `card_stage_model: paired`. Each D/P/L/DB design card stores two steps, instruction/result, sharing a card_id. The design instruction key is `DS{design_type}#{ordinal}`, its type is DS for compatibility with existing document storage, and pair_key is the result key. Preserve the result's existing key/type. Do not create independent DS cards.
 - Instructions and results each retain their own provider_id, reviewer_provider_id, review_count, note, edited text, and attachments. The design-document pencil edits the result step's inputs independently of the instruction pencil.
 - Convert existing single design steps into pairs on their first v0.2 edit/save. Preserve card_id, result key, and existing data. Copy previously shared pre-instructions to the instruction once, retaining edited result values; subsequent edits are independent. Preserve existing independent DS records as compatibility history, without linking them by ordinal to new cards' instructions.
 
@@ -24,4 +24,4 @@ Implementation contract following the latest rejection, rej_01M5C0BVVSBAWARX. Th
 
 ## Verification boundaries
 
-`test_work_plan_paired_stages_0074.py` uses the real save routes, DB, deployment, Graph execution, and review follow-up handling, with a substitute for external AI execution. Vue component tests use API fixtures. Passing these tests does not replace verification with a real browser and server or successful external AI CLI execution. Record execution results and browser-environment blockers in TR0018.
+Paired-stage regression testing uses the real save routes, DB, deployment, Graph execution, and review follow-up handling, with a substitute for external AI execution. Vue component tests use API fixtures. Passing these tests does not replace verification with a real browser and server or successful external AI CLI execution. Record execution results and any browser-environment blockers in the test report.

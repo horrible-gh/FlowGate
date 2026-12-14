@@ -173,7 +173,7 @@
   line-height: 1;
 }
 
-/* F57-3 (Q-10): AI 답변 중 — the info colours with a pulsing ring (the run works on); 사람 답 대기 — the warning colours. */
+/* "AI 답변 중" — the info colours with a pulsing ring (the run works on); "사람 답 대기" — the warning colours. */
 .flow-node-question.is-ai {
   box-shadow: 0 0 0 0 var(--fg2-status-info-fg);
   animation: flow-node-question-pulse 1.6s ease-out infinite;
@@ -286,7 +286,7 @@
   padding: 7px 11px 0;
 }
 
-/* flowgate.v02.0056 F2-1: the card state colours are the status tokens (승인 대기 stands out, 승인됨 is quiet). */
+/* The card state colours are the status tokens (승인 대기 stands out, 승인됨 is quiet). */
 .flow-node-state.is-card.flow-node-state--info {
   color: var(--fg2-status-info-fg);
 }
@@ -496,7 +496,7 @@
   white-space: nowrap;
 }
 
-/* F116-5: a join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
+/* A join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
 .flow-node-card.is-join {
   border: 4px double var(--flow-node-accent);
   border-radius: 32px;

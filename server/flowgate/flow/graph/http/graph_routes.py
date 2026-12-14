@@ -94,7 +94,7 @@ def put_flow_graph_draft(flow_id: str, request: Request, body: Any = Body(defaul
 
 @router.put("/flows/{flow_id}/graph/lines/mainline")
 def put_flow_graph_line_mainline(flow_id: str, request: Request, body: Any = Body(default=None)):
-    """Which arrow of a branch card continues its line (``{"source", "target" | null}``); the menu is F116-5's."""
+    """Which arrow of a branch card continues its line (``{"source", "target" | null}``); the branch menu edits it."""
     def handle() -> dict:
         from flowgate.flow.graph.engine import line_service
         user_id = envelope.authenticate(request)

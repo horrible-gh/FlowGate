@@ -7,7 +7,7 @@
 // the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
 // and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
-// change while it runs (`locked`). the earlier change F2-1: the progress-after-review choice is no setting any
+// change while it runs (`locked`). The progress-after-review choice is no setting any
 // more (O1 0005-TR §1-1, §4-3 — the server always goes on as the run mode says).
 //
 // The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the Instruction AI the
@@ -374,7 +374,7 @@ export type CardSettingsFailureKind = 'roles_unavailable' | 'locked' | 'disposed
 export const CARD_SETTINGS_INVALID_REASONS: readonly string[] = ['unknown_ai', 'not_a_text', 'invalid_text', 'not_a_setting_of_this_card', 'not_a_boolean', 'out_of_range']
 
 /**
- * Message key of a refused change (the tooltip of the field's ! icon). the earlier change F2-1: a refused value
+ * Message key of a refused change (the tooltip of the field's ! icon). A refused value
  * (422) says why when the server named a known reason (`errors[].reason`).
  */
 export function cardSettingsFailureKey(kind: CardSettingsFailureKind, reason: string | null = null): string {

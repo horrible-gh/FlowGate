@@ -25,19 +25,19 @@ sharing a commit; the merge uses each commit once. A Join whose results conflict
 which holds them all (``integration_head``, recorded by a run event). An ended attempt whose integration ended
 (``integrated``) loses its tree and branch (``cleanup_ended``; its result stays a parent on the group branch), as an
 invalidated one does; the server start removes both (``cleanup_finished``). An active attempt's tree is never removed.
-F172-27: an ended test card attempt done with no merge (integration ``none``, ``_merge_skipped``) is finished with the
-same way, through the same check; as an input it hands on its predecessors' results (``_inputs``).
+An ended test card attempt done with no merge (integration ``none``, ``_merge_skipped``) is cleaned up
+in the same way, through the same check; as an input it hands on its predecessors' results (``_inputs``).
 
-(D-1a-0): every removal (``cleanup``, which ``cleanup_ended`` and ``cleanup_finished`` go through) first
+Every removal (``cleanup``, which ``cleanup_ended`` and ``cleanup_finished`` go through) first
 proves, under the Git locks, that the attempt's source is kept elsewhere; an attempt it cannot prove that for keeps its
 tree and branch and is a run event ``cleanup_preserved`` (``dirty`` / ``unpreserved_commits`` / ``unverifiable`` /
 ``executing``).
 
-(D-1c): an attempt prepared from now on has no branch. Its commits live on the dedicated ref
+A newly prepared attempt has no branch. Its commits live on the dedicated ref
 ``refs/flowgate/attempts/<key>`` and its worktree is added with a detached HEAD (``worktree add --detach``), so no
 ``refs/heads`` entry -- the branch catalog, an external Git UI's branch list -- ever shows it. The owner marker names
 that ``ref``; the tree is valid while its HEAD is detached at the ref or ahead of it on the attempt's own commits; the
-attempt commit moves the ref to its result; a removal deletes it (``update-ref -d``) after the same D-1a-0 check, which
+attempt commit moves the ref to its result; a removal deletes it (``update-ref -d``) after the same source-preservation check, which
 counts neither ``graph_attempt_*`` branches nor ``refs/flowgate/attempts/*`` refs as keeping a commit. An attempt
 prepared before keeps its ``graph_attempt_<key>`` branch (its marker names ``branch``) and is checked, committed and
 removed as it was: nothing is migrated or renamed.
@@ -292,7 +292,7 @@ def _prior(run_id, node_key):
 def _line_input(prior):
     """The commit a join takes from a predecessor that worked on a line of its own (N >= 2): the merge commit
     that put its result on that line branch (``integrated_commit``), so the join holds the line branch as it was then
-    and merging the join closes the line; its ``result_commit`` otherwise (line 1, a record before F116-3, no merge)."""
+    and merging the join closes the line; its ``result_commit`` otherwise (line 1, a record without line information, no merge)."""
     if prior.get("integration_status") != "integrated" or not prior.get("integrated_commit"):
         return prior["result_commit"]
     number, _branch = lines.recorded(_mode(prior))
@@ -318,7 +318,7 @@ def _inputs(row):
                 continue
             seen.add(pred)
             prior = _prior(row["run_id"], pred)
-            # F172-27: a test card done with no merge hands on its predecessors' results, never a result commit an
+            # A test card done with no merge hands on its predecessors' results, never a result commit an
             # earlier merge wait made (it is in no branch)
             if prior and prior.get("result_commit") and not (
                     (prior.get("integration_status") or "none") == "none" and _test_node(record, pred)):
@@ -559,7 +559,7 @@ _FAILURE_DETAILS = ("provision_error", "git_stderr")
 # an attempt starts from its predecessors' results or the run base
 # (``_start``), never from an earlier attempt of its own node, and an attempt's changes are committed only when its
 # result is integrated -- so what an earlier (invalidated) attempt of the node left uncommitted is not carried into the
-# new one. It is kept (``cleanup``'s D-1a-0 keeps a dirty tree; a user_stop snapshot keeps it under
+# new one. It is kept (``cleanup``'s preservation check keeps a dirty tree; a user_stop snapshot keeps it under
 # ``refs/flowgate/preserved``) and, from now on, told: the new attempt's preparation records those attempts and their
 # changed files (``prior_changes_not_carried``) and the card's run read shows the count (``uncarried_wire``). Nothing
 # is carried over automatically.
@@ -919,21 +919,21 @@ def _integrated(row):
 
 
 def _test_node(record, node_key):
-    """F172-27: ``node_key`` is a test card (TS, ``slots.is_test_card``) in the revision ``record``."""
+    """``node_key`` is a test card (TS, ``slots.is_test_card``) in the revision ``record``."""
     from flowgate.flow.card.documents import slots
     node = next((n for n in (record or {}).get("nodes") or () if n.get("node_key") == node_key), None) or {}
     return slots.is_test_card(node.get("node_type"), node.get("doc_type"))
 
 
 def test_card_attempt(row):
-    """F172-27: the attempt is a test card's in its run's revision: it has no code result to merge."""
+    """The attempt is a test card's in its run's revision: it has no code result to merge."""
     if not row or row.get("revision_no") is None:
         return False
     return _test_node(definition_store.revision(row["group_id"], int(row["revision_no"])), row["node_key"])
 
 
 def _merge_skipped(row):
-    """F172-27: an ended test card attempt done with no merge (its integration ``none``): its tree is finished with
+    """An ended test card attempt done with no merge (its integration ``none``): its tree is finished with
     as an integrated one's is."""
     return bool(row) and row["status"] == "ended" and (row.get("integration_status") or "none") == "none" \
         and test_card_attempt(row)
@@ -1039,7 +1039,7 @@ def _snapshot_stopped(row, root, repo, tips):
 
 
 def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
-    """(D-1a-0), under the Git locks, before anything is removed: the owner marker, repository, registration
+    """Under the Git locks, before anything is removed: the owner marker, repository, registration
     and branch still match (else ``unverifiable``); the tree has no uncommitted or untracked change (``status
     --porcelain --untracked-files=all`` prints nothing; ignored files are not judged and go with the tree) and the
     branch no commit only it holds. a ref-layout attempt the same way -- its registered tree detached (no branch),
@@ -1092,7 +1092,7 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
 
 
 def _note_preserved(row, kept):
-    """Outside the Git locks: an attempt kept by D-1a-0 is a run event ``cleanup_preserved`` with its reason. Only the
+    """Outside the Git locks: an attempt kept by the source-preservation check is a run event ``cleanup_preserved`` with its reason. Only the
     same check again (the next cleanup call, the next server start) removes it."""
     log.warning("Graph attempt workspace preserved: %s reason=%s detail=%s", row["attempt_id"], kept.reason,
                 kept.detail)
@@ -1108,7 +1108,7 @@ def _note_preserved(row, kept):
 
 
 def _cleanup(attempt_id):
-    """``removed``, ``preserved`` (kept by D-1a-0 and recorded) or None (not to be removed, or the removal failed)."""
+    """``removed``, ``preserved`` (kept by the source-preservation check and recorded) or None (not to be removed, or the removal failed)."""
     row = attempt(attempt_id)
     if not _removable(row):
         return None
@@ -1159,13 +1159,13 @@ def _cleanup(attempt_id):
 
 
 def cleanup(attempt_id):
-    """Only owned attempts that are invalidated or, the earlier implementation, ended with their integration done; an active attempt's
-    tree is never removed. the earlier implementation (D-1a-0): and only once their source is kept elsewhere -- no uncommitted or
+    """Only owned attempts that are invalidated or ended with their integration done; an active attempt's
+    tree is never removed. Remove them only once their source is kept elsewhere -- no uncommitted or
     untracked change, no commit only the attempt branch holds, no requested / running execution, the owner marker,
     repository, registered worktree and branch matching, all judged under the Git locks. Anything else keeps the tree
     and branch (False) and records ``cleanup_preserved``. user_stop-invalidated attempts alone
     may automatically snapshot their source under refs/flowgate/preserved before removal; a failed snapshot
-    keeps the original tree. Other invalidation and integrated cleanup retain the original D-1a-0 rule."""
+    keeps the original tree. Other invalidation and integrated cleanup retain the original source-preservation rule."""
     return _cleanup(attempt_id) == "removed"
 
 
@@ -1195,9 +1195,8 @@ def cleanup_invalidated():
 def cleanup_ended(attempt_id):
     """outside every Flow guard, DB transaction and Git lock: an ended attempt whose integration ended (merged,
     or no source change) loses its worktree and branch — its result commit stays a parent on the group branch. A
-    failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again. the earlier implementation:
-    the same check as ``cleanup``; a kept attempt is ``cleanup_preserved``, not a failure. F172-27: so does an ended
-    test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
+    failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again. As in
+    ``cleanup``, a kept attempt is ``cleanup_preserved``, not a failure. The same rule applies to an ended test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
     row = attempt(attempt_id)
     if not _finished(row):
         return False

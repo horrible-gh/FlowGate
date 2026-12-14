@@ -33,7 +33,7 @@ def decode_pre_instruction_attachment(raw) -> Optional[dict]:
 
 def pre_instruction_attachment_json_malformed(raw) -> bool:
     """True when ``raw`` holds non-empty stored content that decode_pre_instruction_attachment
-    cannot turn into a usable reference dict (rework, review rej_01M334Z5Y72GK6BW).
+    cannot turn into a usable reference dict.
 
     An empty/absent column (``None``, blank string) means "no attachment" and is NOT malformed
     — that is the ordinary case for most rows. This exists so a caller that must fail-closed
