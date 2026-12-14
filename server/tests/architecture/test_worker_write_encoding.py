@@ -28,7 +28,9 @@ GUARDED = {
     "flowgate/flow/card/document_edit/agent/scenario_routes.py::post_spec_scenario": "scenario_save.save_scenario(",
 }
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
-EXEMPT: dict = {}
+EXEMPT: dict = {
+    "flowgate/delivery/verify/runs/routes.py::delete_test_evidence": "deletes one evidence file; stores no text",
+}
 
 
 def mentions(text: str, name: str) -> bool:

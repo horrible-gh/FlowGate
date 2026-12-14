@@ -44,6 +44,7 @@ _INT_LIMITS: dict[str, tuple[int | None, int, int | None]] = {
     "max_filename_bytes": (ATTACH_MAX_FILENAME_BYTES, 16, ATTACH_MAX_FILENAME_BYTES),
     "request_retention_days": (7, 1, 30),
     "backup_retention_days": (7, 1, 30),
+    "max_test_evidence_per_card": (200, 1, 1000),
 }
 LIST_KEY = "blocked_extensions"
 LIST_MAX_ENTRIES = 100

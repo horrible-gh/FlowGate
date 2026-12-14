@@ -1,4 +1,6 @@
 """Stand-ins for scenario text and the test-run evidence storage boundary."""
+import json
+
 import pytest
 
 
@@ -43,3 +45,51 @@ def scenario_attempt_lookup(monkeypatch):
         monkeypatch.setattr(scenario_save, "one_stage_attempt", lookup)
 
     return set_result
+
+
+@pytest.fixture
+def report_lists(monkeypatch):
+    """Make a scenario's report a recorded result that lists the evidence ``keys``; ``None`` makes it unreadable."""
+    from flowgate.delivery.verify.runs import card_changes, evidence
+
+    def set_keys(keys):
+        def rows(doc, run, stored):
+            if keys is None:
+                raise RuntimeError("report projection failed")
+            return [{"evidence": [{"kind": "file", "value": "fg-attachment:" + key} for key in keys]}]
+
+        monkeypatch.setattr(evidence.test_runs, "latest_spec_run", lambda doc_id, revision_no=None: {"run_id": "run-x"})
+        monkeypatch.setattr(evidence.test_runs, "list_cases", lambda run_id: [])
+        monkeypatch.setattr(card_changes, "current_rows", rows)
+
+    return set_keys
+
+
+@pytest.fixture
+def evidence_with_room(monkeypatch):
+    """Run production evidence.record_execution for an exit-0 case of TC-001 when the scenario has room for ``room``
+    more evidence files; returns the files kept as (name, kind) and the run's ``evidence_errors``."""
+    from flowgate.delivery.verify.runs import evidence
+    from flowgate.workspace.document.attachments.errors import AttachmentError
+
+    def record(room):
+        kept, meta = [], {}
+        monkeypatch.setattr(evidence.test_runs, "list_cases", lambda run_id: [{"id": 7, "case_no": "TC-001"}])
+        monkeypatch.setattr(evidence.test_runs, "update_case_observation", lambda **kw: None)
+        monkeypatch.setattr(evidence.test_runs, "get_run", lambda run_id: None)
+        monkeypatch.setattr(evidence.test_runs, "set_run_result_meta",
+                            lambda run_id, raw: meta.update(json.loads(raw)))
+        monkeypatch.setattr(evidence, "attempt_for", lambda doc_id, case_id, run_id=None: 1)
+
+        def upload(flow_id, part, user, mode, test_evidence):
+            if len(kept) >= room:
+                raise AttachmentError(409, "ATTACHMENT_LIMIT_REACHED", "full", reason="evidence_limit")
+            kept.append((part.filename, test_evidence["kind"]))
+
+        monkeypatch.setattr(evidence.flow, "upload", upload)
+        evidence.record_execution({"doc_id": "TS-1", "group_id": "g1"},
+                                  {"run_id": "run-1", "runner_id": "u1", "locale": "en"},
+                                  "TC-001", 0, 13, "hello", b"hello")
+        return kept, meta.get("evidence_errors", [])
+
+    return record

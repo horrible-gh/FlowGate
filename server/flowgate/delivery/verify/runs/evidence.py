@@ -119,10 +119,16 @@ def validate_passes(doc, cases, results, run_id=None):
             raise HTTPException(422, detail={"error": reason, "case_id": case["case_id"]})
 
 
-def report_files(doc):
+class ReportUnreadable(Exception):
+    """The files the scenario's report lists could not be read."""
+
+
+def report_files(doc, strict=False):
     """the result record the scenario's report shows and the keys of the evidence files that report lists (the
-    same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet or
-    the projection cannot be read: the listing then says nothing about the report."""
+    same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet
+    (no report lists a file) or the projection cannot be read: the listing then says nothing about the report. With
+    ``strict`` an unreadable projection raises ``ReportUnreadable``: a delete or a removable count must not take it
+    for a report without files."""
     try:
         latest = test_runs.latest_spec_run(doc["doc_id"])
         if not latest:
@@ -132,6 +138,8 @@ def report_files(doc):
     except Exception:  # noqa: BLE001 -- the files are still listed, without the report's mark
         import logging
         logging.getLogger(__name__).warning("report files not read doc=%s", doc.get("doc_id"), exc_info=True)
+        if strict:
+            raise ReportUnreadable(doc.get("doc_id"))
         return None
     prefix = "fg-attachment:"
     keys = {str(item.get("value"))[len(prefix):] for row in rows for item in (row.get("evidence") or [])
@@ -213,6 +221,20 @@ def evidence_removed(raw_tag):
         logging.getLogger(__name__).exception("test evidence report rebuild failed after delete: %s", doc["doc_id"])
 
 
+def remove(doc, key, user):
+    """Deletes one evidence file of this TS as the Flow attachment delete does; a file the report lists stays."""
+    from flowgate.delivery.verify.runs.service import _admission_lock
+    with _admission_lock:
+        row = file_row(doc, key)
+        try:
+            report = report_files(doc, strict=True)
+        except ReportUnreadable:
+            raise HTTPException(409, detail={"error": "evidence_report_unreadable"})
+        if report is not None and key in report["keys"]:
+            raise HTTPException(409, detail={"error": "evidence_in_report"})
+        return flow.remove(doc["group_id"], key, user, row["content_sha256"])
+
+
 def file_row(doc, key):
     row = next((r for r in tagged(doc) if r["key"] == key), None)
     if row is None:
@@ -283,21 +305,27 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_r
                 "ts_doc_id": doc["doc_id"], "case_id": case_id, "kind": kind, "attempt": attempt})
         finally:
             part.file.close()
-    # Attachment failure must not erase the observation or abort the following case.
-    try:
-        attach(f"{case_id}-attempt-{attempt}-exit.txt", summary)
-        if exit_code == 0:
-            # A code case passes on exit 0 plus an output file of the same attempt; the server
-            # run is the only writer of that attempt, so it keeps what the command printed.
-            if output_raw is not None:
-                kept = output_bytes(output_raw)
-            else:
-                tail = "\n".join(stderr.splitlines()[-200:]).strip()
-                kept = (tail + "\n") if tail else ""
-            attach(f"{case_id}-attempt-{attempt}-output.txt", kept or summary, "output")
+    files = [(f"{case_id}-attempt-{attempt}-exit.txt", summary, "log")]
+    if exit_code == 0:
+        # A code case passes on exit 0 plus an output file of the same attempt; the server
+        # run is the only writer of that attempt, so it keeps what the command printed.
+        if output_raw is not None:
+            kept = output_bytes(output_raw)
         else:
-            attach(f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]))
-    except (AttachmentError, HTTPException) as exc:
+            tail = "\n".join(stderr.splitlines()[-200:]).strip()
+            kept = (tail + "\n") if tail else ""
+        # The output a PASS needs takes the room under the evidence limit before the summary.
+        files.insert(0, (f"{case_id}-attempt-{attempt}-output.txt", kept or summary, "output"))
+    else:
+        files.append((f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]), "log"))
+    # Attachment failure must not erase the observation, the other file or the following case.
+    errors = []
+    for name, content, kind in files:
+        try:
+            attach(name, content, kind)
+        except (AttachmentError, HTTPException) as exc:
+            errors.append({"case_id": case_id, "error": str(exc)})
+    if errors:
         meta = spec.load_result_meta((test_runs.get_run(run["run_id"]) or run).get("result_meta"))
-        meta.setdefault("evidence_errors", []).append({"case_id": case_id, "error": str(exc)})
+        meta.setdefault("evidence_errors", []).extend(errors)
         test_runs.set_run_result_meta(run["run_id"], json.dumps(meta, ensure_ascii=False))

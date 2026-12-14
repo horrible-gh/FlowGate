@@ -2898,6 +2898,7 @@
         "test.evidence.preview",
         "test.evidence.download",
         "test.evidence.upload",
+        "test.evidence.delete",
         "test.remarks",
         "test.remark.add",
         "test.remark.update",

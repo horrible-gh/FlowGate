@@ -549,11 +549,13 @@ def _review_reads_evidence(auth, doc) -> bool:
 
 
 # Evidence uses the same project permissions and the worker's exact document binding.
-def _evidence_auth(ts_id, request, write=False):
+def _evidence_auth(ts_id, request, write=False, delete=False):
     from fastapi import HTTPException
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
+    if delete and is_chat_token(auth):
+        raise HTTPException(403, detail={"error": "chat_evidence_delete_forbidden"})
     doc = db_docs.get_by_id(ts_id)
     if not doc or doc.get("type_code") != "TS":
         raise HTTPException(404, detail={"error": "doc_not_found"})
@@ -567,6 +569,11 @@ def _evidence_auth(ts_id, request, write=False):
         raise HTTPException(refused.status, detail=refused.body)
     review = actor["kind"] == "card" and auth.get("action_scope") == "review"
     return doc, {"user_id": actor["user_id"], "is_admin": actor["is_admin"]}, review
+
+
+def _invoke(call):
+    from flowgate.workspace.document.attachments.flow_routes import invoke
+    return invoke(call)
 
 
 @router.get("/documents/{ts_id}/test-spec/evidence")
@@ -585,21 +592,28 @@ from fastapi import File, Form, UploadFile
 def post_test_evidence(ts_id: str, case_id: str, request: Request,
                        file: UploadFile = File(...), kind: str = Form(...), attempt: int = Form(...)):
     from flowgate.delivery.verify.runs import evidence as evidence
-    from flowgate.workspace.document.attachments.flow_routes import invoke
     auth = _evidence_auth(ts_id, request, write=True)
     if isinstance(auth, JSONResponse):
         return auth
-    return invoke(lambda: evidence.upload(auth[0], case_id, kind, file, auth[1], attempt))
+    return _invoke(lambda: evidence.upload(auth[0], case_id, kind, file, auth[1], attempt))
+
+
+@router.delete("/documents/{ts_id}/test-spec/evidence/{key}")
+def delete_test_evidence(ts_id: str, key: str, request: Request):
+    from flowgate.delivery.verify.runs import evidence as evidence
+    auth = _evidence_auth(ts_id, request, write=True, delete=True)
+    if isinstance(auth, JSONResponse):
+        return auth
+    return _invoke(lambda: evidence.remove(auth[0], key, auth[1]))
 
 
 @router.get("/documents/{ts_id}/test-spec/evidence/{key}/preview")
 def preview_test_evidence(ts_id: str, key: str, request: Request):
     from flowgate.delivery.verify.runs import evidence as evidence
-    from flowgate.workspace.document.attachments.flow_routes import invoke
     auth = _evidence_auth(ts_id, request)
     if isinstance(auth, JSONResponse):
         return auth
-    return invoke(lambda: evidence.preview(auth[0], key))
+    return _invoke(lambda: evidence.preview(auth[0], key))
 
 
 @router.get("/documents/{ts_id}/test-spec/evidence/{key}/download")
@@ -607,7 +621,6 @@ def download_test_evidence(ts_id: str, key: str, request: Request):
     from fastapi.responses import FileResponse
     from flowgate.delivery.verify.runs import evidence as evidence
     from flowgate.workspace.document.attachments import service
-    from flowgate.workspace.document.attachments.flow_routes import invoke
     auth = _evidence_auth(ts_id, request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -615,4 +628,4 @@ def download_test_evidence(ts_id: str, key: str, request: Request):
         row = evidence.file_row(auth[0], key)
         path, meta = service.resolve_download(row["doc_id"], row["filename"])
         return FileResponse(path, media_type=meta["media_type"], headers=meta["headers"])
-    return invoke(download)
+    return _invoke(download)

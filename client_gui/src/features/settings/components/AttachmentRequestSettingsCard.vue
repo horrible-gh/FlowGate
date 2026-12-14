@@ -125,6 +125,7 @@ interface Field {
   readonly key:
     | 'max_file_bytes'
     | 'max_attachments_per_doc'
+    | 'max_test_evidence_per_card'
     | 'max_pending_per_target'
     | 'max_requests_per_run'
     | 'max_pending_bytes_per_project'
@@ -137,6 +138,7 @@ interface Field {
 const FIELDS: readonly Field[] = [
   { key: 'max_file_bytes', unit: 'mb' },
   { key: 'max_attachments_per_doc', unit: 'count' },
+  { key: 'max_test_evidence_per_card', unit: 'count' },
   { key: 'max_pending_per_target', unit: 'count' },
   { key: 'max_requests_per_run', unit: 'count' },
   { key: 'max_pending_bytes_per_project', unit: 'mb' },
@@ -151,7 +153,7 @@ const ACTIONS = 'project_actions'
 
 type Values = AttachmentRequestLimits['values']
 const zeroValues = (): Values => ({
-  max_file_bytes: 0, max_attachments_per_doc: 0, max_pending_per_target: 0, max_requests_per_run: 0,
+  max_file_bytes: 0, max_attachments_per_doc: 0, max_test_evidence_per_card: 0, max_pending_per_target: 0, max_requests_per_run: 0,
   max_pending_bytes_per_project: 0, max_filename_bytes: 0, request_retention_days: 0, backup_retention_days: 0,
   blocked_extensions: [],
 })
