@@ -11,7 +11,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.ai.source.auth_outbound import _reader_user, is_chat_token, verify_bearer
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.account.identity.rbac.permission import has_permission
 
@@ -27,6 +27,83 @@ def _err(exc) -> JSONResponse:
     if isinstance(detail, dict):
         return JSONResponse(status_code=exc.status_code, content=detail)
     return JSONResponse(status_code=exc.status_code, content={"error": str(detail)})
+
+
+_RUN = "project.run"
+_READ = "project.document.read"
+_UPDATE = "project.document.update"
+_VIEW, _WRITE, _EDIT = "view", "write", "edit"
+_CHAT_MODES = {_VIEW: {"read_only", "execute", "edit"}, _WRITE: {"execute", "edit"}, _EDIT: {"edit"}}
+
+
+class _Refused(Exception):
+    def __init__(self, status: int, error: str, **extra):
+        super().__init__(error)
+        self.status, self.body = status, {"error": error, **extra}
+
+    def response(self) -> JSONResponse:
+        return JSONResponse(status_code=self.status, content=self.body)
+
+
+def _chat_mode(auth: dict) -> str:
+    from flowgate.ai.source.tools import registry as tool_registry
+    try:
+        return tool_registry.command_access_for_token(auth) or "read_only"
+    except Exception:  # noqa: BLE001
+        return "read_only"
+
+
+def _card(*scopes: str, grouped: bool = True):
+    def bound(auth: dict, doc: dict) -> bool:
+        return (doc.get("type_code") == "TS" and auth.get("action_scope") in scopes
+                and auth.get("doc_ref") == doc.get("doc_id")
+                and (not grouped or bool(doc.get("group_id")))
+                and auth.get("group_id") == doc.get("group_id"))
+    return bound
+
+
+def _card_refused_first(auth: dict, allowed: bool, refusal: str) -> Optional[JSONResponse]:
+    """A card AI refusal that came before the target lookup still comes before it.
+
+    Results, cancel and test assets refused a card token before reading the document or run, so a token outside
+    its scope got the refusal (403 ``test_run_scope_forbidden`` / ``user_session_required``), never a 404 about a
+    target it may not ask about. A person and a chat are not judged here; they go on to ``_test_actor``.
+    """
+    if auth.get("_is_user_jwt") or is_chat_token(auth) or allowed:
+        return None
+    return JSONResponse(status_code=403, content={"error": refusal})
+
+
+def _test_actor(auth: dict, doc: dict, need: str, permission: str, *, card=None,
+                refusal: str = "test_run_scope_forbidden", card_after_permission: bool = False) -> dict:
+    project_id = doc.get("project_id") or ""
+    if auth.get("_is_user_jwt"):
+        user, via = {"user_id": auth.get("issued_to"), "is_admin": bool(auth.get("is_admin"))}, "ui"
+    elif is_chat_token(auth):
+        mode = _chat_mode(auth)
+        if mode not in _CHAT_MODES[need]:
+            raise _Refused(403, "chat_read_mode_forbidden", chat_mode=mode)
+        user, via = _reader_user(auth), "chat"
+        if user is None or auth.get("project") != project_id:
+            raise _Refused(403, "permission_denied")
+    else:
+        # The card condition is checked where the route checked it before: results judged the document's type and
+        # Flow only after the permission (``card_after_permission``), every other route before it.
+        if card is None or (not card_after_permission and not card(auth, doc)):
+            raise _Refused(403, refusal)
+        user_id = auth.get("issued_to")
+        allowed = (test_run_service.token_can_run_tests(user_id, project_id) if permission == _RUN
+                   else bool(auth.get("is_admin")) or has_permission(user_id, project_id, permission))
+        if not allowed:
+            raise _Refused(403, "permission_denied")
+        if card_after_permission and not card(auth, doc):
+            raise _Refused(403, refusal)
+        return {"kind": "card", "user_id": user_id, "is_admin": bool(auth.get("is_admin")), "triggered_via": "token"}
+    allowed = (test_run_service.user_can_run_tests(user["user_id"], project_id, user["is_admin"])
+               if permission == _RUN else user["is_admin"] or has_permission(user["user_id"], project_id, permission))
+    if not allowed:
+        raise _Refused(403, "permission_denied")
+    return {"kind": "chat" if via == "chat" else "user", **user, "triggered_via": via}
 
 
 @router.post("/documents/test-run")
@@ -110,19 +187,19 @@ def post_test_results(body: TestResultsBody, request: Request):
         graph_source_hooks.require_writable(auth, "test_run")
     except graph_source_hooks.GraphSourceError as exc:
         return JSONResponse(status_code=409, content={"ok": False, "error": exc.detail})
-    if not auth.get("_is_user_jwt") and (auth.get("action_scope") != "test_run" or auth.get("doc_ref") != body.doc_id):
-        return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
+    refused = _card_refused_first(
+        auth, auth.get("action_scope") == "test_run" and auth.get("doc_ref") == body.doc_id,
+        "test_run_scope_forbidden")
+    if refused is not None:
+        return refused
     doc = db_docs.get_by_id(body.doc_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": body.doc_id})
-    allowed = (test_run_service.user_can_run_tests(
-        auth["issued_to"], doc.get("project_id") or "", bool(auth.get("is_admin")))
-        if auth.get("_is_user_jwt") else test_run_service.token_can_run_tests(
-            auth["issued_to"], doc.get("project_id") or ""))
-    if not allowed:
-        return JSONResponse(status_code=403, content={"error": "permission_denied"})
-    if not auth.get("_is_user_jwt") and (doc.get("type_code") != "TS" or auth.get("group_id") != doc.get("group_id")):
-        return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
+    try:
+        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_card("test_run", grouped=False),
+                            card_after_permission=True)
+    except _Refused as refused:
+        return refused.response()
     locale = request.headers.get("x-locale") or "ko"
     if not body.results and not body.junit_xml:
         # F81-24: no result at all. The report window saves only its overall comment; split
@@ -133,8 +210,8 @@ def post_test_results(body: TestResultsBody, request: Request):
         try:
             saved = test_run_service.save_overall_comment(
                 doc_id=body.doc_id, overall_comment=body.overall_comment or "",
-                runner_id=auth.get("issued_to") or "",
-                triggered_via="ui" if auth.get("_is_user_jwt") else "token",
+                runner_id=actor["user_id"] or "",
+                triggered_via=actor["triggered_via"],
             )
         except Exception as exc:
             if hasattr(exc, "status_code"):
@@ -144,8 +221,8 @@ def post_test_results(body: TestResultsBody, request: Request):
     try:
         recorded = test_run_service.record_spec_results(
             doc_id=body.doc_id,
-            runner_id=auth.get("issued_to") or "system",
-            triggered_via="ui" if auth.get("_is_user_jwt") else "token",
+            runner_id=actor["user_id"] or "system",
+            triggered_via=actor["triggered_via"],
             results=body.results,
             junit_xml=body.junit_xml,
             source_identity=body.source_identity,
@@ -188,17 +265,17 @@ def post_test_run_cancel(run_id: str, request: Request):
         graph_source_hooks.reject_group_source(auth, "test_run")
     except graph_source_hooks.GraphSourceError as exc:
         return JSONResponse(status_code=409, content={"ok": False, "error": exc.detail})
-    if not auth.get("_is_user_jwt"):
-        return JSONResponse(status_code=403, content={"error": "user_session_required"})
+    refused = _card_refused_first(auth, False, "user_session_required")
+    if refused is not None:
+        return refused
     run = db_test_runs.get_run(run_id)
     if run is None:
         return JSONResponse(status_code=404, content={"error": "run_not_found", "run_id": run_id})
-    doc = db_docs.get_by_id(run.get("doc_id"))
-    project_id = (doc or {}).get("project_id") or ""
-    if not test_run_service.user_can_run_tests(
-        auth["issued_to"], project_id, bool(auth.get("is_admin"))
-    ):
-        return JSONResponse(status_code=403, content={"error": "permission_denied"})
+    doc = db_docs.get_by_id(run.get("doc_id")) or {}
+    try:
+        _test_actor(auth, doc, _WRITE, _RUN, refusal="user_session_required")
+    except _Refused as refused:
+        return refused.response()
     try:
         result = test_run_service.request_cancel(run_id)
     except Exception as exc:
@@ -274,25 +351,17 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
     doc = db_docs.get_by_id(ts_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
-    if not auth.get("_is_user_jwt") and (
-        case_id is None or doc.get("type_code") != "TS"
-        or auth.get("action_scope") != "test_run" or auth.get("doc_ref") != ts_id
-        or not doc.get("group_id") or auth.get("group_id") != doc["group_id"]
-    ):
-        return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
-    allowed = (test_run_service.user_can_run_tests(
-        auth["issued_to"], doc.get("project_id") or "", bool(auth.get("is_admin")))
-        if auth.get("_is_user_jwt") else test_run_service.token_can_run_tests(
-            auth["issued_to"], doc.get("project_id") or ""))
-    if not allowed:
-        return JSONResponse(status_code=403, content={"error": "permission_denied"})
+    try:
+        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_card("test_run") if case_id is not None else None)
+    except _Refused as refused:
+        return refused.response()
     from flowgate.ai.invoke import spec_execution as spec_execution_service
     try:
         result = spec_execution_service.admit(
-            ts_id, case_id=case_id, runner_id=auth.get("issued_to") or "system",
+            ts_id, case_id=case_id, runner_id=actor["user_id"] or "system",
             locale=request.headers.get("x-locale") or "ko",
-            triggered_via="ui" if auth.get("_is_user_jwt") else "token",
-            execution_token=auth if not auth.get("_is_user_jwt") else None,
+            triggered_via=actor["triggered_via"],
+            execution_token=auth if actor["kind"] == "card" else None,
         )
     except Exception as exc:
         if hasattr(exc, "status_code"):
@@ -322,15 +391,11 @@ def _remark_auth(ts_id: str, request: Request, permission: str):
     doc = db_docs.get_by_id(ts_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
-    if not auth.get("_is_user_jwt") and (
-        doc.get("type_code") != "TS" or auth.get("doc_ref") != ts_id
-        or not doc.get("group_id") or auth.get("group_id") != doc["group_id"]
-        or auth.get("action_scope") not in {"edit", "test_run"}
-    ):
-        return JSONResponse(status_code=403, content={"error": "remark_scope_forbidden"})
-    if not (bool(auth.get("is_admin"))
-            or has_permission(auth["issued_to"], doc.get("project_id") or "", permission)):
-        return JSONResponse(status_code=403, content={"error": "permission_denied"})
+    try:
+        _test_actor(auth, doc, _VIEW if permission == _READ else _WRITE, permission,
+                    card=_card("edit", "test_run"), refusal="remark_scope_forbidden")
+    except _Refused as refused:
+        return refused.response()
     return auth
 
 
@@ -338,7 +403,7 @@ def _remark_author_name(auth: dict) -> str:
     if not auth.get("_is_user_jwt"):
         from flowgate.ai.invoke.engine.provenance import resolve_run_provenance
         provenance = resolve_run_provenance(auth.get("ai_run_id"), doc_id=None,
-                                           allowed_action_scopes=("edit", "test_run"))
+                                           allowed_action_scopes=("edit", "test_run", "chat"))
         return str(provenance.get("actual_provider_name") or "AI")
     from flowgate.account.identity.repository import users as db_users
 
@@ -403,7 +468,7 @@ class TestAssetWriteBody(BaseModel):
     content: str
 
 
-def _test_asset_auth(ts_id: str, request: Request):
+def _test_asset_auth(ts_id: str, request: Request, need: str = _VIEW):
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -411,15 +476,16 @@ def _test_asset_auth(ts_id: str, request: Request):
         graph_source_hooks.reject_group_source(auth, "test_run")
     except graph_source_hooks.GraphSourceError as exc:
         return JSONResponse(status_code=409, content={"ok": False, "error": exc.detail})
-    if not auth.get("_is_user_jwt"):
-        return JSONResponse(status_code=403, content={"error": "user_session_required"})
+    refused = _card_refused_first(auth, False, "user_session_required")
+    if refused is not None:
+        return refused
     doc = db_docs.get_by_id(ts_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
-    if not test_run_service.user_can_run_tests(
-        auth["issued_to"], doc.get("project_id") or "", bool(auth.get("is_admin"))
-    ):
-        return JSONResponse(status_code=403, content={"error": "permission_denied"})
+    try:
+        _test_actor(auth, doc, need, _RUN, refusal="user_session_required")
+    except _Refused as refused:
+        return refused.response()
     return auth
 
 
@@ -453,7 +519,7 @@ def get_spec_asset(ts_id: str, path: str, request: Request):
 
 @router.put("/documents/{ts_id}/test-spec/assets/{path:path}")
 def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Request):
-    auth = _test_asset_auth(ts_id, request)
+    auth = _test_asset_auth(ts_id, request, _EDIT)
     if isinstance(auth, JSONResponse):
         return auth
     from flowgate.delivery.verify.runs import asset as test_asset_service
@@ -491,17 +557,16 @@ def _evidence_auth(ts_id, request, write=False):
     doc = db_docs.get_by_id(ts_id)
     if not doc or doc.get("type_code") != "TS":
         raise HTTPException(404, detail={"error": "doc_not_found"})
-    if not auth.get("_is_user_jwt"):
-        bound = (auth.get("doc_ref") == ts_id and auth.get("group_id") == doc.get("group_id")
-                 and auth.get("action_scope") in ("test_run", "edit"))
-        if not bound and (write or not _review_reads_evidence(auth, doc)):
-            raise HTTPException(403, detail={"error": "evidence_scope_forbidden"})
-        # This grants only evidence on the exact bound TS, never general source access.
-    permission = "project.document.update" if write else "project.document.read"
-    if not (auth.get("is_admin") or has_permission(auth.get("issued_to"), doc["project_id"], permission)):
-        raise HTTPException(403, detail={"error": "permission_denied"})
-    review = not auth.get("_is_user_jwt") and auth.get("action_scope") == "review"
-    return doc, {"user_id": auth.get("issued_to"), "is_admin": bool(auth.get("is_admin"))}, review
+    # This grants only evidence on the exact bound TS, never general source access.
+    bound = _card("test_run", "edit", grouped=False)
+    card = bound if write else (lambda token, ts: bound(token, ts) or _review_reads_evidence(token, ts))
+    try:
+        actor = _test_actor(auth, doc, _WRITE if write else _VIEW, _UPDATE if write else _READ,
+                            card=card, refusal="evidence_scope_forbidden")
+    except _Refused as refused:
+        raise HTTPException(refused.status, detail=refused.body)
+    review = actor["kind"] == "card" and auth.get("action_scope") == "review"
+    return doc, {"user_id": actor["user_id"], "is_admin": actor["is_admin"]}, review
 
 
 @router.get("/documents/{ts_id}/test-spec/evidence")

@@ -946,6 +946,26 @@ def human_result_by(user_id: str, *, at: Optional[str] = None) -> dict:
     return result
 
 
+def chat_caller(run: Optional[dict]) -> Optional[dict]:
+    """F172-30: a run or result record made through a chat names the person who called that chat.
+
+    ``{"via": "chat", "id": <runner_id>, "name": <shown name>}`` for ``triggered_via == "chat"`` (the runner of such a
+    record is the chat's caller); None for every other path (the screen, a card AI, a server chain). The name comes
+    from the user record like a person's ``result_by``; without one the ID is shown instead.
+    """
+    if not run or run.get("triggered_via") != "chat":
+        return None
+    runner_id = str(run.get("runner_id") or "").strip()
+    name = human_result_by(runner_id).get("name") if runner_id else None
+    return {"via": "chat", "id": runner_id or None, "name": name or runner_id or None}
+
+
+def chat_caller_line(run: Optional[dict], template: str) -> list[str]:
+    """The report line naming the chat caller of ``run`` (``template`` holds ``{name}``); no line otherwise."""
+    caller = chat_caller(run)
+    return [template.format(name=caller["name"] or "-")] if caller else []
+
+
 def parse_junit_xml(xml_text: str, *, submitted_by: str, now: str,
                     default_source_identity: Optional[dict] = None) -> list[dict]:
     """JUnit XML adapter (pytest ``--junitxml``, Vitest/Jest junit reporters, Maven …).
@@ -1413,6 +1433,8 @@ _REPORT_STRINGS = {
         "footer": "*이 시험성적서는 결과 기록 {run_id} 로부터 FlowGate가 조립했다. 종합 판정은 문서 본문이 아니라 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
         "duration": "걸린 시간",
+        "chat": "> 경로: 채팅에서 ({name})",
+        "comment_by_chat": "— 채팅에서 ({name}) 저장",
     },
     "en": {
         "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
@@ -1435,6 +1457,8 @@ _REPORT_STRINGS = {
         "footer": "*FlowGate assembled this test report from result record {run_id}. The overall verdict is decided by the server record, not by this text.*",
         "yes": "required", "no": "optional",
         "duration": "Duration",
+        "chat": "> Through: chat ({name})",
+        "comment_by_chat": "— saved from chat ({name})",
     },
     "ja": {
         "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
@@ -1457,6 +1481,8 @@ _REPORT_STRINGS = {
         "footer": "*この試験成績書は結果記録 {run_id} からFlowGateが組み立てた。総合判定は本文ではなくサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
         "duration": "所要時間",
+        "chat": "> 経路: チャットから ({name})",
+        "comment_by_chat": "— チャットから ({name}) 保存",
     },
 }
 
@@ -1478,7 +1504,8 @@ def _cell(value: Any) -> str:
 def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: dict,
                            unmapped: list[dict], conflicts: list[dict], title: str,
                            locale: str = "ko", overall_comment: Optional[str] = None,
-                           ts_name: Optional[str] = None) -> str:
+                           ts_name: Optional[str] = None,
+                           overall_comment_by: Optional[dict] = None) -> str:
     s = _REPORT_STRINGS.get(locale) or _REPORT_STRINGS["ko"]
     overall = summary.get("overall") or "NOT_RUN"
     ts = scenario_words(doc, ts_name)
@@ -1487,6 +1514,8 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
         "",
         s["kind"].format(ts=ts, revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("finished_at") or run.get("created_at")),
+        # F172-30: a record made through a chat says so, with the person who called the chat.
+        *chat_caller_line(run, s["chat"]),
         s["overall"].format(
             overall=overall, gate=s["gate_pass"] if overall == "PASS" else s["gate_block"]
         ),
@@ -1560,6 +1589,10 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
     if overall_comment:
         heading = {"ko": "총평", "ja": "総評", "en": "Overall comment"}.get(locale, "총평")
         lines.extend(["", "## " + heading, "", str(overall_comment).strip()])
+        by = overall_comment_by if isinstance(overall_comment_by, dict) else {}
+        if by.get("via") == "chat":
+            # F172-30: a comment saved from a chat names the person who called it, whatever record holds it.
+            lines.extend(["", s["comment_by_chat"].format(name=by.get("name") or by.get("id") or "-")])
     lines.extend(["", s["footer"].format(run_id=run.get("run_id")), ""])
     return "\n".join(lines)
 
@@ -1584,6 +1617,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (이번 run 결과)",
         "footer": "*이 레포트는 시험 run {run_id} 접수 시 FlowGate가 만들었다. 종합 판정은 결과가 기록된 뒤 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
+        "chat": "> 경로: 채팅에서 ({name})",
     },
     "en": {
         "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
@@ -1600,6 +1634,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (this run)",
         "footer": "*FlowGate opened this report when test run {run_id} was admitted. The overall verdict is decided by the server record once results are recorded.*",
         "yes": "required", "no": "optional",
+        "chat": "> Through: chat ({name})",
     },
     "ja": {
         "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
@@ -1616,6 +1651,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (今回のrun結果)",
         "footer": "*このレポートは試験run {run_id} の受付時にFlowGateが作成した。総合判定は結果記録後にサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
+        "chat": "> 経路: チャットから ({name})",
     },
 }
 
@@ -1644,6 +1680,7 @@ def render_pending_report_markdown(*, doc: dict, run: dict, cases: list[dict],
         "",
         s["kind"].format(ts=scenario_words(doc, ts_name), revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("created_at") or run.get("started_at")),
+        *chat_caller_line(run, s["chat"]),
         state_line.format(reason=reason or "-", done=len(reported), total=len(selected)),
         "",
         s["cases_heading"],

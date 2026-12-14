@@ -100,6 +100,10 @@ def shape_run(run: dict, *, include_cases: bool = False) -> dict:
         "contract_version": run.get("contract_version"),
         "overall": run.get("overall"),
     }
+    caller = test_spec_service.chat_caller(run)
+    if caller is not None:
+        # F172-30: a run or record made through a chat names the person who called it ("채팅에서 (이름)").
+        out["chat_caller"] = {"id": caller["id"], "name": caller["name"]}
     if run.get("contract_version") == test_spec_service.CONTRACT_SPEC:
         meta = test_spec_service.load_result_meta(run.get("result_meta"))
         out["gate_passed"] = run.get("overall") == "PASS"
