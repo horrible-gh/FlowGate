@@ -243,8 +243,8 @@ export function reportRows(rows: readonly TestScenarioRow[]): TestScenarioRow[] 
 /**
  * Who wrote the overall comment and when: the comment's own record (`overall_comment_by`, set by the server each time the
  * comment is saved), never a case result's. The AI is shown as "AI". Null when the comment carries no writer (one saved
- * before the server kept it); `at` is null when the record has no time. F172-30: `chat` = saved from a chat, and `who`
- * is the person who called it (shown "채팅에서 (이름)").
+ * before the server kept it); `at` is null when the record has no time. `chat` = saved from a chat, and `who`
+ * is the person who called it (shown with the localized chat caller label).
  */
 export function reportCommentBy(by: TestOverallCommentBy | null | undefined): { who: string; at: string | null; chat: boolean } | null {
   const chat = by?.via === 'chat' && !!by.name

@@ -77,3 +77,25 @@ def forbid_result_commit(monkeypatch):
         pytest.fail("A test-card result must not be committed for integration")
 
     monkeypatch.setattr(merge.result_commit, "commit_result", refuse)
+
+
+@pytest.fixture
+def finish_effects(monkeypatch):
+    """Observe cleanup and merge reflection without replacing their real behavior."""
+    from flowgate.flow.graph.run.result import merge
+
+    effects = {"cleaned": [], "reflected": []}
+    cleanup = merge.workspace.cleanup_ended
+    reflect = merge.reflection.record_merge_commit
+
+    def observe_cleanup(attempt_id):
+        effects["cleaned"].append(attempt_id)
+        return cleanup(attempt_id)
+
+    def observe_reflection(**kwargs):
+        effects["reflected"].append(kwargs)
+        return reflect(**kwargs)
+
+    monkeypatch.setattr(merge.workspace, "cleanup_ended", observe_cleanup)
+    monkeypatch.setattr(merge.reflection, "record_merge_commit", observe_reflection)
+    return effects

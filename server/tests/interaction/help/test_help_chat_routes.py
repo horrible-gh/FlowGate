@@ -99,7 +99,7 @@ def test_worker_tokens_of_documents_never_get_the_chat_help(token_client, type_c
 
     names = {item["name"] for item in index["items"]}
     assert "conversation" not in names
-    # F172-31: cards/test is open to every token; the chat card items stay hidden
+    # Cards/test is open to every token; the chat card items stay hidden
     assert "cards" in names
     assert [c["name"] for c in client.get("/api/v1/help/items/cards").json()["children"]] == ["test"]
     assert "hidden" not in index
@@ -125,7 +125,7 @@ def test_removed_flat_help_names_are_unknown_for_every_worker_and_chat_token(tok
 
 @pytest.mark.parametrize("mode", ["read", "execute", "edit"])
 def test_chat_token_reads_the_ts_guide_directly_and_no_other_guide(chat_client, mode):
-    # F172-34: the parent authoring_guide stays closed to a chat; the TS child alone opens, on its own address too.
+    # The parent authoring_guide stays closed to a chat; the TS child alone opens, on its own address too.
     client = chat_client(mode=mode)
 
     guide = client.get("/api/v1/help/items/authoring_guide/TS")

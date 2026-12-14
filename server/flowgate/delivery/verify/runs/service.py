@@ -460,7 +460,7 @@ def _build_spec_result_mention(
         )
 
     def _attempt(case: dict) -> str:
-        # F172-31: the attempt an evidence upload of this case carries (the evidence listing's ``attempt``)
+        # The attempt an evidence upload of this case carries (the evidence listing's ``attempt``)
         try:
             from flowgate.delivery.verify.runs import evidence
             return f", attempt {evidence.attempt_for(doc['doc_id'], case['case_id'])}"
@@ -487,7 +487,7 @@ def _build_spec_result_mention(
     hand_off = ("- Run each automated Case with the case run action of cards/test, after your last TS save.\n"
                 if one_stage else
                 "- The automated Cases are run by the server (the TS approval already queued it).\n")
-    # F172-31: this card's values only; how to run, record, upload evidence and handle remarks is in cards/test
+    # This card's values only; how to run, record, upload evidence and handle remarks is in cards/test
     return (
         terminal_prompt.prepare("## Document information\n"
         "---\n"

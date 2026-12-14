@@ -1,4 +1,4 @@
-"""F172-31: the test card AI's mention keeps this card's values and points at cards/test for the method."""
+"""The test card AI's mention keeps this card's values and points at cards/test for the method."""
 import pytest
 
 from flowgate.delivery.verify.runs import service as runs

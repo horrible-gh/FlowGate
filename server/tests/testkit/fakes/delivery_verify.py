@@ -93,3 +93,27 @@ def evidence_with_room(monkeypatch):
         return kept, meta.get("evidence_errors", [])
 
     return record
+
+
+class _GoneRouteTarget:
+    """Simulate a target disappearing after the access check, before the route reads it."""
+
+    @staticmethod
+    def get_by_id(_doc_id):
+        return None
+
+    @staticmethod
+    def get_run(_run_id):
+        return None
+
+
+@pytest.fixture
+def hide_route_targets(monkeypatch):
+    """Hide only the route's own document and run reads when called."""
+    from flowgate.delivery.verify.runs import routes
+
+    def hide():
+        monkeypatch.setattr(routes, "db_docs", _GoneRouteTarget)
+        monkeypatch.setattr(routes, "db_test_runs", _GoneRouteTarget)
+
+    return hide
