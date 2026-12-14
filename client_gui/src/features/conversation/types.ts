@@ -349,6 +349,62 @@ export const ATTACHMENT_REQUEST_BULK = 'fg.conversation.attachmentRequestBulk'
 export const ATTACHMENT_REQUEST_REFRESH = 'fg.conversation.attachmentRequestRefresh'
 
 /**
+ * one chat AI request to delete a test evidence file as the chat reads it (`GET /chat-activity` `evidence_deletes`).
+ * The same shape the container's evidence delete row takes.
+ */
+export interface ConversationEvidenceDeleteRequest {
+  readonly id: string
+  readonly status: string
+  readonly tsDocId: string | null
+  readonly cardName: string | null
+  readonly caseId: string | null
+  readonly attempt: number | null
+  readonly kind: string | null
+  readonly key: string | null
+  readonly filename: string
+  readonly size: number
+  readonly contentType: string | null
+  readonly preview: 'text' | 'image' | null
+  readonly inReport: boolean
+  readonly note: string | null
+  readonly providerName: string | null
+  readonly runId: string | null
+  readonly resultCode: string | null
+  readonly decidedBy: string | null
+  readonly decidedAt: string | null
+  readonly expiresAt: string | null
+  readonly createdAt: string | null
+}
+
+/** One run's evidence delete requests, placed by the server like the upload requests. */
+export interface ConversationEvidenceDeleteGroup {
+  readonly id: string
+  readonly runId: string | null
+  readonly anchorSeq: number | null
+  readonly anchorPosition: 'before' | 'after' | null
+  readonly anchorState: string | null
+  readonly createdAt: string | null
+  readonly pending: number
+  readonly requests: readonly ConversationEvidenceDeleteRequest[]
+}
+
+/** the evidence delete requests one run made, shown as one block below that run's AI message. */
+export interface EvidenceDeleteRequestActivity {
+  kind: 'evidence_deletes'
+  id: string
+  runId: string | null
+  createdAt: string | null
+  pending: number
+  requests: readonly ConversationEvidenceDeleteRequest[]
+  anchor?: ActivityAnchor | null
+}
+
+/** Provide/inject keys of the evidence delete row, its bulk bar and "read the activities again" (as for upload requests). */
+export const EVIDENCE_DELETE_REQUEST_ROW = 'fg.conversation.evidenceDeleteRequestRow'
+export const EVIDENCE_DELETE_REQUEST_BULK = 'fg.conversation.evidenceDeleteRequestBulk'
+export const EVIDENCE_DELETE_REQUEST_REFRESH = 'fg.conversation.evidenceDeleteRequestRefresh'
+
+/**
  * what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
  * belongs to (downloads go to that Flow's attachment API) and the container's "show this file in the attachment window"
  * (`focusAttachment` prop; resolves false when the file or the window is not there). Without it a chip still draws;
@@ -392,9 +448,14 @@ export interface KindChoiceContext {
 export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
 
 
-export type ConversationActivity = CommandRequestActivity | WorkChangeActivity | StatusActivity | AttachmentRequestActivity
+export type ConversationActivity =
+  | CommandRequestActivity
+  | WorkChangeActivity
+  | StatusActivity
+  | AttachmentRequestActivity
+  | EvidenceDeleteRequestActivity
 
-/** The activities TimelineActivity draws (attachment request blocks have their own component). */
+/** The activities TimelineActivity draws (attachment and evidence delete request blocks have their own components). */
 export type TimelineActivityEntry = CommandRequestActivity | WorkChangeActivity | StatusActivity
 
 /** The decisions the card offers (the wire also has `cancel`, not offered here — the design). */

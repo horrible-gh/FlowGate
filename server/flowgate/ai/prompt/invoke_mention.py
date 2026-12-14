@@ -325,6 +325,9 @@ def _compact_chat_mention(
         "en": ("Task name request", "Image delivery", f"The copy path does not deliver {image_count} image(s)."),
         "ja": ("作業名の依頼", "画像の受け渡し", f"コピー経由では画像{image_count}枚は送られません。"),
     }
+    from flowgate.ai.prompt.blocks.registry import brief
+    # The template carries no chat tool section; the evidence delete request rides here (every mode).
+    evidence = brief("cards.evidence_delete_request", api_base, raw_token) if in_app and cards else ""
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
@@ -335,6 +338,8 @@ def _compact_chat_mention(
         policy_block = question_policy.prompt_block(token.get("issued_to"), group_id, locale=lang)
         if policy_block:
             materials.append(f"## {question_policy.heading(lang)}\n{policy_block}")
+        if evidence:
+            materials.append(evidence)
         localized[lang] = {"materials": "\n\n".join(materials)}
     text = compose([], kind="chat", locale=loc, unanswered=situation.unanswered,
                    can_write=can_write, mention=dict(facts=facts, values=values,

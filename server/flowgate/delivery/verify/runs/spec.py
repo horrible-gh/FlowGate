@@ -947,7 +947,7 @@ def human_result_by(user_id: str, *, at: Optional[str] = None) -> dict:
 
 
 def chat_caller(run: Optional[dict]) -> Optional[dict]:
-    """F172-30: a run or result record made through a chat names the person who called that chat.
+    """A run or result record made through a chat names the person who called that chat.
 
     ``{"via": "chat", "id": <runner_id>, "name": <shown name>}`` for ``triggered_via == "chat"`` (the runner of such a
     record is the chat's caller); None for every other path (the screen, a card AI, a server chain). The name comes
@@ -1514,7 +1514,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
         "",
         s["kind"].format(ts=ts, revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("finished_at") or run.get("created_at")),
-        # F172-30: a record made through a chat says so, with the person who called the chat.
+        # A record made through a chat says so, with the person who called the chat.
         *chat_caller_line(run, s["chat"]),
         s["overall"].format(
             overall=overall, gate=s["gate_pass"] if overall == "PASS" else s["gate_block"]
@@ -1591,7 +1591,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
         lines.extend(["", "## " + heading, "", str(overall_comment).strip()])
         by = overall_comment_by if isinstance(overall_comment_by, dict) else {}
         if by.get("via") == "chat":
-            # F172-30: a comment saved from a chat names the person who called it, whatever record holds it.
+            # A comment saved from a chat names the person who called it, whatever record holds it.
             lines.extend(["", s["comment_by_chat"].format(name=by.get("name") or by.get("id") or "-")])
     lines.extend(["", s["footer"].format(run_id=run.get("run_id")), ""])
     return "\n".join(lines)

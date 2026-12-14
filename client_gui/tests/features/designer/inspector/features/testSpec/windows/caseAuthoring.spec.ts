@@ -94,7 +94,7 @@ describe('verification modes and the case save contract', () => {
     expect(save().attributes('title')).toBe('바꾼 내용이 없습니다')
     await save().trigger('click'); await settle(3)
     expect(server.saved('spec')).toHaveLength(0)
-    // a change turns it on; changing it back (사람 확인 → AI 확인 → 사람 확인) turns it off again.
+    // a change turns it on; changing it back (human verification → AI verification → human verification) turns it off again.
     await pick(w, 'case-mode', 'AI 확인'); await settle(2)
     expect(save().attributes('disabled')).toBeUndefined()
     await pick(w, 'case-mode', '사람 확인'); await settle(2)

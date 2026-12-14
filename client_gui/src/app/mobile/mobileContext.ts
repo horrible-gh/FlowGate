@@ -16,10 +16,12 @@ export interface MobileFlow {
   flowName: string
 }
 
-const state = reactive<{ tab: MobileTab; homeStep: MobileHomeStep; flow: MobileFlow | null }>({
+const state = reactive<{ tab: MobileTab; homeStep: MobileHomeStep; flow: MobileFlow | null; treeRevision: number }>({
   tab: 'home',
   homeStep: 'home',
   flow: null,
+  // bumped when a Project's tree changed on the server (a Flow named or renamed, …): the mobile tree reads it again.
+  treeRevision: 0,
 })
 
 function showTab(tab: MobileTab): void {
@@ -41,6 +43,16 @@ function keepFlowOf(projectId: string | null): void {
   if (state.flow && state.flow.projectId !== projectId) state.flow = null
 }
 
+/** The open Flow takes the name the server gave it (nothing changes when another Flow is open). */
+function renameFlow(flowId: string, flowName: string): void {
+  if (state.flow && state.flow.flowId === flowId && state.flow.flowName !== flowName) state.flow = { ...state.flow, flowName }
+}
+
+/** A Project's tree changed on the server: the mobile tree reads it again. */
+function refreshTree(): void {
+  state.treeRevision += 1
+}
+
 const context = {
   state: readonly(state),
   /** The open Flow as the Designer parts take it (`FlowRef`). */
@@ -49,6 +61,8 @@ const context = {
   showHome,
   openFlow,
   keepFlowOf,
+  renameFlow,
+  refreshTree,
 }
 
 export type MobileContext = typeof context

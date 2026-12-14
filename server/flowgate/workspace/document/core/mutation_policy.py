@@ -336,6 +336,11 @@ _ATTACHMENT_REQUEST_DECISION_PATH = re.compile(r"^(?:/flowgate)?/api/v1/attachme
 _ATTACHMENT_REQUEST_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/attachment-requests/?$")
 # The bulk decision (approve all / reject all) runs every item through the same single decision.
 _ATTACHMENT_REQUEST_BULK_DECISION_PATH = re.compile(r"^(?:/flowgate)?/api/v1/attachment-requests/decisions/?$")
+# Chat AI evidence delete requests, the same way: the chat AI's request changes nothing until a person decides, and a
+# person's decision answers while (or after) the chat run works in the same group.
+_EVIDENCE_DELETE_REQUEST_DECISION_PATH = re.compile(
+    r"^(?:/flowgate)?/api/v1/evidence-delete-requests/(?:[^/]+/decision|decisions)/?$")
+_EVIDENCE_DELETE_REQUEST_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/evidence-delete-requests/?$")
 # B: a chat error record is the user's own history of a refused request
 # (a send, an AI call, a command decision) -- often refused while the chat's own AI run holds
 # the lease. It writes only a per-user event row, so the lease must not refuse it.
@@ -374,6 +379,8 @@ def is_group_lease_exempt_path(path: str, method: str = "POST") -> bool:
                 or _ATTACHMENT_REQUEST_DECISION_PATH.search(path)
                 or _ATTACHMENT_REQUEST_BULK_DECISION_PATH.search(path)
                 or _ATTACHMENT_REQUEST_WORKER_PATH.search(path)
+                or _EVIDENCE_DELETE_REQUEST_DECISION_PATH.search(path)
+                or _EVIDENCE_DELETE_REQUEST_WORKER_PATH.search(path)
                 or _CHAT_ERROR_RECORD_PATH.search(path))
 
 
@@ -401,6 +408,10 @@ def classify_mutation_route(path: str, methods: set[str]) -> tuple[MutationResou
         return "group", "attachment_request_bulk_decision_lease_exempt"
     if _ATTACHMENT_REQUEST_WORKER_PATH.search(path):
         return "system", "attachment_request_worker"
+    if _EVIDENCE_DELETE_REQUEST_DECISION_PATH.search(path):
+        return "group", "evidence_delete_request_decision_lease_exempt"
+    if _EVIDENCE_DELETE_REQUEST_WORKER_PATH.search(path):
+        return "system", "evidence_delete_request_worker"
     if _FLOW_ATTACHMENT_PATH.search(path) or _FLOW_ATTACHMENT_ZIP_PATH.search(path):
         return "group", "flow_attachments_lease_exempt"
     if any(p.search(path) for p in _PERSONAL_PATHS):

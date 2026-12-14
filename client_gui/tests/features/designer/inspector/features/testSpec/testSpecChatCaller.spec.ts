@@ -1,4 +1,4 @@
-// F172-30: a run or a result record made through a chat, and an overall comment saved from one, name the chat and the
+// A run or a result record made through a chat, and an overall comment saved from one, name the chat and the
 // person who called it — in the run history row and in the report window (the server's `chat_caller` / `via`).
 import { describe, expect, it } from 'vitest'
 import { toTestSpecRun, toTestSpecScenario, toTestSpecView } from '@/features/document'
@@ -23,7 +23,7 @@ describe('a run made through a chat', () => {
     expect(rows.map((row) => [row.runId, row.chatBy])).toEqual([['c', '홍길동'], ['u', null]])
   })
 
-  it('is worded "채팅에서 (이름)" in ko / en / ja for the history row and the report window', () => {
+  it('uses the localized chat caller label in Korean, English and Japanese for the history row and the report window', () => {
     expect(testSpecMessages.ko.card.chat_by).toBe('채팅에서 ({name})')
     expect(testSpecMessages.en.card.chat_by).toContain('{name}')
     expect(testSpecMessages.ja.card.chat_by).toContain('{name}')

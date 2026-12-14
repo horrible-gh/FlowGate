@@ -24,7 +24,7 @@ def decide_visibility(name, ctx):
     spec = definition(name)
     if spec is None or name.startswith("mention/"):
         return Decision(False, "unknown_item")
-    # F172-32: a chat token has no doc_type of its own; it reads the TS guide (the case grammar) and no other.
+    # A chat token has no doc_type of its own; it reads the TS guide (the case grammar) and no other.
     if name == "authoring_guide/TS" and ctx.get("action_scope") == "chat":
         return VISIBLE
     if spec["kind"] == "area" and name in ("conversation", "documents", "attachments", "cards", "question", "submit"):

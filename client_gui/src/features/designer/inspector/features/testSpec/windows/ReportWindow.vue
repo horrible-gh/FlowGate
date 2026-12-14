@@ -9,7 +9,7 @@
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
       <div class="report-tally" data-test="report-tally">
         <span v-for="word in TALLY" :key="word" class="report-result" :class="`report-result--${word}`" :data-test="`report-tally-${word}`">{{ t(s(`result_${word}`)) }} {{ tally[word] }}</span>
-        <!-- F172-30: the record shown was made through a chat: say so, with the person who called the chat. -->
+        <!-- The record shown was made through a chat: say so, with the person who called the chat. -->
         <span v-if="recordChatBy" class="report-chat-by" data-test="report-chat-by">{{ t(k('chat_by'), { name: recordChatBy }) }}</span>
       </div>
       <table v-if="shownRows.length" class="report-cases" data-test="report-cases">
@@ -85,7 +85,7 @@ const commentBy = computed(() => {
   const who = by.chat ? t(k('chat_by'), { name: by.who }) : by.who
   return by.at ? t(k('comment_by'), { who, at: documentHistoryWhen(by.at) }) : who
 })
-/** F172-30: the caller's name when the record the report shows was made through a chat. */
+/** The caller's name when the record the report shows was made through a chat. */
 const recordChatBy = computed(() => card.value?.view.value?.latest?.chatCaller?.name || '')
 function revertComment() { comment.value = savedComment.value; commentFailed.value = false }
 async function saveComment() {

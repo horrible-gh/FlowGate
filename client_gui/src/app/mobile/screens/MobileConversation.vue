@@ -23,6 +23,8 @@
           :subscribe-events="subscribeChatEvents"
           :attachment-request-row="AttachmentRequestItem"
           :attachment-request-bulk="AttachmentRequestBulkBar"
+          :evidence-delete-request-row="EvidenceDeleteRequestItem"
+          :evidence-delete-request-bulk="EvidenceDeleteRequestBulkBar"
           :attachments-open="flowAttachmentUi.currentOpen"
           :attachments-pending="attachmentsPending"
           :focus-attachment="focusAttachment"
@@ -150,6 +152,8 @@ import { useI18n } from 'vue-i18n'
 import type { ToastHostAction } from '@/components/ui/ToastHost.vue'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
+import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
+import EvidenceDeleteRequestItem from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue'
 import { ConversationPanel } from '@/features/conversation'
 import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import { focusAttachment } from '@/features/flowAttachments/focus'

@@ -98,7 +98,7 @@ function toOverallCommentBy(raw: unknown): TestOverallCommentBy | null {
     ? { kind, name: text(by.name) ?? text(by.id) ?? '', at: text(by.at), via: 'chat' }
     : { kind, name: text(by.name) ?? '', at: text(by.at) }
 }
-/** F172-30: `chat_caller {id, name}` of a run made through a chat; null for any other run. */
+/** `chat_caller {id, name}` of a run made through a chat; null for any other run. */
 function toChatCaller(raw: unknown): TestChatCaller | null {
   const caller = record(raw)
   const name = text(caller.name) ?? text(caller.id)
