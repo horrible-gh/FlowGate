@@ -34,7 +34,7 @@ import { effectScope, reactive, ref, shallowReactive, watch, type EffectScope } 
 import { useCurrentUser } from '@/core/auth/currentUser'
 import { AUTH_SESSION_ENDED_EVENT } from '@shared/authSessionSignal'
 import { subscribeProjectEvents } from '@/features/project/projectEvents'
-import { deleteFile, readFiles, type FlowFile } from './api'
+import { deleteFile, readFiles, type FlowFile, type FlowFileCounts } from './api'
 import { createUndoQueue, type UndoGroup } from './undo'
 import { deleteOnPagehide, installPagehide } from './pagehide'
 import { createUploadWorker, type UploadState, type CollisionChoice } from './uploads'
@@ -65,6 +65,8 @@ export interface FlowOperationsState extends UploadState {
   readonly flowId: string
   /** The server list as last read (a cache: a reopened window shows it at once, then reads again). */
   files: FlowFile[]
+  /** The split count of the last read; null when the server sent none. */
+  counts: FlowFileCounts | null
   /** Keys whose delete request is on the way: hidden from the list until it answers; a failure brings the row back. */
   deleting: Set<string>
   /** Failures of deletes, uploads and downloads (newest last), kept until closed or cleared by a later success. */
@@ -224,7 +226,7 @@ function entryFor(scope: FlowScope): Entry {
   if (found) return found
   const state = reactive<FlowOperationsState>({
     key, projectId: scope.projectId, flowId: scope.flowId,
-    files: [], deleting: new Set(), errors: [], readError: null, cancelledOrder: 0, loading: false, loaded: false, readOnly: false, revision: 0,
+    files: [], counts: null, deleting: new Set(), errors: [], readError: null, cancelledOrder: 0, loading: false, loaded: false, readOnly: false, revision: 0,
     currentFile: null, pendingCount: 0, collision: null, cancelledUploads: [], dirty: false, uploadRevision: 0,
   }) as FlowOperationsState
   // The queue holds timers and file snapshots; it stays out of Vue's proxies (`revision` tells the views).
@@ -367,7 +369,8 @@ async function refreshEntry(entry: Entry) {
   try {
     const data = await readFiles(entry.flowId)
     if (stale(entry) || seq !== entry.readSequence) return
-    state.files = data
+    state.files = data.files
+    state.counts = data.counts
     state.loaded = true
     state.readError = null
     if (uploadRevision === state.uploadRevision) state.dirty = false

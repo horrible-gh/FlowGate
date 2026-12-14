@@ -11,7 +11,7 @@ describe('list view helpers of the attachment window', () => {
   })
 
   it('countByOrigin and rangeKeys', () => {
-    expect(countByOrigin(datedFiles())).toEqual({ all: 6, ai: 2, upload: 3 })
+    expect(countByOrigin(datedFiles())).toEqual({ all: 6, ai: 2, upload: 3, test_evidence: 0 })
     expect(rangeKeys(['a', 'b', 'c', 'd'], 'c', 'a')).toEqual(['a', 'b', 'c'])
     expect(rangeKeys(['a', 'b'], 'gone', 'a')).toBeNull()
     expect(rangeKeys(['a', 'b'], null, 'a')).toBeNull()

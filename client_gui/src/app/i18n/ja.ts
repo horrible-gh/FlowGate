@@ -147,7 +147,8 @@ export default {
       project_hint: '空欄の項目はシステム既定値に従います(入力欄に薄く表示)。',
       fields: {
         max_file_bytes: 'ファイルごとの最大サイズ',
-        max_attachments_per_doc: '文書ごとの最大添付数',
+        max_attachments_per_doc: '文書 · Flowごとの最大添付数',
+        max_test_evidence_per_card: 'カードごとの最大テスト証跡数',
         max_pending_per_target: 'カードごとの最大待ち依頼数',
         max_requests_per_run: 'AI実行ごとの最大依頼数',
         max_pending_bytes_per_project: 'プロジェクトの待ち依頼の総容量',
