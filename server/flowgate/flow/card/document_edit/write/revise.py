@@ -25,6 +25,12 @@ class ReplayDone(Exception):
         self.result, self.plan = result, plan
 
 
+class UnchangedDone(Exception):
+    """A skip_unchanged save that would store the same meaning: nothing is written, the revision stays."""
+    def __init__(self, result):
+        self.result = result
+
+
 def _result(doc, replayed=False):
     return {"doc_id": doc["doc_id"], "revision_no": doc["revision_no"],
             "updated_at": doc["updated_at"], "replayed": replayed}
@@ -111,6 +117,10 @@ def judge_and_store(ctx, req, flow, holder, restore_log):
             if "_agent_tr_scope" in built.result:
                 verdict["tr_scope"] = built.result["_agent_tr_scope"]
         raise ValidateOnlyDone(verdict)
+    if req.skip_unchanged and req.structured is not None:
+        from flowgate.flow.card.document_edit.rules import structured_ts_adapter
+        if structured_ts_adapter.same_text(req.structured, body.text, text):
+            raise UnchangedDone({**_result(current), "unchanged": True})
     plan = store.commit_revision(ctx, StoreInput(current, body, built, rule, req, binding, restore_log))
     plan.card_slot = True
     assert after_commit(lambda: holder.put(plan))
@@ -133,6 +143,8 @@ def revise(req):
         return Outcome("VALIDATED", verdict=done.verdict)
     except ReplayDone as done:
         outcome = Outcome("REPLAYED", result=done.result, plan=done.plan, contacts="REPLAY")
+    except UnchangedDone as done:
+        outcome = Outcome("UNCHANGED", result=done.result, contacts="NONE")
     except Exception as exc:
         if restore_log.has_failures():
             _log.error("document_restore_incomplete %s", restore_log.failures)

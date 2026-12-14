@@ -25,11 +25,19 @@ import {
 import { cardDocumentContext, openDocumentAi } from '../../openDocument'
 import { reviseTs, tsOwnerOf, tsStartNewIntent, type TsBase, type TsReviseResult, type TsSubmitted } from '../../openDocument'
 import { captureInspectorResourceContext, useInspectorResource } from '../../useInspectorResource'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import { cardSettingsDisabledReason, type CardSettingsField } from '../settings/cardSettingsModel'
 import { injectCardSettingsHost, useCardSettings, type CardSettingsHost } from '../settings/useCardSettings'
 import { testCardPresentation, testSpecTargetDocId, type TestCardWriting, type TestSpecAvailabilityItem } from './testSpecModel'
 import { useTestSpec } from './useTestSpec'
+
+/**
+ * The read-only reason the test card keeps for the selected view, or null when the card stays open (inspectorCardWorkReadOnly,
+ * the command card's rule): cases, results, evidence, runs and the Instruction are the card's own documents, so the latest
+ * revision and the revision a run goes on with stay open; an archived Flow, an ownership conflict and a past revision stay
+ * locked. The card's settings keep their own rule (`settingsReadOnly`).
+ */
+export const testCardReadOnly = inspectorCardWorkReadOnly
 
 // a test card has the scenario window, the case window and the modeless remark window; the report
 // is the scenario list again. There is no instruction window.
@@ -226,7 +234,9 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const current = target()
     const item = (reason: string | null, visible = true) => ({ visible, enabled: !reason, reason })
     if (operation === 'cancel') return test.availability.value.cancel
-    if (current?.readOnly && operation !== 'settingChange') return item(`reason.read_only_${current.readOnly}`)
+    // the latest revision and the revision a run goes on with stay open (testCardReadOnly); settings keep their own rule below.
+    const viewReadOnly = testCardReadOnly(current)
+    if (viewReadOnly && operation !== 'settingChange') return item(`reason.read_only_${viewReadOnly}`)
     if (!current) return item('reason.busy')
     if (test.guard.value?.groupDisposed || settings.blocked.value === 'disposed') return item('reason.disposed')
     // A remark is never locked by an approval, a run or the AI's writing: people only ever add remarks.

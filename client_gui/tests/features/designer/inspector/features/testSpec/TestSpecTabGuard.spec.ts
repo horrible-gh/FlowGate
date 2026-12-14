@@ -216,6 +216,17 @@ describe('test section — read-only Flows', () => {
     expect(reasonOf(w)).toBe(READ_ONLY_REVISION)
   })
 
+  // the Canvas opens a run Flow on its latest revision: the test card's run stays open there, as the command card's does.
+  it.each([['the latest revision', { viewsLatest: true }], ['the revision a run goes on with', { viewsLatest: false, editLock: 'run' as const }]])(
+    'Graph revision view of %s: â¶ Run enabled and it starts', async (_label, view) => {
+      const w = await mountTab({ ...tabTarget('graphRevision'), ...view })
+      expect(isDisabled(w, 'test-spec-run')).toBe(false)
+      expect(reasonOf(w)).not.toBe(READ_ONLY_REVISION)
+      await click(w, 'test-spec-run')
+      expect(runsOf()[0]!.path).toContain(TS_DOC)
+    },
+  )
+
   it('ownership conflict: the conflict reason', async () => {
     const w = await mountTab(tabTarget('conflict'))
     expect(isDisabled(w, 'test-spec-run')).toBe(true)

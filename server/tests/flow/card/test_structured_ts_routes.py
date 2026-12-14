@@ -197,3 +197,63 @@ def test_worker_token_cannot_revise_a_scenario(api_client, card_flow, card, scen
 
     assert response.status_code == 403
     assert _code(response) == "token_kind_not_allowed", response.text
+
+
+CASE = {"case_id": "TC-1", "title": "Login", "procedure": "Open the login page", "expected": "The form is shown",
+        "check": "manual", "checker": "human"}
+
+
+def _saved(response, revision):
+    assert response.status_code == 200, response.text
+    assert response.json()["revision_no"] == revision
+    return response.json()
+
+
+def test_unchanged_spec_save_keeps_the_revision(client, card_flow, card, scenario):
+    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
+    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
+
+    again = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-spec", key="ts-2", cases=[CASE]))
+
+    body = _saved(again, 1)
+    assert (body["unchanged"], body["replayed"]) == (True, False)
+    assert "line" in body
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
+
+
+def test_unchanged_brief_save_keeps_the_revision(client, card_flow, card, scenario):
+    path = _path(card_flow, card["node_key"], "test-brief") + "/revisions"
+    _saved(client.post(path, json=_command(scenario, "test-brief", text="Check the login page.")), 1)
+
+    again = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-brief", key="ts-2", text="Check the login page."))
+
+    assert _saved(again, 1)["unchanged"] is True
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
+
+
+def test_spec_save_of_the_same_cases_in_another_layout_keeps_the_revision(client, card_flow, card, scenario):
+    """A scenario written in another layout (by the AI or in the raw editor) saved again with nothing changed."""
+    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
+    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
+    content = client.get(_path(card_flow, card["node_key"], "test-spec")).json()["content"]
+    spaced = content.replace("\n- ", "\n\n- ")
+    assert spaced != content
+    raw = client.post(f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/revisions",
+                      json={"expected_doc_id": scenario["doc_id"], "expected_revision": 1, "idempotency_key": "raw-1", "content": spaced})
+    _saved(raw, 2)
+
+    again = client.post(path, json=_command({**scenario, "revision_no": 2}, "test-spec", key="ts-3", cases=[CASE]))
+
+    assert _saved(again, 2)["unchanged"] is True
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 2
+
+
+def test_changed_spec_save_still_raises_the_revision(client, card_flow, card, scenario):
+    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
+    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
+
+    changed = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-spec", key="ts-2",
+                                              cases=[{**CASE, "expected": "The form and its link are shown"}]))
+
+    assert "unchanged" not in _saved(changed, 2)
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 2
