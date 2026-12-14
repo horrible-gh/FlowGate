@@ -29,7 +29,7 @@ def test_design_token_index_lists_the_template_and_hides_the_task_items(token_cl
     body = client.get("/api/v1/help").json()
 
     assert [item["name"] for item in body["items"]] == [
-        "notices", "documents", "attachments", "source_tools", "question", "submit", "design_template"]
+        "notices", "documents", "attachments", "source_tools", "cards", "question", "submit", "design_template"]
     assert "hidden" not in body and "context" not in body
     assert body["item_url"].endswith("/help/items/{name}")
     assert client.get("/api/v1/help/items/authoring_guide").status_code == 403
