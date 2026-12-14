@@ -120,6 +120,13 @@ describe('AI run', () => {
     expect(error).toMatchObject({ status: 409, code: 'start_pending' })
   })
 
+  it('carries the mode the screen shows as client_source_access_mode', async () => {
+    apiFake.on('POST /api/v1/ai-invoke/start', apiFake.ok({ ok: true, run_id: 'r1' }))
+    expect(await startChatRun(CHAT, 'a', 'run-1', 'stored', 'read_only')).toBe('r1')
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).toMatchObject({
+      client_request_id: 'run-1', client_provider_origin: 'stored', client_source_access_mode: 'read_only' })
+  })
+
   it('carries code and run id of a 409 run_in_progress', async () => {
     apiFake.on('POST /api/v1/ai-invoke/start', httpError(409, { code: 'run_in_progress', run_id: 'r9' }))
     const error = await startChatRun('p.m.0001.0002-CH', null).catch((e) => e)

@@ -66,7 +66,7 @@ describe.each(['new chat', 'open chat'] as const)('a message sent before its Flo
     expect(activeA()).toBe(true)
     run.resolve()
     await settle()
-    expect(x.runs()).toEqual([[x.chat(), 'sonnet', expect.any(String), 'user_pick']])
+    expect(x.runs()).toEqual([[x.chat(), 'sonnet', expect.any(String), 'user_pick', 'read_only']])
     expect(activeA()).toBe(false)
   })
 
@@ -123,7 +123,7 @@ describe.each(['new chat', 'open chat'] as const)('a message sent before its Flo
     expect(x.session.state.settings.sendAction).toBe('none')
     x.flowA.resolve()
     await settle()
-    expect(x.runs()).toEqual([[chat, 'sonnet', expect.any(String), 'user_pick']])
+    expect(x.runs()).toEqual([[chat, 'sonnet', expect.any(String), 'user_pick', 'read_only']])
     expectFlowBUntouched(x)
   })
 

@@ -6,7 +6,7 @@ import type { SessionActionsMembers, SessionContext, StopOutcome } from './sessi
 import { isNoResponse, isSourceLocked, messageOf } from './sessionHelpers'
 import { forgetStartStop, readStartStops, rememberStartStop } from './sessionOutbox'
 import { mergeTurns, upsertActivity } from './timeline'
-import type { ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
+import type { ChatSettings, ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
 
 export function createSessionActions(ctx: SessionContext): SessionActionsMembers {
   const { applySettings, cancelFlowWait, chatProviders, followUp, isCurrentChat, loadActivities, loadSettings,
@@ -307,21 +307,29 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** Server-confirmed only: the selection moves once the PATCH answers. */
+  /**
+   * Server-confirmed only: the selection moves once the PATCH answers. F175-12: the mode shown is saved again too; calls
+   * of the Flow wait for this save (callMode), and a settings read sent meanwhile neither drops nor undoes its answer.
+   */
   async function setSourceMode(mode: SourceAccessMode): Promise<void> {
-    if (state.pendingSourceMode || state.savingSettings || !state.scope || mode === state.settings.sourceAccessMode) return
-    const gen = ctx.scopeGen
+    if (state.pendingSourceMode || state.savingSettings || !state.scope) return
     const scope = { ...state.scope }
-    const request = ++ctx.settingsRequest
+    // The answer is the Flow's newest mode: it is shown, and the lock released, whenever that Flow is on screen (also
+    // left and opened again meanwhile -- its read then kept the mode for this answer).
+    const here = () => !ctx.disposed && state.scope?.projectId === scope.projectId && state.scope?.groupId === scope.groupId
     const mark = ctx.settingsMark()
     state.pendingSourceMode = mode
+    const endSave = ctx.beginModeSave(scope)
+    let saved: ChatSettings | null = null
     try {
-      const settings = await source.saveChatSettings({ source_access_mode: mode }, scope)
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) applySettings(settings, scope, { mark, write: true })
+      saved = await source.saveChatSettings({ source_access_mode: mode }, scope)
+      if (here()) applySettings(saved, scope, { mark, write: true })
     } catch (error) {
-      if (settingsCurrent(gen, scope)) notify('danger', 'source_mode_failed', messageOf(error))
+      if (here()) notify('danger', 'source_mode_failed', messageOf(error))
     } finally {
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) state.pendingSourceMode = null
+      // a failed save leaves the Flow's mode unconfirmed: the next call reads it again (callMode).
+      endSave(saved)
+      if (here()) state.pendingSourceMode = null
     }
   }
 

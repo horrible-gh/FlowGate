@@ -47,7 +47,7 @@ describe('sending a message', () => {
     await find('conv-more-btn').trigger('click')
     await find('conv-invoke-ai').trigger('click')
     await settle()
-    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String)])
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
     const send = find('conv-send')
     expect(send.classes()).toContain('is-stop')
     expect(send.attributes('aria-label')).toBe('AI 호출 중지')

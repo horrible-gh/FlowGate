@@ -326,6 +326,9 @@ def start_run(
     # a chat call's screen (mobile / desktop; validated by the route). Fixed on the chat token and kept on
     # the run record; flowgate.account.identity.tokens.client_device reads it.
     client_device: Optional[str] = None,
+    # F175-11: the mode the chat screen showed (validated by the route). Admission takes the narrower of it and the
+    # stored mode (token_service.narrow_chat_mode); it never widens the grant. Chat only.
+    client_source_access_mode: Optional[str] = None,
     # only meaningful for
     # action_scope="resolve_conflict" — whether THIS hop is the merge review's
     # Explicit apply-edits conversation turn (vs. the ordinary resolve/rejection retry/
