@@ -270,10 +270,31 @@ describe('the shared test card session', () => {
     expect(card.canOpen('report')).toBe(true)
   })
 
+  it('the latest revision view and the revision a run goes on with keep cases, results and â¶ open; a past revision and an archived Flow stay locked', async () => {
+    await ui.render()
+    const card = ui.contexts.one
+    const reasons = () => (['caseSave', 'caseAdd', 'caseDelete', 'run', 'rewriteAll', 'remark'] as const).map((op) => card.can(op).reason)
+      .concat([card.can('resultEntry', 'TC-1').reason, card.can('rerunCase', 'TC-1').reason])
+    const editable = reasons()
+    expect(card.can('caseSave').reason).toBeNull()
+    for (const view of [{ viewsLatest: true, editLock: null }, { viewsLatest: false, editLock: 'run' as const }]) {
+      ui.target.value = { ...ui.target.value, readOnly: 'revision', ...view }
+      await settle(3)
+      expect(reasons()).toEqual(editable)
+    }
+    ui.target.value = { ...ui.target.value, readOnly: 'revision', viewsLatest: false, editLock: 'unknown' }
+    await settle(3)
+    for (const reason of reasons()) expect(reason).toBe('reason.read_only_revision')
+    ui.target.value = { ...ui.target.value, readOnly: 'archived', viewsLatest: true, editLock: 'run' }
+    await settle(3)
+    for (const reason of reasons()) expect(reason).toBe('reason.read_only_archived')
+  })
+
   it('direct commands enforce readonly, disposal and AI guards in order; an approval locks no edit; cancel still works', async () => {
     await ui.render()
     const card = ui.contexts.one
-    ui.target.value = { ...ui.target.value, readOnly: 'revision' }
+    // a past revision (not the Flow's latest, no run going on with it) stays locked
+    ui.target.value = { ...ui.target.value, readOnly: 'revision', viewsLatest: false, editLock: null }
     await settle(3)
     expect(card.can('caseSave').reason).toBe('reason.read_only_revision')
     expect(await card.saveCases(NO_PIN, () => [])).toBe(false)

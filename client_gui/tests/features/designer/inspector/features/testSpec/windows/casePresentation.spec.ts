@@ -18,7 +18,7 @@ afterEach(() => ui.dispose())
 
 describe('case window presentation', () => {
   it('shows a single read-only revision badge and its reason without repeating the message', async () => {
-    ui.target.value = { ...makeTarget(), readOnly: 'revision' }
+    ui.target.value = { ...makeTarget(), readOnly: 'revision', viewsLatest: false }
     const w = await ui.render(['case'])
     expect(w.findAll('[data-test="case-readonly"]')).toHaveLength(1)
     const badge = w.get('[data-test="case-readonly"]')
@@ -29,6 +29,16 @@ describe('case window presentation', () => {
     expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
     expect(w.find('[data-test="case-run-reason"]').exists()).toBe(false)
   })
+
+  it.each([['the latest revision', { viewsLatest: true, editLock: null }], ['the revision a run goes on with', { viewsLatest: false, editLock: 'run' as const }]])(
+    'has no read-only badge in a revision view of %s; saving, the result and â¶ are not refused for the view', async (_label, view) => {
+      ui.target.value = { ...makeTarget(), readOnly: 'revision', ...view }
+      const w = await ui.render(['case'])
+      expect(w.find('[data-test="case-readonly"]').exists()).toBe(false)
+      expect(w.text()).not.toContain('ì½ê¸° ì ì©')
+      expect(w.text()).not.toContain('íì  ë¦¬ë¹ì ì ë³´ê³  ìì´')
+    },
+  )
 
   it('has no read-only badge in an editable view', async () => {
     const w = await ui.render(['case'])

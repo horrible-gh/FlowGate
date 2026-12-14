@@ -101,6 +101,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
+import { testCardReadOnly } from '../testCardSession'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseDraft, evidenceToOpen, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -182,7 +183,7 @@ const locked = computed(() => !card.value?.can(adding.value ? 'caseAdd' : 'caseS
  * repeated under the result, the run button and the save bar (the reasons below stay silent while the view is read only).
  */
 const readOnlyNote = computed(() => {
-  const why = props.target.readOnly
+  const why = testCardReadOnly(props.target)
   return !why ? '' : why === 'revision' ? t(k('read_only_revision')) : t(`gui.inspector.testSpec.reason.read_only_${why}`)
 })
 const saveReason = computed(() => conflict.value ? t(k('conflict')) : !valid.value ? t(k('required_fields')) : readOnlyNote.value ? '' : reason(adding.value ? 'caseAdd' : 'caseSave'))

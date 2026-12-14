@@ -148,7 +148,7 @@ describe('the follow-up window', () => {
 
   it('a read-only card keeps the scope locked with its reason and sends nothing', async () => {
     server.views.set(TS_DOC, completeView())
-    ui.target.value = { ...ui.target.value, readOnly: 'revision' }
+    ui.target.value = { ...ui.target.value, readOnly: 'revision', viewsLatest: false }
     const w = await ui.render(['follow'], null)
     expect(w.get('[data-test="follow-scope"] [data-value="full"]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-test="follow-scope-reason"]').text()).toContain('읽기 전용')

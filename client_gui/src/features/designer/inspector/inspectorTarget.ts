@@ -152,6 +152,21 @@ export function inspectorReadOnly(ownership: string | null | undefined, viewMode
 }
 
 /**
+ * The read-only reason a card's own work keeps in the selected view, or null when it stays open. A card's commands,
+ * cases, results, evidence and runs are the card's own, not the revision's, and the server takes them in any view, so a
+ * revision view stays open when it shows the Flow's latest revision (`viewsLatest`: confirmed and not run yet, a run
+ * that stopped at this card, a run that ended) or the revision the Flow's Graph run goes on with (`editLock` `run`).
+ * An archived Flow, an ownership conflict and a past revision (or one not known to be the latest) stay locked.
+ */
+export function inspectorCardWorkReadOnly<R extends string>(
+  target: { readonly readOnly: R | null; readonly editLock?: string | null; readonly viewsLatest?: boolean } | null | undefined,
+): R | null {
+  if (!target?.readOnly) return null
+  if (target.readOnly !== 'revision') return target.readOnly
+  return target.viewsLatest === true || target.editLock === 'run' ? null : target.readOnly
+}
+
+/**
  * what the settings tab holds for a Node, by the kinds the server keeps card settings
  * by (`fields.card_kind`): run (investigation · work · design · Custom), test, requirement, check.
  * and plan: a Graph work plan (WP) card keeps the plan settings (the AI pre-instruction writing
