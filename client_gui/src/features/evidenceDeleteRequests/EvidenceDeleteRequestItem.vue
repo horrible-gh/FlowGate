@@ -37,8 +37,8 @@
         </span>
         <span v-if="pending && current.providerName">{{ t('gui.evidence_delete.by_ai', { name: current.providerName }) }}</span>
       </span>
-      <div v-if="!deleted || (pending && !confirming)" class="edr-actions">
-        <template v-if="!deleted">
+      <div v-if="!fileGone || (pending && !confirming)" class="edr-actions">
+        <template v-if="!fileGone">
           <Button size="sm" variant="ghost" data-test="edr-preview" :aria-expanded="previewOpen" @click="togglePreview">
             {{ previewOpen ? t('gui.evidence_delete.actions.hide_preview') : t('gui.evidence_delete.actions.preview') }}
           </Button>
@@ -80,7 +80,7 @@
 
     <p v-if="errorText" class="edr-error" role="alert" data-test="edr-error">{{ errorText }}</p>
 
-    <div v-if="previewOpen && !deleted" class="edr-preview" data-test="edr-preview-body">
+    <div v-if="previewOpen && !fileGone" class="edr-preview" data-test="edr-preview-body">
       <p v-if="previewState === 'loading'" class="edr-muted">{{ t('gui.evidence_delete.preview.loading') }}</p>
       <p v-else-if="previewState === 'failed'" class="edr-error">{{ t('gui.evidence_delete.preview.failed') }}</p>
       <template v-else-if="preview">
@@ -132,6 +132,7 @@ watch(
 const current = computed<EvidenceDeleteRequest>(() => local.value ?? props.request)
 const pending = computed(() => current.value.status === 'pending')
 const deleted = computed(() => current.value.status === 'deleted')
+const fileGone = computed(() => deleted.value || (current.value.status === 'skipped' && current.value.resultCode === 'evidence_not_found'))
 /** Used by the test report: it cannot be deleted, only rejected. */
 const blocked = computed(() => pending.value && current.value.inReport)
 const statusKey = computed(() => ((EVIDENCE_DELETE_STATUSES as readonly string[]).includes(current.value.status) ? current.value.status : 'failed'))
