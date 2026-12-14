@@ -19,7 +19,7 @@ afterEach(() => {
 describe('the attachment approval request limit saves each line on its own (AutoSettingRow, no save button)', () => {
   const mib = 1024 * 1024
   const LIMITS: Record<string, [number, number, number]> = {
-    max_file_bytes: [20 * mib, 1, 20 * mib], max_attachments_per_doc: [200, 1, 200],
+    max_file_bytes: [20 * mib, 1, 20 * mib], max_attachments_per_doc: [200, 1, 200], max_test_evidence_per_card: [200, 1, 1000],
     max_pending_per_target: [10, 1, 50], max_requests_per_run: [20, 1, 100],
     max_pending_bytes_per_project: [100 * mib, mib, 1024 * mib], max_filename_bytes: [200, 16, 200],
     request_retention_days: [7, 1, 30], backup_retention_days: [7, 1, 30],
@@ -98,7 +98,7 @@ describe('the attachment approval request limit saves each line on its own (Auto
     await click(w, '[data-testid="ar-settings-toggle"]')
     const card = w.get('[data-card="attachment-requests"]')
     expect(card.find('[data-testid="ar-settings-save"]').exists()).toBe(false)
-    expect(card.findAll('[data-setting^="ar-system-"]').length).toBe(9)
+    expect(card.findAll('[data-setting^="ar-system-"]').length).toBe(10)
     expect((w.get(field('ar-system-max_file_bytes')).element as HTMLInputElement).value).toBe('20')
     expect(w.find(reset('ar-system-max_pending_per_target')).exists()).toBe(false)
 

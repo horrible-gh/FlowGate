@@ -150,7 +150,8 @@ export default {
       project_hint: '비워 둔 항목은 시스템 기본값을 따릅니다(입력칸에 흐리게 표시).',
       fields: {
         max_file_bytes: '파일당 최대 크기',
-        max_attachments_per_doc: '문서당 최대 첨부 수',
+        max_attachments_per_doc: '문서 · Flow당 최대 첨부 수',
+        max_test_evidence_per_card: '카드당 최대 테스트 증빙 수',
         max_pending_per_target: '카드당 최대 대기 요청 수',
         max_requests_per_run: 'AI 실행당 최대 요청 수',
         max_pending_bytes_per_project: '프로젝트 대기 요청 총 용량',

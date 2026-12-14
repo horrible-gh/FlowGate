@@ -322,6 +322,7 @@ export async function attachmentRequestDecideMany(
 export const ATTACHMENT_REQUEST_LIMIT_KEYS = [
   'max_file_bytes',
   'max_attachments_per_doc',
+  'max_test_evidence_per_card',
   'max_pending_per_target',
   'max_requests_per_run',
   'max_pending_bytes_per_project',

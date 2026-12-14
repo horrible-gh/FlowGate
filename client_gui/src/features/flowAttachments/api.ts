@@ -5,9 +5,19 @@ export interface FlowFile {
   content_sha256: string; content_type?: string; uploaded_at?: string | null
   source_type: string; source_title: string; origin?: Origin
 }
+/** The list's split count: attachments against their limit, and test evidence apart. */
+export interface FlowFileCounts { attachments: number; attachments_limit: number; test_evidence: number }
 const base = (flow: string) => `/api/v1/flows/${encodeURIComponent(flow)}/attachments`
-export async function readFiles(flow: string): Promise<FlowFile[]> {
-  return (await getRequest<{ attachments: FlowFile[] }>(base(flow))).data.attachments
+const whole = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null
+function toCounts(raw: unknown): FlowFileCounts | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Record<string, unknown>
+  const attachments = whole(row.attachments), limit = whole(row.attachments_limit), evidence = whole(row.test_evidence)
+  return attachments === null || limit === null || evidence === null ? null : { attachments, attachments_limit: limit, test_evidence: evidence }
+}
+export async function readFiles(flow: string): Promise<{ files: FlowFile[]; counts: FlowFileCounts | null }> {
+  const data = (await getRequest<{ attachments: FlowFile[]; counts?: unknown }>(base(flow))).data
+  return { files: data.attachments, counts: toCounts(data.counts) }
 }
 export async function uploadFile(flow: string, file: File, choice = 'ask', existing?: { key: string; content_sha256: string }) {
   const form = new FormData()
