@@ -419,6 +419,7 @@ export default {
     no_groups: 'No groups.',
     no_flows: 'No flows.',
     group_menu: 'Group menu',
+    flow_menu: 'Flow menu',
     project_menu: 'Project menu',
     no_results: 'No matching project, group or flow.',
     reconnecting: 'Reconnecting…',
