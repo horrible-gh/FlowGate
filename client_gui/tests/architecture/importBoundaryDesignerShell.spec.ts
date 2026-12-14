@@ -89,6 +89,7 @@ const SHELL_IMPORT_BUG = importBugLines({
   'DesignerResizeHandle.vue': ['@/core/display/fontScale'],
   'DesignerRightDock.vue': [
     '@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue', '@/features/project/cardIds',
+    '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue', '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue',
     '../center/gitTabActivity', '../center/flowTabConflicts', '@/core/display/fontScale',
   ],
   'DesignerShell.vue': [
@@ -140,7 +141,10 @@ const FEATURE_SUBMODULE_BUG = importBugLines({
   'inspector/features/ai/useAiInvocations.ts': ['@/features/project/aiInvocationsApi'],
   'inspector/features/settings/SettingsTab.vue': ['@/features/ai'],
   'inspector/features/taskCard/ReflectionLine.vue': ['@/features/reflectionWindow'],
-  'shell/DesignerRightDock.vue': ['@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue'],
+  'shell/DesignerRightDock.vue': [
+    '@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue',
+    '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue', '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue',
+  ],
   'shell/DesignerShell.vue': [
     '@/features/ai', '@/features/ai', '@/features/settings/preferences/PreferencesWindow.vue', '@/features/settings/preferences/preferencesWindow',
     '@/features/settings/preferences/fontScaleSettings', '@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings',
