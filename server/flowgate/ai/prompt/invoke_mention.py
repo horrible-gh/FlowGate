@@ -379,7 +379,7 @@ def build_conversation_mention(
     # the screen the call was made from, as fixed on the token (``tokens.client_device``). "mobile": the chat
     # works in the chat alone, so nothing here names the card surface (account.identity.tokens.client_device).
     client_device: Optional[str] = None,
-    # F175-11: the mode the screen showed on this call; a call shown as read is not a card read.
+    # The mode the screen showed on this call; a call shown as read is not a card read.
     client_source_access_mode: Optional[str] = None,
 ) -> str:
     """Build the single-turn chat mention used by copy and in-app invoke paths.

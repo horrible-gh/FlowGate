@@ -1,4 +1,4 @@
-"""F186-3: the Self-check test copy of a worktree lives in the Flow's work folder.
+"""The Self-check test copy of a worktree lives in the Flow's work folder.
 
 A request captures the worktree for its copy (``{work}/test/flow/``, ``{work}/test/line/NN/``): the whole worktree the
 first time, afterwards the files the copy on disk does not hold as the worktree has them. The run applies its capture
@@ -38,7 +38,7 @@ MINUTE_NS = 60_000_000_000
 
 @pytest.fixture
 def work(project, flow, worktree_root):
-    """The Flow's work folder (F186-2), as Self-check finds it."""
+    """The Flow's work folder, as Self-check finds it."""
     from flowgate.delivery.gate.merge import review as git_service
     from flowgate.infra.storage import paths
 

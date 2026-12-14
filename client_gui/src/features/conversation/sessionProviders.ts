@@ -377,7 +377,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
    */
   function applySettings(settings: ChatSettings, scope: ConversationScope | null, answer: SettingsAnswer = { mark: settingsEpoch }): boolean {
     if (!sameScope(settings.sourceAccessScope, scope)) return false
-    // F175-12: a read sent before or during a mode save the user pressed keeps the mode shown (that save's answer sets it).
+    // A read sent before or during a mode save the user pressed keeps the mode shown (that save's answer sets it).
     const keepMode = !!scope && answer.modeAt !== undefined && (answer.modeAt < 0 || answer.modeAt !== modeMark(scope))
     if (scope && !keepMode) confirmedModes.set(scopeKey(scope), settings.sourceAccessMode)
     const limits = answer.savedLimits ? null : limitsConfirmedAfter(answer.mark)
@@ -407,14 +407,14 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     const request = ++ctx.settingsRequest
     const mark = settingsMark()
     const modeAt = scope ? modeMark(scope) : undefined
-    // F175-12: a read never takes the lock of a mode save the user pressed (that save releases it).
+    // A read never takes the lock of a mode save the user pressed (that save releases it).
     const saving = () => !!scope && modeSaves.has(scopeKey(scope))
     if (scope && !saving()) state.pendingSourceMode = 'read_only'
     try {
       const settings = await source.fetchChatSettings(scope ?? undefined)
       if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope, { mark, modeAt })
     } catch (error) {
-      // keep chatting, never block. F175-12: the mode shown is not confirmed now (the next call reads it again) -- said.
+      // keep chatting, never block. The mode shown is not confirmed now (the next call reads it again) -- said.
       if (scope) confirmedModes.delete(scopeKey(scope))
       if (scope && settingsCurrent(gen, scope) && request === ctx.settingsRequest) notify('warning', 'settings_read_failed', messageOf(error))
     } finally {
@@ -422,7 +422,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     }
   }
 
-  // ── The mode a call carries (F175-12) ──────────────────────────────────────────────
+  // ── The mode a call carries ──────────────────────────────────────────────
   // Per Flow: the mode the server confirmed for what its screen shows (a read or a save answered), absent while not
   // confirmed (a read or a save failed); the mode save the user pressed that is still out; and a counter that moves when
   // such a save starts or ends, so a read sent before or during it never undoes its answer (applySettings).
@@ -469,7 +469,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
    * The mode a call made in the Flow carries (`client_source_access_mode`). A mode save the user pressed there is waited
    * for. A mode not confirmed (a failed read or save; on screen, the Flow's read not answered yet) is read again first --
    * through loadSettings while the Flow is on screen -- and is read_only when that read fails too. `reread`: the mode
-   * confirmed before is not taken, it is read now (after a stopped run's end, F175-2: a cancelled edit-once came back).
+   * confirmed before is not taken, it is read now (after a stopped run's end, when a cancelled edit-once is restored).
    * On screen the mode buttons then show what the call carries: a read that failed again (said by loadSettings,
    * settings_read_failed) shows 「읽기」, the read_only the call is sent with -- never the edit mode shown before.
    */

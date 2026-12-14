@@ -177,7 +177,7 @@ class TokenIssueRequest(BaseModel):
     # this is the fallback direct-issue path, so a fresh selection is validated (422) here
     # too, exactly like /workflow/advance and /ai-invoke/start.
     continuation_auto_approve_item_seqs: Optional[list[int]] = None
-    # F175-11: the mode the chat screen showed when the mention was copied; only narrows the stored mode
+    # The mode the chat screen showed when the mention was copied; only narrows the stored mode
     # (token_service.narrow_chat_mode). Omitted: the stored mode. Chat only.
     client_source_access_mode: Optional[str] = None
 

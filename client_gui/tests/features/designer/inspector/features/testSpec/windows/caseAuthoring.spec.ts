@@ -87,7 +87,7 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
 })
 
 describe('verification modes and the case save contract', () => {
-  it('keeps [저장] off while the case is unchanged, so a save never raises the revision for nothing', async () => {
+  it('keeps Save disabled while the case is unchanged, so a save never raises the revision for nothing', async () => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
     const save = () => w.get('[data-test="case-save"]')
     expect(save().attributes('disabled')).toBeDefined()

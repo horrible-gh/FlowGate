@@ -175,7 +175,7 @@ def _start_issue_token(
                     continuation_auto_approve_item_seqs if mode == "continuous" else None
                 ),
                 client_device=client_device if action_scope == "chat" else None,
-                # F175-11: the same narrowing as admission, so the token matches the admitted grant.
+                # The same narrowing as admission, so the token matches the admitted grant.
                 client_source_access_mode=(
                     client_source_access_mode if action_scope == "chat" and not chat_followup else None
                 ),

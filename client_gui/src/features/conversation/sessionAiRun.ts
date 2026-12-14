@@ -239,11 +239,11 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     state.runId = 'starting'
     // D: from the press on — the AI this call is pinned to and the access the user's mode gives
     // it; the run detail later replaces both with what the server applied.
-    // F175-12: the access is the mode this press carries (callMode, below): shown at once when it is settled, else
+    // The access is the mode this press carries (callMode, below): shown at once when it is settled, else
     // once the save it waits for or the read it needs has answered.
     const settled = ctx.settledMode(scope)
     state.runDisplay = { providerName: providerName(providerId), access: settled ? accessOfMode(settled) : null }
-    // F175-12: decided once for the press; its resends and its send off screen carry the same mode.
+    // Decided once for the press; its resends and its send off screen carry the same mode.
     let mode: SourceAccessMode = 'read_only'
     const showMode = (decided: SourceAccessMode) => {
       mode = decided
@@ -281,7 +281,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     const recoveryStarted = Date.now()
     let resends = 0
     try {
-      // F175-12: a mode save the user pressed is waited for first (a chat left meanwhile sends the press off screen).
+      // A mode save the user pressed is waited for first (a chat left meanwhile sends the press off screen).
       const pressed = await ctx.callMode(scope)
       afterRun = ctx.stopSettles.get(chatId) ?? null
       if (quit()) {
@@ -404,8 +404,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       recordChatError(chatId, gen, 'invoke_failed', null, false, true)
       return
     }
-    // F175-12: a press that left its chat carries the mode it decided; a message whose screen moved on carries the mode
-    // of the Flow it was sent in (`call.scope`; none known: read_only). F175-2: after a stop -- a press that left while
+    // A press that left its chat carries the mode it decided; a message whose screen moved on carries the mode
+    // of the Flow it was sent in (`call.scope`; none known: read_only). After a stop -- a press that left while
     // waiting out the stopped run, or a call held back while a stopped run is cleaned up -- that run's end is waited
     // for and the mode is read again then (not the one decided or confirmed before), as settleStop does on screen.
     const decide = async (stoppedRun: string | null, decided: SourceAccessMode | null): Promise<SourceAccessMode | null> => {
@@ -486,7 +486,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
    * a call after a stop waits for that run's end -- the server gives a cancelled edit-once back before it ends
    * -- and reads the settings then, before it is sent, so the mode shown is the one the call is admitted with. A read
    * that fails leaves the wait to the server (start_pending). False when the press was stopped or its chat left.
-   * F175-12: the press then carries the mode read now (callMode), shown with it (`show`).
+   * The press then carries the mode read now (callMode), shown with it (`show`).
    */
   async function settleStop(chatId: string, gen: number, runId: string, quit: () => boolean,
     show: (mode: SourceAccessMode) => void): Promise<boolean> {
@@ -500,7 +500,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     return true
   }
 
-  /** F175-2: waits until the stopped run is no longer running (gone or no answer: nothing to wait for); false on `quit`. */
+  /** Waits until the stopped run is no longer running (gone or no answer: nothing to wait for); false on `quit`. */
   async function stoppedRunEnded(runId: string, quit: () => boolean): Promise<boolean> {
     for (;;) {
       let ended = true

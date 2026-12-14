@@ -136,7 +136,7 @@ def test_a_person_approves_a_complete_fail_report(client, card_flow, card):  # n
 
 @pytest.mark.parametrize("setup", UNFINISHED)
 def test_a_person_approves_a_report_whatever_its_result(client, card_flow, card, source, setup):  # noqa: F811
-    """F172-24: a person's ✓ on a test report is checked on its body alone; the result's state never refuses it."""
+    """A person's ✓ on a test report is checked on its body alone; the result's state never refuses it."""
     setup(card["scenario"], card["report"], source)
     assert gates.tsr_refusal(card["report"]) is not None              # the automatic approvals stay closed
 
