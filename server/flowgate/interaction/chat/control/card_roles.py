@@ -68,14 +68,15 @@ NEXT_AFTER_READ = ("To change a role or a run setting send PATCH (set_card_roles
 NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only that read showing the new selection "
                      "confirms the change. Tell the user what changed.")
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
-                "run (-1 until done); time_limit_sec: 1800..14400 seconds (default 14400); "
-                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 300). "
-                "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (default: the user's own code "
+                "run (-1 until done); time_limit_sec: 1800..14400 seconds (a new card: the user's own default, else 14400); "
+                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (same, else 300). "
+                "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (a new card: the user's own code "
                 "case time limit, else 120), the limit of one `check: code` case the server runs when the case has no "
                 "timeout_sec of its own (a case's own timeout_sec wins); ai_judge_run_sec = manual check time, 60..1800 "
-                "seconds (default 300), one `check: manual` case judgement — × the count is the AI check limit; "
+                "seconds (same, else 300), one `check: manual` case judgement — × the count is the AI check limit; "
                 "ai_judge_mode=case_count or fixed, ai_judge_runs=5 (positive integer). Times are clamped to their range. "
-                "null in a change takes the default back. A default is the user's own (my settings), else the system's.")
+                "null in a change takes the default back; a time null writes the user's own current default (my settings), else "
+                "the system's, again (source default). A time's source: default = copied from a default, card = chosen here.")
 
 
 def _invalid(errors: list[dict]) -> GraphApiError:

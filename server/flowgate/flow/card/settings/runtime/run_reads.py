@@ -23,7 +23,7 @@ from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 from flowgate.flow.graph.engine.engine_router import read_ownership
 from flowgate.flow.graph.store import definition_store, run_store
 
-__all__ = ["node_running", "node_running_cause", "running_review_loop", "graph_owned", "project_of",
+__all__ = ["node_running", "node_running_cause", "test_run_active", "with_test_admission", "AdmissionBusy", "running_review_loop", "graph_owned", "project_of",
            "node_of_ai_run", "node_of_result", "open_node_of_token", "run_doc_type", "node_ai_run_active",
            "instruction_node_of_ai_run", "registered_instructions", "start_result_stage", "instruction_stage_failed",
            "attempt_of_ai_run", "attempt_owns", "attempt_hold", "active_run_id", "invalidated_documents", "ai_run_record",
@@ -47,6 +47,55 @@ def node_running(flow_id: str, node_key: str) -> bool:
     Unknown attempts and unreadable owner evidence keep the lock closed.
     """
     return node_running_cause(flow_id, node_key) is not None
+
+
+def test_run_active(flow_id: str, node_key: str) -> bool:
+    """A test run (``test_runs`` running / cancelling) of the card's scenario document; unreadable counts as one. Only
+    a caller holding the test run admission lock (``delivery.verify.runs.service._admission_lock``) gets a lasting answer."""
+    from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
+    from flowgate.flow.card.documents import repository as card_documents  # noqa: PLC0415
+
+    try:
+        docs = {row["doc_id"] for row in card_documents.rows(flow_id, [node_key])
+                if row.get("slot") == "scenario" and row.get("doc_id")}
+        return any(ts_runs.get_running_by_doc(doc_id) for doc_id in docs)
+    except Exception:  # noqa: BLE001 - fail closed, like the running lock
+        _log.warning("test run state not read flow=%s node=%s", flow_id, node_key, exc_info=True)
+        return True
+
+
+class AdmissionBusy(Exception):
+    """A test run kept the admission lock for the whole wait."""
+
+
+def with_test_admission(flow_id: str, body):
+    """``body`` in the Flow guard holding the test run admission lock, taken there without waiting (a human cascade
+    waits for it inside its guard); a held lock leaves the guard and tries again until the Flow lock wait ends."""
+    import time  # noqa: PLC0415
+
+    from flowgate.delivery.verify.runs.service import _admission_lock  # noqa: PLC0415
+    from flowgate.flow.graph.canvas.flow_guard import FLOW_LOCK_WAIT_SEC, with_flow_guard  # noqa: PLC0415
+
+    deadline = time.monotonic() + FLOW_LOCK_WAIT_SEC
+    while True:
+        held = []
+
+        def guarded():
+            if not held:
+                if not _admission_lock.acquire(blocking=False):
+                    raise AdmissionBusy()
+                held.append(True)
+            return body()
+
+        try:
+            return with_flow_guard(flow_id, guarded)          # the lock is let go after the guard commits
+        except AdmissionBusy:
+            if time.monotonic() >= deadline:
+                raise
+        finally:
+            if held:
+                _admission_lock.release()
+        time.sleep(0.2)
 
 
 def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:

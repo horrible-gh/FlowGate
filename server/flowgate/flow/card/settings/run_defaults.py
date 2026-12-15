@@ -1,6 +1,7 @@
-"""Card run time defaults - the card's own value, else the runner's own default, else the system's.
+"""Card run time defaults - copied to a card when it is made (``card_init``, source ``default``); a card with no value
+of its own (made before the copy) runs with the runner's own default, else the system's.
 
-Nothing is copied to a card: a changed own default applies at once to every card without its own value.
+A changed own default reaches existing cards only by ``run_defaults_apply`` (POST /me/card-run-defaults/apply).
 ``code_case_timeout_sec`` is only the first value of a new code case; a saved case keeps its own.
 """
 from __future__ import annotations
@@ -37,6 +38,20 @@ def own(user_id: Optional[str]) -> dict:
         saved = _repo().get(user_id) if user_id else {}
     except Exception:  # noqa: BLE001 - no store / no table yet: the system defaults
         saved = {}
+    return _checked(saved)
+
+
+def effective_in_guard(user_id: Optional[str]) -> dict:
+    """``effective`` read inside a Flow guard: a failed read is rolled back to a savepoint (the system's values)."""
+    from flowgate.ai.roles.role_reads import isolated_read  # noqa: PLC0415
+
+    try:
+        return merged(isolated_read(lambda: _checked(_repo().get(user_id) if user_id else {}), "fg_run_defaults_read"))
+    except Exception:  # noqa: BLE001 - no table yet / unreadable: the system defaults
+        return dict(SYSTEM)
+
+
+def _checked(saved: dict) -> dict:
     out = {}
     for name in NAMES:
         value, (low, high) = saved.get(name), RANGES[name]
