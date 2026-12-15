@@ -7,6 +7,7 @@ import MdViewer from '@/features/documentWindow/MdViewer.vue'
 import { apiFake } from '@testkit/network/apiFake'
 import { notFound, serverError } from '@testkit/network/httpErrors'
 import { clipboardFake, type ClipboardFake } from '@testkit/browser/clipboardFake'
+import { windowOpenCapture } from '@testkit/browser/windowOpenCapture'
 import { mountApp } from '@testkit/mount/mountApp'
 import { exposed } from '@testkit/mount/exposed'
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
@@ -134,6 +135,51 @@ describe('the body copy', () => {
     await waitUntil(() => expect(el(w, 'md-viewer-copy').text()).toBe('✕'))
     expect(el(w, 'md-viewer-copy').attributes('title')).toBe('복사하지 못했습니다')
     expect(clipboard.writes).toEqual([])
+  })
+})
+
+describe('links in the body open in a new window, not in FlowGate\'s tab', () => {
+  const LINKS = [
+    '[시안](https://mirageglass.stg/v/0n280p8z/)',
+    '',
+    'http://mirageglass.stg/v/trv8o7ut/',
+    '',
+    '[메일](mailto:qa@example.com)',
+    '',
+    '[아래로](#notes)',
+    '',
+    'raw <a href="https://example.com/raw">HTML link</a> and <a href="#notes">HTML anchor</a>',
+    '',
+  ].join('\n')
+
+  it('a Markdown link and a bare address get target=_blank; a page anchor does not', async () => {
+    apiFake.on(CONTENT, apiFake.ok({ content: LINKS }))
+    const w = await mountViewer()
+    await waitUntil(() => expect(el(w, 'md-viewer-content').findAll('a').length).toBeGreaterThan(0))
+    const link = (href: string) => el(w, 'md-viewer-content').find(`a[href="${href}"]`)
+    for (const href of ['https://mirageglass.stg/v/0n280p8z/', 'http://mirageglass.stg/v/trv8o7ut/', 'mailto:qa@example.com']) {
+      expect(link(href).attributes('target')).toBe('_blank')
+      expect(link(href).attributes('rel')).toBe('noopener noreferrer')
+    }
+    expect(link('https://mirageglass.stg/v/0n280p8z/').text()).toBe('시안')
+    expect(el(w, 'md-viewer-content').findAll('a[href="#notes"]').every((a) => a.attributes('target') === undefined)).toBe(true)
+  })
+
+  it('a raw HTML web link opens through window.open in a new window; a page anchor is left alone', async () => {
+    const opened = windowOpenCapture()
+    apiFake.on(CONTENT, apiFake.ok({ content: LINKS }))
+    const w = await mountViewer()
+    await waitUntil(() => expect(el(w, 'md-viewer-content').find('a[href="https://example.com/raw"]').exists()).toBe(true))
+    const raw = el(w, 'md-viewer-content').find('a[href="https://example.com/raw"]')
+    expect(raw.attributes('target')).toBeUndefined()
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    raw.element.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(true)
+    expect(opened.calls).toEqual([{ url: 'https://example.com/raw', target: '_blank', features: 'noopener,noreferrer' }])
+    const anchorClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    el(w, 'md-viewer-content').findAll('a[href="#notes"]').at(-1)!.element.dispatchEvent(anchorClick)
+    expect(anchorClick.defaultPrevented).toBe(false)
+    expect(opened.calls).toHaveLength(1)
   })
 })
 
