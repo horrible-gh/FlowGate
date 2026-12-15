@@ -129,6 +129,7 @@ import InspectorFailureIcon from '../../../../../components/inspector/InspectorF
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
 import InspectorStatusChip, { type InspectorChipTone } from '../../../../../components/inspector/InspectorStatusChip.vue'
+import { injectFlowWritable } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import QnaWindows from '@/features/qna/QnaWindows.vue'
 import { qnaAskReady, type QnaAvailability, type QnaItemState, type QnaSide } from '@/features/qna/qnaModel'
@@ -155,7 +156,7 @@ const {
   ask,
   awaiting,
   reload,
-} = useQna(() => props.target, { history: () => props.history === true })
+} = useQna(() => props.target, { history: () => props.history === true, writable: injectFlowWritable() })
 
 /**
  * History: only reading is offered. Answering and the AI line close in the model (body context `history`);

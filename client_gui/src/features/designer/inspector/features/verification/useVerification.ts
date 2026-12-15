@@ -13,7 +13,7 @@ import {
   type CardVerification,
   type CardVerificationAction,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import {
   BUTTON_ACTION,
@@ -155,6 +155,7 @@ export interface VerificationRowState {
 /** The line part: the shared answer of its card and the line's buttons. */
 export function useVerificationRow(target: () => InspectorTarget | null): VerificationRowState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const confirming = ref<VerificationButton | null>(null)
   const busy = ref(false)
   const verification = computed(() => {
@@ -175,6 +176,9 @@ export function useVerificationRow(target: () => InspectorTarget | null): Verifi
     if (!current || !key || !runId || busy.value) return
     busy.value = true
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const allowed = writable(current.flowId)
+      if (allowed !== true && !(await allowed)) return
       const next = await cardVerificationAct(current.flowId, current.nodeId, runId, action)
       const reader = readers.get(key)
       // Ended / Cancelled stay briefly; the next read hides them.

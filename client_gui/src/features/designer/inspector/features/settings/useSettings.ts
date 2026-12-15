@@ -29,7 +29,7 @@ import {
   type SettingsRun,
   type SettingsSequence,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import {
   useInspectorEvents,
@@ -138,6 +138,7 @@ export interface SettingsTabState {
 
 export function useSettings(target: () => InspectorTarget | null): SettingsTabState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const scope = () => scopeOf(target())
   const state = useInspectorResource<SettingsState>({
     target: scope,
@@ -287,6 +288,12 @@ export function useSettings(target: () => InspectorTarget | null): SettingsTabSt
     let ok = false
     try {
       try {
+        // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+        const allowed = writable(current.flowId)
+        if (allowed !== true && !(await allowed)) {
+          if (nodeKey() === key) draft.value = null
+          return false
+        }
         // The rows are read again right before the save: what goes back is what the server holds now.
         const fresh = await settingsRead(current.flowId)
         const freshRow = fresh.items.find((item) => item.itemId === itemId)

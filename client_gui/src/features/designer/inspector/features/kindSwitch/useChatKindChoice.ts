@@ -37,6 +37,8 @@ export interface ChatKindChoiceOptions {
   flow(flowId: string): ChatKindChoiceFlow | null
   /** Reads the Flow's Canvas again (after a switch: with the switch's own id). */
   refresh(flowId: string, originClientId?: string): void
+  /** Whether a write to the Flow may go now (its archive answer, waited for while it is read again); absent = it goes. */
+  writable?(flowId: string): boolean | Promise<boolean>
 }
 
 export interface ChatKindChoiceGate {
@@ -120,6 +122,9 @@ export function useChatKindChoice(options: ChatKindChoiceOptions) {
 
   async function change(docId: string, kind: KindSwitchKind): Promise<ChatKindChoiceOutcome> {
     const originClientId = newKindSwitchId()
+    const known = flowOfDoc.get(docId)
+    const allowed = known && options.writable ? options.writable(known) : true
+    if (allowed !== true && !(await allowed)) return { ok: false, code: 'flow_read_only' }
     try {
       const result = await kindSwitchConvert(docId, kind, originClientId)
       const flowId = result.document.groupId ?? flowOfDoc.get(docId) ?? null

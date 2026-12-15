@@ -1,7 +1,7 @@
 // One card resource for both document rows. SSE is a refresh signal; GET is the state.
 import { computed, inject, onScopeDispose, reactive, ref, watch } from 'vue'
 import { cardDocumentDecisionsRead, cardDocumentDecisionWrite, type CardDocumentDecisions } from '@/features/document'
-import { INSPECTOR_HOST } from '../inspector/inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../inspector/inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../inspector/inspectorTarget'
 import { useInspectorResource } from '../inspector/useInspectorResource'
 
@@ -9,6 +9,7 @@ import { useInspectorResource } from '../inspector/useInspectorResource'
 const pending = reactive(new Set<string>())
 export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const identity = () => {
     const t = target()
     return t ? JSON.stringify([t.projectId, t.flowId, t.nodeId]) : null
@@ -80,6 +81,9 @@ export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
     pending.add(id)
     failure.value = null
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const allowed = writable(t.flowId)
+      if (allowed !== true && !(await allowed)) return
       const written = await cardDocumentDecisionWrite(t.flowId, t.nodeId, slot, {
         action: state.action, doc_id: doc.doc_id, expected_revision: doc.revision_no,
         expected_decision_version: view.decision_version, expected_context: view.context,

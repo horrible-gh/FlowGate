@@ -220,6 +220,7 @@ import {
   type CommandCardState,
 } from './useCommandCard'
 import { closeCommandCardWindow, commandCardWindows, resetCommandCardWindow, type CommandCardWindow } from './useCommandCardWindows'
+import { injectFlowWritable } from '../../inspectorHost'
 
 const props = defineProps<{
   target: InspectorTarget | null
@@ -229,6 +230,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.commandCard.${key}`
 
 const selectedCard = computed(() => commandCardOf(props.target))
+const writable = injectFlowWritable()
 const onFailureOptions = computed(() => [
   { value: 'stop', label: t(k('window.on_failure_stop')) },
   { value: 'continue', label: t(k('window.on_failure_continue')) },
@@ -334,7 +336,7 @@ async function save(win: CommandCardWindow): Promise<void> {
   }
   win.failure = null
   win.busy = true
-  const answer = await commandCardSave(win.card, win.drafts.map(commandFactsOf), win.baseVersion)
+  const answer = await commandCardSave(win.card, win.drafts.map(commandFactsOf), win.baseVersion, writable)
   win.busy = false
   if (answer.ok) {
     const keep = pickedIndex(win)
@@ -379,7 +381,7 @@ function toggle(win: CommandCardWindow, index: number): void {
 async function rerun(win: CommandCardWindow): Promise<void> {
   if (isRunning(win)) return
   win.failure = null
-  const answer = await commandCardStart(win.card)
+  const answer = await commandCardStart(win.card, writable)
   if (answer.ok) {
     win.runId = null
     win.unfolded = []

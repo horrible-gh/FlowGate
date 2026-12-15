@@ -412,6 +412,7 @@ const chatKindChoice = useChatKindChoice({
     return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
   },
   refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
+  writable: (flowId) => (center.isFlowReadOnly(flowId) ? center.whenFlowWritable(flowId) : true),
 })
 
 const selectedPalette = ref<PaletteItemDefinition | null>(null)

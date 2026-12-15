@@ -124,7 +124,9 @@ const missingCommands: TestCardCommand[] = ['rewriteCase', 'decide']
 export function createTestCardSession(target: () => InspectorTarget | null, host?: () => CardSettingsHost | null) {
   const writing = ref<TestCardWriting>(null)
   const writingCaseId = ref<string | null>(null)
-  const test = useTestSpec(target, () => writing.value !== null)
+  // every write of the card waits for the Flow's archive answer (the Host's, as its settings do), not the lock shown
+  const writable = (flowId: string) => settings.writable(flowId)
+  const test = useTestSpec(target, () => writing.value !== null, writable)
   const settings = useCardSettings(target, host)
   const reviewHistory = useInspectorResource({
     target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
@@ -313,12 +315,19 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const key = error instanceof TsReviseFailure && code === 'run_in_progress' ? 'failure.scenario_running' : kind === 'approved' ? 'guard.approved' : kind === 'forbidden' && documentCommands.includes(operation) ? `failure.${failureOperation}_forbidden` : shared.includes(kind) ? `failure.${kind}` : `failure.${failureOperation}_${['conflict', 'invalid'].includes(kind) ? kind : 'other'}`
     refusal.value = { operation, key, kind, status, code, message, fieldErrors, error }
   }
+  /** Whether a write of this card may go now: its Flow's archive answer (waited for while it is read again). */
+  function mayWrite(): boolean | Promise<boolean> {
+    const flowId = (target() ?? lastTarget.value)?.flowId
+    return flowId ? writable(flowId) : false
+  }
   /** T2 also uses this for its direct documentContentSave call, so raw saves share the guard/busy/refusal. */
   async function changeDocument(operation: 'caseSave' | 'caseDelete' | 'caseAdd' | 'rawSave', call: () => Promise<unknown>): Promise<boolean> {
     if (!can(operation).enabled) return false
     busy.value = operation; refusal.value = null
     let ok = false
     try {
+      const allowed = mayWrite()
+      if (allowed !== true && !(await allowed)) return false
       await call(); ok = true
       if (operation === 'rawSave' && windows.scenario.open) rawSavedInScenario.value = true
     } catch (error) { reject(operation, error) }
@@ -401,7 +410,11 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (!tsDocId || !can('remark').enabled) return false
     remarkBusy.value = true; remarkFailed.value = false
     let ok = false
-    try { await call(tsDocId); ok = true } catch { remarkFailed.value = true }
+    try {
+      const allowed = mayWrite()
+      if (allowed !== true && !(await allowed)) { remarkFailed.value = true; return false }
+      await call(tsDocId); ok = true
+    } catch { remarkFailed.value = true }
     finally { if (target()) await remarks.reload(); remarkBusy.value = false }
     return ok
   }
@@ -432,7 +445,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     }
     openDocumentAi(view.value.tsDocId, current, settled, {
       submitting: () => {
-        if (!can('rewriteAll').enabled) return false
+        // The submit cannot wait: refused unless the Flow's archive answer is "open" now.
+        if (!can('rewriteAll').enabled || mayWrite() !== true) return false
         submittedWriting = true
         writing.value = presentation.value.hasScenario ? 'rewrite-all' : 'initial'
         return true
@@ -444,7 +458,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   return { target: computed(() => target() ?? lastTarget.value), test, settings, reviewHistory, view, cases, rows, formatErrors,
     remarks, remarkBusy, remarkFailed, remarkCounts, scenarioRows, addRemark, setRemarkState,
     lastNormal, presentation, writing, writingCaseId, instructionOmitted, busy, refusal, drafts, windows, reportRecentlyConfirmed,
-    can, canOpen, openReason, openWindow, closeWindow, reload, reject, changeDocument, saveCases, pinCases, pinRaw, reviseRaw, startNewIntent, changeSetting, rewriteAll,
+    can, canOpen, openReason, openWindow, closeWindow, reload, reject, mayWrite, changeDocument, saveCases, pinCases, pinRaw, reviseRaw, startNewIntent, changeSetting, rewriteAll,
     run: () => can('run').enabled ? test.run() : Promise.resolve(false),
     cancel: () => can('cancel').enabled ? test.cancel() : Promise.resolve(false),
     rerunCase: (caseId: string) => can('rerunCase', caseId).enabled ? test.rerunCase(caseId) : Promise.resolve(false),

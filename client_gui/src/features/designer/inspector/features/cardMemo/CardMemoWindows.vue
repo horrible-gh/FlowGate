@@ -131,7 +131,7 @@ import {
   type CardMemoFailure,
 } from './cardMemoModel'
 import { cardMemoWindows, closeCardMemoWindow, editCardMemoWindow, type CardMemoWindow } from './useCardMemoWindows'
-import { cardMemoCardOf, cardMemoWriteCreate, cardMemoWriteRemove, cardMemoWriteUpdate, sameCard } from './useCardMemo'
+import { cardMemoCardOf, cardMemoWritable, cardMemoWriteCreate, cardMemoWriteRemove, cardMemoWriteUpdate, sameCard } from './useCardMemo'
 
 const props = defineProps<{
   target: InspectorTarget | null
@@ -145,6 +145,8 @@ const lockedReason = computed(() => cardMemoLockedReason(props.target))
 // a memo follows the document permissions — a new memo is a create, a change an update, [삭제] a
 // delete. The server's refusal (its own sentence) locks the window of the selected card's project like a read-only view does.
 const refusals = useDocumentRefusals()
+// A write waits for / is refused by the Flow's archive answer (the host's), whatever the lock shown.
+const writable = cardMemoWritable()
 
 /** The server's sentence for refusing what this window would do (write: create / update), or null. */
 function writeRefusal(win: CardMemoWindow): string | null {
@@ -219,7 +221,7 @@ async function save(win: CardMemoWindow): Promise<void> {
     }
     win.failure = null
     win.busy = true
-    const answer = await cardMemoWriteCreate(win.card, { title: win.draft.title.trim(), body: win.draft.body, aiRef: win.draft.aiRef })
+    const answer = await cardMemoWriteCreate(win.card, { title: win.draft.title.trim(), body: win.draft.body, aiRef: win.draft.aiRef }, writable)
     win.busy = false
     if (answer.ok) {
       win.memoId = answer.value.memoId
@@ -237,7 +239,7 @@ async function save(win: CardMemoWindow): Promise<void> {
   }
   win.failure = null
   win.busy = true
-  const answer = await cardMemoWriteUpdate(win.card, win.memoId, changes)
+  const answer = await cardMemoWriteUpdate(win.card, win.memoId, changes, writable)
   win.busy = false
   if (answer.ok) {
     win.memo = answer.value
@@ -251,7 +253,7 @@ async function save(win: CardMemoWindow): Promise<void> {
 async function confirmDelete(win: CardMemoWindow): Promise<void> {
   if (win.busy || win.memoId === null || locked(win) || removeRefusal(win) !== null) return
   win.busy = true
-  const answer = await cardMemoWriteRemove(win.card, win.memoId)
+  const answer = await cardMemoWriteRemove(win.card, win.memoId, writable)
   win.busy = false
   // A memo already gone elsewhere is gone all the same.
   if (answer.ok || answer.failure.key === 'memo_not_found') {

@@ -150,6 +150,8 @@ const props = withDefaults(
     registry?: InspectorRegistry
     /** saves a card's own title (the session's); null = no title edit opens. */
     saveTitle?: ((flowId: string, nodeKey: string, raw: string) => Promise<NodeTitleSaveOutcome>) | null
+    /** whether a write to the Flow may go now (the session's archive answer); null = not checked here. */
+    flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
     /**
      * any Flow's run lock as the Center session knows it now (its run marks); null = only
      * the selection tells it (its own Flow; any other Flow is not confirmed).
@@ -169,7 +171,7 @@ const props = withDefaults(
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
-  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowRunLock: null, cardRun: null, cardActions: null, chooseCardAction: null },
+  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowWritable: null, flowRunLock: null, cardRun: null, cardActions: null, chooseCardAction: null },
 )
 
 const emit = defineEmits<{ host: [intent: InspectorHostIntent] }>()
@@ -186,6 +188,9 @@ const host: InspectorHost = {
   request: (intent) => emit('host', intent),
   get saveTitle() {
     return props.saveTitle ?? undefined
+  },
+  get flowWritable() {
+    return props.flowWritable ?? undefined
   },
 }
 provide(INSPECTOR_HOST, host)
