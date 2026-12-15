@@ -1,5 +1,5 @@
-/* flowgate.v02test.0180 (시안 2판): the inline edit. 6 rows at least (rows="6"), grows with the text (fitEditInput),
-   scrolls inside from half the screen height. The buttons below, at the right: 취소 then 저장 / 삭제. */
+/* The inline edit has at least 6 rows (rows="6"), grows with the text (fitEditInput),
+   scrolls inside from half the screen height. The buttons below, at the right: Cancel then Save or Delete. */
 .tl-edit {
   display: flex;
   flex-direction: column;
@@ -37,7 +37,7 @@
   justify-content: flex-end;
   gap: 6px;
 }
-/* card 4 (시안 v7): small titles only — no background, border or icon; the colour tells the kind. */
+/* Compact cards use small titles only — no background, border or icon; the colour tells the kind. */
 .tl-quick-titles {
   display: flex;
   flex-wrap: wrap;
@@ -98,7 +98,7 @@
   color: var(--fg2-control-fg);
 }
 
-/* flowgate.v02test.0180: an edited message takes the whole timeline width, whatever the length of its text. */
+/* An edited message takes the whole timeline width, whatever the length of its text. */
 .tl-bubble.is-editing {
   width: 100%;
   max-width: 100%;

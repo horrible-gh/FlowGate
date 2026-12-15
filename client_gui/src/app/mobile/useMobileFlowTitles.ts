@@ -71,7 +71,7 @@ export function useMobileFlowTitles(): void {
     }
   }, { immediate: true })
 
-  // A Flow opened from a recent entry (Home 「이어서」, a notification) may carry a name from before the server named it.
+  // A Flow opened from a recent entry (Home resume entry, a notification) may carry a name from before the server named it.
   const stopOpen = watch(() => (ctx.state.flow ? `${ctx.state.flow.projectId}\n${ctx.state.flow.flowId}` : ''), (key) => {
     if (!key) return
     void readNames(key.split('\n')[0], false)

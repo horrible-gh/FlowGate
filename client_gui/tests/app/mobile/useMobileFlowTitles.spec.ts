@@ -79,7 +79,7 @@ describe('mobile Flow names follow the server', () => {
     expect(ctx.state.treeRevision).toBe(before + 1)
   })
 
-  // Home 「이어서 하기」 with nothing open (F189 T7): the newest recent entry follows the server name too.
+  // Home with nothing open: the newest recent entry follows the server name too.
   const recent = (name: string) => localStorage.setItem(RECENT_FLOWS_KEY, JSON.stringify([
     { id: FLOW, name, projectId: 'p', groupId: 'module:p:ui' },
   ]))
