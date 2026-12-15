@@ -325,7 +325,7 @@ export interface DesignerCenterSession {
    * the protected nodes (done / open / review) and the nodes the work is going through now (running lines).
    */
   runMarks(flowId: string): FlowRunMarks
-  /** the active Flow's run marks (the lock also without a ready Graph). */
+  /** the active Flow's run marks as shown (the lock also without a ready Graph; the archive lock of isFlowShownReadOnly). */
   readonly activeRunMarks: ComputedRef<FlowRunMarks>
   /** the Flow's confirmed run status (`known` false: not confirmed yet). */
   runStatus(flowId: string): FlowRunStatus
@@ -411,6 +411,10 @@ export interface DesignerCenterSession {
   // a card's own title (graph/nodeTitle.ts).
   /** The source saves card titles (the Canvas opens a card's title for editing). */
   isFlowReadOnly(flowId: string): boolean
+  /** read only as the buttons show it: the last answer stays while the archive state is read again; a failed read locks. */
+  isFlowShownReadOnly(flowId: string): boolean
+  /** a write may go now: waits for an archive read again under way when the Flow is shown open; else as isFlowReadOnly. */
+  whenFlowWritable(flowId: string): Promise<boolean>
   /** the Flow's archive state as last answered or set (null: not known / being read again). */
   isFlowArchived(flowId: string): boolean | null
   setFlowArchived(flowId: string, archived: boolean | null): void

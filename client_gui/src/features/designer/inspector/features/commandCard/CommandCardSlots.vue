@@ -66,6 +66,7 @@ import InspectorSlotRow from '../../parts/InspectorSlotRow.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { commandCardViewLocked, commandRunBadge, commandsSummary, type CommandCardFailure } from './commandCardModel'
 import { commandCardLoadRuns, commandCardStart, useCommandCard } from './useCommandCard'
+import { injectFlowWritable } from '../../inspectorHost'
 import { openCommandCardWindow } from './useCommandCardWindows'
 
 const props = defineProps<{
@@ -76,6 +77,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.commandCard.${key}`
 
 const { card, state } = useCommandCard(() => props.target)
+const writable = injectFlowWritable()
 const startFailure = ref<CommandCardFailure | null>(null)
 
 // Until the card's own read answers, the lines show what the Canvas read of it.
@@ -118,7 +120,7 @@ function openRuns(): void {
 async function run(): Promise<void> {
   if (!card.value || running.value) return
   startFailure.value = null
-  const answer = await commandCardStart(card.value)
+  const answer = await commandCardStart(card.value, writable)
   if (!answer.ok) startFailure.value = answer.failure
 }
 </script>

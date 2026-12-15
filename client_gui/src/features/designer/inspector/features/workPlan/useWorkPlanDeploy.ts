@@ -23,6 +23,7 @@ import {
   type WorkPlanDeployStatus,
 } from '@/features/document'
 import type { InspectorTarget } from '../../inspectorTarget'
+import { injectFlowWritable } from '../../inspectorHost'
 import { useInspectorResource } from '../../useInspectorResource'
 import { WORK_PLAN_EVENTS, workPlanEventMatches } from './useWorkPlan'
 import {
@@ -74,6 +75,7 @@ export function useWorkPlanDeploy(target: () => InspectorTarget | null): WorkPla
     matches: workPlanEventMatches,
   })
 
+  const writable = injectFlowWritable()
   const busy = ref(false)
   const line = shallowRef<WorkPlanDeployLine | null>(null)
   const pendingCleanup = shallowRef<WorkPlanDeployPreview | null>(null)
@@ -107,6 +109,11 @@ export function useWorkPlanDeploy(target: () => InspectorTarget | null): WorkPla
   }
 
   async function execute(id: string, preview: WorkPlanDeployPreview, seq: number): Promise<void> {
+    // Not run unless the Flow's archive answer is "open" (waited for while it is read again).
+    const flowId = target()?.flowId
+    if (!flowId) return
+    const allowed = writable(flowId)
+    if (allowed !== true && (!(await allowed) || seq !== generation)) return
     const result = await workPlanDeployExecute(id, preview)
     if (seq !== generation) return
     line.value = result.noChange

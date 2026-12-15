@@ -271,6 +271,8 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
   saveTitle: props.center.canEditNodeTitles
     ? (flowId: string, nodeId: string, title: string) => props.center.saveNodeTitle(flowId, nodeId, title)
     : null,
+  // the Inspector's writes ask the archive answer, not the lock shown: an "open" answer at once, else waited for.
+  flowWritable: (flowId: string) => (props.center.isFlowReadOnly(flowId) ? props.center.whenFlowWritable(flowId) : true),
   // a work plan window follows its own Flow's run lock, also when another Flow is active.
   flowRunLock: (flowId: string) => props.center.runMarks(flowId).lock,
   // and its WP card's latest node run — the run read's (the latest) over the Canvas read's, the

@@ -116,7 +116,8 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     project: projectId.value !== null,
     group: explorerSelection.value?.kind === 'group',
     flow: hasWorkTarget.value,
-    readOnly: !!center.state.activeFlowId && center.isFlowReadOnly(center.state.activeFlowId),
+    // as shown: a click still waits for / is refused by the archive answer (runFlow → settle).
+    readOnly: !!center.state.activeFlowId && center.isFlowShownReadOnly(center.state.activeFlowId),
     // the open Flow's structure edit history (Toolbar buttons and Edit menu); the earlier change
     // it waits while the Flow's run locks the structure.
     canUndo: center.activeEdit.value?.canUndo === true && center.activeRunMarks.value.lock === null,

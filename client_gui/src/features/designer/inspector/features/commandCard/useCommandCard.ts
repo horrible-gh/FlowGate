@@ -13,6 +13,7 @@ import {
   type CardCommands,
 } from '@/features/document'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
+import type { InspectorFlowWritable } from '../../inspectorHost'
 import { commandCardFailure, type CommandCardFailure } from './commandCardModel'
 
 export const COMMAND_NODE_TYPE = 'exec'
@@ -101,9 +102,17 @@ export async function commandCardLoadRuns(card: CommandCardRef): Promise<void> {
   }
 }
 
-/** Replaces the card's list with `commands`, measured against the version last read. */
-export async function commandCardSave(card: CommandCardRef, commands: readonly CardCommand[], expectedVersion: number | null): Promise<CommandCardWrite<CardCommands>> {
+/** Refused before it is sent: the Flow's archive answer is not "open" (the read only Flow line). */
+const READ_ONLY: CommandCardWrite<never> = { ok: false, failure: { key: 'flow_disposed', message: '', index: null } }
+
+/**
+ * Replaces the card's list with `commands`, measured against the version last read. `writable`: the host's archive check
+ * the write waits for (none = it is sent).
+ */
+export async function commandCardSave(card: CommandCardRef, commands: readonly CardCommand[], expectedVersion: number | null, writable?: InspectorFlowWritable): Promise<CommandCardWrite<CardCommands>> {
   const state = commandCardState(card)
+  const allowed = writable?.(card.flowId) ?? true
+  if (allowed !== true && !(await allowed)) return READ_ONLY
   try {
     const data = await cardCommandsWrite(card.flowId, card.nodeKey, commands, expectedVersion)
     state.data = data
@@ -117,12 +126,14 @@ export async function commandCardSave(card: CommandCardRef, commands: readonly C
   }
 }
 
-/** Starts a run of the card's commands and follows it until it ends. */
-export async function commandCardStart(card: CommandCardRef): Promise<CommandCardWrite<CardCommandRun>> {
+/** Starts a run of the card's commands and follows it until it ends (after the host's archive check, as a save). */
+export async function commandCardStart(card: CommandCardRef, writable?: InspectorFlowWritable): Promise<CommandCardWrite<CardCommandRun>> {
   const state = commandCardState(card)
   if (state.starting) return { ok: false, failure: { key: 'commands_running', message: '', index: null } }
   state.starting = true
   try {
+    const allowed = writable?.(card.flowId) ?? true
+    if (allowed !== true && !(await allowed)) return READ_ONLY
     const run = await cardCommandsRun(card.flowId, card.nodeKey)
     if (state.runs !== null) state.runs = [run, ...state.runs.filter((item) => item.commandRunId !== run.commandRunId)]
     await commandCardLoad(card)

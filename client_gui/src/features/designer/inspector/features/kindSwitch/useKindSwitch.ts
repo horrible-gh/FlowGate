@@ -34,7 +34,7 @@ import {
   type KindSwitchPreviewJudgement,
   type KindSwitchResult,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { useInspectorResource, type InspectorEventMatch } from '../../useInspectorResource'
 import {
@@ -84,6 +84,7 @@ export function newKindSwitchId(): string {
 
 export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const docState = useInspectorResource<KindSwitchPreview>({ target, read: kindSwitchPreviewRead, events: KIND_SWITCH_DOCUMENT_EVENTS })
   const activity = useInspectorResource({
     target,
@@ -164,6 +165,9 @@ export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchS
     // change of this tab is told apart, and an event of a switch whose answer got lost is still read.
     const originClientId = newKindSwitchId()
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const allowed = writable(flowId)
+      if (allowed !== true && !(await allowed)) return false
       const result = await kindSwitchConvert(docId, next, originClientId)
       if (sameNode()) done.value = result
       // The document has a new identity: read the Flow again (once with the switch's own Canvas event).

@@ -22,6 +22,7 @@ import {
   type TestSpecView,
 } from '@/features/document'
 import { cardDocumentContext, openDocument } from '../../openDocument'
+import type { InspectorFlowWritable } from '../../inspectorHost'
 import { inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import {
   useInspectorResource,
@@ -132,7 +133,8 @@ export interface TestSpecState {
   reload(): Promise<void>
 }
 
-export function useTestSpec(target: () => InspectorTarget | null, writing: () => boolean = () => false): TestSpecState {
+/** `writable`: the host's archive check a call waits for before it is sent (none = it is sent). */
+export function useTestSpec(target: () => InspectorTarget | null, writing: () => boolean = () => false, writable?: InspectorFlowWritable): TestSpecState {
   const scope = () => scopeOf(target())
   const docId = () => scope()?.docId ?? null
   // The matcher reads the view this resource holds, so a TSR also hears its TS's run frames.
@@ -228,6 +230,10 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     failure.value = null
     let ok = false
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const flowId = target()?.flowId
+      const allowed = !writable || (!!flowId && writable(flowId))
+      if (allowed !== true && (!(await allowed) || docId() !== id)) return false
       try {
         await call()
         ok = true

@@ -93,9 +93,17 @@ interface QnaDocumentGuard {
   readonly superseded: boolean
 }
 
+/** Whether a write about the Flow may go now (its archive answer); false = not sent. */
+export type QnaFlowWritable = (flowId: string) => boolean | Promise<boolean>
+
 export interface QnaOptions {
   /** the questions are read as history — nothing is answered or asked of an AI. */
   readonly history?: () => boolean
+  /**
+   * The Designer's archive check (the Inspector tab's): an answer, a question or an AI request waits for the Flow's archive
+   * answer, the lock shown being the last one while it is read again. Kept by the document's shared state for its windows.
+   */
+  readonly writable?: QnaFlowWritable
 }
 
 export interface QnaFailure {
@@ -143,7 +151,8 @@ export interface QnaState {
   reload(): Promise<void>
 }
 
-function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): QnaState {
+function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, writable: () => QnaFlowWritable | null = () => options.writable ?? null): QnaState {
+  const qnaWritable = (flowId: string) => writable()?.(flowId) ?? true
   const thread = useInspectorResource<QaThread>({ target, read: qaRead, events: QNA_EVENTS })
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
@@ -276,6 +285,8 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): Qn
     failure.value = null
     let ok = false
     try {
+      const allowed = qnaWritable(current.flowId)
+      if (allowed !== true && !(await allowed)) return false
       try {
         await qaAnswer({ docId, itemId, body: body.trim(), selectedOptionIds: picked })
         ok = true
@@ -301,6 +312,8 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): Qn
     askFailure.value = null
     let stored = false
     try {
+      const allowed = qnaWritable(current.flowId)
+      if (allowed !== true && !(await allowed)) return false
       try {
         await qaAsk({ docId, body: question })
         stored = true
@@ -325,6 +338,8 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): Qn
     aiFailure.value = null
     let started = false
     try {
+      const allowed = qnaWritable(current.flowId)
+      if (allowed !== true && !(await allowed)) return false
       try {
         await qaRequestAiAnswer(docId, itemId, providerId)
         started = true
@@ -368,11 +383,13 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): Qn
 }
 
 interface SharedQna {
-  readonly state: QnaState
+  state: QnaState
   /** The latest target of the document given by any of its consumers. */
   readonly target: ShallowRef<QnaTarget | null>
   readonly scope: EffectScope
   users: number
+  /** The archive check the latest consumer gave (the Inspector tab's), or null. */
+  writable: QnaFlowWritable | null
 }
 
 // Per app (a test mounts each case in an app of its own); an entry ends with its last consumer.
@@ -408,12 +425,14 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
       if (!entry) {
         const selected = shallowRef(target())
         const scope = effectScope(true)
-        const state = inResourceContext(() => scope.run(() => createQna(() => selected.value, options))!)
-        entry = { state, target: selected, scope, users: 0 }
+        const created: SharedQna = { state: null as unknown as QnaState, target: selected, scope, users: 0, writable: options.writable ?? null }
+        created.state = inResourceContext(() => scope.run(() => createQna(() => selected.value, options, () => created.writable))!)
+        entry = created
         shared.set(key, entry)
       }
       const mine = entry
       mine.users++
+      if (options.writable) mine.writable = options.writable
       mine.target.value = target()
       current.value = mine
       onCleanup(() => {
