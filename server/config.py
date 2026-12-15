@@ -475,6 +475,17 @@ class DatabaseSetting:
             logger.error(f"⚠️ register context failure backfill skipped: {e}")
             logger.error(traceback.format_exc())
 
+        # F192-3 D1: the cards with no run time value get the one they run with now (migration 236's source column).
+        try:
+            from flowgate.infra.db.backfills.card_run_time_backfill import run_card_run_time_backfill
+            n = run_card_run_time_backfill(self.db_instance)
+            if n["cards"]:
+                logger.debug(f"✅ card run time backfill: {n}")
+        except Exception as e:
+            import traceback
+            logger.error(f"⚠️ card run time backfill skipped: {e}")
+            logger.error(traceback.format_exc())
+
         # Initialize 2FA (using SQLStorage + Auth2FAAdapter)
         try:
             adapter = Auth2FAAdapter(self.db_instance)

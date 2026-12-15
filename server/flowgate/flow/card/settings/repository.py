@@ -9,6 +9,8 @@ Hold is the field ``hold`` (true) of the same table, kept by node key across rev
 changed a stored value; a gate settings PATCH is checked against it (``settings.write``). A card that never changed has
 version 0, also before the migration. ``put`` / ``remove`` tell whether the stored value changed; the version itself is
 moved by the caller (``bump_version``, inside the same Flow guard).
+(migration 236): a row may carry its source (``value_source``: ``default`` copied from ``updated_by``'s own default,
+``card`` chosen on the card; NULL reads as ``card``), written only by a ``put`` given one.
 
 Reads ``graph_draft_nodes`` / ``graph_revision_nodes`` (which card a node key is) and never writes them.
 """
@@ -22,6 +24,9 @@ from flowgate.infra.db.connection import get_store
 
 SETTINGS_TABLE = "graph_node_settings"
 VERSION_TABLE = "graph_node_settings_version"
+SOURCE_COLUMN = "value_source"
+DEFAULT, CARD = "default", "card"
+SOURCES = (DEFAULT, CARD)
 _NODE_COLUMNS = "node_key, node_type, doc_type, label, assignee_kind, assignee_provider_id"
 
 
@@ -90,21 +95,56 @@ def keys_with(flow_id: str, field: str, value: Any) -> frozenset:
     return frozenset(out)
 
 
-def put(flow_id: str, node_key: str, field: str, value: Any, by: Optional[str]) -> bool:
-    """Replace one value (delete + insert: the same statements on every dialect). True when the stored value changed."""
+def source_available() -> bool:
+    """False until migration 236 is applied: no source is stored and every stored value reads as the card's."""
     store = get_store()
+    return store.table_exists(SETTINGS_TABLE) and store.column_exists(SETTINGS_TABLE, SOURCE_COLUMN)
+
+
+def sources(flow_id: str, node_key: str) -> dict[str, dict]:
+    """``field -> {source, updated_by}`` of one card's stored rows (a NULL source is ``card``)."""
+    if not available():
+        return {}
+    with_source = source_available()
+    found = get_store()._fetch_all(
+        "SELECT field, updated_by" + (", value_source" if with_source else "")
+        + " FROM graph_node_settings WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+    return {row["field"]: {"source": (row["value_source"] if with_source else None) or CARD,
+                           "updated_by": row["updated_by"]} for row in found or []}
+
+
+def put(flow_id: str, node_key: str, field: str, value: Any, by: Optional[str], source: Optional[str] = None) -> bool:
+    """Replace one value (delete + insert: the same statements on every dialect). True when the stored value changed;
+    with ``source`` also when the source changed, or the copier (``by``) when either source is ``default``."""
+    if source is not None and source not in SOURCES:
+        raise ValueError(f"unknown settings source {source!r}")
+    store = get_store()
+    with_source = source is not None and source_available()
     new_json = json.dumps(value, ensure_ascii=False)
     before = store._fetch_one(
-        "SELECT value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
+        "SELECT value_json" + (", value_source, updated_by" if with_source else "")
+        + " FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
         [flow_id, node_key, field])
     store._execute("DELETE FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
                    [flow_id, node_key, field])
-    store._execute(
-        "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [flow_id, node_key, field, new_json, _now(), by],
-    )
-    return before is None or before["value_json"] != new_json
+    if with_source:
+        store._execute(
+            "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by, "
+            "value_source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [flow_id, node_key, field, new_json, _now(), by, source],
+        )
+    else:
+        store._execute(
+            "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [flow_id, node_key, field, new_json, _now(), by],
+        )
+    if before is None or before["value_json"] != new_json:
+        return True
+    if not with_source:
+        return False
+    old = before["value_source"] or CARD
+    return old != source or (source == DEFAULT and before["updated_by"] != by)
 
 
 def remove(flow_id: str, node_key: str, field: str) -> bool:
