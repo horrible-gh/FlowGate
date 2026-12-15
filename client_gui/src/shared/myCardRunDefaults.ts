@@ -4,8 +4,8 @@
 // shown at once and saved at once, the server's answer (same shape as GET) replaces it and a failure puts the previous
 // back. No module-wide state: each screen reads the server when it opens.
 //
-// The values a card takes, in order: the card's own value → the person running it: my value (`values`, null = not set)
-// → the system value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds.
+// These are the values written into a new card when it is created: my value (`values`, null = not set), else the system
+// value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds.
 import { ref, type Ref } from 'vue'
 
 export type CardRunDefaultsField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec' | 'code_case_timeout_sec'
