@@ -71,6 +71,10 @@ export const MENU_CARD_ICONS = {
   'ai-other': KIND_ICONS.settings,
   // AI management · Policy (Question and later policies): a speech balloon with two lines
   'ai-policy': 'M4 5h16v11h-9l-4 4v-4H4z M8 9h8 M8 12h5',
+  // My card management: two cards, one over the other
+  cards: 'M4 8h12v12H4z M8 4h12v12h-4',
+  // Card run time: a stopwatch
+  'card-run': `${ring(12, 13, 7.5)} M12 9v4l2.5 2 M10 3.5h4 M12 3.5v2`,
   // Preferences: a gear — a ring with eight teeth
   preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
   // two sliders
