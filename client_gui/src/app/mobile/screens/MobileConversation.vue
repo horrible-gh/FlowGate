@@ -17,6 +17,7 @@
         <ConversationPanel
           :project-id="flow.projectId"
           :group-id="flow.flowId"
+          :read-only="archivedNow"
           :source-locked="locks.sourceLocked.value"
           :flow-running="locks.flowRunning.value"
           :subscribe-events="subscribeChatEvents"
@@ -53,6 +54,20 @@
               <span class="mconv-crumb-arrow" aria-hidden="true">▾</span>
             </button>
             <button
+              ref="moreButton"
+              type="button"
+              class="mconv-icon"
+              :class="{ 'is-on': menuOpen }"
+              :aria-label="t('more')"
+              :title="t('more')"
+              aria-haspopup="menu"
+              :aria-expanded="menuOpen"
+              data-test="mobile-conv-more"
+              @click="toggleMenu"
+            >
+              <span aria-hidden="true">⋯</span>
+            </button>
+            <button
               v-if="chrome?.visible"
               type="button"
               class="mconv-icon"
@@ -66,8 +81,31 @@
               <span aria-hidden="true">⑂</span>
             </button>
           </template>
+          <template #header-after>
+            <div v-if="archivedNow" class="mconv-archived" data-test="mobile-conv-archived">
+              <span class="mconv-archived-text">{{ t('archived_bar') }}</span>
+              <button
+                type="button"
+                class="mconv-archived-btn"
+                :disabled="!!projectStore.archiveBusy[flow.flowId]"
+                data-test="mobile-conv-restore"
+                @click="restore"
+              >
+                {{ i18n.t('gui.designer.archive.restore') }}
+              </button>
+            </div>
+          </template>
         </ConversationPanel>
       </div>
+      <MobileActionSheet
+        v-model:open="menuOpen"
+        :items="menuItems"
+        :anchor="moreButton"
+        :title="flow.flowName"
+        :meta="t('current_flow')"
+        @select="onSelect"
+      />
+      <MobileArchiveHost :archive="archive" />
     </template>
     <template v-else>
       <!-- No Flow open: the tablet still gets its ☰ and ⑂ in a head row of the chat head's height. -->
@@ -109,7 +147,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { ToastHostAction } from '@/components/ui/ToastHost.vue'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
 import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
@@ -120,7 +160,10 @@ import { focusAttachment } from '@/features/flowAttachments/focus'
 import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { useProjectStore, type ProjectEventSubscription } from '@/features/project'
+import MobileActionSheet, { type MobileActionItem } from '../MobileActionSheet.vue'
+import MobileArchiveHost from '../MobileArchiveHost.vue'
 import { MOBILE_TABLET_CHROME, useMobileContext } from '../mobileContext'
+import { useMobileArchive } from '../useMobileArchive'
 import { useMobileFlowLocks } from '../useMobileFlowLocks'
 import { useMobileMessages } from '../mobileMessages'
 
@@ -135,6 +178,10 @@ const t = useMobileMessages('chat', {
     list_hide: '목록 접기',
     tools_show: 'Git·파일 열기',
     tools_hide: 'Git·파일 닫기',
+    more: '더보기',
+    current_flow: '지금 보고 있는 플로우',
+    archive_this: '이 플로우 아카이브',
+    archived_bar: '아카이브된 플로우 · 보기 전용',
   },
   en: {
     no_flow: 'Pick a flow to open its chat.',
@@ -144,6 +191,10 @@ const t = useMobileMessages('chat', {
     list_hide: 'Hide list',
     tools_show: 'Open Git · Files',
     tools_hide: 'Close Git · Files',
+    more: 'More',
+    current_flow: 'The flow you are viewing',
+    archive_this: 'Archive this flow',
+    archived_bar: 'Archived flow · View only',
   },
   ja: {
     no_flow: 'フローを選ぶと会話が開きます。',
@@ -153,6 +204,10 @@ const t = useMobileMessages('chat', {
     list_hide: '一覧を閉じる',
     tools_show: 'Git・ファイルを開く',
     tools_hide: 'Git・ファイルを閉じる',
+    more: 'その他',
+    current_flow: '表示中のフロー',
+    archive_this: 'このフローをアーカイブ',
+    archived_bar: 'アーカイブ済みのフロー・閲覧のみ',
   },
 })
 
@@ -170,7 +225,61 @@ const projectName = computed(() => {
 
 const locks = useMobileFlowLocks(() => (flow.value ? { projectId: flow.value.projectId, flowId: flow.value.flowId } : null))
 
-const subscribeChatEvents = (projectId: string, subscription: ProjectEventSubscription) =>
+const i18n = useI18n({ useScope: 'global' })
+const archivedNow = computed(() => (flow.value ? locks.isArchived(flow.value.flowId) === true : false))
+
+const archive = useMobileArchive({
+  onChange: (change) => {
+    // The server's answer to the archive / restore is the Flow's state now: the Conversation turns read-only (and the
+    // 「복원」 row shows) the moment the archive is accepted, not after a second read that may lag or fail.
+    if (change.kind === 'flow' && change.id === flow.value?.flowId) locks.applyArchive(change.id, change.archived)
+  },
+})
+
+const moreButton = ref<HTMLButtonElement | null>(null)
+const menuOpen = ref(false)
+
+const menuItems = computed<MobileActionItem[]>(() => {
+  const current = flow.value
+  if (!current) return []
+  const item = archive.flowItem(current.flowId, locks.runStatus, archivedNow.value)
+  return [item.key === 'flow.archive' ? { ...item, label: t('archive_this') } : item]
+})
+
+function toggleMenu(): void {
+  const current = flow.value
+  if (!current) return
+  if (!menuOpen.value) void archive.readFlow(current.flowId)
+  menuOpen.value = !menuOpen.value
+}
+
+watch(
+  () => flow.value?.flowId,
+  () => {
+    menuOpen.value = false
+  },
+)
+
+function toastActions(): ToastHostAction[] {
+  if (!chrome?.visible) return [{ label: archive.text('to_project'), run: () => ctx.showHome('flows') }]
+  if (chrome.listShown) return []
+  return [{ label: archive.text('open_list'), run: () => { if (!chrome.listShown) chrome.toggleList() } }]
+}
+
+function onSelect(key: string): void {
+  const current = flow.value
+  if (!current) return
+  const target = { projectId: current.projectId, flowId: current.flowId, name: current.flowName }
+  if (key === 'flow.archive') void archive.archiveFlow(target, { runStatus: locks.runStatus, actions: toastActions() })
+  else if (key === 'flow.restore') void archive.restoreFlow(target)
+}
+
+function restore(): void {
+  const current = flow.value
+  if (current) void archive.restoreFlow({ projectId: current.projectId, flowId: current.flowId, name: current.flowName })
+}
+
+const subscribeChatEvents =(projectId: string, subscription: ProjectEventSubscription) =>
   projectStore.subscribeProjectEvents(projectId, subscription)
 
 const attachmentsPending = useFlowAttachmentPending(() =>
@@ -307,6 +416,48 @@ const attachmentsPending = useFlowAttachmentPending(() =>
 .mconv-panel {
   flex: 1;
   min-height: 0;
+}
+
+.mconv-archived {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--fg2-line);
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+  font-size: var(--fg2-fs-sub);
+}
+
+.mconv-archived-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mconv-archived-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius);
+  background: var(--fg2-control-surface);
+  color: var(--fg2-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mconv-archived-btn:disabled {
+  cursor: default;
+  opacity: var(--fg2-control-disabled-opacity-strong);
+}
+
+.mconv-archived-btn:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
 }
 
 .mconv-empty {

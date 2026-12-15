@@ -426,6 +426,7 @@ export default {
     no_groups: '그룹이 없습니다.',
     no_flows: '플로우가 없습니다.',
     group_menu: '그룹 메뉴',
+    flow_menu: '플로우 메뉴',
     project_menu: '프로젝트 메뉴',
     no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
     reconnecting: '다시 연결하는 중…',

@@ -593,6 +593,11 @@ export const useProjectStore = defineStore('project', () => {
     groupTrees.value = next
   }
 
+  // Bumped each time the server took a Flow / Group archive or restore, whichever screen asked for it. A tree already
+  // on screen (the mobile list, the tablet sidebar and drawer) watches it and reads again; dropping the cache alone
+  // (invalidateGroupTree) only reaches the next read.
+  const archiveRevision = ref(0)
+
   const archiveBusy = ref<Record<string, boolean>>({})
   const archiveRequests = new Map<string, Promise<FlowArchiveState>>()
   function setFlowArchived(projectId: string, flowId: string, archived: boolean): Promise<FlowArchiveState> {
@@ -601,6 +606,7 @@ export const useProjectStore = defineStore('project', () => {
     archiveBusy.value = { ...archiveBusy.value, [flowId]: true }
     const request = changeFlowArchive(flowId, archived).then((result) => {
       invalidateGroupTree(projectId)
+      archiveRevision.value += 1
       if (result.archived) forgetRecentFlow(flowId)
       return result
     }).finally(() => {
@@ -668,6 +674,7 @@ export const useProjectStore = defineStore('project', () => {
   async function setGroupArchived(projectId: string, moduleName: string, archived: boolean): Promise<GroupArchiveResult> {
     const result = await setGroupArchivedApi(projectId, moduleName, archived)
     invalidateGroupTree(projectId)
+    archiveRevision.value += 1
     return result
   }
 
@@ -779,6 +786,7 @@ export const useProjectStore = defineStore('project', () => {
     readFlowArchive,
     setFlowArchived,
     archiveBusy,
+    archiveRevision,
     // the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
     findCardRefs,
     // the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.

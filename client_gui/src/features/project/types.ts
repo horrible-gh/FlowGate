@@ -355,7 +355,8 @@ export interface CreateFlowInput {
   workBaseRef?: string
   /**
    * true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).
-   * Only the desktop 「새 플로우」 sets it; mobile / other callers omit it and get no card.
+   * The desktop and mobile 「새 플로우」 set it (the server names a Flow only when it has this card); other callers
+   * omit it and get no card.
    */
   withRequirement?: boolean
 }

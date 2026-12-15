@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="{ zIndex: hostZIndex, ...zoomStyle(popupZoom()) }">
+    <div v-if="toasts.length" class="ui-toast-host" :class="`ui-toast-host--${placement}`" :style="[{ zIndex: hostZIndex, ...zoomStyle(popupZoom()) }, positionStyle]">
       <Toast
         v-for="item in toasts"
         :key="item.id"
@@ -9,7 +9,13 @@
         :dismiss-label="dismissLabel"
         @dismiss="emit('dismiss', item.id)"
       >
-        {{ item.message }}
+        {{ item.message }}<span v-if="item.actions?.length" class="ui-toast-actions"><button
+          v-for="(action, index) in item.actions"
+          :key="index"
+          type="button"
+          class="ui-toast-action"
+          @click="action.run()"
+        >{{ action.label }}</button></span>
       </Toast>
     </div>
   </Teleport>
@@ -23,28 +29,43 @@
 // NotificationCenter integration ("Do not extend"). A `<div v-for>` in normal
 // flex flow is the entire "stack without overlap" mechanism -- no absolute
 // positioning per item, so two or a dozen toasts simply lay out one after another.
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Toast, { type ToastTone } from './Toast.vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 // Shown over the Designer, the toasts follow its overall font size zoom (1 elsewhere).
-import { popupZoom, zoomStyle } from '../../core/display/fontScale'
+import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
+
+export interface ToastHostAction {
+  label: string
+  run: () => void
+}
 
 export interface ToastHostItem {
   id: string | number
   message: string
   tone?: ToastTone
   duration?: number | null
+  /** Buttons after the message. */
+  actions?: readonly ToastHostAction[]
 }
 
 // bottom-right (default) keeps toasts off the app header; top sits right under the header, for
 // screens that only ever show error toasts (such as AI management).
 export type ToastHostPlacement = 'bottom-right' | 'top'
 
+/** A place instead of `placement`, in viewport px: centred on `left`, `bottom` above the viewport's bottom edge. */
+export interface ToastHostPosition {
+  left: number
+  bottom: number
+  maxWidth: number
+}
+
 const props = withDefaults(
-  defineProps<{ toasts: ToastHostItem[]; dismissLabel?: string; placement?: ToastHostPlacement }>(),
+  defineProps<{ toasts: ToastHostItem[]; dismissLabel?: string; placement?: ToastHostPlacement; position?: ToastHostPosition | null }>(),
   {
     dismissLabel: 'Dismiss',
     placement: 'bottom-right',
+    position: null,
   },
 )
 const emit = defineEmits<{ dismiss: [id: string | number] }>()
@@ -63,6 +84,19 @@ const emit = defineEmits<{ dismiss: [id: string | number] }>()
 // present before, a toast just became newly relevant and the host re-allocates -- the
 // same "re-allocate on the event that makes this overlay relevant again" pattern
 // ModalShell uses for `open` going false -> true.
+const positionStyle = computed((): Record<string, string> => {
+  const position = props.position
+  if (!position) return {}
+  const zoom = popupZoom()
+  return {
+    left: popupPx(position.left, zoom),
+    right: 'auto',
+    bottom: popupPx(position.bottom, zoom),
+    maxWidth: popupPx(position.maxWidth, zoom),
+    transform: 'translateX(-50%)',
+  }
+})
+
 const hostZIndex = ref(0)
 let previousIds = new Set<string | number>()
 watch(
@@ -96,5 +130,37 @@ watch(
 
 .ui-toast-host :deep(.ui-toast) {
   pointer-events: auto;
+}
+
+.ui-toast-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.ui-toast-action {
+  position: relative;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--fg2-control-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ui-toast-action::after {
+  content: '';
+  position: absolute;
+  inset: -10px -2px;
+}
+
+.ui-toast-action:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 1px;
 }
 </style>
