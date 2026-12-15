@@ -16,8 +16,8 @@ User side (session)::
 
 API providers never come through here: their ``run_command`` tool calls ``commands``
 in-process. Errors use ``{"ok": false, "error": {"code", "message"}}``; authentication
-and RBAC errors keep their existing shapes. All handlers are plain ``def`` (the store
-is synchronous; see test_event_loop_blocking_0279).
+and RBAC errors keep their existing shapes. The synchronous store calls run in the thread
+pool because the handlers use plain ``def``.
 
 The decision route and the two conversation routes are exempt from the group AI-run lease in
 ``GroupMutationPolicyMiddleware``; the handlers still check permission

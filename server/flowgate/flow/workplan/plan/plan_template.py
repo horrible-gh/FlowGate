@@ -39,11 +39,7 @@ def template_body(project_id: Optional[str] = None) -> str:
 
 
 def canonical_step_examples() -> dict[str, dict]:
-    """Filled steps[] field-value examples for the design_template/WP help child
-. Every value comes from make_step itself — never
-    hand-authored JSON — so this cannot drift from what expand_steps() actually produces;
-    see the drift-guard assertions in test_work_plan_0395.py.
-    """
+    """Build the help examples with make_step so they match the output of expand_steps."""
     return {
         "single": make_step("D", 1, None, "single"),
         "paired_instruction": make_step("T", 1, "TR#1", "instruction"),

@@ -320,14 +320,8 @@ def _label_is_corrupted(label: Optional[str]) -> bool:
 def _text_is_corrupted(text: Optional[str]) -> bool:
     """True when any line of ``text`` looks like ascii-replace mojibake.
 
-    `_label_is_corrupted` was tuned for short step labels — the
-    ASCII + '?' ratio drowns in a long body that mixes frontmatter, code blocks and
-    English identifiers with the corrupted Hangul (measured 0.404 on the reporting
-    document's own body, below the 0.5 threshold). Applying the same rule per line
-    instead catches it: a single corrupted line trips regardless of how long the
-    surrounding clean text is. Reuses `_label_is_corrupted` line-by-line so the
-    threshold constants stay defined exactly once (the review / this group's
-    test_conversation_dry_run_0360.py:196-204 constraint).
+    Check each line with the same thresholds used for labels. Clean front matter
+    and code can dilute the question-mark ratio of a damaged line in a long body.
     """
     if not text:
         return False

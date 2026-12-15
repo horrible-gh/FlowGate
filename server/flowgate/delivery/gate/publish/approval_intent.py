@@ -1,28 +1,12 @@
 """Deferred final-approval intent carried by a conflict merge session.
 
-contract in the design
+When Git reports a conflict, the reviewer must approve the resolution before the
+final approval can finish. Storing the intent in the merge session's context at
+creation keeps them together across restarts. The intent has its own identifier
+because it tracks the approval document independently of the merge session.
 
-A final approval whose Git finalize ends in a conflict cannot be decided inside
-that one request: a person still has to resolve the conflict and a reviewer still
-has to approve the resolution.  The approval therefore is not "failed", it is
-*parked* — and what has to survive until the merge really terminates is "when this
-merge finishes, WHICH approval does it finish".
-
-That record is an **approval intent**.  It lives in the `context` JSON of the merge
-session the conflict opened, written by the same INSERT that creates the session
-(``create_session(context=...)``), so the "session without an intent" orphan the design
-§3.5 calls out cannot exist: either both rows land or neither does.  No new table,
-no in-memory registry — the session row is already durable, already survives a
-process restart, and is already what the merge-review completion path reads.
-
-The merge session id is deliberately NOT reused as the intent id.  A session says
-what is being merged; an intent says which AC document that merge will approve, and
-those are different facts with different lifetimes (§3.8).
-
-``db_git`` is reached through the ``git_service`` facade inside each function rather
-than imported at module scope: a top-level binding would shadow the name the test
-corpus patches on ``git_service`` and silently exempt this module from it (0550
-enforced by ``test_git_facade_seam_scope_0550``).
+Resolve ``db_git`` through the Git service at call time so tests can replace the
+repository on that service without leaving a stale module-level binding.
 """
 from __future__ import annotations
 
