@@ -76,6 +76,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
+from flowgate.delivery.verify.runs import spec as _case_spec     # standard library only: no import cycle
 from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
                                                 instruction_and_report)
 
@@ -189,10 +190,15 @@ VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS,
 DEFAULT_VERIFY_RUN_SEC = 300
 DEFAULT_AI_JUDGE_RUN_SEC = 300
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
-# auto_case_timeout_sec is no longer a TS setting (a code case has its own timeout_sec);
-# its range stays so the value a card stored before can still be read for older cases.
+# A test card's code run time (``auto_case_timeout_sec``, the ⚙ "Code run time"): the limit of a ``check: code``
+# case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). No stored value =
+# the runner's own "Code case time limit" (``run_defaults`` ``code_case_timeout_sec``), else the system's 120 seconds.
+# ``ai_judge_run_sec`` (the ⚙ "Manual check time") is one ``check: manual`` judgement; × the count = the AI check limit.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
+# A seconds field whose own default is kept under another name in ``run_defaults`` (the runner's own defaults).
+SECONDS_DEFAULT_NAME = {"auto_case_timeout_sec": "code_case_timeout_sec"}
+CODE_RUN_SEC = Field("auto_case_timeout_sec", "seconds", _case_spec.CASE_TIMEOUT_DEFAULT)
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
 
 
@@ -229,6 +235,7 @@ _FIELDS = {
     ),
     TEST: (
         _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT, SCENARIO_PRE_APPROVAL,
+        CODE_RUN_SEC,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
@@ -380,7 +387,7 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defau
     out = {}
     for f in fields_of(kind) + (HOLD,):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
-        default = defaults.get(f.name, f.default) if f.kind == "seconds" else f.default
+        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if f.kind == "seconds" else f.default
         if f.kind == "seconds":
             value = None
         elif f == CASE_REVIEW_COUNT:

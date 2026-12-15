@@ -23,15 +23,15 @@ describe('a code case time limit', () => {
     expect(view.caseTimeouts).toEqual({ 'TC-1': 300 })
   })
 
-  it('a new case starts at the own limit, else 5 minutes, and is saved with its limit; a manual one with none', () => {
-    // Only a new case's first value changed (5 minutes, or the user's own); an existing case's fallback is still 2 minutes.
-    expect([NEW_CASE_TIMEOUT, CASE_TIMEOUT]).toEqual([300, { min: 60, max: 1800, default: 120 }])
+  it('a new case starts at the own limit, else 2 minutes, and is saved with its limit; a manual one with none', () => {
+    // A new case's first value is the user's own, else the system's 2 minutes; an existing case's fallback is 2 minutes too.
+    expect([NEW_CASE_TIMEOUT, CASE_TIMEOUT]).toEqual([120, { min: 60, max: 1800, default: 120 }])
     expect(newCaseDraft([], null, 'ts', 600).timeout_sec).toBe(600)
     expect([newCaseDraft([], null, 'ts', 10).timeout_sec, newCaseDraft([], null, 'ts', 99999).timeout_sec]).toEqual([60, 1800])
     const draft = newCaseDraft([], null, 'ts')
-    expect(draft.timeout_sec).toBe(300)
+    expect(draft.timeout_sec).toBe(120)
     draft.title = 'n'; draft.procedure = 'p'; draft.expected = 'e'; draft.run_command = 'echo ok'
-    expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(300)
+    expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(120)
     draft.timeout_sec = 900
     expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(900)
     draft.check = 'manual'
@@ -45,7 +45,7 @@ describe('a code case time limit', () => {
     expect(mergeCase(cases, own)[0].timeout_sec).toBe(600)
     const legacy = caseDraft(cases[1], cases, null, 'ts', 300)
     expect([legacy.timeout_sec, timeoutChanged(legacy)]).toEqual([300, false])
-    // untouched: the case still has no limit of its own (it keeps running with its card's earlier value)
+    // untouched: the case still has no limit of its own (it keeps running with its card's code run time)
     expect(mergeCase(cases, legacy)[1].timeout_sec).toBeUndefined()
     legacy.timeout_sec = 1200
     expect(timeoutChanged(legacy)).toBe(true)

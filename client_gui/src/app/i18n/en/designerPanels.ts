@@ -127,8 +127,9 @@ export default {
       verify_max_runs: 'Max verifications',
       verify_run_sec: 'Time per verification',
       // a test card's time settings (the test run work AI's ⚙).
+      auto_case_timeout_sec: 'Code run time',
       ai_judge_mode: 'AI judgement',
-      ai_judge_run_sec: 'Time per run',
+      ai_judge_run_sec: 'Manual check time',
       ai_judge_runs: 'Runs',
       // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: 'hours', minute: 'min', second: 'sec', part_hour: '{n} h', part_minute: '{n} min', part_second: '{n} s', clamped_min: 'Set to the minimum, {value}', clamped_max: 'Set to the maximum, {value}', amount: '{label} number', unit: '{label} unit' },

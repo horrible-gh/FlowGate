@@ -89,11 +89,12 @@ SPEC_FIELDS = (
     "timeout_sec", "required", "category", "input", "check_points", "automation_ref",
     "test_assets",
 )
-# a code case's own time limit in seconds (the card setting it replaces is gone).
-# A value outside the range is moved to the nearest edge; a case without one runs with
-# the default. A new case starts from the user's own default (``run_defaults``).
+# a code case's own time limit in seconds. A value outside the range is moved to the nearest
+# edge; a case without one runs with its test card's code run time (``auto_case_timeout_sec``),
+# else the runner's own default, else this system default (2 minutes). A new case starts from
+# the user's own default (``run_defaults``).
 CASE_TIMEOUT_RANGE = (60, 1800)
-CASE_TIMEOUT_DEFAULT = 300
+CASE_TIMEOUT_DEFAULT = 120
 # Read from an earlier document, never rendered.
 READ_ONLY_SPEC_FIELDS = ("requirement", "precondition", "execution_mode")
 # Optional fields rendered only when set, so a document without them round-trips unchanged.

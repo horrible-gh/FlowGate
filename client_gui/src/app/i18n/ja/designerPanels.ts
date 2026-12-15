@@ -126,8 +126,9 @@ export default {
       verify_max_runs: '検証 最大回数',
       verify_run_sec: '検証 1回の時間',
       // a test card's time settings (the test run work AI's ⚙).
+      auto_case_timeout_sec: 'コード実行時間',
       ai_judge_mode: 'AI 判定',
-      ai_judge_run_sec: '1回の時間',
+      ai_judge_run_sec: '直接確認時間',
       ai_judge_runs: '回数',
       // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: '時間', minute: '分', second: '秒', part_hour: '{n}時間', part_minute: '{n}分', part_second: '{n}秒', clamped_min: '最小値 {value} に合わせました', clamped_max: '最大値 {value} に合わせました', amount: '{label} 数値', unit: '{label} 単位' },

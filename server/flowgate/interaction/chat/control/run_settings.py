@@ -3,7 +3,9 @@
 Run cards expose time_limit_sec (1800..14400) and verify_run_sec (60..1800).
 Legacy minute keys are accepted on input and multiplied by 60; responses use only
 seconds. Times clamp to boundaries, integers are required, null restores defaults.
-TS exposes its four execution-only budget settings alongside review_count.
+TS exposes its execution-only budget settings alongside review_count: auto_case_timeout_sec (code run time:
+one ``check: code`` case the server runs, 60..1800) and ai_judge_mode / ai_judge_run_sec / ai_judge_runs
+(manual check time: one ``check: manual`` judgement × the count = the AI check limit).
 Every requested setting is checked before writes and audited in the caller's guard.
 """
 from __future__ import annotations
@@ -16,7 +18,7 @@ from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
 FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec",
-          "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
+          "auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
 UNAVAILABLE = "chat_card_settings_unavailable"
 VIEW_KEYS = ("value", "stored", "default", "choices")
 
