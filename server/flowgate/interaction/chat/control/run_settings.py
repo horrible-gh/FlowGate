@@ -2,8 +2,8 @@
 
 Run cards expose time_limit_sec (1800..14400) and verify_run_sec (60..1800).
 Legacy minute keys are accepted on input and multiplied by 60; responses use only
-seconds. Times clamp to boundaries, integers are required (source card); a null time writes the user's own default
-again (source default), any other null restores the default.
+seconds. Times clamp to boundaries, integers are required (source card); a null time or run count (restart,
+verify_max_runs, ai_judge_runs) writes the user's own default again (source default), any other null restores the default.
 TS exposes its execution-only budget settings alongside review_count: auto_case_timeout_sec (code run time:
 one ``check: code`` case the server runs, 60..1800) and ai_judge_mode / ai_judge_run_sec / ai_judge_runs
 (manual check time: one ``check: manual`` judgement × the count = the AI check limit).
@@ -106,8 +106,8 @@ def _state(kind: Optional[str], stored: dict, name: str, choices: tuple) -> dict
 
 def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, user_id: Optional[str],
           field: str = "settings") -> tuple[list[str], dict, dict]:
-    """Inside the caller's Flow guard: the checked values written (null: a time field takes the user's own default
-    again, any other is removed). Returns ``(changed fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
+    """Inside the caller's Flow guard: the checked values written (null: a time field or run count takes the user's own
+    default again, any other is removed). Returns ``(changed fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
     choices = tuple(flow_access.repeat_choices(user_id))
     checked = check(kind, requested, field, choices, user_id=user_id)
     stored = repository.values(flow_id, node_key)
@@ -115,7 +115,7 @@ def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, use
     changed = []
     mine = None
     for name, value in checked.items():
-        if name in fields.SECOND_RANGES:
+        if name in fields.SOURCE_FIELDS:
             if value is None:
                 if mine is None:
                     from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415

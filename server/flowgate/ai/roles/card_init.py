@@ -9,7 +9,8 @@ common row, else 0 — stored explicitly, 0 included, set by the card's creator 
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
 (a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
-Run time values are the exception to "no extra stored field": they are copied with source ``default`` (migration 236).
+Run time and count values are the exception to "no extra stored field": they are copied with source ``default``
+(migrations 236, 237).
 
 The group read is the creator's own role group when they have one, else the administrator's role group
 (``role_reads.creation_role_group``); the AI cells and the review count come from that same group. Account roles keep
@@ -164,10 +165,11 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
 
 
 def copy_run_times(flow_id, user_id, nodes):
-    """The creator's own run time defaults on each new card (source ``default``); a value already stored stays."""
+    """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
+    stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
     mine = None
     for node in nodes:
-        names = fields.time_fields(fields.card_kind(node.get("node_type"), node.get("doc_type")))
+        names = fields.source_fields(fields.card_kind(node.get("node_type"), node.get("doc_type")))
         if not names:
             continue
         if mine is None:

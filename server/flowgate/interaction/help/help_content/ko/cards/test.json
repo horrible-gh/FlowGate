@@ -33,7 +33,7 @@
     "settings": {
       "auto_case_timeout_sec": "코드 실행시간. 서버가 `check: code` 케이스 하나를 실행할 때의 상한(케이스에 timeout_sec가 없을 때). 60~1800초. 새 카드에 만든 사람의 「코드 케이스 시간 제한」(없으면 120초)이 복사됨",
       "ai_judge_mode": "`case_count`: 셀프체크 케이스 수만큼 / `fixed`: ai_judge_runs 값. 기본 case_count",
-      "ai_judge_runs": "fixed일 때 횟수. 기본 5",
+      "ai_judge_runs": "fixed일 때 횟수. 1 이상. 새 카드에 만든 사람의 기본값(없으면 5)이 복사됨. 설정 변경에서 사람이 넣은 값은 출처 card, null은 요청한 사람의 현재 기본값을 다시 써 넣음(출처 default)",
       "ai_judge_run_sec": "직접확인 시간. `check: manual` 케이스 1회분. AI 확인 제한 시간 = 이 값 × 횟수. 새 카드에 만든 사람의 기본값(없으면 300초)이 복사됨"
     }
   },

@@ -33,7 +33,7 @@
     "settings": {
       "auto_case_timeout_sec": "コード実行時間。サーバーが `check: code` ケース1つを実行するときの上限(ケースに timeout_sec がないとき)。60~1800秒。新しいカードには作成者の設定「コードケースの制限時間」(なければ120秒)がコピーされる",
       "ai_judge_mode": "`case_count`: セルフチェックケースの数だけ / `fixed`: ai_judge_runs の値。既定 case_count",
-      "ai_judge_runs": "fixed のときの回数。既定5",
+      "ai_judge_runs": "fixed のときの回数。1以上。新しいカードには作成者の既定値(なければ5)がコピーされる。設定変更で値を送ると出所 card、null は依頼した人の現在の既定値を書き直す(出所 default)",
       "ai_judge_run_sec": "直接確認時間。`check: manual` ケース1回分。AI確認の制限時間 = この値 × 回数。新しいカードには作成者の既定値(なければ300秒)がコピーされる"
     }
   },

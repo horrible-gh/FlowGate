@@ -1,4 +1,5 @@
-"""Fill once the run time values of the cards that have none (F192 D1; ``dry_run`` only counts)."""
+"""Fill once the run time values of the cards that have none (F192 D1; ``dry_run`` only counts); from migration 237
+also their missing run counts, with the system's values (F192-7 D1)."""
 from __future__ import annotations
 
 import json
@@ -19,7 +20,7 @@ def _now() -> str:
 
 def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
     """Fill once (see the module header). ``{"cards", "values", "review_budget_reduced"}``; nothing when migration 236
-    is not applied yet."""
+    is not applied yet, no count before 237 (its D2 marks the counts stored before it ``card``)."""
     from flowgate.flow.card.settings import fields, run_defaults  # noqa: PLC0415
 
     dialect = getattr(db_instance, "db_type", None) or SQLITE
@@ -37,6 +38,7 @@ def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
     if optional("SELECT value_source FROM graph_node_settings WHERE 1 = 0", []) is None:
         return out
     has_version = optional("SELECT version FROM graph_node_settings_version WHERE 1 = 0", []) is not None
+    has_counts = optional("SELECT restart FROM user_card_run_defaults WHERE 1 = 0", []) is not None
     legacy = {new: old for old, new in fields.LEGACY_SECONDS.items()}
     own_cache: dict = {}
 
@@ -47,7 +49,7 @@ def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
             found = optional("SELECT time_limit_sec, verify_run_sec, ai_judge_run_sec, code_case_timeout_sec "
                              "FROM user_card_run_defaults WHERE user_id = ?", [user_id]) or []
             saved = found[0] if found else {}
-            own_cache[user_id] = {name: saved.get(name) for name in run_defaults.NAMES
+            own_cache[user_id] = {name: saved.get(name) for name in run_defaults.RANGES
                                   if type(saved.get(name)) is int
                                   and run_defaults.RANGES[name][0] <= saved[name] <= run_defaults.RANGES[name][1]}
         return own_cache[user_id]
@@ -83,7 +85,11 @@ def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
             kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
             have = stored.get(node["node_key"], set())
             missing = [name for name in fields.time_fields(kind) if name not in have and legacy.get(name) not in have]
+            counts = [(name, run_defaults.SYSTEM[name], None) for name in fields.source_fields(kind)
+                      if has_counts and name in fields.COUNT_FIELDS and name not in have]
             if not missing:
+                if counts:
+                    writes.append((node["node_key"], counts))
                 continue
             if creators is None:
                 flow_runner = runner(flow_id)
@@ -98,7 +104,7 @@ def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
             if kind in (fields.RUN, fields.PLAN) and any(
                     name == "time_limit_sec" and value < REWORK_BUDGET_EMPTY for name, value, _ in values):
                 out["review_budget_reduced"] += 1
-            writes.append((node["node_key"], values))
+            writes.append((node["node_key"], values + counts))
         if writes:
             plan.append((flow_id, writes))
             out["cards"] += len(writes)

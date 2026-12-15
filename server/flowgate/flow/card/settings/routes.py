@@ -16,9 +16,9 @@ of reading their cache (a read option only: nothing is written).
 ``PATCH ...?keep_merge_targets=true`` omits the target view only for an unrelated
 check setting and answers ``merge_targets_kept: true``. Without that opt-in the full response is unchanged.
 
-    GET   /api/v1/me/card-run-defaults    the caller's own card run time defaults (``run_defaults``)
-    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 when not an integer
-    POST  /api/v1/me/card-run-defaults/apply    my defaults to the time values copied from them (``run_defaults_apply``)
+    GET   /api/v1/me/card-run-defaults    the caller's own card run time / count defaults (``run_defaults``)
+    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 not an integer / not a choice
+    POST  /api/v1/me/card-run-defaults/apply    my defaults to the values copied from them (``run_defaults_apply``)
 """
 from __future__ import annotations
 
