@@ -5,7 +5,7 @@ answer what a node's AI start takes from its card.
   card of confirmed revisions (also one whose run is done) are read and written the same way. Its
   kind (``fields.card_kind``) follows the draft node, else the latest revision node.
 - One request changes one value, saved at once (no save button): ``value`` null takes the default
-  back (a time field: the requester's own default written again, source ``default``; a given time is ``card``).
+  back (a time field or run count: the requester's own default written again, source ``default``; a given one is ``card``).
   The write runs inside the Flow guard, so it orders with draft saves and run steps.
 - running/paused flows lock every card setting (409 ``graph_run_locked``).
   Done/open/review nodes remain protected while idle (409 ``graph_node_protected``), including
@@ -86,8 +86,8 @@ MERGE_TARGET_FIELD = "merge_target"
 PUSH_FIELD = "push"
 LEGACY_MERGE_TARGET = "legacy_merge_target"
 ORIGIN = fields.MERGE_TARGET_REMOTES[0]
-# The test card's time fields a running test run reads (D9: locked while one runs).
-TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST))
+# The test card's times and run count a running test run reads (D9: locked while one runs).
+TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST)) | {"ai_judge_runs"}
 # The detail keys a merge target refusal may carry to the screen: names and counts, never a path, URL or diagnostic.
 _MERGE_TARGET_DETAILS = ("base_branch", "checked_out_branch", "work_base_ref", "incoming_work_base_commits",
                          "merge_id", "blocking_group_id", "connected_group_id")
@@ -142,7 +142,7 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "locked": locked,
                "settings_version": repository.settings_version(flow_id, node["node_key"]),
                "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer),
-                                     run_defaults.effective(viewer),
+                                     run_defaults.shown(viewer),
                                      {name: row["source"] for name, row in
                                       repository.sources(flow_id, node["node_key"]).items()})}
     if kind == fields.CHECK:
@@ -249,8 +249,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                                if kind == fields.TEST and name == "review_count" else None)
         if role_write:
             changed = card_roles.apply_role_write(flow_id, node_key, kind, name, value, user_id)
-        elif value is None and field.kind == "seconds":
-            # a time field is never left empty: the requester's own default now, as a copy (source default)
+        elif value is None and name in fields.SOURCE_FIELDS:
+            # a time / run count is never left empty: the requester's own default now, as a copy (source default)
             changed = repository.put(flow_id, node_key, name,
                                      run_defaults.effective_in_guard(user_id)[fields.default_name(name)], user_id,
                                      source=repository.DEFAULT)
@@ -276,7 +276,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                 _check_merge_target(group, node_key, checked)
             if kind == fields.CHECK and name == PUSH_FIELD and checked is True:
                 changed = _push_on(flow_id, node_key, user_id)
-            elif field.kind == "seconds":
+            elif name in fields.SOURCE_FIELDS:
                 changed = repository.put(flow_id, node_key, name, checked, user_id, source=repository.CARD)
             else:
                 changed = repository.put(flow_id, node_key, name, checked, user_id)

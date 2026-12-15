@@ -1,4 +1,4 @@
-"""Apply my run time defaults to the time values copied from them: ``POST /api/v1/me/card-run-defaults/apply``."""
+"""Apply my run time / count defaults to the values copied from them: ``POST /api/v1/me/card-run-defaults/apply``."""
 from __future__ import annotations
 
 import json
@@ -62,7 +62,7 @@ def _expected_item(item: Any) -> bool:
 
 def _card_fields(names: list) -> list:
     """The card fields whose default is one of ``names``."""
-    return [name for name in fields.SECOND_RANGES if fields.default_name(name) in names]
+    return [name for name in fields.SOURCE_FIELDS if fields.default_name(name) in names]
 
 
 def _flows(user_id: str, names: list, flow_id: Optional[str]) -> list[str]:
@@ -78,7 +78,7 @@ def _flows(user_id: str, names: list, flow_id: Optional[str]) -> list[str]:
 
 
 def _definition_cards(flow_id: str) -> list[dict]:
-    """The time-setting cards of the Flow's current definition (the draft, else its latest revision)."""
+    """The cards with run times / counts of the Flow's current definition (the draft, else its latest revision)."""
     from flowgate.flow.graph.store import definition_store  # noqa: PLC0415
 
     definition = definition_store.draft(flow_id)
@@ -131,8 +131,8 @@ def _judge(flow_id: str, user_id: str, names: list, mine: dict, node: dict, *, w
     raw = repository.values(flow_id, key)
     stored = fields.seconds_settings(raw)
     sources = repository.sources(flow_id, key)
-    shown = {}                                    # the row each shown time value is read from (``fields.view``)
-    for name in fields.time_fields(kind):
+    shown = {}                                    # the row each shown value is read from (``fields.view``)
+    for name in fields.source_fields(kind):
         if fields.default_name(name) in names and name in stored:
             shown[name] = (sources.get(name) if name in raw else sources.get(_LEGACY.get(name))) or {
                 "source": repository.CARD, "updated_by": None}

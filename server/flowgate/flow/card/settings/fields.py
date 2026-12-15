@@ -33,8 +33,8 @@ Pure. The 0053 CH agreement (§4 "settings as drawn") and the v7 settings blocks
   Step's pre-instruction.
 
 A field with no stored value shows its default. Run and plan cards also pass their execution defaults
-to the engine, so storing nothing and storing the default run the same way. A time field (``time_fields``) of a new
-card holds its creator's own default instead (``card_init``, source ``default``); only a card stored before that has none.
+to the engine, so storing nothing and storing the default run the same way. A time field or run count (``source_fields``)
+of a new card holds its creator's own default instead (``card_init``, source ``default``); only a card stored before that has none.
 ``None`` as a default means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
 approval dialog that asks the Git choice.
 
@@ -201,6 +201,10 @@ SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
 SECONDS_DEFAULT_NAME = {"auto_case_timeout_sec": "code_case_timeout_sec"}
 CODE_RUN_SEC = Field("auto_case_timeout_sec", "seconds", _case_spec.CASE_TIMEOUT_DEFAULT)
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
+DEFAULT_AI_JUDGE_RUNS = 5
+# The run counts a new card copies from its creator's own defaults like the times; the fields that keep a source.
+COUNT_FIELDS = ("verify_max_runs", "ai_judge_runs", "restart")
+SOURCE_FIELDS = tuple(SECOND_RANGES) + COUNT_FIELDS
 
 
 def seconds_settings(stored: dict) -> dict:
@@ -244,7 +248,7 @@ _FIELDS = {
         CODE_RUN_SEC,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
-        Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
+        Field("ai_judge_runs", VERIFY_RUNS, DEFAULT_AI_JUDGE_RUNS, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -305,6 +309,11 @@ def fields_of(kind: Optional[str]) -> tuple:
 def time_fields(kind: Optional[str]) -> tuple:
     """The run time (seconds) fields of a card kind, copied from the creator's own defaults."""
     return tuple(f.name for f in fields_of(kind) if f.kind == "seconds")
+
+
+def source_fields(kind: Optional[str]) -> tuple:
+    """The time fields and run counts of a card kind: copied from the creator's own defaults, each with a source."""
+    return time_fields(kind) + tuple(f.name for f in fields_of(kind) if f.name in COUNT_FIELDS)
 
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:
@@ -394,7 +403,8 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defau
     """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default); 0061
     the card's Hold last, for every card. A time field the card has not stored shows ``value`` null: its ``default``
     (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use.
-    With ``sources`` (``field -> default | card``) a time field also has ``source`` (null: nothing stored)."""
+    A run count (``COUNT_FIELDS``) not stored shows the system's value it runs with; its ``default`` is the viewer's own.
+    With ``sources`` (``field -> default | card``) a time field or run count also has ``source`` (null: nothing stored)."""
     legacy = {new: old for old, new in LEGACY_SECONDS.items()}
     stored = seconds_settings(stored)
     choices = tuple(repeat_choices)
@@ -402,16 +412,17 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defau
     out = {}
     for f in fields_of(kind) + (HOLD,):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
-        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if f.kind == "seconds" else f.default
+        own = f.name in SOURCE_FIELDS
+        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if own else f.default
         if f.kind == "seconds":
             value = None
         elif f == CASE_REVIEW_COUNT:
             value = stored.get(_REVIEW_COUNT.name, f.default)
         else:
-            value = default
+            value = f.default
         out[f.name] = {"value": _shown(kind, f, stored[f.name], default) if has else value, "stored": has,
                        "default": default, "choices": choices_of(f, choices)}
-        if f.kind == "seconds" and sources is not None:
+        if own and sources is not None:
             out[f.name]["source"] = (sources.get(f.name) or sources.get(legacy.get(f.name)) or "card") if has else None
     return out
 
