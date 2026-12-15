@@ -238,7 +238,16 @@
               :data-for="item.role"
               data-test="inspector-ai-advanced"
             >
-              <div class="inspector-ai-pop-title">{{ gearWindowTitle(item.role) }}</div>
+              <div class="inspector-ai-pop-title">
+                <span>{{ gearWindowTitle(item.role) }}</span>
+                <button
+                  v-if="gearFields(item.role).some(cardSettingsIsDurationField)"
+                  type="button"
+                  class="inspector-duration-defaults"
+                  data-test="inspector-duration-defaults"
+                  @click="openCardManageWindow()"
+                ><LineIcon name="settings" />{{ t(k('duration_defaults')) }}</button>
+              </div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
                 <!-- the card's own value is marked by a yellow dot right after the item name, as
                      on My settings › Card run duration (`This card only` on hover); beside the boxes there is only [↺]. The 360px window leaves the
@@ -391,6 +400,7 @@ import { useTestCard } from '../testSpec/useTestCard'
 import Select from '../../../../../components/ui/Select.vue'
 import Toggle from '../../../../../components/ui/Toggle.vue'
 import LineIcon from '../../../../../components/ui/LineIcon.vue'
+import { openCardManageWindow } from '@/features/settings/cardManage/cardManageWindow'
 import InspectorBlock from '../../parts/InspectorBlock.vue'
 import InspectorControlRow from '../../parts/InspectorControlRow.vue'
 import InspectorFailureIcon from '../../../../../components/inspector/InspectorFailureIcon.vue'
@@ -586,9 +596,8 @@ function gearFields(role: string): readonly CardSettingsField[] {
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
   if (!item) return false
-  // a time setting's shown seconds against its default (the server's `default` is the reader's
-  // effective value; a card without its own value shows that default, so it is never marked).
-  if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field) !== cardSettingsDurationDefault(card.node.value, field)
+  // a time setting is marked only when it is the card's own (source `card`); a value filled from a default looks like the default row.
+  if (cardSettingsIsDurationField(field)) return durationOwn(field)
   const fallback = field === 'ai_judge_mode'
       ? AI_JUDGE_MODE_DEFAULT
       : field === 'ai_judge_runs'
@@ -613,18 +622,14 @@ function durationOf(field: CardSettingsField): number | null {
 function durationOwn(field: CardSettingsField): boolean {
   return cardSettingsIsDurationField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
 }
-/** [↺]: the card's own value is cleared (null), the default applies again. */
+/** [↺]: null is sent; the server writes my current default back and its source becomes `default`. */
 function resetDuration(field: CardSettingsField) {
   if (!cardSettingsIsDurationField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** A picked time: the default itself is not kept as the card's own value (mockup v2: it clears the card's value instead). */
+/** A picked time is saved as the card's own value, the default's own seconds too (D4). */
 function onDurationPick(field: CardSettingsField, seconds: number) {
   if (!cardSettingsIsDurationField(field)) return
-  if (seconds === cardSettingsDurationDefault(card.node.value, field)) {
-    if (durationOwn(field)) resetDuration(field)
-    return
-  }
   onAiChange(field, String(seconds))
 }
 const gearModified = (role: string) => gearFields(role).some(fieldModified)
