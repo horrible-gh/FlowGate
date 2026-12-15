@@ -1,4 +1,4 @@
-"""F172-38: a chat AI asks to delete test evidence files; a person deletes or rejects them in the chat."""
+"""A chat AI asks to delete test evidence files; a person deletes or rejects them in the chat."""
 import pytest
 
 from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate modules imported first form a circular import)

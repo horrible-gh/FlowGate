@@ -181,6 +181,7 @@ def get_status(run_id: str, *, pending_q_doc_ids: Optional[list[str]] = None) ->
         "last_document_progress": run.get("last_document_progress"),
         "last_source_progress": run.get("last_source_progress"),
         "last_self_check_progress": run.get("last_self_check_progress"),
+        "last_test_record_progress": run.get("last_test_record_progress"),
         "self_check_observation": run.get("self_check_observation", "none"),
         "progress_observations": int(run.get("progress_observations") or 0),
         # the weaker liveness watermark (document/source progress OR subprocess

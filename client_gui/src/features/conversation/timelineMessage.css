@@ -1,5 +1,43 @@
-.tl-edit-input { width: 100%; min-height: 5em; box-sizing: border-box; font: inherit; }
-/* card 4 (시안 v7): small titles only — no background, border or icon; the colour tells the kind. */
+/* The inline edit has at least 6 rows (rows="6"), grows with the text (fitEditInput),
+   scrolls inside from half the screen height. The buttons below, at the right: Cancel then Save or Delete. */
+.tl-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.48;
+}
+.tl-edit-input {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius);
+  background: var(--fg2-panel);
+  color: var(--fg2-text);
+  font: inherit;
+  line-height: 1.48;
+  overflow-y: auto;
+  resize: vertical;
+}
+.tl-edit-input:focus {
+  outline: none;
+  border-color: var(--fg2-focus);
+}
+.tl-edit-input:disabled {
+  opacity: var(--fg2-control-disabled-opacity);
+}
+.tl-edit-question {
+  white-space: pre-wrap;
+}
+.tl-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* Compact cards use small titles only — no background, border or icon; the colour tells the kind. */
 .tl-quick-titles {
   display: flex;
   flex-wrap: wrap;
@@ -58,6 +96,13 @@
   background: var(--fg2-control-surface);
   padding: 7px 8px 8px;
   color: var(--fg2-control-fg);
+}
+
+/* An edited message takes the whole timeline width, whatever the length of its text. */
+.tl-bubble.is-editing {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .tl-msg--user .tl-bubble {

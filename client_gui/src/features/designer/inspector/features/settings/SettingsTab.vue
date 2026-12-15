@@ -36,7 +36,7 @@
        explanation line is drawn, in the ⚙ window either (what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
        the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
        seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's Work AI, none in the case
-       writing zone — whose window (Test run duration settings) holds Automatic cases · AI verdict [Case count | Fixed] · Time per run, and Count only while the
+       writing zone — whose window (Test run duration settings) holds Code run time · AI verdict [Case count | Fixed] · Manual check time, and Count only while the
        judgement is Pin; its rows stay in the window, so the AI tab keeps its rows. -->
   <div ref="settingsRoot" class="inspector-settings" data-test="inspector-settings" :data-source="source" :data-kind="kind" :data-status="status">
     <InspectorReadFailure v-if="errorKey" :reason="t(k(errorKey))" @retry="reload" />

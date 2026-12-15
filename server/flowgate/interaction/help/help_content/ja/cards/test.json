@@ -25,15 +25,16 @@
         "check": "必須。`code` = サーバーが run_command を実行し、終了コード0なら合格 / `manual` = 直接確認",
         "checker": "manual のとき誰が確認するか: `ai`(省略時) · `human` · `external`",
         "run_command": "code なら必須。実行ファイル1つ + 引数、リポジトリのルート。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
-        "timeout_sec": "60~1800秒、既定300秒",
+        "timeout_sec": "code ケース自身の制限時間。60~1800秒。あればこの値、なければカードのコード実行時間(auto_case_timeout_sec)",
         "required": "省略すると必須。必須ケースだけが総合判定に入る"
       },
       "legacy": "旧語 `execution_mode: manual` は人による確認(`checker: human`)として保存されます。AIセルフチェックは `check: manual` だけを書くか `checker: ai` を書きます。"
     },
     "settings": {
+      "auto_case_timeout_sec": "コード実行時間。サーバーが `check: code` ケース1つを実行するときの上限(ケースに timeout_sec がないとき)。60~1800秒。既定 = 自分の設定「コードケースの制限時間」、なければ120秒",
       "ai_judge_mode": "`case_count`: セルフチェックケースの数だけ / `fixed`: ai_judge_runs の値。既定 case_count",
       "ai_judge_runs": "fixed のときの回数。既定5",
-      "ai_judge_run_sec": "1回分の時間。AI確認の制限時間 = この値 × 回数。既定300秒"
+      "ai_judge_run_sec": "直接確認時間。`check: manual` ケース1回分。AI確認の制限時間 = この値 × 回数。既定300秒"
     }
   },
   "response": {

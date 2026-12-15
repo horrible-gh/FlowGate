@@ -75,14 +75,14 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
     expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 600 })]))
   })
 
-  it('a new code case keeps the system time limit (5 minutes) only when the read fails', async () => {
+  it('a new code case keeps the system time limit (2 minutes) only when the read fails', async () => {
     const release = server.holdTimeout()
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     await fillNewCase(w)
     release(); await settle(3)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 300 })]))
+    expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 120 })]))
   })
 })
 

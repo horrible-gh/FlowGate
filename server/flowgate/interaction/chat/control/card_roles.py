@@ -70,8 +70,11 @@ NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only t
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (default 14400); "
                 "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 300). "
-                "TS: ai_judge_mode=case_count or fixed, ai_judge_run_sec=300, "
-                "ai_judge_runs=5 (positive integer). A code case's time limit is the case's own timeout_sec, not a card setting. Times are clamped to their range. "
+                "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (default: the user's own code "
+                "case time limit, else 120), the limit of one `check: code` case the server runs when the case has no "
+                "timeout_sec of its own (a case's own timeout_sec wins); ai_judge_run_sec = manual check time, 60..1800 "
+                "seconds (default 300), one `check: manual` case judgement — × the count is the AI check limit; "
+                "ai_judge_mode=case_count or fixed, ai_judge_runs=5 (positive integer). Times are clamped to their range. "
                 "null in a change takes the default back. A default is the user's own (my settings), else the system's.")
 
 
