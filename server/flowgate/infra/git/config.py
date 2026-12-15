@@ -26,9 +26,7 @@ DEFAULT_FINALIZE_ACTION_VALUES = ("merge", "push", "wait")
 
 def _base_root_of(project_id: str) -> Optional[Path]:
     """The project's base-checkout path, or None when unresolvable."""
-    # lazy — import cycle safety; also keeps `src_root`/`db_git` reachable through the
-    # git_service facade, which existing tests monkeypatch (e.g.
-    # test_base_file_explorer_branch_0319.py) and which must reach this call.
+    # Defer the import to avoid a cycle and resolve src_root and db_git through the service.
     from flowgate.delivery.gate.merge import review as _gs
     cfg = _gs.db_git.get_config(project_id)
     project_name = _gs._project_name(project_id)

@@ -15,29 +15,10 @@ from flowgate.infra.db.connection import now_iso
 from flowgate.workspace.document.inbox.routes_common import _fail
 
 
-# ── Corrupted-body guard + body-fingerprint match (proposal 3+4) ──
-# Runs at the real-registration sites (new/edit/review — always *before* the shared
-# dry-run short-circuit, same the earlier implementation rule the other Step-5 guards already follow) so a
-# rejection never reserves a doc number, consumes a token, or writes to disk.
-#
-# Two layers over the same text, either can reject:
-#   1. fingerprint (proposal 4): if the sender attached body_sha256/body_chars for the
-#      fingerprint_field, a mismatch rejects immediately — the question-mark heuristic
-#      is skipped for that field once the fingerprint itself is being trusted/checked.
-#   2. line-based corruption (proposal 3): every other text field (and the fingerprint
-#      field when no fingerprint was sent) goes through
-#      workflow_decision_service._text_is_corrupted() — kept in that module only, per
-#      test_conversation_dry_run_0360.py:196-204's single-definition constraint.
-#
-# force_encoding_reason only bypasses layer 2 (the corruption heuristic). A layer-1
-# fingerprint mismatch is rejected regardless of force -- the fingerprint comparison
-# always runs first, so force is only ever consulted for text whose fingerprint (if
-# any was supplied) already matched.
-# task 1-3 / the review: the two notices that used to always go out in
-# Korean regardless of locale branch, and the Korean field names (see
-# _ENCODING_FIELD_LABELS["ko"] below: body/title-line) inserted verbatim into the
-# response, are split into locale-neutral internal keys.
-# Reuses the remote_tool_service._ERROR_MESSAGES pattern.
+# Check submissions before the dry-run return so a refusal never reserves a document
+# number, consumes a token, or writes a file. If a fingerprint is supplied, it must
+# match. Other fields use the shared line-by-line corruption check. A force reason
+# can override that heuristic only. Error messages and field labels use the caller's locale.
 _ENCODING_GUARD_COPY = {
     "ko": {
         "fingerprint_mismatch": (

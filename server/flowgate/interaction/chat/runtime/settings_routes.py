@@ -1,12 +1,7 @@
 """GET/PATCH /api/v1/me/chat-settings — the logged-in user's chat settings.
 
-The address carries no user identifier.  The user comes from the token and only from
-the token, so there is no URL that could name somebody else's settings in the first
-place — safer than building one and then guarding it.
-
-Both handlers are plain ``def``.  The store underneath is synchronous, and an ``async``
-handler reaching it would block the event loop for every other request; the
-static guard in tests/test_event_loop_blocking_0279.py enforces this.
+The token selects the user. The URL contains no user identifier.
+Both handlers run in the thread pool because the settings store is synchronous.
 """
 from __future__ import annotations
 
