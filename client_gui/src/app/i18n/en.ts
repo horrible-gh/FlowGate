@@ -221,6 +221,8 @@ export default {
       result_rejected: '{n} rejected',
       result_skipped: '{n} skipped',
       result_failed: '{n} failed',
+      progress_delete: 'Deleting {n}/{total}',
+      progress_reject: 'Rejecting {n}/{total}',
       unconfirmed: 'Could not confirm the result. Please check the list again.',
     },
     preview: {

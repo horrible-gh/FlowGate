@@ -386,6 +386,19 @@ export interface ConversationEvidenceDeleteGroup {
   readonly createdAt: string | null
   readonly pending: number
   readonly requests: readonly ConversationEvidenceDeleteRequest[]
+  readonly bulk?: ConversationEvidenceDeleteBulk | null
+}
+
+/** The latest bulk delete / reject of a block as the server carries it out (null when there is none). */
+export interface ConversationEvidenceDeleteBulk {
+  readonly id: string
+  readonly decision: 'delete' | 'reject'
+  readonly running: boolean
+  readonly total: number
+  readonly processed: number
+  readonly done: number
+  readonly skipped: number
+  readonly failed: number
 }
 
 /** the evidence delete requests one run made, shown as one block below that run's AI message. */
@@ -396,6 +409,7 @@ export interface EvidenceDeleteRequestActivity {
   createdAt: string | null
   pending: number
   requests: readonly ConversationEvidenceDeleteRequest[]
+  bulk?: ConversationEvidenceDeleteBulk | null
   anchor?: ActivityAnchor | null
 }
 
