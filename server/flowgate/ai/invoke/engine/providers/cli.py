@@ -54,6 +54,8 @@ from flowgate.ai.invoke.engine.runtime import (
     _mark_scratch_completed,
     _next_run_id,
     _svc,
+    no_progress_due,
+    progress_window_lock,
     _validate_scratch_manifest,
     logger,
 )
@@ -90,8 +92,14 @@ def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
     user cancel (which outranks the clock in `_classify_end_reason` and must stay
     `cancelled`), an earlier tick's claim, and a child that exited on its own between the
     poll and here. Losing any of those races means doing nothing at all.
+
+    A ``no_progress`` claim also re-reads the no-progress anchor: a progress record
+    (``runtime.note_test_record_progress``) moves it from a request thread, so the tick's
+    own verdict may already be stale. The re-check and the ``watchdog_kill`` mark happen
+    under ``progress_window_lock()`` -- the lock that record takes -- so a record either
+    lands first and wins (no kill) or lands after the mark and credits nothing.
     """
-    with _watchdog_kill_lock:
+    with _watchdog_kill_lock, progress_window_lock():
         if stop_event.is_set():
             return False
         cancel_event = run.get("cancel_event")
@@ -100,6 +108,8 @@ def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
         if run.get("watchdog_kill") is not None:
             return False
         if proc.poll() is not None:
+            return False
+        if kind == "no_progress" and not no_progress_due(run, now):
             return False
         anchor = run.get("stall_anchor_mono")
         if anchor is None:
@@ -117,6 +127,8 @@ def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
                 "document": run.get("last_document_progress"),
                 "source": run.get("last_source_progress"),
                 "self_check": run.get("last_self_check_progress"),
+                # a test_run hop's own evidence upload / result record (runtime.note_test_record_progress)
+                "test_record": run.get("last_test_record_progress"),
                 "self_check_observation": run.get("self_check_observation", "none"),
                 "stall_basis": run.get("stall_basis") or run.get("last_progress_signal") or "attempt_start",
             },
@@ -240,13 +252,17 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
 
         if moved:
             # One signal actually moving is enough — the other one
-            # standing still proves nothing about it.
-            run["stall_anchor_mono"] = now
-            run["last_progress_mono"] = now
-            run["last_progress_at"] = now_iso()
-            run["last_progress_signal"] = ",".join(moved)
-            run["stall_basis"] = run["last_progress_signal"]
-            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            # standing still proves nothing about it. Under the progress record's lock and
+            # never backwards: `now` was read before this tick's samples, and a record
+            # that landed meanwhile already holds a later anchor.
+            with progress_window_lock():
+                anchor = run.get("stall_anchor_mono")
+                run["stall_anchor_mono"] = now if anchor is None else max(anchor, now)
+                run["last_progress_mono"] = now
+                run["last_progress_at"] = now_iso()
+                run["last_progress_signal"] = ",".join(moved)
+                run["stall_basis"] = run["last_progress_signal"]
+                run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
             continue
         if not readable:
             # An unreadable sample means "unknown", not "nothing
@@ -255,12 +271,15 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
             logger.warning("ai-invoke %s: progress watchdog sample was unreadable — retrying",
                            run.get("run_id"))
             continue
-        anchor = run.get("stall_anchor_mono")
-        if anchor is None:
-            anchor = run["started_mono"]
-        if now - anchor >= float(run["timeout_sec"]):
-            return "no_progress" if _claim_watchdog_kill(
-                run, proc, stop_event, "no_progress", now) else None
+        if no_progress_due(run, now):
+            if _claim_watchdog_kill(run, proc, stop_event, "no_progress", now):
+                return "no_progress"
+            if not no_progress_due(run, now):
+                # A progress record landed between this tick's read and the claim
+                # (the claim re-reads the anchor under the record's lock): the run is
+                # moving again, so keep watching instead of giving the attempt up.
+                continue
+            return None
     return None
 
 
