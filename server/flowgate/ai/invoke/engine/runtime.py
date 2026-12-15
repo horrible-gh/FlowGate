@@ -1704,6 +1704,98 @@ def record_run_write_plan(run_id: str, write_plan: dict) -> bool:
     return db_runs.set_write_plan(run_id, write_plan)
 
 
+# The progress signal name a test_run hop's own evidence upload / result record shows up
+# under in `last_progress_signal` and `stall_basis`.
+TEST_RECORD_SIGNAL = "test_record"
+
+
+def progress_window_lock():
+    """The one lock that orders a no-progress verdict against a progress record.
+
+    ``note_test_record_progress`` moves ``stall_anchor_mono`` from a request thread, not
+    from the watchdog that judges it. Both the CLI watchdog's kill claim and the remote
+    watch's no-progress verdict re-read the anchor (``no_progress_due``) and mark
+    ``watchdog_kill`` while holding this lock, and the record checks ``watchdog_kill``
+    under it too. So a record either lands first and is seen by the verdict, or lands
+    after a verdict already made and credits nothing. It is ``_runs_lock`` itself (a
+    plain Lock): never call a verdict while already holding it.
+    """
+    return _svc()._runs_lock
+
+
+def no_progress_due(run: dict, now: float) -> bool:
+    """Has *run*'s current no-progress window run out at *now*? Reads the LATEST anchor.
+
+    A verdict taken from an anchor read earlier is stale the moment a progress record
+    lands; callers that turn this answer into a stop hold ``progress_window_lock()``
+    across this check and the claim.
+    """
+    timeout = run.get("timeout_sec")
+    if timeout is None:
+        return False
+    anchor = run.get("stall_anchor_mono")
+    if anchor is None:
+        anchor = run.get("started_mono")
+    if anchor is None:
+        return False
+    return now - anchor >= float(timeout)
+
+
+def note_test_record_progress(token: Optional[dict], ts_id: str, kind: str) -> bool:
+    """Credit a SUCCESSFUL evidence upload / result record as progress of its test_run run.
+
+    Neither request moves a signal the no-progress watchdog watches: evidence is a file
+    row on the TS (no new document seq), and a result record or overall comment updates
+    the TS/TSR records in place (no worktree path changes). A card AI busy recording its
+    results was therefore ended as ``no_progress``. The caller only gets here after the
+    request succeeded -- a refused or failed (4xx/5xx) request is never credited.
+
+    Bound exactly: a worker token (never a user session, never a chat) with action scope
+    ``test_run`` on *ts_id*, and the live run whose token it is, still on that same
+    test_run hop of that TS. Anything else is ignored. Only the no-progress window moves
+    -- the same ``stall_anchor_mono`` both the CLI watchdog and the remote watch compare
+    against; the threshold, the absolute ceiling and every other run stay as they were.
+    Returns whether a run was credited.
+    """
+    if not token or token.get("_is_user_jwt") or token.get("action_scope") != "test_run":
+        return False
+    token_id = token.get("token_id")
+    if not token_id or not ts_id or token.get("doc_ref") != ts_id:
+        return False
+    from flowgate.infra.db.connection import now_iso
+    svc = _svc()
+    # The same lock a no-progress verdict holds while it re-reads the anchor and claims
+    # the stop (``progress_window_lock``): a record never slips in between the two.
+    with progress_window_lock():
+        for run in svc._runs.values():
+            if run.get("status") == "finished" or run.get("chat_timeout_policy"):
+                continue
+            if token_id not in (run.get("current_token_id"), run.get("token_id")):
+                continue
+            hop = run.get("register_context") or {}
+            if (hop.get("action", run.get("action_scope")) != "test_run"
+                    or hop.get("doc", run.get("doc_ref")) != ts_id):
+                return False
+            if run.get("watchdog_kill") is not None:
+                # This attempt's stop was already decided (no_progress / absolute_cap)
+                # before this record landed: moving the anchor now would only make the
+                # diagnostics contradict the verdict.
+                return False
+            now, at = svc._now_mono(), now_iso()
+            run["last_test_record_progress"] = {"at": at, "kind": TEST_RECORD_SIGNAL, "record": kind}
+            run["stall_anchor_mono"] = now
+            run["last_progress_mono"] = now
+            run["last_progress_at"] = at
+            run["last_progress_signal"] = TEST_RECORD_SIGNAL
+            run["stall_basis"] = TEST_RECORD_SIGNAL
+            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            run["last_activity_at"] = at
+            run["last_activity_signal"] = TEST_RECORD_SIGNAL
+            run["activity_observations"] = int(run.get("activity_observations") or 0) + 1
+            return True
+    return False
+
+
 def is_run_live(run_id: str) -> bool:
     """Is *run_id* an admission this process still tracks and has not finished?
 

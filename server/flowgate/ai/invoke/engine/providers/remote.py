@@ -44,6 +44,8 @@ from flowgate.ai.invoke.engine.runtime import (
     _absolute_remaining_sec,
     _svc,
     logger,
+    no_progress_due,
+    progress_window_lock,
 )
 
 REMOTE_POLL_SEC = 1.0
@@ -510,6 +512,7 @@ class _RemoteProgress:
         if not self.started:
             self.started = True
             run["stall_anchor_mono"] = now
+            run["stall_basis"] = "attempt_start"
             self.next_sample = now + REMOTE_PROGRESS_INTERVAL_SEC
             return False
         if now < self.next_sample:
@@ -534,11 +537,16 @@ class _RemoteProgress:
                 self.git_mark = paths
                 moved.append("source")
         if moved:
-            run["stall_anchor_mono"] = now
-            run["last_progress_mono"] = now
-            run["last_progress_at"] = now_iso()
-            run["last_progress_signal"] = ",".join(moved)
-            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            # Under the progress record's lock and never backwards: a test_run record
+            # that landed during this sample already holds a later anchor.
+            with progress_window_lock():
+                anchor = run.get("stall_anchor_mono")
+                run["stall_anchor_mono"] = now if anchor is None else max(anchor, now)
+                run["last_progress_mono"] = now
+                run["last_progress_at"] = now_iso()
+                run["last_progress_signal"] = ",".join(moved)
+                run["stall_basis"] = run["last_progress_signal"]
+                run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
             return False
         if not readable or not run.get("timeout_sec"):
             return False
@@ -561,6 +569,24 @@ def _mark_watchdog(run: dict, kind: str) -> None:
     }
     run["timed_out"] = True
     logger.warning("ai-invoke %s: remote %s -- asking the Agent Job to stop", run.get("run_id"), kind)
+
+
+def _confirm_no_progress(run: dict) -> bool:
+    """Turn ``_RemoteProgress.stalled``'s answer into the verdict -- only if it still holds.
+
+    ``stalled`` judged from the anchor it read; a test_run hop's evidence upload / result
+    record (``runtime.note_test_record_progress``) may have moved that anchor since. The
+    anchor is re-read and ``watchdog_kill`` marked under ``progress_window_lock()`` -- the
+    lock the record takes -- so the Job is only cancelled when no record landed first,
+    and a record landing after the mark credits nothing.
+    """
+    with progress_window_lock():
+        if run.get("watchdog_kill") is not None:
+            return False
+        if not no_progress_due(run, _svc()._now_mono()):
+            return False
+        _mark_watchdog(run, "no_progress")
+        return True
 
 
 def _watch(svc, run: dict, job_id: str, attempt_id: str, info: dict) -> dict:
@@ -588,8 +614,7 @@ def _watch(svc, run: dict, job_id: str, attempt_id: str, info: dict) -> dict:
             elif _absolute_remaining_sec(run) <= 0:
                 _mark_watchdog(run, "absolute_cap")
                 reason = "absolute_cap"
-            elif progress.stalled(row["status"]):
-                _mark_watchdog(run, "no_progress")
+            elif progress.stalled(row["status"]) and _confirm_no_progress(run):
                 reason = "no_progress"
             if reason is not None:
                 svc.cancel_ai_job(job_id, attempt_id)
