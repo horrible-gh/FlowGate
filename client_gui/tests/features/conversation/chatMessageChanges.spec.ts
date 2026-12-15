@@ -40,7 +40,7 @@ describe('message changes', () => {
     expect(w.find('[data-test="tl-deleted"]').exists()).toBe(true)
   })
 
-  it('edits at full width with Ctrl+Enter to save and Esc to cancel; a deletion asks with a red 삭제', async () => {
+  it('edits at full width with Ctrl+Enter to save and Esc to cancel; a deletion asks with a red Delete button', async () => {
     const { wrapper: w } = await mountApp(TimelineMessage, { props: { turn, pending: false, failed: false, myParticipantKey: 'user:me' } })
     await w.get('[data-test="tl-more"]').trigger('click')
     await w.get('[data-test="tl-edit"]').trigger('click')
@@ -48,7 +48,7 @@ describe('message changes', () => {
     expect(w.get('.tl-bubble').classes()).toContain('is-editing')
     expect(w.get('[data-test="tl-mutate-save"]').classes()).toContain('ui-btn--primary')
     expect(w.get('[data-test="tl-mutate-cancel"]').classes()).toContain('ui-btn--secondary')
-    // 취소 comes before 저장.
+    // Cancel comes before Save.
     expect(w.findAll('.tl-edit-actions button').map((b) => b.attributes('data-test'))).toEqual(['tl-mutate-cancel', 'tl-mutate-save'])
     await w.get('[data-test="tl-edit-input"]').trigger('keydown', { key: 'Escape' })
     expect(w.find('[data-test="tl-edit-input"]').exists()).toBe(false)
@@ -72,7 +72,7 @@ describe('message changes', () => {
     expect(remove.classes()).toContain('ui-btn--danger')
     expect(remove.text()).not.toBe(w.get('[data-test="tl-mutate-cancel"]').text())
     expect(w.get('.tl-bubble').classes()).not.toContain('is-editing')
-    // Opened from the menu, the focus lands on 취소 so Esc closes the deletion without deleting.
+    // Opened from the menu, the focus lands on Cancel so Esc closes the deletion without deleting.
     await settle()
     const cancel = w.get('[data-test="tl-mutate-cancel"]')
     expect(document.activeElement).toBe(cancel.element)
@@ -92,7 +92,7 @@ describe('message changes', () => {
       return event
     }
     try {
-      // Right after ⋯ → 삭제 the focus is on BODY (TC-05): Esc still closes the deletion, and the press stops there.
+      // Right after choosing Delete in the menu the focus is on BODY: Esc still closes the deletion, and the press stops there.
       await w.get('[data-test="tl-more"]').trigger('click')
       await w.get('[data-test="tl-delete"]').trigger('click')
       await settle()
@@ -143,7 +143,7 @@ describe('message changes', () => {
     }
   })
 
-  it('keeps the Esc of another message being edited, closes on an unfolded 상세, and leaves the File search Esc while the chat is hidden', async () => {
+  it('keeps the Esc of another message being edited, closes on expanded command details, and leaves the File search Esc while the chat is hidden', async () => {
     const turnB = { ...turn, seq: 2, body: 'second' }
     const command: CommandRequestActivity = {
       kind: 'command', id: 'req-esc', runId: 'run-1', createdAt: null, command: 'npm test', cwd: 'client_gui', state: 'succeeded',
@@ -195,8 +195,8 @@ describe('message changes', () => {
       expect(msg('a').find('[data-test="tl-edit-box"]').exists()).toBe(true)
       expect(reached).toEqual([])
 
-      // A command's 상세 unfolded in place, its button focused (aria-expanded="true", no popup): Esc closes A's deletion,
-      // nothing is deleted, the 상세 stays open and no other Esc gets the press.
+      // A command's details unfolded in place, its button focused (aria-expanded="true", no popup): Esc closes A's deletion,
+      // nothing is deleted, the details stay open and no other Esc gets the press.
       const toggle = w.get('[data-test="tl-command-detail-toggle"]')
       await toggle.trigger('click')
       ;(toggle.element as HTMLElement).focus()

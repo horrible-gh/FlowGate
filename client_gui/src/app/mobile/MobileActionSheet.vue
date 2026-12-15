@@ -62,7 +62,7 @@ const props = withDefaults(
     /** The ⋯ button: the tablet menu opens under it, and pressing it does not count as outside. */
     anchor?: HTMLElement | null
     title?: string
-    /** The title line's text, e.g. 「실행 중 · 채팅 AI 응답 중」. */
+    /** The title line's text, e.g. a running Flow with a chat AI responding. */
     meta?: string
   }>(),
   { anchor: null, title: '', meta: '' },

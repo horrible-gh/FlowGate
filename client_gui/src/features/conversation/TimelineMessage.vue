@@ -8,7 +8,7 @@
     :data-speaker="isUser ? 'user' : isSystem ? 'system' : 'ai'"
     :data-seq="turn.seq || undefined"
   >
-    <!-- flowgate.v02test.0180: while the message is edited the bubble takes the whole timeline width. -->
+    <!-- While the message is edited the bubble takes the whole timeline width. -->
     <div class="tl-bubble" :class="{ 'is-editing': editing && !turn.deletedAt }">
       <div class="tl-meta">
         <span class="tl-speaker">
@@ -68,9 +68,9 @@
       <!-- A person's own input stays plain text; an AI's message is Markdown (tables, code blocks with copy) rendered by
            the shared renderer in safe mode: raw HTML is shown as text, unsafe links and every image as text only. -->
       <div v-if="turn.deletedAt" class="tl-text" data-test="tl-deleted">{{ t('gui.conversation.message.deleted') }}</div>
-      <!-- flowgate.v02test.0180 (시안 2판): the edit box starts at 6 lines, grows with the text and scrolls inside from half
+      <!-- The edit box starts at 6 lines, grows with the text and scrolls inside from half
            the screen height; it opens with the caret at the end. Ctrl/⌘+Enter saves, Esc cancels. The shared buttons sit
-           at the bottom right: 취소 (secondary) then 저장 (primary); a deletion asks with a red 삭제. -->
+           at the bottom right: Cancel (secondary) then Save (primary); deletion asks for confirmation with a red Delete button. -->
       <div v-else-if="editing || deleting" ref="editBox" class="tl-edit" :class="{ 'is-deleting': deleting }" data-test="tl-edit-box" @keydown="onEditKeydown">
         <textarea
           v-if="editing"
@@ -253,7 +253,7 @@ watch(editing, async (on) => {
   el.focus()
   el.setSelectionRange(el.value.length, el.value.length)
 })
-// Opening a deletion puts the focus on 취소 so Esc closes it and a stray Enter does not delete.
+// Opening a deletion puts the focus on Cancel so Esc closes it and a stray Enter does not delete.
 const editBox = ref<HTMLElement | null>(null)
 /** A popup layer that keeps the Esc pressed in it or on its open trigger: a dialog, a modal, a menu, a list. */
 const ESC_LAYER = '[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]'
@@ -270,7 +270,7 @@ function shownOnScreen(element: Element | null): boolean {
 }
 /**
  * The focused element is the trigger of a popup that is open (another message's ⋯, the chat list, a model picker, ⚙):
- * that popup closes on this Esc. A button that only unfolds content in place (a command's 상세, a file's 미리보기) has
+ * that popup closes on this Esc. A button that only unfolds content in place (a command's details, a file preview) has
  * `aria-expanded` too but opens no popup, so it is not one.
  */
 function opensPopup(element: Element): boolean {
@@ -298,7 +298,7 @@ function closeDeletionOn(event: KeyboardEvent): void {
   cancelMutation()
 }
 /**
- * flowgate.v02test.0180 TC-05: with the focus nowhere (BODY, right after the ⋯ menu closed) no element of the chat gets
+ * With the focus nowhere (BODY, right after the ⋯ menu closed) no element of the chat gets
  * the press, so the window takes it in the capture phase, before every document Esc (notifications, popovers, the mobile
  * back): only the deletion closes, and nothing is deleted. A press on a focused element is left to onDeleteEscapeInChat.
  */
@@ -309,7 +309,7 @@ function onDeleteEscapeUnfocused(event: KeyboardEvent): void {
   closeDeletionOn(event)
 }
 /**
- * With the focus elsewhere in the chat (a command's 상세, the composer, another message's button) the press goes to the
+ * With the focus elsewhere in the chat (a command's details, the composer, another message's button) the press goes to the
  * focused element first: one that has its own Esc keeps it (another message's edit box cancels its edit, the title input
  * reverts — they stop the press or mark it handled). Otherwise it reaches the chat panel, where the deletion closes and
  * the press stops before the panel's window or the document see it. A press outside the chat (the File tool's search,
