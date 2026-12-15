@@ -177,7 +177,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     isDisposed: () => disposed,
     isOpen: (projectId, flowId) => isOpen(projectId, flowId),
   })
-  const { isFlowReadOnly, isFlowArchived, setFlowArchived } = archive
+  const { isFlowReadOnly, isFlowShownReadOnly, isFlowArchived, setFlowArchived } = archive
 
   const tabsState = (): FlowTabsState => ({ tabs: state.tabs, activeFlowId: state.activeFlowId })
 
@@ -442,16 +442,31 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   // the run's marks of a Flow's shown Graph (run/flowRunLock.ts); the lock stays
   // whatever the Graph's load (no ready Graph: the lock alone).
-  function runMarks(flowId: string): FlowRunMarks {
+  function marksWith(flowId: string, archived: boolean): FlowRunMarks {
     const { run, known, gateSource } = runStatus(flowId)
     const marks = flowRunMarks(readyGraph(flowId), run, known, gateSource)
-    return isFlowReadOnly(flowId) ? { ...marks, lock: 'archived' } : marks
+    return archived ? { ...marks, lock: 'archived' } : marks
+  }
+
+  function runMarks(flowId: string): FlowRunMarks {
+    return marksWith(flowId, isFlowReadOnly(flowId))
+  }
+
+  // What the buttons show: the archive lock as last answered (centerArchive's shown state); a write still asks runMarks.
+  function shownMarks(flowId: string): FlowRunMarks {
+    return marksWith(flowId, isFlowShownReadOnly(flowId))
   }
 
   /** a run command goes only on a confirmed status (the phase's own buttons). */
-  function whenKnown(flowId: string, go: (run: FlowRunInfo | null) => boolean): boolean {
+  function whenKnown(flowId: string, go: (run: FlowRunInfo | null) => boolean, readOnly = isFlowReadOnly): boolean {
     const status = runStatus(flowId)
-    return !isFlowReadOnly(flowId) && status.known && go(status.run)
+    return !readOnly(flowId) && status.known && go(status.run)
+  }
+
+  // Pause / Resume / Stop shown on while the archive state is read again: they wait for that answer, as a write does.
+  async function afterArchive(flowId: string, go: (run: FlowRunInfo | null) => boolean, command: () => Promise<boolean>): Promise<boolean> {
+    if (isFlowReadOnly(flowId) && !(await archive.whenFlowWritable(flowId))) return false
+    return whenKnown(flowId, go) ? command() : false
   }
 
   const editLock = (flowId: string): FlowEditLock => runMarks(flowId).lock
@@ -519,7 +534,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     setViewSelection(view, view.selectedNodeIds.filter((id) => shown.has(id)))
   }
 
-  const titles = createCenterTitles({ state, source, readyGraph, isFlowReadOnly, isOpen, isDisposed: () => disposed })
+  const titles = createCenterTitles({ state, source, readyGraph, isFlowReadOnly, whenFlowWritable: archive.whenFlowWritable, isOpen, isDisposed: () => disposed })
 
   const reads = createCenterGraphReads({
     state,
@@ -808,8 +823,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (!node || id === null || exposed.projectId === null || load?.status !== 'ready') return null
       // the Inspector's card settings follow the run lock as the Canvas does.
       // so does the Inspector's title edit (closed when the source saves no titles).
-      const titleEdit = titles.canEditNodeTitles && !isFlowReadOnly(id) ? nodeTitleEdit(load.graph as FlowGraph, node as FlowGraphNode, runMarks(id).nodeRuns.get(node.id)) : null
-      return { projectId: exposed.projectId, graph: load.graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, runMarks(id).nodeRuns.get(node.id)) }, editLock: editLock(id), flowReadOnly: isFlowReadOnly(id), titleEdit, canApprove: canApproveFlow(id) }
+      const marks = shownMarks(id)
+      const titleEdit = titles.canEditNodeTitles && !isFlowShownReadOnly(id) ? nodeTitleEdit(load.graph as FlowGraph, node as FlowGraphNode, marks.nodeRuns.get(node.id)) : null
+      return { projectId: exposed.projectId, graph: load.graph, node: { ...node, nodeRun: cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)) }, editLock: marks.lock, flowReadOnly: isFlowShownReadOnly(id), titleEdit, canApprove: canApproveFlow(id) }
     }),
     canvasSize: computed(() => canvasSize.value),
     setProject,
@@ -883,8 +899,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       return id === null ? null : exposed.runs[id] ?? null
     }),
     // Next Step / Run All only on a confirmed idle (or no) run; Pause / Resume / Stop on a confirmed run.
+    // Shown open while the archive state is read again: the click goes in and canProceed / settle wait for the answer.
     runFlow: (flowId, mode) =>
-      whenKnown(flowId, (run) => !isRunLocked(run)) ? runControl.run(flowId, mode) : Promise.resolve(false),
+      whenKnown(flowId, (run) => !isRunLocked(run), isFlowShownReadOnly) ? runControl.run(flowId, mode) : Promise.resolve(false),
     isV01Flow: (flowId) => !!options.v01Run && readyGraph(flowId)?.ownership === 'v01',
     runV01: async (flowId, mode) => {
       const deps = options.v01Run
@@ -906,14 +923,14 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
         if (!disposed && isOpen(projectId, flowId)) refreshFlow(flowId)
       }
     },
-    stopRun: (flowId) => (whenKnown(flowId, (run) => run !== null) ? runControl.stop(flowId) : Promise.resolve(false)),
+    stopRun: (flowId) => afterArchive(flowId, (run) => run !== null, () => runControl.stop(flowId)),
     canPause: runControl.canPause,
-    pauseRun: (flowId) => (whenKnown(flowId, (run) => run !== null) ? runControl.pause(flowId) : Promise.resolve(false)),
-    resumeRun: (flowId) => (whenKnown(flowId, (run) => run !== null) ? runControl.resume(flowId) : Promise.resolve(false)),
+    pauseRun: (flowId) => afterArchive(flowId, (run) => run !== null, () => runControl.pause(flowId)),
+    resumeRun: (flowId) => afterArchive(flowId, (run) => run !== null, () => runControl.resume(flowId)),
     runMarks,
     activeRunMarks: computed(() => {
       const id = exposed.activeFlowId
-      return id === null ? NO_RUN_MARKS : runMarks(id)
+      return id === null ? NO_RUN_MARKS : shownMarks(id)
     }),
     runStatus,
     activeRunStatus: computed(() => {
@@ -954,6 +971,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     applyMultiSettings: cardEdit.applyMultiSettings,
     closeMultiSettings: cardEdit.closeMultiSettings,
     isFlowReadOnly,
+    isFlowShownReadOnly,
+    whenFlowWritable: archive.whenFlowWritable,
     isFlowArchived,
     setFlowArchived,
     canEditNodeTitles: titles.canEditNodeTitles,

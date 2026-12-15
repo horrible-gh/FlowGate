@@ -3,7 +3,7 @@ import { normalizeApiError } from '@shared/apiErrors'
 import { randomUuid } from '@shared/utils/uuid'
 import { computed, effectScope, hasInjectionContext, inject, nextTick, onScopeDispose, ref, shallowRef, watch, type EffectScope } from 'vue'
 import { documentErrorOf, runCurrentRead, runGateReceiptsRead, runGateDecide, settingsNodeRead, settingsNodeWrite, type RunCurrent, type RunGateDecision, type RunGateIntent, type SettingsContext, type SettingsNode } from '@/features/document'
-import { INSPECTOR_SELECTION } from '../inspector/inspectorHost'
+import { INSPECTOR_HOST, INSPECTOR_SELECTION, flowWritableOf, type InspectorHost } from '../inspector/inspectorHost'
 import type { InspectorTarget } from '../inspector/inspectorTarget'
 import { useInspectorEvents } from '../inspector/useInspectorResource'
 import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
@@ -108,12 +108,15 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   // of the same card mounts none. While no part is mounted but the Frame still shows this card, `selectedHold`
   // watches that selection and leaves the card when it moves (another card or kind, nothing selected, the Frame closed).
   let selectedHold: EffectScope | null = null
+  // The Host of the part that showed this card last: a decision or a change waits for its archive check.
+  let host: InspectorHost | null = null
+  const writable = flowWritableOf(() => host)
   /** The Inspector selects this card now: a part of it is mounted, or the Frame's selection is still this card. */
   const shown = () => consumers > 0 || selectedHold !== null
   /** The right to keep candidates for a request sent now: the current targetEpoch, or none once the card was left. */
   const rights = () => (shown() ? targetEpoch : NO_RIGHTS)
   function stopSelectedHold() { selectedHold?.stop(); selectedHold = null }
-  function acquire() { consumers++; stopSelectedHold() }
+  function acquire(from: InspectorHost | null = null) { consumers++; if (from) host = from; stopSelectedHold() }
   /** `selected` is the Frame's selection the releasing part lived in (null outside a Frame: the part alone shows the card). */
   function release(selected: (() => InspectorTarget | null) | null = null) {
     consumers = Math.max(0, consumers - 1)
@@ -247,6 +250,12 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   async function send(keeps: number): Promise<boolean> {
     if (!request) return false
     const saved = request
+    // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = writable(flowId)
+    if (allowed !== true && !(await allowed)) {
+      if (request === saved) request = null
+      return false
+    }
     const answer = await runGateDecide(saved.runId, nodeKey, saved.decision, saved.comment, saved.intent)
     epoch++
     run.value = answer
@@ -334,6 +343,12 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
     const prev = settings.value
     epoch++
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const allowed = writable(flowId)
+      if (allowed !== true && !(await allowed)) {
+        if (!queue.some(q => q.field === field)) setFieldState(field, null)
+        return false
+      }
       // The answer may leave the merge target views out only when the earlier ones could be carried over.
       const optIn = field !== 'merge_target_branch' && canKeepViews(prev, keeps)
       const saved = await settingsNodeWrite(flowId, nodeKey, field, value, prev?.settingsVersion, undefined, optIn ? { keepMergeTargets: true } : undefined)
@@ -476,10 +491,11 @@ export function useGateContext(target: () => InspectorTarget | null) {
   // before, or the follow-up read of such a PATCH) can no longer keep them again. A tab change on the same card is no
   // move.
   const frame = hasInjectionContext() ? inject(INSPECTOR_SELECTION, null) : null
+  const host = hasInjectionContext() ? inject(INSPECTOR_HOST, null) : null
   const selected = frame ? () => frame.target : null
   let held: ReturnType<typeof createContext> | null = null
   watch(context, value => {
-    if (held !== value) { value?.acquire(); held?.release(selected); held = value }
+    if (held !== value) { value?.acquire(host); held?.release(selected); held = value }
     if (value) void (value.hasRequest() ? value.replay() : value.reload())
   }, { immediate: true })
   onScopeDispose(() => { held?.release(selected); held = null })

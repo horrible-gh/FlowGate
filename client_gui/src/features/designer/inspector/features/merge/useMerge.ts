@@ -12,7 +12,7 @@ import {
   type CardMergeSide,
   type CardMergeState,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import {
   OPEN_CARD_MERGE_EVENT,
@@ -137,6 +137,7 @@ export interface MergeWindowState {
 
 export function useMerge(target: () => InspectorTarget | null, refresh?: () => void): MergeWindowState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const state = ref<CardMergeState | null>(null)
   const readFailed = ref(false)
   const error = ref<CardMergeError | null>(null)
@@ -257,6 +258,12 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
     if (!current || !key || !attemptId || busy.value) return
     busy.value = true
     error.value = null
+    // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = writable(current.flowId)
+    if (allowed !== true && !(await allowed)) {
+      busy.value = false
+      return
+    }
     try {
       const next = await cardMergeAct(current.flowId, current.nodeId, build(attemptId))
       picking.value = false

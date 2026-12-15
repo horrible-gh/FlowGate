@@ -89,11 +89,18 @@ const commentBy = computed(() => {
 const recordChatBy = computed(() => card.value?.view.value?.latest?.chatCaller?.name || '')
 function revertComment() { comment.value = savedComment.value; commentFailed.value = false }
 async function saveComment() {
-  if (!commentReady.value || !tsDocId.value) return
+  const docId = tsDocId.value
+  if (!commentReady.value || !docId) return
   commentSaving.value = true
   commentFailed.value = false
   try {
-    await testSpecOverallCommentSave(tsDocId.value, comment.value.trim())
+    // Not saved unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = card.value?.mayWrite() ?? false
+    if (allowed !== true && !(await allowed)) {
+      commentFailed.value = true
+      return
+    }
+    await testSpecOverallCommentSave(docId, comment.value.trim())
     await card.value?.reload()
   } catch {
     commentFailed.value = true

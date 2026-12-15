@@ -20,7 +20,7 @@ import {
   type CheckGitState,
   type ReviewDocument,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, openDocument } from '../../openDocument'
 import { useInspectorResource, type InspectorEventMatch } from '../../useInspectorResource'
@@ -103,6 +103,7 @@ export interface CheckState {
 
 export function useCheck(target: () => InspectorTarget | null): CheckState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const flowRead = <T>(read: (flowId: string) => Promise<T>) => () => {
     const flowId = target()?.flowId
     return flowId ? read(flowId) : Promise.reject(new Error('no target Flow'))
@@ -193,6 +194,12 @@ export function useCheck(target: () => InspectorTarget | null): CheckState {
     failure.value = null
     answered.value = null
     answeredStatus = undefined
+    // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = writable(current.flowId)
+    if (allowed !== true && !(await allowed)) {
+      busy.value = false
+      return false
+    }
     let ok = false
     try {
       const result = await checkApprove({ docId, choice: sent })

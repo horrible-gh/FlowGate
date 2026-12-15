@@ -138,6 +138,7 @@ export const CARD_MEMO_FAILURE_KEYS: readonly string[] = [
   'forbidden',
   'network',
   'other',
+  'archived',
 ]
 
 /**

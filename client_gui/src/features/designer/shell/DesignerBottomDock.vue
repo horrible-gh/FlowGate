@@ -20,6 +20,7 @@
         :selection="inspector?.selection() ?? null"
         :unselected="unselected"
         :save-title="inspector?.saveTitle ?? null"
+        :flow-writable="inspector?.flowWritable ?? null"
         :flow-run-lock="inspector?.flowRunLock ?? null"
         :card-run="inspector?.cardRun ?? null"
         :card-actions="inspector?.cardActions ?? null"
@@ -90,6 +91,8 @@ interface BottomDockInspector {
   readonly host: (intent: { readonly kind: string; readonly nodeId?: string; readonly tool?: string }) => void
   /** the card title save (the session's, for the Flow and card given); null = none. */
   readonly saveTitle?: DesignerCenterSession['saveNodeTitle'] | null
+  /** whether a write to the Flow may go now (the session's archive answer); null = none. */
+  readonly flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
   /** any open Flow's run lock now (the session's run marks), for the work plan windows. */
   readonly flowRunLock?: ((flowId: string) => 'run' | 'unknown' | 'archived' | null) | null
   /** any shown card's latest node run (the session's), for a WP card's plan window. */

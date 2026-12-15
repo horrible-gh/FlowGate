@@ -54,6 +54,7 @@ export default {
       forbidden: '메모를 다룰 권한이 없습니다.',
       network: '서버에 연결하지 못했습니다.',
       other: '메모를 처리하지 못했습니다.',
+      archived: '읽기 전용입니다. 보관 상태를 확인하거나 복원한 뒤 변경하세요.',
     },
   },
   en: {
@@ -108,6 +109,7 @@ export default {
       forbidden: 'You may not handle memos.',
       network: 'Could not reach the server.',
       other: 'Could not handle the memo.',
+      archived: 'Read only. Check the archive status or restore the Flow before making changes.',
     },
   },
   ja: {
@@ -162,6 +164,7 @@ export default {
       forbidden: 'メモを扱う権限がありません。',
       network: 'サーバーに接続できませんでした。',
       other: 'メモを処理できませんでした。',
+      archived: '読み取り専用です。保管状態を確認するか、フローを復元してから変更してください。',
     },
   },
 }

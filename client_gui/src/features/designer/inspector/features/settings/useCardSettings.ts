@@ -19,7 +19,7 @@ import {
   type SettingsNode,
 } from '@/features/document'
 import { aiRolePayload, type AiRoleValue } from '@/features/document'
-import { INSPECTOR_HOST, type InspectorHost } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf, type InspectorHost } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import { captureInspectorResourceContext, useInspectorFieldWrite, useInspectorResource, type InspectorEventMatch, type InspectorEventScope, type InspectorResourceStatus } from '../../useInspectorResource'
 import { cardSettingsBlockedBy, type CardSettingsBlocked, type CardSettingsFailureKind, type CardSettingsField } from './cardSettingsModel'
@@ -66,6 +66,8 @@ export interface CardSettingsState {
   readonly placing: ComputedRef<boolean>
   change(field: CardSettingsField, value: unknown): Promise<boolean>
   reload(): Promise<void>
+  /** Whether a write to the Flow may go now: the Host's archive check a change waits for (no Host: it goes). */
+  writable(flowId: string): boolean | Promise<boolean>
 }
 
 /** The Host a card's settings ask to read the Canvas again (`refresh-flow`). */
@@ -86,6 +88,7 @@ export function injectCardSettingsHost(): CardSettingsHost | null {
 export function useCardSettings(target: () => InspectorTarget | null, host?: () => InspectorHost | null): CardSettingsState {
   const injectedHost = host ? null : injectCardSettingsHost()
   const hostOf = host ?? (() => injectedHost)
+  const writable = flowWritableOf(hostOf)
   const scope = (): InspectorEventScope | null => {
     const current = target()
     const nodeKey = inspectorCardNodeKey(current)
@@ -193,17 +196,23 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
       const current = target()
       return current !== null && current.nodeType !== null && inspectorCardNodeKey(current) === null
     }),
-    change: (field, value) => {
+    change: async (field, value) => {
       const current = target()
       const reason = current?.readOnly === 'conflict' ? 'conflict' : current?.settingsReadOnly === undefined ? current?.readOnly : current.settingsReadOnly
       // 0130: once the server answered, its lock decides (an unconfirmed Canvas run status no longer holds a read card).
-      if (!current || !resource.data.value || reason || current.nodeRun?.nodeRunning || resource.data.value?.locked || resource.data.value?.settingsEditable === false) return Promise.resolve(false)
+      if (!current || !resource.data.value || reason || current.nodeRun?.nodeRunning || resource.data.value?.locked || resource.data.value?.settingsEditable === false) return false
+      // The lock shown is the last archive answer; the write goes on the current one (waited for while it is read again),
+      // and only for the card it was made on.
+      const card = cardScope()?.docId
+      const allowed = writable(current.flowId)
+      if (allowed !== true && (!(await allowed) || cardScope()?.docId !== card)) return false
       return writes.write(field, value)
     },
     reload: async () => {
       blocked.value = null
       await Promise.all([resource.reload(), choices.reload()])
     },
+    writable,
   }
 }
 
@@ -262,6 +271,7 @@ export function useSharedCardSettings(target: () => InspectorTarget | null): Car
     placing: computed(() => current.value?.state.placing.value ?? false),
     change: (field, value) => current.value?.state.change(field, value) ?? Promise.resolve(false),
     reload: () => current.value?.state.reload() ?? Promise.resolve(),
+    writable: (flowId) => current.value?.state.writable(flowId) ?? true,
   }
 }
 
