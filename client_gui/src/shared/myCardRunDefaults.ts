@@ -18,7 +18,7 @@ export const CARD_RUN_SYSTEM_DEFAULTS: Readonly<Record<CardRunDefaultsField, num
   time_limit_sec: 14400,
   verify_run_sec: 300,
   ai_judge_run_sec: 300,
-  code_case_timeout_sec: 300,
+  code_case_timeout_sec: 120,
 }
 
 /** The contract's ranges (the server's `ranges` win when it sends them). */

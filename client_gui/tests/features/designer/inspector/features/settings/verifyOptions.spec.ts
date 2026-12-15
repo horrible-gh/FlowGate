@@ -135,7 +135,7 @@ describe('verification options: strings', () => {
 
 describe('time hints: the default they show', () => {
   const i18n = prepareI18n()
-  const HINT_FIELDS: Record<CardSettingsDurationField, string> = { verify_run_sec: '검증 1회', ai_judge_run_sec: 'AI 판정 1회', time_limit_sec: '카드 1회 실행' }
+  const HINT_FIELDS: Record<CardSettingsDurationField, string> = { verify_run_sec: '검증 1회', auto_case_timeout_sec: 'code 케이스 1개', ai_judge_run_sec: 'manual 케이스 1회', time_limit_sec: '카드 1회 실행' }
   const nodeWith = (defaults: Partial<Record<CardSettingsDurationField, number>>): CardSettingsFacts => ({
     cardKind: 'run', locked: false,
     fields: Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { value: null, stored: false, default: value, choices: null }])),
@@ -152,19 +152,20 @@ describe('time hints: the default they show', () => {
     return Number(shown[1] ?? 0) * 60 + Number(shown[2] ?? 0)
   }
 
-  it('without a server default, the hints show the contract defaults (5 min, 5 min, 4 h)', () => {
+  it('without a server default, the hints show the contract defaults (5 min, 2 min, 5 min, 4 h)', () => {
     const hints = hintsFor(null)
     for (const field of DURATION_FIELDS) {
       expect(hints[field]).toContain(HINT_FIELDS[field])
       expect(minutesIn(hints[field]) * 60, field).toBe(DURATION_DEFAULT[field])
     }
     expect(hints.verify_run_sec).toContain('기본값 5분')
+    expect(hints.auto_case_timeout_sec).toContain('기본값 2분')
     expect(hints.ai_judge_run_sec).toContain('기본값 5분')
     expect(hints.time_limit_sec).toContain('기본값 4시간')
   })
 
   it('the server default is the one shown, and a change of it changes the hint', () => {
-    const own = { verify_run_sec: 600, ai_judge_run_sec: 180, time_limit_sec: 5400 }
+    const own = { verify_run_sec: 600, auto_case_timeout_sec: 240, ai_judge_run_sec: 180, time_limit_sec: 5400 }
     const hints = hintsFor(nodeWith(own))
     for (const field of DURATION_FIELDS) expect(minutesIn(hints[field]) * 60, field).toBe(own[field])
     expect(hints.time_limit_sec).toContain('기본값 1시간 30분')

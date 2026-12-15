@@ -37,7 +37,7 @@ export function instructionWritten(lines: readonly { readonly slot: string; read
   return !!lines?.some(line => line.slot === 'instruction' && line.docId !== null && line.hasBody === true)
 }
 export const SETTINGS_FIELDS = { run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'], plan: ['pre_instruction_auto'] } as const
-export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
+export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
 /** the AI tab's [Advanced ▾] — Run settings (Restart · execution time limit · review criteria), then instruction review. */
 export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'], instructionReview: ['instruction_review_ai', 'instruction_review_count'] } as const
 /**
@@ -48,11 +48,12 @@ export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_m
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
  * a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
- * none) — holding its time settings: AI verdict [Case count | Fixed] · Time per run, and Count only while the judgement is
- * fixed. They live in the window only, so the AI tab keeps its rows. Automatic cases is gone from here — a code case
- * sets its own time limit in the case window.
+ * none) — holding its time settings: Code run time (one `check: code` case without its own `timeout_sec`), AI verdict
+ * [Case count | Fixed] · Manual check time (one `check: manual` judgement), and Count only while the judgement is
+ * fixed. They live in the window only, so the AI tab keeps its rows. A code case's own time limit (case window) wins over
+ * the card's code run time.
  */
-export const TEST_GEAR_FIELDS = ['ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
+export const TEST_GEAR_FIELDS = ['auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
 /**
  * The old review count choices were None, 1, 2, or 3. The AI
  * tab's review counts are the server's (0 · 1 … the effective maximum, ai_repeat_count_max), so a maximum of 5 offers

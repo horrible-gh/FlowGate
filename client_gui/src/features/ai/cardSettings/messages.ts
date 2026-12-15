@@ -23,7 +23,8 @@ export default {
     test_time: {
       mode_case_count_hint: '자동을 뺀 케이스마다 1회씩 판정합니다',
       mode_fixed_hint: '정한 횟수만큼 판정합니다',
-      run_hint: 'AI 판정 1회 최대 시간 · 기본값 {value} · 1분~30분',
+      code_run_hint: 'code 케이스 1개 실행 최대 시간 · 케이스 자체 시간 우선 · 기본값 {value} · 1분~30분',
+      run_hint: 'manual 케이스 1회 확인 시간 · × 횟수 = AI 확인 제한 · 기본값 {value} · 1분~30분',
       runs_hint: '고정 방식의 판정 횟수 · 기본값 5회 · 사용자 정의는 1 이상의 정수',
     },
     time: { time_limit_hint: '카드 1회 실행의 최대 시간 · 기본값 {value} · 30분~4시간' },
@@ -161,7 +162,8 @@ export default {
     test_time: {
       mode_case_count_hint: 'One judgement per case, automatic cases left out',
       mode_fixed_hint: 'Judges the set number of times',
-      run_hint: 'Time per AI judgement · default {value} · 1 to 30 min',
+      code_run_hint: 'One code case · own time wins · default {value} · 1–30 min',
+      run_hint: 'Manual check × runs = AI limit · default {value} · 1–30 min',
       runs_hint: 'Fixed-mode judgements · default 5 · custom: 1 or more',
     },
     time: { time_limit_hint: 'Time per card run · default {value} · 30 min to 4 h' },
@@ -293,7 +295,8 @@ export default {
     test_time: {
       mode_case_count_hint: '自動を除くケースごとに 1 回ずつ判定します',
       mode_fixed_hint: '決めた回数だけ判定します',
-      run_hint: 'AI 判定 1 回の最大時間 · 既定値 {value} · 1~30 分',
+      code_run_hint: 'code ケース 1 つの最大実行時間 · ケース自身の時間が優先 · 既定値 {value} · 1~30 分',
+      run_hint: 'manual ケース 1 回の確認時間 · × 回数 = AI 制限 · 既定値 {value} · 1~30 分',
       runs_hint: '固定方式の判定回数 · 既定値 5 回 · ユーザー定義は 1 以上の整数',
     },
     time: { time_limit_hint: 'カード 1 回の実行の最大時間 · 既定値 {value} · 30 分~4 時間' },
