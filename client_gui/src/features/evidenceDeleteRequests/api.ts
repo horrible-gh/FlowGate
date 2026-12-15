@@ -3,7 +3,8 @@
 //   preview   GET  /api/v1/evidence-delete-requests/{id}/preview    -> { kind: text, text } | { kind: image, src } | { kind: image, download } | { kind: file }
 //   content   GET  /api/v1/evidence-delete-requests/{id}/content    (blob)
 //   decision  POST /api/v1/evidence-delete-requests/{id}/decision   { decision: delete|reject } -> { ok, request }
-//   bulk      POST /api/v1/evidence-delete-requests/decisions       { decision, items: [{ request_id }] } -> { results, counts }
+//   bulk      POST /api/v1/evidence-delete-requests/decisions       { decision, items: [{ request_id }] } -> 202 { bulk }
+//             (taken in at once, carried out by the server; the block's `bulk` shows its progress and result)
 import { normalizeApiError } from '@shared/apiErrors'
 import { downloadBlobRequest, getRequest, postRequest } from '@shared/api'
 
@@ -11,7 +12,6 @@ type Raw = Record<string, unknown>
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 const record = (value: unknown): Raw => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : {})
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
 
 export type EvidenceDeleteStatus = 'pending' | 'deleting' | 'deleted' | 'skipped' | 'rejected' | 'expired' | 'failed'
@@ -116,46 +116,39 @@ export async function evidenceDeleteRequestDecide(id: string, decision: Evidence
   return row
 }
 
-export type EvidenceDeleteBulkOutcome = 'done' | 'skipped' | 'failed'
-
-export interface EvidenceDeleteBulkResult {
+/** A block's bulk delete / reject as the server carries it out (`GET /chat-activity` `evidence_deletes[].bulk`). */
+export interface EvidenceDeleteBulk {
   readonly id: string
-  readonly outcome: EvidenceDeleteBulkOutcome
-  readonly request: EvidenceDeleteRequest | null
-  readonly code: string | null
-}
-
-export interface EvidenceDeleteBulkSummary {
   readonly decision: EvidenceDeleteDecision
-  readonly results: readonly EvidenceDeleteBulkResult[]
+  readonly running: boolean
+  readonly total: number
+  readonly processed: number
   readonly done: number
   readonly skipped: number
   readonly failed: number
 }
 
-/** The server's bulk limit; larger selections are sent in chunks of this size. */
-export const EVIDENCE_DELETE_BULK_MAX = 100
-
-export async function evidenceDeleteRequestDecideMany(decision: EvidenceDeleteDecision, ids: readonly string[]): Promise<EvidenceDeleteBulkSummary> {
-  const results: EvidenceDeleteBulkResult[] = []
-  for (let start = 0; start < ids.length; start += EVIDENCE_DELETE_BULK_MAX) {
-    const items = ids.slice(start, start + EVIDENCE_DELETE_BULK_MAX).map((id) => ({ request_id: id }))
-    const response = await postRequest<unknown>(`${base}/decisions`, { decision, items })
-    for (const raw of list(record(response.data).results)) {
-      const row = record(raw)
-      const id = text(row.request_id)
-      if (!id) continue
-      const outcome = text(row.outcome)
-      results.push({
-        id,
-        outcome: outcome === 'done' || outcome === 'skipped' ? outcome : 'failed',
-        request: toEvidenceDeleteRequest(row.request),
-        code: text(record(row.error).code) ?? text(row.error),
-      })
-    }
+export function toEvidenceDeleteBulk(raw: unknown): EvidenceDeleteBulk | null {
+  const row = record(raw)
+  const id = text(row.bulk_id)
+  const decision = text(row.decision)
+  if (!id || (decision !== 'delete' && decision !== 'reject')) return null
+  return {
+    id,
+    decision,
+    running: row.state === 'running',
+    total: whole(row.total) ?? 0,
+    processed: whole(row.processed) ?? 0,
+    done: whole(row.done) ?? 0,
+    skipped: whole(row.skipped) ?? 0,
+    failed: whole(row.failed) ?? 0,
   }
-  const count = (outcome: EvidenceDeleteBulkOutcome) => results.filter((r) => r.outcome === outcome).length
-  return { decision, results, done: count('done'), skipped: count('skipped'), failed: count('failed') }
+}
+
+/** One call for the whole selection; answers once the server took it in. */
+export async function evidenceDeleteRequestDecideMany(decision: EvidenceDeleteDecision, ids: readonly string[]): Promise<EvidenceDeleteBulk | null> {
+  const response = await postRequest<unknown>(`${base}/decisions`, { decision, items: ids.map((id) => ({ request_id: id })) })
+  return toEvidenceDeleteBulk(record(response.data).bulk)
 }
 
 export type EvidenceDeleteErrorKind = 'in_report' | 'already_decided' | 'forbidden' | 'closed' | 'invalid' | 'server' | 'network' | 'other'

@@ -54,6 +54,22 @@ def requested(api_client, run, ts, keys):
     return response.json()["requests"]
 
 
+def bulk(client, decision, ids):
+    """A bulk decision: taken in at once (202), then carried out by a thread this waits for."""
+    response = post_bulk(client, decision, ids)
+    assert response.status_code == 202, response.text
+    join_bulk_threads()
+    return response.json()["bulk"]
+
+
+def block(client, chat):
+    [group] = client.get("/api/v1/evidence-delete-requests", params={"chat_doc_id": chat["doc_id"]}).json()["groups"]
+    return group
+
+
+COUNTS = ("state", "total", "processed", "done", "skipped", "failed")
+
+
 def evidence_keys(client, ts):
     response = client.get(f"/api/v1/documents/{ts['doc_id']}/test-spec/evidence")
     assert response.status_code == 200, response.text
@@ -111,7 +127,7 @@ def test_an_approved_delete_removes_the_file_and_a_rejected_one_keeps_it(api_cli
 
 
 def test_a_file_the_report_uses_and_a_file_already_gone_are_skipped(api_client, client, admin_user, scenario, files,
-                                                                   chat_run, report_lists):
+                                                                   chat_run, report_lists, worktree_chat):
     from flowgate.delivery.verify.runs import evidence
 
     used_key, gone_key = files("a.txt", "b.txt")
@@ -120,16 +136,155 @@ def test_a_file_the_report_uses_and_a_file_already_gone_are_skipped(api_client, 
     evidence.remove(evidence.scenario(scenario["doc_id"]), gone_key, person)
     report_lists([used_key])
 
-    response = client.post("/api/v1/evidence-delete-requests/decisions",
-                           json={"decision": "delete", "items": [{"request_id": r["request_id"]} for r in rows]})
+    started = bulk(client, "delete", [r["request_id"] for r in rows])
+    group = block(client, worktree_chat)
 
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["counts"] == {"done": 0, "skipped": 2, "failed": 0}
-    assert [(r["outcome"], r["request"]["status"], r["request"]["result_code"]) for r in body["results"]] == [
-        ("skipped", "skipped", "evidence_in_report"), ("skipped", "skipped", "evidence_not_found")]
-    assert body["results"][0]["request"]["in_report"] is True
+    assert (started["decision"], started["total"]) == ("delete", 2)
+    assert [group["bulk"][k] for k in COUNTS] == ["finished", 2, 2, 0, 2, 0]
+    assert {r["request_id"]: (r["status"], r["result_code"], r["in_report"]) for r in group["requests"]} == {
+        rows[0]["request_id"]: ("skipped", "evidence_in_report", True),
+        rows[1]["request_id"]: ("skipped", "evidence_not_found", False)}
     assert evidence_keys(client, scenario) == [used_key]
+
+
+def join_bulk_threads():
+    import threading
+
+    from flowgate.delivery.verify.runs import delete_requests
+
+    for thread in threading.enumerate():
+        if thread.name.startswith(delete_requests.BULK_THREAD):
+            thread.join(60)
+
+
+def post_bulk(client, decision, ids):
+    return client.post("/api/v1/evidence-delete-requests/decisions",
+                       json={"decision": decision, "items": [{"request_id": i} for i in ids]})
+
+
+def test_a_bulk_delete_answers_before_any_file_goes_and_the_server_carries_it_out(api_client, client, scenario, files,
+                                                                                  chat_run, worktree_chat,
+                                                                                  monkeypatch):
+    import threading
+
+    from flowgate.delivery.verify.repository import evidence_delete_requests as db
+    from flowgate.delivery.verify.runs import delete_requests, evidence
+
+    keys = files("a.txt", "b.txt", "c.txt")
+    rows = requested(api_client, chat_run(), scenario, keys)
+    stored = db.get(rows[0]["request_id"])
+    copied = ("project_id", "group_id", "source_doc_id", "ai_run_id", "run_start_seq", "ts_doc_id", "expires_at")
+    extra = [db.create_pending(request_id=f"edr_{n:024x}", evidence_key=f"gone-{n}.txt", content_sha256=f"{n:064x}",
+                               filename=f"gone-{n}.txt", **{c: stored[c] for c in copied})[0] for n in range(117)]
+    ids = [r["request_id"] for r in rows + extra]  # 120 waiting requests of one block, more than the former 100
+    gate = threading.Event()
+    remove = evidence.remove_approved
+
+    def held(*args, **kwargs):  # no file goes until the test opens the gate
+        assert gate.wait(60)
+        return remove(*args, **kwargs)
+
+    monkeypatch.setattr(evidence, "remove_approved", held)
+    try:
+        response = post_bulk(client, "delete", ids)
+        during = block(client, worktree_chat)
+        again = post_bulk(client, "reject", ids[-1:])
+        single = decide(client, ids[-1])
+        recovered = delete_requests.recover_deleting(LATER)  # every row waits longer than RESUME_GRACE
+    finally:
+        gate.set()
+    join_bulk_threads()
+    after = block(client, worktree_chat)
+
+    assert response.status_code == 202, response.text
+    started = response.json()["bulk"]
+    assert (started["state"], started["total"], started["processed"]) == ("running", 120, 0)
+    assert response.json()["refused"] == []
+    assert [during["bulk"][k] for k in COUNTS] == ["running", 120, 0, 0, 0, 0]
+    assert {r["status"] for r in during["requests"]} == {"deleting"}
+    assert again.status_code == 409 and again.json()["error"]["code"] == "evidence_delete_request_bulk_running"
+    assert single.status_code == 409 and single.json()["error"]["code"] == "evidence_delete_request_busy"
+    assert recovered == 0
+    assert after["bulk"]["bulk_id"] == started["bulk_id"]
+    assert [after["bulk"][k] for k in COUNTS] == ["finished", 120, 120, 3, 117, 0]
+    statuses = {r["request_id"]: (r["status"], r["result_code"]) for r in after["requests"]}
+    assert [statuses[r["request_id"]] for r in rows] == [("deleted", None)] * 3
+    assert {statuses[r["request_id"]] for r in extra} == {("skipped", "evidence_not_found")}
+    assert evidence_keys(client, scenario) == []
+
+
+def test_a_bulk_reject_rejects_the_waiting_requests_of_each_block_on_its_own(api_client, client, scenario, files,
+                                                                           chat_run, worktree_chat):
+    from flowgate.delivery.verify.runs import delete_requests
+
+    keys = files("a.txt", "b.txt", "c.txt")
+    run = chat_run()
+    [alone] = delete_requests.create(
+        {"project_id": scenario["project_id"], "flow_id": scenario["group_id"],
+         "source_doc_id": worktree_chat["doc_id"]}, items(scenario, keys[:1]), retention_days=1,
+        card_name=lambda doc: None)["requests"]  # no run: a block of its own
+    rows = requested(api_client, run, scenario, keys[1:])
+    missing = "edr_" + "0" * 24
+
+    started = bulk(client, "reject", [alone["request_id"], *(r["request_id"] for r in rows), missing])
+    groups = {g["id"]: g for g in client.get("/api/v1/evidence-delete-requests",
+                                             params={"chat_doc_id": worktree_chat["doc_id"]}).json()["groups"]}
+
+    assert started["decision"] == "reject"
+    assert [groups[alone["request_id"]]["bulk"][k] for k in COUNTS] == ["finished", 1, 1, 1, 0, 0]
+    assert [groups[run.run_id]["bulk"][k] for k in COUNTS] == ["finished", 2, 2, 2, 0, 0]
+    assert [r["status"] for g in groups.values() for r in g["requests"]] == ["rejected"] * 3
+    assert sorted(evidence_keys(client, scenario)) == sorted(keys)
+
+
+def test_a_request_that_cannot_be_taken_in_fails_alone(api_client, client, scenario, files, chat_run, worktree_chat,
+                                                      monkeypatch):
+    from flowgate.delivery.verify.runs import delete_requests
+
+    keys = files("a.txt", "b.txt")
+    first, second = (r["request_id"] for r in requested(api_client, chat_run(), scenario, keys))
+    take_in = delete_requests._take_in
+
+    def broken(row, *args):
+        if row["request_id"] == first:
+            raise RuntimeError("database gone for a moment")
+        return take_in(row, *args)
+
+    monkeypatch.setattr(delete_requests, "_take_in", broken)
+    bulk(client, "delete", [first, second])
+    monkeypatch.setattr(delete_requests, "_take_in", take_in)
+    failed = block(client, worktree_chat)
+    bulk(client, "delete", [first])
+    retried = block(client, worktree_chat)
+
+    assert [failed["bulk"][k] for k in COUNTS] == ["finished", 2, 2, 1, 0, 1]
+    assert [retried["bulk"][k] for k in COUNTS] == ["finished", 1, 1, 1, 0, 0]
+    assert [r["status"] for r in retried["requests"]] == ["deleted", "deleted"]
+    assert evidence_keys(client, scenario) == []
+
+
+def test_a_request_being_carried_out_is_left_to_that_call(api_client, client, admin_user, scenario, files, chat_run):
+    from flowgate.delivery.verify.repository import evidence_delete_requests as db
+    from flowgate.delivery.verify.runs import delete_requests
+
+    [key] = files("a.txt")
+    [row] = requested(api_client, chat_run(), scenario, [key])
+    request_id = row["request_id"]
+    db.transition(request_id, ("pending",), "deleting", decided_by=admin_user["user_id"], decided_at=EARLIER)
+    # Another server process holds it and still beats: a bulk call whose row waits longer than RESUME_GRACE.
+    assert db.claim(request_id, "another-process", delete_requests.now_iso(), EARLIER)
+    resumed = decide(client, request_id)
+    left = delete_requests.recover_deleting(LATER)
+    still = db.get(request_id)["status"]
+    # That process stopped: its claim no longer beats and the sweep takes the request over.
+    db.release(request_id, "another-process")
+    assert db.claim(request_id, "another-process", EARLIER, EARLIER)
+    taken_over = delete_requests.recover_deleting(LATER)
+
+    assert resumed.status_code == 409 and resumed.json()["error"]["code"] == "evidence_delete_request_busy"
+    assert (left, still) == (0, "deleting")
+    assert taken_over == 1 and db.get(request_id)["status"] == "deleted"
+    assert evidence_keys(client, scenario) == []
 
 
 def test_a_request_past_its_retention_expires_and_can_no_longer_be_decided(api_client, client, worktree_chat,
@@ -140,15 +295,11 @@ def test_a_request_past_its_retention_expires_and_can_no_longer_be_decided(api_c
     [row] = requested(api_client, chat_run(), scenario, [key])
 
     expired = delete_requests.expire_due(LATER)
-    decided = client.post("/api/v1/evidence-delete-requests/decisions",
-                          json={"decision": "delete", "items": [{"request_id": row["request_id"]}]})
-    listed = client.get("/api/v1/evidence-delete-requests", params={"chat_doc_id": worktree_chat["doc_id"]})
+    bulk(client, "delete", [row["request_id"]])
+    group = block(client, worktree_chat)
 
     assert expired == 1
-    assert decided.status_code == 200
-    assert [(r["outcome"], r["error"]["code"]) for r in decided.json()["results"]] == [
-        ("skipped", "evidence_delete_request_already_decided")]
-    [group] = listed.json()["groups"]
+    assert [group["bulk"][k] for k in COUNTS] == ["finished", 1, 1, 0, 1, 0]
     assert [(r["status"], r["result_code"]) for r in group["requests"]] == [
         ("expired", "evidence_delete_request_expired")]
     assert evidence_keys(client, scenario) == [key]
@@ -213,14 +364,14 @@ def test_a_request_past_its_retention_ends_expired_when_decided_before_the_sweep
     [row] = asked["requests"]
 
     decided = decide(client, row["request_id"])
-    again = client.post("/api/v1/evidence-delete-requests/decisions",
-                        json={"decision": "delete", "items": [{"request_id": row["request_id"]}]})
+    bulk(client, "delete", [row["request_id"]])
+    again = block(client, worktree_chat)["bulk"]
     [fresh] = requested(api_client, run, scenario, [key])
 
     assert decided.status_code == 409, decided.text
     assert (decided.json()["error"]["code"], decided.json()["error"]["details"]["current_status"]) == (
         "evidence_delete_request_expired", "expired")
-    assert [r["outcome"] for r in again.json()["results"]] == ["skipped"]
+    assert (again["processed"], again["skipped"]) == (1, 1)
     assert delete_requests.expire_due(LATER) == 1  # only the fresh request was still pending
     assert fresh["request_id"] != row["request_id"]
     assert evidence_keys(client, scenario) == [key]
@@ -268,7 +419,7 @@ def test_an_approved_delete_ends_after_the_report_is_rebuilt(api_client, client,
 
 
 def test_deletes_a_stopped_process_left_deleting_are_finished_by_the_sweep(api_client, client, admin_user, scenario,
-                                                                           files, chat_run):
+                                                                           files, chat_run, monkeypatch):
     from flowgate.delivery.verify.repository import evidence_delete_requests as db
     from flowgate.delivery.verify.runs import delete_requests, evidence
 
@@ -280,6 +431,7 @@ def test_deletes_a_stopped_process_left_deleting_are_finished_by_the_sweep(api_c
     evidence.remove(evidence.scenario(scenario["doc_id"]), after_key,
                     {"user_id": admin_user["user_id"], "is_admin": True})
 
+    monkeypatch.setattr(delete_requests, "RECOVER_PAGE", 1)  # one request per page: the sweep reads every page
     untouched = delete_requests.recover_deleting(EARLIER)
     finished = delete_requests.recover_deleting(LATER)
 

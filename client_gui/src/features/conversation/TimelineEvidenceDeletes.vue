@@ -15,6 +15,7 @@
       v-if="row && bulk"
       v-model:selected="selected"
       :requests="bulkRows"
+      :bulk="activity.bulk ?? null"
       @decided="onBulkDecided"
       @update:locked="bulkLocked = $event"
     />
@@ -50,7 +51,6 @@ import {
   EVIDENCE_DELETE_REQUEST_BULK,
   EVIDENCE_DELETE_REQUEST_REFRESH,
   EVIDENCE_DELETE_REQUEST_ROW,
-  type ConversationEvidenceDeleteRequest,
   type EvidenceDeleteRequestActivity,
 } from './types'
 
@@ -65,9 +65,7 @@ const bulk = computed(() => injectedBulk?.value ?? null)
 const refresh = inject<(() => unknown) | null>(EVIDENCE_DELETE_REQUEST_REFRESH, null)
 const bulkLocked = ref(false)
 
-// Rows a bulk decision answered, until the next server read of the activity replaces them.
-const answered = ref<Record<string, ConversationEvidenceDeleteRequest>>({})
-const shown = computed(() => props.activity.requests.map((r) => answered.value[r.id] ?? r))
+const shown = computed(() => props.activity.requests)
 const selected = ref<string[]>([])
 
 const STATUSES = ['pending', 'deleting', 'deleted', 'skipped', 'rejected', 'expired', 'failed']
@@ -79,7 +77,6 @@ watch(
   () => props.activity,
   () => {
     decided.value = {}
-    answered.value = {}
     const open = new Set(props.activity.requests.filter((r) => r.status === 'pending').map((r) => r.id))
     selected.value = selected.value.filter((id) => open.has(id))
   },
@@ -112,10 +109,8 @@ function onSelect(id: string, on: boolean): void {
   selected.value = on ? [...rest, id] : rest
 }
 
-function onBulkDecided(summary: { results?: readonly { id: string; request: ConversationEvidenceDeleteRequest | null }[] } | null): void {
-  const next = { ...answered.value }
-  for (const result of summary?.results ?? []) if (result.request) next[result.id] = result.request
-  answered.value = next
+// A bulk call was taken in (or failed): the server's rows and `bulk` show the rest.
+function onBulkDecided(): void {
   void refresh?.()
 }
 </script>

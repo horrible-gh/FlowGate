@@ -10,7 +10,7 @@ User side (session; read ``project.document.read``, decide ``project.document.up
     GET  /evidence-delete-requests/{request_id}/preview     the evidence preview of the file
     GET  /evidence-delete-requests/{request_id}/content     download
     POST /evidence-delete-requests/{request_id}/decision    {"decision": "delete"|"reject"}
-    POST /evidence-delete-requests/decisions                {"decision", "items": [{"request_id"}]}
+    POST /evidence-delete-requests/decisions                {"decision", "items": [{"request_id"}]} -> 202 {bulk}
 
 The request and the decisions are exempt from the group AI-run lease (``mutation_policy``). All handlers are plain
 ``def``.
@@ -161,7 +161,7 @@ def download_evidence_delete_request(request_id: str, user: dict = Depends(get_c
 @router.post("/evidence-delete-requests/decisions")
 def decide_evidence_delete_requests(body: Any = Body(default=None), user: dict = Depends(get_current_user)):
     try:
-        return svc.decide_many(user, body)
+        return JSONResponse(status_code=202, content=svc.decide_many(user, body))
     except svc.DeleteRequestError as exc:
         return _error(exc)
 

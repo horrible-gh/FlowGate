@@ -224,6 +224,8 @@ export default {
       result_rejected: '{n}건 거절',
       result_skipped: '{n}건 건너뜀',
       result_failed: '{n}건 실패',
+      progress_delete: '삭제 중 {n}/{total}',
+      progress_reject: '거절 중 {n}/{total}',
       unconfirmed: '처리 결과를 확인하지 못했습니다. 목록을 다시 확인해 주세요.',
     },
     preview: {

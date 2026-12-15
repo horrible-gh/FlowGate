@@ -1,4 +1,4 @@
-"""Durable chat AI evidence delete requests (migration 234).
+"""Durable chat AI evidence delete requests (migration 234), their claims and bulk runs (migration 235).
 
 One row per evidence file a chat AI asked a person to delete. Every status change is a compare-and-set
 (``WHERE status IN (...)``), so two people deciding at once and the expiry sweep can never both win.
@@ -129,10 +129,97 @@ def list_expired_pending(now: str, limit: int = 200) -> list[dict]:
     )
 
 
-def list_deleting(updated_before: str, limit: int = 200) -> list[dict]:
-    """Approved deletes not finished since ``updated_before`` (a process stopped, or the report was not rebuilt)."""
+def list_deleting(updated_before: str, limit: int = 200, after: Optional[tuple[str, str]] = None) -> list[dict]:
+    """Approved deletes not finished since ``updated_before`` (a process stopped, or the report was not rebuilt), in
+    ``(updated_at, request_id)`` order; ``after``: only the rows past that position (the next page)."""
+    where, params = "status = 'deleting' AND updated_at <= ?", [updated_before]
+    if after is not None:
+        where += " AND (updated_at > ? OR (updated_at = ? AND request_id > ?))"
+        params += [after[0], after[0], after[1]]
     return get_store()._fetch_all(
-        "SELECT * FROM evidence_delete_requests WHERE status = 'deleting' AND updated_at <= ? "
-        "ORDER BY updated_at ASC LIMIT ?",
-        [updated_before, int(limit)],
+        f"SELECT * FROM evidence_delete_requests WHERE {where} ORDER BY updated_at ASC, request_id ASC LIMIT ?",
+        [*params, int(limit)],
     )
+
+
+# ── who carries a request out now, and each chat block's latest bulk run (migration 235) ─────────────────────────
+# Both live in the database so every server process sees them. A holder keeps its rows alive with ``heartbeat_at``;
+# a row whose heartbeat is at or before the caller's ``stale_before`` belongs to a process that stopped.
+
+def claim(request_id: str, owner: str, now: str, stale_before: str) -> bool:
+    """Take the request for ``owner``; False while another holder's heartbeat is after ``stale_before``."""
+    store = get_store()
+    with store.transaction():
+        store._execute_affected("DELETE FROM evidence_delete_claims WHERE request_id = ? AND heartbeat_at <= ?",
+                                [request_id, stale_before])
+        return store.insert_isolated(
+            "INSERT INTO evidence_delete_claims (request_id, owner, heartbeat_at) VALUES (?, ?, ?)",
+            [request_id, owner, now], "fg_edc_ins")
+
+
+def release(request_id: str, owner: str) -> None:
+    get_store()._execute_affected("DELETE FROM evidence_delete_claims WHERE request_id = ? AND owner = ?",
+                                  [request_id, owner])
+
+
+def touch_claims(owner: str, now: str) -> None:
+    get_store()._execute_affected("UPDATE evidence_delete_claims SET heartbeat_at = ? WHERE owner = ?", [now, owner])
+
+
+_BULK_COLUMNS = ("bulk_id", "source_doc_id", "block_id", "project_id", "group_id", "decision", "state", "total",
+                 "processed", "done", "skipped", "failed", "started_at", "finished_at", "heartbeat_at")
+BULK_OUTCOMES = ("done", "skipped", "failed")
+
+
+def start_bulk(stale_before: str, **values) -> bool:
+    """Make ``values`` the block's (``source_doc_id``, ``block_id``) latest bulk run, ``running`` with zero counts.
+    False while the block's current run is ``running`` with a heartbeat after ``stale_before``."""
+    row = {key: values.get(key) for key in _BULK_COLUMNS}
+    row.update(state="running", processed=0, done=0, skipped=0, failed=0, finished_at=None,
+               heartbeat_at=row["started_at"], total=int(row["total"] or 0))
+    changed = [key for key in _BULK_COLUMNS if key not in ("source_doc_id", "block_id")]
+    store = get_store()
+    with store.transaction():
+        if store._execute_affected(
+                f"UPDATE evidence_delete_bulk_runs SET {', '.join(f'{key} = ?' for key in changed)} "
+                "WHERE source_doc_id = ? AND block_id = ? AND (state <> 'running' OR heartbeat_at <= ?)",
+                [*(row[key] for key in changed), row["source_doc_id"], row["block_id"], stale_before]):
+            return True
+        return store.insert_isolated(
+            f"INSERT INTO evidence_delete_bulk_runs ({', '.join(_BULK_COLUMNS)}) "
+            f"VALUES ({', '.join('?' for _ in _BULK_COLUMNS)})",
+            [row[key] for key in _BULK_COLUMNS], "fg_edb_ins")
+
+
+def drop_bulk(bulk_id: str) -> None:
+    get_store()._execute_affected("DELETE FROM evidence_delete_bulk_runs WHERE bulk_id = ?", [bulk_id])
+
+
+def count_bulk(bulk_id: str, outcome: str, now: str) -> None:
+    """One more request of the run ended ``outcome`` (done | skipped | failed)."""
+    if outcome not in BULK_OUTCOMES:
+        raise ValueError(f"not a bulk outcome: {outcome!r}")
+    get_store()._execute_affected(
+        f"UPDATE evidence_delete_bulk_runs SET {outcome} = {outcome} + 1, processed = processed + 1, "
+        "heartbeat_at = ? WHERE bulk_id = ?", [now, bulk_id])
+
+
+def touch_bulk(bulk_id: str, now: str) -> None:
+    get_store()._execute_affected(
+        "UPDATE evidence_delete_bulk_runs SET heartbeat_at = ? WHERE bulk_id = ? AND state = 'running'",
+        [now, bulk_id])
+
+
+def finish_bulk(bulk_id: str, now: str) -> None:
+    get_store()._execute_affected(
+        "UPDATE evidence_delete_bulk_runs SET state = 'finished', finished_at = ?, heartbeat_at = ? "
+        "WHERE bulk_id = ? AND state = 'running'", [now, now, bulk_id])
+
+
+def get_bulk(bulk_id: str) -> Optional[dict]:
+    return get_store()._fetch_one("SELECT * FROM evidence_delete_bulk_runs WHERE bulk_id = ?", [bulk_id])
+
+
+def bulks_for_source_doc(doc_id: str) -> list[dict]:
+    """The latest bulk run of each block of one chat."""
+    return get_store()._fetch_all("SELECT * FROM evidence_delete_bulk_runs WHERE source_doc_id = ?", [doc_id])
