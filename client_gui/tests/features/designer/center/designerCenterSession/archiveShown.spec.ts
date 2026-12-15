@@ -1,5 +1,5 @@
-// F190-4: a background Canvas read asks the archive state again. The buttons keep the last answer meanwhile (no flicker);
-// a run or a write still waits for that answer, a failed read shows the lock.
+// Keep the last archive state visible during a Canvas refresh. Runs and writes wait for
+// the new state, and a failed refresh locks the controls.
 import { describe, expect, it } from 'vitest'
 import { toInspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { deferred, type Deferred } from '@testkit/time/deferred'

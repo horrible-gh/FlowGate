@@ -14,9 +14,8 @@ import { answerReadsNotFound } from '@testkit/seed/features/designer/inspector/s
 import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import { settle } from '@testkit/time/settle'
 
-// F190-4: the Inspector shows the archive lock as last answered (kept while the Flow's archive state is read again), so a
-// write the screen lets through asks the Host's archive answer before it is sent: it waits while that state is read
-// again, goes on "open", and is not sent on "archived" or no answer.
+// The Inspector keeps showing the last archive state during a refresh. A write waits
+// for the host to confirm the Flow is open and is blocked if that check fails.
 
 const PROJECT = 'flowgate'
 const FLOW = 'flowgate.plan'
