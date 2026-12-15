@@ -60,7 +60,7 @@ def _newest_meta(doc_id):
 
 
 def test_overall_comment_keeps_its_own_writer_and_time(client, spec_ts, admin_user):
-    """F172-16: the report window shows who saved the comment and when, not the newest case result's recorder."""
+    """The report window shows who saved the comment and when, not the newest case result's recorder."""
     from flowgate.delivery.verify.runs import service
     client.post("/api/v1/documents/test-results", json={"doc_id": spec_ts["doc_id"], "results": MANUAL_PASS})
 

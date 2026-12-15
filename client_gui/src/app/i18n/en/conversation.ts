@@ -369,6 +369,8 @@ export default {
       mention_copied: 'Mention copied',
       settings_failed: 'Could not save chat settings',
       source_mode_failed: 'Could not change the AI source mode',
+      // The Flow's chat settings could not be read; the next call reads them again (else it goes read-only).
+      settings_read_failed: 'Could not load the chat settings. They are read again before the next AI call, which runs read-only if that fails too',
       checkpoint_failed: 'Could not save the AI context start',
       chat_ai_save_failed: 'Could not save the AI choice of this chat',
       chat_ai_fallback: 'This chat\'s AI is not available; switched to the default AI',

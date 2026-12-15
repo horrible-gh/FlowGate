@@ -73,11 +73,10 @@ export interface DocumentHistory {
   readonly docId: string
   readonly record: DocumentRecord
   /**
-   * As the server sends them: newest first (the earlier change F2-2 — O3 the earlier implementation checked the document read;
-   * the F1 note "as stored, oldest first" was wrong). The window orders by time itself (documentHistoryTimeline).
+   * As the server sends them: newest first. The window orders by time itself (documentHistoryTimeline).
    */
   readonly reviews: readonly DocumentHistoryReview[]
-  /** As stored: oldest first (O3 §4-4). */
+  /** As stored: oldest first. */
   readonly rejections: readonly DocumentHistoryRejection[]
 }
 

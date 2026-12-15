@@ -107,6 +107,8 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
    *
    * An undecided message stays kept in this browser until its action settles: a reload meanwhile sends it again (same
    * key) and settles it then. Settled, it acts on the chat open at that moment, and a stop pressed while it waited holds.
+   *
+   * Off screen the call carries the mode of the Flow the message was sent in (`scope`; none: read_only).
    */
   function runSendAction(chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, scope: ConversationScope | null, action: SendAction | undefined): void {
     const seq = acceptedSeqs.get(item.localId) ?? null
@@ -114,7 +116,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     if (ctx.disposed) return
     if (action) {
       takePins(item.localId, action)
-      runAction(action, chatId, gen, trace, item, seq)
+      runAction(action, chatId, gen, trace, item, seq, scope)
       return
     }
     const userId = draftUserId()
@@ -127,7 +129,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       settleStoredSend(item.localId)
       takePins(item.localId, settled)
       const open = isCurrentChat(chatId, ctx.chatGen)
-      runAction(settled, chatId, open ? ctx.chatGen : gen, trace, item, seq, scope?.groupId)
+      runAction(settled, chatId, open ? ctx.chatGen : gen, trace, item, seq, scope, scope?.groupId)
     })
   }
 
@@ -139,8 +141,12 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     if (pins) pins.sendAction = action
   }
 
-  /** `activity`: the Flow whose "answering" activity shows until the AI call is started (an action settled late). */
-  function runAction(action: SendAction, chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, seq: number | null, activity?: string): void {
+  /**
+   * `scope`: the Flow the message was sent in (its mode goes with an off-screen call). `activity`: the Flow whose
+   * "answering" activity shows until the AI call is started (an action settled late).
+   */
+  function runAction(action: SendAction, chatId: string, gen: number, trace: SubmissionTrace, item: PendingTurn, seq: number | null,
+    scope: ConversationScope | null, activity?: string): void {
     const onScreen = isCurrentChat(chatId, gen)
     if (action !== 'invoke_ai') stoppedSends.delete(item.localId)
     if (action === 'copy_mention') {
@@ -161,7 +167,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       else {
         const finish = activity ? beginChatActivity(activity) : () => {}
         const call: Promise<unknown> = onScreen ? ctx.startAiRun(item.providerId, item.providerOrigin, forSeq)
-          : ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq)
+          : ctx.startAiRunOffScreen(chatId, gen, item.providerId, item.providerOrigin, forSeq, { scope })
         void call.finally(finish)
       }
     }

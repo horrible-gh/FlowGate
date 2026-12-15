@@ -97,7 +97,7 @@ def test_an_approved_fail_report_is_rejected_by_a_person_afterwards(client, card
 @pytest.mark.parametrize("setup", PERSON_APPROVES)
 def test_a_report_a_person_approved_completes_the_card_whatever_its_result(client, card_flow, admin_user,  # noqa: F811
                                                                           running, source, setup):
-    """F172-24: the card's completion of a person's ✓ asks the report's body alone, as the ✓ did: the test card is
+    """The card's completion of a person's ✓ asks the report's body alone, as the ✓ did: the test card is
     done and the next card opens whatever the result (FAIL, stale, none, a case result missing, another run)."""
     setup(running["scenario"], running["report"], source)
     in_review(running)
@@ -112,7 +112,7 @@ def test_a_report_a_person_approved_completes_the_card_whatever_its_result(clien
 @pytest.mark.parametrize("setup", PERSON_APPROVES)
 def test_a_person_approves_the_report_and_its_scenario_on_the_body_alone_and_the_card_goes_on(
         client, card_flow, admin_user, source, ai_starts, report_approval_asset_probe, setup):  # noqa: F811
-    """F172-24: on a two-stage card a person's ✓ on the report approves the scenario (TS) not approved yet with it,
+    """On a two-stage card a person's ✓ on the report approves the scenario (TS) not approved yet with it,
     both on their body alone. The scenario's automated case has no test file in the source and the report has no
     finished result: no test run is admitted, the asset check (``ts_automation_assets``) is never asked, the ✓ is
     stored, the test card is done and the next card opens."""

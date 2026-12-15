@@ -328,6 +328,7 @@ def _start_acquire_lease(
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
     continuation_instruction_mode, continuation_auto_approve_item_seqs, continuation_locale,
     completion_oracle, graph_exec_id, graph_attempt_id, graph_execution_hooks, chat_followup=False,
+    client_source_access_mode=None,
     **_rest,
 ) -> dict:
     # (rejection 1-2) - a PROJECT-scoped run has no group of its own, so it
@@ -360,7 +361,9 @@ def _start_acquire_lease(
         source_access, deferred, card_read = token_service.resolve_chat_call_access(
             issued_to, project_id, group_id,
             token_service.CARD_RUN_REFUSE if chat_followup else token_service.CARD_RUN_DOWNGRADE,
-            continuation_locale)
+            continuation_locale,
+            # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
+            client_mode=None if chat_followup else client_source_access_mode)
         read_chat = source_access == "read" and not deferred
     if not project_scoped:
         _refuse_frozen_group(group_id)

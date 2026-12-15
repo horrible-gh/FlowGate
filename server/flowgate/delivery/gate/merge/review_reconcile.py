@@ -108,7 +108,7 @@ def reconcile_push_session(merge_id: int, trigger: str = "periodic") -> Optional
             # which skips the due check) with an exponential back-off; the cumulative
             # reconcile_attempt_count keeps counting for the earlier implementation. A round whose budget is already
             # spent is not counted again — it is parked below without any remote contact.
-            # (review rej_01M6ZWFPF1E6JE2M): the claim was taken before the lock and
+            # The claim was taken before the lock and
             # may have been lost while this call waited for it (lease expired, another
             # instance took over). It is fenced HERE, before the first change under the lock
             # (cycle counters, preservation gate, remote contact). Every later session write

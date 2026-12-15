@@ -91,7 +91,7 @@ function openImage(key: string) {
   openKey.value = key
   for (const kind of testEvidenceKinds) if (kind !== props.kind) void props.evidence.loadPreviews(kind)
 }
-const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value)
+const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value || props.evidence.locked.value)
 onMounted(() => { void props.evidence.loadPreviews(props.kind); shell.value?.bringToFront() })
 onBeforeUnmount(() => props.evidence.forgetPreviews(props.kind))
 function choose(event: Event) { const input = event.target as HTMLInputElement; void props.evidence.upload(Array.from(input.files ?? []), props.kind); input.value = '' }

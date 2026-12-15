@@ -118,7 +118,7 @@ def test_approval_moves_a_draft_to_reviewed(client, card_flow, admin_user):
 
 
 def test_startup_supersedes_a_report_draft_a_retry_left_on_no_line(card_flow, admin_user):
-    """F178-2: a retry before ``retire_replaced_draft`` moved the report line to a new draft and left the old one alive
+    """A retry before ``retire_replaced_draft`` moved the report line to a new draft and left the old one alive
     on no line. The startup cleanup supersedes it with the line's report; a line's document, a card draft with a body
     and a person's document stay."""
     from flowgate.flow.card.documents import document_access, lines, repository, slots
@@ -148,7 +148,7 @@ def test_startup_supersedes_a_report_draft_a_retry_left_on_no_line(card_flow, ad
 
 
 def test_startup_keeps_a_report_draft_another_line_shows_through_its_supersede_chain(card_flow, admin_user):
-    """F178-2 rework: a blank card draft no line stores but another card's line shows (the live end of that line's
+    """A blank card draft no line stores but another card's line shows (the live end of that line's
     supersede chain) is not an orphan, even when its own card's line shows a newer report."""
     from flowgate.flow.card.documents import document_access, lines, repository, slots
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -174,7 +174,7 @@ def test_startup_keeps_a_report_draft_another_line_shows_through_its_supersede_c
 
 def test_startup_cleanup_failure_names_the_flow_and_reaches_the_server_log_file(card_flow, admin_user, fail_orphan_draft_scan,
                                                                                  tmp_path):
-    """F178-2 rework: ``lines``' records reach LogAssist's file handler (``logs/default.log``), and a Flow whose cleanup
+    """``lines``' records reach LogAssist's file handler (``logs/default.log``), and a Flow whose cleanup
     fails is handed back to the startup summary."""
     import logging
 

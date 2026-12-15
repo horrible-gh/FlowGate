@@ -1,6 +1,6 @@
 export type { AiRole, AiRoleValue, AiRoleOption, AiAccountRole, MyAiRoles, AiRoleValues, CardAiRole, CardAiRoles } from './roles/types'
 
-// AI Settings types (v0.2 the earlier change the earlier implementation, product semantics the earlier change the earlier implementation)
+// AI Settings types
 
 export type ProviderExecType = 'cli' | 'api'
 // Where the AI runs: FlowGate itself (local) or a receiving Agent on another machine (remote).

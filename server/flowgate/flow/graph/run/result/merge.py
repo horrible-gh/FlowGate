@@ -1,12 +1,12 @@
 """an approved code node is done only once its attempt's result is merged into the Flow's branch.
 
-A card's approval (``review_approved``, the card approved as a whole, 0056) of a node whose active attempt worked in
+A card's approval (``review_approved``, the card approved as a whole) of a node whose active attempt worked in
 a Git worktree is held back (``defer_done``, inside the approval's Flow guard): the node stays in review, its
 attempt's ``integration_status`` becomes ``pending`` and the integration is requested after the commit (the step's
 jobs). A gate, a node with no attempt, an attempt never prepared and a document-only attempt are done at once.
-F172-27: so is a test card's attempt (``_test_card``): it runs a scenario and writes a report, it has no code result
+So is a test card's attempt (``_test_card``): it runs a scenario and writes a report, it has no code result
 to merge, so it never becomes ``pending`` and shows no merge row; its ended worktree is removed after the approval's
-commit (``workspace.cleanup_ended``, the same D-1a-0 check). A test card's attempt approved before and still waiting
+commit (``workspace.cleanup_ended``, the same source-preservation check). A test card's attempt approved before and still waiting
 (``pending`` / ``failed`` / ``conflict``) is done by the Flow's drain with no merge (``_drop_test_merge``): its merge
 session, if one is open, is aborted first as a Stop's is (``merge --abort`` under G, never ``reset --hard``), its
 integration goes back to ``none`` (``test_card_no_merge``) and its held approval is applied; its own commits and files
@@ -15,7 +15,7 @@ merge in flight under G) goes on to its end first.
 
 (lines): "the group branch / worktree" below is the branch of the attempt's line. An attempt whose workspace
 record names a line branch (line N >= 2, ``execution.lines``) is merged into ``<Flow branch>_0N`` in that line's own
-worktree; any other (line 1, prepared before F116-3) into the Flow branch in the group worktree, as before. The merge
+worktree; any other (line 1 or an attempt without a recorded line branch) into the Flow branch in the group worktree, as before. The merge
 queue is the line branch (line 1 keeps the order-free drain it had, ``lines.queue_key``): the drain takes the merges
 of one line in attempt order, one at a time. An earlier merge of the
 line that is not done -- whether it still waits after its turn in the pass or the pass does not ask it at all (a
@@ -37,8 +37,7 @@ Flow guard and DB transaction (``integrate``):
 
 (a) only while the run is running / paused / idle and the attempt active and ``pending`` — a stopping run starts
     none. An idle run (a person's approval on it) goes running first (``_wake``: the integration hold ``idle``), so
-    the run is working, locked and may be stopped while its integration waits or runs. 0083 WP-3 rework (the earlier implementation
-    revision): a person's approval whose propagation an idle run admits at once (``command.approval_wakes``) wakes the run
+    the run is working, locked and may be stopped while its integration waits or runs. A person's approval whose propagation an idle run admits at once (``command.approval_wakes``) wakes the run
     in its own guard (``run_apply.apply_decision``, cause ``work_resumed``) before this, so no idle hold is taken and
     (e) opens the next cards with no further resume; the idle hold is left to the integrations no approval woke for
     (a step's, the next command's drain, the server start);
@@ -52,7 +51,7 @@ Flow guard and DB transaction (``integrate``):
     merged into the group worktree with a merge commit (``branches.merge_no_ff``, --no-ff), so the result commit
     stays a parent on the group branch;
 (e) once G is released, in one Flow guard: ``integrated_commit``, ``integrated``, the held approval applied (the
-    node done, its attempt ended, the candidates recomputed and the free slots refilled — the earlier implementation / the earlier implementation); then, outside
+    node done, its attempt ended, the candidates recomputed and the free slots refilled); then, outside
     the guard, the ended attempt's worktree and branch are removed (``workspace.cleanup_ended``).
 
 The integration hold (a run status event of the cause ``integration_hold``; it ends with ``integration_hold_end`` or
@@ -147,7 +146,7 @@ HOLD_IDLE, HOLD_RESUME, HOLD_COMMAND = "idle", "resume", "command:"
 CONFLICT_DEFERRED = "conflict_deferred"
 RESOLVE_REQUESTED = "resolve_requested"
 DEFERRED = "deferred"                                       # a ``_merge`` outcome only, never recorded
-# F172-27: a test card's waiting merge dropped (``_drop_test_merge``): its integration goes back to ``none`` with this
+# A test card's waiting merge dropped (``_drop_test_merge``): its integration goes back to ``none`` with this
 # reason, and ``_finish`` tells it by this outcome (never recorded as a status).
 TEST_CARD_NO_MERGE = "test_card_no_merge"
 MERGE_SKIPPED = "merge_skipped"
@@ -165,7 +164,7 @@ def needs_integration(row: dict) -> bool:
 
 
 def _test_card(ctx, key: str) -> bool:
-    """F172-27: a test card (TS: scenario and test report, ``slots.is_test_card``) changes no source, so its attempt
+    """A test card (TS: scenario and test report, ``slots.is_test_card``) changes no source, so its attempt
     has nothing to merge even when it worked in a worktree: its approval is never held for a merge."""
     from flowgate.flow.card.documents import slots
     node = ctx.node_rows.get(key) or {}
@@ -239,7 +238,7 @@ def blocked_by(row: Optional[dict]) -> Optional[str]:
 
 def _session_blocks_row(session: dict, row: dict) -> bool:
     """``_session_blocks`` for the node run ``row`` (its active attempt's merge target); a target that cannot be read
-    counts as held, as before F116-3."""
+    counts as held."""
     try:
         active = _active(row["run_id"], row["node_key"])
         current = workspace.attempt(active["attempt_id"]) if active else None
@@ -355,11 +354,11 @@ def defer_done(ctx, d) -> bool:
             continue
         if _test_card(ctx, key):
             if _status(row) == NONE:
-                # F172-27: a test card has nothing to merge, its approval makes it done at once; its ended worktree
+                # A test card has nothing to merge, its approval makes it done at once; its ended worktree
                 # goes after the commit (the attempt ends in this decision; ``cleanup_ended`` checks it did)
                 ctx.jobs.append(lambda a=attempt_id: workspace.cleanup_ended(a))
                 continue
-            # one approved before F172-27 still waits for a merge: the drain ends it with no merge (``_drop_test_merge``)
+            # an attempt with a previously recorded merge wait: the drain ends it with no merge (``_drop_test_merge``)
             deferred = requested = True
             continue
         deferred = True
@@ -463,7 +462,7 @@ def _join_card(row: Optional[dict]) -> bool:
 def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]]:
     """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. The attempt's line
     branch and worktree when its workspace record names one (``lines.merge_branch``), else the group worktree and
-    branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere.
+    branch (line 1, an attempt without a recorded line branch). A record naming another Flow's branch merges nowhere.
     A join card's attempt merges its incoming lines into its own line's branch and worktree
     (``join.target_root``)."""
     if _join_card(row):
@@ -647,7 +646,10 @@ def _merge_commit_of(root: Path, result: str) -> Optional[str]:
 def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped: bool = False) -> str:
     """(e) in one Flow guard: integrated, the held approval applied (done, the attempt ended, the run settled). A
     run holding for its integrations keeps the done's propagation waiting and opens nothing. a join card's
-    attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``)."""
+    attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``). With ``merge_skipped``
+    (a test card's waiting merge dropped with no merge in flight) the integration goes back to ``none``
+    (``TEST_CARD_NO_MERGE``, no merge commit) instead, only while the run may open (never on a stopping run: its
+    Stop invalidates the attempt), and the outcome is ``MERGE_SKIPPED``."""
     from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
     row = workspace.attempt(attempt_id)
     if not row:
@@ -716,8 +718,7 @@ def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped
 
 def _completed(ctx, node: dict) -> bool:
     """(T-1): the held approval is applied only for the node's completion record (an existing
-    run's approved result counts, ``card_completion_ports.completion_of``). the earlier change the earlier implementation rework
-    (rej_01M6DQW6YF0SCQ5D P1): and only on the one completion condition every ``review_approved`` asks
+    run's approved result counts, ``card_completion_ports.completion_of``). Use the same completion condition every ``review_approved`` asks
     (``result_binder.completion_ready``), judged here in the same Flow guard right before the done — the card's required
     outputs (an instruction put back in review while the merge waited or its conflict was resolved holds the node) and no
     review of the result waiting; the merge itself is done (``merged``)."""
@@ -737,7 +738,7 @@ def _settle_closed(row: dict, expect) -> str:
 
 
 def _drop_test_merge(attempt_id: str) -> str:
-    """F172-27: a test card's attempt approved before F172-27 and still waiting for a merge it never needs is done with
+    """A test card's already approved attempt still waiting for a merge it never needs is done with
     no merge. ``pending`` / ``failed`` and a conflict with no session (``conflict_deferred``) hold no merge in flight:
     the integration goes back to ``none`` and the held approval is applied (``_finish``, ``merge_skipped``). A conflict
     whose session is open has it aborted first as a Stop's is (its automatic resolution stopped, then
@@ -745,7 +746,7 @@ def _drop_test_merge(attempt_id: str) -> str:
     session it cannot abort (G busy, the abort refused) stays open and the attempt waits for the next pass, and a
     person's commit that closed it first ends the attempt as that merge (``_settle_closed``). An ``integrating`` one
     (a merge in flight under G) is left to its end. The attempt's own commits and files stay on its ref / in its tree;
-    its worktree is removed only by the D-1a-0 check (``workspace.cleanup_ended``). Returns ``MERGE_SKIPPED``,
+    its worktree is removed only by the source-preservation check (``workspace.cleanup_ended``). Returns ``MERGE_SKIPPED``,
     ``INTEGRATED`` (that commit) or ``SKIPPED``."""
     row = workspace.attempt(attempt_id)
     if not row or row["status"] != "active" or _join_card(row) or not workspace.test_card_attempt(row):
@@ -776,7 +777,7 @@ def _drop_test_merge(attempt_id: str) -> str:
 
 
 def _drop_test_merges(flow_id: str) -> bool:
-    """F172-27, at each drain pass start (``retry``, the drain owner): every test card attempt of the run still waiting
+    """At each drain pass start (``retry``, the drain owner): every test card attempt of the run still waiting
     for a merge goes through ``_drop_test_merge``, in attempt order, before any merge is asked — so it never holds its
     line's later merges either. True when one ended (the pass repeats)."""
     run = run_store.active_run(flow_id)
@@ -1084,7 +1085,7 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
                 _again.pop(flow_id, None)
             reclaim_integrating(flow_id, drain_owner=True)     # (D2): the integrating ones a failure left
             aborted = _closed_conflicts(flow_id)
-            progressed = _drop_test_merges(flow_id)          # F172-27: a test card's waiting merge, never merged
+            progressed = _drop_test_merges(flow_id)          # a test card's waiting merge, never merged
             with _drain_lock:
                 _skips[flow_id] |= aborted
                 skip = set(_skips[flow_id])

@@ -22,7 +22,7 @@ import {
   type TestSpecView,
 } from '@/features/document'
 import { cardDocumentContext, openDocument } from '../../openDocument'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import {
   useInspectorResource,
   type InspectorEventMatch,
@@ -205,7 +205,8 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   watch(() => view.value?.tsDocId ?? null, (id) => { if (id && id !== docId()) void guard.reload() })
 
   const availabilityInput = () => ({
-      readOnly: target()?.readOnly ?? null,
+      // the test card's view lock (testCardReadOnly in testCardSession.ts)
+      readOnly: inspectorCardWorkReadOnly(target()),
       // An unanswered guard read does not block: the server refuses on the same facts.
       groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true,
@@ -258,7 +259,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   }
 
   function testSpecRunDisabledReasonForCase(operation: 'rerunCase' | 'resultEntry' = 'rerunCase'): string | null {
-    const input = { readOnly: target()?.readOnly ?? null, groupDisposed: guard.data.value?.groupDisposed === true,
+    const input = { readOnly: inspectorCardWorkReadOnly(target()), groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true, writing: writing(), denied: denied.value, busy: busy.value !== null,
       // an approved report locks no case. A case's run, result and evidence stay possible; the
       // server sends the report approval back to working when the change alters its tally.

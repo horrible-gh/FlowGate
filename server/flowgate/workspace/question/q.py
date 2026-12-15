@@ -675,7 +675,7 @@ def register_answer(
                 "lands."
             ),
         )
-    # Review rej_01M4HRWSVP3M0BSH findings 3/4: the run dispatched as this item's responder
+    # The run dispatched as this item's responder
     # answers at most once, only while nobody else has, and never after it handed the item
     # to a user (escalate). The checks here give the precise refusal; the CAS increment in
     # the transaction below is what actually holds against a concurrent human answer.

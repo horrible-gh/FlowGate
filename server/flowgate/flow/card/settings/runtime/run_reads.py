@@ -276,7 +276,7 @@ def node_of_result(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
 def person_plan_reviewed(flow_id: str, node: dict) -> bool:
     """WP-4: ``node`` is a work plan card a person writes whose card reviews its result (review count not 0).
     (L-2): for an assigned attempt, its current result review assignment's author is not an
-    AI (any card kind). the earlier change the earlier implementation rework (rej_01M6DQW6YF0SCQ5D P1): a pre-feature attempt of any card a person
+    AI (any card kind). A pre-feature attempt of any card a person
     writes whose card has a result stage (run / test / plan: ``fields.after_result``) and reviews it — no longer the work
     plan alone, so a person's run / test result takes its card's review as the plan's does."""
     from flowgate.flow.card.settings import fields, repository  # noqa: PLC0415 — the card's own settings

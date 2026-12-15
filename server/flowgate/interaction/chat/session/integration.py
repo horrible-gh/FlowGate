@@ -68,6 +68,7 @@ def provide_chat_tools(run) -> list[dict]:
     from flowgate.flow.graph.read import tools as graph_read_tools
 
     from flowgate.interaction.chat.control import tools as chat_control_tools
+    from flowgate.interaction.chat.runtime import evidence_delete_tools
 
     from flowgate.workspace.document.attachments.requests import tools as attachment_request_tools
 
@@ -88,6 +89,7 @@ def provide_chat_tools(run) -> list[dict]:
     # offered in reading mode too -- a request registers nothing
     # until a person approves it, and it never waits for that decision.
     tools.append(attachment_request_tools.chat_descriptor())
+    tools.append(evidence_delete_tools.chat_descriptor())
     # the Flow's card questions (Q) — list and answer. Offered in every mode: an answer is
     # judged by the user's document create permission alone (Q#600), never by the chat's edit mode.
     tools.extend(chat_questions.descriptors())

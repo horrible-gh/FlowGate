@@ -1,0 +1,50 @@
+{
+  "locale": "ja",
+  "title": "テストカードの実行と結果記録",
+  "summary": "テストカードのアクション一覧、ケースの書き方、結果が記録される経路、TSカード設定",
+  "purpose": "人(画面ボタン)・チャットAI・カードAIが同じアクション一覧でテストカードを実行し結果を残します。",
+  "request": {
+    "authorization": "Bearer {{token}}",
+    "actions": [
+      {"action": "全体実行 (TSタブ [実行])", "route": "{{route:test.run_all}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "不可 (ケース単位のみ)"},
+      {"action": "ケースを1件実行 (ケース画面 [▶ 実行])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "空の本文"},
+      {"action": "実行の取消 (TSタブ [取消])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "不可"},
+      {"action": "ケース結果の記録 (人が確認するケース)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "総評の保存 (成績画面)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [], overall_comment}`"},
+      {"action": "証跡の一覧・プレビュー・ダウンロード", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可", "body": "一覧の `cases.<case_id>.attempt` が今回の試行番号です。"},
+      {"action": "証跡のアップロード", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "可", "body": "multipart `file`、`kind`(input · log · output)、`attempt`。ファイルごとに別々にアップロードし、返された `fg-attachment` リンクを使います。"},
+      {"action": "証跡の削除", "route": "{{route:test.evidence.delete}}", "permission": "project.document.update", "chat": "承認リクエストで", "card_ai": "自分のTSのみ", "body": "レポートで使われているファイルは409 `evidence_in_report`です。"},
+      {"action": "証跡の削除リクエスト", "route": "{{route:test.evidence.delete_request}}", "permission": "project.document.update(承認する人)", "chat": "すべてのモード", "card_ai": "不可", "body": "`{items: [{ts_doc_id, key}], note}`(items 1〜100、note 500文字以内)。人がチャットで承認すると、その人の権限で削除します。承認を待たずに作業を続け、回答にリクエストを書きます。"},
+      {"action": "備考の閲覧", "route": "{{route:test.remarks}}", "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可"},
+      {"action": "備考の追加・解決", "route": ["{{route:test.remark.add}}", "{{route:test.remark.update}}"], "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "可", "body": "追加 `{text, phase}`、解決 `{state: \"resolved\"}`"},
+      {"action": "試験アセットの閲覧・修正", "route": ["{{route:test.assets.read}}", "{{route:test.assets.write}}"], "permission": "project.run", "chat": "閲覧: すべてのモード / 修正: 編集モード", "card_ai": "不可"}
+    ],
+    "cases": {
+      "example": "---\ntest_contract_version: 2\n---\n# ログイン試験\n## 試験仕様\n### TC-001: 正しいパスワードでログインできる\n- procedure: ログイン画面でアカウントとパスワードを入力し [ログイン] を押す\n- expected: ダッシュボードに移動しユーザー名が表示される\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Escを押すと編集が取り消される\n- procedure: メッセージ編集中にEscを押す\n- expected: 編集前の内容に戻り編集画面が閉じる\n- check: manual\n- checker: ai",
+      "fields": {
+        "check": "必須。`code` = サーバーが run_command を実行し、終了コード0なら合格 / `manual` = 直接確認",
+        "checker": "manual のとき誰が確認するか: `ai`(省略時) · `human` · `external`",
+        "run_command": "code なら必須。実行ファイル1つ + 引数、リポジトリのルート。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
+        "timeout_sec": "60~1800秒、既定300秒",
+        "required": "省略すると必須。必須ケースだけが総合判定に入る"
+      },
+      "legacy": "旧語 `execution_mode: manual` は人による確認(`checker: human`)として保存されます。AIセルフチェックは `check: manual` だけを書くか `checker: ai` を書きます。"
+    },
+    "settings": {
+      "ai_judge_mode": "`case_count`: セルフチェックケースの数だけ / `fixed`: ai_judge_runs の値。既定 case_count",
+      "ai_judge_runs": "fixed のときの回数。既定5",
+      "ai_judge_run_sec": "1回分の時間。AI確認の制限時間 = この値 × 回数。既定300秒"
+    }
+  },
+  "response": {
+    "recording": [
+      {"case": "code", "by": "サーバー", "how": "ケース実行または全体実行API。結果を直接送ると拒否(`refused_results`)"},
+      {"case": "manual · ai", "by": "カードAI (または実行・編集モードのチャット)", "how": "証跡(output)のアップロード → {{route:test.results}}"},
+      {"case": "manual · human", "by": "人 (または人の指示を受けたチャット)", "how": "同じ {{route:test.results}}"}
+    ],
+    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`。総評に「全体PASS」と書いても結果としては記録されません。",
+    "evidence": "直接確認するケースをPASSとして残すには、今回の試行のoutput証跡が必要です。",
+    "verdict": "[合格] ボタンはありません。サーバーが必須ケースから総合判定を計算し、成績書(TSR)を作ります。"
+  },
+  "errors": "権限は人を基準に判定します。チャットは呼び出した人として判定するため、その人に権限がなければチャットも403 `permission_denied` です。読み取りモードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。code ケースの結果を直接送ると、その項目だけ `refused_results` で拒否され、残りは記録されます。"
+}

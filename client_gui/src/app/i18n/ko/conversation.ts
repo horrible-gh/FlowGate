@@ -369,6 +369,8 @@ export default {
       mention_copied: '멘션을 복사했습니다',
       settings_failed: '대화 설정을 저장하지 못했습니다',
       source_mode_failed: 'AI 소스 모드를 바꾸지 못했습니다',
+      // The Flow's chat settings could not be read; the next call reads them again (else it goes read-only).
+      settings_read_failed: '대화 설정을 불러오지 못했습니다. 다음 AI 호출 전에 다시 읽고, 그래도 못 읽으면 읽기 모드로 호출합니다',
       checkpoint_failed: 'AI 컨텍스트 시작 지점을 저장하지 못했습니다',
       chat_ai_save_failed: '이 채팅의 AI 선택을 저장하지 못했습니다',
       chat_ai_fallback: '이 채팅의 AI를 쓸 수 없어 기본 AI로 바뀌었습니다',

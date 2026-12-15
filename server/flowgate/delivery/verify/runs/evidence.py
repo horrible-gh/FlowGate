@@ -2,6 +2,7 @@
 from __future__ import annotations
 import io
 import json
+import threading
 from pathlib import Path
 from urllib.parse import quote
 from starlette.datastructures import UploadFile
@@ -11,6 +12,7 @@ from flowgate.delivery.report.self_check.executor import OUTPUT_BYTES
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
 from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.document.attachments import service
 from flowgate.workspace.document.attachments.errors import AttachmentError
 
 
@@ -119,10 +121,16 @@ def validate_passes(doc, cases, results, run_id=None):
             raise HTTPException(422, detail={"error": reason, "case_id": case["case_id"]})
 
 
-def report_files(doc):
+class ReportUnreadable(Exception):
+    """The files the scenario's report lists could not be read."""
+
+
+def report_files(doc, strict=False):
     """the result record the scenario's report shows and the keys of the evidence files that report lists (the
-    same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet or
-    the projection cannot be read: the listing then says nothing about the report."""
+    same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet
+    (no report lists a file) or the projection cannot be read: the listing then says nothing about the report. With
+    ``strict`` an unreadable projection raises ``ReportUnreadable``: a delete or a removable count must not take it
+    for a report without files."""
     try:
         latest = test_runs.latest_spec_run(doc["doc_id"])
         if not latest:
@@ -132,6 +140,8 @@ def report_files(doc):
     except Exception:  # noqa: BLE001 -- the files are still listed, without the report's mark
         import logging
         logging.getLogger(__name__).warning("report files not read doc=%s", doc.get("doc_id"), exc_info=True)
+        if strict:
+            raise ReportUnreadable(doc.get("doc_id"))
         return None
     prefix = "fg-attachment:"
     keys = {str(item.get("value"))[len(prefix):] for row in rows for item in (row.get("evidence") or [])
@@ -195,22 +205,63 @@ def upload(doc, case_id, kind, part, user, attempt=None):
         return result
 
 
+_removal = threading.local()  # rebuilt: the last evidence_removed of this thread rebuilt the report (False: failed)
+
+
+def rebuild_report(doc):
+    """Rebuild the scenario's report md; False (logged) when the rebuild failed."""
+    from flowgate.delivery.verify.runs.card_changes import regenerate
+    try:
+        regenerate(doc)
+        return True
+    except Exception:  # noqa: BLE001 - the caller decides what a failed rebuild means
+        import logging
+        logging.getLogger(__name__).exception("test evidence report rebuild failed after delete: %s", doc["doc_id"])
+        return False
+
+
 def evidence_removed(raw_tag):
     """A tagged evidence file was deleted through the Flow attachment delete: the report md is rebuilt as on upload.
 
     The file is already gone when this runs, so a failed rebuild is logged instead of failing the delete; the next
-    result, evidence or case change rebuilds the report again.
+    result, evidence or case change rebuilds the report again. The outcome is kept for this thread
+    (``remove_approved`` reads it).
     """
     tag = spec.load_result_meta(raw_tag)
     doc = documents.get_by_id(tag["ts_doc_id"]) if tag.get("ts_doc_id") else None
     if not doc or doc.get("type_code") != "TS":
         return
-    from flowgate.delivery.verify.runs.card_changes import regenerate
+    _removal.rebuilt = rebuild_report(doc)
+
+
+def remove(doc, key, user, expected_sha=None):
+    """Deletes one evidence file of this TS as the Flow attachment delete does; a file the report lists stays.
+    ``expected_sha``: only the file with those bytes -- another file now under the key (the named one was deleted and
+    a file of the same name uploaded) is refused as ``evidence_not_found``, and bytes that change under the delete
+    as ``ATTACHMENT_CHANGED``."""
+    from flowgate.delivery.verify.runs.service import _admission_lock
+    with _admission_lock:
+        row = file_row(doc, key)
+        if expected_sha is not None and row.get("content_sha256") != expected_sha:
+            raise HTTPException(404, detail={"error": "evidence_not_found"})
+        try:
+            report = report_files(doc, strict=True)
+        except ReportUnreadable:
+            raise HTTPException(409, detail={"error": "evidence_report_unreadable"})
+        if report is not None and key in report["keys"]:
+            raise HTTPException(409, detail={"error": "evidence_in_report"})
+        return flow.remove(doc["group_id"], key, user, expected_sha or row["content_sha256"])
+
+
+def remove_approved(doc, key, user, expected_sha):
+    """``remove`` of the file with ``expected_sha`` for an approved delete request. True when the report was rebuilt
+    after the delete, False when that rebuild failed (the file is gone either way)."""
+    _removal.rebuilt = None
     try:
-        regenerate(doc)
-    except Exception:  # noqa: BLE001 - the delete is committed; only the report rebuild failed.
-        import logging
-        logging.getLogger(__name__).exception("test evidence report rebuild failed after delete: %s", doc["doc_id"])
+        remove(doc, key, user, expected_sha)
+        return _removal.rebuilt is not False
+    finally:
+        _removal.rebuilt = None
 
 
 def file_row(doc, key):
@@ -220,9 +271,20 @@ def file_row(doc, key):
     return row
 
 
+def scenario(ts_id):
+    """The TS document ``ts_id``, None when there is no such TS."""
+    doc = documents.get_by_id(ts_id) if ts_id else None
+    return doc if doc and doc.get("type_code") == "TS" else None
+
+
+def download(doc, key):
+    """(path, response meta) of one evidence file of this TS, as the attachment download serves it."""
+    row = file_row(doc, key)
+    return service.resolve_download(row["doc_id"], row["filename"])
+
+
 def preview(doc, key):
     row = file_row(doc, key)
-    from flowgate.workspace.document.attachments import service
     path, _ = service.resolve_download(row["doc_id"], row["filename"])
     suffix = Path(row["filename"]).suffix.lower()
     if suffix in (".csv", ".json", ".txt", ".log"):
@@ -258,7 +320,7 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_r
     summary file below carry this one value. ``stderr`` is the run's output tail (stderr, else stdout).
     ``output_raw`` is the same output as the bytes written (a code case: the queue worker's
     ``executor.OutputLines``) and fills the output file byte for byte. Without it -- a pytest case, whose
-    evidence F172-12 leaves as it was, or a run that kept no bytes -- the output file is the text tail as
+    existing evidence is left unchanged, or a run that kept no bytes -- the output file is the text tail as
     before (its last 200 lines, stripped, one newline)."""
     rows = test_runs.list_cases(run["run_id"])
     row = next((r for r in rows if spec.case_id_key(r.get("case_no") or "") == spec.case_id_key(case_id)), None)
@@ -283,21 +345,27 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_r
                 "ts_doc_id": doc["doc_id"], "case_id": case_id, "kind": kind, "attempt": attempt})
         finally:
             part.file.close()
-    # Attachment failure must not erase the observation or abort the following case.
-    try:
-        attach(f"{case_id}-attempt-{attempt}-exit.txt", summary)
-        if exit_code == 0:
-            # A code case passes on exit 0 plus an output file of the same attempt; the server
-            # run is the only writer of that attempt, so it keeps what the command printed.
-            if output_raw is not None:
-                kept = output_bytes(output_raw)
-            else:
-                tail = "\n".join(stderr.splitlines()[-200:]).strip()
-                kept = (tail + "\n") if tail else ""
-            attach(f"{case_id}-attempt-{attempt}-output.txt", kept or summary, "output")
+    files = [(f"{case_id}-attempt-{attempt}-exit.txt", summary, "log")]
+    if exit_code == 0:
+        # A code case passes on exit 0 plus an output file of the same attempt; the server
+        # run is the only writer of that attempt, so it keeps what the command printed.
+        if output_raw is not None:
+            kept = output_bytes(output_raw)
         else:
-            attach(f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]))
-    except (AttachmentError, HTTPException) as exc:
+            tail = "\n".join(stderr.splitlines()[-200:]).strip()
+            kept = (tail + "\n") if tail else ""
+        # The output a PASS needs takes the room under the evidence limit before the summary.
+        files.insert(0, (f"{case_id}-attempt-{attempt}-output.txt", kept or summary, "output"))
+    else:
+        files.append((f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]), "log"))
+    # Attachment failure must not erase the observation, the other file or the following case.
+    errors = []
+    for name, content, kind in files:
+        try:
+            attach(name, content, kind)
+        except (AttachmentError, HTTPException) as exc:
+            errors.append({"case_id": case_id, "error": str(exc)})
+    if errors:
         meta = spec.load_result_meta((test_runs.get_run(run["run_id"]) or run).get("result_meta"))
-        meta.setdefault("evidence_errors", []).append({"case_id": case_id, "error": str(exc)})
+        meta.setdefault("evidence_errors", []).extend(errors)
         test_runs.set_run_result_meta(run["run_id"], json.dumps(meta, ensure_ascii=False))

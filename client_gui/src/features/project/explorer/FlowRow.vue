@@ -34,6 +34,18 @@
       <FlowRunMark v-if="activity.run" :state="activity.run" data-test="project-explorer-flow-run" :data-run-status="activity.run" />
       <FlowChatMark v-if="activity.chat" data-test="project-explorer-flow-chat" />
     </span>
+    <!-- the Flow's ⋯ at the line's very end, after the marks (mobile tree only). -->
+    <button
+      v-if="menu"
+      type="button"
+      class="row-menu"
+      tabindex="-1"
+      :aria-label="t('gui.designer.project_explorer.flow_menu')"
+      aria-haspopup="menu"
+      data-test="project-explorer-flow-menu"
+      @click.stop="emit('menu', $event)"
+      @dblclick.stop
+    >⋯</button>
   </ExplorerRowFrame>
 </template>
 
@@ -54,11 +66,15 @@ defineProps<{
   labelWidth?: number
   /** the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null
+  /** a ⋯ button at the line's end; absent = none. */
+  menu?: boolean
 }>()
 
 const emit = defineEmits<{
   select: [flow: ExplorerFlow]
   activate: [flow: ExplorerFlow]
+  /** The ⋯ button was clicked (the click event, its target is the button). */
+  menu: [event: MouseEvent]
 }>()
 
 const { t } = useI18n()
@@ -109,5 +125,46 @@ const { t } = useI18n()
   align-items: center;
   gap: 6px;
   margin-left: auto;
+}
+
+/* A fixed 32px cell (44px to touch) at the very end, so the marks never move it. */
+.row-menu {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fg2-control-radius-sm);
+  background: transparent;
+  color: var(--fg2-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.row-activity + .row-menu {
+  margin-left: 0;
+}
+
+.row-menu::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.row-menu:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg2-text);
+}
+
+.row-menu:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
 }
 </style>

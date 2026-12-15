@@ -22,7 +22,7 @@ A line is the run of cards one branch keeps. The server computes it from the arr
   it is on that line whatever the arrows say (also with no arrow left), an arrow other than the "continue the line"
   one that reaches it carries that number, and the number is never handed to another line, also after the card is
   removed. A join card, and a card that only join cards' "continue the line" arrows reach (the card after a join),
-  follow their arrows, never a pin. A line gets pinned when its branch is created (F116-3 calls
+  follow their arrows, never a pin. A line gets pinned when its branch is created (workspace preparation calls
   ``line_service.pin_line``).
 - A card with no arrow at all (an isolated card, which no run takes) has no line, unless it is the only card or pinned.
 - Screen positions and git do not take part: the same arrows give the same lines with or without a repository.

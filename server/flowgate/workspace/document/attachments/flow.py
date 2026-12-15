@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import shutil
 import uuid
@@ -24,7 +25,10 @@ from flowgate.workspace.document.attachments import upload_limit
 from flowgate.workspace.document.attachments.errors import AttachmentError
 from flowgate.workspace.document.attachments.locator import resolve_attach_dir, resolve_registered_attachment, storage_relative
 from flowgate.workspace.document.attachments.naming import sanitize_attachment_name, resolve_content_type, rfc5987_disposition
-from flowgate.workspace.document.attachments.registry import registry_insert, registry_replace, registry_delete
+from flowgate.workspace.document.attachments.registry import registry_insert, registry_replace, registry_delete, registry_set_test_evidence
+from flowgate.workspace.document.attachments.requests import settings as request_settings
+
+EVIDENCE_LIMIT_KEY = "max_test_evidence_per_card"
 
 
 def context(flow_id, user, write=False):
@@ -116,12 +120,21 @@ def origin(row, owner_doc_id, approved):
 
 
 def listing(flow_id, user):
+    from flowgate.delivery.verify.runs.spec import load_result_meta
     owner = context(flow_id, user)
     approved = approved_names(flow_id)
-    return {"flow_id": flow_id, "project_id": owner["project_id"], "attachments": [
-        {**service._attachment_object(r), "key": r["key"], "display_name": r["display_name"],
-         "source_type": r["source_type"], "source_title": r["source_title"],
-         "origin": origin(r, owner["doc_id"], approved)} for r in rows(flow_id)]}
+    items = []
+    for r in rows(flow_id):
+        item = {**service._attachment_object(r), "key": r["key"], "display_name": r["display_name"],
+                "source_type": r["source_type"], "source_title": r["source_title"],
+                "origin": origin(r, owner["doc_id"], approved)}
+        if r.get("test_evidence"):
+            item.update(origin="test_evidence", test_evidence=load_result_meta(r["test_evidence"]))
+        items.append(item)
+    evidence = sum(1 for item in items if item["origin"] == "test_evidence")
+    return {"flow_id": flow_id, "project_id": owner["project_id"], "attachments": items,
+            "counts": {"attachments": len(items) - evidence, "attachments_limit": ATTACH_MAX_COUNT_PER_DOC,
+                       "test_evidence": evidence}}
 
 
 def download(flow_id, attachment_key, user):
@@ -173,8 +186,13 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
             placed.update(backup=backup, dest=dest)
             final_name = existing["filename"]
         else:
-            if len(current) >= ATTACH_MAX_COUNT_PER_DOC:
-                raise AttachmentError(409, "ATTACHMENT_EXISTS", "The Flow attachment limit was reached.")
+            if test_evidence is not None:
+                reused = evidence_reuse_or_limit(flow_id, fresh, current, test_evidence, data)
+                if reused:
+                    return reused
+            elif sum(1 for r in current if not r.get("test_evidence")) >= ATTACH_MAX_COUNT_PER_DOC:
+                raise AttachmentError(409, "ATTACHMENT_LIMIT_REACHED", "The Flow attachment limit was reached.",
+                                      reason="flow_limit", limit=ATTACH_MAX_COUNT_PER_DOC)
             doc = fresh
             room = resolve_attach_dir(doc)
             room.mkdir(parents=True, exist_ok=True)
@@ -199,7 +217,6 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
             if registry_replace(**values, expected_sha256=expected_sha) != 1:
                 raise AttachmentError(409, "ATTACHMENT_CHANGED", "The file changed. Check it again.")
         else:
-            import json
             with get_store().transaction():
                 registry_insert(**values, file_path=storage_relative(dest, doc["project_id"]),
                                 test_evidence=json.dumps(test_evidence) if test_evidence is not None else None)
@@ -219,6 +236,35 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
         raise
     emit(owner)
     return result
+
+
+def evidence_reuse_or_limit(flow_id, doc, current, tag, data):
+    """The same file already kept for this TS, case and kind is reused for this attempt; else the TS limit applies."""
+    from flowgate.delivery.verify.runs import spec
+    mine = [(r, spec.load_result_meta(r.get("test_evidence"))) for r in current if r.get("test_evidence")]
+    mine = [(r, old) for r, old in mine if old.get("ts_doc_id") == tag["ts_doc_id"]]
+    sha = hashlib.sha256(data).hexdigest()
+    for row, old in mine:
+        if (row["content_sha256"] == sha and old.get("kind") == tag["kind"]
+                and spec.case_id_key(old.get("case_id") or "") == spec.case_id_key(tag["case_id"])):
+            new_tag = {**old, "attempt": tag["attempt"]}
+            # The report of the run that reuses the file lists it as that run's file (``card_changes.current_files``).
+            registry_set_test_evidence(row["doc_id"], row["filename"], json.dumps(new_tag), service._now_rfc3339())
+            return {"flow_id": flow_id, "filename": row["filename"], "key": row["key"],
+                    "link": "fg-attachment:" + row["key"], "test_evidence": new_tag, "reused": True}
+    limit = int(request_settings.effective(doc["project_id"])[EVIDENCE_LIMIT_KEY])
+    if len(mine) >= limit:
+        from flowgate.delivery.verify.runs.evidence import ReportUnreadable, report_files
+        try:
+            report = report_files(service.load_document(tag["ts_doc_id"]), strict=True)
+        except ReportUnreadable:
+            removable = None  # the report's files are not known: no count is given
+        else:
+            used = report["keys"] if report else set()
+            removable = sum(1 for r, _ in mine if r["key"] not in used)
+        raise AttachmentError(409, "ATTACHMENT_LIMIT_REACHED", "The test evidence limit of this card was reached.",
+                              reason="evidence_limit", limit=limit, ts_doc_id=tag["ts_doc_id"], removable=removable)
+    return None
 
 
 def remove(flow_id, attachment_key, user, expected_sha):
@@ -255,14 +301,18 @@ def remove(flow_id, attachment_key, user, expected_sha):
 
 def archive(flow_id, keys, user):
     context(flow_id, user)
-    if len(keys) > ATTACH_MAX_COUNT_PER_DOC:
+    known = {r["key"]: r for r in rows(flow_id)}
+    evidence = sum(1 for k in keys if (known.get(k) or {}).get("test_evidence"))
+    if len(keys) - evidence > ATTACH_MAX_COUNT_PER_DOC or evidence > request_settings._INT_LIMITS[EVIDENCE_LIMIT_KEY][2]:
         raise AttachmentError(422, "INVALID_REQUEST", "Too many files.")
     output = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
     try:
         with ZipFile(output, "w", ZIP_DEFLATED) as zip_file:
             for attachment_key in dict.fromkeys(keys):
-                row = find(flow_id, attachment_key)
-                path, _ = download(flow_id, attachment_key, user)
+                row = known.get(attachment_key)
+                if row is None:
+                    raise AttachmentError(404, "ATTACHMENT_NOT_FOUND", "Attachment not found in this Flow.")
+                path, _ = service.resolve_download(row["doc_id"], row["filename"])
                 zip_file.write(path, arcname=row["display_name"])
         output.seek(0)
         return output

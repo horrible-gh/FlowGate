@@ -46,6 +46,9 @@ class ReviseRequest:
     size_guard: Optional[Callable] = None
     locale: str = "ko"
     structured: Optional[object] = None  # StructuredCommand; content stays "" (never client-rendered)
+    # A person's structured TS save whose body would mean the same as the stored one stores nothing and keeps the
+    # revision (results and evidence stay on it); the answer says `unchanged`. Other writers keep the old rule.
+    skip_unchanged: bool = False
 
 
 @dataclass(frozen=True)

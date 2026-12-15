@@ -132,7 +132,7 @@ def _run_mode(row: dict, project_id: str) -> str:
 
 
 def target(row: dict) -> Target:
-    """The join card's merge target and incoming lines, read from its run's revision (the F116-2 lines with the Flow's
+    """The join card's merge target and incoming lines, read from its run's revision (the line model with the Flow's
     stored choices, pins and arrow order) and the repository's branches."""
     try:
         project_id = workspace._project(row)

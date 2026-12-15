@@ -176,8 +176,8 @@ const clamped = computed(() => Math.max(0, Math.min(100, Math.round(props.progre
 const authorKey = computed(() => slotAuthorKey(props.author))
 
 /**
- * The line's document body cannot be read: the small ⚠ after the state badge. the earlier change the earlier implementation (B2):
- * such a line is also `is-state-first` — its buttons are fixed icons (the warning comes from a card's document line,
+ * The line's document body cannot be read: the small ⚠ after the state badge.
+ * Such a line is also `is-state-first` — its buttons are fixed icons (the warning comes from a card's document line,
  * which has no shrinking nav), so on a narrow list the badge, ⚠ and buttons keep their width, the summary gives way
  * first and then the name.
  */

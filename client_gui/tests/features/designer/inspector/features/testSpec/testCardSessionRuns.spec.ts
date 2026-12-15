@@ -332,13 +332,24 @@ describe('case commands, results and the card runs', () => {
 
   it.each(['archived', 'conflict', 'revision'] as const)('keeps %s result entry locked without a working folder', async (readOnly) => {
     server.views.set(TS_DOC, tsDocument({ run_available: false }))
-    ui.target.value = { ...ui.target.value, readOnly }
+    ui.target.value = { ...ui.target.value, readOnly, viewsLatest: false }
     await ui.render()
     const card = ui.contexts.one
     expect(card.can('resultEntry', 'TC-1').enabled).toBe(false)
     expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
     expect(server.requests('POST', '/test-results')).toHaveLength(0)
   })
+
+  it.each([['the latest revision', { viewsLatest: true, editLock: null }], ['the revision a run goes on with', { viewsLatest: false, editLock: 'run' as const }]])(
+    'records a result in a revision view of %s', async (_label, view) => {
+      ui.target.value = { ...ui.target.value, readOnly: 'revision', ...view }
+      await ui.render()
+      const card = ui.contexts.one
+      expect(card.can('resultEntry', 'TC-1').enabled).toBe(true)
+      expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(true)
+      expect(server.requests('POST', '/test-results')).toHaveLength(1)
+    },
+  )
 
   it('keeps AI activity locked without a working folder', async () => {
     server.views.set(TS_DOC, tsDocument({ run_available: false }))

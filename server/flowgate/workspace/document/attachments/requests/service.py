@@ -1332,14 +1332,14 @@ def _commit_approval(row: dict, actor: Optional[str], expected_doc_id: str, conf
         fields: dict = {"approve_phase": None, "approve_temp_name": None, "error_code": None}
         if conflict == "keep_both":
             limit = min(int(policy["max_attachments_per_doc"]), ATTACH_MAX_COUNT_PER_DOC)
-            if registry_count(expected_doc_id) >= limit:
+            if registry_count(expected_doc_id, without_evidence=True) >= limit:
                 raise RequestError(409, "attachment_doc_full",
                                    f"the document already holds {limit} attachments", limit=limit)
             proposed_name = row["filename"]
             if row.get("target_node_key") == "__flow__":
                 from flowgate.workspace.document.attachments.flow import rows as flow_rows, unique_name
                 current_files = flow_rows(row["target_flow_id"])
-                if len(current_files) >= limit:
+                if sum(1 for r in current_files if not r.get("test_evidence")) >= limit:
                     raise RequestError(409, "attachment_doc_full", "The Flow attachment limit was reached")
                 proposed_name = unique_name(proposed_name, {r["display_name"].casefold() for r in current_files})
             final_name, fd = resolve_unique_name(room, expected_doc_id, proposed_name, set(), registry_has)
@@ -1546,6 +1546,12 @@ def sweep_orphans(project_id: str, now_ts: Optional[float] = None) -> int:
 def sweep_all() -> dict:
     with _sweep_lock:
         expired = expire_due()
+        try:
+            from flowgate.delivery.verify.runs import delete_requests as evidence_delete_requests
+
+            evidence_delete_requests.sweep()
+        except Exception:
+            logger.warning("evidence delete request sweep failed", exc_info=True)
         orphans = 0
         try:
             from flowgate.workspace.project.repository import projects as db_projects

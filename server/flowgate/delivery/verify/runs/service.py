@@ -453,18 +453,28 @@ def _build_spec_result_mention(
         chain_text = _CONTINUOUS_TEXT.get(locale or "ko", _CONTINUOUS_TEXT["ko"])
         continuous_block = f"## Continuous work\n---\n{chain_text}\n\n"
         chain_note = (
-            "This POST is your LAST step on this chain hop. On overall PASS the TSR is "
+            "Your last result entry is your LAST step on this chain hop. On overall PASS the TSR is "
             "assembled and approved by the server and the chain resumes with a fresh worker "
             "if the target lies beyond the TSR; on FAIL/BLOCKED/NOT_RUN the chain stops for "
             "failure-origin review or a human. Do NOT write the TSR yourself.\n"
         )
 
-    def _case_line(case: dict) -> str:
+    def _attempt(case: dict) -> str:
+        # The attempt an evidence upload of this case carries (the evidence listing's ``attempt``)
+        try:
+            from flowgate.delivery.verify.runs import evidence
+            return f", attempt {evidence.attempt_for(doc['doc_id'], case['case_id'])}"
+        except Exception:  # noqa: BLE001 -- the evidence listing (cards/test) still gives it
+            logger.warning("spec mention: attempt lookup failed for %s %s", doc.get("doc_id"), case.get("case_id"),
+                           exc_info=True)
+            return ""
+
+    def _case_line(case: dict, attempt: str = "") -> str:
         required = "required" if case.get("required") else "optional"
-        return (f"- {case['case_id']} ({case.get('execution_mode')}, {required}): "
+        return (f"- {case['case_id']} ({case.get('execution_mode')}, {required}{attempt}): "
                 f"{case.get('title') or ''}")
 
-    entry_block = "\n".join(_case_line(case) for case in entry_cases) or "- (none)"
+    entry_block = "\n".join(_case_line(case, _attempt(case)) for case in entry_cases) or "- (none)"
     server_block = "\n".join(_case_line(case) for case in server_cases) or "- (none)"
     project = doc.get("project_id")
     # a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
@@ -474,10 +484,10 @@ def _build_spec_result_mention(
                       if one_stage else "")
     read_line = "Read the TS as the scenario section above says. " if one_stage else "Read the approved TS. "
     no_edit = "" if one_stage else " Do not edit the TS in this step."
-    hand_off = ("- Run each automated Case with the code case execution below, after your last TS save.\n"
+    hand_off = ("- Run each automated Case with the case run action of cards/test, after your last TS save.\n"
                 if one_stage else
-                "- POST without `results`/`junit_xml` to hand this step to the server run of the "
-                "automated Cases instead (the TS approval already queued it).\n")
+                "- The automated Cases are run by the server (the TS approval already queued it).\n")
+    # This card's values only; how to run, record, upload evidence and handle remarks is in cards/test
     return (
         terminal_prompt.prepare("## Document information\n"
         "---\n"
@@ -488,15 +498,16 @@ def _build_spec_result_mention(
         f"title: {doc.get('title') or ''}\n\n"
         f"{continuous_block}"
         f"{scenario_block}"
+        "## Test card values\n"
+        "---\n"
+        f"TS: {doc['doc_id']}\n"
+        f"How to run cases, record results and evidence, and handle remarks: GET {api_base_url}/help/items/cards/test\n"
+        "Use the Bearer below. Only this TS is authorized.\n\n"
         "## Server assembled report contract\n"
         "Do NOT write or upload TSR markdown. Record results and evidence per case; the server assembles the report.\n"
         "A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it. "
-        "Continue with the result API below and let the server assemble the report.\n"
+        "Continue with the result entry and let the server assemble the report.\n"
         "Resolve open case remarks first, then execute unrun cases. Wait for all server runs to finish before ending.\n"
-        f"GET {api_base_url}/documents/{doc['doc_id']}/test-spec/remarks\n"
-        f"POST {api_base_url}/documents/test-results\n"
-        "Use the same Bearer and {doc_id, results: [{case_id, status, actual}], overall_comment} for incremental "
-        "result entry. This API keeps the token usable for later cases and regenerates TSR after each submission. "
         "Completion means all case results are recorded and the server report is assembled, not a document submission.\n\n"
         "## AI/manual/external result entry\n"
         "---\n"
@@ -508,48 +519,24 @@ def _build_spec_result_mention(
         "the evidence you observed (log, structured output, file, url, screenshot).\n"
         "- Submit PASS/FAIL only for what you actually verified; otherwise BLOCKED (with the "
         "reason) or NOT_RUN.\n"
-        "- A prose report alone is not a result submission. Record every Case you own via "
-        "the results array below, with actual observations and evidence; use BLOCKED or "
+        "- A prose report alone is not a result submission. Record every Case you own with "
+        "the result entry, with actual observations and evidence; use BLOCKED or "
         "NOT_RUN when verification could not be completed.\n"
         "- Never report PASS for a case you did not verify, and never weaken an expected "
         f"result to match the actual one.{no_edit}\n"
         "- The automated Cases are NOT yours: their official result comes from the FlowGate "
-        "server run only. A submitted result for one of them is refused "
-        "(`refused_results`); the rest of the submission still records. An automated Case "
-        "the server has no runner for stays NOT_RUN -- do not submit it either.\n"
+        "server run only. An automated Case the server has no runner for stays NOT_RUN -- "
+        "do not submit it either.\n"
         f"{hand_off}"
         f"{chain_note}\n"
-        "## Code case execution\n"
-        f"POST {api_base_url}/documents/{doc['doc_id']}/test-spec/cases/<case_id>/run\n"
-        "Use this card execution Bearer and an empty body for each code case. "
-        "Only this TS is authorized. The server attaches the exit summary; PASS requires exit 0.\n\n"
-        "## Evidence files\n"
-        f"GET {api_base_url}/documents/{doc['doc_id']}/test-spec/evidence?case_id=<case_id>\n"
-        f"POST {api_base_url}/documents/{doc['doc_id']}/test-spec/cases/<case_id>/evidence\n"
-        "Use the same Bearer. Multipart fields: file, kind (input/log/output), attempt (from GET). "
-        "Upload each file separately; use the returned fg-attachment link. Manual PASS requires "
-        "an output attachment in the current attempt. Text and URL claims do not satisfy it.\n\n"
-        "Cases you record:\n"
+        "Cases you record (attempt: the evidence attempt of the case):\n"
         f"{entry_block}\n\n"
         "Automated Cases -- server run only (do not submit):\n"
         f"{server_block}\n\n"
         f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
-        "## Artifact registration\n"
+        "## Authorization\n"
         "---\n"
-        f"POST {api_base_url}/inbox\n"
-        f"Authorization: Bearer {raw_token}\n\n"
-        "{\n"
-        '  "action": "test_run",\n'
-        f'  "project": "{project}",\n'
-        f'  "doc_id": "{doc["doc_id"]}",\n'
-        '  "results": [\n'
-        '    {"case_id": "TC-001", "status": "PASS|FAIL|BLOCKED|NOT_RUN", '
-        '"actual": "<observed result>",\n'
-        '     "evidence": [{"kind": "log|text|structured|file|url|screenshot", '
-        '"value": "<evidence>"}], "defect_ref": "<optional>"}\n'
-        "  ],\n"
-        '  "junit_xml": "<optional: a JUnit XML report for the Cases you record>"\n'
-        "}\n", kind='test_write_run' if one_stage else 'test_spec', locale=locale)
+        f"Authorization: Bearer {raw_token}\n", kind='test_write_run' if one_stage else 'test_spec', locale=locale)
     )
 
 

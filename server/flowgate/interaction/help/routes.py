@@ -517,7 +517,12 @@ def get_help_item_child(
     decision = help_catalog.decide_visibility(name, ctx)
     if decision.reason == "unknown_item":
         return _help_error(404, f"Unknown help item: {name}")
-    if not decision.visible:
+    # A child can be open while its parent is not -- a chat token reads
+    # authoring_guide/TS (visibility.py) but not the authoring_guide list. Judge the
+    # child by its own name, as GET /help?items= already does, before the parent's
+    # verdict turns into a 403.
+    child_visible = help_catalog.decide_visibility(name + "/" + child, ctx).visible
+    if not decision.visible and not child_visible:
         _record_help_event(
             auth, ctx, view="child", name=name, child=child, count=0, http_status=403
         )
@@ -525,8 +530,13 @@ def get_help_item_child(
 
     # The child list is derived from the same context, so a tool this token may not
     # call is not merely hidden from the list — it is not a known child at all.
-    known = {entry["name"] for entry in help_catalog.enumerate_children(name, ctx)}
-    if help_catalog.decide_visibility(name + "/" + child, ctx).visible:
+    # A parent this token cannot open has no child list to offer.
+    known = (
+        {entry["name"] for entry in help_catalog.enumerate_children(name, ctx)}
+        if decision.visible
+        else set()
+    )
+    if child_visible:
         known.add(child)
     if child not in known:
         _record_help_event(

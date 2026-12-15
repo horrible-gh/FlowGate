@@ -143,7 +143,7 @@ async function load(): Promise<void> {
   loaded.value = true
 }
 
-// My own values (My values): F96-5 moved their load / save into the composable the ⚙ settings window's AI tab uses as well.
+// My own values (My values): Their load / save uses the composable the ⚙ settings window's AI tab uses as well.
 // A failed read leaves each row saying so (prefs stays null).
 const myPrefs = useMyAiPreferences<MyAiPreferences>({
   fetch: fetchMyAiPreferences,

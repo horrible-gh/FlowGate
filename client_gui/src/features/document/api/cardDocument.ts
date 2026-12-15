@@ -71,6 +71,8 @@ export interface CardRevisionConfirmed {
   readonly updatedAt: string
   readonly replayed: boolean
   readonly line: unknown
+  /** A structured TS save that changed nothing: the server stored nothing and the revision stayed. */
+  readonly unchanged?: boolean
 }
 
 type Raw = Record<string, unknown>
@@ -159,14 +161,16 @@ export async function cardDocumentStructuredRead(ctx: CardDocumentContext, kind:
 
 /**
  * A validated success for exactly this request: ok, same doc_id, integer expected+1, updated_at, replayed
- * boolean and a line. Otherwise null — the result is uncertain, never a success.
+ * boolean and a line. Otherwise null — the result is uncertain, never a success. A structured TS save that
+ * changed nothing is answered `unchanged: true` with the expected revision itself (nothing was stored).
  */
 export function cardDocumentConfirmRevision(raw: unknown, expectedDocId: string, expectedRevision: number): CardRevisionConfirmed | null {
   if (!isRecord(raw) || raw.ok !== true) return null
-  if (raw.doc_id !== expectedDocId || !isInt(raw.revision_no) || raw.revision_no !== expectedRevision + 1) return null
+  const unchanged = raw.unchanged === true
+  if (raw.doc_id !== expectedDocId || !isInt(raw.revision_no) || raw.revision_no !== expectedRevision + (unchanged ? 0 : 1)) return null
   if (typeof raw.updated_at !== 'string' || !raw.updated_at || typeof raw.replayed !== 'boolean') return null
   if (!('line' in raw) || raw.line === undefined) return null
-  return { docId: raw.doc_id, revisionNo: raw.revision_no, updatedAt: raw.updated_at, replayed: raw.replayed, line: raw.line }
+  return { docId: raw.doc_id, revisionNo: raw.revision_no, updatedAt: raw.updated_at, replayed: raw.replayed, line: raw.line, ...(unchanged ? { unchanged } : {}) }
 }
 
 // --- Standalone documents --------------------------------------------------------

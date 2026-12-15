@@ -1,5 +1,4 @@
-"""Tidy judgement, tidying, line wrap and the auto mode's learning of a chat's card layout (F164-4: F164-1 R3 =
-F92-1 R8.4~R8.6, R8.8~R8.9, with the rieul wrap). Pure: no storage, no guard.
+"""Tidy judgement, tidying, line wrap and the auto mode's learning of a chat's card layout including the rieul wrap. Pure: no storage, no guard.
 
 Judgement (``judge``; ``card_layout.flow_direction`` is its seat): the drawn cards of a Flow are tidy when, for one
 direction (horizontal / vertical),
@@ -448,7 +447,7 @@ def plan(judged: Judgement, preference: Optional[str], *, requested: Optional[st
          tidy: object = True, linked: bool = False, samples: Callable[[], Sequence] = lambda: (),
          width: Callable[[], Optional[float]] = lambda: None, fallback: Optional[str] = None) -> Optional[dict]:
     """A placement's layout from the judgement of the cards drawn now (the chat placement and the context read both
-    ask this; F164-3 / F164-4, merged by F164-7). None: nothing decides the direction (the caller asks: 409
+    ask this). None: nothing decides the direction (the caller asks: 409
     ``layout_preference_required``).
 
     - ``direction`` (``resolve``): ``requested`` -> the tidy Flow's own -> ``preference`` (auto: the direction

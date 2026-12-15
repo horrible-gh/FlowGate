@@ -68,7 +68,7 @@ def test_discarded_next_card_closes_no_anchor_until_the_discard_is_gone(client, 
     error = refused.json()["error"]
     assert error["code"] == "graph_anchor_closed" and error["params"]["node_keys"] == [k[2]]
     assert error["params"]["blocked"][0]["started_next_node_keys"] == [k[3]]
-    # F187-2: the idle run took the first save at once, while the discard held: the draft became revision 2 and the
+    # The idle run took the first save at once, while the discard held: the draft became revision 2 and the
     # run adopted it, nothing left to confirm (the draft stays on revision 2 with the version that save wrote).
     assert definition_store.settled_draft(flow_id)
     assert definition_store.draft(flow_id)["draft_version"] == saved.json()["draft_version"]

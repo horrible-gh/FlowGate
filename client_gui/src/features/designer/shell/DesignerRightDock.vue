@@ -15,8 +15,7 @@
        back to the initial state does not read Git / Conversation data for the new Project.
        `sourceLocked` (the open Flow's Graph run is running / paused / stopping) goes to the
        Conversation, whose AI source access mode then cannot change.
-       sent the Git part's `open-diff` and `git-center-diff-refresh` up to the Shell's Center
-       Diff; the earlier change the earlier implementation shows that diff in the Git part's own modeless, so none of its intents goes up.
+       The Git panel displays diffs in its own modeless window, so its diff intents do not go to the Shell.
        the Conversation gets the project event stream (`subscribe-events`) and whether it is the
        part shown (`active`, as the Git part already did), so it follows the server's chat events and catches up when
        its tab is shown again.
@@ -136,6 +135,8 @@
               :subscribe-events="subscribeChatEvents"
               :attachment-request-row="AttachmentRequestItem"
               :attachment-request-bulk="AttachmentRequestBulkBar"
+              :evidence-delete-request-row="EvidenceDeleteRequestItem"
+              :evidence-delete-request-bulk="EvidenceDeleteRequestBulkBar"
               :attachments-open="flowAttachmentUi.currentOpen"
               :attachments-pending="attachmentsPending"
               :focus-attachment="focusAttachment"
@@ -241,6 +242,8 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onUpdated, rea
 import { useI18n } from 'vue-i18n'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
+import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
+import EvidenceDeleteRequestItem from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue'
 import { ConversationPanel, type KindChoiceHost } from '@/features/conversation'
 import { DesignerGitPanel } from '@/features/git'
 import { DesignerFileExplorer } from '@/features/files'

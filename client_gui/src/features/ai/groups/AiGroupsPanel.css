@@ -6,7 +6,7 @@
 .role-group-detail :deep(.role-profile-settings) { margin: 22px 23px; }
 .group-index-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 0 8px; font-size: 12px; color: var(--fg2-text); }
 .group-index-head small { color: var(--fg2-muted); }
-/* F90-50: whose group — building = shared (administrator's), person = mine; same icons as the AI list. */
+/* Group ownership — building = shared (administrator's), person = mine; same icons as the AI list. */
 .owner-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 5px; color: #9fb6cc; background: rgba(152, 169, 187, 0.14); }
 .owner-mark.user { color: #8fd3b0; background: rgba(52, 168, 110, 0.16); }
 .owner-mark :deep(svg), .owner-line :deep(svg) { width: 12px; height: 12px; }

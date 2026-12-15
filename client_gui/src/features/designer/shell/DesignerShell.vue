@@ -230,8 +230,7 @@
 //
 // the run buttons, the band, the zoom / density and the Window menu state: useDesignerTopBand.ts.
 //
-// the Center Diff the Shell owned and the Workspace drew over the Flow
-// tabs and Canvas. the earlier change the earlier implementation moved it into the Git part's own modeless (`Diff` tab): the Shell
+// The diff is shown in the Git part's own modeless (`Diff` tab): the Shell
 // no longer receives a Git diff intent and the Center never shows one.
 //
 // (D 2 step-A) — the Designer context menu: one host for the whole Designer and the

@@ -1,4 +1,4 @@
-"""F172-11: the start card document a one-stage test card's mention points at (``ai_node_starter``)."""
+"""The start card document a one-stage test card's mention points at (``ai_node_starter``)."""
 import pytest
 
 from testkit import seed

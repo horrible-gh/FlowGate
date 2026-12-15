@@ -419,6 +419,7 @@ export default {
     no_groups: 'グループがありません。',
     no_flows: 'フローがありません。',
     group_menu: 'グループメニュー',
+    flow_menu: 'フローメニュー',
     project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',

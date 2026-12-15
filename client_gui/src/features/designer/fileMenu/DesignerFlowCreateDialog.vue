@@ -166,8 +166,7 @@ const props = defineProps<{
   groupId?: string | null
   /**
    * the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
-   * false (Vue boolean prop casting): only the desktop Shell passes true, the mobile picker (MobileFlowPicker.vue)
-   * does not.
+   * false (Vue boolean prop casting): the desktop Shell and the mobile picker (MobileFlowPicker.vue) pass true.
    */
   withRequirement?: boolean
 }>()

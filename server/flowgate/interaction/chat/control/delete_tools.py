@@ -11,7 +11,7 @@ or change the Flow between the judgement and the save, and a save that fails rol
 did) back with it. Only the best-effort kill of the card's AI runs (none for a card that never started) and the
 canvas events are left for after the commit.
 
-- Deletable / refused 409 ``chat_card_started``: the one rule ``flow.graph.read.deletable`` (F164-7 merged it with
+- Deletable / refused 409 ``chat_card_started``: the one rule ``flow.graph.read.deletable`` (shared with
   the context read's): a card that never went forward in ANY run of the Flow (``deletable.progress_history``), not
   held, with no written instruction / brief / scenario / report / plan line, not a start card (R / B). The facts are
   read here inside the guard (``started_reasons``) and judged there, so the context read and this delete answer the

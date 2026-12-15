@@ -40,14 +40,14 @@ function serveEvidence(attempt = 1) {
   return apiFake.on(`POST ${CASE_EVIDENCE}`, apiFake.ok({}))
 }
 
-async function harness(open: Kind[] = [], caseId = ref('TC-1')) {
+async function harness(open: Kind[] = [], caseId = ref('TC-1'), locked = ref(false)) {
   const eligibility: (string | null)[] = []
   let changed = 0
   let model!: TestEvidence
   const Host = defineComponent({
     setup() {
       model = useTestEvidence(() => ({ tsId: 'ts', caseId: caseId.value, flowId: 'flow-1', revision: 1 }), {
-        eligibility: (value) => { eligibility.push(value) }, changed: () => { changed++ },
+        eligibility: (value) => { eligibility.push(value) }, changed: () => { changed++ }, locked: () => locked.value,
       })
       const kinds = ref<Kind[]>(open)
       return () => h('div', [
@@ -101,6 +101,25 @@ describe('case window evidence rows', () => {
     // Previews are read only for an open evidence window's kind, never for the rows.
     const previews = apiFake.requests.filter((request) => request.path.endsWith('/preview'))
     expect(previews).toHaveLength(0)
+  })
+
+  it('turns add and delete off while the view is locked (an archived Flow), and lists the files as before', async () => {
+    stored = many('output', 2)
+    const post = serveEvidence()
+    const locked = ref(true)
+    const { wrapper, model } = await harness(['output'], ref('TC-1'), locked)
+    await settle(3)
+    expect(wrapper.findAll('[data-test="case-evidence-file"]')).toHaveLength(2)
+    expect(wrapper.get('[data-test="case-evidence-add-output"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="case-evidence-window-add"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('[data-test="case-evidence-delete"]').every((b: { attributes: (name: string) => string | undefined }) => b.attributes('disabled') !== undefined)).toBe(true)
+    // the model refuses too (a drop, or a call from elsewhere): nothing is uploaded or deleted.
+    await model().upload([new File(['x'], 'x.txt')], 'output'); await model().remove(stored[0]!); await settle(3)
+    expect(post.requests).toHaveLength(0)
+    expect(stored).toHaveLength(2)
+    locked.value = false; await settle(1)
+    expect(wrapper.get('[data-test="case-evidence-add-output"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('opens the kind window from [all N]: search, then delete one — the row count drops', async () => {

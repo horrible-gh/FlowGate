@@ -94,7 +94,7 @@ export function slotAuthorKey(author: string | null | undefined): string | null 
   return author && SLOT_AUTHORS_SHOWN.includes(author) ? `gui.designer.inspector.slot.author.${author}` : null
 }
 
-// --- the earlier change F2-2 — the three states of a card line and its row actions --
+// --- the three states of a card line and its row actions --
 
 /**
  * A card line as the server sends it (the Canvas `card_documents` line; FlowGraphCardDocument): what decides its

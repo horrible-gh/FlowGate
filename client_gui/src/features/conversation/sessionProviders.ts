@@ -4,7 +4,7 @@ import { ConversationRequestError } from './api'
 import { draftUserId } from './drafts'
 import type { ChatPick, SessionContext, SessionProvidersMembers, SettingsAnswer } from './sessionContext'
 import { messageOf } from './sessionHelpers'
-import type { ChatSettings, ConversationScope, SendAction } from './types'
+import type { ChatSettings, ConversationScope, SendAction, SourceAccessMode } from './types'
 
 function sameScope(left: ConversationScope | null, right: ConversationScope | null): boolean {
   return left === null ? right === null : !!right && left.projectId === right.projectId && left.groupId === right.groupId
@@ -377,6 +377,9 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
    */
   function applySettings(settings: ChatSettings, scope: ConversationScope | null, answer: SettingsAnswer = { mark: settingsEpoch }): boolean {
     if (!sameScope(settings.sourceAccessScope, scope)) return false
+    // A read sent before or during a mode save the user pressed keeps the mode shown (that save's answer sets it).
+    const keepMode = !!scope && answer.modeAt !== undefined && (answer.modeAt < 0 || answer.modeAt !== modeMark(scope))
+    if (scope && !keepMode) confirmedModes.set(scopeKey(scope), settings.sourceAccessMode)
     const limits = answer.savedLimits ? null : limitsConfirmedAfter(answer.mark)
     const pick = answer.savedPick || !scope ? null : pickConfirmedAfter(scope, answer.mark)
     state.settings = {
@@ -388,7 +391,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       cardFollowupLimit: limits ? limits.cardFollowupLimit
         : settings.cardFollowupLimit === undefined ? state.settings.cardFollowupLimit : settings.cardFollowupLimit,
       providerId: pick ? pick.providerId : settings.providerId,
-      sourceAccessMode: scope ? settings.sourceAccessMode : 'read_only' }
+      sourceAccessMode: !scope ? 'read_only' : keepMode ? state.settings.sourceAccessMode : settings.sourceAccessMode }
     if (answer.write) {
       if (!limits && settings.timeoutSeconds !== undefined) confirmLimits(state.settings)
       // A pick of this Flow still being saved confirms itself when it lands.
@@ -403,20 +406,114 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     if (!settingsCurrent(gen, scope) || !current()) return
     const request = ++ctx.settingsRequest
     const mark = settingsMark()
-    if (scope) state.pendingSourceMode = 'read_only'
+    const modeAt = scope ? modeMark(scope) : undefined
+    // A read never takes the lock of a mode save the user pressed (that save releases it).
+    const saving = () => !!scope && modeSaves.has(scopeKey(scope))
+    if (scope && !saving()) state.pendingSourceMode = 'read_only'
     try {
       const settings = await source.fetchChatSettings(scope ?? undefined)
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope, { mark })
-    } catch {
-      // keep chatting on defaults, never block.
+      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope, { mark, modeAt })
+    } catch (error) {
+      // keep chatting, never block. The mode shown is not confirmed now (the next call reads it again) -- said.
+      if (scope) confirmedModes.delete(scopeKey(scope))
+      if (scope && settingsCurrent(gen, scope) && request === ctx.settingsRequest) notify('warning', 'settings_read_failed', messageOf(error))
     } finally {
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) state.pendingSourceMode = null
+      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && !saving()) state.pendingSourceMode = null
+    }
+  }
+
+  // ── The mode a call carries ──────────────────────────────────────────────
+  // Per Flow: the mode the server confirmed for what its screen shows (a read or a save answered), absent while not
+  // confirmed (a read or a save failed); the mode save the user pressed that is still out; and a counter that moves when
+  // such a save starts or ends, so a read sent before or during it never undoes its answer (applySettings).
+  const confirmedModes = new Map<string, SourceAccessMode>()
+  const modeSaves = new Map<string, Promise<void>>()
+  const modeEpochs = new Map<string, number>()
+  const nextModeEpoch = (key: string) => modeEpochs.set(key, (modeEpochs.get(key) ?? 0) + 1)
+
+  /** -1 while a mode save of the Flow is out (a read sent then never sets the mode), else the Flow's counter. */
+  function modeMark(scope: ConversationScope): number {
+    const key = scopeKey(scope)
+    return modeSaves.has(key) ? -1 : modeEpochs.get(key) ?? 0
+  }
+
+  function beginModeSave(requestScope: ConversationScope): (saved: ChatSettings | null) => void {
+    const scope = { ...requestScope }
+    const key = scopeKey(scope)
+    let end!: () => void
+    const done = new Promise<void>((resolve) => { end = resolve })
+    modeSaves.set(key, done)
+    nextModeEpoch(key)
+    return (saved) => {
+      if (saved && sameScope(saved.sourceAccessScope, scope)) confirmedModes.set(key, saved.sourceAccessMode)
+      else confirmedModes.delete(key)
+      if (modeSaves.get(key) === done) modeSaves.delete(key)
+      nextModeEpoch(key)
+      end()
+    }
+  }
+
+  /**
+   * The Flow's mode as it stands -- no mode save of it out, and confirmed (on screen: what its settings show for this
+   * Flow, not the stand-in shown while the Flow is read) -- else null. callMode answers it without waiting.
+   */
+  function settledMode(scope: ConversationScope | null): SourceAccessMode | null {
+    if (!scope) return 'read_only'
+    const key = scopeKey(scope)
+    if (modeSaves.has(key)) return null
+    if (settingsCurrent(ctx.scopeGen, scope) && !sameScope(state.settings.sourceAccessScope, scope)) return null
+    return confirmedModes.get(key) ?? null
+  }
+
+  /**
+   * The mode a call made in the Flow carries (`client_source_access_mode`). A mode save the user pressed there is waited
+   * for. A mode not confirmed (a failed read or save; on screen, the Flow's read not answered yet) is read again first --
+   * through loadSettings while the Flow is on screen -- and is read_only when that read fails too. `reread`: the mode
+   * confirmed before is not taken, it is read now (after a stopped run's end, when a cancelled edit-once is restored).
+   * On screen the mode buttons then show what the call carries: a read that failed again (said by loadSettings,
+   * settings_read_failed) shows 「읽기」, the read_only the call is sent with -- never the edit mode shown before.
+   */
+  async function callMode(requestScope: ConversationScope | null, reread = false): Promise<SourceAccessMode> {
+    if (!requestScope) return 'read_only'
+    const scope = { ...requestScope }
+    const key = scopeKey(scope)
+    let fresh = reread
+    for (;;) {
+      while (modeSaves.has(key)) await modeSaves.get(key)
+      if (fresh) confirmedModes.delete(key)
+      const mode = settledMode(scope)
+      if (mode) return mode
+      if (!settingsCurrent(ctx.scopeGen, scope)) return readModeOffScreen(scope)
+      const gen = ctx.scopeGen
+      await loadSettings(scope)
+      fresh = false
+      // A mode save pressed during the read decides (its answer, above); a Flow left during it is read off screen.
+      if (modeSaves.has(key)) continue
+      if (!settingsCurrent(gen, scope)) {
+        fresh = true
+        continue
+      }
+      const read = settledMode(scope)
+      if (read) return read
+      state.settings.sourceAccessMode = 'read_only'
+      return 'read_only'
+    }
+  }
+
+  /** The Flow's mode read for a call while that Flow is not on screen (nothing shown changes); read_only on failure. */
+  async function readModeOffScreen(scope: ConversationScope): Promise<SourceAccessMode> {
+    try {
+      const settings = await source.fetchChatSettings(scope)
+      return sameScope(settings.sourceAccessScope, scope) ? settings.sourceAccessMode : 'read_only'
+    } catch {
+      return 'read_only'
     }
   }
 
   return {
     settingsRequest: 0,
     loadProviders, stopProviderChanges, providersLoaded, applyChatProvider, persistChatProvider, loadChatDocSettings,
-    loadDraftProvider, retryChatProvider, settingsCurrent, settingsMark, applySettings, loadSettings,
+    loadDraftProvider, retryChatProvider, settingsCurrent, settingsMark, applySettings, loadSettings, callMode, settledMode,
+    beginModeSave,
   }
 }

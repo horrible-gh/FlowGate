@@ -1,7 +1,7 @@
 import { getRequest, postRequest } from '@shared/api'
 import { beginChatActivity } from './flowChatActivity'
 import { API, call, clientCheckFailure, nullableNumber, splitGroupId, textOrNull } from './apiRequest'
-import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin } from './types'
+import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin, SourceAccessMode } from './types'
 
 // ── Providers ────────────────────────────────────────────────────────────────────────
 export async function fetchProviders(projectId: string): Promise<ProviderList> {
@@ -38,8 +38,10 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
  * `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
+ * `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
  */
-export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin): Promise<string | null> {
+export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
+  sourceAccessMode?: SourceAccessMode): Promise<string | null> {
   const parts = splitGroupId(chatId)
   if (!parts) throw clientCheckFailure()
   // A CH id is `project.module.group.seq-TYPE`; the group is the third segment.
@@ -59,6 +61,7 @@ export async function startChatRun(chatId: string, providerId: string | null, cl
       // how the AI was chosen (user_pick / stored / last_answered / default_fallback).
       ...(providerOrigin ? { client_provider_origin: providerOrigin } : {}),
       ...(clientDevice() ? { client_device: clientDevice() } : {}),
+      ...(sourceAccessMode ? { client_source_access_mode: sourceAccessMode } : {}),
     }),
   )
   return data?.run_id ?? null

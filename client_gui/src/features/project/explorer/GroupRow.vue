@@ -26,6 +26,7 @@
     <span v-if="group.archived" class="row-archived" data-test="project-explorer-archived">{{ t('gui.designer.project_explorer.archived') }}</span>
     <span class="row-count" aria-hidden="true">{{ group.flows.length }}</span>
     <button
+      v-if="!noMenu"
       type="button"
       class="row-menu"
       tabindex="-1"
@@ -52,6 +53,8 @@ defineProps<{
   group: ExplorerGroup
   expanded: boolean
   selected: boolean
+  /** no ⋯ button. */
+  noMenu?: boolean
 }>()
 
 const emit = defineEmits<{

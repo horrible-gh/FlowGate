@@ -2,8 +2,7 @@
 // floating window, and whether the File tool is open. One state for the page (the Designer shows one right Dock), so the
 // Dock, the floating windows and the [파일] button look at the same values.
 //
-// What is saved and when is F163-5's (the server fields `designer_right_tab_order` / `designer_right_tab_floating`,
-// F163-1 §4); this file gives it the string forms (`orderToField` … `floatingFromField`) and nothing here sends a request
+// The server fields are `designer_right_tab_order` / `designer_right_tab_floating`; this file gives it the string forms (`orderToField` … `floatingFromField`) and nothing here sends a request
 // itself. Closed: Conversation · Palette · Git use the Preferences 「Show tab」 switches (`hiddenTabs` / `setTabHidden`, saved as before);
 // the File tool uses `fileOpen`, which is never saved. The old `designer_tab_hidden_file` is not read here.
 // A tool keeps its place (tab / window) while closed, so opening it again puts it back where it was.

@@ -265,7 +265,7 @@ def record_spec_results(
             # a comment carried from the earlier record keeps the one who wrote it.
             comment_by = comment_meta.get("overall_comment_by")
         elif str(overall_comment).strip():
-            comment_by = overall_comment_author(runner_id, human=triggered_via == "ui", at=now)
+            comment_by = overall_comment_author(runner_id, triggered_via=triggered_via, at=now)
         if overall_comment and str(overall_comment).strip():
             # the AI's few lines over the whole run, shown under the scenario list.
             meta["overall_comment"] = str(overall_comment).strip()[:4000]
@@ -289,14 +289,19 @@ def record_spec_results(
     return {"doc": doc, "run": run, "summary": summary, "mapped": mapped, "refused": refused}
 
 
-def overall_comment_author(runner_id: str, *, human: bool, at: str) -> dict:
+def overall_comment_author(runner_id: str, *, triggered_via: str, at: str) -> dict:
     """who wrote the report's overall comment and when, kept beside it as ``overall_comment_by``.
 
     The same shape as a case's ``result_by`` (``{kind, name, id?, at}``). A person on the screen is resolved from the
-    authenticated user; anything else is the AI, shown without an internal ID.
+    authenticated user. A chat writes as the AI on behalf of the person who called it, so its comment keeps
+    the path and that person (``{kind: "ai", via: "chat", id, name, at}``) -- the comment alone tells who saved it from
+    a chat, whatever record it sits on. Any other caller (a card AI) is the AI, shown without an internal ID.
     """
-    if human and runner_id:
+    if triggered_via == "ui" and runner_id:
         return test_spec_service.human_result_by(runner_id, at=at)
+    caller = test_spec_service.chat_caller({"triggered_via": triggered_via, "runner_id": runner_id})
+    if caller is not None and caller["id"]:
+        return {"kind": "ai", "via": "chat", "id": caller["id"], "name": caller["name"], "at": at}
     return {"kind": "ai", "name": None, "at": at}
 
 
@@ -333,7 +338,7 @@ def save_overall_comment(*, doc_id: str, overall_comment: str, runner_id: str = 
         meta = test_spec_service.load_result_meta(latest.get("result_meta"))
         meta["overall_comment"] = text[:4000]
         # the comment's own writer and time, not the newest case result's.
-        meta["overall_comment_by"] = overall_comment_author(runner_id, human=triggered_via == "ui", at=now_iso())
+        meta["overall_comment_by"] = overall_comment_author(runner_id, triggered_via=triggered_via, at=now_iso())
         db_test_runs.set_run_result_meta(latest["run_id"], json.dumps(meta, ensure_ascii=False))
     tsr_doc_id = None
     report_error = None
