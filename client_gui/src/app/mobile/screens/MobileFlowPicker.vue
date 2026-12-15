@@ -158,7 +158,8 @@ const canCreateProject = isAdmin
 
 const menuOpen = ref(false)
 const dialog = ref<'group' | 'flow' | 'project' | null>(null)
-// a create here, or a tree change on the server (useMobileFlowTitles: a Flow named or renamed), reads the tree again.
+// a create or archive / restore here, or a tree change on the server (useMobileFlowTitles: a Flow named or renamed),
+// reads the tree again. refreshToken is derived — bump createdToken, never refreshToken.
 const createdToken = ref(0)
 const refreshToken = computed(() => createdToken.value + ctx.state.treeRevision)
 // the create dialogs' 「Project」 field — they create in the Project picked there (null = the current one).
@@ -202,11 +203,11 @@ function onFlowCreated(flow: DesignerCreatedFlow): void {
 
 // A Flow or Group row's ⋯: Archive / Restore. A change the server took reads the tree again.
 const { t: gt } = useI18n({ useScope: 'global' })
-const archive = useMobileArchive({ onChange: () => { refreshToken.value += 1 } })
+const archive = useMobileArchive({ onChange: () => { createdToken.value += 1 } })
 // An archive / restore from elsewhere (the Conversation header's ⋯ or its 「복원」 row, a toast's 「되돌리기」) reads the
 // tree again too: this list stays mounted beside the Conversation (tablet sidebar, drawer) or behind it (phone). The
 // same change from this list's own ⋯ bumps both, and the second forced read joins the first (fetchGroupTree).
-watch(() => projectStore.archiveRevision, () => { refreshToken.value += 1 })
+watch(() => projectStore.archiveRevision, () => { createdToken.value += 1 })
 const rowMenu = ref<ProjectExplorerRowMenuEvent | null>(null)
 const rowMenuOpen = ref(false)
 
