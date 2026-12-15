@@ -51,7 +51,7 @@ describe('the Flow keeps one AI for all its chats', () => {
     expect(session.state.selectedProviderId).toBe('opus')
     session.selectProvider('sonnet')
     const pickSaves = () => argsOf(calls, 'saveChatSettings').filter((args) => 'provider_id' in (args[0] as object)).length
-    expect(pickSaves()).toBe(0) // nothing to store until the chat exists
+    expect(pickSaves()).toBe(1) // stored as the Flow's AI at once, before the chat exists
     expect(await start.send('hello')).toBe(true)
     await settle()
     const chatId = session.state.activeChatId!
