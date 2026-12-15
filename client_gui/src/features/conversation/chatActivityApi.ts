@@ -12,6 +12,7 @@ import type {
   ConversationAttachmentConflict,
   ConversationAttachmentGroup,
   ConversationAttachmentRequest,
+  ConversationEvidenceDeleteBulk,
   ConversationEvidenceDeleteGroup,
   ConversationEvidenceDeleteRequest,
   EvidenceDeleteRequestActivity,
@@ -249,6 +250,24 @@ export function toEvidenceDeleteRequest(raw: unknown): ConversationEvidenceDelet
   }
 }
 
+/** A block's `bulk`: the latest bulk delete / reject the server carries out; null without one. */
+export function toEvidenceDeleteBulk(raw: unknown): ConversationEvidenceDeleteBulk | null {
+  const row = rec(raw)
+  const id = txt(row.bulk_id)
+  const decision = txt(row.decision)
+  if (!id || (decision !== 'delete' && decision !== 'reject')) return null
+  return {
+    id,
+    decision,
+    running: row.state === 'running',
+    total: nonNegative(row.total) ?? 0,
+    processed: nonNegative(row.processed) ?? 0,
+    done: nonNegative(row.done) ?? 0,
+    skipped: nonNegative(row.skipped) ?? 0,
+    failed: nonNegative(row.failed) ?? 0,
+  }
+}
+
 /** `GET /chat-activity` `evidence_deletes` -> one group per run (none when the server sends no key). */
 export function toEvidenceDeleteGroups(value: unknown): ConversationEvidenceDeleteGroup[] {
   return (Array.isArray(value) ? value : []).flatMap((raw) => {
@@ -266,6 +285,7 @@ export function toEvidenceDeleteGroups(value: unknown): ConversationEvidenceDele
       createdAt: txt(row.created_at),
       pending: nonNegative(row.pending) ?? 0,
       requests: (Array.isArray(row.requests) ? row.requests : []).flatMap((r) => toEvidenceDeleteRequest(r) ?? []),
+      bulk: toEvidenceDeleteBulk(row.bulk),
     }]
   })
 }
@@ -279,6 +299,7 @@ export function toEvidenceDeleteActivity(group: ConversationEvidenceDeleteGroup)
     createdAt: group.createdAt,
     pending: group.pending,
     requests: group.requests,
+    bulk: group.bulk ?? null,
     anchor: toAnchor({ anchor_seq: group.anchorSeq, anchor_position: group.anchorPosition, anchor_state: group.anchorState }),
   }
 }

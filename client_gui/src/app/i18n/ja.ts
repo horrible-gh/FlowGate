@@ -221,6 +221,8 @@ export default {
       result_rejected: '{n}件拒否',
       result_skipped: '{n}件スキップ',
       result_failed: '{n}件失敗',
+      progress_delete: '削除中 {n}/{total}',
+      progress_reject: '拒否中 {n}/{total}',
       unconfirmed: '処理結果を確認できませんでした。一覧をもう一度確認してください。',
     },
     preview: {

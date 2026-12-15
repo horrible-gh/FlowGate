@@ -15,12 +15,18 @@ An approved delete is ``deleting`` until the file is gone and the scenario's rep
 between, or a report rebuild that fails, leaves it ``deleting``: deciding ``delete`` again, or the background sweep
 (``recover_deleting``), finishes it.
 
+A bulk decision (``decide_many``) answers once the requests are taken in; a thread carries them out one by one. Its
+progress and result are stored per chat block (``chat_groups``' ``bulk``), readable from every server process. One
+caller carries out a request at a time (``_claim``, stored too): a bulk call, a person's decision and the sweep of any
+process never run the same request at once.
+
 Callers in higher layers hand in what this layer does not read itself: the chat run (``requester``), the card name of
 a scenario and the anchor of a run's block in the chat.
 """
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,7 +42,7 @@ ID_PREFIX = "edr_"
 EVENT = "evidence_delete_request_updated"
 NOTE_MAX_CHARS = 500
 MAX_ITEMS = 100
-BULK_MAX_ITEMS = 100
+BULK_MAX_ITEMS = 500  # a whole block: the chat's list reads at most 500 requests (db.list_for_source_doc)
 DECISIONS = ("delete", "reject")
 READ = "project.document.read"
 UPDATE = "project.document.update"
@@ -259,6 +265,8 @@ def chat_groups(doc_id: str, place: Callable[[str, Optional[str], Optional[int]]
         groups.setdefault(key, {"run_id": row.get("ai_run_id"), "run_start_seq": row.get("run_start_seq"),
                                 "rows": []})["rows"].append(row)
     reports: dict = {}
+    bulks = {run["block_id"]: run for run in db.bulks_for_source_doc(doc_id)}
+    stale = _ago(BULK_STALE)
     out = []
     for key, group in groups.items():
         seq, position, state = place(doc_id, group["run_id"], group["run_start_seq"])
@@ -267,6 +275,7 @@ def chat_groups(doc_id: str, place: Callable[[str, Optional[str], Optional[int]]
             "anchor_state": state, "created_at": group["rows"][0].get("created_at"),
             "pending": sum(1 for r in group["rows"] if r["status"] in db.OPEN_STATUSES),
             "requests": [public(r, reports) for r in group["rows"]],
+            "bulk": _public_bulk(bulks.get(key), stale),
         })
     return out
 
@@ -332,7 +341,7 @@ def _outcome(exc: Exception) -> tuple[str, str]:
     return db.STATUS_FAILED, str(code or "evidence_delete_failed")
 
 
-def _finish(row: dict, user: dict, *, resumed: bool) -> dict:
+def _finish(row: dict, user: dict, *, resumed: bool, emit: bool = True) -> dict:
     """Carry out an approved delete (the row is ``deleting``) and store how it ended.
 
     Only the file the request names goes: ``evidence.remove_approved`` checks the key's current bytes against the
@@ -340,7 +349,8 @@ def _finish(row: dict, user: dict, *, resumed: bool) -> dict:
     scenario's report was rebuilt; a failed rebuild keeps it ``deleting`` with ``evidence_report_rebuild_failed``.
     ``resumed``: the row was already ``deleting`` before this call (a stopped process or a failed rebuild); a file
     that is gone then is the approved delete having happened, so only the report is rebuilt. Running this again is
-    safe: the delete is checked against the bytes and every status change is a CAS from ``deleting``."""
+    safe: the delete is checked against the bytes and every status change is a CAS from ``deleting``. ``emit``:
+    False when the caller signals the screens itself (a bulk run, after its counts moved)."""
     actor = {"user_id": _user_id(user), "is_admin": bool((user or {}).get("is_admin"))}
     doc = None
     try:
@@ -360,37 +370,76 @@ def _finish(row: dict, user: dict, *, resumed: bool) -> dict:
     if code == REBUILD_FAILED:
         logger.warning("evidence delete request %s: the file is gone, the report was not rebuilt", row["request_id"])
     updated = db.transition(row["request_id"], (db.STATUS_DELETING,), status, result_code=code)
-    _emit(updated)
+    if emit:
+        _emit(updated)
     return updated or db.get(row["request_id"])
+
+
+# ── who carries a request out now (every server process: db.claim) ─────────────
+
+def _ago(delta: timedelta) -> str:
+    return (datetime.now(_JST) - delta).isoformat(timespec="seconds")
+
+
+def _claim(request_id: str, owner: str) -> bool:
+    """Take the request for ``owner`` (one decision, one bulk call or one sweep). A holder that has not beaten for
+    ``RESUME_GRACE`` stopped with its process and loses it."""
+    return db.claim(request_id, owner, now_iso(), _ago(RESUME_GRACE))
+
+
+def _release(request_id: str, owner: str) -> None:
+    try:
+        db.release(request_id, owner)
+    except Exception:  # noqa: BLE001 -- a claim left behind goes stale after RESUME_GRACE
+        logger.warning("evidence delete request claim release failed: %s", request_id, exc_info=True)
+
+
+def _decide_pending(request_id: str, user: dict, target: str) -> dict:
+    """``pending`` -> ``target`` (``deleting`` or ``rejected``) as ``user``'s decision. 409 when the request is past
+    its retention (it ends ``expired`` here) or no longer pending."""
+    now = now_iso()
+    updated = db.transition(request_id, (db.STATUS_PENDING,), target, alive_at=now, decided_by=_user_id(user),
+                            decided_at=now)
+    if updated is not None:
+        return updated
+    current = db.get(request_id) or {}
+    if current.get("status") == db.STATUS_PENDING and str(current.get("expires_at") or "") <= now:
+        current = _expire(current, now) or db.get(request_id) or current
+        raise DeleteRequestError(409, "evidence_delete_request_expired", "the request is past its retention",
+                                 current_status=current.get("status"))
+    raise DeleteRequestError(409, "evidence_delete_request_already_decided",
+                             f"the request is {current.get('status')}", current_status=current.get("status"))
 
 
 def decide(request_id: str, user: dict, body: Any) -> dict:
     """A person's delete / reject. Any user with ``project.document.update`` on the project may decide; the file is
     deleted with that person's permission. A request past its ``expires_at`` cannot be decided: it ends ``expired``
     here (409 ``evidence_delete_request_expired``) even before the sweep reaches it. ``delete`` on a request left
-    ``deleting`` finishes that delete (``_finish``)."""
+    ``deleting`` finishes that delete (``_finish``). A delete is refused 409 ``evidence_delete_request_busy`` while a
+    bulk call or the sweep of any server process carries the request out."""
     decision = _decision(body)
     row = get_row(request_id)
     require_permission(user, UPDATE, row["project_id"])
-    if decision == "delete" and row["status"] == db.STATUS_DELETING:
-        return _finish(row, user, resumed=True)
-    now = now_iso()
-    target = db.STATUS_DELETING if decision == "delete" else db.STATUS_REJECTED
-    updated = db.transition(request_id, (db.STATUS_PENDING,), target, alive_at=now, decided_by=_user_id(user),
-                            decided_at=now)
-    if updated is None:
-        current = db.get(request_id) or {}
-        if current.get("status") == db.STATUS_PENDING and str(current.get("expires_at") or "") <= now:
-            current = _expire(current, now) or db.get(request_id) or current
-            raise DeleteRequestError(409, "evidence_delete_request_expired", "the request is past its retention",
-                                     current_status=current.get("status"))
-        raise DeleteRequestError(409, "evidence_delete_request_already_decided",
-                                 f"the request is {current.get('status')}", current_status=current.get("status"))
-    _emit(updated)
-    if decision == "delete":
-        updated = _finish(updated, user, resumed=False)
-    return updated
+    if decision == "reject":
+        updated = _decide_pending(request_id, user, db.STATUS_REJECTED)
+        _emit(updated)
+        return updated
+    owner = uuid.uuid4().hex
+    if not _claim(request_id, owner):
+        raise DeleteRequestError(409, "evidence_delete_request_busy", "the request is being carried out",
+                                 current_status=row.get("status"))
+    try:
+        current = db.get(request_id) or row
+        if current["status"] == db.STATUS_DELETING:
+            return _finish(current, user, resumed=True)
+        updated = _decide_pending(request_id, user, db.STATUS_DELETING)
+        _emit(updated)
+        return _finish(updated, user, resumed=False)
+    finally:
+        _release(request_id, owner)
 
+
+# ── bulk decisions ───────────────────────────────────────────────────────────
 
 def _bulk_items(body: Any) -> tuple[str, list[str]]:
     if not isinstance(body, dict) or set(body) - {"decision", "items"}:
@@ -413,30 +462,200 @@ def _bulk_items(body: Any) -> tuple[str, list[str]]:
 
 _BULK_OUTCOME = {db.STATUS_DELETED: "done", db.STATUS_REJECTED: "done", db.STATUS_SKIPPED: "skipped"}
 _BULK_SKIPPED = ("evidence_delete_request_already_decided", "evidence_delete_request_expired")
+_BULK_PUBLIC = ("bulk_id", "decision", "state", "total", "processed", "done", "skipped", "failed", "started_at",
+                "finished_at")
+BULK_THREAD = "evidence-delete-bulk-"
+HEARTBEAT_SECONDS = 60
+BULK_STALE = timedelta(minutes=3)  # a running bulk run that has not beaten for this long stopped with its process
+
+
+def _block_id(row: dict) -> str:
+    """The chat block a request is shown in (``chat_groups``)."""
+    return row.get("ai_run_id") or row["request_id"]
+
+
+def _public_bulk(run: Optional[dict], stale_before: str) -> Optional[dict]:
+    """A block's latest bulk run as the screens read it: ``state`` running | finished | stopped (its process stopped;
+    the deletes it left ``deleting`` are finished by ``recover_deleting``), ``total``, ``processed`` and the
+    ``done`` / ``skipped`` / ``failed`` counts."""
+    if not run:
+        return None
+    out = {key: run.get(key) for key in _BULK_PUBLIC}
+    if out["state"] == "running" and str(run.get("heartbeat_at") or "") <= stale_before:
+        out["state"] = "stopped"
+    return out
+
+
+def _count(run: dict, outcome: str) -> None:
+    try:
+        db.count_bulk(run["bulk_id"], outcome, now_iso())
+    except Exception:  # noqa: BLE001 -- the count is a report; the requests' own statuses stay right
+        logger.warning("evidence delete bulk count failed: %s", run["bulk_id"], exc_info=True)
+
+
+def _signal(row: dict) -> None:
+    """The screens of the row's chat read again (sent after the run's counts moved)."""
+    try:
+        _emit(db.get(row["request_id"]) or row)
+    except Exception:  # noqa: BLE001
+        logger.debug("evidence delete request bulk event failed", exc_info=True)
+
+
+def _beat(owner: str, runs: list[dict], stop: threading.Event) -> None:
+    """Keep a bulk call's claims and runs alive while it goes on (also through one long delete)."""
+    while not stop.wait(HEARTBEAT_SECONDS):
+        try:
+            now = now_iso()
+            db.touch_claims(owner, now)
+            for run in runs:
+                db.touch_bulk(run["bulk_id"], now)
+        except Exception:  # noqa: BLE001 -- the next beat tries again
+            logger.warning("evidence delete bulk heartbeat failed", exc_info=True)
+
+
+def _take_in(row: dict, user: dict, now: str, owner: str) -> Optional[bool]:
+    """Claim one request of a bulk delete and record the decision (``pending`` -> ``deleting``). ``resumed`` of the
+    later ``_finish``, None when it is skipped (already decided, expired, or carried out elsewhere)."""
+    request_id = row["request_id"]
+    if not _claim(request_id, owner):
+        return None
+    try:
+        current = db.get(request_id) or row
+        if current["status"] == db.STATUS_DELETING:
+            return True
+        if db.transition(request_id, (db.STATUS_PENDING,), db.STATUS_DELETING, alive_at=now,
+                         decided_by=_user_id(user), decided_at=now) is not None:
+            return False
+        current = db.get(request_id) or {}
+        if current.get("status") == db.STATUS_PENDING and str(current.get("expires_at") or "") <= now:
+            _expire(current, now)
+    except BaseException:
+        _release(request_id, owner)
+        raise
+    _release(request_id, owner)
+    return None
+
+
+def _carry_out_one(row: dict, user: dict, decision: str, resumed: bool, owner: str) -> str:
+    request_id = row["request_id"]
+    try:
+        if decision == "reject":
+            updated = _decide_pending(request_id, user, db.STATUS_REJECTED)
+        else:
+            updated = db.get(request_id)
+            if updated is not None and updated["status"] == db.STATUS_DELETING:
+                updated = _finish(updated, user, resumed=resumed, emit=False)
+        return _BULK_OUTCOME.get((updated or {}).get("status"), "failed")
+    except DeleteRequestError as exc:
+        return "skipped" if exc.code in _BULK_SKIPPED else "failed"
+    except Exception:  # noqa: BLE001 -- one request failing never stops the rest
+        logger.error("evidence delete request bulk decision failed: %s", request_id, exc_info=True)
+        return "failed"
+    finally:
+        if decision == "delete":
+            _release(request_id, owner)
+
+
+def _end(decision: str, owner: str, runs: list[dict], left: list[tuple[dict, bool, dict]],
+         stop: threading.Event) -> None:
+    """End a bulk call: requests it did not carry out count ``failed`` and lose their claims (a delete stays
+    ``deleting`` for ``recover_deleting``), every run ends ``finished`` and each block's chat reads again."""
+    stop.set()
+    for row, _resumed, run in left:
+        if decision == "delete":
+            _release(row["request_id"], owner)
+        _count(run, "failed")
+    now = now_iso()
+    for run in runs:
+        try:
+            db.finish_bulk(run["bulk_id"], now)
+        except Exception:  # noqa: BLE001 -- the run reads ``stopped`` once its heartbeat is stale
+            logger.warning("evidence delete bulk end failed: %s", run["bulk_id"], exc_info=True)
+        _signal(run["rows"][-1])
+
+
+def _carry_out(user: dict, decision: str, owner: str, runs: list[dict], queue: list[tuple[dict, bool, dict]],
+               stop: threading.Event) -> None:
+    """The bulk thread: one request after another; each moves its run's counts, then its chat reads again."""
+    carried = 0
+    try:
+        for row, resumed, run in queue:
+            outcome = _carry_out_one(row, user, decision, resumed, owner)
+            carried += 1
+            _count(run, outcome)
+            _signal(row)
+    finally:
+        _end(decision, owner, runs, queue[carried:], stop)
 
 
 def decide_many(user: dict, body: Any) -> dict:
-    """Delete or reject several requests in one call; never all-or-nothing. Each result is ``done`` (deleted or
-    rejected), ``skipped`` (already decided or expired, or the file was in the report or already gone) or ``failed``
-    (also a delete whose report was not rebuilt: it stays ``deleting``)."""
+    """Take in a bulk delete / reject and answer at once; a thread carries the requests out one by one. Never
+    all-or-nothing: each ends ``done`` (deleted or rejected), ``skipped`` (already decided or expired, carried out
+    elsewhere, or the file was in the report or already gone) or ``failed`` (also a delete whose report was not
+    rebuilt: it stays ``deleting``). Each chat block of the call gets its own run (``chat_groups``' ``bulk``); 409
+    ``evidence_delete_request_bulk_running`` while one of them has a run going on. A delete is recorded here
+    (``deleting``), so the rest of a run a stopped process left is finished by ``recover_deleting``. Requests that
+    are not found or not decidable by ``user`` are left out (``refused``)."""
     decision, ids = _bulk_items(body)
-    reports: dict = {}
-    results: list[dict] = []
+    rows: list[dict] = []
+    refused: list[str] = []
+    first_error: Optional[DeleteRequestError] = None
     for request_id in ids:
         try:
-            updated = decide(request_id, user, {"decision": decision})
-            results.append({"request_id": request_id, "outcome": _BULK_OUTCOME.get(updated["status"], "failed"),
-                            "request": public(updated, reports)})
+            row = get_row(request_id)
+            require_permission(user, UPDATE, row["project_id"])
+            rows.append(row)
         except DeleteRequestError as exc:
-            outcome = "skipped" if exc.code in _BULK_SKIPPED else "failed"
-            results.append({"request_id": request_id, "outcome": outcome, "error": exc.body()["error"]})
-        except Exception:  # noqa: BLE001
-            logger.error("evidence delete request bulk decision failed: %s", request_id, exc_info=True)
-            results.append({"request_id": request_id, "outcome": "failed", "error": {
-                "code": "evidence_delete_request_decision_failed",
-                "message": "the result of this request could not be confirmed"}})
-    counts = {key: sum(1 for r in results if r["outcome"] == key) for key in ("done", "skipped", "failed")}
-    return {"ok": True, "decision": decision, "results": results, "counts": counts}
+            refused.append(request_id)
+            first_error = first_error or exc
+    if not rows:
+        raise first_error
+    blocks: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        blocks.setdefault((row.get("source_doc_id") or "", _block_id(row)), []).append(row)
+    owner = uuid.uuid4().hex
+    runs: list[dict] = []
+    try:
+        started, stale = now_iso(), _ago(BULK_STALE)
+        for (doc_id, block_id), block_rows in blocks.items():
+            run = {"bulk_id": uuid.uuid4().hex[:24], "rows": block_rows}
+            if not db.start_bulk(stale, bulk_id=run["bulk_id"], source_doc_id=doc_id, block_id=block_id,
+                                 project_id=block_rows[0]["project_id"], group_id=block_rows[0]["group_id"],
+                                 decision=decision, total=len(block_rows), started_at=started):
+                raise DeleteRequestError(409, "evidence_delete_request_bulk_running",
+                                         "a bulk decision of this block is going on")
+            runs.append(run)
+    except BaseException:
+        for run in runs:
+            db.drop_bulk(run["bulk_id"])
+        raise
+    queue: list[tuple[dict, bool, dict]] = []
+    stop = threading.Event()
+    try:
+        now = now_iso()
+        for run in runs:
+            for row in run["rows"]:
+                try:
+                    resumed = False if decision == "reject" else _take_in(row, user, now, owner)
+                except Exception:  # noqa: BLE001 -- the rest are still taken in
+                    logger.error("evidence delete request bulk take-in failed: %s", row["request_id"], exc_info=True)
+                    _count(run, "failed")
+                    continue
+                if resumed is None:
+                    _count(run, "skipped")
+                else:
+                    queue.append((row, resumed, run))
+            _signal(run["rows"][-1])
+        threading.Thread(target=_beat, args=(owner, runs, stop), daemon=True,
+                         name=f"evidence-delete-beat-{runs[0]['bulk_id']}").start()
+        threading.Thread(target=_carry_out, args=(user, decision, owner, runs, queue, stop), daemon=True,
+                         name=f"{BULK_THREAD}{runs[0]['bulk_id']}").start()
+    except BaseException:
+        _end(decision, owner, runs, queue, stop)
+        raise
+    stale = _ago(BULK_STALE)
+    bulks = [_public_bulk(db.get_bulk(run["bulk_id"]), stale) for run in runs]
+    return {"ok": True, "decision": decision, "bulk": bulks[0], "bulks": bulks, "refused": refused}
 
 
 # ── retention and recovery ───────────────────────────────────────────────────
@@ -458,27 +677,54 @@ def _decider(row: dict) -> Optional[dict]:
     return {"user_id": person["user_id"], "is_admin": bool(person.get("is_admin"))} if person else None
 
 
+RECOVER_PAGE = 200
+
+
 def recover_deleting(updated_before: Optional[str] = None) -> int:
     """Finish approved deletes left ``deleting`` since ``updated_before`` (default: ``RESUME_GRACE`` ago, so a delete
-    still running in another process is left alone): a process stopped between the approval and the end, or the
-    report was not rebuilt. Each is finished as the person who approved it (``_finish``); a request whose approver no
-    longer exists ends ``failed``. Returns how many reached an end."""
-    cutoff = updated_before or (datetime.now(_JST) - RESUME_GRACE).isoformat(timespec="seconds")
+    just recorded elsewhere is left alone): a process stopped between the approval and the end, or the report was
+    not rebuilt. Each is finished as the person who approved it (``_finish``); a request whose approver no longer
+    exists ends ``failed``. One call reads every such request page by page, so neither a large bulk call nor requests
+    that keep failing hold the rest back. A request a decision or a bulk call of any process holds (``_claim``) is
+    left alone. Returns how many reached an end."""
+    cutoff = updated_before or _ago(RESUME_GRACE)
+    owner = uuid.uuid4().hex
     finished = 0
-    for row in db.list_deleting(cutoff):
-        try:
-            person = _decider(row)
-            if person is None:
-                updated = db.transition(row["request_id"], (db.STATUS_DELETING,), db.STATUS_FAILED,
-                                        result_code="evidence_delete_request_decider_missing")
-                _emit(updated)
-            else:
-                updated = _finish(row, person, resumed=True)
-            if updated is not None and updated["status"] != db.STATUS_DELETING:
-                finished += 1
-        except Exception:  # noqa: BLE001 -- the next sweep tries again
-            logger.warning("evidence delete request recovery failed for %s", row.get("request_id"), exc_info=True)
-    return finished
+    seen: set[str] = set()  # a rebuild that fails again moves its row to a later page of this same call
+    after: Optional[tuple[str, str]] = None
+    while True:
+        page = db.list_deleting(cutoff, limit=RECOVER_PAGE, after=after)
+        for listed in page:
+            request_id = listed["request_id"]
+            if request_id in seen:
+                continue
+            seen.add(request_id)
+            try:
+                if not _claim(request_id, owner):
+                    continue
+            except Exception:  # noqa: BLE001 -- the next sweep tries again
+                logger.warning("evidence delete request recovery claim failed for %s", request_id, exc_info=True)
+                continue
+            try:
+                row = db.get(request_id)
+                if row is None or row["status"] != db.STATUS_DELETING:
+                    continue
+                person = _decider(row)
+                if person is None:
+                    updated = db.transition(request_id, (db.STATUS_DELETING,), db.STATUS_FAILED,
+                                            result_code="evidence_delete_request_decider_missing")
+                    _emit(updated)
+                else:
+                    updated = _finish(row, person, resumed=True)
+                if updated is not None and updated["status"] != db.STATUS_DELETING:
+                    finished += 1
+            except Exception:  # noqa: BLE001 -- the next sweep tries again
+                logger.warning("evidence delete request recovery failed for %s", request_id, exc_info=True)
+            finally:
+                _release(request_id, owner)
+        if len(page) < RECOVER_PAGE:
+            return finished
+        after = (page[-1]["updated_at"], page[-1]["request_id"])
 
 
 def sweep() -> dict:
