@@ -148,6 +148,66 @@ def test_stop_while_the_next_run_is_awaited_hands_back(slot, next_runs):
     assert resolver_continue.pump(merge_id) is False and next_runs == []
 
 
+def _on_the_next_run(slot):
+    """A person's run resolved one file and ended at its turn limit; the server went on to ``run-next-1``."""
+    gid, job_id, merge_id = waiting_on_eight(slot)
+    person_starts(merge_id)
+    conflict.resolve_conflicts(gid, merge_id, [{"path": PARTS[0], "content": "base\nwork\n"}],
+                               False, resolver_run_id="run-ai-1")
+    assert conflict.note_resolver_finished(merge_id, {"run_id": "run-ai-1", "stop_code": "turn_limit"}) is False
+    assert resolver_continue.pump(merge_id) is True
+    state = progress(merge_id)
+    assert (state["run_id"], state["run_ids"], state["phase"]) == ("run-next-1", ["run-ai-1", "run-next-1"], "running")
+    return gid, job_id, merge_id
+
+
+def test_stop_of_the_earlier_run_stops_the_next_run_and_hands_back(slot, next_runs):
+    """The screen still shows run-ai-1 when the server has gone on to run-next-1; the stop goes to run-ai-1."""
+    from flowgate.ai.invoke.engine import chain_control, runtime
+    gid, _job_id, merge_id = _on_the_next_run(slot)
+    svc = runtime._svc()
+    nxt = {"run_id": "run-next-1", "action_scope": "resolve_conflict", "merge_id": merge_id, "group_id": gid,
+           "mode": "single", "status": "running", "cancel_event": threading.Event()}
+    with svc._runs_lock:                 # run-next-1 is live in the engine
+        svc._runs["run-next-1"] = nxt
+    try:
+        assert chain_control.cancel_run("run-ai-1") == {"ok": True, "run_id": "run-ai-1", "status": "finished"}
+        assert nxt["cancel_event"].is_set() and nxt["status"] == "cancelling"   # the run going on now stops too
+        assert progress(merge_id)["cancelled"] is True
+    finally:
+        with svc._runs_lock:
+            svc._runs.pop("run-next-1", None)
+    # run-next-1 ends (here: judged by the loop, as after its stop); the person gets the conflict back.
+    assert resolver_continue.pump(merge_id) is True
+    assert progress(merge_id) is None and len(next_runs) == 1
+    attempt = conflict.list_conflicts(gid, merge_id)["resolver_attempt"]
+    assert (attempt["run_id"], attempt["state"], attempt["code"]) == ("run-next-1", "failed", "cancelled")
+    assert resolver_continue.pump(merge_id) is False and len(next_runs) == 1
+
+
+def test_stop_of_the_earlier_run_while_the_run_after_is_awaited_hands_back_now(slot, next_runs):
+    from flowgate.ai.invoke.engine import chain_control
+    gid, _job_id, merge_id = _on_the_next_run(slot)
+    assert conflict.note_resolver_finished(merge_id, {"run_id": "run-next-1", "stop_code": "turn_limit"}) is False
+    assert progress(merge_id)["phase"] == "pending"
+    assert chain_control.cancel_run("run-ai-1") == {"ok": True, "run_id": "run-ai-1", "status": "finished"}
+    assert progress(merge_id) is None
+    attempt = conflict.list_conflicts(gid, merge_id)["resolver_attempt"]
+    assert (attempt["run_id"], attempt["state"], attempt["code"]) == ("run-next-1", "failed", "cancelled")
+    assert resolver_continue.pump(merge_id) is False and len(next_runs) == 1
+
+
+def test_late_stop_of_an_earlier_resolve_does_not_stop_a_new_press(slot, next_runs):
+    _gid, _job_id, merge_id = _on_the_next_run(slot)
+    assert conflict.note_resolver_finished(merge_id, {"run_id": "run-next-1", "end_reason": "cancelled"}) is True
+    person_starts(merge_id, run_id="run-ai-2", provider_id="prov-b")
+    assert progress(merge_id)["run_ids"] == ["run-ai-2"]
+    assert resolver_continue.stop("run-ai-1", merge_id) is None
+    assert resolver_continue.stop("run-next-1", merge_id) is None
+    state = progress(merge_id)
+    assert (state["run_id"], state["phase"], state.get("cancelled")) == ("run-ai-2", "running", None)
+
+
 def test_screen_reads_the_resolver_as_working_between_two_runs(slot, next_runs, monkeypatch):
     from starlette.requests import Request
     from flowgate.ai.invoke import routes as ai_routes
@@ -172,7 +232,7 @@ def test_screen_reads_the_resolver_as_working_between_two_runs(slot, next_runs, 
     assert resolver_continue.pump(merge_id) is True
     assert resolver_continue.going_on(gid)["run_id"] == "run-next-1"
     # Stopped by a person: handed back, so the screen shows the conflict again.
-    assert resolver_continue.stop("run-next-1", merge_id) is True
+    assert resolver_continue.stop("run-next-1", merge_id) == "run-next-1"
     assert resolver_continue.going_on(gid) is None and active(conflict_resolve=True)["active"] is False
 
 
@@ -193,7 +253,7 @@ def test_stop_of_a_running_run_is_kept_over_a_restart(slot, next_runs):
     conflict.resolve_conflicts(gid, merge_id, [{"path": PARTS[0], "content": "base\nwork\n"}],
                                False, resolver_run_id="run-ai-1")
     # cancel_run of the live run calls this; it is written on the session before the run's end is.
-    assert resolver_continue.stop("run-ai-1", merge_id) is True and progress(merge_id)["cancelled"] is True
+    assert resolver_continue.stop("run-ai-1", merge_id) == "run-ai-1" and progress(merge_id)["cancelled"] is True
     # Restart: the run is gone with its end never noted; the loop judges it from what was kept.
     assert resolver_continue.pump(merge_id) is True
     assert progress(merge_id) is None and next_runs == []

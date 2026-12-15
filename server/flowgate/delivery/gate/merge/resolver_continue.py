@@ -90,6 +90,13 @@ def human_started(start_run, *, provider_id: Optional[str], user_id: Optional[st
     return call
 
 
+def _run_ids(state) -> list:
+    """The runs of the resolve ``state`` is the progress of, the current one last."""
+    if not isinstance(state, dict):
+        return []
+    return list(state.get("run_ids") or [state.get("run_id")])
+
+
 def _carries_on(current, continues) -> bool:
     return (isinstance(current, dict) and current.get("run_id") == continues
             and current.get("phase") == "pending" and not current.get("cancelled"))
@@ -124,9 +131,12 @@ def bind_run(run: dict) -> None:
                     and attempt.get("run_id") != run.get("run_id")):
                 context.pop(ATTEMPT_KEY, None)
             chain = run.get("chain_provider_ids") or [None]
+            # Every run of this resolve, so a stop sent to the run the screen still shows (an earlier one) is
+            # this resolve's stop too. A person's press starts a new resolve.
+            earlier = _run_ids(context.get(STATE_KEY)) if continues is not None else []
             context[STATE_KEY] = {
                 **{k: v for k, v in start.items() if k != "continues"},
-                "run_id": run.get("run_id"), "phase": "running",
+                "run_id": run.get("run_id"), "run_ids": [*earlier, run.get("run_id")], "phase": "running",
                 "provider_id": start.get("provider_id") or run.get("provider_id") or chain[0],
                 "start_remaining": len(db_git.remaining_conflicts(int(merge_id))),
             }
@@ -172,28 +182,34 @@ def after_run(context: dict, run: dict, remaining: int) -> bool:
     return True
 
 
-def stop(run_id: Optional[str], merge_id=None) -> bool:
-    """A person stopped ``run_id`` (``cancel_run``). Kept on the session, so a restart keeps it too: a running
-    run hands back when it ends; while the next run is awaited the session is handed back now. Returns
-    whether the server was going on from that run."""
+def stop(run_id: Optional[str], merge_id=None) -> Optional[str]:
+    """A person stopped ``run_id`` (``cancel_run``), the current run of a resolve or an earlier one of it (the
+    screen may still show that one when the server has gone on to the next). Kept on the session, so a restart
+    keeps it too: a running run hands back when it ends; while the next run is awaited the session is handed
+    back now. Returns the run the caller still has to stop: the run going on now (a later one than ``run_id``
+    when an earlier one was stopped), ``run_id`` itself once handed back; None when the server was not going
+    on from that run."""
     from flowgate.delivery.gate.merge import conflict
     if not run_id:
-        return False
+        return None
     for mid in ([int(merge_id)] if merge_id is not None else _tracked()):
         with LOCK:
             session = db_git.get_session(mid)
             context = db_git.session_context(session)
             state = context.get(STATE_KEY)
             if (not session or session.get("status") != "open" or not isinstance(state, dict)
-                    or state.get("run_id") != run_id):
+                    or run_id not in _run_ids(state)):
                 continue
+            current = state.get("run_id")
             state["cancelled"] = True
             db_git.set_session_context(mid, context)
             if state.get("phase") == "pending":
-                conflict.note_resolver_finished(mid, {"run_id": run_id, "end_reason": "cancelled",
+                # The session's current run: an earlier run's id would be read as its late end (``superseded``).
+                conflict.note_resolver_finished(mid, {"run_id": current, "end_reason": "cancelled",
                                                       "stop_code": "cancelled", "provider_id": state.get("provider_id")})
-        return True
-    return False
+                return run_id
+        return current
+    return None
 
 
 def continuing(session: Optional[dict]) -> Optional[dict]:

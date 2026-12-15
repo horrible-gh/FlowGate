@@ -32,15 +32,23 @@ from flowgate.ai.invoke.engine.runtime import (
 
 def _stop_resolver_continuation(run_id: str, run: Optional[dict]) -> bool:
     """F179-2: a stop also ends the server going on with a person's conflict resolve from this run (also
-    while it waits for the next run, when the run shown is already over)."""
+    while it waits for the next run, when the run shown is already over). The screen may still show an
+    earlier run of the resolve when the server has gone on to the next: that next run is stopped too."""
     if run is not None and (run.get("action_scope") != "resolve_conflict" or run.get("merge_id") is None):
         return False
     try:
         from flowgate.delivery.gate.merge import resolver_continue
-        return resolver_continue.stop(run_id, None if run is None else run.get("merge_id"))
+        current = resolver_continue.stop(run_id, None if run is None else run.get("merge_id"))
     except Exception:
         logger.warning("ai-invoke %s: resolver continuation stop failed", run_id, exc_info=True)
         return False
+    if current and current != run_id:
+        # resolver_continue.LOCK is free here (its lock order: no run lookup while it is held).
+        try:
+            cancel_run(current)
+        except Exception:
+            logger.warning("ai-invoke %s: stop of the resolve's current run %s failed", run_id, current, exc_info=True)
+    return current is not None
 
 
 def cancel_run(run_id: str) -> dict:
