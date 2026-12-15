@@ -106,6 +106,23 @@ def _test_actor(auth: dict, doc: dict, need: str, permission: str, *, card=None,
     return {"kind": "chat" if via == "chat" else "user", **user, "triggered_via": via}
 
 
+def _note_test_record(auth: dict, ts_id: str, kind: str, response):
+    """A test_run card AI's successful evidence upload / result record is progress of its run.
+
+    Only a success is credited: an error response (4xx/5xx) is passed back untouched and never
+    counted. The engine decides whether this token belongs to a live test_run run on this TS; a
+    failure to note it must never change the response the caller already earned.
+    """
+    if int(getattr(response, "status_code", 200) or 200) >= 400:
+        return response
+    try:
+        from flowgate.ai.invoke.engine import runtime as ai_runtime
+        ai_runtime.note_test_record_progress(auth, ts_id, kind)
+    except Exception:  # noqa: BLE001 -- progress telemetry never fails the request
+        pass
+    return response
+
+
 @router.post("/documents/test-run")
 def post_test_run(body: TestRunBody, request: Request):
     auth = verify_bearer(request)
@@ -217,7 +234,8 @@ def post_test_results(body: TestResultsBody, request: Request):
             if hasattr(exc, "status_code"):
                 return _err(exc)
             raise
-        return JSONResponse(status_code=200, content=saved)
+        return _note_test_record(auth, body.doc_id, "overall_comment",
+                                 JSONResponse(status_code=200, content=saved))
     try:
         recorded = test_run_service.record_spec_results(
             doc_id=body.doc_id,
@@ -238,10 +256,10 @@ def post_test_results(body: TestResultsBody, request: Request):
     outcome = test_run_service.finalize_spec_results(
         recorded["doc"], recorded["run"], locale=locale
     )
-    return JSONResponse(
+    return _note_test_record(auth, body.doc_id, "results", JSONResponse(
         status_code=201,
         content=test_run_service.spec_result_response(recorded["run"]["run_id"], outcome),
-    )
+    ))
 
 
 @router.post("/documents/test-run/{run_id}/cancel")
@@ -568,7 +586,7 @@ def _evidence_auth(ts_id, request, write=False, delete=False):
     except _Refused as refused:
         raise HTTPException(refused.status, detail=refused.body)
     review = actor["kind"] == "card" and auth.get("action_scope") == "review"
-    return doc, {"user_id": actor["user_id"], "is_admin": actor["is_admin"]}, review
+    return doc, {"user_id": actor["user_id"], "is_admin": actor["is_admin"]}, review, auth
 
 
 def _invoke(call):
@@ -595,7 +613,8 @@ def post_test_evidence(ts_id: str, case_id: str, request: Request,
     auth = _evidence_auth(ts_id, request, write=True)
     if isinstance(auth, JSONResponse):
         return auth
-    return _invoke(lambda: evidence.upload(auth[0], case_id, kind, file, auth[1], attempt))
+    return _note_test_record(auth[3], ts_id, "evidence",
+                             _invoke(lambda: evidence.upload(auth[0], case_id, kind, file, auth[1], attempt)))
 
 
 @router.delete("/documents/{ts_id}/test-spec/evidence/{key}")

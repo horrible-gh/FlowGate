@@ -134,8 +134,9 @@ export default {
       verify_max_runs: '검증 최대 횟수',
       verify_run_sec: '검증 1회 시간',
       // a test card's time settings (the test run work AI's ⚙).
+      auto_case_timeout_sec: '코드 실행시간',
       ai_judge_mode: 'AI 판정',
-      ai_judge_run_sec: '1회 시간',
+      ai_judge_run_sec: '직접확인 시간',
       ai_judge_runs: '횟수',
       // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: '시간', minute: '분', second: '초', part_hour: '{n}시간', part_minute: '{n}분', part_second: '{n}초', clamped_min: '최소값 {value}에 맞췄습니다', clamped_max: '최대값 {value}에 맞췄습니다', amount: '{label} 숫자', unit: '{label} 단위' },

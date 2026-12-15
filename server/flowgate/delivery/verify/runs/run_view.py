@@ -25,9 +25,10 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     by the fixed count or by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
 
-    ``auto_case_timeout_sec`` is no longer a card setting: a code case carries its own
-    ``timeout_sec``. The value a card stored before is still read here, only for a case
-    saved without its own limit.
+    ``auto_case_timeout_sec`` is the card's code run time (⚙ "Code run time"): the limit of a
+    code case saved without its own ``timeout_sec`` (a case's own value wins). No stored value =
+    the runner's own ``code_case_timeout_sec`` (my settings), else ``CASE_TIMEOUT_DEFAULT``.
+    ``ai_judge_run_sec`` is the manual check time of one judgement; × the count = the AI check limit.
     """
     from flowgate.flow.card.documents import repository as documents
     from flowgate.flow.card.settings import fields, repository as settings, run_defaults
@@ -50,16 +51,16 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
             cases = []
     runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
     # The card's value, else the runner's own default, else the system's.
-    default = run_defaults.for_flow(doc.get("group_id"))["ai_judge_run_sec"]
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", default)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec",
-                                                          test_spec_service.CASE_TIMEOUT_DEFAULT),
+    own = run_defaults.for_flow(doc.get("group_id"))
+    seconds = fields.seconds_value(stored, "ai_judge_run_sec", own["ai_judge_run_sec"])
+    code_default = own.get("code_case_timeout_sec", test_spec_service.CASE_TIMEOUT_DEFAULT)
+    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", code_default),
             "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else the default."""
+    """The limit of a case without its own ``timeout_sec``: its card's code run time, else the runner's default, else the system's."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -371,8 +372,8 @@ def describe_test_document(doc: dict) -> dict:
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
             }
-            # the seconds each code case may run -- its own limit, else (a case saved
-            # before the limit moved onto the case) its card's earlier value.
+            # the seconds each code case may run -- its own limit, else its card's code
+            # run time (``auto_case_timeout_sec``), else the runner's / system default.
             code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
             fallback = None
             if any(case.get("timeout_sec") in (None, "") for case in code_cases):

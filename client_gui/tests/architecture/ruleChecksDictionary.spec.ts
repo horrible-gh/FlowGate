@@ -77,7 +77,7 @@ describe('designer dictionary judgments on small catalogs', () => {
       slot_state: keys(['closed', 'in_progress', 'writing']),
       menu: keys(['history']),
       run_settings: keys([
-        'advanced', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs', 'duration', 'failed', 'restart', 'review_ai', 'review_basis', 'review_count',
+        'advanced', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs', 'auto_case_timeout_sec', 'duration', 'failed', 'restart', 'review_ai', 'review_basis', 'review_count',
         'run_ai', 'scenario_title', 'time_limit_sec', 'title', 'verify_max_runs', 'verify_run_sec', 'writer_ai',
       ]),
     })

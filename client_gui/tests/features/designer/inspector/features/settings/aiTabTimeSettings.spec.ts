@@ -8,7 +8,7 @@ import {
 } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
 import { settle } from '@testkit/time/settle'
 
-const TEST_TIME = { ai_judge_mode: 'case_count', ai_judge_run_sec: 120, ai_judge_runs: 5 }
+const TEST_TIME = { auto_case_timeout_sec: 120, ai_judge_mode: 'case_count', ai_judge_run_sec: 120, ai_judge_runs: 5 }
 const RUN_TIME = { time_limit_sec: 14400, verify_max_runs: 10, verify_run_sec: 60 }
 
 /** The card settings the server holds: the given values are stored; every other setting keeps its default. */
@@ -120,7 +120,8 @@ describe('the test card: one gear beside the test run work AI', () => {
   it('case count is the default judge mode, with no runs row and a time box of [2][minute]', async () => {
     const { wrapper: w, server } = await tab('test')
     const pop = await openAiGear(w, 'execution')
-    expect(aiRowLabels(pop)).toEqual(['AI 판정', '1회 시간'])
+    expect(aiRowLabels(pop)).toEqual(['코드 실행시간', 'AI 판정', '직접확인 시간'])
+    expect(boxes(pop, 'auto_case_timeout_sec')).toEqual(['2', 'minute'])
     const mode = pop.get('[data-test="inspector-run-settings-ai_judge_mode"]')
     expect(mode.findAll('[data-test="inspector-segment-option"]').map((option) => [option.text(), option.attributes('aria-checked')])).toEqual([['케이스 수', 'true'], ['고정', 'false']])
     expect(boxes(pop, 'ai_judge_run_sec')).toEqual(['2', 'minute'])
@@ -135,7 +136,7 @@ describe('the test card: one gear beside the test run work AI', () => {
     await w.get('[data-test="inspector-run-settings-ai_judge_mode"] [data-value="fixed"]').trigger('click'); await settle(2)
     expect(sentOf(server.written())).toEqual([['ai_judge_mode', 'fixed']])
     const pop = w.get('[data-test="inspector-ai-advanced"]')
-    expect(aiRowLabels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
+    expect(aiRowLabels(pop)).toEqual(['코드 실행시간', 'AI 판정', '직접확인 시간', '횟수'])
     const runs = pop.get('[data-test="inspector-run-settings-ai_judge_runs"]')
     expect(runs.findAll('option').map((option) => option.text())).toEqual(['1회', '2회', '3회', '5회', '10회', '사용자 정의'])
     expect((runs.element as HTMLSelectElement).value).toBe('5')
@@ -159,10 +160,23 @@ describe('the test card: one gear beside the test run work AI', () => {
     expect(sentOf(server.written()).at(-1)).toEqual(['ai_judge_run_sec', 60])
   })
 
+  it('the code run time is its own [number][unit] row: saved in seconds, and its reset takes the default back', async () => {
+    const { wrapper: w, server } = await tab('test')
+    await openAiGear(w, 'execution')
+    await typeAiDuration(w, 'auto_case_timeout_sec', '3')
+    expect(sentOf(server.written())).toEqual([['auto_case_timeout_sec', 180]])
+    expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBe('true')
+    const stored = await tab('test', { auto_case_timeout_sec: 600 })
+    const pop = await openAiGear(stored.wrapper, 'execution')
+    expect(boxes(pop, 'auto_case_timeout_sec')).toEqual(['10', 'minute'])
+    await pop.get('[data-test="inspector-control-row"][data-label="코드 실행시간"] [data-test="inspector-duration-reset"]').trigger('click'); await settle(2)
+    expect(sentOf(stored.server.written())).toEqual([['auto_case_timeout_sec', null]])
+  })
+
   it('a stored fixed mode opens with the runs row; a stored 150 seconds shows [150][second]', async () => {
     const { wrapper: w, server } = await tab('test', { ai_judge_mode: 'fixed', ai_judge_runs: 7, ai_judge_run_sec: 150 })
     const pop = await openAiGear(w, 'execution')
-    expect(aiRowLabels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
+    expect(aiRowLabels(pop)).toEqual(['코드 실행시간', 'AI 판정', '직접확인 시간', '횟수'])
     expect((pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').element as HTMLSelectElement).value).toBe('7')
     expect(boxes(pop, 'ai_judge_run_sec')).toEqual(['150', 'second'])
     expect(server.writes()).toHaveLength(0)
@@ -174,7 +188,7 @@ describe('the test card: one gear beside the test run work AI', () => {
     delete raw.fields.ai_judge_runs!.default
     const { wrapper: w, server } = await mountAiTab({ kind: 'test', raw })
     const pop = await openAiGear(w, 'execution')
-    expect(aiRowLabels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
+    expect(aiRowLabels(pop)).toEqual(['코드 실행시간', 'AI 판정', '직접확인 시간', '횟수'])
     expect(pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').attributes('data-modified')).toBeUndefined()
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBeUndefined()
     // a count other than 5 is still marked
