@@ -11,7 +11,8 @@ import { businessUnauthorized, deleteRequest, getRequest, patchRequest, postRequ
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import i18n from '@shared/i18n'
 import { TASKBAR_STYLE_FIELD, type TaskbarStyle } from '@/core/overlay/modelessRegistry'
-import type { CardRunDefaultsField, MyCardRunDefaultsPatch } from '@shared/myCardRunDefaults'
+import type { CardRunDefaultsKey, MyCardRunDefaultsPatch } from '@shared/myCardRunDefaults'
+import type { MyAiPreferencesPatch, MyAiPreferencesShape } from '@shared/myAiPreferences'
 
 export interface AuthSession {
   session_id: string
@@ -85,14 +86,20 @@ export const getCardRunDefaults = () => call(() => getRequest<unknown>('/api/v1/
 export const saveCardRunDefaults = (update: MyCardRunDefaultsPatch) =>
   call(() => patchRequest<unknown>('/api/v1/me/card-run-defaults', update), 'save_failed')
 
+// The 「횟수」 tab's maximum repeat count: my own value of GET/PATCH /me/ai-preferences (checked by @shared/myAiPreferences).
+export const getMyAiPreferences = () => call(() => getRequest<MyAiPreferencesShape>('/api/v1/me/ai-preferences'), 'load_failed')
+
+export const saveMyAiPreferences = (update: MyAiPreferencesPatch) =>
+  call(() => patchRequest<MyAiPreferencesShape>('/api/v1/me/ai-preferences', update), 'save_failed')
+
 // ── Apply my defaults to existing cards (POST /me/card-run-defaults/apply) ──────────
 
 export type CardRunSkipReason = 'card_explicit' | 'running' | 'time_machine' | 'no_permission' | 'changed_since_preview'
 
 export interface CardRunApplyValue {
-  /** The card's field name (`auto_case_timeout_sec`, …); `default_field` is my default's name (`code_case_timeout_sec`, …). */
+  /** The card's field name (`auto_case_timeout_sec`, …); `default_field` is my default's name (`code_case_timeout_sec`, …; a count has the same name). */
   field: string
-  default_field: CardRunDefaultsField
+  default_field: CardRunDefaultsKey
   current: number | null
   source: 'default' | 'card' | null
   new: number | null
@@ -126,8 +133,8 @@ export interface CardRunApplyResult {
 
 export interface CardRunApplyRequest {
   dry_run: boolean
-  /** My default names; left out = all four. */
-  fields?: CardRunDefaultsField[]
+  /** My default names; left out = all seven. */
+  fields?: CardRunDefaultsKey[]
   /** Only this Flow (「지금 열린 Flow만」). */
   flow_id?: string | null
   expected?: { flow_id: string; node_key: string; settings_version: number }[] | null

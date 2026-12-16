@@ -3,8 +3,8 @@
   <div class="cr-apply" data-test="card-run-apply">
     <div class="fgs-sec-head"><h3>{{ t('gui.settings.card_run.apply.title') }}</h3></div>
     <ul v-if="result" class="cr-apply-fields">
-      <li v-for="field in CARD_RUN_DEFAULTS_FIELDS" :key="field" :data-field="field" :data-change="changing.has(field) ? 'true' : undefined">
-        <template v-if="changing.has(field)">{{ label(field) }} → <b>{{ formatted(effective[field]) }}</b></template>
+      <li v-for="field in fields" :key="field" :data-field="field" :data-change="changing.has(field) ? 'true' : undefined">
+        <template v-if="changing.has(field)">{{ label(field) }} → <b>{{ formatted(effective[field], field) }}</b></template>
         <template v-else><span class="cr-muted">{{ label(field) }} {{ t('gui.settings.card_run.apply.no_change') }}</span></template>
       </li>
     </ul>
@@ -49,10 +49,11 @@ import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import { durationParts } from '@/features/designer/inspector/parts/durationModel'
-import { CARD_RUN_DEFAULTS_FIELDS, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
+import { isCardRunCountField, type CardRunDefaultsKey } from '@shared/myCardRunDefaults'
 import { applyCardRunDefaults, type CardRunApplyCard, type CardRunApplyFlow, type CardRunApplyRequest, type CardRunApplyResult, type CardRunSkipReason } from '../meApi'
 
-const props = defineProps<{ effective: Record<CardRunDefaultsField, number>; flowId: string | null }>()
+// fields: the tab's own defaults (「실행 시간」 the four times, 「횟수」 the three counts); only they are read and applied.
+const props = defineProps<{ effective: Record<CardRunDefaultsKey, number>; fields: readonly CardRunDefaultsKey[]; flowId: string | null }>()
 const emit = defineEmits<{ close: []; applied: [cards: number] }>()
 const { t } = useI18n()
 
@@ -100,7 +101,7 @@ async function preview(): Promise<void> {
   loadError.value = ''
   sendError.value = ''
   try {
-    const data = normalized(await applyCardRunDefaults({ dry_run: true, flow_id: flowId }))
+    const data = normalized(await applyCardRunDefaults({ dry_run: true, flow_id: flowId, fields: [...props.fields] }))
     if (disposed || mine !== seq) return
     result.value = data
     previewFlowId = flowId
@@ -120,6 +121,7 @@ async function apply(): Promise<void> {
   const body = sent.value ?? (sent.value = {
     dry_run: false,
     flow_id: previewFlowId,
+    fields: [...props.fields],
     expected: shown.flows.flatMap((flow) => flow.cards.map((card) => ({ flow_id: flow.flow_id, node_key: card.node_key, settings_version: card.settings_version }))),
     request_id: requestId,
   })
@@ -143,31 +145,33 @@ async function apply(): Promise<void> {
   }
 }
 
-const label = (field: CardRunDefaultsField) => t(`gui.settings.card_run.${field}`)
-function formatted(seconds: number | null): string {
-  if (seconds == null) return '—'
-  return durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')
+const label = (field: CardRunDefaultsKey) => t(`gui.settings.card_run.${field}`)
+/** A time as `1 hour 30 min`; a count as `3 times`, `restart` -1 as 「끝날 때까지」. */
+function formatted(value: number | null, field: CardRunDefaultsKey): string {
+  if (value == null) return '—'
+  if (isCardRunCountField(field)) return t(field === 'restart' && value === -1 ? 'gui.settings.card_run.count.until_done' : value === 0 ? 'gui.settings.card_run.count.none' : 'gui.settings.card_run.count.times', { n: value })
+  return durationParts(value).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')
 }
 
 const allValues = computed(() => result.value?.flows.flatMap((flow) => flow.cards.flatMap((card) => card.fields)) ?? [])
 /** My defaults some card takes (the rest are shown as 「변경 없음」). */
 const changing = computed(() => new Set(allValues.value.filter((value) => value.status === 'change').map((value) => value.default_field)))
 /** One column per default any listed card has. */
-const columns = computed(() => CARD_RUN_DEFAULTS_FIELDS.filter((field) => allValues.value.some((value) => value.default_field === field)))
+const columns = computed(() => props.fields.filter((field) => allValues.value.some((value) => value.default_field === field)))
 const cardCount = computed(() => result.value?.flows.reduce((sum, flow) => sum + flow.cards.length, 0) ?? 0)
 /** Some Flow failed to apply: the table stays so its row shows the error, even with no card. */
 const failed = computed(() => result.value?.flows.some((flow) => !!flowError(flow)) ?? false)
 const canApply = computed(() => !!result.value && !loading.value && !sending.value && !finished.value && result.value.summary.values_changed > 0)
 
-const valueOf = (card: CardRunApplyCard, field: CardRunDefaultsField) => card.fields.find((value) => value.default_field === field)
+const valueOf = (card: CardRunApplyCard, field: CardRunDefaultsKey) => card.fields.find((value) => value.default_field === field)
 
-function cellText(card: CardRunApplyCard, field: CardRunDefaultsField): string {
+function cellText(card: CardRunApplyCard, field: CardRunDefaultsKey): string {
   const value = valueOf(card, field)
   if (!value) return '—'
-  if (value.status === 'change') return t('gui.settings.card_run.apply.change', { from: formatted(value.current), to: formatted(value.new) })
-  if (value.status === 'same_value') return t('gui.settings.card_run.apply.same_value', { value: formatted(value.current) })
+  if (value.status === 'change') return t('gui.settings.card_run.apply.change', { from: formatted(value.current, field), to: formatted(value.new, field) })
+  if (value.status === 'same_value') return t('gui.settings.card_run.apply.same_value', { value: formatted(value.current, field) })
   const reason = value.skip_reason
-  if (reason === 'card_explicit') return t('gui.settings.card_run.apply.skip.card_explicit', { value: formatted(value.current) })
+  if (reason === 'card_explicit') return t('gui.settings.card_run.apply.skip.card_explicit', { value: formatted(value.current, field) })
   // `running` covers a run and a test run; only a test card can be in a test run.
   if (reason === 'running' && card.card_kind === 'test') return t('gui.settings.card_run.apply.skip.running_test')
   return t(`gui.settings.card_run.apply.skip.${reason && SKIP_REASONS.includes(reason) ? reason : 'other'}`)
@@ -188,7 +192,7 @@ const summaryText = computed(() => {
   const parts = [values ? t(done ? 'gui.settings.card_run.apply.summary.changed_done' : 'gui.settings.card_run.apply.summary.changed', { cards, values, done }) : t('gui.settings.card_run.apply.summary.none')]
   const skips = SKIP_REASONS.filter((reason) => (skipped[reason] ?? 0) > 0).map((reason) => t(`gui.settings.card_run.apply.summary.skip_${reason}`, { n: skipped[reason] }))
   if (skips.length) parts.push(t('gui.settings.card_run.apply.summary.skipped', { list: skips.join(', ') }))
-  if (data.own_case_timeouts > 0) parts.push(t('gui.settings.card_run.apply.summary.own_cases', { n: data.own_case_timeouts }))
+  if (data.own_case_timeouts > 0 && props.fields.includes('code_case_timeout_sec')) parts.push(t('gui.settings.card_run.apply.summary.own_cases', { n: data.own_case_timeouts }))
   return parts.join(' ')
 })
 

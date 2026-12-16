@@ -75,6 +75,8 @@ export const MENU_CARD_ICONS = {
   cards: 'M4 8h12v12H4z M8 4h12v12h-4',
   // Card run time: a stopwatch
   'card-run': `${ring(12, 13, 7.5)} M12 9v4l2.5 2 M10 3.5h4 M12 3.5v2`,
+  // Card counts: a circular arrow (repeat) around a tally
+  'card-counts': 'M19 12a7 7 0 1 1-2.05-4.95 M19 4v3.5h-3.5 M10 9.5v5 M13 9.5v5',
   // Preferences: a gear — a ring with eight teeth
   preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
   // two sliders
