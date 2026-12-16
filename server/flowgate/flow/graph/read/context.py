@@ -117,10 +117,10 @@ def _held(flow_id: str) -> frozenset:
         return frozenset()
 
 
-def _history(flow_id: str) -> dict:
-    """``deletable.progress_history`` of the whole Flow; empty when it cannot be read."""
+def _history(flow_id: str, node_key: Optional[str] = None) -> dict:
+    """``deletable.progress_history`` of the whole Flow (one card with ``node_key``); empty when it cannot be read."""
     try:
-        return deletable.progress_history(flow_id)
+        return deletable.progress_history(flow_id, node_key)
     except Exception:                                                 # noqa: BLE001 — logged, the run tables answer the rest
         log.warning("context progress history read failed: %s", flow_id, exc_info=True)
         return {}
@@ -236,6 +236,80 @@ def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> 
     return out
 
 
+def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held: frozenset, history: dict,
+               neighbours: Optional[tuple[dict, dict, list]]) -> dict:
+    """One card of the context read. ``neighbours``: ``(prev, next, link_edges)``; None (a card worker's own card)
+    makes no neighbour key and judges no arrows, so no other card's node_key is computed."""
+    key = row["node_key"]
+    graph_node = row.get("graph_node") or {}
+    position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
+    run = row.get("node_run")
+    is_discarded = key in discarded
+    documents = _documents(row, docs_by_id, allowed)
+    if graph_node:
+        # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
+        before, after = deletable.neighbours(neighbours[2], key) if neighbours is not None else ([], [])
+        judged = deletable.judge(
+            doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
+            status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
+            history=history.get(key, ()),
+            written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
+            before=before, after=after)
+    else:
+        judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
+    card_ref = row.get("card_ref")
+    entry = {
+        "node_key": key,
+        "card_ref": card_ref,
+        "card_name": display_names.card_name(card_ref, row.get("title")),
+        "title": row.get("title"),
+        "doc_type": row.get("doc_type"),
+        "kind": row.get("kind"),
+        "node_type": graph_node.get("node_type"),
+        "origin_kind": "graph" if graph_node else "document",
+        "position": {"x": _num(position["x"]), "y": _num(position["y"]),
+                     "source": POSITION_SOURCE.get(position.get("source"), "auto")},
+        "size": dict(NOMINAL_SIZE),
+    }
+    if neighbours is not None:
+        prev, nxt = neighbours[0], neighbours[1]
+        entry["prev"] = prev.get(key, [])
+        entry["next"] = nxt.get(key, [])
+    entry["line"] = row.get("line")
+    if neighbours is not None:
+        entry["is_branch"] = len(nxt.get(key, [])) > 1
+        entry["is_merge"] = len(prev.get(key, [])) > 1
+        entry["join_card_needed"] = bool(row.get("join_card_needed"))
+    entry.update({
+        "state": row.get("state"),
+        "node_run": _node_run(run),
+        "discarded": is_discarded,
+        "discard_reason": discarded.get(key),
+        "deletable": judged["deletable"],
+        "delete_refusal": None if judged["deletable"] else {
+            "code": judged["refusal_code"], "reasons": judged["reasons"],
+            **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
+        "documents": documents,
+    })
+    return entry
+
+
+def detail(scope, snap, allowed: set, raw: dict, row: dict) -> dict:
+    """``card_entry`` of one card for the card detail read. A card worker (``scope.node_key``) gets no neighbours."""
+    flow_id = scope.flow_id
+    key = row["node_key"]
+    neighbours = None
+    if not scope.node_key:
+        execution = [e for e in raw["edges"] if e.get("edge_class") == "execution"]
+        keys = {n["node_key"] for n in raw["nodes"]}
+        prev = [e["source"] for e in execution if e.get("target") == key and e.get("source") in keys]
+        nxt = [e["target"] for e in execution if e.get("source") == key and e.get("target") in keys]
+        basis = _basis(flow_id)
+        neighbours = ({key: prev}, {key: nxt}, basis[0] if basis is not None else execution)
+    return card_entry(row, snap.docs_by_id, allowed, _discarded(flow_id), _held(flow_id), _history(flow_id, key),
+                      neighbours)
+
+
 def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict:
     flow_id = scope.flow_id
     discarded = _discarded(flow_id)
@@ -253,54 +327,8 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
             prev[edge["target"]].append(edge["source"])
     # the arrows the delete joins around a card (its definition's), else the viewed ones
     link_edges = basis[0] if basis is not None else execution
-    cards = []
-    for row in raw["nodes"]:
-        key = row["node_key"]
-        graph_node = row.get("graph_node") or {}
-        position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
-        run = row.get("node_run")
-        is_discarded = key in discarded
-        documents = _documents(row, docs_by_id, allowed)
-        if graph_node:
-            # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
-            before, after = deletable.neighbours(link_edges, key)
-            judged = deletable.judge(
-                doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
-                status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
-                history=history.get(key, ()),
-                written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
-                before=before, after=after)
-        else:
-            judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
-        card_ref = row.get("card_ref")
-        cards.append({
-            "node_key": key,
-            "card_ref": card_ref,
-            "card_name": display_names.card_name(card_ref, row.get("title")),
-            "title": row.get("title"),
-            "doc_type": row.get("doc_type"),
-            "kind": row.get("kind"),
-            "node_type": graph_node.get("node_type"),
-            "origin_kind": "graph" if graph_node else "document",
-            "position": {"x": _num(position["x"]), "y": _num(position["y"]),
-                         "source": POSITION_SOURCE.get(position.get("source"), "auto")},
-            "size": dict(NOMINAL_SIZE),
-            "prev": prev.get(key, []),
-            "next": nxt.get(key, []),
-            "line": row.get("line"),
-            "is_branch": len(nxt.get(key, [])) > 1,
-            "is_merge": len(prev.get(key, [])) > 1,
-            "join_card_needed": bool(row.get("join_card_needed")),
-            "state": row.get("state"),
-            "node_run": _node_run(run),
-            "discarded": is_discarded,
-            "discard_reason": discarded.get(key),
-            "deletable": judged["deletable"],
-            "delete_refusal": None if judged["deletable"] else {
-                "code": judged["refusal_code"], "reasons": judged["reasons"],
-                **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
-            "documents": documents,
-        })
+    cards = [card_entry(row, docs_by_id, allowed, discarded, held, history, (prev, nxt, link_edges))
+             for row in raw["nodes"]]
     box = _bbox(cards)
     edges = [e for e in execution if e.get("source") in keys and e.get("target") in keys]
     if basis is not None:

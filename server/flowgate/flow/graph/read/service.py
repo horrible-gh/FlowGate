@@ -74,7 +74,38 @@ def _canvas_raw(scope, group, snap, allowed, view):
                                 lookup=lambda ids: {k: v for k, v in snap.docs_by_id.items() if k in ids and k in allowed})
 
 
-def _read(scope, group, resource, view):
+def canvas_node(row, allowed):
+    """One node of the AI canvas read, from a ``_canvas_raw`` row."""
+    out = scalar_fields(row, NODE_FIELDS)
+    out["card_ref"] = row.get("card_ref")       # display id (F77-12 forms) as stored; this read assigns none
+    out["card_name"] = display_names.card_name(out["card_ref"], out.get("title"))   # F77-12(card title)
+    out["document"] = document(row.get("document"), allowed)
+    out["node_run"] = node_run(row.get("node_run"), allowed)
+    out["card_documents"] = [scalar_fields(line, LINE_FIELDS) for line in row.get("card_documents", [])
+                             if not line.get("doc_id") or line["doc_id"] in allowed]
+    out["editable"] = {"structure": False, "position": False, "title": False}
+    return out
+
+
+def _node(scope, group, snap, allowed, view, node_key, meta):
+    """One card: its context entry (``card``) and its canvas node (``canvas``); no layout, slots or edges."""
+    raw = _canvas_raw(scope, group, snap, allowed, view)
+    row = next((r for r in raw["nodes"] if r["node_key"] == node_key), None)
+    if row is None:
+        authz.refuse("node_not_found", 404)
+    body = {**meta, "flow_ref": raw.get("flow_ref"), "flow_name": display_names.flow_name(scope.flow_id, group.get("title")),
+            "naming": display_names.NAMING_RULE, "projection": raw["projection"], "view": raw["view"]}
+    if scope.node_key:
+        body["scope_limited"] = True
+    body["card"] = context.detail(scope, snap, allowed, raw, row)
+    if scope.node_key and row.get("node_run"):
+        # a pending merge names the card it waits behind (another card's node_key): not for a card worker
+        row = {**row, "node_run": {k: v for k, v in row["node_run"].items() if k != "integration_blocked_by"}}
+    body["canvas"] = canvas_node(row, allowed)
+    return body
+
+
+def _read(scope, group, resource, view, node_key=None):
     snap = read_snapshot(scope.flow_id)
     allowed = {d["doc_id"] for d in snap.documents
                if d.get("group_id") == scope.flow_id and d.get("project_id") == scope.project_id}
@@ -91,6 +122,8 @@ def _read(scope, group, resource, view):
     if resource == "context":
         # The same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
         return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view), meta)
+    if resource == "node":
+        return _node(scope, group, snap, allowed, view, node_key, meta)
     meta["flow"] = {key: group.get(key) for key in
                     ("title", "module", "status", "created_at", "updated_at")}
     raw = _canvas_raw(scope, group, snap, allowed, view)
@@ -98,15 +131,7 @@ def _read(scope, group, resource, view):
     for row in raw["nodes"]:
         if scope.node_key and row["node_key"] != scope.node_key:
             continue
-        out = scalar_fields(row, NODE_FIELDS)
-        out["card_ref"] = row.get("card_ref")       # display id (F77-12 forms) as stored; this read assigns none
-        out["card_name"] = display_names.card_name(out["card_ref"], out.get("title"))   # F77-12(card title)
-        out["document"] = document(row.get("document"), allowed)
-        out["node_run"] = node_run(row.get("node_run"), allowed)
-        out["card_documents"] = [scalar_fields(line, LINE_FIELDS) for line in row.get("card_documents", [])
-                                 if not line.get("doc_id") or line["doc_id"] in allowed]
-        out["editable"] = {"structure": False, "position": False, "title": False}
-        nodes.append(out)
+        nodes.append(canvas_node(row, allowed))
     if scope.node_key and not nodes:
         authz.refuse("node_not_found", 404)
     keys = {n["node_key"] for n in nodes}
@@ -119,17 +144,20 @@ def _read(scope, group, resource, view):
             "run": run_view(raw.get("run"), scope, allowed)}
 
 
-def read(token, flow_id, resource, view=None, run_hint=None):
+def read(token, flow_id, resource, view=None, run_hint=None, node_key=None):
     scope, group = authz.authorize(token, flow_id, run_hint)
-    if resource not in ("canvas", "current", "context") or view not in (None, "revision", "latest"):
+    if resource not in ("canvas", "current", "context", "node") or view not in (None, "revision", "latest"):
         authz.refuse("invalid_request", 422)
     if resource == "context" and scope.node_key:
         # A card worker sees only its own card; the context names the neighbours of every card.
         authz.refuse("flow_access_denied")
+    if resource == "node" and scope.node_key and node_key != scope.node_key:
+        # Before the read: another card is refused the same whether it exists or not.
+        authz.refuse("flow_access_denied")
     if scope.node_key and view not in (None, "revision"):
         authz.refuse("flow_access_denied")
     selected = view or ("revision" if scope.node_key else "latest")
-    body = with_read_snapshot(lambda: _read(scope, group, resource, selected))
+    body = with_read_snapshot(lambda: _read(scope, group, resource, selected, node_key))
     # Outside the snapshot: cancellation, rotation and RBAC revocation during projection discard the result.
     authz.recheck(scope, run_hint)
     return body
