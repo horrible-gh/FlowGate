@@ -29,6 +29,19 @@ describe('SettingsTab gear own time value', () => {
     expect(valueParts(shared)).toEqual(['inspector-duration'])
   })
 
+  it('uses the source even when an override equals the default and a copied time differs from it', async () => {
+    const raw = aiTabOwnTimeRaw({ verify_run_sec: 300 })
+    raw.fields.time_limit_sec!.default = 7200
+    const { wrapper, server } = await mountAiTab({ raw })
+    const pop = await openAiGear(wrapper, 'execution')
+    expect(row(pop, '검증 1회 시간').get('[data-test="inspector-duration-own"]').attributes('data-field')).toBe('verify_run_sec')
+    const copied = row(pop, '실행 제한 시간')
+    expect(copied.get('[data-test="inspector-run-settings-time_limit_sec"]').attributes('data-value')).toBe('14400')
+    expect(copied.find('[data-test="inspector-duration-own"]').exists()).toBe(false)
+    expect(copied.find('[data-test="inspector-duration-reset"]').exists()).toBe(false)
+    expect(server.writes()).toHaveLength(0)
+  })
+
   it('clears the card value with the reset: the dot and the reset go and the default shows again', async () => {
     const { wrapper, server } = await mountAiTab({ raw: aiTabOwnTimeRaw({ verify_run_sec: 900 }) })
     const pop = await openAiGear(wrapper, 'execution')
@@ -36,6 +49,8 @@ describe('SettingsTab gear own time value', () => {
     await settle(2)
     expect(server.written().map((body) => [body.field, body.value])).toEqual([['verify_run_sec', null]])
     const after = row(wrapper.get('[data-test="inspector-ai-advanced"]'), '검증 1회 시간')
+    expect(server.raw.fields.verify_run_sec).toMatchObject({ value: 300, stored: true, source: 'default' })
+    expect(after.get('[data-test="inspector-run-settings-verify_run_sec"]').attributes('data-value')).toBe('300')
     expect(after.find('[data-test="inspector-duration-own"]').exists()).toBe(false)
     expect(valueParts(after)).toEqual(['inspector-duration'])
   })

@@ -4,7 +4,7 @@ import SettingsTab from '@/features/designer/inspector/features/settings/Setting
 import { mountApp } from '@testkit/mount/mountApp'
 import { target as cardTarget } from '@testkit/seed/features/ai/roleReplies'
 import {
-  aiRowLabels, mountAiTab, openAiGear, prepareAiTab, typeAiDuration, type AiTabRaw,
+  aiRowLabels, aiTabField, mountAiTab, openAiGear, prepareAiTab, typeAiDuration, type AiTabRaw,
 } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
 import { settle } from '@testkit/time/settle'
 
@@ -22,7 +22,9 @@ function settingsRaw(kind: 'run' | 'test', values: Record<string, unknown> = {})
     : name === 'ai_judge_mode' ? ['case_count', 'fixed'] : name === 'ai_judge_runs' || name === 'verify_max_runs' ? [1, 2, 3, 5, 10]
       : name === 'review_basis' ? ['type', 'last'] : name === 'after_review_exhausted' ? ['continue', 'stop'] : name === 'instruction' ? ['use', 'omit']
         : name === 'result_cause' ? ['ai', 'human'] : name === 'follow_scope' ? ['summary', 'full'] : null
-  const fields = Object.fromEntries(Object.entries(all).map(([name, value]) => [name, { value, stored: name in values ? value : null, default: defaults[name], choices: choices(name) }]))
+  const fields = Object.fromEntries(Object.entries(all).map(([name, value]) => [
+    name, aiTabField(name, value, defaults[name], choices(name), name in values),
+  ]))
   return {
     card_kind: kind,
     settings_version: 3,
@@ -56,6 +58,8 @@ describe('every run card: the AI gear shows its two time settings as [number][un
     const { wrapper: w, server } = await tab('run')
     const pop = await openAiGear(w, 'execution')
     expect(aiRowLabels(pop)).toEqual(['재시작', '실행 제한 시간', '검증 최대 횟수', '검증 1회 시간'])
+    expect(pop.get('[data-test="inspector-duration-defaults"]').attributes('data-tab')).toBe('run')
+    expect(pop.get('[data-test="inspector-count-defaults"]').attributes('data-tab')).toBe('counts')
     expect(boxes(pop, 'time_limit_sec')).toEqual(['4', 'hour'])
     expect(boxes(pop, 'verify_run_sec')).toEqual(['1', 'minute'])
     expect(pop.get('[data-test="inspector-run-settings-time_limit_sec-unit"]').findAll('option').map((option) => option.text())).toEqual(['시간', '분', '초'])
@@ -101,7 +105,12 @@ describe('the test card: one gear beside the test run work AI', () => {
     expect(aiRowLabels(w)).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
     expect(w.findAll('[data-test="inspector-ai-gear"]').map((item) => item.attributes('data-gear'))).toEqual(['execution'])
     const pop = await openAiGear(w, 'execution')
-    expect(pop.get('.inspector-ai-pop-title').text()).toBe('테스트 실행 시간 설정')
+    const title = pop.get('.inspector-ai-pop-title')
+    expect(title.get('span').text()).toBe('테스트 실행 시간 설정')
+    const defaults = title.get('[data-test="inspector-duration-defaults"]')
+    expect(defaults.text()).toBe('기본값 바꾸기')
+    expect(defaults.attributes('data-tab')).toBe('run')
+    expect(title.find('[data-test="inspector-count-defaults"]').exists()).toBe(false)
     // the window's rows do not count to the tab's: the tab's own rows are the same with it open
     expect(aiRowLabels(w).filter((label) => !aiRowLabels(pop).includes(label))).toEqual(['작업 AI', '검수 AI', '검수 횟수'])
   })
@@ -191,7 +200,8 @@ describe('the test card: one gear beside the test run work AI', () => {
     expect(aiRowLabels(pop)).toEqual(['코드 실행시간', 'AI 판정', '직접확인 시간', '횟수'])
     expect(pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').attributes('data-modified')).toBeUndefined()
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBeUndefined()
-    // a count other than 5 is still marked
+    expect((pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').element as HTMLSelectElement).value).toBe('5')
+    // A count chosen on this card is marked after the save.
     await pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').setValue('3'); await settle(2)
     expect(w.get('[data-test="inspector-run-settings-ai_judge_runs"]').attributes('data-modified')).toBe('true')
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBe('true')

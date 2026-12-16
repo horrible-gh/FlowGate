@@ -59,9 +59,11 @@ describe('SettingsTab AI gear settings', () => {
     expect(server.writes()).toHaveLength(0)
   })
 
-  it('marks a gear and its selects only when a value differs from its default', async () => {
+  it('marks changed instruction options and card overrides but leaves copied times and counts unmarked', async () => {
     const raw = aiTabRaw()
     for (const name of ['restart', 'time_limit_sec', 'review_basis', 'after_review_exhausted']) raw.fields[name]!.default = raw.fields[name]!.value
+    raw.fields.restart!.source = 'default'
+    raw.fields.time_limit_sec!.source = 'default'
     raw.fields.instruction_review_ai!.default = 'gone'
     raw.fields.instruction_review_count!.default = 1
     const { wrapper, server } = await mountAiTab({ raw })
