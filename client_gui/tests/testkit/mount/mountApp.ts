@@ -54,7 +54,7 @@ export async function mountApp(component: Component, options: MountAppOptions = 
   }
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const wrapper = mount(component as never, {
+  const wrapper = mount(component, {
     props: options.props,
     slots: options.slots as never,
     attrs: options.attrs,

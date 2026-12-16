@@ -178,6 +178,43 @@ export function aiTabOwnTimeRaw(own: Record<string, unknown>): AiTabRaw {
   }
 }
 
+export const TEST_TIME = { auto_case_timeout_sec: 120, ai_judge_run_sec: 120 }
+const RUN_TIME = { time_limit_sec: 14400, verify_max_runs: 10, verify_run_sec: 60 }
+
+/** The card settings the server holds: the given values are stored; every other setting keeps its default. */
+export function settingsRaw(kind: 'run' | 'test', values: Record<string, unknown> = {}): AiTabRaw {
+  const base: Record<string, unknown> = kind === 'test'
+    ? { instruction: 'use', run_ai: null, review_ai: null, review_count: 1, case_review_count: 1, result_cause: 'ai', follow_scope: 'summary', ...TEST_TIME }
+    : { instruction: 'use', instruction_ai: null, run_ai: null, review_ai: null, review_count: 1, restart: 3, review_basis: 'type', after_review_exhausted: 'continue', instruction_review_ai: null, instruction_review_count: 0, ...RUN_TIME }
+  const defaults: Record<string, unknown> = { ...base }
+  const all = { ...base, ...values }
+  const choices = (name: string) => name.endsWith('count') || name === 'restart' ? [-1, 0, 1, 2, 3]
+    : name === 'verify_max_runs' ? [1, 2, 3, 5, 10]
+      : name === 'review_basis' ? ['type', 'last'] : name === 'after_review_exhausted' ? ['continue', 'stop'] : name === 'instruction' ? ['use', 'omit']
+        : name === 'result_cause' ? ['ai', 'human'] : name === 'follow_scope' ? ['summary', 'full'] : null
+  const fields = Object.fromEntries(Object.entries(all).map(([name, value]) => [
+    name, aiTabField(name, value, defaults[name], choices(name), name in values),
+  ]))
+  return {
+    card_kind: kind,
+    settings_version: 3,
+    locked: false,
+    fields,
+    ai_roles: {
+      options_state: 'ok',
+      options: [{ id: 'a', name: 'Claude' }],
+      card_init_state: 'explicit',
+      has_legacy_roles: false,
+      preserved: {},
+      roles: {
+        ...(kind === 'run' ? { instruction: { selected: { kind: 'not_used' }, state: 'not_used', outcome: 'none', legacy_flag: false, source: 'card_explicit' } } : {}),
+        execution: { selected: { kind: 'assigned', provider_id: 'a' }, state: 'assigned_ok', outcome: 'ai', display_name: 'Claude', provider_id: 'a', legacy_flag: false, source: 'card_explicit' },
+        review: { selected: { kind: 'assigned', provider_id: 'a' }, state: 'assigned_ok', outcome: 'ai', display_name: 'Claude', provider_id: 'a', legacy_flag: false, source: 'card_explicit' },
+      },
+    },
+  }
+}
+
 export interface AiTabServer {
   /** The settings the server holds; a write changes them. */
   raw: AiTabRaw
