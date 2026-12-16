@@ -19,7 +19,7 @@ from typing import Optional
 
 from flowgate.account.settings.repository import user_card_layout
 from flowgate.flow.graph.model import auto_layout, card_layout, card_tidy
-from flowgate.flow.graph.read import deletable
+from flowgate.flow.graph.read import deletable, summary
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.ai.prompt import display_names
 
@@ -237,15 +237,16 @@ def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> 
 
 
 def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held: frozenset, history: dict,
-               neighbours: Optional[tuple[dict, dict, list]]) -> dict:
+               neighbours: Optional[tuple[dict, dict, list]], with_documents: bool = True) -> dict:
     """One card of the context read. ``neighbours``: ``(prev, next, link_edges)``; None (a card worker's own card)
-    makes no neighbour key and judges no arrows, so no other card's node_key is computed."""
+    makes no neighbour key and judges no arrows, so no other card's node_key is computed. ``with_documents`` False
+    reads no document body (``documents`` None)."""
     key = row["node_key"]
     graph_node = row.get("graph_node") or {}
     position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
     run = row.get("node_run")
     is_discarded = key in discarded
-    documents = _documents(row, docs_by_id, allowed)
+    documents = _documents(row, docs_by_id, allowed) if with_documents else None
     if graph_node:
         # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
         before, after = deletable.neighbours(neighbours[2], key) if neighbours is not None else ([], [])
@@ -310,6 +311,13 @@ def detail(scope, snap, allowed: set, raw: dict, row: dict) -> dict:
                       neighbours)
 
 
+def _summary(card: dict) -> dict:
+    """A summarized card of the context read (``summary.is_summary``): its name, state and place on the lines."""
+    return {"node_key": card["node_key"], "card_ref": card["card_ref"], "card_name": card["card_name"],
+            "state": card["state"], "prev": card["prev"], "next": card["next"], "line": card["line"],
+            "deletable": False, "summary": True}
+
+
 def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict:
     flow_id = scope.flow_id
     discarded = _discarded(flow_id)
@@ -327,7 +335,9 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
             prev[edge["target"]].append(edge["source"])
     # the arrows the delete joins around a card (its definition's), else the viewed ones
     link_edges = basis[0] if basis is not None else execution
-    cards = [card_entry(row, docs_by_id, allowed, discarded, held, history, (prev, nxt, link_edges))
+    summarized = {row["node_key"] for row in raw["nodes"] if summary.is_summary(row, raw.get("run"), discarded, held)}
+    cards = [card_entry(row, docs_by_id, allowed, discarded, held, history, (prev, nxt, link_edges),
+                        with_documents=row["node_key"] not in summarized)
              for row in raw["nodes"]]
     box = _bbox(cards)
     edges = [e for e in execution if e.get("source") in keys and e.get("target") in keys]
@@ -341,6 +351,15 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         tidy_judged, layout = _judged(cards, edges)[0], None
     # the axis the arrows run along (tidy) or most of them do (not tidy); null with no arrow between drawn cards
     direction = tidy_judged.direction
+    flow = {
+        "card_count": len(cards),
+        "bbox": box,
+        "direction": direction,
+        "new_card_slots": _slots(cards, direction, box),
+        "layout": layout,
+    }
+    # only after the places above are computed: they read the full cards
+    cards = [_summary(card) if card["node_key"] in summarized else card for card in cards]
     return {
         **meta,
         "flow_ref": raw.get("flow_ref"),
@@ -352,13 +371,7 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         "edges": [{"edge_id": e.get("edge_id"), "source": e["source"], "target": e["target"],
                    "line_no": e.get("line_no"), "continues_line": bool(e.get("continues_line"))} for e in edges],
         "lines": raw.get("lines"),
-        "flow": {
-            "card_count": len(cards),
-            "bbox": box,
-            "direction": direction,
-            "new_card_slots": _slots(cards, direction, box),
-            "layout": layout,
-        },
+        "flow": flow,
         "run": raw.get("run"),
     }
 
