@@ -86,8 +86,8 @@ MERGE_TARGET_FIELD = "merge_target"
 PUSH_FIELD = "push"
 LEGACY_MERGE_TARGET = "legacy_merge_target"
 ORIGIN = fields.MERGE_TARGET_REMOTES[0]
-# The active test run locks the times and run count it uses.
-TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST)) | {"ai_judge_runs"}
+# The test card's times a running test run reads (D9: locked while one runs).
+TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST))
 # The detail keys a merge target refusal may carry to the screen: names and counts, never a path, URL or diagnostic.
 _MERGE_TARGET_DETAILS = ("base_branch", "checked_out_branch", "work_base_ref", "incoming_work_base_commits",
                          "merge_id", "blocking_group_id", "connected_group_id")

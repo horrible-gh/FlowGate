@@ -69,10 +69,8 @@ export function useSettingsFieldText(
     if (field === 'verify_max_runs') return t(k('verify.max_runs_hint'))
     if (field === 'verify_run_sec') return durationHint('verify.run_sec_hint', field)
     if (field === 'time_limit_sec') return durationHint('time.time_limit_hint', field)
-    if (field === 'ai_judge_mode') return t(k(`test_time.mode_${views.value.ai_judge_mode.value === 'fixed' ? 'fixed' : 'case_count'}_hint`))
     if (field === 'auto_case_timeout_sec') return durationHint('test_time.code_run_hint', field)
     if (field === 'ai_judge_run_sec') return durationHint('test_time.run_hint', field)
-    if (field === 'ai_judge_runs') return t(k('test_time.runs_hint'))
     return field === 'review_count' ? planHint('review_count') : null
   }
 

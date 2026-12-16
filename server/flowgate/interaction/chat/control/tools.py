@@ -56,7 +56,7 @@ PLACE_DESCRIPTION = (
     "or a disabled AI is 422 ai_not_selectable and nothing is placed. The answer names each new card's node_key, "
     "instruction line and roles (source chat / default / unset; `defaults_used` lists the roles you left to the "
     "defaults); write the instruction into the line (card document edit, slot=instruction) before starting the run. "
-    "Each card may also carry `settings` ({review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec}; TS also accepts auto_case_timeout_sec (code run time) and ai_judge_mode, ai_judge_run_sec (manual check time), ai_judge_runs): choose "
+    "Each card may also carry `settings` ({review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec}; TS also accepts auto_case_timeout_sec (code run time) and ai_judge_run_sec (manual check time)): choose "
     "the review count yourself; a value the card cannot take is 422 with its `choices` and nothing is placed. "
     "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design; each is "
     "the card a person drops from the palette (label omitted: the palette name) with the same roles, instruction "
@@ -144,21 +144,19 @@ _SETTINGS_OBJECT = {
         "review_count": {**_SETTING_INT, "description": "AI reviews of the result: 0 none, -1 until it passes, 1..max."},
         "restart": {**_SETTING_INT, "description": "Restarts after a failed run: -1 until done, 0 none, 1..max; a new card has the user's own default (else 3) (not TS)."},
         "time_limit_sec": {**_SETTING_INT, "description": "Seconds per run: 1800..14400; a new card has the user's own default (else 14400); clamped (not TS)."},
-        "ai_judge_mode": {"type": ["string", "null"], "enum": ["case_count", "fixed", None],
-                          "description": "TS AI budget: non-automatic case count (minimum 1), or fixed runs."},
         "auto_case_timeout_sec": {**_SETTING_INT, "description": "TS code run time: seconds one `check: code` case the "
                                                                  "server runs may take when the case has no timeout_sec of "
                                                                  "its own (the case's own value wins): 60..1800; a new card "
                                                                  "has the user's own code case time limit (else 120); clamped."},
         "ai_judge_run_sec": {**_SETTING_INT, "description": "TS manual check time: seconds of one `check: manual` "
-                                                            "judgement (× the count = the AI check limit): 60..1800, "
-                                                            "a new card has the user's own default (else 300); clamped."},
-        "ai_judge_runs": {**_SETTING_INT, "description": "TS fixed positive run count; a new card has the user's own default (else 5); retained in case_count mode."},
+                                                            "judgement (× the non-automatic case count, minimum 1 = the "
+                                                            "AI check limit): 60..1800, a new card has the user's own "
+                                                            "default (else 300); clamped."},
         "verify_max_runs": {**_SETTING_INT, "description": "Verifications the card may use: a whole number of 1 or more "
                                                            "(presets 3, 5, 10); a new card has the user's own default (else 10) (not TS)."},
         "verify_run_sec": {**_SETTING_INT, "description": "Seconds per verification: 60..1800; a new card has the user's own default (else 300); clamped (not TS)."},
     },
-    "description": "The card's run settings (null takes the default back; a time, restart, verify_max_runs or ai_judge_runs "
+    "description": "The card's run settings (null takes the default back; a time, restart or verify_max_runs "
                    "takes the user's own current default again); get_card_roles lists each one's choices. A time or count "
                    "default is the user's own (my settings), else the system's.",
 }
@@ -226,7 +224,7 @@ SET_ROLES_DESCRIPTION = (
     "from_group: an AI group id (get_ai_options role_groups) whose role profile fills the roles — only when the user "
     "names that group (roles sent with it win); "
     "settings: {review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec} (a value from its get_card_roles `choices` or seconds range, null = default (a time or count: the user's own default again); verify_* also take any whole number in their range; a TS "
-    "card also has auto_case_timeout_sec (code run time), ai_judge_mode, ai_judge_run_sec (manual check time) and ai_judge_runs) — roles, settings or both; "
+    "card also has auto_case_timeout_sec (code run time) and ai_judge_run_sec (manual check time)) — roles, settings or both; "
     "expected_settings_version (and expected_context) from get_card_roles. All or nothing. Refusals: 403 "
     "chat_edit_mode_required / chat_card_not_owned, 422 role_not_applicable / ai_not_selectable (another user's or a "
     "disabled AI) / setting_not_applicable / not_a_choice, 409 node_settings_locked (the card runs) / "
@@ -407,9 +405,8 @@ def contract_place(api_base, raw_token):
         "A TS card takes review_count and its two times: auto_case_timeout_sec = code run time (60..1800 seconds one",
         "`check: code` case the server runs may take when the case has no timeout_sec of its own; the case's own value",
         "wins; null = the user's own code case time limit again, else 120) and ai_judge_run_sec = manual check",
-        "time (60..1800 seconds of one `check: manual` judgement, × the count = the AI check limit; null = the user's",
-        "own default again, else 300), with ai_judge_mode (case_count or fixed) and ai_judge_runs (positive; null = the",
-        "user's own default again, else 5).",
+        "time (60..1800 seconds of one `check: manual` judgement, × the manual case count = the AI check limit; null =",
+        "the user's own default again, else 300).",
         "Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
         TOPOLOGY_GUIDE,
         "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
@@ -454,8 +451,8 @@ def contract_roles(api_base, raw_token):
         "you may pick: id, name, kind). Other cards: 403 chat_card_not_owned (lists the node_keys this chat placed).",
         "`settings`: the card's review_count / restart / time_limit_sec / verify_max_runs / verify_run_sec, each with value, default and choices (a time or count also with source: default = copied from a default, card = chosen for this card).",
         "A TS card shows review_count / auto_case_timeout_sec (code run time: seconds of one `check: code` case without",
-        "a timeout_sec of its own) / ai_judge_mode / ai_judge_run_sec (manual check time: seconds of one `check: manual`",
-        "judgement, × the count = the AI check limit) / ai_judge_runs, each with value, default and choices.",
+        "a timeout_sec of its own) / ai_judge_run_sec (manual check time: seconds of one `check: manual`",
+        "judgement, × the manual case count = the AI check limit), each with value, default and choices.",
         "",
         f"PATCH {base}/api/v2/chat/flows/{{flow_id}}/nodes/{{node_key}}/roles",
         f"Authorization: Bearer {raw_token}",
@@ -469,7 +466,7 @@ def contract_roles(api_base, raw_token):
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
         "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec; a value from its `choices` or seconds range, null = default (a time or count: your own default again); with or without roles, one",
-        "save). 422 setting_not_applicable (a TS card also has auto_case_timeout_sec = code run time, ai_judge_mode, ai_judge_run_sec = manual check time and ai_judge_runs) / not_a_choice. Any placed type.",
+        "save). 422 setting_not_applicable (a TS card also has auto_case_timeout_sec = code run time and ai_judge_run_sec = manual check time) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
         "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",

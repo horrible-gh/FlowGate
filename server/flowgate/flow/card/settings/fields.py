@@ -194,16 +194,15 @@ VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
 # A test card's code run time (``auto_case_timeout_sec``, the ⚙ "Code run time"): the limit of a ``check: code``
 # case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). A new card copies its
 # creator's own "Code case time limit"; no stored value (a card made before the copy) = the runner's own one (``run_defaults`` ``code_case_timeout_sec``), else the system's 120 seconds.
-# ``ai_judge_run_sec`` (the ⚙ "Manual check time") is one ``check: manual`` judgement; × the count = the AI check limit.
+# ``ai_judge_run_sec`` (the ⚙ "Manual check time") is one ``check: manual`` judgement; × the manual case count = the AI check limit.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
 # A seconds field whose own default is kept under another name in ``run_defaults`` (the runner's own defaults).
 SECONDS_DEFAULT_NAME = {"auto_case_timeout_sec": "code_case_timeout_sec"}
 CODE_RUN_SEC = Field("auto_case_timeout_sec", "seconds", _case_spec.CASE_TIMEOUT_DEFAULT)
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
-DEFAULT_AI_JUDGE_RUNS = 5
 # The run counts a new card copies from its creator's own defaults like the times; the fields that keep a source.
-COUNT_FIELDS = ("verify_max_runs", "ai_judge_runs", "restart")
+COUNT_FIELDS = ("verify_max_runs", "restart")
 SOURCE_FIELDS = tuple(SECOND_RANGES) + COUNT_FIELDS
 
 
@@ -246,9 +245,7 @@ _FIELDS = {
     TEST: (
         _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT, SCENARIO_PRE_APPROVAL,
         CODE_RUN_SEC,
-        Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
-        Field("ai_judge_runs", VERIFY_RUNS, DEFAULT_AI_JUDGE_RUNS, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
