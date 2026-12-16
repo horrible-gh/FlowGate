@@ -169,9 +169,10 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
 
   /**
    * Stores the AI as the pick of the chat's Flow (/me/chat-settings with that Flow's scope). Once stored, the chat or
-   * draft the screen shows in that Flow shows it too (unless the user picked another AI in that draft).
+   * draft the screen shows in that Flow shows it too (unless the user picked another AI in that draft). `chatId` null =
+   * picked in a draft (no chat yet).
    */
-  function persistChatProvider(chatId: string, providerId: string, chatScope: ConversationScope | null = state.scope): void {
+  function persistChatProvider(chatId: string | null, providerId: string, chatScope: ConversationScope | null = state.scope): void {
     const scope = chatScope ? { ...chatScope } : null
     if (!scope) return
     const key = scopeKey(scope)
@@ -203,12 +204,12 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   }
 
   /** The Flow's AI just stored, shown on the chat (or draft) on screen when that is not where it was picked. */
-  function showFlowPick(pickedIn: string, providerId: string): void {
+  function showFlowPick(pickedIn: string | null, providerId: string): void {
     const active = state.activeChatId
     // A read still out (or failed) brings the Flow's AI itself (the stored pick wins over an older answer); the chat
     // it was picked in already shows it.
     if (active === pickedIn || state.chatProviderStatus !== 'ready' || state.selectedProviderId === providerId) return
-    // A draft's own pick is stored by its first send.
+    // A draft's own pick stays on that draft.
     if (active === null && state.providerOrigin === 'user_pick') return
     const shown = applyChatProvider(offeredProvider(providerId) ? { providerId, origin: 'stored' } : null)
     if (shown && active) chatProviders.set(ownerKey(active), shown)

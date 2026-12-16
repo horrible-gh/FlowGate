@@ -38,10 +38,11 @@ describe('summary line merge cell shows one number', () => {
     expect(cell.attributes('title')).toBe('머지 커밋 2 · 병합하면 v0.2 내용이 바뀜')
   })
 
-  it('merge commits only without content changes mean nothing to merge', async () => {
+  it('merge commits only without content changes show the target alone, dimmed', async () => {
     const w = await setup({ aheadOfTarget: 2, aheadCommits: 0, aheadMerges: 2, contentChanges: false })
     const cell = w.findAll('[data-test=git-execution-steps] .st')[2]!
-    expect(cell.text().replace(/\s+/g, ' ').trim()).toBe('v0.2 병합할 것 없음')
+    expect(cell.text().replace(/\s+/g, ' ').trim()).toBe('v0.2')
+    expect(cell.classes()).toContain('skip')
     expect(w.find('[data-test=git-summary-merge-ahead]').exists()).toBe(false)
   })
 

@@ -169,7 +169,7 @@ export interface SessionProvidersMembers {
   stopProviderChanges: () => void
   providersLoaded: () => Promise<void>
   applyChatProvider: (pick: ChatPick | null, answered?: { providerId: string; name: string | null; } | null) => ChatPick | null
-  persistChatProvider: (chatId: string, providerId: string, scope?: ConversationScope | null) => void
+  persistChatProvider: (chatId: string | null, providerId: string, scope?: ConversationScope | null) => void
   loadChatDocSettings: (chatId: string, gen: number) => Promise<void>
   loadDraftProvider: () => Promise<void>
   retryChatProvider: () => void

@@ -10,6 +10,11 @@ export interface MarkdownRendererOptions {
   /** Escape raw HTML and drop unsafe link / image addresses. */
   readonly safe?: boolean
   /**
+   * Open http(s) / mailto links in a new window (`target="_blank"`), so a click does not take the app's own tab
+   * to that address. A page anchor (`#…`) and any other address keep the default link. `safe` already does this.
+   */
+  readonly newWindowLinks?: boolean
+  /**
    * Draws a link itself (for the chat's `fg-attachment:` file chips). `inner` is the link text already
    * rendered to HTML, `text` the link text as written. Null leaves the link to the renderer (the safe rule included);
    * the returned HTML is used as is, so the caller escapes what it puts in.
@@ -22,6 +27,12 @@ export function escapeHtml(text: string): string {
 }
 
 const SAFE_HREF = /^(https?:|mailto:|#)/i
+const NEW_WINDOW_HREF = /^(https?:|mailto:)/i
+
+function newWindowAnchor(href: string, title: string | null | undefined, inner: string): string {
+  const titled = title ? ` title="${escapeHtml(title)}"` : ''
+  return `<a href="${escapeHtml(href)}"${titled} target="_blank" rel="noopener noreferrer">${inner}</a>`
+}
 
 export function createMarkdownRenderer(options: MarkdownRendererOptions): (source: string) => string {
   const renderer = new Marked({ gfm: true })
@@ -47,11 +58,21 @@ export function createMarkdownRenderer(options: MarkdownRendererOptions): (sourc
         link(this: { parser: { parseInline(tokens: Token[]): string } }, { href, title, tokens }: Tokens.Link): string {
           const inner = this.parser.parseInline(tokens)
           if (!SAFE_HREF.test(href.trim())) return inner
-          const titled = title ? ` title="${escapeHtml(title)}"` : ''
-          return `<a href="${escapeHtml(href.trim())}"${titled} target="_blank" rel="noopener noreferrer">${inner}</a>`
+          return newWindowAnchor(href.trim(), title, inner)
         },
         image({ text }: Tokens.Image): string {
           return escapeHtml(text)
+        },
+      },
+    })
+  } else if (options.newWindowLinks) {
+    renderer.use({
+      renderer: {
+        link(this: { parser: { parseInline(tokens: Token[]): string } }, { href, title, tokens }: Tokens.Link): string | false {
+          const address = href.trim()
+          // `false` leaves a page anchor or another address to marked's own link.
+          if (!NEW_WINDOW_HREF.test(address)) return false
+          return newWindowAnchor(address, title, this.parser.parseInline(tokens))
         },
       },
     })
