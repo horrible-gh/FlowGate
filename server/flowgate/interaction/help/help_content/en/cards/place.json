@@ -5,7 +5,7 @@
   "purpose": "Place cards",
   "request": {
     "context": "{{route:cards.context}}",
-    "context_first": "Read context before you place cards (read-only, reading-mode chats may call it). It gives each card's position, previous and next cards, line, run state, discard state, whether it can be deleted (deletable) and the start of its documents, and flow.layout (tidy judgement, direction, wrap shape z/rieul, the user's preference, next: what the next placement will do); choose after and layout from it.",
+    "context_first": "Read context before you place cards (read-only, reading-mode chats may call it). It gives each card's position, previous and next cards, line, run state, discard state, whether it can be deleted (deletable) and the start of its documents (only cards not summarized, such as in-progress and draft cards), and flow.layout (tidy judgement, direction, wrap shape z/rieul, the user's preference, next: what the next placement will do); choose after and layout from it.",
     "route": "{{route:cards.place}}",
     "authorization": "Bearer {{token}}",
     "layout": "Optional `layout` object: direction (horizontal|vertical, this placement only: \"vertical this time\"), preference (horizontal|vertical|auto, saved as the account preference: \"vertical from now on\"), tidy (false: append without tidying), wrap (z|rieul wrap shape), undo_id (undo the last tidy; send it alone, without cards). The server computes and saves positions; a card with x and y keeps them. x and y must be 0 or more; a value outside is refused (422).",

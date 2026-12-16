@@ -21,12 +21,15 @@ DISPLAY_IDS = ("Canvas names: flow_name F77(name), nodes[].card_name F77-12(card
 
 
 def graph_state_read(api_base, _raw_token=None):
-    """Bound Graph state read (canvas / runs/current); moved verbatim from ``graph_read.tools.cli_mention``."""
+    """Bound Graph state read (canvas / runs/current / one card); moved from ``graph_read.tools.cli_mention``."""
     base = api_base.rstrip("/")
     base = base[:-len("/api/v1")] if base.endswith("/api/v1") else base
     return ("[Bound Graph state read]\n"
             f"GET {base}/api/v2/ai/flows/{{flow_id}}/canvas\n"
             f"GET {base}/api/v2/ai/flows/{{flow_id}}/runs/current\n"
+            f"GET {base}/api/v2/ai/flows/{{flow_id}}/nodes/{{node_key}}\n"
+            "Done cards come as summaries (summary: true); read one card's detail with the nodes/{node_key} "
+            "call (a card worker: its own card only, scope_limited: true).\n"
             "Use this run's existing worker/chat Bearer, never a user JWT. Only your bound group is readable; "
             "a card worker sees only its active node/attempt. Chat canvas defaults to latest; view=revision "
             "shows the execution definition. These read-only calls return stored state. "
