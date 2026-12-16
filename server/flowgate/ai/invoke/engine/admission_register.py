@@ -250,6 +250,8 @@ def _register_run(run: dict, chain: list[dict]) -> None:
         if run.get("action_scope") == "resolve_conflict":
             from flowgate.flow.card.merge import auto_resolve
             auto_resolve.bind_run(run)
+            from flowgate.delivery.gate.merge import resolver_continue
+            resolver_continue.bind_run(run)
         _svc()._runs[run_id] = run
 
 

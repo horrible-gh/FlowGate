@@ -171,7 +171,7 @@ export async function fetchProjectGitStatus(projectId: string): Promise<ProjectG
 }
 
 /** GET /api/v1/ai-invoke/active?group_id= — whether an AI run currently owns the group. */
-export async function fetchFlowAiActivity(groupId: string, options: { conflictProgress?: boolean } = {}): Promise<FlowAiActivity> {
+export async function fetchFlowAiActivity(groupId: string, options: { conflictProgress?: boolean; conflictResolve?: boolean } = {}): Promise<FlowAiActivity> {
   try {
     const response = await getRequest<{
       active?: boolean
@@ -179,7 +179,12 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
       run_id?: string | null
       action_scope?: string | null
       conflict_progress?: { done?: unknown; total?: unknown } | null
-    }>('/api/v1/ai-invoke/active', options.conflictProgress ? { group_id: groupId, conflict_progress: 1 } : { group_id: groupId })
+    }>('/api/v1/ai-invoke/active', {
+      group_id: groupId,
+      ...(options.conflictProgress ? { conflict_progress: 1 } : {}),
+      // F179: the conflict screens stay on the resolver between two runs the server goes on with.
+      ...(options.conflictResolve ? { conflict_resolve: 1 } : {}),
+    })
     const data = response.data ?? {}
     const active = data.active === true && data.status !== 'finished'
     const activity: FlowAiActivity = {

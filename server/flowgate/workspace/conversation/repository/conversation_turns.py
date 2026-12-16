@@ -182,8 +182,12 @@ def get_participant(doc_id: str, participant_key: str) -> Optional[dict]:
 
 
 def list_participants(doc_id: str) -> list[dict]:
+    # FlowGate's own turns (system:*, e.g. the chat commit notice) keep their row for
+    # read positions, but FlowGate is not a participant of the conversation.
     return get_store()._fetch_all(
-        "SELECT * FROM conversation_participants WHERE doc_id = ? ORDER BY first_seen_seq, id",
+        "SELECT * FROM conversation_participants"
+        " WHERE doc_id = ? AND participant_key NOT LIKE 'system:%'"
+        " ORDER BY first_seen_seq, id",
         [doc_id],
     )
 

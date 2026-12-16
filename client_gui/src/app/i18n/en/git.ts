@@ -28,7 +28,7 @@ export default {
     files_count: '{n} files',
     conflict: {
       title_target: 'Apply to {target} paused · resolve conflicts',
-      count: 'Resolved {done} · left {open} (server record)',
+      count: 'Resolved {done} · left {open}',
       ai_again: 'Run again',
       ai_other: 'Another AI',
       ai_pick: 'AI to resolve',
@@ -41,6 +41,7 @@ export default {
       ai_ended: 'AI resolve ended ({status}) · {name} · {n} conflicts left',
       ai_failed: 'AI failed · {why}',
       ai_failed_next: 'Try another AI or resolve it yourself.',
+      ai_stopped: 'AI resolve stopped',
       ai_why: { dropped: 'one side was dropped', lines: '{n} lines missing', markers: 'conflict markers left', ended: 'ended unresolved', cancelled: 'stopped' },
       abort_short: 'Abort',
       blocked: {

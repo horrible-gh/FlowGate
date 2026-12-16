@@ -169,7 +169,7 @@ export function createHttpGitSource(): GitSource {
   const projectStore = useProjectStore()
   return {
     loadStatus: (projectId) => projectStore.loadProjectGitStatus(projectId),
-    loadAiActivity: (groupId) => projectStore.loadFlowAiActivity(groupId),
+    loadAiActivity: (groupId) => projectStore.loadFlowAiActivity(groupId, { conflictResolve: true }),
     loadBaseFileDiff: (projectId, path) => projectStore.loadBaseFileDiff(projectId, path),
     loadReviewFileDiff: (groupId, mergeId, path) => projectStore.loadMergeReviewFileDiff(groupId, mergeId, path),
     fetchConflicts: api.fetchConflicts,

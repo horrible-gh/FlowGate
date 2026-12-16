@@ -347,6 +347,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     const mergeId = row.mergeId
     state.windows = state.windows.filter((w) => w.kind !== 'conflict' || w.mergeId === mergeId)
     const wasResolving = isResolving(state.ai)
+    const wasRunId = wasResolving ? state.ai?.runId ?? null : null
     try {
       const ai = await src().loadAiActivity(gid)
       if (myCtx !== ctx || disposed) return
@@ -358,7 +359,9 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     const aiEnded = wasResolving && !resolving
     const endedRun = aiEnded ? { status: state.ai?.status ?? null, providerId: state.aiProviderId } : null
     const reads: Promise<void>[] = []
-    if (forceConflicts || aiEnded || state.conflict?.mergeId !== mergeId) reads.push(loadConflictsFor(myCtx, gid, mergeId))
+    // F179: the server went on with a next run — the files the last one resolved are read for the progress.
+    const nextRun = resolving && wasRunId !== null && !!state.ai?.runId && state.ai.runId !== wasRunId
+    if (forceConflicts || aiEnded || nextRun || state.conflict?.mergeId !== mergeId) reads.push(loadConflictsFor(myCtx, gid, mergeId))
     // the conflict card's AI picker needs the list too, not only reject.
     if (state.projectId && !row.reviewState) reads.push(loadProviders(myCtx, state.projectId))
     if (!resolving && row.reviewState && REVIEW_STATES.includes(row.reviewState)) {
