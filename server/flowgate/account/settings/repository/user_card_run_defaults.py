@@ -3,7 +3,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "user_card_run_defaults"
 TIME_COLUMNS = ("time_limit_sec", "verify_run_sec", "ai_judge_run_sec", "code_case_timeout_sec")
-COUNT_COLUMNS = ("verify_max_runs", "ai_judge_runs", "restart")      # migration 237
+COUNT_COLUMNS = ("verify_max_runs", "restart", "review_count")      # migration 237; review_count 238
 COLUMNS = TIME_COLUMNS + COUNT_COLUMNS
 
 
@@ -13,7 +13,7 @@ def available():
 
 def _readable():
     store = get_store()
-    return TIME_COLUMNS + (COUNT_COLUMNS if store.column_exists(TABLE, COUNT_COLUMNS[0]) else ())
+    return TIME_COLUMNS + tuple(key for key in COUNT_COLUMNS if store.column_exists(TABLE, key))
 
 
 def get(user_id, only=COLUMNS):
@@ -22,6 +22,8 @@ def get(user_id, only=COLUMNS):
     if not user_id or not available():
         return empty
     columns = [key for key in (TIME_COLUMNS if set(only) <= set(TIME_COLUMNS) else _readable()) if key in only]
+    if not columns:
+        return empty
     row = get_store()._fetch_one(f"SELECT {', '.join(columns)} FROM {TABLE} WHERE user_id = ?", [user_id])
     return {**empty, **{key: row[key] for key in columns}} if row else empty
 
