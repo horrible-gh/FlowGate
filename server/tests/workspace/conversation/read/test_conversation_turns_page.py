@@ -95,6 +95,26 @@ def test_include_head_adds_the_head_the_participants_and_the_readers_row(client,
     assert body["me"]["participant_key"] == f"user:{admin_user['user_id']}" and body["me"]["last_written_seq"] == 1
 
 
+def test_flowgate_turn_stays_in_the_chat_but_is_not_a_participant(client, conversation, admin_user):
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
+    from flowgate.workspace.conversation.turns import turn
+
+    chats.add_user_turn(conversation, admin_user, "question")
+    chats.add_ai_turn(conversation, admin_user, "answer", display_name="Codex")
+    turn.append_turn(doc_id=conversation["doc_id"], actor={"kind": "system", "display_name": "FlowGate"},
+                     body_raw="committed", idempotency_key=chats.next_key("chat-commit"))
+
+    response = client.get(f"/api/v1/documents/{conversation['doc_id']}/conversation/turns",
+                          params={"include_head": 1})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [t["body"] for t in body["turns"]] == ["question", "answer", "committed"]
+    assert "system:flowgate" not in [p["participant_key"] for p in body["participants"]]
+    assert sorted(p["kind"] for p in body["participants"]) == ["ai", "user"]
+    assert turn_store.get_participant(conversation["doc_id"], "system:flowgate") is not None
+
+
 @pytest.mark.parametrize("params", [
     {"after_seq": -1}, {"before_seq": 0}, {"after_seq": 1, "before_seq": 3}, {"limit": 0}, {"limit": -4},
 ])

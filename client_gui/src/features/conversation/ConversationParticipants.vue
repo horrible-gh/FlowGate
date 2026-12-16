@@ -121,9 +121,8 @@ let opener: HTMLElement | null = null
 let observer: ResizeObserver | null = null
 
 function kindLabel(p: ConversationParticipant): string {
-  if (p.kind === 'user' || p.kind === 'ai') return t(`gui.conversation.participants.${p.kind}`)
-  // FlowGate's own turns (the chat commit result).
-  return p.kind === 'system' ? t('gui.conversation.message.system') : p.kind
+  // FlowGate's own turns (system:*) are not participants; the server leaves them out.
+  return p.kind === 'user' || p.kind === 'ai' ? t(`gui.conversation.participants.${p.kind}`) : p.kind
 }
 
 function description(p: ConversationParticipant): string {
