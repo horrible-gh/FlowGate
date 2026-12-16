@@ -11,8 +11,10 @@ describe('time setting strings', () => {
     expect(run.time_limit).toBeUndefined(); expect(run.verify_run_minutes).toBeUndefined()
     expect(Object.keys(run.duration).sort()).toEqual(['amount', 'clamped_max', 'clamped_min', 'hour', 'minute', 'part_hour', 'part_minute', 'part_second', 'second', 'unit'])
     const m = messages[locale] as Record<string, any>
-    expect(Object.keys(m.ai_judge_mode)).toEqual(['case_count', 'fixed'])
+    expect(m.ai_judge_mode).toBeUndefined()
     expect(m.test_zone.time_title).toBeTruthy()
-    expect(Object.keys(m.test_time).sort()).toEqual(['code_run_hint', 'mode_case_count_hint', 'mode_fixed_hint', 'run_hint', 'runs_hint'])
+    expect(Object.keys(m.test_time).sort()).toEqual(['code_run_hint', 'run_hint'])
+    expect(m.test_time.code_run_hint).toContain('{value}')
+    expect(m.test_time.run_hint).toContain('{value}')
   })
 })

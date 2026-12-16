@@ -3,7 +3,7 @@ import pytest
 
 from flowgate.flow.card.settings import run_defaults
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 (fixtures)
-from testkit.seed import flow_graph
+from testkit.seed import ai_groups, flow_graph
 
 
 def test_new_user_sees_the_system_defaults(client):
@@ -11,8 +11,12 @@ def test_new_user_sees_the_system_defaults(client):
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["values"] == {name: None for name in run_defaults.NAMES}
-    assert body["effective"] == body["system"] == run_defaults.SYSTEM
+    expected = {"time_limit_sec": 14400, "verify_run_sec": 300, "ai_judge_run_sec": 300,
+                "code_case_timeout_sec": 120, "verify_max_runs": 10, "restart": 3, "review_count": 0}
+    assert body["values"] == {name: None for name in expected}
+    assert body["effective"] == body["system"] == expected
+    assert body["choices"]["review_count"] == body["choices"]["restart"]
+    assert "review_count" not in body
     assert body["ranges"]["time_limit_sec"] == [1800, 14400]
 
 
@@ -24,7 +28,76 @@ def test_patch_changes_only_the_given_fields(client):
     assert response.json()["clamped"] is False
     assert read.json()["values"]["time_limit_sec"] == 3600
     assert read.json()["values"]["verify_run_sec"] is None
-    assert read.json()["effective"] == {**run_defaults.SYSTEM, "time_limit_sec": 3600}
+    assert read.json()["effective"] == {**run_defaults.SYSTEM, "review_count": 0, "time_limit_sec": 3600}
+
+
+@pytest.mark.parametrize("count", [-1, 0, 2])
+def test_personal_review_count_is_saved_and_cleared_independently_of_restart(client, count):
+    path = "/api/v1/me/card-run-defaults"
+    saved = client.patch(path, json={"review_count": count, "restart": 1})
+
+    assert saved.status_code == 200, saved.text
+    reread = client.get(path).json()
+    assert reread["values"]["review_count"] == reread["effective"]["review_count"] == count
+    assert reread["system"]["review_count"] == 0
+
+    cleared = client.patch(path, json={"review_count": None})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["values"]["review_count"] is None
+    assert cleared.json()["effective"]["review_count"] == 0
+    assert cleared.json()["values"]["restart"] == 1
+
+
+def test_review_count_is_copied_at_creation_and_excluded_from_bulk_apply(client, card_flow, admin_user):
+    defaults = "/api/v1/me/card-run-defaults"
+    assert client.patch(defaults, json={"review_count": 2}).status_code == 200
+    key = flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("work")])["keys"]["work"]
+    path = f"/api/v1/flows/{card_flow['group_id']}/nodes/{key}/settings"
+    assert client.get(path).json()["fields"]["review_count"]["value"] == 2
+
+    assert client.patch(defaults, json={"review_count": 1}).status_code == 200
+    preview = client.post(f"{defaults}/apply", json={"fields": ["review_count"]})
+
+    assert preview.status_code == 422, preview.text
+    assert preview.json()["errors"] == [
+        {"field": "fields", "reason": "not_default_names", "names": list(run_defaults.NAMES)},
+    ]
+    assert client.get(path).json()["fields"]["review_count"]["value"] == 2
+
+
+def test_explicit_zero_overrides_the_role_group_until_cleared(client, card_flow, admin_user):
+    group_id = ai_groups.create_group(group_type="role")["ai_group_id"]
+    common = f"/api/v1/ai-groups/{group_id}/role-profiles/common/review-count"
+    assert client.put(common, json={"review_count": 2}).status_code == 200
+    defaults = "/api/v1/me/card-run-defaults"
+    assert client.get(defaults).json()["system"]["review_count"] == 2
+    assert client.patch(defaults, json={"review_count": 0}).status_code == 200
+    first = flow_graph.card("first")
+    key = flow_graph.save_draft(card_flow, admin_user, [first])["keys"]["first"]
+
+    restored = client.patch(defaults, json={"review_count": None})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["effective"]["review_count"] == 2
+    nodes = [flow_graph.kept(first, key), flow_graph.card("second")]
+    second = flow_graph.save_draft(card_flow, admin_user, nodes)["keys"]["second"]
+    path = f"/api/v1/flows/{card_flow['group_id']}/nodes"
+    assert client.get(f"{path}/{key}/settings").json()["fields"]["review_count"]["value"] == 0
+    assert client.get(f"{path}/{second}/settings").json()["fields"]["review_count"]["value"] == 2
+
+
+def test_lowering_my_repeat_limit_keeps_the_saved_count_for_when_the_limit_rises_again(client):
+    prefs = "/api/v1/me/ai-preferences"
+    defaults = "/api/v1/me/card-run-defaults"
+    assert client.patch(prefs, json={"repeat_count_max": 7}).status_code == 200
+    saved = client.patch(defaults, json={"review_count": 6, "restart": 5})
+    assert saved.status_code == 200, saved.text
+
+    for limit, review, restart in [(7, 6, 5), (1, 1, 1), (7, 6, 5)]:
+        assert client.patch(prefs, json={"repeat_count_max": limit}).status_code == 200
+        data = client.get(defaults).json()
+        assert data["choices"]["review_count"] == data["choices"]["restart"] == list(range(-1, limit + 1))
+        assert (data["values"]["review_count"], data["values"]["restart"]) == (6, 5)
+        assert (data["effective"]["review_count"], data["effective"]["restart"]) == (review, restart)
 
 
 def test_null_clears_a_saved_default(client):
@@ -73,6 +146,8 @@ def test_defaults_are_per_user(client, api_client, store):
 @pytest.mark.parametrize("body, expected", [
     ({"time_limit_sec": "1h"}, {"field": "time_limit_sec", "reason": "not_an_integer"}),
     ({"time_limit_sec": True}, {"field": "time_limit_sec", "reason": "not_an_integer"}),
+    ({"review_count": 999}, {"field": "review_count", "reason": "not_a_choice"}),
+    ({"ai_judge_runs": 5}, {"field": "ai_judge_runs", "reason": "unknown_field"}),
     ({"timeout": 5}, {"field": "timeout", "reason": "unknown_field"}),
     ([1], {"field": "body", "reason": "not_an_object"}),
 ])

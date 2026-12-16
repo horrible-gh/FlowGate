@@ -26,7 +26,7 @@ export interface AiTabField {
 
 // Both a personal default copied at creation and a later override have stored=true.
 const copiedFields = new Set([
-  'time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec', 'restart', 'verify_max_runs', 'ai_judge_runs',
+  'time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec', 'restart', 'verify_max_runs',
 ])
 
 export function aiTabField(name: string, value: unknown, fallback: unknown, choices: unknown[] | null, own: boolean): AiTabField {
