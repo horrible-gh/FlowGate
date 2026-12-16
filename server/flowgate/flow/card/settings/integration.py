@@ -49,8 +49,7 @@ from flowgate.flow.card.settings.review import stage as review_stage
 
 
 def register() -> None:
-    from flowgate.ai.roles import card_init
-    ports.register(ports.CARDS_CREATED, card_init.cards_created)
+    ports.register(ports.CARDS_CREATED, _cards_created)
     ports.register(ports.USES_AI, settings.uses_ai)
     ports.register(ports.RUN_SETTINGS, settings.run_settings)
     ports.register(ports.RESULT_TYPE, settings.result_type)
@@ -90,6 +89,13 @@ def register() -> None:
     ai_run_end_hooks.register(ai_run_end_hooks.ON_QUESTION_ANSWERED, question_wait.on_question_answered)
     worker_step_type_hooks.register(worker_step_type_hooks.TOKEN_STEP_TYPE, settings.token_step_type)
     node_title_hooks.register(node_title_hooks.AFTER_REGISTRATION, node_title_ai.after_registration_title)
+
+
+def _cards_created(group, user_id, nodes):
+    from flowgate.ai.roles import card_init
+    from flowgate.flow.card.settings import run_defaults
+
+    card_init.cards_created(group, user_id, nodes, run_defaults.effective_in_guard)
 
 
 def _needs_dispatch(ctx, row):

@@ -18,11 +18,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
+def run_card_run_time_backfill(db_instance, fields, run_defaults, dry_run: bool = False) -> dict:
     """Return counts for ``cards``, ``values`` and ``review_budget_reduced``. Times require migration 236.
     Migration 237 marks existing counts as explicit card values before missing counts can be filled."""
-    from flowgate.flow.card.settings import fields, run_defaults  # noqa: PLC0415
-
     dialect = getattr(db_instance, "db_type", None) or SQLITE
 
     def rows(sql: str, params: list) -> list[dict]:

@@ -16,6 +16,7 @@ from typing import Optional
 from urllib.parse import urlsplit
 
 from flowgate.delivery.gate.repository import git_integration as db_git
+from flowgate.shared import ai_run_ports
 
 log = logging.getLogger(__name__)
 
@@ -238,12 +239,10 @@ def _on_closed(merge_id, _status) -> None:
 
 
 def _live(group_id: str, run_id: Optional[str]) -> bool:
-    from flowgate.ai.invoke import service as ai
-    from flowgate.ai.invoke.repository import group_ai_leases
-    run = ai.get_run_record(str(run_id or ""))
+    run = ai_run_ports.run_record(str(run_id or ""))
     if run is not None:
         return run.get("status") != "finished"
-    lease = group_ai_leases.get_active(group_id)
+    lease = ai_run_ports.active_lease(group_id)
     return bool(lease and lease.get("run_id") == run_id)
 
 
@@ -254,8 +253,7 @@ def _wait_refusal(exc: Exception) -> bool:
 
 
 def _start_run(**kwargs):
-    from flowgate.ai.invoke import service as ai
-    return ai.start_run(**kwargs)
+    return ai_run_ports.start_run(**kwargs)
 
 
 def _launch(session: dict, state: dict) -> None:
@@ -263,13 +261,11 @@ def _launch(session: dict, state: dict) -> None:
     admission from what is left then. The session's auto authority stays as the person's press recorded it."""
     from starlette.requests import Request
     from flowgate.delivery.gate.git_routes import _resolve_conflict_mention_builder
-    from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url
-    from flowgate.workspace.project.repository import groups
     group_id, merge_id = session["group_id"], int(session["merge_id"])
-    group = groups.get_by_id(group_id) or {}
+    group = ai_run_ports.group(group_id) or {}
     project_id = group.get("project_id") or db_git.session_project_id(session)
     user, locale = state.get("user_id"), state.get("locale") or "ko"
-    base = state.get("api_base_url") or api_base_url(user)
+    base = state.get("api_base_url") or ai_run_ports.api_base_url(user)
     parsed = urlsplit(base)
     request = Request({"type": "http", "method": "POST", "scheme": parsed.scheme,
                        "server": (parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)),
@@ -332,7 +328,6 @@ def _look(merge_id: int) -> Optional[tuple[dict, dict]]:
 
 def pump(merge_id: int) -> bool:
     """One look at one session. Returns whether its progress is still kept."""
-    from flowgate.ai.invoke.repository import ai_invoke_runs, group_ai_leases
     from flowgate.delivery.gate.merge import conflict
     merge_id = int(merge_id)
     looked = _look(merge_id)
@@ -344,7 +339,7 @@ def pump(merge_id: int) -> bool:
         if _live(session["group_id"], run_id):
             return True
         # Its end was never noted (a restart): judge it now from what was kept.
-        ended = dict(ai_invoke_runs.get(str(run_id or "")) or {})
+        ended = dict(ai_run_ports.stored_run(str(run_id or "")) or {})
         ended["run_id"] = run_id
         if state.get("cancelled"):
             ended["stop_code"] = "cancelled"
@@ -354,7 +349,7 @@ def pump(merge_id: int) -> bool:
         conflict.note_resolver_finished(merge_id, {"run_id": run_id, "end_reason": "cancelled",
                                                    "stop_code": "cancelled", "provider_id": state.get("provider_id")})
         return True
-    if group_ai_leases.get_active(session["group_id"]):
+    if ai_run_ports.active_lease(session["group_id"]):
         return True
     looked = _look(merge_id)
     if looked is None or not _carries_on(looked[1], run_id):
