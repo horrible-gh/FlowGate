@@ -112,8 +112,9 @@ const status = computed<DocumentBodyStatus>(() => ({
 }))
 
 // gfm: GitHub-Flavored Markdown (tables, etc.) — v0.1 the requirement #3. the same renderer is the shared
-// factory (core/markdown) the run result details render AI messages with.
-const mdRenderer = createMarkdownRenderer({ copyLabel: () => t(k('copy_code')) })
+// factory (core/markdown) the run result details render AI messages with. A web link opens in a new window
+// (`newWindowLinks`), so clicking it in a card's document does not take FlowGate's own tab to that address.
+const mdRenderer = createMarkdownRenderer({ copyLabel: () => t(k('copy_code')), newWindowLinks: true })
 
 function render(source: string, cause: MarkdownParseCause | null): string {
   const stripped = stripLeadingNextHeader(stripFrontmatter(source || ''))
@@ -149,7 +150,23 @@ async function copyMarkdown() {
   flash(copyMdState, (await copyToClipboard(stripFrontmatter(content.value))) ? 'done' : 'failed')
 }
 
+const WEB_LINK = /^https?:/i
+
+/**
+ * A web link written as raw HTML in the body (`<a href="https://…">`) has no `target`: open it in a new window too,
+ * instead of letting the click replace FlowGate in this tab. Page anchors and other addresses keep their default.
+ */
+function openWebLinkInNewWindow(e: MouseEvent): boolean {
+  const anchor = (e.target as Element).closest('a[href]')
+  if (!(anchor instanceof HTMLAnchorElement) || anchor.target === '_blank') return false
+  if (!WEB_LINK.test(anchor.getAttribute('href')?.trim() ?? '')) return false
+  e.preventDefault()
+  window.open(anchor.href, '_blank', 'noopener,noreferrer')
+  return true
+}
+
 async function handleContentClick(e: MouseEvent) {
+  if (openWebLinkInNewWindow(e)) return
   const btn = (e.target as Element).closest('.code-copy-btn')
   if (!btn) return
   e.stopPropagation()

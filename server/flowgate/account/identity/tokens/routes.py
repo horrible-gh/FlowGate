@@ -240,13 +240,8 @@ def issue_token(
         _log_issue("refused", status=exc.status_code, code=f"http_{exc.status_code}")
         raise
     except git_service.GitServiceError as exc:
-        # rev4: also a deliberate, structured refusal — status/code/message/details built to be
-        # shown, exactly like HTTPException — not the unexpected-fault case the sanitizing
-        # branch below exists for. main.py's GitServiceError handler needs the original object
-        # (routers/main.py builds the {ok:false, error:{code,message}} envelope from its
-        # .status/.code/.message), so this must reach that handler untouched; swallowing it into
-        # TokenIssueInternalError below would turn a controlled 404/409 into a bare 500
-        # (test_git_service_error_envelope_0233.py pins this).
+        # The Git error handler needs the original status, code, and message.
+        # Wrapping a controlled 404 or 409 here would turn it into a 500.
         _log_issue("refused", status=exc.status, code=f"git_{exc.code}")
         raise
     except Exception as exc:

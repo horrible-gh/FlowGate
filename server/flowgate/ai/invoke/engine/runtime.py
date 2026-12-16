@@ -16,14 +16,8 @@ Deliberately NOT here: how a run is admitted, executed, judged, finalized
 or continued. This module answers "what does this process currently hold?", nothing
 about what to do with it.
 
-── Why the registry is still read through the shim ────────────────────────────────────
-The mutable registry objects are DEFINED here, but roughly thirty existing tests reset
-them with a whole-object `monkeypatch.setattr(<ai_invoke_service alias>, "_runs", {...})`
-reassignment. A plain module-global read here would keep pointing at the pre-patch dict
-and silently stop observing the test's registry (confirmed by an actual failure when a
-plain alias was tried in 0501 T3). Every accessor below therefore reaches the CURRENT
-attribute on the compatibility shim at call time -- `_svc()._runs` -- which is the same
-object this module created until a test replaces it.
+Read the mutable registry through `_svc()._runs` at call time. Tests can replace
+the entire registry on the service, which would leave a local alias stale.
 """
 
 from __future__ import annotations
@@ -1631,17 +1625,8 @@ def _svc():
 def _absolute_cap_sec() -> int:
     """The run's hard ceiling, in seconds.
 
-    Deliberately RUN_TIMEOUT_CAP_SEC itself, read at CALL time instead of copied into
-    a second four-hour literal: that constant is already four hours, already the roof
-    of the per-document formula and already what a `target_to_end` run gets, so a
-    duplicate could only drift away from it. Reading it through a function is also
-    what keeps `test_ai_invoke_0187.py::TestForcedKill` honest — it shortens the cap to
-    one second to prove the timeout path, and a bound-at-import alias would have
-    silently ignored it.
-
-    T6 moved this off `worker.py` onto `runtime.py`: `admission.py`, `finalize.py` and
-    `provider_cli.py` all need the same ceiling, and none of them may import `worker`
-    without closing a cycle back through `chain`/`finalize`.
+    Admission, finalization, and the CLI watchdog share the same ceiling.
+    Resolve it at call time so a test can shorten the timeout for a single run.
     """
     return _svc().RUN_TIMEOUT_CAP_SEC
 

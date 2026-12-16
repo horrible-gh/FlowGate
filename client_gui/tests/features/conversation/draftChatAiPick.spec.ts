@@ -49,14 +49,33 @@ describe('a new chat keeps the AI picked in its draft', () => {
     gateNext('createChat', gate.promise)
     const sent = start.send('hello')
     await settle()
-    await session.selectChat(A) // A shows opus now
+    await session.selectChat(A)
     await settle()
-    expect(session.state.selectedProviderId).toBe('opus')
+    expect(session.state.selectedProviderId).toBe('sonnet') // the draft's pick is already the Flow's AI
+    session.selectProvider('opus') // picked in A while the create is out
+    await settle()
     gate.resolve()
     await sent
     await settle()
-    expect(data.settings.providerId).toBe('sonnet')
-    expect(callsOf(calls, 'saveChatSettings')).not.toContainEqual([{ provider_id: 'opus' }, SCOPE])
+    const made = data.chats[0].id
+    expect(callsOf(calls, 'startChatRun')).toContainEqual([made, 'sonnet', expect.any(String), 'user_pick', 'read_only'])
+    // the newest pick stays the Flow's AI: the create stores nothing over it.
+    expect(data.settings.providerId).toBe('opus')
+    expect(callsOf(calls, 'saveChatSettings').at(-1)).toEqual([{ provider_id: 'opus' }, SCOPE])
+  })
+
+  it('an AI picked in a draft stays when the draft is opened again (another tab and back)', async () => {
+    const { session, source, data } = await openAiPick()
+    const start = createChatStart({ session, source, defaultTitle: () => '새 대화' })
+    start.startNew()
+    session.selectProvider('sonnet')
+    await settle()
+    expect(data.settings.providerId).toBe('sonnet') // stored without a send
+    await session.selectChat(A)
+    await settle()
+    start.startNew()
+    await settle()
+    expect(session.state.selectedProviderId).toBe('sonnet')
   })
 })
 

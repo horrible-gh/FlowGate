@@ -9,8 +9,7 @@ Who is "an AI" is decided in one place, ``is_ai_token``: a worker / chat token. 
 JWT (``_is_user_jwt``) is a person and always gets the full response, as does the session turn
 reader and the SSE stream, which never pass through this module.
 
-Nothing here reads a database or a request; the callers hand in plain dicts, so every rule is a
-pure function and is tested as one (``test_ai_response_slim_0061.py``).
+Callers supply plain dictionaries. The rules have no request or database dependencies.
 """
 from __future__ import annotations
 

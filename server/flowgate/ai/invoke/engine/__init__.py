@@ -14,15 +14,12 @@ Module layout and responsibilities:
     diagnostics.py   run history/status read models
     facade.py        the `ai_invoke_service` surface, re-exported name by name
 
-Import direction, enforced by test_ai_invoke_package_graph_0501.py:
+Import direction:
 
     runtime  <- everything          (runtime imports nothing from this package)
     oracle   <- everything but runtime
     review   never imports chain    (chain imports review)
     facade   is imported by nobody inside this package
 
-This replaces the part-file assembly of 0497 -- which exec()'d one file's compiled
-source into another module's globals() dict -- and the flat
-`ai_invoke_*.py` siblings of 0501 T1-T5. Nothing here shares a globals() dict with
-anything else, and no name arrives in a module without an import statement that names it.
+Each module has its own globals and imports the names it uses.
 """

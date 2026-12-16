@@ -138,3 +138,50 @@ def hide_route_targets(monkeypatch):
         monkeypatch.setattr(routes, "db_test_runs", _GoneRouteTarget)
 
     return hide
+
+
+@pytest.fixture
+def held_evidence_removal(monkeypatch):
+    """Pause deletion after the server has accepted the batch and claimed its requests."""
+    import threading
+
+    from flowgate.delivery.verify.runs import evidence
+
+    reached, release = threading.Event(), threading.Event()
+    remove = evidence.remove_approved
+
+    def held(*args, **kwargs):
+        reached.set()
+        assert release.wait(60), "evidence removal was never released"
+        return remove(*args, **kwargs)
+
+    monkeypatch.setattr(evidence, "remove_approved", held)
+    yield reached, release
+    release.set()
+
+
+@pytest.fixture
+def fail_evidence_claim_once(monkeypatch):
+    """One request encounters a database failure on its first claim. Retries use the real store."""
+    from flowgate.delivery.verify.repository import evidence_delete_requests as requests
+
+    claim = requests.claim
+
+    def fail_once(request_id):
+        def attempt(key, *args, **kwargs):
+            if key == request_id:
+                monkeypatch.setattr(requests, "claim", claim)
+                raise RuntimeError("database temporarily unavailable")
+            return claim(key, *args, **kwargs)
+
+        monkeypatch.setattr(requests, "claim", attempt)
+
+    return fail_once
+
+
+@pytest.fixture
+def single_recovery_page(monkeypatch):
+    """Limit each page to one request so recovery has to read multiple pages."""
+    from flowgate.delivery.verify.runs import delete_requests
+
+    monkeypatch.setattr(delete_requests, "RECOVER_PAGE", 1)

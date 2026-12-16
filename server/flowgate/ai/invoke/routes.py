@@ -212,9 +212,7 @@ _ALLOWED_SCOPES = (
     "resolve_base_dirty",
 )
 
-# the resolve_base_dirty worker mention's decision contract, one locale per
-# key so the census scanner (test_korean_source_census_0430.py) sees a single Hangul-bearing
-# source line for ko instead of one per sentence.
+# Keep each locale on a single source line for the Korean text census.
 _RESOLVE_BASE_DIRTY_CONTRACT = {
     "ko": "## 기준 브랜치 변경 판정\n\n아래 tracked dirty 파일을 각각 commit 또는 discard로 판정하십시오.\n{files}\n\n판정 뒤 resolve_base_dirty(decisions:[{{path,action}}], complete, commit_message) 도구로 보고하십시오. project_id와 source root는 입력하지 마십시오.\n\n",
     "ja": "## 基準ブランチ変更の判定\n\n以下のtracked dirtyファイルをそれぞれcommitまたはdiscardと判定してください。\n{files}\n\n判定後、resolve_base_dirty(decisions:[{{path,action}}], complete, commit_message) ツールで報告してください。project_idとsource rootは入力しないでください。\n\n",

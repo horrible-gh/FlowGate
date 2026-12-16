@@ -39,12 +39,8 @@ from flowgate.account.identity.tokens import service as token_service
 from flowgate.account.settings.ai import service as ai_settings_service
 from flowgate.infra.crypto.api_key import ApiKeyCryptoError
 
-# `oracle` is also a local variable name in this file, so that sibling module is
-# imported under an unambiguous alias. `chain` is reached only through the `_svc()`
-# seam (the documented worker<->chain cycle break -- see
-# test_ai_invoke_svc_seam_scope_0501.py), never as a sibling import: chain.py already
-# reaches admission/diagnostics/finalize/review, and finalize.py reaches admission, so a
-# direct `worker -> chain` import would close a cycle back through either path.
+# Alias the oracle module because the worker also has a local named `oracle`.
+# Access the chain through _svc() to avoid an import cycle through admission or finalize.
 from flowgate.ai.invoke.engine import admission
 from flowgate.ai.invoke.engine import carryover
 from flowgate.ai.invoke.engine import oracle as oracle_module

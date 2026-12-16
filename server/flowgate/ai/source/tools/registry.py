@@ -385,17 +385,9 @@ EXAMPLE_BODIES["resolve_base_dirty"] = {"decisions": [{"path": "app/main.py", "a
 EXAMPLE_RESPONSES["resolve_base_dirty"] = {"ok": True, "op": "resolve_base_dirty", "status": "resolved", "remaining": [], "commit": "0123456789abcdef"}
 
 # ── Document attachments ───────────────────────────────────
-# An attachment hangs off a DOCUMENT, not off the source tree, so it is not a /remote/*
-# operation and must stay out of DISPLAY_ORDER (test_tool_catalog_parity_0356 pins that
-# tuple to remote_tool_service.OPS, and remote_tool_service has no attachment op to pin).
-# It is advertised from this module anyway because GET /help/tools is the one "which file
-# operations do I have?" surface every worker is told to call first: while that answer
-# spoke only for the source tree, a worker asked to touch a document's attachment read
-# the six read tools, read the "investigation only" note, and concluded that attachments
-# cannot be reached at all — which is what the earlier implementation was rejected for twice.
-# ``attachment_upload_request`` hands a file the worker produced to a
-# person for approval (it is attached to the worker's own card only once approved). It is not
-# ``attachment_upload``, which stays a Console-only action and stays named in ATTACHMENT_ABSENT_OPS.
+# Document attachments appear in /help/tools but stay out of DISPLAY_ORDER,
+# which mirrors the remote source operations. Workers can request an upload
+# to their own card. A person approves it, and direct uploads remain console-only.
 ATTACHMENT_DISPLAY_ORDER = ("attachment_list", "attachment_read", "attachment_copy", "attachment_upload_request")
 ATTACHMENT_ROUTES: dict[str, tuple[str, str]] = {
     "attachment_list": ("GET", "/document/{doc_id}/attachments"),

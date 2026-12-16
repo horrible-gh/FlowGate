@@ -66,8 +66,13 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       state.chatProviderStatus = 'ready'
       state.chatProviderError = null
     }
-    // stored as the Flow's pick; a draft keeps it until its first send makes the chat.
-    if (!chatId || !source.saveChatDocSettings) return
+    // stored as the Flow's pick at once — also in a draft, so the draft reopened later (another tab, another Flow and
+    // back) starts on it instead of falling back to my default AI.
+    if (!source.saveChatDocSettings) return
+    if (!chatId) {
+      if (changed || state.settings.providerId !== providerId) persistChatProvider(null, providerId)
+      return
+    }
     const key = ownerKey(chatId)
     if (!changed && chatProviders.get(key)?.providerId === providerId) return
     chatProviders.set(key, { providerId, origin: 'user_pick' })
