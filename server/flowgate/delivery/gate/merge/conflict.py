@@ -1071,6 +1071,11 @@ def resolver_attempt(session: Optional[dict]) -> Optional[dict]:
     return value if isinstance(value, dict) else None
 
 
+def resolver_continuing(session: Optional[dict]) -> Optional[dict]:
+    from flowgate.delivery.gate.merge import resolver_continue
+    return resolver_continue.continuing(session)
+
+
 def resolve_conflicts(
     group_id: Optional[str], merge_id: int, files: list[dict], complete: bool,
     *, resolver_run_id: Optional[str] = None, project_id: Optional[str] = None,
