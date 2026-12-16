@@ -15,15 +15,17 @@ from flowgate.flow.card.settings import fields
 SYSTEM = {"time_limit_sec": fields.DEFAULT_TIME_LIMIT_SEC, "verify_run_sec": fields.DEFAULT_VERIFY_RUN_SEC,
           "ai_judge_run_sec": fields.DEFAULT_AI_JUDGE_RUN_SEC,
           "code_case_timeout_sec": case_spec.CASE_TIMEOUT_DEFAULT,
-          "verify_max_runs": fields.DEFAULT_VERIFY_MAX_RUNS, "ai_judge_runs": fields.DEFAULT_AI_JUDGE_RUNS,
-          "restart": fields.DEFAULT_RESTART_COUNT}
+          "verify_max_runs": fields.DEFAULT_VERIFY_MAX_RUNS, "restart": fields.DEFAULT_RESTART_COUNT}
 RANGES = {"time_limit_sec": fields.SECOND_RANGES["time_limit_sec"],
           "verify_run_sec": fields.SECOND_RANGES["verify_run_sec"],
           "ai_judge_run_sec": fields.SECOND_RANGES["ai_judge_run_sec"],
           "code_case_timeout_sec": case_spec.CASE_TIMEOUT_RANGE}
 NAMES = tuple(SYSTEM)
-RUN_COUNTS = ("verify_max_runs", "ai_judge_runs")       # 1 or more, presets ``fields.VERIFY_RUN_CHOICES``
+RUN_COUNTS = ("verify_max_runs",)                       # 1 or more, presets ``fields.VERIFY_RUN_CHOICES``
 RESTART = "restart"                                     # one of the user's own repeat choices
+# Review count: a repeat choice like restart; its system value is the creator's role group's; never applied to cards.
+REVIEW = "review_count"
+EDITABLE = NAMES + (REVIEW,)
 COUNT_MAX = 2 ** 31 - 1                                 # the INTEGER column (237) on all three DBs
 
 
@@ -55,7 +57,20 @@ def own(user_id: Optional[str]) -> dict:
         saved = _repo().get(user_id) if user_id else {}
     except Exception:  # noqa: BLE001 - no store / no table yet: the system defaults
         saved = {}
-    return _checked(saved)
+    return _checked(saved, EDITABLE)
+
+
+def own_review_in_guard(user_id: Optional[str]) -> Optional[int]:
+    """The user's saved review count read inside a Flow guard (a failed read rolls back to a savepoint); None: none."""
+    from flowgate.ai.roles.role_reads import isolated_read  # noqa: PLC0415
+
+    if not user_id:
+        return None
+    try:
+        return isolated_read(lambda: _checked(_repo().get(user_id, (REVIEW,)), (REVIEW,))[REVIEW],
+                             "fg_run_review_read")
+    except Exception:  # noqa: BLE001 - no table / column yet: none saved
+        return None
 
 
 def effective_in_guard(user_id: Optional[str]) -> dict:
@@ -76,7 +91,7 @@ def _checked(saved: dict, names: Iterable[str] = NAMES) -> dict:
         if name in RANGES:
             low, high = RANGES[name]
             ok = type(value) is int and low <= value <= high
-        elif name == RESTART:
+        elif name in (RESTART, REVIEW):
             ok = type(value) is int and value in _stored_restarts()
         else:
             ok = type(value) is int and fields.VERIFY_RUNS_MIN <= value <= COUNT_MAX
@@ -131,50 +146,50 @@ def for_flow(flow_id: Optional[str]) -> dict:
     return {name: SYSTEM[name] if value is None else value for name, value in _checked(saved, RANGES).items()}
 
 
-def review_count(user_id: Optional[str]) -> Optional[dict]:
-    """Read only: the review count a new card copies from the creator's role group (``card_init.copy_review_count``),
-    per profile row; None when there is no group (or it cannot be read)."""
+def system_review_count(user_id: Optional[str]) -> int:
+    """The review count with no own value: the common row of the creator's role group (``card_init.copy_review_count``
+    reads the same group), else 0 (no group, or it cannot be read)."""
     from flowgate.ai.groups.repository import ai_group_role_profiles as profiles  # noqa: PLC0415
     from flowgate.ai.roles import role_reads  # noqa: PLC0415
 
     try:
         group = role_reads.creation_role_group(user_id)
         if not group:
-            return None
+            return 0
         rows = profiles.list_profiles(group["ai_group_id"])
         choices = role_reads.card_review_count_choices()
     except Exception:  # noqa: BLE001 - shown as no group
-        return None
+        return 0
     common = next((row for row in rows if row["type_key"] == profiles.COMMON), None)
-    return {"ai_group_id": group["ai_group_id"], "group_name": group.get("name"),
-            "rows": [{"type_key": row["type_key"], "effective_review_count": profiles.effective_review_count(
-                None if row["type_key"] == profiles.COMMON else row, common, choices)[0]} for row in rows]}
+    return profiles.effective_review_count(None, common, choices)[0]
 
 
 def payload(user_id: Optional[str]) -> dict:
     # one read: ``effective`` comes from these very ``values``, never from a second read a PATCH may have changed
     mine, restarts = own(user_id), restart_choices(user_id)
-    return {"values": mine, "system": dict(SYSTEM), "effective": merged(mine, restarts),
+    system = {**SYSTEM, REVIEW: system_review_count(user_id)}
+    review = system[REVIEW] if mine[REVIEW] is None else nearest(mine[REVIEW], restarts)
+    return {"values": mine, "system": system, "effective": {**merged(mine, restarts), REVIEW: review},
             "ranges": {name: list(RANGES[name]) for name in RANGES},
-            "choices": {**{name: list(fields.VERIFY_RUN_CHOICES) for name in RUN_COUNTS}, RESTART: list(restarts)},
-            "review_count": review_count(user_id)}
+            "choices": {**{name: list(fields.VERIFY_RUN_CHOICES) for name in RUN_COUNTS}, RESTART: list(restarts),
+                        REVIEW: list(restarts)}}
 
 
 def patch(user_id: str, body: Any) -> dict:
     """Only the given fields; null clears one. Nothing is saved on a 422: not an integer, or a time out of its range, a
-    count outside 1..``COUNT_MAX`` or a restart outside the user's repeat choices (``not_a_choice``)."""
+    count outside 1..``COUNT_MAX`` or a restart / review count outside the user's repeat choices (``not_a_choice``)."""
     if not isinstance(body, dict):
         raise InvalidDefault([{"field": "body", "reason": "not_an_object"}])
-    errors = [{"field": key, "reason": "unknown_field"} for key in sorted(set(body) - set(NAMES))]
-    errors += [{"field": key, "reason": "not_an_integer"} for key in NAMES
+    errors = [{"field": key, "reason": "unknown_field"} for key in sorted(set(body) - set(EDITABLE))]
+    errors += [{"field": key, "reason": "not_an_integer"} for key in EDITABLE
                if body.get(key) is not None and type(body[key]) is not int]
     if not errors:
-        restarts = restart_choices(user_id) if body.get(RESTART) is not None else ()
-        errors += [{"field": key, "reason": "not_a_choice"} for key in NAMES if body.get(key) is not None and (
+        restarts = restart_choices(user_id) if any(body.get(k) is not None for k in (RESTART, REVIEW)) else ()
+        errors += [{"field": key, "reason": "not_a_choice"} for key in EDITABLE if body.get(key) is not None and (
             (key in RANGES and not RANGES[key][0] <= body[key] <= RANGES[key][1])
             or (key in RUN_COUNTS and not fields.VERIFY_RUNS_MIN <= body[key] <= COUNT_MAX)
-            or (key == RESTART and body[key] not in restarts))]
+            or (key in (RESTART, REVIEW) and body[key] not in restarts))]
     if errors:
         raise InvalidDefault(errors)
-    _repo().patch(user_id, {name: body[name] for name in NAMES if name in body})
+    _repo().patch(user_id, {name: body[name] for name in EDITABLE if name in body})
     return {**payload(user_id), "clamped": False}

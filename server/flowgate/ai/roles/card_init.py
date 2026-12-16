@@ -3,9 +3,9 @@
 All writes share the caller's Flow guard. Account read failures are isolated by a
 savepoint so a failed PostgreSQL SELECT cannot poison the draft transaction.
 
-A new card of a kind with a review count (``review_count``) also copies the AI
-role group's default review count once, in the same creation transaction: the card's document-type row, else the
-common row, else 0 — stored explicitly, 0 included, set by the card's creator (a log line tells the level it came
+A new card of a kind with a review count (``review_count``) also copies the creator's own review count default (my
+settings), else the AI role group's default review count once, in the same creation transaction: the card's
+document-type row, else the common row, else 0 — stored explicitly, 0 included, set by the card's creator (a log line tells the level it came
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
 (a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
@@ -84,9 +84,11 @@ def _read_group(flow_id, node_key, creator_id=None):
 
 
 def _read_group_review_count(flow_id, node_key, creator_id=None):
-    """``(typed row, common row)`` of the card's document type; None when the group cannot be read."""
+    """``(typed row, common row)`` of the card's document type; None when there is no group or it cannot be read."""
     def read():
         rows = {row["type_key"]: row for row in creation_group_profiles(creator_id)}
+        if not rows:
+            return None
         node = repository.card_node(flow_id, node_key) or {}
         return rows.get(node.get("doc_type")), rows.get("common")
 
@@ -98,11 +100,19 @@ def _read_group_review_count(flow_id, node_key, creator_id=None):
 
 
 def copy_review_count(flow_id, node_key, kind, actor):
-    """Store the group's default review count on a just-created card, inside its Flow guard. True when written."""
+    """Store the creator's own default review count, else the group's, on a just-created card, inside its Flow guard.
+    True when written."""
     if fields.field_of(kind, REVIEW_COUNT) is None or not repository.available():
         return False
     if repository.stored(flow_id, node_key, REVIEW_COUNT) is not repository.ABSENT:
         return False                     # the WP plan's value (0 included) or an unreadable row stays as it is
+    from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
+    mine = run_defaults.own_review_in_guard(actor)
+    if mine is not None:
+        count = run_defaults.nearest(mine, card_review_count_choices())
+        repository.put(flow_id, node_key, REVIEW_COUNT, count, actor)
+        log.info("OWN_REVIEW_COUNT_COPIED flow_id=%s node_key=%s value=%s saved=%s", flow_id, node_key, count, mine)
+        return True
     found = _read_group_review_count(flow_id, node_key, actor)
     if found is None:
         return False                     # no row = the card default 0, the same as before this copy existed
@@ -164,7 +174,7 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
     return "CHANGED"
 
 
-def copy_run_times(flow_id, user_id, nodes):
+def copy_run_times(flow_id, user_id, nodes, own_defaults):
     """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
     stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
     mine = None
@@ -173,8 +183,7 @@ def copy_run_times(flow_id, user_id, nodes):
         if not names:
             continue
         if mine is None:
-            from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
-            mine = run_defaults.effective_in_guard(user_id)
+            mine = own_defaults(user_id)
         key = node["node_key"]
         stored = fields.seconds_settings(repository.values(flow_id, key))
         changed = False
@@ -186,7 +195,7 @@ def copy_run_times(flow_id, user_id, nodes):
             repository.bump_version(flow_id, key)
 
 
-def cards_created(group, user_id, nodes):
+def cards_created(group, user_id, nodes, own_defaults):
     # Creation-only defaults: absent values on existing gates still mean manual approval.
     if repository.available():
         for node in nodes:
@@ -199,7 +208,7 @@ def cards_created(group, user_id, nodes):
                         changed = repository.put(flow_id, key, name, value, user_id) or changed
                 if changed:
                     repository.bump_version(flow_id, key)
-        copy_run_times(group["group_id"], user_id, nodes)
+        copy_run_times(group["group_id"], user_id, nodes, own_defaults)
     if not role_store.available():
         return
     for node in nodes:

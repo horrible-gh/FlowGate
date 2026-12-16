@@ -22,7 +22,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     """TS execution budget only; never used while writing a scenario.
 
     One worker handles all cases. Its budget is seconds per judgement multiplied
-    by the fixed count or by the current non-automatic case count (minimum one).
+    by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
 
     ``auto_case_timeout_sec`` is the card's code run time (⚙ "Code run time"): the limit of a
@@ -40,22 +40,19 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
             raise RuntimeError("test_card_settings_ambiguous")
         if keys:
             stored = settings.values(doc["group_id"], next(iter(keys)))
-    mode = stored.get("ai_judge_mode", "case_count")
-    fixed = stored.get("ai_judge_runs", 5)
-    fixed = fixed if type(fixed) is int and fixed >= 1 else 5
     if cases is None:
         if ts_contract_version(doc) == test_spec_service.CONTRACT_SPEC:
             _, parsed = load_spec_ts(doc["doc_id"])
             cases = parsed["cases"]
         else:
             cases = []
-    runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
+    runs = max(1, sum(c.get("execution_mode") != "automated" for c in cases))
     # The card's value, else the runner's own default, else the system's.
     own = run_defaults.for_flow(doc.get("group_id"))
     seconds = fields.seconds_value(stored, "ai_judge_run_sec", own["ai_judge_run_sec"])
     code_default = own.get("code_case_timeout_sec", test_spec_service.CASE_TIMEOUT_DEFAULT)
     return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", code_default),
-            "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
+            "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 

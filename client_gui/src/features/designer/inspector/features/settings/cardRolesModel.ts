@@ -48,12 +48,11 @@ export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_m
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
  * a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
- * none) — holding its time settings: Code run time (one `check: code` case without its own `timeout_sec`), AI verdict
- * [Case count | Fixed] · Manual check time (one `check: manual` judgement), and Count only while the judgement is
- * fixed. They live in the window only, so the AI tab keeps its rows. A code case's own time limit (case window) wins over
- * the card's code run time.
+ * none) — holding its time settings: One code case (one `check: code` case without its own `timeout_sec`) and One AI
+ * check (one `check: manual` judgement). They live in the window only, so the AI tab keeps its rows. A code case's own
+ * time limit (case window) wins over the card's code run time.
  */
-export const TEST_GEAR_FIELDS = ['auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
+export const TEST_GEAR_FIELDS = ['auto_case_timeout_sec', 'ai_judge_run_sec'] as const
 /**
  * The old review count choices were None, 1, 2, or 3. The AI
  * tab's review counts are the server's (0 · 1 … the effective maximum, ai_repeat_count_max), so a maximum of 5 offers

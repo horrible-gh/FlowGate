@@ -5,37 +5,31 @@
     <div class="card-manage-window" data-test="card-manage-window" :data-tab="cardManageWindowUi.tab">
       <div ref="content" class="card-manage-content">
         <Tabs :tabs="tabs" :model-value="cardManageWindowUi.tab" :aria-label="t('gui.taskbar.group_cards')" class="card-manage-tabs" data-test="card-manage-tabs" @update:model-value="selectTab" />
-        <CardRunPanel v-if="cardManageWindowUi.tab === 'run'" :flow-id="flowId" in-window />
-        <CardCountPanel v-else :flow-id="flowId" />
+        <CardDefaultsPanel :tab="cardManageWindowUi.tab" />
       </div>
     </div>
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// 「내 카드 관리」 as a Designer window: 「실행 시간」 (CardRunPanel, the same component the settings page /settings/me/card-run shows)
-// and 「횟수」 (CardCountPanel). Open / close state and the tab are cardManageWindow.ts's.
+// 「내 카드 관리」 as a Designer window: tabs 「기본」·「작업」·「테스트」 (CardDefaultsPanel). Open / close state and the tab are cardManageWindow.ts's.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Tabs, { type TabItem } from '@/components/ui/Tabs.vue'
 import { uiZoom } from '@/core/display/fontScale'
 import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
-import CardCountPanel from './CardCountPanel.vue'
-import CardRunPanel from './CardRunPanel.vue'
-import { cardManageWindowUi, closeCardManageWindow } from './cardManageWindow'
-// flowId: the Flow open in the Designer, for 「지금 열린 Flow만」.
+import CardDefaultsPanel from './CardDefaultsPanel.vue'
+import { cardManageWindowUi, closeCardManageWindow, type CardManageTab } from './cardManageWindow'
+// flowId: the Flow open in the Designer (the Shell passes it; the window's rows do not use it).
 defineProps<{ flowId?: string | null }>()
 const { t } = useI18n()
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
-const tabs = computed<TabItem[]>(() => [
-  { key: 'run', label: t('gui.taskbar.card_run') },
-  { key: 'counts', label: t('gui.taskbar.card_counts') },
-])
+const TAB_KEYS: readonly CardManageTab[] = ['basic', 'work', 'test']
+const tabs = computed<TabItem[]>(() => TAB_KEYS.map((key) => ({ key, label: t(`gui.taskbar.card_${key}`) })))
 const title = computed(() => t('gui.taskbar.group_cards'))
 function selectTab(tab: string): void {
-  cardManageWindowUi.tab = tab === 'counts' ? 'counts' : 'run'
+  cardManageWindowUi.tab = TAB_KEYS.find((key) => key === tab) ?? 'basic'
 }
-// Wide enough for the 「기존 카드에 적용」 table with two time columns.
 const initialWidth = Math.min(640, Math.max(360, window.innerWidth - 96))
 // The screen's room above the taskbar: only a tab taller than this scrolls inside the window.
 const maxHeight = () => Math.max(0, Math.floor(window.innerHeight - modelessTaskbarHeight.value))

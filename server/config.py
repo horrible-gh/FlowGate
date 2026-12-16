@@ -477,8 +477,9 @@ class DatabaseSetting:
 
         # F192-3 D1: the cards with no run time value get the one they run with now (migration 236's source column).
         try:
+            from flowgate.flow.card.settings import fields, run_defaults
             from flowgate.infra.db.backfills.card_run_time_backfill import run_card_run_time_backfill
-            n = run_card_run_time_backfill(self.db_instance)
+            n = run_card_run_time_backfill(self.db_instance, fields, run_defaults)
             if n["cards"]:
                 logger.debug(f"✅ card run time backfill: {n}")
         except Exception as e:
