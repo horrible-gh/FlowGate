@@ -35,7 +35,6 @@ export default {
     // 「既存のカードに適用」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: '既存のカードに適用',
-      no_change: '（変更なし）',
       scope: '範囲',
       scope_all: '自分の既定値から入った値すべて',
       scope_flow: '今開いている Flow のみ',

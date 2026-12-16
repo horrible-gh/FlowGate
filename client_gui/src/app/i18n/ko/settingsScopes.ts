@@ -35,7 +35,6 @@ export default {
     // 「기존 카드에 적용」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: '기존 카드에 적용',
-      no_change: '(변경 없음)',
       scope: '범위',
       scope_all: '내 기본값에서 들어간 값 전체',
       scope_flow: '지금 열린 Flow만',

@@ -2,11 +2,8 @@
   <!-- 「기존 카드에 적용」: the dry-run preview is the confirmation; [적용] sends its `expected` with a new `request_id`. -->
   <div class="cr-apply" data-test="card-run-apply">
     <div class="fgs-sec-head"><h3>{{ t('gui.settings.card_run.apply.title') }}</h3></div>
-    <ul v-if="result" class="cr-apply-fields">
-      <li v-for="field in fields" :key="field" :data-field="field" :data-change="changing.has(field) ? 'true' : undefined">
-        <template v-if="changing.has(field)">{{ label(field) }} → <b>{{ formatted(effective[field], field) }}</b></template>
-        <template v-else><span class="cr-muted">{{ label(field) }} {{ t('gui.settings.card_run.apply.no_change') }}</span></template>
-      </li>
+    <ul v-if="changedFields.length" class="cr-apply-fields">
+      <li v-for="field in changedFields" :key="field" :data-field="field" data-change="true">{{ label(field) }} → <b>{{ formatted(effective[field], field) }}</b></li>
     </ul>
     <div class="cr-apply-scope">
       <label>{{ t('gui.settings.card_run.apply.scope') }}
@@ -21,19 +18,21 @@
     <p v-else-if="loadError" class="fgs-error" role="alert">{{ loadError }} <Button variant="ghost" size="sm" @click="preview">{{ t('gui.common.retry') }}</Button></p>
     <template v-else-if="result">
       <p v-if="!cardCount && !failed" class="cr-muted" data-test="card-run-apply-empty">{{ t('gui.settings.card_run.apply.empty') }}</p>
-      <div v-else class="fgs-table-wrap cr-apply-table">
-        <table class="fgs-t">
-          <thead><tr><th>{{ t('gui.settings.card_run.apply.card') }}</th><th v-for="field in columns" :key="field">{{ label(field) }}</th></tr></thead>
-          <tbody v-for="flow in result.flows" :key="flow.flow_id" :data-flow="flow.flow_id">
-            <tr class="cr-flow"><td :colspan="columns.length + 1"><b>{{ flow.flow_name }}</b><span v-if="flowError(flow)" class="fgs-error" role="alert" data-test="card-run-apply-flow-error"> · {{ t('gui.settings.card_run.apply.flow_failed', { error: flowError(flow) }) }}</span></td></tr>
-            <tr v-for="card in flow.cards" :key="card.node_key" :data-card="card.node_key">
-              <td :data-done="card.done ? 'true' : undefined">{{ card.done ? t('gui.settings.card_run.apply.done', { name: card.card_name }) : card.card_name }}</td>
-              <td v-for="field in columns" :key="field" :class="`is-${valueOf(card, field)?.status ?? 'none'}`" :data-status="valueOf(card, field)?.status ?? 'none'">{{ cellText(card, field) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="cr-apply-summary" data-test="card-run-apply-summary">{{ summaryText }}</p>
+      <template v-else>
+        <div class="fgs-table-wrap cr-apply-table">
+          <table class="fgs-t">
+            <thead><tr><th>{{ t('gui.settings.card_run.apply.card') }}</th><th v-for="field in columns" :key="field">{{ label(field) }}</th></tr></thead>
+            <tbody v-for="flow in result.flows" :key="flow.flow_id" :data-flow="flow.flow_id">
+              <tr class="cr-flow"><td :colspan="columns.length + 1"><b>{{ flow.flow_name }}</b><span v-if="flowError(flow)" class="fgs-error" role="alert" data-test="card-run-apply-flow-error"> · {{ t('gui.settings.card_run.apply.flow_failed', { error: flowError(flow) }) }}</span></td></tr>
+              <tr v-for="card in flow.cards" :key="card.node_key" :data-card="card.node_key">
+                <td :data-done="card.done ? 'true' : undefined">{{ card.done ? t('gui.settings.card_run.apply.done', { name: card.card_name }) : card.card_name }}</td>
+                <td v-for="field in columns" :key="field" :class="`is-${valueOf(card, field)?.status ?? 'none'}`" :data-status="valueOf(card, field)?.status ?? 'none'">{{ cellText(card, field) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="cr-apply-summary" data-test="card-run-apply-summary">{{ summaryText }}</p>
+      </template>
     </template>
     <p v-if="sendError" class="fgs-error" role="alert">{{ sendError }}</p>
     <div class="cr-apply-actions">
@@ -154,8 +153,9 @@ function formatted(value: number | null, field: CardRunDefaultsKey): string {
 }
 
 const allValues = computed(() => result.value?.flows.flatMap((flow) => flow.cards.flatMap((card) => card.fields)) ?? [])
-/** My defaults some card takes (the rest are shown as 「변경 없음」). */
+/** My defaults some card takes: only they are listed. */
 const changing = computed(() => new Set(allValues.value.filter((value) => value.status === 'change').map((value) => value.default_field)))
+const changedFields = computed(() => props.fields.filter((field) => changing.value.has(field)))
 /** One column per default any listed card has. */
 const columns = computed(() => props.fields.filter((field) => allValues.value.some((value) => value.default_field === field)))
 const cardCount = computed(() => result.value?.flows.reduce((sum, flow) => sum + flow.cards.length, 0) ?? 0)
