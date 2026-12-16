@@ -1342,13 +1342,13 @@ def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: boo
                          conflict_resolve: bool = False):
     """Restore the group-scoped progress indicator after navigation or reload.
 
-    F179: ``conflict_resolve=1`` (the conflict screens) also answers active between two runs of a conflict
-    resolve the server goes on with - the last run's id, ``running``, ``resolve_conflict`` - so the screen
-    stays on the resolver and its stop reaches the continuation. Opt-in like the one below.
-
     flowgate.v02test.0066 (#36-1): ``conflict_progress=1`` adds ``conflict_progress``
     (``{"done", "total"}`` or null) for a live conflict resolver. Opt-in, because counting reads the
-    session's files; every other caller gets the answer unchanged."""
+    session's files; every other caller gets the answer unchanged.
+
+    F179: ``conflict_resolve=1`` (the conflict screens) also answers active between two runs of a conflict
+    resolve the server goes on with - the last run's id, ``running``, ``resolve_conflict`` - so the screen
+    stays on the resolver and its stop reaches the continuation. Opt-in like the one above."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
