@@ -323,6 +323,8 @@ export interface SettingsNodeField {
   readonly default: unknown
   /** The values to choose from; null for a free value (an AI, a branch, a number). */
   readonly choices: readonly unknown[] | null
+  /** Time fields and the three counts (verify_max_runs, ai_judge_runs, restart) only: `default` = filled from a default, `card` = picked on this card, null = no stored value. */
+  readonly source?: 'default' | 'card' | null
 }
 
 /** Read-only judgement returned with check card settings. */
@@ -384,6 +386,7 @@ export function toSettingsNode(raw: unknown): SettingsNode {
       stored: field.stored ?? null,
       default: field.default ?? null,
       choices: Array.isArray(field.choices) ? [...field.choices] : null,
+      ...('source' in field ? { source: field.source === 'default' || field.source === 'card' ? field.source : null } : {}),
     }
   }
   return { cardKind: text(data.card_kind), locked: data.locked === true, fields,

@@ -68,14 +68,16 @@ NEXT_AFTER_READ = ("To change a role or a run setting send PATCH (set_card_roles
 NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only that read showing the new selection "
                      "confirms the change. Tell the user what changed.")
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
-                "run (-1 until done); time_limit_sec: 1800..14400 seconds (default 14400); "
-                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 300). "
-                "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (default: the user's own code "
+                "run (-1 until done); time_limit_sec: 1800..14400 seconds (a new card: the user's own default, else 14400); "
+                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (same, else 300). "
+                "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (a new card: the user's own code "
                 "case time limit, else 120), the limit of one `check: code` case the server runs when the case has no "
                 "timeout_sec of its own (a case's own timeout_sec wins); ai_judge_run_sec = manual check time, 60..1800 "
-                "seconds (default 300), one `check: manual` case judgement — × the count is the AI check limit; "
+                "seconds (same, else 300), one `check: manual` case judgement — × the count is the AI check limit; "
                 "ai_judge_mode=case_count or fixed, ai_judge_runs=5 (positive integer). Times are clamped to their range. "
-                "null in a change takes the default back. A default is the user's own (my settings), else the system's.")
+                "null in a change takes the default back; a time or restart / verify_max_runs / ai_judge_runs null writes the "
+                "user's own current default (my settings), else the system's, again (source default). A new card has the "
+                "user's own count defaults too. Their source: default = copied from a default, card = chosen here.")
 
 
 def _invalid(errors: list[dict]) -> GraphApiError:
@@ -249,6 +251,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
         raise GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
                             message="Card settings are not available on this server yet.")
     holder = chat_gate.TicketHolder()
+    test_locked = bool(set(settings_req or {}) & settings.TEST_TIME_FIELDS)      # D9: a test card's run fields
 
     def guarded() -> dict:
         _recheck(caller, node_key, holder)
@@ -280,7 +283,8 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
         if foreign:
             raise _invalid([{"field": f"roles.{r}", "reason": "role_not_applicable", "card_kind": kind,
                              "applicable_roles": list(applicable)} for r in foreign])
-        if kind != fields.CHECK and run_reads.node_running(flow_id, node_key):
+        if kind != fields.CHECK and (run_reads.node_running(flow_id, node_key) or (
+                test_locked and kind == fields.TEST and run_reads.test_run_active(flow_id, node_key))):
             raise GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
                                 message="The card is running; its settings cannot change now.")
         if group_id and not roles:
@@ -313,7 +317,14 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
                 **({"from_group": group_id, "applied_roles": sorted(roles)} if group_id else {})}
 
     try:
-        done = flow_access.with_flow_guard(flow_id, guarded)
+        if test_locked:
+            try:
+                done = run_reads.with_test_admission(flow_id, guarded)
+            except run_reads.AdmissionBusy:
+                raise GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
+                                    message="A test run is starting; its settings cannot change now.") from None
+        else:
+            done = flow_access.with_flow_guard(flow_id, guarded)
     finally:
         chat_gate.release(holder.ticket)
     answer = _answer(caller, node_key, card_role_store.placed(flow_id, node_key) or {})

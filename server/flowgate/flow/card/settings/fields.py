@@ -33,8 +33,9 @@ Pure. The 0053 CH agreement (§4 "settings as drawn") and the v7 settings blocks
   Step's pre-instruction.
 
 A field with no stored value shows its default. Run and plan cards also pass their execution defaults
-to the engine, so storing nothing and storing the default run the same way. ``None`` as a default
-means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
+to the engine, so storing nothing and storing the default run the same way. A time field or run count (``source_fields``)
+of a new card holds its creator's own default instead (``card_init``, source ``default``); only a card stored before that has none.
+``None`` as a default means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
 approval dialog that asks the Git choice.
 
 How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``, ``after_result``,
@@ -185,14 +186,14 @@ _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
 _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continue", "stop"))
 # (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
-# the runner's default time (``verify_limits.resolve_verify_limits``); the system default is 300 seconds.
+# the runner's default time (``verify_limits.resolve_verify_limits``, a card made before the copy); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 300
 DEFAULT_AI_JUDGE_RUN_SEC = 300
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
 # A test card's code run time (``auto_case_timeout_sec``, the ⚙ "Code run time"): the limit of a ``check: code``
-# case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). No stored value =
-# the runner's own "Code case time limit" (``run_defaults`` ``code_case_timeout_sec``), else the system's 120 seconds.
+# case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). A new card copies its
+# creator's own "Code case time limit"; no stored value (a card made before the copy) = the runner's own one (``run_defaults`` ``code_case_timeout_sec``), else the system's 120 seconds.
 # ``ai_judge_run_sec`` (the ⚙ "Manual check time") is one ``check: manual`` judgement; × the count = the AI check limit.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
@@ -200,6 +201,10 @@ SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
 SECONDS_DEFAULT_NAME = {"auto_case_timeout_sec": "code_case_timeout_sec"}
 CODE_RUN_SEC = Field("auto_case_timeout_sec", "seconds", _case_spec.CASE_TIMEOUT_DEFAULT)
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
+DEFAULT_AI_JUDGE_RUNS = 5
+# The run counts a new card copies from its creator's own defaults like the times; the fields that keep a source.
+COUNT_FIELDS = ("verify_max_runs", "ai_judge_runs", "restart")
+SOURCE_FIELDS = tuple(SECOND_RANGES) + COUNT_FIELDS
 
 
 def seconds_settings(stored: dict) -> dict:
@@ -216,6 +221,11 @@ def setting_input(name: str, value: Any) -> tuple[str, Any]:
     if name in LEGACY_SECONDS:
         return LEGACY_SECONDS[name], value * 60 if type(value) is int else value
     return name, value
+
+
+def default_name(name: str) -> str:
+    """The ``run_defaults`` name a seconds field copies from."""
+    return SECONDS_DEFAULT_NAME.get(name, name)
 
 
 def seconds_value(stored: dict, name: str, default: int) -> int:
@@ -238,7 +248,7 @@ _FIELDS = {
         CODE_RUN_SEC,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
-        Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
+        Field("ai_judge_runs", VERIFY_RUNS, DEFAULT_AI_JUDGE_RUNS, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -253,7 +263,8 @@ _FIELDS = {
         Field("push", FLAG, False),
         Field("keep_branch", FLAG, False),
     ),
-    PLAN: (PRE_INSTRUCTION_AUTO, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED),
+    PLAN: (PRE_INSTRUCTION_AUTO, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
+           VERIFY_RUN_SEC),
 }
 
 
@@ -293,6 +304,16 @@ def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str
 
 def fields_of(kind: Optional[str]) -> tuple:
     return _FIELDS.get(kind or "", ())
+
+
+def time_fields(kind: Optional[str]) -> tuple:
+    """The run time (seconds) fields of a card kind, copied from the creator's own defaults."""
+    return tuple(f.name for f in fields_of(kind) if f.kind == "seconds")
+
+
+def source_fields(kind: Optional[str]) -> tuple:
+    """The time fields and run counts of a card kind: copied from the creator's own defaults, each with a source."""
+    return time_fields(kind) + tuple(f.name for f in fields_of(kind) if f.name in COUNT_FIELDS)
 
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:
@@ -377,25 +398,32 @@ def choices_of(field: Field, repeat_choices: Iterable[int]) -> Optional[list]:
     return None
 
 
-def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None) -> dict:
+def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None,
+         sources: Optional[dict] = None) -> dict:
     """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default); 0061
     the card's Hold last, for every card. A time field the card has not stored shows ``value`` null: its ``default``
-    (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use."""
+    (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use.
+    A run count (``COUNT_FIELDS``) not stored shows the system's value it runs with; its ``default`` is the viewer's own.
+    With ``sources`` (``field -> default | card``) a time field or run count also has ``source`` (null: nothing stored)."""
+    legacy = {new: old for old, new in LEGACY_SECONDS.items()}
     stored = seconds_settings(stored)
     choices = tuple(repeat_choices)
     defaults = defaults or {}
     out = {}
     for f in fields_of(kind) + (HOLD,):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
-        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if f.kind == "seconds" else f.default
+        own = f.name in SOURCE_FIELDS
+        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if own else f.default
         if f.kind == "seconds":
             value = None
         elif f == CASE_REVIEW_COUNT:
             value = stored.get(_REVIEW_COUNT.name, f.default)
         else:
-            value = default
+            value = f.default
         out[f.name] = {"value": _shown(kind, f, stored[f.name], default) if has else value, "stored": has,
                        "default": default, "choices": choices_of(f, choices)}
+        if own and sources is not None:
+            out[f.name]["source"] = (sources.get(f.name) or sources.get(legacy.get(f.name)) or "card") if has else None
     return out
 
 
@@ -498,6 +526,7 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
     until it passes: the same for a person's WP). The count of an AI card's loop (review + rework pairs) is unchanged.
     The rework hop gets the longest loop budget within the card's time limit, failure restarts follow
     the card's restart within the loop's own range, and the loop as a whole gets its longest budget.
+    The card's time limit is its stored one, a value copied from a default included (F192 D8).
     """
     limit = seconds_value(stored, "time_limit_sec", _TIME_LIMIT.default)
     rework = max([s for s in LOOP_REWORK_TIMEOUTS_SEC if s <= limit] or [LOOP_REWORK_TIMEOUTS_SEC[0]])

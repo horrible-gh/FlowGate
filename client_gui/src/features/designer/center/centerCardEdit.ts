@@ -7,7 +7,7 @@
 // - Edit common settings: the values chosen written to each card through the card settings path; untouched fields stay.
 import { shallowRef } from 'vue'
 import { aiRolePayload, settingsNodeRead, settingsNodeWrite, type SettingsNode } from '@/features/document'
-import { CARD_SETTINGS_FIELDS } from '../inspector/features/settings/cardSettingsModel'
+import { CARD_SETTINGS_FIELDS, cardSettingsIsSourcedField } from '../inspector/features/settings/cardSettingsModel'
 import { CLIENT_KEY_PREFIX, type DraftNode } from './edit/draftModel'
 import type { DraftController } from './edit/draftController'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
@@ -60,6 +60,11 @@ function copiedSettings(node: SettingsNode): SettingWrite[] {
   }
   for (const field of COPIED_FIELDS) {
     const facts = node.fields[field]
+    // a time value or one of the three counts is copied only when it is the card's own: the server has already filled the new card with the paster's defaults (D7).
+    if (cardSettingsIsSourcedField(field)) {
+      if (facts?.source === 'card') writes.push({ field, value: facts.value })
+      continue
+    }
     if (facts && facts.stored !== null && facts.stored !== undefined && facts.stored !== false) writes.push({ field, value: facts.value })
   }
   return writes
