@@ -1,7 +1,7 @@
 <template>
   <SettingsShell scope="me">
     <template #nav><SettingsSubnav :items="meNav" active="card_run" /></template>
-    <!-- the same panel as the taskbar's 「내 카드 관리 › 실행 시간」 window. -->
+    <!-- the four times of the taskbar's 「내 카드 관리」 window (its 「작업」·「테스트」 tabs). -->
     <section class="fgs-panel" data-panel="me-card-run">
       <div class="fgs-phead"><span class="fgs-tico"><SettingsIcon name="timer" size="lg" /></span><div class="fgs-ptitle"><h2>{{ t('gui.settings.me_nav.card_run') }}</h2></div></div>
       <div class="fgs-panel-body"><CardRunPanel /></div>

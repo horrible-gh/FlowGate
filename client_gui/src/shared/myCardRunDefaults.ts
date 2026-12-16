@@ -6,7 +6,7 @@
 //
 // These are the values written into a new card when it is created: my value (`values`, null = not set), else the system
 // value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds (the four times only).
-// The three counts take `choices` instead; `review_count` (read-only) is the role group's review count a new card copies.
+// The three counts (verify_max_runs, restart, review_count) take `choices` instead.
 import { ref, type Ref } from 'vue'
 
 export type CardRunDefaultsField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec' | 'code_case_timeout_sec'
@@ -30,24 +30,17 @@ export const CARD_RUN_RANGES: Readonly<Record<CardRunDefaultsField, readonly [nu
   code_case_timeout_sec: [60, 1800],
 }
 
-/** The three counts a new card copies (the card settings' names): the 「횟수」 tab. */
-export type CardRunCountField = 'verify_max_runs' | 'ai_judge_runs' | 'restart'
-export const CARD_RUN_COUNT_FIELDS: readonly CardRunCountField[] = ['verify_max_runs', 'ai_judge_runs', 'restart']
+/** The three counts a new card copies (the card settings' names). review_count / restart: 0 none, -1 until it passes / is done. */
+export type CardRunCountField = 'verify_max_runs' | 'restart' | 'review_count'
+export const CARD_RUN_COUNT_FIELDS: readonly CardRunCountField[] = ['verify_max_runs', 'restart', 'review_count']
 /** All seven values of GET/PATCH /me/card-run-defaults. */
 export type CardRunDefaultsKey = CardRunDefaultsField | CardRunCountField
 
 /** The card settings' defaults (used only while the server sends no counts). */
 export const CARD_RUN_COUNT_SYSTEM_DEFAULTS: Readonly<Record<CardRunCountField, number>> = {
   verify_max_runs: 10,
-  ai_judge_runs: 5,
   restart: 3,
-}
-
-/** The review count of the role group a new card copies (read-only; null = no group). */
-export interface CardRunReviewCount {
-  ai_group_id: string
-  group_name: string
-  rows: { type_key: string; effective_review_count: number }[]
+  review_count: 1,
 }
 
 /** The body of GET/PATCH /me/card-run-defaults. */
@@ -57,8 +50,7 @@ export interface MyCardRunDefaults {
   effective: Record<CardRunDefaultsKey, number>
   ranges: Record<CardRunDefaultsField, readonly [number, number]>
   choices: Record<CardRunCountField, readonly number[]>
-  review_count: CardRunReviewCount | null
-  /** The server sent the three counts (an older one sends the times only): the 「횟수」 tab can draw. */
+  /** The server sent the three counts (an older one sends the times only): the count rows can draw. */
   counts: boolean
   clamped?: boolean
 }
@@ -68,15 +60,6 @@ export type MyCardRunDefaultsPatch = Partial<Record<CardRunDefaultsKey, number |
 const isSeconds = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 const record = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null)
 const integerList = (value: unknown): number[] => (Array.isArray(value) ? value.filter(isSeconds) : [])
-
-function toReviewCount(raw: unknown): CardRunReviewCount | null {
-  const body = record(raw)
-  if (!body || typeof body.ai_group_id !== 'string') return null
-  const rows = (Array.isArray(body.rows) ? body.rows : []).map(record)
-    .filter((row): row is Record<string, unknown> => !!row && typeof row.type_key === 'string' && isSeconds(row.effective_review_count))
-    .map((row) => ({ type_key: row.type_key as string, effective_review_count: row.effective_review_count as number }))
-  return { ai_group_id: body.ai_group_id, group_name: typeof body.group_name === 'string' ? body.group_name : '', rows }
-}
 
 /**
  * The body as the screens use it, or null when it is not the contract's shape (an older server). `system` and
@@ -93,7 +76,7 @@ export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
   if (!system || !effective) return null
   const out: MyCardRunDefaults = {
     values: {} as MyCardRunDefaults['values'], system: {} as MyCardRunDefaults['system'], effective: {} as MyCardRunDefaults['effective'],
-    ranges: {} as MyCardRunDefaults['ranges'], choices: {} as MyCardRunDefaults['choices'], review_count: toReviewCount(body?.review_count),
+    ranges: {} as MyCardRunDefaults['ranges'], choices: {} as MyCardRunDefaults['choices'],
     counts: CARD_RUN_COUNT_FIELDS.every((field) => isSeconds(system[field]) && isSeconds(effective[field])),
   }
   for (const field of CARD_RUN_COUNT_FIELDS) {
@@ -125,10 +108,10 @@ export function cardRunClamp(prefs: MyCardRunDefaults, field: CardRunDefaultsFie
 
 export const isCardRunCountField = (field: string): field is CardRunCountField => (CARD_RUN_COUNT_FIELDS as readonly string[]).includes(field)
 
-/** A count the server takes: `restart` one of its choices, the other two any whole number of 1 or more. */
+/** A count the server takes: `restart` / `review_count` one of its choices, `verify_max_runs` any whole number of 1 or more. */
 export function cardRunCountAccepted(prefs: MyCardRunDefaults, field: CardRunCountField, value: number): boolean {
   if (!Number.isSafeInteger(value)) return false
-  return field === 'restart' ? prefs.choices.restart.includes(value) : value >= 1
+  return field === 'verify_max_runs' ? value >= 1 : prefs.choices[field].includes(value)
 }
 
 export interface MyCardRunDefaultsOptions {
@@ -157,16 +140,25 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
   const state = ref<'loading' | 'ready' | 'error'>('loading')
   const saving = ref(false)
   let disposed = false
+  /** Saves started so far: a read that saw one start may hold values older than the screen. */
+  let saves = 0
+  /** A read answered while a save was out: read again once that save is answered. */
+  let reloadAfterSave = false
 
   async function load(): Promise<void> {
     if (!prefs.value) state.value = 'loading'
+    const savesAtStart = saves
     try {
       const data = toMyCardRunDefaults(await options.fetch())
       if (disposed) return
       if (!data) throw new Error('invalid')
-      // A change saved meanwhile is newer than this read.
-      if (!saving.value) prefs.value = data
       state.value = 'ready'
+      // A save is out: its answer may predate this read (e.g. the choices before my limit changed), so this read is
+      // not dropped for good: it is made again once the save is answered.
+      if (saving.value) { reloadAfterSave = true; return }
+      // A save started and was answered while this read was out: the read may predate it, read again.
+      if (saves !== savesAtStart) { void load(); return }
+      prefs.value = data
     } catch {
       if (!disposed && !prefs.value) state.value = 'error'
     }
@@ -177,6 +169,7 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
     if (!previous || saving.value) return
     prefs.value = shown
     saving.value = true
+    saves += 1
     try {
       const data = toMyCardRunDefaults(await options.save(update))
       if (!disposed && data) prefs.value = data
@@ -186,6 +179,10 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
       options.onSaveError?.(err)
     } finally {
       saving.value = false
+      if (reloadAfterSave && !disposed) {
+        reloadAfterSave = false
+        void load()
+      }
     }
   }
 

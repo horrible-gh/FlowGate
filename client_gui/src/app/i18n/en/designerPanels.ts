@@ -120,16 +120,16 @@ export default {
       run_ai: 'Run AI',
       restart: 'Restart',
       review_ai: 'Review AI',
-      review_count: 'Review rounds',
+      review_count: 'Result review',
       // the time settings are kept in seconds and drawn as [number][unit ▾].
-      time_limit_sec: 'Run time limit',
-      // the two verification options of a work card (Run AI's advanced settings).
-      verify_max_runs: 'Max verifications',
-      verify_run_sec: 'Time per verification',
+      time_limit_sec: 'Total time',
+      // the two self-check options of a work card (Run AI's advanced settings).
+      verify_max_runs: 'Self-checks',
+      verify_run_sec: 'One self-check',
       // a test card's time settings (the test run work AI's ⚙).
-      auto_case_timeout_sec: 'Code run time',
+      auto_case_timeout_sec: 'One code case',
       ai_judge_mode: 'AI judgement',
-      ai_judge_run_sec: 'Manual check time',
+      ai_judge_run_sec: 'One AI check',
       ai_judge_runs: 'Runs',
       // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: 'hours', minute: 'min', second: 'sec', part_hour: '{n} h', part_minute: '{n} min', part_second: '{n} s', clamped_min: 'Set to the minimum, {value}', clamped_max: 'Set to the maximum, {value}', amount: '{label} number', unit: '{label} unit' },

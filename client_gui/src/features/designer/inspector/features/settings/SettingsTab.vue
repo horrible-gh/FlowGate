@@ -189,8 +189,8 @@
             </div>
           </InspectorBlock>
           <InspectorBlock v-if="card.node.value.fields.case_review_count" :locked="locked" data-test="ai-zone-review-count" data-zone="case_write" :data-key="TEST_AI_ZONES.case_write.review_count">
-            <InspectorControlRow :label="t(runKey('review_count'))" :hint="hintOf('case_review_count')">
-              <Select :model-value="views.case_review_count.value" :options="optionsOf('case_review_count')" :disabled="locked || views.case_review_count.disabled" :aria-label="t(runKey('review_count'))" @update:model-value="(value: string) => onAiChange('case_review_count', value)" />
+            <InspectorControlRow :label="t(k('test_zone.case_review_count'))" :hint="hintOf('case_review_count')">
+              <Select :model-value="views.case_review_count.value" :options="optionsOf('case_review_count')" :disabled="locked || views.case_review_count.disabled" :aria-label="t(k('test_zone.case_review_count'))" @update:model-value="(value: string) => onAiChange('case_review_count', value)" />
             </InspectorControlRow>
           </InspectorBlock>
             </div>
@@ -240,17 +240,15 @@
             >
               <div class="inspector-ai-pop-title">
                 <span>{{ gearWindowTitle(item.role) }}</span>
-                <!-- my defaults: time rows open 「실행 시간」, count rows 「횟수」; a window with both names each link by its tab. -->
-                <span v-if="defaultsTabs(item.role).length" class="inspector-defaults-links">
+                <!-- my defaults: one link, a work card's to 「작업」, a test card's to 「테스트」. -->
+                <span v-if="defaultsTab(item.role)" class="inspector-defaults-links">
                   <button
-                    v-for="tab in defaultsTabs(item.role)"
-                    :key="tab"
                     type="button"
                     class="inspector-duration-defaults"
-                    :data-tab="tab"
-                    :data-test="tab === 'run' ? 'inspector-duration-defaults' : 'inspector-count-defaults'"
-                    @click="openCardManageWindow(tab)"
-                  ><LineIcon name="settings" />{{ t(k(defaultsTabs(item.role).length > 1 ? `defaults_${tab}` : 'duration_defaults')) }}</button>
+                    :data-tab="defaultsTab(item.role)"
+                    data-test="inspector-duration-defaults"
+                    @click="openCardManageWindow(defaultsTab(item.role)!)"
+                  ><LineIcon name="settings" />{{ t(k('duration_defaults')) }}</button>
                 </span>
               </div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
@@ -268,7 +266,7 @@
                     data-test="inspector-duration-own"
                   />
                 </template>
-                <!-- a time setting is [number][unit ▾] (seconds); the AI judgement is [case count | Pin]. -->
+                <!-- a time setting is [number][unit ▾] (seconds). -->
                 <InspectorDurationInput
                   v-if="cardSettingsIsDurationField(field)"
                   :class="{ 'is-modified': fieldModified(field) }"
@@ -281,18 +279,6 @@
                   :data-modified="fieldModified(field) ? 'true' : undefined"
                   :test-id="`inspector-run-settings-${field}`"
                   @update:model-value="(seconds: number) => onDurationPick(field, seconds)"
-                />
-                <InspectorSegment
-                  v-else-if="field === 'ai_judge_mode'"
-                  :class="{ 'is-modified': fieldModified(field) }"
-                  :model-value="views[field].value || AI_JUDGE_MODE_DEFAULT"
-                  :options="views[field].options.map((option) => ({ value: option.value, label: labelOf(option), title: null }))"
-                  :disabled="locked || views[field].disabled"
-                  :aria-label="advancedLabel(field)"
-                  :data-field="field"
-                  :data-modified="fieldModified(field) ? 'true' : undefined"
-                  :data-test="`inspector-run-settings-${field}`"
-                  @update:model-value="(value: string) => onAiChange(field, value)"
                 />
                 <Select
                   v-else
@@ -405,7 +391,7 @@ import { useTestCard } from '../testSpec/useTestCard'
 import Select from '../../../../../components/ui/Select.vue'
 import Toggle from '../../../../../components/ui/Toggle.vue'
 import LineIcon from '../../../../../components/ui/LineIcon.vue'
-import { openCardManageWindow } from '@/features/settings/cardManage/cardManageWindow'
+import { openCardManageWindow, type CardManageTab } from '@/features/settings/cardManage/cardManageWindow'
 import InspectorBlock from '../../parts/InspectorBlock.vue'
 import InspectorControlRow from '../../parts/InspectorControlRow.vue'
 import InspectorFailureIcon from '../../../../../components/inspector/InspectorFailureIcon.vue'
@@ -430,13 +416,11 @@ import {
   cardSettingsIsDurationField,
   cardSettingsIsSourcedField,
   cardSettingsIsVerifyField,
-  cardSettingsJudgeRunsShown,
   cardSettingsReviewOff,
   cardSettingsSwitchOn,
   cardSettingsText,
   cardSettingsValue,
   cardSettingsValueOf,
-  AI_JUDGE_MODE_DEFAULT,
   cardSettingsDurationDefault,
   cardSettingsDurationShown,
   cardSettingsDurationStored,
@@ -576,10 +560,9 @@ type GearRole = keyof typeof AI_GEAR_FIELDS
  * the last row's), so no setting drops off the tab.
  */
 const gearGroups = computed(() => {
-  // a test card's one ⚙ is its test run work AI's — the time settings, count only while fixed.
+  // a test card's one ⚙ is its test run work AI's — the two time settings.
   if (kind.value === 'test') {
-    const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
-    const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
+    const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field))
     const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
     // the Create instruction zone's ⚙ — the brief review AI and its count.
     const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
@@ -604,9 +587,8 @@ function fieldModified(field: CardSettingsField): boolean {
   if (!item) return false
   // a time setting or one of the three counts is marked only when it is the card's own (source `card`); a value filled from a default looks like the default row.
   if (cardSettingsIsSourcedField(field)) return durationOwn(field)
-  const fallback = field === 'ai_judge_mode' ? AI_JUDGE_MODE_DEFAULT : null
   const value = cardSettingsValue(card.node.value, card.pending.value, field)
-  return cardSettingsText(value ?? fallback) !== cardSettingsText(item.default ?? fallback)
+  return cardSettingsText(value) !== cardSettingsText(item.default)
 }
 /** The ⚙ window's title: the AI's advanced settings, or the test card's Test run duration settings. */
 function gearWindowTitle(role: string): string {
@@ -629,10 +611,11 @@ function resetDuration(field: CardSettingsField) {
   if (!cardSettingsIsSourcedField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** The 「내 카드 관리」 tabs a ⚙ window's 「⚙ 기본값 바꾸기」 opens: 「실행 시간」 for its time rows, 「횟수」 for its count rows. */
-function defaultsTabs(role: string): ('run' | 'counts')[] {
+/** The 「내 카드 관리」 tab a ⚙ window's 「⚙ 기본값 바꾸기」 opens (a window with a time or count row): 「테스트」 for a test card, else 「작업」. */
+function defaultsTab(role: string): CardManageTab | null {
   const fields = gearFields(role)
-  return [...(fields.some(cardSettingsIsDurationField) ? ['run' as const] : []), ...(fields.some(cardSettingsIsCountDefaultField) ? ['counts' as const] : [])]
+  if (!fields.some(field => cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field))) return null
+  return kind.value === 'test' ? 'test' : 'work'
 }
 /** A picked time is saved as the card's own value, the default's own seconds too (D4). */
 function onDurationPick(field: CardSettingsField, seconds: number) {
