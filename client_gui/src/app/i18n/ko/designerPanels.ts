@@ -127,16 +127,16 @@ export default {
       run_ai: '실행 AI',
       restart: '재시작',
       review_ai: '검수 AI',
-      review_count: '검수 횟수',
+      review_count: '결과 검수',
       // the time settings are kept in seconds and drawn as [number][unit ▾].
-      time_limit_sec: '실행 제한 시간',
-      // the two 검증 options of a work card (실행 AI's advanced settings).
-      verify_max_runs: '검증 최대 횟수',
-      verify_run_sec: '검증 1회 시간',
+      time_limit_sec: '전체 시간',
+      // the two 셀프체크 options of a work card (실행 AI's advanced settings).
+      verify_max_runs: '셀프체크 횟수',
+      verify_run_sec: '셀프체크 1회',
       // a test card's time settings (the test run work AI's ⚙).
-      auto_case_timeout_sec: '코드 실행시간',
+      auto_case_timeout_sec: '코드 실행 1건',
       ai_judge_mode: 'AI 판정',
-      ai_judge_run_sec: '직접확인 시간',
+      ai_judge_run_sec: 'AI 확인 1건',
       ai_judge_runs: '횟수',
       // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: '시간', minute: '분', second: '초', part_hour: '{n}시간', part_minute: '{n}분', part_second: '{n}초', clamped_min: '최소값 {value}에 맞췄습니다', clamped_max: '최대값 {value}에 맞췄습니다', amount: '{label} 숫자', unit: '{label} 단위' },

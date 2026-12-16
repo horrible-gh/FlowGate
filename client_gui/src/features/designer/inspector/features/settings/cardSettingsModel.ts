@@ -184,27 +184,12 @@ export function cardSettingsDurationSeconds(value: unknown): number | null {
 }
 
 /**
- * how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
- * left out, so no count is stored or shown) or `fixed` (`ai_judge_runs` times). Switching keeps the stored count.
+ * The count option with a Custom entry: a work card's self-check count (default 10). A card with no stored value shows
+ * the server's default; the server's `choices` are the combo's presets and any whole number inside the range below is a
+ * value too (the combo's custom entry, the number box beside it).
  */
-export const AI_JUDGE_MODES = ['case_count', 'fixed'] as const
-export const AI_JUDGE_MODE_DEFAULT = 'case_count'
-/** The contract's default AI judgement count (used when the server gives no `default` for `ai_judge_runs`). */
-export const AI_JUDGE_RUNS_DEFAULT = 5
-/** Whether the AI judgement count row is shown: only for the fixed mode. */
-export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
-  return mode === 'fixed'
-}
-
-/**
- * The count options with a Custom entry, managed per card only (there is no system setting): a work card's verification
- * count (default 10) and a test card's fixed AI judgement count (default 5; its choices are the verification count's). A
- * card with no stored value shows the server's default; the server's `choices` are the combo's presets (the common presets
- * below for the judgement count when it sends none) and any whole number inside the range below is a value too (the combo's custom entry, the
- * number box beside it).
- */
-export type CardSettingsVerifyField = 'verify_max_runs' | 'ai_judge_runs'
-export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs', 'ai_judge_runs']
+export type CardSettingsVerifyField = 'verify_max_runs'
+export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs']
 /** The value of the combo's Custom entry: it opens the number box, it is never sent. */
 export const VERIFY_CUSTOM = '__custom'
 /** The common count presets (1 · 2 · 3 · 5 · 10 times). */
@@ -212,7 +197,6 @@ export const COUNT_PRESETS: readonly number[] = [1, 2, 3, 5, 10]
 /** The accepted whole numbers of each option (the server's range; `null` = no upper bound): 1 or more. */
 export const VERIFY_RANGE: Readonly<Record<CardSettingsVerifyField, readonly [number, number | null]>> = {
   verify_max_runs: [1, null],
-  ai_judge_runs: [1, null],
 }
 
 export function cardSettingsIsVerifyField(field: string): field is CardSettingsVerifyField {
@@ -229,11 +213,9 @@ export function cardSettingsVerifyCustomValue(field: CardSettingsVerifyField, te
 }
 
 /** The combo of a verification option: the presets, the stored value when it is none of them, then the custom entry. */
-export function cardSettingsVerifyOptions(field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
+export function cardSettingsVerifyOptions(_field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
   const key = 'count.times'
-  const given = integers(choices)
-  // the fixed AI judgement count offers the verification count's presets when the server sends none
-  const presets = given.length || field !== 'ai_judge_runs' ? given : [...COUNT_PRESETS]
+  const presets = integers(choices)
   const shown = typeof current === 'number' && Number.isInteger(current) && !presets.includes(current) ? [...presets, current].sort((a, b) => a - b) : presets
   return [
     ...shown.map((n) => ({ value: String(n), key, params: { n }, label: null })),
@@ -342,7 +324,7 @@ export function cardSettingsChoiceOptions(field: CardSettingsField, choices: rea
     options = []
   } else {
     const given = (choices ?? []).filter((choice): choice is string => typeof choice === 'string')
-    options = (field === 'ai_judge_mode' && given.length === 0 ? [...AI_JUDGE_MODES] : given).map((choice) => ({ value: choice, key: `${field}.${choice}`, params: {}, label: null }))
+    options = given.map((choice) => ({ value: choice, key: `${field}.${choice}`, params: {}, label: null }))
   }
   const shown = cardSettingsText(current)
   if (cardSettingsIsDurationField(field)) return options

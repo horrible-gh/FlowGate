@@ -11,27 +11,19 @@ export default {
   card_run: {
     run: '작업 카드',
     test: '테스트카드',
-    time_limit_sec: '실행 제한 시간',
-    verify_run_sec: '검증 1회 시간',
-    ai_judge_run_sec: '직접확인 시간',
-    code_case_timeout_sec: '코드 실행시간',
-    // 「횟수」 tab: the card settings' names.
-    verify_max_runs: '검증 최대 횟수',
-    ai_judge_runs: '직접확인 횟수',
-    restart: '재시작',
-    review_count: '검수 횟수',
-    review_none: '역할 그룹 없음',
-    review_common: '공통',
-    review_open: 'AI 관리에서 바꾸기',
+    time_limit_sec: '전체 시간',
+    verify_run_sec: '셀프체크 1회',
+    ai_judge_run_sec: 'AI 확인 1건',
+    code_case_timeout_sec: '코드 실행 1건',
+    // 내 카드 관리 window rows (기본 · 작업 tabs).
+    verify_max_runs: '셀프체크 횟수',
+    restart: '실패 시 재시작',
+    review_count: '결과 검수',
+    repeat_max: '재시작·검수 선택 상한',
     unavailable: '불러오지 못했습니다',
     count: { times: '{n}회', none: '안 함', until_done: '끝날 때까지', until_pass: '통과할 때까지', out_of_range: '{n}회 (한도 밖)', custom: '사용자 정의' },
-    system: '기본 {value}',
-    // 「횟수」: my saved value differs from the one that applies now (restart above my maximum repeat count).
-    applied: '지금은 {value} 적용',
     changed: '내 값',
     reset: '기본값으로',
-    note: '새 카드를 만들 때 이 값이 카드에 들어갑니다. 이미 있는 카드는 바뀌지 않습니다.',
-    apply_open: '기존 카드에 적용…',
     // 「기존 카드에 적용」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: '기존 카드에 적용',
