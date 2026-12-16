@@ -195,7 +195,7 @@ def recover_git_sessions():
     try:
         from flowgate.delivery.gate.merge import resolver_continue
 
-        resolver_continue.recover()     # F179-2: a conflict resolve the server was going on with goes on
+        resolver_continue.recover()     # Resume pending conflict resolutions after a restart.
     except Exception as exc:
         logger.warning(f"[startup] resolver continuation recovery failed: {exc}")
     try:

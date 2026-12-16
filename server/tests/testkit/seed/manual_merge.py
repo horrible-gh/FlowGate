@@ -98,3 +98,15 @@ def waiting_on_rewrite(slot: infra_git.Slot, ours=NAMING_OURS, base=NAMING_BASE,
     infra_git.upstream_change(slot, "naming.py", theirs)
     run = infra_git.start_run(slot, "second", scope="push")
     return slot.group_id, run["jobId"], drive(slot, run["jobId"], lambda v: v["mergeId"] is not None)
+
+
+def person_starts(merge_id, run_id="run-ai-1", provider_id="prov-a", api_base_url=None):
+    """Admit a manually requested conflict resolver without starting the provider."""
+    from flowgate.delivery.gate.merge import resolver_continue
+
+    def admit(**_):
+        return resolver_continue.bind_run(
+            {"run_id": run_id, "merge_id": merge_id, "action_scope": "resolve_conflict"})
+
+    resolver_continue.human_started(admit, provider_id=provider_id, user_id="u1", locale="ko",
+                                    messages=["keep both sides"])(api_base_url=api_base_url)

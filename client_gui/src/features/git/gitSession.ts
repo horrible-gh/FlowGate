@@ -359,7 +359,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     const aiEnded = wasResolving && !resolving
     const endedRun = aiEnded ? { status: state.ai?.status ?? null, providerId: state.aiProviderId } : null
     const reads: Promise<void>[] = []
-    // F179: the server went on with a next run — the files the last one resolved are read for the progress.
+    // Refresh the resolved file count when the server starts another run.
     const nextRun = resolving && wasRunId !== null && !!state.ai?.runId && state.ai.runId !== wasRunId
     if (forceConflicts || aiEnded || nextRun || state.conflict?.mergeId !== mergeId) reads.push(loadConflictsFor(myCtx, gid, mergeId))
     // the conflict card's AI picker needs the list too, not only reject.

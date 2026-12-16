@@ -18,9 +18,21 @@ export type AiTabKind = 'run' | 'test' | 'plan'
 /** One setting field as the server sends it. */
 export interface AiTabField {
   value: unknown
-  stored: unknown
+  stored: boolean
+  source?: 'card' | 'default' | null
   default: unknown
   choices: unknown[] | null
+}
+
+// Both a personal default copied at creation and a later override have stored=true.
+const copiedFields = new Set([
+  'time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec', 'restart', 'verify_max_runs', 'ai_judge_runs',
+])
+
+export function aiTabField(name: string, value: unknown, fallback: unknown, choices: unknown[] | null, own: boolean): AiTabField {
+  const field = { value, default: fallback, choices }
+  if (copiedFields.has(name)) return { ...field, stored: true, source: own ? 'card' : 'default' }
+  return { ...field, stored: own }
 }
 
 /** The card settings as the server holds and sends them; `ai_roles` may be dropped or set to null for an older answer. */
@@ -78,7 +90,7 @@ export function aiTabRaw(kind: AiTabKind = 'run'): AiTabRaw {
     hold: true,
   }
   const fields = Object.fromEntries(
-    Object.entries(values).map(([name, value]) => [name, { value, stored: value, default: null, choices: choicesOf(name) }]),
+    Object.entries(values).map(([name, value]) => [name, aiTabField(name, value, null, choicesOf(name), true)]),
   )
   return {
     card_kind: kind,
@@ -129,13 +141,13 @@ const OWN_TIME_DEFAULTS: Record<string, unknown> = {
 
 /**
  * The settings of a work card whose AIs are all set and whose time settings default as the server's reader does; the fields
- * named in `own` are values the card keeps for itself (`stored`), every other field stays at its default.
+ * named in `own` are explicit overrides. Other times and counts were copied from the defaults.
  */
 export function aiTabOwnTimeRaw(own: Record<string, unknown>): AiTabRaw {
   const all = { ...OWN_TIME_DEFAULTS, ...own }
   const choices = (name: string): unknown[] | null => (name === 'verify_max_runs' ? [1, 2, 3, 5, 10] : choicesOf(name))
   const fields = Object.fromEntries(
-    Object.entries(all).map(([name, value]) => [name, { value, stored: name in own ? value : null, default: OWN_TIME_DEFAULTS[name], choices: choices(name) }]),
+    Object.entries(all).map(([name, value]) => [name, aiTabField(name, value, OWN_TIME_DEFAULTS[name], choices(name), name in own)]),
   )
   const assigned = (display: string) => ({
     selected: { kind: 'assigned', provider_id: 'a' },
@@ -181,7 +193,7 @@ export interface AiTabServer {
 
 /**
  * Answer the card settings read, the one-value write and the AI choices of every card. A write takes the value (a null value
- * puts the field's default back and drops the stored one) and raises the settings version; the answer is the whole settings.
+ * restores the current default, including its source for copied fields) and raises the settings version; the answer is the whole settings.
  */
 export function aiTabServer(raw: AiTabRaw = aiTabRaw()): AiTabServer {
   let refusal: Reply | null = null
@@ -193,7 +205,8 @@ export function aiTabServer(raw: AiTabRaw = aiTabRaw()): AiTabServer {
     else {
       const field = raw.fields[body.field]!
       field.value = body.value ?? field.default
-      field.stored = body.value
+      field.stored = body.value !== null || copiedFields.has(body.field)
+      if (copiedFields.has(body.field)) field.source = body.value === null ? 'default' : 'card'
     }
     raw.settings_version += 1
     return apiFake.ok(structuredClone(raw))

@@ -147,28 +147,27 @@ describe('time hints: the default they show', () => {
     const { hintOf } = useSettingsFieldText(views, computed(() => 'run' as const), (key, params) => i18n.global.t(key, params ?? {}), (field) => cardSettingsDurationDefault(node, field))
     return Object.fromEntries(DURATION_FIELDS.map((field) => [field, hintOf(field)])) as Record<CardSettingsDurationField, string>
   }
-  const minutesIn = (hint: string) => {
-    const shown = /기본값 (?:(\d+)시간)? ?(?:(\d+)분)?/.exec(hint)!
-    return Number(shown[1] ?? 0) * 60 + Number(shown[2] ?? 0)
+  function expectDefault(hint: string, seconds: number) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = (seconds % 3600) / 60
+    const text = [hours && `${hours}시간`, minutes && `${minutes}분`].filter(Boolean).join(' ')
+    expect(hint).toContain(`만들 때 내 기본값(${text})이 들어감`)
   }
 
-  it('without a server default, the hints show the contract defaults (5 min, 2 min, 5 min, 4 h)', () => {
+  it('shows the contract defaults in the creation hints without a server default', () => {
     const hints = hintsFor(null)
     for (const field of DURATION_FIELDS) {
       expect(hints[field]).toContain(HINT_FIELDS[field])
-      expect(minutesIn(hints[field]) * 60, field).toBe(DURATION_DEFAULT[field])
+      expectDefault(hints[field], DURATION_DEFAULT[field])
     }
-    expect(hints.verify_run_sec).toContain('기본값 5분')
-    expect(hints.auto_case_timeout_sec).toContain('기본값 2분')
-    expect(hints.ai_judge_run_sec).toContain('기본값 5분')
-    expect(hints.time_limit_sec).toContain('기본값 4시간')
+    expect(DURATION_DEFAULT).toEqual({ verify_run_sec: 300, auto_case_timeout_sec: 120, ai_judge_run_sec: 300, time_limit_sec: 14400 })
   })
 
-  it('the server default is the one shown, and a change of it changes the hint', () => {
+  it('updates the creation hints when the server defaults change', () => {
     const own = { verify_run_sec: 600, auto_case_timeout_sec: 240, ai_judge_run_sec: 180, time_limit_sec: 5400 }
     const hints = hintsFor(nodeWith(own))
-    for (const field of DURATION_FIELDS) expect(minutesIn(hints[field]) * 60, field).toBe(own[field])
-    expect(hints.time_limit_sec).toContain('기본값 1시간 30분')
-    expect(hintsFor(nodeWith({ verify_run_sec: 900 })).verify_run_sec).toContain('기본값 15분')
+    for (const field of DURATION_FIELDS) expectDefault(hints[field], own[field])
+    expect(hints.time_limit_sec).toContain('내 기본값(1시간 30분)')
+    expect(hintsFor(nodeWith({ verify_run_sec: 900 })).verify_run_sec).toContain('내 기본값(15분)')
   })
 })

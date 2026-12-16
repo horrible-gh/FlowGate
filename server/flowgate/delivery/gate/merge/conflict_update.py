@@ -183,10 +183,10 @@ def settle_new_update_session(group_id: Optional[str], merge_id: int, root: Path
 
 
 def note_resolver_finished(merge_id: int, run: dict) -> bool:
-    """An AI resolver run ended. If its session still has conflicts, the attempt FAILED: keep
-    why (the last refusal of this run, else how the run ended) so the screens can say so.
-    F179-2: not while the server goes on from this run (``resolver_continue``).
-    Returns whether a failure was recorded."""
+    """Record why conflicts remain after the resolver hands control back to the user.
+
+    Prefer the last refusal over the run's exit reason. Return false while the server continues resolving.
+    """
     with resolver_continue.LOCK:
         return _note_resolver_finished(merge_id, run)
 

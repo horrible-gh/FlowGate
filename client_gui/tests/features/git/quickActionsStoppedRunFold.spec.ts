@@ -1,7 +1,5 @@
-// flowgate.v02test.0179 F179-5 — a stopped run beside the card of another conflict session folds to one line
-// (mockup mirageglass 6rl1qxsd, 표 3): ▸ shows the box exactly as before, ▾ folds it again, ✕ is the box's [×].
-// Only the session id decides: the run's own conflict (same mergeId, whatever the error) and a run with no open conflict
-// stay as they are; a run stopped on merge_conflict beside another session folds too.
+// A stopped run folds beside a conflict from another merge session, regardless of the error.
+// The same session or no open conflict keeps the box expanded. The folded view shares the close action.
 import { afterEach, describe, it, expect } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import i18n from '@shared/i18n'
@@ -15,7 +13,7 @@ import { exposed } from '@testkit/mount/exposed'
 let w: VueWrapper | null = null
 afterEach(() => { w = null; i18n.global.locale.value = 'ko' })
 
-// The 12/11 case of the mockup: a push the protected branch refused, while a 받아오기 conflict (merge 7) is open.
+// A protected branch rejected the push while a separate fetch conflict was open.
 function rejected(overrides: Partial<GitExecution> = {}): GitExecution {
   return { ...newExecution('push', 'v0.2'), jobId: 'job-1', completed: ['commit', 'update', 'merge'], cursor: 3, status: 'stopped',
     error: 'push_rejected', pushReject: { kind: 'protected_branch', lines: ['remote: protected branch'] }, ...overrides }

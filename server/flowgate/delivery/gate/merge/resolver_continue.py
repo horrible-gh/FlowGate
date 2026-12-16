@@ -1,11 +1,11 @@
-"""F179-2: a resolver run a person started that ends with conflicts left goes on with the same AI on
-what is left. The person gets it back when the count stops going down twice in a row or they stop it.
+"""Continue a manual conflict resolution with the same AI while files remain.
 
-``decide`` does not depend on the session kind (card merge uses it next). The progress of one session is
-its context's ``resolver_continue``, so a restart picks it up again (``recover``).
+Return control to the user after two consecutive runs without progress or on cancellation.
+Card merges share the decision rule. Each session stores progress in ``resolver_continue`` for recovery.
 
-Lock order: admission holds the run registry lock while it calls ``bind_run`` (which takes ``LOCK``), so
-nothing here reaches the AI service (run lookup, start) while ``LOCK`` is held."""
+Admission holds the registry lock when ``bind_run`` takes ``LOCK``. Release ``LOCK`` before looking up
+or starting a run to avoid reversing the lock order.
+"""
 from __future__ import annotations
 
 import logging

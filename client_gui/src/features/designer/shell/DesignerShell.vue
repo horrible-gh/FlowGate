@@ -163,7 +163,7 @@
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
     <!-- File › Preferences… (and the taskbar card) open this one window. -->
     <PreferencesWindow />
-    <!-- the taskbar's 「내 카드 관리 › 실행 시간」 and the card settings' 「⚙ 기본값 바꾸기」 open this one window. -->
+    <!-- The taskbar and the Inspector's 「기본값 바꾸기」 share this window. -->
     <CardManageWindow :flow-id="center.state.activeFlowId" />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
@@ -704,7 +704,7 @@ function onTopCommand(command: DesignerTopCommand) {
         const before = known ? { runId: known.runId, status: known.status, lastEventSeq: known.lastEventSeq } : null
         const beforeAck: AckRun | null = known ? { runId: known.runId, status: known.status, idleReason: known.idleReason ?? null, revisionNo: known.revisionNo ?? null } : null
         void center.runFlow(flowId, command === 'run.next' ? 'next' : 'all').then((taken) => {
-          // (D7): a command a completed run only acknowledged says so, once, in this command's answer.
+          // Report a completed run's acknowledgement once, in the response to this command.
           const after = center.runStatus(flowId).run
           if (isCompletedNoop(beforeAck, after ? { runId: after.runId, status: after.status, idleReason: after.idleReason ?? null, revisionNo: after.revisionNo ?? null } : null, taken)) {
             pushToast('done-ack', () => t('gui.designer.top.run_completed_ack'), 'info', 6000)

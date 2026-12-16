@@ -8,9 +8,8 @@
         <button type="button" class="big" data-test="git-execute" :disabled="disabled || paused || executeNeedsMerge" @click="execute(false)"><span v-if="busy && plan" class="spin"><GitIcon name="spin" :size="13" /></span>{{ busy && plan ? words.running : words.execute }}</button>
       </div>
       <template v-if="plan && (busy || paused || (waiting && !openSession))">
-        <!-- F179-5 (mockup mirageglass 6rl1qxsd, 표 3): a stopped run beside the card of another conflict session folds to
-             one line. ▸ shows the box exactly as before (its ▾ folds it again) and ✕ is the box's own [×]. The server's run
-             view has no time, so the line goes without a date. The conflict card below stays as it is. -->
+        <!-- A stopped run folds beside a different conflict session. Both views share the close action.
+             The server provides no timestamp for the run, so the summary omits the date. -->
         <div v-if="folded" class="bar gq-past" role="status" data-test="git-execution-folded">
           <button ref="unfoldButton" type="button" class="ib sm gh2" data-test="git-execution-fold" aria-expanded="false" :title="words.runUnfold" :aria-label="words.runUnfold" @click="setUnfolded(true)"><GitIcon name="next" :size="13" /></button>
           <span class="why" data-test="git-folded-reason" :title="foldedText">{{ foldedText }}</span>
@@ -220,7 +219,7 @@ import { executionSteps, type GitConflictAi, type GitExecutionScope } from './gi
 import { worktreeErrorOf } from './api'
 import type { MergeRollbackView, WorktreeFile, WorktreeSelection } from './types'
 import { nothingToMerge } from './mergeNeed'
-// F179-5: focus moves to the ▸ / ▾ that replaces the pressed one after the DOM updates.
+// Restore focus on the replacement toggle after Vue updates the DOM.
 import { nextTick } from 'vue'
 type Fix = 'settings' | 'station' | 'status' | 'files' | 'merge'
 type Row = 'commit' | 'merge' | 'push'
@@ -318,7 +317,7 @@ const SESSION_KINDS: Record<string, { ko: string; en: string; ja: string }> = {
 const lang = computed<'ko' | 'ja' | 'en'>(() => locale.value.startsWith('ko') ? 'ko' : locale.value.startsWith('ja') ? 'ja' : 'en')
 const words = computed(() => ({ ko, ja, en })[lang.value])
 const scopes: GitExecutionScope[] = ['commit', 'merge', 'push']
-// F179-4 · F179-5 words, kept off the tables above so they merge apart from edits to those lines.
+// Labels for a cancelled resolver and the last run toggle.
 Object.assign(ko, { waitAiStopped: '{step} 충돌 · AI 해결 중지됨', runUnfold: '지난 실행 펼치기', runFold: '지난 실행 접기' })
 Object.assign(en, { waitAiStopped: '{step} conflict · AI resolve stopped', runUnfold: 'Show the last run', runFold: 'Fold the last run' })
 Object.assign(ja, { waitAiStopped: '{step} 競合 · AI 解決を停止', runUnfold: '前回の実行を表示', runFold: '前回の実行を畳む' })
@@ -471,7 +470,7 @@ const waitText = computed(() => {
   // the AI resolver is said first — it works on the server whichever tab is open, and when it
   // ended with the conflict left the run box says that it FAILED and why, instead of a wait that never ends.
   if (ai?.state === 'running') return words.value.waitAi.replace('{step}', name)
-  // F179-4: a run the person stopped is said as stopped, not as a failure.
+  // A user cancellation has its own status message.
   if (ai?.state === 'failed' && ai.code === 'cancelled') return words.value.waitAiStopped.replace('{step}', name)
   if (ai?.state === 'failed') return words.value.waitAiFailed.replace('{step}', name).replace('{why}', aiWhy(ai))
   if (!conflict.value) return words.value.waitClosed.replace('{step}', name)
@@ -517,10 +516,8 @@ const retryLabel = computed(() => {
 })
 const resultText = computed(() => rejectText.value ?? stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
 const stopFixes = computed<Fix[]>(() => rejectKind.value ? (rejectKind.value === 'auth' ? ['settings'] : []) : stopReason(plan.value)?.fixes || [])
-// F179-5: the stopped run folds to one line while a conflict session other than the one it waits on is open beside it
-// (the comparison of openConflicts, by session id alone: the same mergeId keeps the box as it is, whatever the run's
-// error). ▸ / ▾ is the person's; another run, or another open session — also one that replaces the open session in a
-// single refresh — starts folded again.
+// Fold a stopped run only beside a different conflict session. The merge ID decides, regardless of the error.
+// A new run or a different session resets the toggle, even if one refresh swaps the sessions.
 const foldable = computed(() => {
   const found = session.state.conflict
   return paused.value && !!found && found.mergeId !== plan.value?.mergeId
@@ -693,7 +690,7 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .res { font-size:11.5px; display:flex; align-items:center; gap:5px }
 .tb.gq-danger { background:#c43b3b; border-color:#c43b3b }
 .gq-session .why { color:#b9c9db }
-/* F179-5: the folded past run, one muted line as the mockup (6rl1qxsd 표 3). */
+/* Keep the previous run on a single muted line. */
 .gq-past { flex-wrap:nowrap; padding:2px 4px; border:1px dashed #2a3a55; border-radius:7px }
 .gq-past .why { color:#8fa3bf; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 /* The open session's way out reads like the rest of the panel: thin text, no filled button. */
