@@ -18,12 +18,13 @@
     <Transition :name="modelessStyle === 'dock' ? 'dock-pop' : 'taskbar-pop-none'">
     <div v-if="popup" ref="popupRoot" role="menu" class="taskbar-popup" :class="{ 'menu-board': popup === 'menu' && modelessStyle === 'flowgate', 'start-box': popup === 'menu' && modelessStyle === 'modern', 'start-classic': popup === 'menu' && modelessStyle === 'classic', 'dock-grid': dockGrid, 'overflow-list': popup === 'overflow' }" :aria-label="dockGrid ? t('gui.taskbar.menu') : undefined" @keydown="menuKey">
       <template v-if="dockGrid">
-        <!-- Dock: one round panel in the middle of the blurred page, all six tiles in one row; a thin line parts the groups
-             (no group headings). -->
-        <div class="dock-grid-tiles" role="group" :aria-label="t('gui.taskbar.menu')">
-          <template v-for="(group, groupIndex) in menuGroups" :key="group.key">
-            <span v-if="groupIndex > 0" class="dock-grid-divider" data-test="dock-grid-divider" aria-hidden="true" />
-            <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="dock-tile" :style="{ '--card-color': group.color, '--i': tileOrder.get(card.key) ?? 0 }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="dock-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+        <!-- Dock: icons straight on the blurred page in a fixed five-column grid; each group starts a new row under its small name. -->
+        <div class="dock-grid-tiles">
+          <template v-for="group in menuGroups" :key="group.key">
+            <div class="dock-grid-label">{{ t(group.label) }}</div>
+            <div class="dock-grid-row" role="group" :aria-label="t(group.label)">
+              <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="dock-tile" :style="{ '--card-color': group.color, '--i': tileOrder.get(card.key) ?? 0 }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="dock-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+            </div>
           </template>
         </div>
       </template>
@@ -157,7 +158,7 @@ function pressPin(pin: { key: TaskbarPin; disabled: boolean }) {
   if (pin.disabled) return
   emit('pin', pin.key)
 }
-// Dock opens the menu as one row of icon tiles over the blurred page.
+// Dock opens the menu as a grid of icon tiles over the blurred page.
 const dockGrid = computed(() => popup.value === 'menu' && modelessStyle.value === 'dock')
 // A slow computer (two cores or fewer, or little memory) gets the dimmed page without the blur.
 const liteBackdrop = (() => {
@@ -242,16 +243,30 @@ function menuKey(event: KeyboardEvent) {
   const buttons = [...(popupRoot.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
   const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
   let index: number
-  // The dock grid is read left to right, so ← → step through its tiles as well.
+  // The dock grid is read left to right, so ← → step through its tiles as well; ↑ ↓ go to the row above or below.
   const next = event.key === 'ArrowDown' || (dockGrid.value && event.key === 'ArrowRight')
   const prev = event.key === 'ArrowUp' || (dockGrid.value && event.key === 'ArrowLeft')
-  if (next) index = (current + 1) % buttons.length
+  if (dockGrid.value && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) index = dockRowStep(buttons, current, event.key === 'ArrowDown' ? 1 : -1)
+  else if (next) index = (current + 1) % buttons.length
   else if (prev) index = (current - 1 + buttons.length) % buttons.length
   else if (event.key === 'Home') index = 0
   else if (event.key === 'End') index = buttons.length - 1
   else return
   event.preventDefault()
   buttons[index]?.focus()
+}
+// Dock ↑ ↓: rows come from the layout; keep the column, or take that row's last icon when the column is empty there.
+function dockRowStep(buttons: HTMLButtonElement[], current: number, step: 1 | -1) {
+  const rows: number[][] = []
+  buttons.forEach((button, index) => {
+    const row = rows[rows.length - 1]
+    if (row && buttons[row[0]].offsetTop === button.offsetTop) row.push(index)
+    else rows.push([index])
+  })
+  const from = rows.findIndex(row => row.includes(current))
+  if (from < 0) return 0
+  const to = rows[(from + step + rows.length) % rows.length]
+  return to[Math.min(rows[from].indexOf(current), to.length - 1)]
 }
 // Classic sub-menus: which group's cards are open beside the first-level line, and where.
 const classicGroup = ref<string | null>(null)
@@ -436,7 +451,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="dock"] .taskbar-popup { border-radius: 14px; }
 [data-taskbar-style="dock"] .overflow-list { right: auto; left: 50%; transform: translateX(-50%); }
 @media (prefers-reduced-transparency: reduce) { [data-taskbar-style="dock"] .taskbar-group { backdrop-filter: none; background: var(--fg2-panel); } }
-/* The dock menu: the page above the dock is blurred, and one round panel sits in its middle with all six tiles in a row. */
+/* The dock menu: the page above the dock is blurred, and the icons sit straight on it in a five-column grid, grouped by row. */
 /* The blur is strong enough that the page text under it cannot be read; without blur the page is covered almost fully. */
 .dock-backdrop { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 99999; height: 100vh; background: rgba(8, 14, 26, .5); backdrop-filter: blur(32px) saturate(1.3); -webkit-backdrop-filter: blur(32px) saturate(1.3); }
 .dock-backdrop.is-lite { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 14, 26, .86); }
@@ -451,17 +466,20 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .dock-pop-leave-to { opacity: 0; scale: .9; }
 .dock-pop-enter-active .dock-tile { animation: dock-tile-rise .38s cubic-bezier(.2, .9, .3, 1.3) both; animation-delay: calc(60ms + var(--i, 0) * 40ms); }
 @keyframes dock-tile-rise { from { opacity: 0; transform: translateY(14px) scale(.7); } to { opacity: 1; transform: none; } }
-.taskbar-popup.dock-grid { left: 50%; bottom: calc((100vh - 54px) / 2); transform: translate(-50%, 50%); width: max-content; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 16px 18px; border-radius: 22px; background-color: color-mix(in srgb, var(--fg2-panel) 86%, transparent); box-shadow: 0 18px 48px #0006; }
-.dock-grid-tiles { display: flex; align-items: center; gap: 6px; }
-.dock-grid-divider { flex: none; align-self: stretch; width: 1px; margin: 8px 6px; background: color-mix(in srgb, var(--fg2-text) 22%, transparent); }
-.taskbar-popup .dock-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 96px; padding: 10px 4px 9px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: center; }
-.taskbar-popup .dock-tile:hover { background: color-mix(in srgb, var(--fg2-text) 8%, transparent); }
-.dock-tile-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 20px; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--card-color, #94a3b8) 85%, #fff), color-mix(in srgb, var(--card-color, #94a3b8) 70%, #0a1a33)); box-shadow: 0 3px 8px #0005; transition: transform .22s cubic-bezier(.2, .9, .3, 1.4), box-shadow .22s ease; }
+.taskbar-popup.dock-grid { left: 50%; bottom: calc((100vh - 54px) / 2); transform: translate(-50%, 50%); width: max-content; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow-x: hidden; overflow-y: auto; box-sizing: border-box; padding: 8px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #e6eefb; }
+.dock-grid-tiles { --dock-cols: 5; }
+.dock-grid-label { margin: 26px 4px 6px 18px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #9fb2cc; }
+.dock-grid-label:first-child { margin-top: 0; }
+.dock-grid-row { display: grid; grid-template-columns: repeat(var(--dock-cols), minmax(0, 128px)); gap: 8px; }
+.taskbar-popup .dock-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 4px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: center; }
+.taskbar-popup .dock-tile:hover { background: rgba(255, 255, 255, .1); }
+.dock-tile-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; font-size: 30px; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--card-color, #94a3b8) 85%, #fff), color-mix(in srgb, var(--card-color, #94a3b8) 70%, #0a1a33)); box-shadow: 0 3px 8px #0005; transition: transform .22s cubic-bezier(.2, .9, .3, 1.4), box-shadow .22s ease; }
 .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon { transform: translateY(-4px) scale(1.14); box-shadow: 0 8px 18px #0006; }
 .dock-tile:active .dock-tile-icon { transform: translateY(-1px) scale(.94); transition-duration: .08s; }
-.dock-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-tile .menu-card-dot { position: absolute; top: 8px; right: 16px; margin: 0; }
-@media (max-width: 680px) { .dock-grid-tiles { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 60px); } .dock-grid-divider { display: none; } }
+.dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-tile .menu-card-dot { position: absolute; top: 6px; right: 20px; margin: 0; }
+@media (max-width: 720px) { .dock-grid-tiles { --dock-cols: 4; } }
+@media (max-width: 580px) { .dock-grid-tiles { --dock-cols: 3; } }
 /* Dock bar icons: grow and rise on hover, neighbours grow a little, a press dips the icon and lets it spring back. */
 [data-taskbar-style="dock"] .taskbar-item > :is(svg, .item-icon) { transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.2, .9, .3, 1.4); }
 [data-taskbar-style="dock"] .taskbar-item:is(:hover, :focus-visible) > :is(svg, .item-icon) { transform: translateY(-5px) scale(1.32); }
