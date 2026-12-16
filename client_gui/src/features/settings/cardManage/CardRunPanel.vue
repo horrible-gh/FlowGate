@@ -111,7 +111,8 @@ onBeforeUnmount(dispose)
 .card-run-row .fgs-row-label { overflow-wrap: anywhere; }
 /* the boxes and [↺] keep their width at any window width (settings.css caps the controls at 60%). */
 .card-run-row .fgs-row-ctrl { flex-wrap: nowrap; max-width: none; }
-.card-run-row :deep(.inspector-duration-amount) { height: var(--fg2-control-h-md, 36px); }
+/* the number box takes the unit box's height and font size (the shared input's own 12px is for the Inspector). */
+.card-run-row :deep(.inspector-duration-amount) { height: var(--fg2-control-h-md, 36px); font-size: var(--fg2-control-font-size, 13px); }
 .card-run-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0a23a; display: inline-block; flex: 0 0 7px; }
 /* [↺] and the empty room kept for it on a row without my value take the same width. */
 .card-run-reset, .card-run-reset-slot { box-sizing: border-box; flex: 0 0 26px; width: 26px; }
