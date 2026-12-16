@@ -92,7 +92,7 @@ describe('DesignerGitPanel — cards', () => {
     // the title says where the apply stopped; the count splits open / resolved.
     expect(text('git-conflict-card')).toContain('main 반영 멈춤 · 충돌 해결 필요')
     // flowgate.v02test.0052 0008 task 7: counted from the server's record — "해결 N · 남음 M"
-    expect(text('git-conflict-count')).toBe('해결 0 · 남음 5 (서버 기록 기준)')
+    expect(text('git-conflict-count')).toBe('해결 0 · 남음 5')
     expect(qa('[data-test="git-conflict-card"] .gx-file')).toHaveLength(3)
     expect(text('git-conflict-more')).toBe('외 2개 보기')
     expect(w.emitted('badge-change')?.at(-1)).toEqual([{ tone: 'danger', text: '!' }])
