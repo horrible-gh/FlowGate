@@ -30,7 +30,7 @@ export interface CardSettingsFieldFacts {
   /** The value the card takes without its own: for a time setting, the reader's own effective value. */
   readonly default?: unknown
   readonly choices: readonly unknown[] | null
-  /** A time setting's origin: `card` = picked on this card, `default` = filled from a default, null = none stored. */
+  /** A time setting's (and the three counts') origin: `card` = picked on this card, `default` = filled from a default, null = none stored. */
   readonly source?: 'default' | 'card' | null
 }
 
@@ -113,14 +113,27 @@ export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number
   ai_judge_run_sec: 300,
 }
 
+/** The three counts a new card copies from my defaults (My card management › Counts); their `source` reads as a time's. */
+export type CardSettingsCountDefaultField = 'verify_max_runs' | 'ai_judge_runs' | 'restart'
+export const COUNT_DEFAULT_FIELDS: readonly CardSettingsCountDefaultField[] = ['verify_max_runs', 'ai_judge_runs', 'restart']
+export function cardSettingsIsCountDefaultField(field: string): field is CardSettingsCountDefaultField {
+  return (COUNT_DEFAULT_FIELDS as readonly string[]).includes(field)
+}
+/** The fields carrying a `source`: the four times and the three counts. */
+export type CardSettingsSourcedField = CardSettingsDurationField | CardSettingsCountDefaultField
+export function cardSettingsIsSourcedField(field: string): field is CardSettingsSourcedField {
+  return cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field)
+}
+
 /**
- * the card keeps its own value for a time setting (`● This card only` and [↺] on its row): the server's `source` is
- * `card`. A value sent and not answered yet counts as the card's own unless it is null (the [↺] that writes my default back).
+ * the card keeps its own value for a time setting or one of the three counts (`● This card only` and [↺] on its row): the
+ * server's `source` is `card`. A value sent and not answered yet counts as the card's own unless it is null (the [↺] that
+ * writes my default back).
  */
 export function cardSettingsDurationStored(
   node: CardSettingsFacts | null,
   pending: Readonly<Record<string, unknown>>,
-  field: CardSettingsDurationField,
+  field: CardSettingsSourcedField,
 ): boolean {
   if (field in pending) return pending[field] !== null && pending[field] !== undefined
   return node?.fields[field]?.source === 'card'

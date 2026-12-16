@@ -240,20 +240,25 @@
             >
               <div class="inspector-ai-pop-title">
                 <span>{{ gearWindowTitle(item.role) }}</span>
-                <button
-                  v-if="gearFields(item.role).some(cardSettingsIsDurationField)"
-                  type="button"
-                  class="inspector-duration-defaults"
-                  data-test="inspector-duration-defaults"
-                  @click="openCardManageWindow()"
-                ><LineIcon name="settings" />{{ t(k('duration_defaults')) }}</button>
+                <!-- my defaults: time rows open 「실행 시간」, count rows 「횟수」; a window with both names each link by its tab. -->
+                <span v-if="defaultsTabs(item.role).length" class="inspector-defaults-links">
+                  <button
+                    v-for="tab in defaultsTabs(item.role)"
+                    :key="tab"
+                    type="button"
+                    class="inspector-duration-defaults"
+                    :data-tab="tab"
+                    :data-test="tab === 'run' ? 'inspector-duration-defaults' : 'inspector-count-defaults'"
+                    @click="openCardManageWindow(tab)"
+                  ><LineIcon name="settings" />{{ t(k(defaultsTabs(item.role).length > 1 ? `defaults_${tab}` : 'duration_defaults')) }}</button>
+                </span>
               </div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
                 <!-- the card's own value is marked by a yellow dot right after the item name, as
                      on My settings › Card run duration (`This card only` on hover); beside the boxes there is only [↺]. The 360px window leaves the
                      controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● This card only` text there did not and was drawn over
                      the unit box. -->
-                <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)" #mark>
+                <template v-if="durationOwn(field)" #mark>
                   <span
                     class="inspector-duration-own"
                     role="img"
@@ -323,7 +328,7 @@
                      My settings › Card run duration, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
                      above) and [↺] here (clears the card's value, the default applies again). -->
                 <button
-                  v-if="cardSettingsIsDurationField(field) && durationOwn(field)"
+                  v-if="durationOwn(field)"
                   type="button"
                   class="inspector-duration-reset"
                   :disabled="locked || views[field].disabled"
@@ -421,7 +426,9 @@ import {
   cardSettingsInstructionAiShown,
   cardSettingsDurationSeconds,
   cardSettingsIsAiField,
+  cardSettingsIsCountDefaultField,
   cardSettingsIsDurationField,
+  cardSettingsIsSourcedField,
   cardSettingsIsVerifyField,
   cardSettingsJudgeRunsShown,
   cardSettingsReviewOff,
@@ -430,7 +437,6 @@ import {
   cardSettingsValue,
   cardSettingsValueOf,
   AI_JUDGE_MODE_DEFAULT,
-  AI_JUDGE_RUNS_DEFAULT,
   cardSettingsDurationDefault,
   cardSettingsDurationShown,
   cardSettingsDurationStored,
@@ -596,13 +602,9 @@ function gearFields(role: string): readonly CardSettingsField[] {
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
   if (!item) return false
-  // a time setting is marked only when it is the card's own (source `card`); a value filled from a default looks like the default row.
-  if (cardSettingsIsDurationField(field)) return durationOwn(field)
-  const fallback = field === 'ai_judge_mode'
-      ? AI_JUDGE_MODE_DEFAULT
-      : field === 'ai_judge_runs'
-        ? AI_JUDGE_RUNS_DEFAULT
-        : null
+  // a time setting or one of the three counts is marked only when it is the card's own (source `card`); a value filled from a default looks like the default row.
+  if (cardSettingsIsSourcedField(field)) return durationOwn(field)
+  const fallback = field === 'ai_judge_mode' ? AI_JUDGE_MODE_DEFAULT : null
   const value = cardSettingsValue(card.node.value, card.pending.value, field)
   return cardSettingsText(value ?? fallback) !== cardSettingsText(item.default ?? fallback)
 }
@@ -618,14 +620,19 @@ function durationOf(field: CardSettingsField): number | null {
   if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field)
   return cardSettingsDurationSeconds(cardSettingsValue(card.node.value, card.pending.value, field))
 }
-/** the card keeps its own value for this time setting (`● This card only` · [↺]). */
+/** the card keeps its own value for this time setting or count (`● This card only` · [↺]). */
 function durationOwn(field: CardSettingsField): boolean {
-  return cardSettingsIsDurationField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
+  return cardSettingsIsSourcedField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
 }
 /** [↺]: null is sent; the server writes my current default back and its source becomes `default`. */
 function resetDuration(field: CardSettingsField) {
-  if (!cardSettingsIsDurationField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
+  if (!cardSettingsIsSourcedField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
+}
+/** The 「내 카드 관리」 tabs a ⚙ window's 「⚙ 기본값 바꾸기」 opens: 「실행 시간」 for its time rows, 「횟수」 for its count rows. */
+function defaultsTabs(role: string): ('run' | 'counts')[] {
+  const fields = gearFields(role)
+  return [...(fields.some(cardSettingsIsDurationField) ? ['run' as const] : []), ...(fields.some(cardSettingsIsCountDefaultField) ? ['counts' as const] : [])]
 }
 /** A picked time is saved as the card's own value, the default's own seconds too (D4). */
 function onDurationPick(field: CardSettingsField, seconds: number) {

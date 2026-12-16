@@ -323,7 +323,7 @@ export interface SettingsNodeField {
   readonly default: unknown
   /** The values to choose from; null for a free value (an AI, a branch, a number). */
   readonly choices: readonly unknown[] | null
-  /** Time fields only: `default` = filled from a default, `card` = picked on this card, null = no stored value. */
+  /** Time fields and the three counts (verify_max_runs, ai_judge_runs, restart) only: `default` = filled from a default, `card` = picked on this card, null = no stored value. */
   readonly source?: 'default' | 'card' | null
 }
 
