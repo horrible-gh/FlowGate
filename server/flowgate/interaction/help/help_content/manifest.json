@@ -2102,6 +2102,7 @@
         "cards.discard_cancel",
         "cards.root_kind",
         "cards.context",
+        "cards.node",
         "cards.delete"
       ],
       "aliases": []
