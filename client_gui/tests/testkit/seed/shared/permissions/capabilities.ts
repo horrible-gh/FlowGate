@@ -72,7 +72,7 @@ export function setCurrentUserWithCaps(user: CurrentUser | null): void {
 
 /** The default workspace's answer for [New project]: allowed, or refused (a plain member of a closed policy). */
 export function grantNewProject(allowed: boolean): void {
-  const refused = allowed ? {} : { 'workspace.project.create': { reason: 'role_limit' } }
+  const refused: Refusals = allowed ? {} : { 'workspace.project.create': { reason: 'role_limit' } }
   setWorkspaceCapabilityList([{
     workspace_id: 'ws_default', is_default: true, capabilities: wireBlock(WORKSPACE_ACTIONS, 'member', refused),
   }])

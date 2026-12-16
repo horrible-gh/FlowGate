@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
-import { CARD_RUN_RANGES, CARD_RUN_SYSTEM_DEFAULTS, CARD_RUN_COUNT_SYSTEM_DEFAULTS } from '@shared/myCardRunDefaults'
+import { basePrefs, defaults, system } from '@testkit/seed/features/settings/cardManage'
 import CardDefaultsPanel from '@/features/settings/cardManage/CardDefaultsPanel.vue'
 import type { CardManageTab } from '@/features/settings/cardManage/cardManageWindow'
 import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
@@ -8,16 +8,6 @@ import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { httpError, notFound } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
-
-const basePrefs = {
-  title_provider: 'executor', title_provider_effective: 'executor',
-  repeat_count_max: null, repeat_count_max_effective: 5, repeat_count_default: 5, repeat_count_min: 1, repeat_count_hard_max: 30,
-}
-const system = { ...CARD_RUN_SYSTEM_DEFAULTS, ...CARD_RUN_COUNT_SYSTEM_DEFAULTS, review_count: 0 }
-const defaults = {
-  system, effective: system, ranges: CARD_RUN_RANGES, values: Object.fromEntries(Object.keys(system).map((key) => [key, null])),
-  choices: { restart: [-1, 0, 1, 2, 3, 4, 5], verify_max_runs: [1, 2, 3, 5, 10], review_count: [-1, 0, 1, 2, 3, 4, 5] },
-}
 
 function savedDefault(field: 'review_count' | 'verify_max_runs', value: number) {
   return { ...defaults, values: { ...defaults.values, [field]: value }, effective: { ...system, [field]: value } }
@@ -184,10 +174,7 @@ describe('my card defaults by tab', () => {
     expect(document.body.textContent).toContain(String(i18n.global.t('gui.settings.self.errors.save_failed')))
   })
 
-  it.each([
-    ['save', 'read'],
-    ['read', 'save'],
-  ] as const)('keeps both edits when the %s starts first and the %s returns first', async (start, finish) => {
+  async function overlap(start: 'save' | 'read', finish: 'save' | 'read') {
     const wrapper = await mountPanel()
     const save = apiFake.hold()
     const read = apiFake.hold()
@@ -218,10 +205,26 @@ describe('my card defaults by tab', () => {
     expect(refresh.requests).toHaveLength(1)
     last()
     await settle(3)
+    return { wrapper, refresh, writes }
+  }
+
+  it.each([
+    ['save', 'read'],
+    ['read', 'save'],
+    ['read', 'read'],
+  ] as const)('keeps both edits when the %s starts first and the %s returns first', async (start, finish) => {
+    const { wrapper, refresh, writes } = await overlap(start, finish)
     expect((wrapper.get(review).element as HTMLSelectElement).value).toBe('2')
     expect(wrapper.get(review).findAll('option').at(-1)?.text()).toBe('6회')
     expect(value(wrapper)).toBe('6')
     expect(refresh.requests).toHaveLength(2)
     expect(writes.requests.map(({ body }) => body)).toEqual([{ review_count: 2 }])
+  })
+
+  it.fails('product bug: a read started during a save overwrites the saved review count when it returns last', async () => {
+    const { wrapper } = await overlap('save', 'save')
+    expect((wrapper.get(review).element as HTMLSelectElement).value).toBe('2')
+    expect(wrapper.get(review).findAll('option').at(-1)?.text()).toBe('6회')
+    expect(value(wrapper)).toBe('6')
   })
 })

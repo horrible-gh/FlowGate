@@ -62,3 +62,23 @@ def test_the_workflow_refusal_is_found_whatever_the_case():
 ])
 def test_the_run_distinguishes_access_failures_from_remote_changes_and_branch_policy(stderr, expected):
     assert push_reject.error_code(stderr) == expected
+
+
+_REJECTIONS = [
+    pytest.param("To https://example.test/team403/repo.git\n ! [rejected] main -> main (fetch first)",
+                 "remote_ahead", id="repository-path"),
+    pytest.param("remote: error: GH013: Repository rule violations found for commit ab403cd",
+                 "rule", id="commit-id"),
+]
+
+
+@pytest.mark.parametrize("stderr, kind", _REJECTIONS)
+def test_digits_in_a_repository_path_or_object_id_preserve_the_rejection_kind(stderr, kind):
+    assert push_reject.build(_proc(stderr))["kind"] == kind
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="server bug: the run treats 403 in a repository path or object ID as an HTTP status")
+@pytest.mark.parametrize("stderr, _kind", _REJECTIONS)
+def test_digits_in_a_repository_path_or_object_id_do_not_signal_an_access_failure(stderr, _kind):
+    assert push_reject.error_code(stderr) == "push_rejected"

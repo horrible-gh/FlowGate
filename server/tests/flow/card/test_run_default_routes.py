@@ -100,6 +100,39 @@ def test_lowering_my_repeat_limit_keeps_the_saved_count_for_when_the_limit_rises
         assert (data["effective"]["review_count"], data["effective"]["restart"]) == (review, restart)
 
 
+_SYSTEM_LIMIT_ON_COPY = pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason="server bug: new cards clamp personal review counts to the system ceiling instead of the creator's limit",
+)
+
+
+@pytest.mark.parametrize("saved, limit, expected", [
+    (-1, 1, -1),
+    (0, 1, 0),
+    (2, 7, 2),
+    pytest.param(6, 7, 6, marks=_SYSTEM_LIMIT_ON_COPY),
+    pytest.param(6, 1, 1, marks=_SYSTEM_LIMIT_ON_COPY),
+])
+def test_created_card_copies_the_creators_effective_counts(client, card_flow, admin_user, saved, limit, expected):
+    prefs = "/api/v1/me/ai-preferences"
+    defaults = "/api/v1/me/card-run-defaults"
+    assert client.patch(prefs, json={"repeat_count_max": 7}).status_code == 200
+    assert client.patch(defaults, json={"review_count": saved, "restart": saved}).status_code == 200
+    if limit != 7:
+        assert client.patch(prefs, json={"repeat_count_max": limit}).status_code == 200
+
+    data = client.get(defaults).json()
+    assert data["values"]["review_count"] == data["values"]["restart"] == saved
+    assert data["effective"]["review_count"] == data["effective"]["restart"] == expected
+    key = flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("work")])["keys"]["work"]
+    settings = client.get(f"/api/v1/flows/{card_flow['group_id']}/nodes/{key}/settings")
+    assert settings.status_code == 200, settings.text
+    fields = settings.json()["fields"]
+    assert fields["restart"]["value"] == expected
+    assert fields["review_count"]["stored"] is True
+    assert fields["review_count"]["value"] == expected
+
+
 def test_null_clears_a_saved_default(client):
     assert client.patch("/api/v1/me/card-run-defaults", json={"verify_run_sec": 600}).status_code == 200
 

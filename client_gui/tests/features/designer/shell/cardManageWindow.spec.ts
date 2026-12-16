@@ -1,0 +1,84 @@
+import { DOMWrapper } from '@vue/test-utils'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { apiFake } from '@testkit/network/apiFake'
+import { graphCanvasBody } from '@testkit/seed/features/designer/center/canvas/approvalCanvasReplies'
+import { aiTabServer, settingsRaw } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
+import { activateCanvas, mountDesignerShell } from '@testkit/seed/features/designer/shell/designerShellScreen'
+import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenSetup'
+import { basePrefs, defaults } from '@testkit/seed/features/settings/cardManage'
+import { settle } from '@testkit/time/settle'
+
+const body = () => new DOMWrapper(document.body)
+const windowSelector = '[data-test="card-manage-window"]'
+const defaultsPath = '/api/v1/me/card-run-defaults'
+const prefsPath = '/api/v1/me/ai-preferences'
+
+beforeEach(() => {
+  prepareShell()
+  apiFake.on('GET ' + defaultsPath, apiFake.ok(defaults))
+  apiFake.on('GET ' + prefsPath, apiFake.ok(basePrefs))
+})
+
+function expectTab(tab: string, field: string) {
+  expect(body().findAll(windowSelector)).toHaveLength(1)
+  const panel = body().get(windowSelector)
+  expect(panel.get('[role="tab"][aria-selected="true"]').attributes('data-tab')).toBe(tab)
+  expect(panel.get('[data-test="card-defaults-panel"]').attributes('data-tab')).toBe(tab)
+  expect(panel.find(`[data-field="${field}"]`).exists()).toBe(true)
+}
+
+describe('card management in the Designer shell', () => {
+  it('switches the same window from the taskbar and restores a minimized window on the chosen tab', async () => {
+    const shell = await mountDesignerShell()
+    async function openCard(tab: string, minimizedTab?: string) {
+      await shell.get('.menu-trigger').trigger('click')
+      if (minimizedTab) {
+        expect(shell.get(`[data-card="card-${minimizedTab}"]`).attributes('data-card-state')).toBe('minimized')
+      }
+      await shell.get(`[data-card="card-${tab}"]`).trigger('click')
+      await settle(3)
+    }
+    await openCard('basic')
+    expectTab('basic', 'review_count')
+    const original = body().get(windowSelector).element
+    await openCard('work')
+    expectTab('work', 'restart')
+    const panel = new DOMWrapper(original.closest<HTMLElement>('.ui-modeless-panel')!)
+    await panel.get('[data-modeless-action="minimize"]').trigger('click')
+    await settle(2)
+    expect(panel.classes()).toContain('is-minimized')
+    await openCard('test', 'work')
+    expectTab('test', 'code_case_timeout_sec')
+    expect(panel.classes()).not.toContain('is-minimized')
+    expect(body().get(windowSelector).element).toBe(original)
+    for (const path of [defaultsPath, prefsPath]) {
+      expect(apiFake.requests.filter((request) => request.path === path).map((request) => request.method)).toEqual(['GET'])
+    }
+  })
+
+  it.each([
+    ['run', 'T', 'work', 'time_limit_sec'],
+    ['test', 'TS', 'test', 'ai_judge_run_sec'],
+  ] as const)('opens the defaults for a %s card from the execution gear without changing that card', async (kind, docType, tab, field) => {
+    const canvas = graphCanvasBody('p.ui.0002', {
+      node_key: 'gn_task', identity_source: 'graph_node', origin: 'graph_revision', kind: kind === 'test' ? 'test' : 'task', doc_type: docType,
+      graph_node: { node_type: 'document', label: 'Task', palette_item_id: 'doc_' + docType.toLowerCase(), assignee: null, root_bound: false },
+    })
+    apiFake.on('GET /api/v1/flows/p.ui.0002/canvas', apiFake.ok(canvas))
+    apiFake.on('GET /api/v1/flows/p.ui.0002/runs/current', apiFake.ok({ ok: true, run: null }))
+    const card = aiTabServer(settingsRaw(kind))
+    const shell = await mountDesignerShell()
+    await activateCanvas(shell)
+    await shell.get('[data-test="designer-canvas-node"][data-node-id="gn_task"]').trigger('click')
+    await settle(3)
+    await shell.get('[data-test="designer-inspector-tabs"] [data-tab="ai"]').trigger('click')
+    await settle(3)
+    await shell.get('[data-gear="execution"]').trigger('click')
+    await settle(2)
+    await body().get('[data-test="inspector-duration-defaults"]').trigger('click')
+    await settle(3)
+    expectTab(tab, field)
+    expect(card.writes()).toHaveLength(0)
+    expect(shell.get('[data-test="designer-canvas"]').attributes('data-selected-node-id')).toBe('gn_task')
+  })
+})
