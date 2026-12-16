@@ -260,6 +260,22 @@ def test_stop_of_a_running_run_is_kept_over_a_restart(slot, next_runs):
     assert conflict.list_conflicts(gid, merge_id)["resolver_attempt"]["code"] == "cancelled"
 
 
+def test_stopped_run_killed_with_exit_code_is_cancelled_not_ai_error(slot, next_runs):
+    """A stop kills the running run (exit code -9): the card says stopped, not AI failure."""
+    gid, _job_id, merge_id = waiting_on_eight(slot)
+    killed = {"outcome": "error", "end_reason": "worker_error", "exit_code": -9, "error_message": "killed"}
+    person_starts(merge_id)
+    assert resolver_continue.stop("run-ai-1", merge_id) == "run-ai-1"     # the stop mark only
+    assert conflict.note_resolver_finished(merge_id, {**killed, "run_id": "run-ai-1"}) is True
+    attempt = conflict.list_conflicts(gid, merge_id)["resolver_attempt"]
+    assert (attempt["code"], attempt.get("reason_summary")) == ("cancelled", None) and progress(merge_id) is None
+    person_starts(merge_id, run_id="run-ai-2")                           # the run's own stop event
+    event = threading.Event()
+    event.set()
+    assert conflict.note_resolver_finished(merge_id, {**killed, "run_id": "run-ai-2", "cancel_event": event}) is True
+    assert conflict.list_conflicts(gid, merge_id)["resolver_attempt"]["code"] == "cancelled" and next_runs == []
+
+
 def test_new_person_start_drops_the_earlier_failure_and_a_late_end_changes_nothing(slot, next_runs):
     gid, job_id, merge_id = waiting_on_eight(slot)
     person_starts(merge_id)

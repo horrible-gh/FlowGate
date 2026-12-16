@@ -205,6 +205,11 @@ def _note_resolver_finished(merge_id: int, run: dict) -> bool:
         return False
     if resolver_continue.superseded(context, run):
         return False   # an earlier run's late end: the session goes on from a newer run
+    # Read before ``after_run`` drops the progress (and its stop mark). A stop often kills the run (exit code -9):
+    # that is the person's stop, not an AI failure.
+    state = context.get(resolver_continue.STATE_KEY)
+    stopped = resolver_continue.end_reason(run) == "cancelled" or (
+        isinstance(state, dict) and state.get("run_id") == run.get("run_id") and bool(state.get("cancelled")))
     if resolver_continue.after_run(context, run, remaining):
         _gs.db_git.set_session_context(int(merge_id), context)
         resolver_continue.ensure_loop()
@@ -216,8 +221,11 @@ def _note_resolver_finished(merge_id: int, run: dict) -> bool:
         "code": str(run.get("stop_code") or run.get("end_reason") or "no_resolution"),
         "provider": run.get("provider_name") or run.get("provider_id"),
     }
-    failure = resolver_continue.ai_failure(run)
-    if failure:
+    failure = None if stopped else resolver_continue.ai_failure(run)
+    if stopped:
+        attempt["code"] = "cancelled"
+        attempt.pop("reason_summary", None)
+    elif failure:
         attempt.update(code="ai_error", reason_summary=" ".join(failure.split())[:1000])
     attempt.update(state="failed", at=now_iso(), remaining=remaining)
     context[RESOLVER_ATTEMPT_KEY] = attempt
