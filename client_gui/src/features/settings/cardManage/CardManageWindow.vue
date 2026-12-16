@@ -4,7 +4,7 @@
     @update:minimized="cardManageWindowUi.minimized = $event" @close="closeCardManageWindow">
     <div class="card-manage-window" data-test="card-manage-window" :data-tab="cardManageWindowUi.tab">
       <Tabs :tabs="tabs" :model-value="cardManageWindowUi.tab" :aria-label="t('gui.taskbar.group_cards')" class="card-manage-tabs" data-test="card-manage-tabs" @update:model-value="selectTab" />
-      <CardRunPanel v-if="cardManageWindowUi.tab === 'run'" :flow-id="flowId" />
+      <CardRunPanel v-if="cardManageWindowUi.tab === 'run'" :flow-id="flowId" in-window />
       <CardCountPanel v-else :flow-id="flowId" />
     </div>
   </ModelessShell>
@@ -27,13 +27,14 @@ const tabs = computed<TabItem[]>(() => [
   { key: 'run', label: t('gui.taskbar.card_run') },
   { key: 'counts', label: t('gui.taskbar.card_counts') },
 ])
-const title = computed(() => t(cardManageWindowUi.tab === 'counts' ? 'gui.taskbar.card_counts_window' : 'gui.taskbar.card_run_window'))
+const title = computed(() => t('gui.taskbar.group_cards'))
 function selectTab(tab: string): void {
   cardManageWindowUi.tab = tab === 'counts' ? 'counts' : 'run'
 }
 // Wide enough for the 「기존 카드에 적용」 table with two time columns.
 const initialWidth = Math.min(640, Math.max(360, window.innerWidth - 96))
-const initialHeight = Math.min(560, Math.max(300, window.innerHeight - 200))
+// Fits the longer tab (「횟수」: tabs, five rows and the foot) with nothing left empty below.
+const initialHeight = Math.min(510, Math.max(300, window.innerHeight - 200))
 // Opens above the taskbar, clear of the menu board's place.
 const initialY = Math.max(70, window.innerHeight - initialHeight - 90)
 // Asked for again while open (taskbar card, card settings): the window comes to the front.

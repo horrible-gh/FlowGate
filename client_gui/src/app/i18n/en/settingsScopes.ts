@@ -35,7 +35,6 @@ export default {
     // The 「Apply to existing cards」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: 'Apply to existing cards',
-      no_change: '(no change)',
       scope: 'Scope',
       scope_all: 'All values that came from my defaults',
       scope_flow: 'Only the open Flow',

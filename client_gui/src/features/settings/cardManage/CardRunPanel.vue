@@ -1,7 +1,6 @@
 <template>
-  <!-- One row per time: the value ([number][unit ▾], seconds) and `Default 5 min` (the system value); a row with my own value
-       carries a yellow dot and [↺] (PATCH null). A change is saved at once. The settings page and the window both show this. -->
-  <div class="card-run-panel" data-test="card-run-panel">
+  <!-- One row per time ([number][unit ▾], seconds); my own value carries a yellow dot and [↺] (PATCH null, the system value in its title). Saved at once. -->
+  <div class="card-run-panel" :class="{ 'is-window': inWindow }" data-test="card-run-panel">
     <LoadingState v-if="state === 'loading'" :label="t('gui.common.loading')" />
     <ErrorState v-else-if="state === 'error' || !prefs" :title="t('gui.settings.errors.load_failed')">
       <template #action><Button variant="secondary" @click="load">{{ t('gui.common.retry') }}</Button></template>
@@ -9,7 +8,7 @@
     <CardRunApplyPreview v-else-if="applying" :effective="prefs.effective" :fields="CARD_RUN_DEFAULTS_FIELDS" :flow-id="flowId ?? null" @close="applying = false" @applied="onApplied" />
     <template v-else>
       <div v-for="group in GROUPS" :key="group.id" class="fgs-sec" :data-card="group.id">
-        <div class="fgs-sec-head"><h3>{{ t(`gui.settings.card_run.${group.id}`) }}</h3></div>
+        <div v-if="!inWindow" class="fgs-sec-head"><h3>{{ t(`gui.settings.card_run.${group.id}`) }}</h3></div>
         <div class="fgs-rows">
           <div v-for="field in group.fields" :key="field" class="fgs-row card-run-row" :class="{ 'is-mine': mine(field) }" :data-field="field" :data-mine="mine(field) ? 'true' : undefined">
             <div class="fgs-row-label">
@@ -25,14 +24,13 @@
                 :test-id="`card-run-${field}`"
                 @update:model-value="(seconds: number) => set(field, seconds)"
               />
-              <span class="card-run-system" data-testid="card-run-system">{{ t('gui.settings.card_run.system', { value: formatted(prefs.system[field]) }) }}</span>
               <button
                 v-if="mine(field)"
                 type="button"
                 class="card-run-reset"
                 :disabled="saving"
-                :title="t('gui.settings.card_run.reset')"
-                :aria-label="`${t(`gui.settings.card_run.${field}`)} · ${t('gui.settings.card_run.reset')}`"
+                :title="resetTitle(field)"
+                :aria-label="`${t(`gui.settings.card_run.${field}`)} · ${resetTitle(field)}`"
                 data-testid="card-run-reset"
                 @click="reset(field)"
               >↺</button>
@@ -44,7 +42,6 @@
         </div>
       </div>
       <div class="card-run-foot">
-        <span class="card-run-note" data-testid="card-run-note">{{ t('gui.settings.card_run.note') }}</span>
         <Button variant="secondary" size="sm" :disabled="saving" data-testid="card-run-apply-open" @click="applying = true">{{ t('gui.settings.card_run.apply_open') }}</Button>
       </div>
     </template>
@@ -67,7 +64,8 @@ import { getCardRunDefaults, saveCardRunDefaults } from '../meApi'
 import CardRunApplyPreview from './CardRunApplyPreview.vue'
 
 // flowId: the Flow open in the Designer (the window passes it); none on the settings page, so 「지금 열린 Flow만」 is off there.
-defineProps<{ flowId?: string | null }>()
+// inWindow: the 「내 카드 관리」 window shows the four rows as one list (no group titles or boxes).
+defineProps<{ flowId?: string | null; inWindow?: boolean }>()
 
 const GROUPS: readonly { id: 'run' | 'test'; fields: readonly CardRunDefaultsField[] }[] = [
   { id: 'run', fields: ['time_limit_sec', 'verify_run_sec'] },
@@ -102,15 +100,19 @@ const mine = (field: CardRunDefaultsField) => prefs.value?.values[field] != null
 function formatted(seconds: number): string {
   return durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')
 }
+/** [↺]: `Back to default · 4 hours`. */
+const resetTitle = (field: CardRunDefaultsField) => `${t('gui.settings.card_run.reset')} · ${formatted(prefs.value?.system[field] ?? 0)}`
 
 onMounted(() => { void load() })
 onBeforeUnmount(dispose)
 </script>
 
 <style scoped>
-.card-run-row .fgs-row-ctrl { flex-wrap: nowrap; }
+.card-run-row .fgs-row-label { overflow-wrap: anywhere; }
+/* the boxes and [↺] keep their width at any window width (settings.css caps the controls at 60%). */
+.card-run-row .fgs-row-ctrl { flex-wrap: nowrap; max-width: none; }
+.card-run-row :deep(.inspector-duration-amount) { height: var(--fg2-control-h-md, 36px); }
 .card-run-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0a23a; display: inline-block; flex: 0 0 7px; }
-.card-run-system { color: #94a8c0; font-size: 12px; white-space: nowrap; min-width: 72px; }
 /* [↺] and the empty room kept for it on a row without my value take the same width. */
 .card-run-reset, .card-run-reset-slot { box-sizing: border-box; flex: 0 0 26px; width: 26px; }
 .card-run-reset {
@@ -119,6 +121,9 @@ onBeforeUnmount(dispose)
 }
 .card-run-reset-slot { display: inline-block; }
 .card-run-reset:disabled { opacity: 0.5; cursor: default; }
-.card-run-foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
-.card-run-note { flex: 1; min-width: 0; color: #94a8c0; font-size: 12px; }
+.card-run-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+.is-window .fgs-sec { margin: 0; }
+.is-window .fgs-sec + .fgs-sec { border-top: 1px solid #22364d; }
+.is-window .fgs-rows { border: 0; border-radius: 0; background: transparent; }
+.is-window .fgs-row { min-height: 0; gap: 12px; padding: 6px 2px; border-bottom: 0; }
 </style>
