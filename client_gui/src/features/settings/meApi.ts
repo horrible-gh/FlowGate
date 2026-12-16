@@ -86,7 +86,7 @@ export const getCardRunDefaults = () => call(() => getRequest<unknown>('/api/v1/
 export const saveCardRunDefaults = (update: MyCardRunDefaultsPatch) =>
   call(() => patchRequest<unknown>('/api/v1/me/card-run-defaults', update), 'save_failed')
 
-// The 「횟수」 tab's maximum repeat count: my own value of GET/PATCH /me/ai-preferences (checked by @shared/myAiPreferences).
+// The 「기본」 tab's restart·review limit: my own value of GET/PATCH /me/ai-preferences (checked by @shared/myAiPreferences).
 export const getMyAiPreferences = () => call(() => getRequest<MyAiPreferencesShape>('/api/v1/me/ai-preferences'), 'load_failed')
 
 export const saveMyAiPreferences = (update: MyAiPreferencesPatch) =>
