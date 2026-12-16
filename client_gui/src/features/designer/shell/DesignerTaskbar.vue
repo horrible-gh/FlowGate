@@ -386,8 +386,8 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .item-text b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overflow-trigger { width: 74px; }
 .taskbar-popup { position: absolute; bottom: calc(100% + 8px); z-index: 100000; padding: 14px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; background-color: var(--fg2-panel); box-shadow: var(--fg2-overlay-shadow); }
-/* Cards keep the canvas-card size on a column grid instead of stretching across the board; the board is two cards wide. */
-.menu-board { left: 10px; width: 392px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; min-height: 150px; box-sizing: border-box; background-image: radial-gradient(var(--fg2-line-strong) 1px, transparent 1px); background-size: 16px 16px; }
+/* Cards keep the canvas-card size on a column grid instead of stretching across the board; the board is three cards wide. */
+.menu-board { left: 10px; width: 576px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; min-height: 150px; box-sizing: border-box; background-image: radial-gradient(var(--fg2-line-strong) 1px, transparent 1px); background-size: 16px 16px; }
 .menu-group-label { display: flex; align-items: center; gap: 7px; margin: 12px 2px 8px; font-size: 12px; font-weight: 700; color: var(--fg2-text); }
 .menu-group-label:first-child { margin-top: 0; }
 .menu-group-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--card-color, #94a3b8); flex: none; }
@@ -520,7 +520,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .classic-card-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; font-size: 17px; color: #fff; background: color-mix(in srgb, var(--card-color, #94a3b8) 75%, #0b1626); }
 .classic-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .classic-card-text b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.classic-card-text small { font-size: 11px; color: #9db6d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classic-card-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 11px; color: #9db6d8; overflow: hidden; text-overflow: ellipsis; }
 .classic-card .menu-card-dot { margin-left: auto; }
 .start-classic-side { flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
 .classic-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 800; color: #fff; background: #2c64a8; }
