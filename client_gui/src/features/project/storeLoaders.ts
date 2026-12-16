@@ -130,7 +130,7 @@ export function loadFlowFileDiff(
   return fetchFlowFileDiff(projectId, groupId, path, options)
 }
 
-export function loadFlowAiActivity(groupId: string, options?: { conflictProgress?: boolean }): Promise<FlowAiActivity> {
+export function loadFlowAiActivity(groupId: string, options?: { conflictProgress?: boolean; conflictResolve?: boolean }): Promise<FlowAiActivity> {
   return fetchFlowAiActivity(groupId, options)
 }
 

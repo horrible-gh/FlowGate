@@ -8,13 +8,22 @@
         <button type="button" class="big" data-test="git-execute" :disabled="disabled || paused || executeNeedsMerge" @click="execute(false)"><span v-if="busy && plan" class="spin"><GitIcon name="spin" :size="13" /></span>{{ busy && plan ? words.running : words.execute }}</button>
       </div>
       <template v-if="plan && (busy || paused || (waiting && !openSession))">
-        <div class="chain" data-test="git-execution-steps">
+        <!-- F179-5 (mockup mirageglass 6rl1qxsd, 표 3): a stopped run beside the card of another conflict session folds to
+             one line. ▸ shows the box exactly as before (its ▾ folds it again) and ✕ is the box's own [×]. The server's run
+             view has no time, so the line goes without a date. The conflict card below stays as it is. -->
+        <div v-if="folded" class="bar gq-past" role="status" data-test="git-execution-folded">
+          <button ref="unfoldButton" type="button" class="ib sm gh2" data-test="git-execution-fold" aria-expanded="false" :title="words.runUnfold" :aria-label="words.runUnfold" @click="setUnfolded(true)"><GitIcon name="next" :size="13" /></button>
+          <span class="why" data-test="git-folded-reason" :title="foldedText">{{ foldedText }}</span>
+          <button type="button" class="ib sm gh2" data-test="git-cancel" :title="words.cancelRun" :aria-label="words.cancelRun" @click="wt.clearExecution()"><GitIcon name="x" :size="13" /></button>
+        </div>
+        <div v-else class="chain" data-test="git-execution-steps">
+          <button v-if="foldable" ref="foldButton" type="button" class="ib sm gh2" data-test="git-execution-fold" aria-expanded="true" :title="words.runFold" :aria-label="words.runFold" @click="setUnfolded(false)"><GitIcon name="down" :size="13" /></button>
           <template v-for="(step, index) in plan.steps" :key="index">
             <span v-if="index" class="ar">→</span>
             <span class="st" :class="stepClass(index)"><span v-if="stepClass(index) === 'now'" class="spin"><GitIcon name="spin" :size="11" /></span><GitIcon v-else-if="stepClass(index) === 'done'" name="ok" :size="11" />{{ words[step] }}</span>
           </template>
         </div>
-        <div v-if="paused" class="bar gq-stop" role="status" data-test="git-execution-result">
+        <div v-if="paused && !folded" class="bar gq-stop" role="status" data-test="git-execution-result">
           <span class="why" data-test="git-stop-reason" :title="plan.error ? words.code + ': ' + plan.error + (plan.detail ? ' · ' + plan.detail : '') : undefined">{{ resultTitle }} · {{ resultText }}</span>
           <button v-for="fix in stopFixes" :key="fix" type="button" class="tb gq-ghost" :data-test="'git-fix-' + fix" @click="runFix(fix)">{{ words['fix_' + fix] }}</button>
           <button v-if="plan.error === 'uncommitted_changes'" type="button" class="tb" :disabled="disabled" @click="commitRemaining">{{ words.commitContinue }}</button>
@@ -31,7 +40,7 @@
           <span v-if="plan.conflictAi?.state === 'running'" class="spin"><GitIcon name="spin" :size="13" /></span>
           <span class="why" :title="waitTitle">{{ waitText }}</span>
         </div>
-        <template v-if="paused">
+        <template v-if="paused && !folded">
           <p v-if="sameReject" class="gq-rejnote" data-test="git-reject-same">{{ rejectKind === 'workflow' ? words.rejWorkflow : words.rejSame }}</p>
           <details v-if="rejectLines.length" class="gq-rejlines" data-test="git-reject-lines">
             <summary>{{ words.rejLines }}</summary>
@@ -211,6 +220,8 @@ import { executionSteps, type GitConflictAi, type GitExecutionScope } from './gi
 import { worktreeErrorOf } from './api'
 import type { MergeRollbackView, WorktreeFile, WorktreeSelection } from './types'
 import { nothingToMerge } from './mergeNeed'
+// F179-5: focus moves to the ▸ / ▾ that replaces the pressed one after the DOM updates.
+import { nextTick } from 'vue'
 type Fix = 'settings' | 'station' | 'status' | 'files' | 'merge'
 type Row = 'commit' | 'merge' | 'push'
 const emit = defineEmits<{ details: [tab: 'files' | 'merge' | 'status']; settings: []; station: [] }>()
@@ -307,6 +318,10 @@ const SESSION_KINDS: Record<string, { ko: string; en: string; ja: string }> = {
 const lang = computed<'ko' | 'ja' | 'en'>(() => locale.value.startsWith('ko') ? 'ko' : locale.value.startsWith('ja') ? 'ja' : 'en')
 const words = computed(() => ({ ko, ja, en })[lang.value])
 const scopes: GitExecutionScope[] = ['commit', 'merge', 'push']
+// F179-4 · F179-5 words, kept off the tables above so they merge apart from edits to those lines.
+Object.assign(ko, { waitAiStopped: '{step} 충돌 · AI 해결 중지됨', runUnfold: '지난 실행 펼치기', runFold: '지난 실행 접기' })
+Object.assign(en, { waitAiStopped: '{step} conflict · AI resolve stopped', runUnfold: 'Show the last run', runFold: 'Fold the last run' })
+Object.assign(ja, { waitAiStopped: '{step} 競合 · AI 解決を停止', runUnfold: '前回の実行を表示', runFold: '前回の実行を畳む' })
 const scope = ref<GitExecutionScope>('push')
 const filesOpen = ref(false)
 const each = ref(false)
@@ -456,6 +471,8 @@ const waitText = computed(() => {
   // the AI resolver is said first — it works on the server whichever tab is open, and when it
   // ended with the conflict left the run box says that it FAILED and why, instead of a wait that never ends.
   if (ai?.state === 'running') return words.value.waitAi.replace('{step}', name)
+  // F179-4: a run the person stopped is said as stopped, not as a failure.
+  if (ai?.state === 'failed' && ai.code === 'cancelled') return words.value.waitAiStopped.replace('{step}', name)
   if (ai?.state === 'failed') return words.value.waitAiFailed.replace('{step}', name).replace('{why}', aiWhy(ai))
   if (!conflict.value) return words.value.waitClosed.replace('{step}', name)
   const left = openConflicts.value
@@ -500,6 +517,27 @@ const retryLabel = computed(() => {
 })
 const resultText = computed(() => rejectText.value ?? stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
 const stopFixes = computed<Fix[]>(() => rejectKind.value ? (rejectKind.value === 'auth' ? ['settings'] : []) : stopReason(plan.value)?.fixes || [])
+// F179-5: the stopped run folds to one line while a conflict session other than the one it waits on is open beside it
+// (the comparison of openConflicts, by session id alone: the same mergeId keeps the box as it is, whatever the run's
+// error). ▸ / ▾ is the person's; another run, or another open session — also one that replaces the open session in a
+// single refresh — starts folded again.
+const foldable = computed(() => {
+  const found = session.state.conflict
+  return paused.value && !!found && found.mergeId !== plan.value?.mergeId
+})
+const unfolded = ref(false)
+const folded = computed(() => foldable.value && !unfolded.value)
+watch([() => plan.value?.jobId, () => session.state.conflict?.mergeId, foldable], () => { unfolded.value = false })
+// ▸ and ▾ are two buttons in the two branches: the pressed one leaves the DOM, so focus goes to the one that replaces it
+// and the same key folds or shows the run again.
+const unfoldButton = ref<HTMLButtonElement | null>(null)
+const foldButton = ref<HTMLButtonElement | null>(null)
+async function setUnfolded(open: boolean) {
+  unfolded.value = open
+  await nextTick()
+  ;(open ? foldButton : unfoldButton).value?.focus()
+}
+const foldedText = computed(() => `${resultTitle.value} · ${resultText.value}`)
 function openLink() {
   if (rejectLink.value) window.open(rejectLink.value, '_blank', 'noopener,noreferrer')
 }
@@ -655,6 +693,9 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .res { font-size:11.5px; display:flex; align-items:center; gap:5px }
 .tb.gq-danger { background:#c43b3b; border-color:#c43b3b }
 .gq-session .why { color:#b9c9db }
+/* F179-5: the folded past run, one muted line as the mockup (6rl1qxsd 표 3). */
+.gq-past { flex-wrap:nowrap; padding:2px 4px; border:1px dashed #2a3a55; border-radius:7px }
+.gq-past .why { color:#8fa3bf; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 /* The open session's way out reads like the rest of the panel: thin text, no filled button. */
 .gq-link { height:24px; padding:0 4px; border:0; background:transparent; color:#7cc0ff; font-size:11.5px; font-weight:400; cursor:pointer; white-space:nowrap; flex:none }
 .gq-link:hover { color:#fff; text-decoration:underline }

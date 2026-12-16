@@ -52,7 +52,9 @@
       <!-- the server's record of the last AI attempt that failed (it ended with conflicts left),
            with the reason of the refusal and the lines it had lost. Unlike the line above it is still here after a
            tab switch or a reload, so "did it fail or is it still working" is never a guess. -->
-      <div v-if="failedAttempt" class="gx-reason gx-ai-failed" role="alert" data-test="git-conflict-ai-failed">
+      <!-- F179-4: an AI run the person stopped is not a failure: one grey line, no alert, no "try another AI". -->
+      <p v-if="aiStopped" class="gx-reason gx-ai-stopped" data-test="git-conflict-ai-stopped">{{ t('gui.git.conflict.ai_stopped') }}</p>
+      <div v-else-if="failedAttempt" class="gx-reason gx-ai-failed" role="alert" data-test="git-conflict-ai-failed">
         <b>{{ t('gui.git.conflict.ai_failed', { why: failedWhy }) }}</b>
         <span v-if="failedAttempt.path" data-test="git-conflict-ai-failed-path">{{ failedAttempt.path }}</span>
         <code v-for="line in failedAttempt.lines" :key="line">{{ line }}</code>
@@ -67,12 +69,12 @@
             :disabled="!actionable"
             :aria-expanded="pickerOpen ? 'true' : 'false'"
             aria-haspopup="dialog"
-            :title="outcome ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai')"
-            :aria-label="outcome ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai')"
+            :title="outcome && !aiStopped ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai')"
+            :aria-label="outcome && !aiStopped ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai')"
             data-test="git-conflict-ai"
             @click="togglePicker"
           >
-            ✦ {{ outcome || failedAttempt ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai') }} ▾
+            ✦ {{ (outcome || failedAttempt) && !aiStopped ? t('gui.git.conflict.ai_other') : t('gui.git.conflict.ai') }} ▾
           </button>
           <div v-if="pickerOpen" ref="picker" class="gx-popover" :style="pickerShift" role="dialog" :aria-label="t('gui.git.conflict.ai_pick')" data-test="git-conflict-ai-picker">
             <div class="gx-kicker">{{ t('gui.git.conflict.ai_pick') }}</div>
@@ -230,6 +232,8 @@ const failedAttempt = computed(() => {
   if (!attempt || attempt.state !== 'failed' || conflict?.mergeId !== session.pendingRow.value?.mergeId) return null
   return attempt
 })
+// F179-4: stopped by the person (`cancelled`); the card says so in one grey line and offers the plain [AI 해결].
+const aiStopped = computed(() => failedAttempt.value?.code === 'cancelled')
 const failedWhy = computed(() => {
   const attempt = failedAttempt.value
   if (!attempt) return ''
@@ -371,6 +375,8 @@ const { askAbort, askForceCleanup } = useAbortMergeConfirm()
 .gx-abort-failure code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
 .gx-ai-failed { display: flex; flex-direction: column; gap: 3px; }
 .gx-ai-failed code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
+.gx-ai-stopped { display: flex; align-items: center; gap: 6px; }
+.gx-ai-stopped::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 2px; background: currentColor; opacity: 0.7; }
 .gx-companions { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 /* a card result's conflict is a blue note with [→ Go to card], never a dead end. */
 .gx-card-handled { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(75, 163, 255, 0.4); border-radius: 8px; background: rgba(75, 163, 255, 0.1); }

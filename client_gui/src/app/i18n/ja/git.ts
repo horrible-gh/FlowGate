@@ -28,7 +28,7 @@ export default {
     files_count: '{n} ファイル',
     conflict: {
       title_target: '{target} への反映を一時停止 · 競合の解決が必要',
-      count: '解決 {done} · 残り {open}（サーバー記録基準）',
+      count: '解決 {done} · 残り {open}',
       ai_again: '再実行',
       ai_other: '別の AI で',
       ai_pick: '解決する AI',
@@ -41,6 +41,7 @@ export default {
       ai_ended: 'AI 解決終了({status}) · {name} · 残り競合 {n} 件',
       ai_failed: 'AI 解決失敗 · {why}',
       ai_failed_next: '別の AI でやり直すか、直接解決してください。',
+      ai_stopped: 'AI 解決を停止',
       ai_why: { dropped: '片側の変更が欠落', lines: '欠落 {n} 行', markers: '競合マーカーが残存', ended: '解決できずに終了', cancelled: '停止' },
       abort_short: '中断',
       blocked: {
