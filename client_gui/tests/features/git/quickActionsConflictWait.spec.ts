@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import i18n from '@shared/i18n'
 import { newExecution, type GitExecution } from '@/features/git/gitExecution'
 import type { GitResolverAttempt } from '@/features/git/types'
 import { conflictSession, createGitSourceFake, gitStatus, pendingRow, type SourceCall } from '@testkit/seed/features/git/gitSourceFake'
@@ -107,12 +108,39 @@ describe('a run waiting on a conflict session', () => {
     expect(w.find('[data-test=git-conflict-ai]').text()).toContain('다른 AI로')
   })
 
-  it('an AI run the person stopped reads as stopped, in the run box and on the card', async () => {
+  // F179-4: a stop is not a failure — one grey line, no alert, no "try another AI", and the plain [AI 해결].
+  it('an AI run the person stopped reads as stopped, in the run box and on the card, not as a failure', async () => {
     const stopped = { runId: 'r1', state: 'failed', code: 'cancelled', path: null, lines: [], lineCount: 0, provider: 'opus' } as const
     const { wrapper: w } = await setup(run({ status: 'running', mergeId: 7, conflictAi: { state: 'failed', code: 'cancelled' } }), true, stopped)
-    expect(w.find('[data-test=git-execution-waiting]').text()).toContain('AI 해결 실패 · 중지됨')
-    expect(w.find('[data-test=git-conflict-ai-failed]').text()).toContain('AI 해결 실패 · 중지됨')
+    expect(w.find('[data-test=git-execution-waiting]').text()).toBe('받아오기 충돌 · AI 해결 중지됨')
+    const card = w.find('[data-test=git-conflict-ai-stopped]')
+    expect(card.text()).toBe('AI 해결 중지됨')
+    expect(card.attributes('role')).toBeUndefined()
+    expect(w.find('[data-test=git-conflict-ai-failed]').exists()).toBe(false)
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    expect(w.text()).not.toContain('다른 AI로 다시 하거나 직접 해결하세요.')
+    const ai = w.find('[data-test=git-conflict-ai]')
+    expect(ai.text()).toBe('✦ AI 해결 ▾')
+    expect(ai.attributes('title')).toBe('AI 해결')
+    expect(ai.attributes('aria-label')).toBe('AI 해결')
     expect(w.find('[data-test=git-conflict-ai-outcome]').exists()).toBe(false)
+  })
+
+  it('a stopped AI run reads as stopped in en and ja too', async () => {
+    const stopped: GitResolverAttempt = { runId: 'r1', state: 'failed', code: 'cancelled', path: null, lines: [], lineCount: 0, provider: 'opus' }
+    const { wrapper: w } = await setup(run({ status: 'running', mergeId: 7, conflictAi: { state: 'failed', code: 'cancelled' } }), true, stopped)
+    try {
+      i18n.global.locale.value = 'en'
+      await settle()
+      expect(w.find('[data-test=git-execution-waiting]').text()).toContain('conflict · AI resolve stopped')
+      expect(w.find('[data-test=git-conflict-ai-stopped]').text()).toBe('AI resolve stopped')
+      i18n.global.locale.value = 'ja'
+      await settle()
+      expect(w.find('[data-test=git-execution-waiting]').text()).toContain('競合 · AI 解決を停止')
+      expect(w.find('[data-test=git-conflict-ai-stopped]').text()).toBe('AI 解決を停止')
+    } finally {
+      i18n.global.locale.value = 'ko'
+    }
   })
 
   it('a refusal whose run is still working is not shown as a failure', async () => {

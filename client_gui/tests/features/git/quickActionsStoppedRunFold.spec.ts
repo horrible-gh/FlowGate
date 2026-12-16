@@ -3,16 +3,17 @@
 // Only the session id decides: the run's own conflict (same mergeId, whatever the error) and a run with no open conflict
 // stay as they are; a run stopped on merge_conflict beside another session folds too.
 import { afterEach, describe, it, expect } from 'vitest'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import i18n from '@shared/i18n'
-import { registerAppMessages } from '@/app/i18n'
-import { DesignerGitPanel } from '@/features/git'
 import { newExecution, type GitExecution } from '@/features/git/gitExecution'
-import { conflicts, createFakeGitSource, G, P, row, status } from './fakeGitSource'
-import { createFakeWorktreeSource, worktreeStatus, manualMergeView, mergeResults, mergeResultRow } from './fakeWorktreeSource'
-registerAppMessages(i18n)
+import { conflictSession, createGitSourceFake, gitStatus, pendingRow } from '@testkit/seed/features/git/gitSourceFake'
+import { GROUP, mountPanel } from '@testkit/seed/features/git/gitPanelScreen'
+import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
+import { manualMergeView, mergeResultRow, mergeResults, worktreeStatus } from '@testkit/seed/features/git/worktreeData'
+import { exposed } from '@testkit/mount/exposed'
+// mountPanel mounts through mountApp; setup/browserState unmounts the panel after each test.
 let w: VueWrapper | null = null
-afterEach(() => { w?.unmount(); document.body.innerHTML = ''; w = null; i18n.global.locale.value = 'ko' })
+afterEach(() => { w = null; i18n.global.locale.value = 'ko' })
 
 // The 12/11 case of the mockup: a push the protected branch refused, while a 받아오기 conflict (merge 7) is open.
 function rejected(overrides: Partial<GitExecution> = {}): GitExecution {
@@ -25,23 +26,22 @@ function conflicted(mergeId: number | null): GitExecution {
 }
 
 async function setup(execution: GitExecution, conflictRow: boolean) {
-  i18n.global.locale.value = 'ko'
-  const wt = createFakeWorktreeSource({
+  const wt = createWorktreeSourceFake({
     status: worktreeStatus({ files: [] }),
     merge: manualMergeView({ aheadOfTarget: 0 }),
     results: mergeResults({ results: [mergeResultRow()] }),
   }, { loadExecution: async () => execution, startExecution: async () => execution })
-  const fake = createFakeGitSource({ status: status({ pending: conflictRow ? [row()] : [] }), conflicts: conflicts() }, { worktree: wt.source })
-  w = mount(DesignerGitPanel, { props: { projectId: P, flow: { groupId: G, name: 'Flow' }, source: fake.source, readOnly: false }, attachTo: document.body, global: { plugins: [i18n] } })
+  const fake = createGitSourceFake({ status: gitStatus({ pending: conflictRow ? [pendingRow()] : [] }), conflicts: conflictSession() }, { worktree: wt.source })
+  w = await mountPanel(fake, { readOnly: false })
   await flushPromises()
   return fake
 }
 const box = () => w!.find('[data-test=git-quick-actions]')
 const has = (test: string) => box().find(`[data-test=${test}]`).exists()
-const refresh = async () => { await (w!.vm as unknown as { refresh(): Promise<void> }).refresh(); await flushPromises() }
+const refresh = async () => { await exposed<{ refresh(): Promise<void> }>(w!).refresh(); await flushPromises() }
 const focused = () => document.activeElement as HTMLElement | null
 
-describe('F179-5 the stopped run box folds beside another conflict session', () => {
+describe('the stopped run box folds beside another conflict session', () => {
   it('folds to one line 「▸ {resultTitle} · {resultText} ✕」 without a date, and keeps the conflict card', async () => {
     await setup(rejected(), true)
     expect(box().find('[data-test=git-conflict-card]').exists()).toBe(true)
@@ -101,10 +101,10 @@ describe('F179-5 the stopped run box folds beside another conflict session', () 
     expect(has('git-execution-folded')).toBe(false)
     expect(has('git-execution-steps')).toBe(true)
     // merge 7 closes and merge 8 opens between two reads: the open conflict goes 7 → 8 with no empty read between.
-    fake.db.status = status({ pending: [row({ mergeId: 8 })] })
-    fake.db.conflicts = { ...conflicts(), mergeId: 8 }
+    fake.db.status = gitStatus({ pending: [pendingRow({ mergeId: 8 })] })
+    fake.db.conflicts = { ...conflictSession(), mergeId: 8 }
     await refresh()
-    expect(fake.source.fetchConflicts).toHaveBeenLastCalledWith(G, 8)
+    expect(fake.calls.filter((call) => call.method === 'fetchConflicts').at(-1)?.args).toEqual([GROUP, 8])
     expect(has('git-execution-folded')).toBe(true)
     expect(has('git-execution-steps')).toBe(false)
     expect(box().find('[data-test=git-conflict-card]').exists()).toBe(true)
