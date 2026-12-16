@@ -42,8 +42,7 @@ export function useSettingsGearWindow() {
    * above the row (towards the canvas) when it fits there; only when it fits on neither side does it take the larger side
    * with its height capped (scrolling inside). Placed again when the browser window is resized and when anything around
    * it scrolls (the Inspector body), so it stays by its ⚙. The Inspector's own height no longer matters.
-   * also placed again when what is in the open window changes its height (e.g. the test card's judgement set to
-   * '고정' adds the count row), so a grown window turns above / gets capped instead of running off the browser window.
+   * Recompute placement when the content grows so the window can move above the row or scroll within the viewport.
    * The window always stays inside the browser window: when its ⚙ row has been scrolled out of sight it waits at the
    * nearest edge (GEAR_EDGE in) instead of going out with the row.
    */

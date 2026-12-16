@@ -611,7 +611,7 @@ function resetDuration(field: CardSettingsField) {
   if (!cardSettingsIsSourcedField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** The 「내 카드 관리」 tab a ⚙ window's 「⚙ 기본값 바꾸기」 opens (a window with a time or count row): 「테스트」 for a test card, else 「작업」. */
+/** For gears with time or count fields, 「기본값 바꾸기」 opens 「테스트」 for test cards and 「작업」 otherwise. */
 function defaultsTab(role: string): CardManageTab | null {
   const fields = gearFields(role)
   if (!fields.some(field => cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field))) return null
@@ -632,7 +632,7 @@ watch([() => props.target.nodeId, () => props.panel], () => { gearOpen.value = n
 const runKey = (key: string) => `gui.designer.inspector.run_settings.${key}`
 const sequence = useSettings(() => (source.value === 'sequence' ? props.target : null))
 
-/** The 0048 sequence fields behind the v7 items; the other items have no place on a sequence row. */
+/** Only these card settings have equivalents on a sequence row. */
 const SEQUENCE_FIELD: Readonly<Partial<Record<CardSettingsField, SettingsField>>> = {
   run_ai: 'provider',
   review_count: 'reviewCount',

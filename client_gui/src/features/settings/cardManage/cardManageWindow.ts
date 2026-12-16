@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 
 export type CardManageTab = 'basic' | 'work' | 'test'
 
-// The 「내 카드 관리」 window: the taskbar menu's 「기본」·「작업」·「테스트」 cards and the card settings' 「⚙ 기본값 바꾸기」 open it; the Designer Shell mounts it.
+// The Designer shell mounts one 「내 카드 관리」 window for the taskbar tabs and the 「기본값 바꾸기」 shortcut.
 export const cardManageWindowUi = reactive({
   open: false,
   minimized: false,

@@ -7,8 +7,7 @@
 // the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
 // and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
-// change while it runs (`locked`). The progress-after-review choice is no setting any
-// more (O1 0005-TR §1-1, §4-3 — the server always goes on as the run mode says).
+// change while it runs (`locked`). The server uses the run mode to decide how to proceed after review.
 //
 // The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the Instruction AI the
 // run AI then the assignee AI, sent as null);
@@ -380,7 +379,7 @@ export function cardSettingsFailureKey(kind: CardSettingsFailureKind, reason: st
   return `card_failure.${kind}`
 }
 
-/** the fields whose ! tooltip also carries the server's own message (the 0053 ones keep theirs). */
+/** These fields include the server message in the error tooltip. */
 export const CARD_SETTINGS_SERVER_MESSAGE_FIELDS: readonly string[] = ['instruction_ai']
 
 /**

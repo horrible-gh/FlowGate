@@ -1,4 +1,4 @@
-/* F81: a test card's zone title (case writing / test run) over its rows. */
+/* Test card section headings sit above the case writing and test run rows. */
 .inspector-ai-zone { margin: 6px 2px 0; color: var(--fg2-muted); font-size: 11.5px; font-weight: 600; }
 .inspector-settings {
   display: flex;
@@ -29,7 +29,7 @@
   cursor: help;
 }
 
-/* flowgate.v02test.0053 0003-T: the 사용자 정의 number box of a 검증 option, as tall as the selects. */
+/* Match the height of the 「사용자 정의」 self-check input to the selects. */
 .inspector-ai-custom {
   flex: none;
   width: 72px;
@@ -52,13 +52,13 @@
   font-size: 12px;
 }
 
-/* (TR mockup): the AI tab — selects as tall as the run settings'. */
+/* Match the select height in the AI tab to the run settings. */
 .inspector-settings :deep(.ui-select) {
   height: 32px;
   font-size: 12px;
 }
 
-/* (CH Coff): each AI row's ⚙ on its right, and that AI's advanced settings in a small window
+/* Each AI row has a gear on the right that opens its advanced settings in a small window
    under the row. The block of an open ⚙ is lifted over the blocks below it (each block is its own stacking context);
    the ⚙ and its window still take a click on a locked card (its values are seen, its selects stay off). */
 .inspector-ai-role.is-gear-open {
@@ -120,7 +120,7 @@
   background: #c9a14a;
 }
 
-/* 0031-T: drawn under body (Teleport) at a fixed place by its ⚙ (left / top or bottom / width set by placeGear), above
+/* Teleport places the window under body at a fixed position by the gear (set by placeGear), above
    the Designer's panels. Away from the Inspector it carries its own text size (the tab's 12px) and is its own width
    container for the rows inside. It scrolls inside only when the browser window is too low for it on both sides. */
 .inspector-ai-pop {
@@ -165,7 +165,7 @@
   font-size: 12px;
   font-weight: 750;
 }
-/* 「⚙ 기본값 바꾸기」: opens 내 카드 관리 (cardManageWindow.ts). */
+/* 「기본값 바꾸기」 opens 「내 카드 관리」. */
 .inspector-duration-defaults {
   display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 0; border: 0;
   background: none; color: #7fb0ff; font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
@@ -191,7 +191,7 @@
 }
 .inspector-duration-reset:disabled { opacity: .5; cursor: default; }
 
-/* F81: a test card's AI tab — 지시서 작성 · 케이스 작성 · 테스트 실행, one zone open at a time. A non-test card's rows sit in a
+/* The AI tab opens one test card section at a time. Other cards keep their rows in a
    wrapper that draws no box. */
 .inspector-ai-plain { display: contents; }
 .inspector-ai-acc { margin: 6px 0 0; border: 1px solid var(--fg2-line, #22374c); border-radius: 8px; background: #0f1d2b; }
