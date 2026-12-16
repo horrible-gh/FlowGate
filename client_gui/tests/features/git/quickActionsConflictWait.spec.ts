@@ -108,7 +108,7 @@ describe('a run waiting on a conflict session', () => {
     expect(w.find('[data-test=git-conflict-ai]').text()).toContain('다른 AI로')
   })
 
-  // F179-4: a stop is not a failure — one grey line, no alert, no "try another AI", and the plain [AI 해결].
+  // A user stop leaves the regular [AI 해결] action available and shows a single muted line.
   it('an AI run the person stopped reads as stopped, in the run box and on the card, not as a failure', async () => {
     const stopped = { runId: 'r1', state: 'failed', code: 'cancelled', path: null, lines: [], lineCount: 0, provider: 'opus' } as const
     const { wrapper: w } = await setup(run({ status: 'running', mergeId: 7, conflictAi: { state: 'failed', code: 'cancelled' } }), true, stopped)

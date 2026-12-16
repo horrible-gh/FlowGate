@@ -63,7 +63,7 @@ def _conflict_ai(group_id, merge_id):
         session = gs.db_git.get_session(merge_id)
         from flowgate.delivery.gate.merge import resolver_continue
         going_on = resolver_continue.continuing(session) if session and session["status"] == "open" else None
-        if going_on is not None:   # F179-2: the server starts the next run; no failure between runs
+        if going_on is not None:   # Keep the resolver active between runs.
             return {"state": "running", "runId": going_on.get("run_id")}
         attempt = conflict.resolver_attempt(session) if session and session["status"] == "open" else None
         if not attempt:

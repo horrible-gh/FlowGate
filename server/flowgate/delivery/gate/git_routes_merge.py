@@ -355,7 +355,7 @@ def _start_resolve_conflict_run(
     api_base_url = _token_routes._build_api_base(request)
     start = ai_invoke_service.start_run
     if not review_conversation and not write_requested_by_human:
-        # F179-2: a person's resolve run ([반려], card merge AI); the server goes on with it while files are left.
+        # Continue a user-initiated card merge resolution while conflicts remain.
         from flowgate.delivery.gate.merge import resolver_continue
         start = resolver_continue.human_started(
             start, provider_id=provider_id, user_id=user_id, locale=locale, messages=messages)

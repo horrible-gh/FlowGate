@@ -523,7 +523,7 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
     until it passes: the same for a person's WP). The count of an AI card's loop (review + rework pairs) is unchanged.
     The rework hop gets the longest loop budget within the card's time limit, failure restarts follow
     the card's restart within the loop's own range, and the loop as a whole gets its longest budget.
-    The card's time limit is its stored one, a value copied from a default included (F192 D8).
+    The stored time limit also applies when the card copied it from a default.
     """
     limit = seconds_value(stored, "time_limit_sec", _TIME_LIMIT.default)
     rework = max([s for s in LOOP_REWORK_TIMEOUTS_SEC if s <= limit] or [LOOP_REWORK_TIMEOUTS_SEC[0]])

@@ -617,7 +617,7 @@ function defaultsTab(role: string): CardManageTab | null {
   if (!fields.some(field => cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field))) return null
   return kind.value === 'test' ? 'test' : 'work'
 }
-/** A picked time is saved as the card's own value, the default's own seconds too (D4). */
+/** An explicit choice belongs to the card even when it equals the current default. */
 function onDurationPick(field: CardSettingsField, seconds: number) {
   if (!cardSettingsIsDurationField(field)) return
   onAiChange(field, String(seconds))

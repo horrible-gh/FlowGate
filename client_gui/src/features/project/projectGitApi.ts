@@ -182,7 +182,7 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
     }>('/api/v1/ai-invoke/active', {
       group_id: groupId,
       ...(options.conflictProgress ? { conflict_progress: 1 } : {}),
-      // F179: the conflict screens stay on the resolver between two runs the server goes on with.
+      // Keep the resolver visible between runs on conflict screens.
       ...(options.conflictResolve ? { conflict_resolve: 1 } : {}),
     })
     const data = response.data ?? {}

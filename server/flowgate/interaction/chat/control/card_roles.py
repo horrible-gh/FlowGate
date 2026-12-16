@@ -251,7 +251,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
         raise GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
                             message="Card settings are not available on this server yet.")
     holder = chat_gate.TicketHolder()
-    test_locked = bool(set(settings_req or {}) & settings.TEST_TIME_FIELDS)      # D9: a test card's run fields
+    test_locked = bool(set(settings_req or {}) & settings.TEST_TIME_FIELDS)      # Fields locked during a test run.
 
     def guarded() -> dict:
         _recheck(caller, node_key, holder)

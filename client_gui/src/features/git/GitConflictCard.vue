@@ -52,7 +52,7 @@
       <!-- the server's record of the last AI attempt that failed (it ended with conflicts left),
            with the reason of the refusal and the lines it had lost. Unlike the line above it is still here after a
            tab switch or a reload, so "did it fail or is it still working" is never a guess. -->
-      <!-- F179-4: an AI run the person stopped is not a failure: one grey line, no alert, no "try another AI". -->
+      <!-- Show a user cancellation as a muted status line without an error alert. -->
       <p v-if="aiStopped" class="gx-reason gx-ai-stopped" data-test="git-conflict-ai-stopped">{{ t('gui.git.conflict.ai_stopped') }}</p>
       <div v-else-if="failedAttempt" class="gx-reason gx-ai-failed" role="alert" data-test="git-conflict-ai-failed">
         <b>{{ t('gui.git.conflict.ai_failed', { why: failedWhy }) }}</b>
@@ -232,7 +232,7 @@ const failedAttempt = computed(() => {
   if (!attempt || attempt.state !== 'failed' || conflict?.mergeId !== session.pendingRow.value?.mergeId) return null
   return attempt
 })
-// F179-4: stopped by the person (`cancelled`); the card says so in one grey line and offers the plain [AI 해결].
+// A cancelled run leaves the regular [AI 해결] action available.
 const aiStopped = computed(() => failedAttempt.value?.code === 'cancelled')
 const failedWhy = computed(() => {
   const attempt = failedAttempt.value

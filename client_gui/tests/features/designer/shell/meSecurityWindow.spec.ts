@@ -75,8 +75,8 @@ describe('the Designer security window', () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const groups = wrapper.findAll('.menu-group-row')
-    expect(groups[1].findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
+    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
+    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.get('[data-card="security"]').text()).toContain(i18n.global.t('gui.taskbar.security'))
     expect(wrapper.get('[data-card="security"]').attributes('data-card-state')).toBe('closed')
     // Nothing is read for the window until its card is pressed.
