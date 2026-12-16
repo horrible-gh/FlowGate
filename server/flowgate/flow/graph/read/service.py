@@ -10,7 +10,7 @@ from flowgate.flow.graph.canvas.identity_keeper import IdentityResult, keys_from
 from flowgate.flow.graph.projection.flow_snapshot import read_snapshot, protected_ids
 from flowgate.flow.graph.store import layout_store, run_store
 from flowgate.ai.prompt import display_names
-from flowgate.flow.graph.read import authz, context
+from flowgate.flow.graph.read import authz, context, summary
 
 NODE_RUN_FIELDS = ("node_key", "status", "opened_at", "finished_at", "root_bound", "stage",
                    "attempt_id", "hold", "question", "node_running", "node_running_cause", "wait_reason",
@@ -130,6 +130,16 @@ def _read(scope, group, resource, view, node_key=None):
     nodes = []
     for row in raw["nodes"]:
         if scope.node_key and row["node_key"] != scope.node_key:
+            continue
+        if summary.is_summary(row, raw.get("run")):
+            # the card detail read answers the rest of the card
+            nodes.append({"node_key": row["node_key"], "card_ref": row.get("card_ref"),
+                          "card_name": display_names.card_name(row.get("card_ref"), row.get("title")),
+                          "state": row.get("state"),
+                          "card_documents": [{"slot": line.get("slot"), "doc_id": line.get("doc_id")}
+                                             for line in row.get("card_documents") or []
+                                             if not line.get("doc_id") or line["doc_id"] in allowed],
+                          "summary": True})
             continue
         nodes.append(canvas_node(row, allowed))
     if scope.node_key and not nodes:
