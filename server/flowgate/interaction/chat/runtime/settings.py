@@ -478,11 +478,7 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
     if "source_access_mode" in patch and scope is None:
         raise ChatSettingsError("source_access_mode", "project_id and group_id are required.")
     if patch and user_id:
-        # Hardcoded rather than read off chat_settings_store.SETTING_COLUMNS: this
-        # function must keep working against a test double that stands in for that
-        # store's .get()/.upsert() surface only (see test_chat_settings_0362.py's
-        # _MemoryStore), and _LEGACY_SETTING_FIELDS already has to name these three
-        # fields itself to split a mixed patch.
+        # Split mixed patches here so the store only needs to provide get and upsert.
         legacy_patch = {key: patch[key] for key in _LEGACY_SETTING_FIELDS if key in patch}
         source_mode = patch.get("source_access_mode")
         command_policy = patch.get("command_policy")

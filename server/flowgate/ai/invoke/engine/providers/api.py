@@ -190,13 +190,8 @@ def _resolve_transport_api_base(run: dict) -> str:
     address can be computed at all is there truly nothing safer to fall back to than
     returning the operator base unchanged.
 
-    (self-review): "no safe address at all" has two causes, not one. The
-    operator base itself failing to parse is the expected one. The other is a
-    `FLOWGATE_PORT` that is not a usable port number, reachable only when the operator
-    origin also carries no explicit port -- and only on a server whose own listen-port
-    setting is unreadable, which is why both keep the single `operator_base_unsafe`
-    name rather than splitting into a fourth kind. Both are pinned by tests in
-    `tests/test_transport_api_base_0505.py`.
+    ``operator_base_unsafe`` covers an unparseable operator base and a missing
+    operator port when the server's configured port is also unusable.
     """
     cached = run.get("_transport_api_base_resolved")
     if cached:

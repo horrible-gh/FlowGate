@@ -16,7 +16,8 @@ from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate module
 from flowgate.delivery.report.self_check import proof
 from flowgate.infra.process import command_limits, command_queue, command_runs
 from testkit import wait
-from testkit.fakes.infra_process import command_settings, lapsed_leases, oom_kill, unprovable_tree  # noqa: F401
+from testkit.fakes.infra_process import (  # noqa: F401 -- fixtures
+    command_settings, held_spawn_failure, lapsed_leases, oom_kill, unprovable_tree)
 from testkit.seed import infra_process as seed
 
 pytestmark = pytest.mark.skipif(not (sys.platform.startswith("linux") and os.path.isdir("/proc")),
@@ -48,12 +49,21 @@ def test_request_whose_program_cannot_start_fails_with_the_spawn_error(store, tm
     assert done["stderr_tail"] and done["requeue_count"] == 0
 
 
-def test_line_room_is_given_back_after_a_spawn_failure(store, command_settings, tmp_path):
+def test_line_room_is_given_back_after_a_spawn_failure(store, command_settings, held_spawn_failure, tmp_path):
     command_settings(ai_concurrency=1)
     broken = broken_request(tmp_path)
     next_one = command_queue.enqueue("ai", seed.python_argv("print('next')"), tmp_path, timeout_seconds=30)
-    assert command_queue.dispatch_once() == 1
-    assert finished(broken)["status"] == "failed"
+    reached, release = held_spawn_failure
+    try:
+        assert command_queue.dispatch_once() == 1
+        assert reached.wait(10)
+        assert row_of(broken)["status"] == "running"
+        assert row_of(next_one)["status"] == "queued"
+    finally:
+        release.set()
+    failed = finished(broken)
+    assert (failed["status"], failed["error_code"]) == ("failed", command_queue.SPAWN_FAILED)
+    assert failed["lease_until"] is None
     assert command_queue.dispatch_once() == 1
     done = finished(next_one)
     assert done["status"] == "completed" and "next" in done["stdout_tail"]

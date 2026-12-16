@@ -10,15 +10,14 @@ the worktree assigned to that group. Two design principles:
   another worker polluting the origin repo cannot affect this task's verdict.
 * **The self-declaration is not trusted; it is used as the thing to compare against.**
 
-TRV-002's scope (answer to N0005 Q1, option o3): the body carries only repo-relative paths,
+The body carries only repo-relative paths,
 so the body alone cannot say whether ``server/a.py`` was edited on main or in the worktree.
 TRV-002 therefore covers only format violations whose **notation itself confesses** being
 out of scope (absolute paths, ``..``). A relative path edited elsewhere is not found in the
 assigned worktree and so is caught by TRV-003 (declared but unconfirmed). Real blocking of
 location violations therefore takes effect at the enforce stage.
 
-Where rejections are stored (N0005 Q3, unanswered → settled here): the check finishes
-before a document number is reserved: a rejected submission has no document id, so the verdict splits in two.
+The check runs before a document number is reserved. Storage depends on the verdict.
 
 * Pass/warn — stored in the created TR's ``documents.meta['tr_scope']`` and read from
   the document detail (only possible when a document exists).
@@ -167,11 +166,7 @@ _FORMAT_ERROR_STRINGS = {
 
 
 def _format_error(key: str, locale: str, **kwargs) -> str:
-    """task 4: locale branch for the five format_errors strings.
-
-    The ko wording is byte-identical to the pre-the earlier implementation hardcode — existing suites
-    (test_tr_scope_0299.py) assert those exact strings.
-    """
+    """Format a localized scope error, preserving the Korean fallback wording."""
     strings = _FORMAT_ERROR_STRINGS.get(locale) or _FORMAT_ERROR_STRINGS["ko"]
     return strings[key].format(**kwargs)
 
