@@ -59,10 +59,11 @@ function keepRefreshToken(): void {
   apiFake.on('POST /auth/refresh', apiFake.ok({ access_token: 'token-rotated', refresh_token: 'refresh-rotated' }))
 }
 
-async function open(url: string): Promise<VueWrapper> {
+async function open(url: string, beforeMount?: () => void): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)
   mark = apiFake.requests.length
   await router.replace(url)
+  beforeMount?.()
   const w = mount(Host, { global: { plugins: [i18n, router], stubs: { teleport: true } } })
   await flushPromises()
   return w
@@ -263,7 +264,18 @@ describe('the Security · Sessions screen', () => {
     expect(useCurrentUser().user.value).toBeNull()
   })
 
-  it.each([401, 403, 500])('a session list answered %s is an error with a retry, never an empty list', async (status) => {
+  it('a session list answered 401 without a refresh token redirects to login', async () => {
+    failSessions = 401
+    let where: ReturnType<typeof locationFake> | undefined
+    const w = await open('/settings/me/security', () => { where = locationFake() })
+    expect(w.find('[data-testid="sessions-load-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="sessions-empty"]').exists()).toBe(false)
+    expect(w.findAll('[data-session]')).toHaveLength(0)
+    expect(where?.navigations.map((n) => new URL(n.url).pathname)).toEqual([expect.stringMatching(/\/login$/)])
+    expect(sessionStorage.getItem('fg_access_token')).toBeNull()
+  })
+
+  it.each([403, 500])('a session list answered %s is an error with a retry, never an empty list', async (status) => {
     failSessions = status
     const w = await open('/settings/me/security')
     expect(w.find('[data-testid="sessions-load-error"]').exists()).toBe(true)
