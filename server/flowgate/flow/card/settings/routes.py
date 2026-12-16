@@ -4,7 +4,8 @@ context like the Graph routes; same envelope, user JWT only, RBAC read / write.
     GET   /api/v1/flows/{flow_id}/nodes/{node_key}/settings    the card's settings (value · default · choices)
     PATCH /api/v1/flows/{flow_id}/nodes/{node_key}/settings    {"field": <name>, "value": <value | null>}
 
-A PATCH changes exactly one value and answers the card's settings as they are now (null = default).
+A PATCH changes exactly one value and answers the card's settings as they are now (null = default; a time field:
+the requester's own default written again with ``source`` default).
 ``{"field": "hold", "value": true | false | null}`` sets / releases the card's Hold (``settings.write``).
 
     POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   discard the card
@@ -15,8 +16,9 @@ of reading their cache (a read option only: nothing is written).
 ``PATCH ...?keep_merge_targets=true`` omits the target view only for an unrelated
 check setting and answers ``merge_targets_kept: true``. Without that opt-in the full response is unchanged.
 
-    GET   /api/v1/me/card-run-defaults    the caller's own card run time defaults (``run_defaults``)
-    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 when not an integer
+    GET   /api/v1/me/card-run-defaults    the caller's own card run time / count defaults (``run_defaults``)
+    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 not an integer / not a choice
+    POST  /api/v1/me/card-run-defaults/apply    my defaults to the values copied from them (``run_defaults_apply``)
 """
 from __future__ import annotations
 
@@ -163,5 +165,14 @@ def get_my_card_run_defaults(user=Depends(get_current_user)):
 def patch_my_card_run_defaults(body: Any = Body(default=None), user=Depends(get_current_user)):
     try:
         return run_defaults.patch(user["user_id"], body)
+    except run_defaults.InvalidDefault as exc:
+        return JSONResponse(status_code=422, content=exc.detail)
+
+
+@router.post("/me/card-run-defaults/apply")
+def apply_my_card_run_defaults(body: Any = Body(default=None), user=Depends(get_current_user)):
+    from flowgate.flow.card.settings import run_defaults_apply  # noqa: PLC0415
+    try:
+        return run_defaults_apply.apply(user["user_id"], body)
     except run_defaults.InvalidDefault as exc:
         return JSONResponse(status_code=422, content=exc.detail)

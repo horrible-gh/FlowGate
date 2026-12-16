@@ -31,10 +31,10 @@
       "legacy": "The old word `execution_mode: manual` is saved as a person's check (`checker: human`). For an AI self-check write only `check: manual` or add `checker: ai`."
     },
     "settings": {
-      "auto_case_timeout_sec": "Code run time. The limit of one `check: code` case the server runs (when the case has no timeout_sec). 60 to 1800 seconds. Default = your own Code case time limit (my settings), else 120 seconds",
+      "auto_case_timeout_sec": "Code run time. The limit of one `check: code` case the server runs (when the case has no timeout_sec). 60 to 1800 seconds. A new card copies its creator's own Code case time limit (my settings), else 120 seconds",
       "ai_judge_mode": "`case_count`: as many as the self-check cases / `fixed`: the ai_judge_runs value. Default case_count",
-      "ai_judge_runs": "Count when fixed. Default 5",
-      "ai_judge_run_sec": "Manual check time. One `check: manual` judgement. AI check time limit = this value × count. Default 300 seconds"
+      "ai_judge_runs": "Count when fixed. 1 or more. A new card copies its creator's own default, else 5. A settings update with a value stores it with source card; null writes the requester's current own default again (source default)",
+      "ai_judge_run_sec": "Manual check time. One `check: manual` judgement. AI check time limit = this value × count. A new card copies its creator's own default, else 300 seconds"
     }
   },
   "response": {
