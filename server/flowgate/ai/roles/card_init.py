@@ -174,7 +174,7 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
     return "CHANGED"
 
 
-def copy_run_times(flow_id, user_id, nodes):
+def copy_run_times(flow_id, user_id, nodes, own_defaults):
     """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
     stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
     mine = None
@@ -183,8 +183,7 @@ def copy_run_times(flow_id, user_id, nodes):
         if not names:
             continue
         if mine is None:
-            from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
-            mine = run_defaults.effective_in_guard(user_id)
+            mine = own_defaults(user_id)
         key = node["node_key"]
         stored = fields.seconds_settings(repository.values(flow_id, key))
         changed = False
@@ -196,7 +195,7 @@ def copy_run_times(flow_id, user_id, nodes):
             repository.bump_version(flow_id, key)
 
 
-def cards_created(group, user_id, nodes):
+def cards_created(group, user_id, nodes, own_defaults):
     # Creation-only defaults: absent values on existing gates still mean manual approval.
     if repository.available():
         for node in nodes:
@@ -209,7 +208,7 @@ def cards_created(group, user_id, nodes):
                         changed = repository.put(flow_id, key, name, value, user_id) or changed
                 if changed:
                     repository.bump_version(flow_id, key)
-        copy_run_times(group["group_id"], user_id, nodes)
+        copy_run_times(group["group_id"], user_id, nodes, own_defaults)
     if not role_store.available():
         return
     for node in nodes:

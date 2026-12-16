@@ -1,4 +1,4 @@
--- 233_tr_self_check_copy_key.sql
+-- 233a_tr_self_check_copy_key.sql
 -- flowgate.v02test.0186 (F186-4): one Self-check run at a time per worktree.
 --   tr_self_check_runs.copy_key  the test copy (worktree) a queue run uses, as the claim decided it
 --                                (``{work}/test/flow`` or ``{work}/test/line/NN``, links resolved,
