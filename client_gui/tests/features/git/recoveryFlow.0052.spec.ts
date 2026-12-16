@@ -224,7 +224,7 @@ describe('(3) 해결 N · 남음 M is the server\'s record', () => {
     session.files.forEach((file, index) => { if (index >= 9 && index < 12) { file.conflictCount = 0; file.content = `edited ${index}\n` } })
     const fake = createFakeGitSource({ status: status({ pending: [row()] }), conflicts: session })
     await mountPanel(fake)
-    expect(text('git-conflict-count')).toBe('해결 9 · 남음 4 (서버 기록 기준)')
+    expect(text('git-conflict-count')).toBe('해결 9 · 남음 4')
     // open files are listed first: the three shown are all unresolved
     const shown = qa('[data-test="git-conflict-card"] .gx-file').map(el => el.textContent!)
     expect(shown.some(line => /f[0-8]\.ts/.test(line))).toBe(false)

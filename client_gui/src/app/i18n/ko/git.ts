@@ -28,7 +28,7 @@ export default {
     files_count: '{n}개 파일',
     conflict: {
       title_target: '{target} 반영 멈춤 · 충돌 해결 필요',
-      count: '해결 {done} · 남음 {open} (서버 기록 기준)',
+      count: '해결 {done} · 남음 {open}',
       ai_again: '다시 실행',
       ai_other: '다른 AI로',
       ai_pick: '해결할 AI',
@@ -41,6 +41,7 @@ export default {
       ai_ended: 'AI 해결 종료({status}) · {name} · 남은 충돌 {n}개',
       ai_failed: 'AI 해결 실패 · {why}',
       ai_failed_next: '다른 AI로 다시 하거나 직접 해결하세요.',
+      ai_stopped: 'AI 해결 중지됨',
       ai_why: { dropped: '한쪽 변경이 빠짐', lines: '빠진 줄 {n}개', markers: '충돌 표시가 남음', ended: '해결하지 못하고 끝남', cancelled: '중지됨' },
       abort_short: '중단',
       blocked: {

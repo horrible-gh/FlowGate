@@ -76,12 +76,35 @@ describe('0068 run waiting on a conflict session', () => {
     expect(failed.text()).toContain('다른 AI로 다시 하거나 직접 해결하세요.')
     expect(w!.find('[data-test=git-conflict-ai]').text()).toContain('다른 AI로')
   })
-  it('an AI run the person stopped reads as 「중지됨」, in the run box and on the card', async () => {
+  // F179-4: a stop is not a failure — one grey line, no alert, no "try another AI", and the plain [AI 해결].
+  it('an AI run the person stopped reads as 「AI 해결 중지됨」, in the run box and on the card, not as a failure', async () => {
     await setup(run({ status: 'running', mergeId: 7, conflictAi: { state: 'failed', code: 'cancelled' } }), true,
       { runId: 'r1', state: 'failed', code: 'cancelled', path: null, lines: [], lineCount: 0, provider: 'opus' })
-    expect(w!.find('[data-test=git-execution-waiting]').text()).toContain('AI 해결 실패 · 중지됨')
-    expect(w!.find('[data-test=git-conflict-ai-failed]').text()).toContain('AI 해결 실패 · 중지됨')
+    expect(w!.find('[data-test=git-execution-waiting]').text()).toBe('받아오기 충돌 · AI 해결 중지됨')
+    const stopped = w!.find('[data-test=git-conflict-ai-stopped]')
+    expect(stopped.text()).toBe('AI 해결 중지됨')
+    expect(stopped.attributes('role')).toBeUndefined()
+    expect(w!.find('[data-test=git-conflict-ai-failed]').exists()).toBe(false)
+    expect(w!.find('[role=alert]').exists()).toBe(false)
+    expect(w!.text()).not.toContain('다른 AI로 다시 하거나 직접 해결하세요.')
+    const ai = w!.find('[data-test=git-conflict-ai]')
+    expect(ai.text()).toBe('✦ AI 해결 ▾')
+    expect(ai.attributes('title')).toBe('AI 해결')
+    expect(ai.attributes('aria-label')).toBe('AI 해결')
     expect(w!.find('[data-test=git-conflict-ai-outcome]').exists()).toBe(false)
+  })
+  it('a stopped AI run reads as stopped in en and ja too', async () => {
+    const attempt: GitResolverAttempt = { runId: 'r1', state: 'failed', code: 'cancelled', path: null, lines: [], lineCount: 0, provider: 'opus' }
+    await setup(run({ status: 'running', mergeId: 7, conflictAi: { state: 'failed', code: 'cancelled' } }), true, attempt)
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    expect(w!.find('[data-test=git-execution-waiting]').text()).toContain('conflict · AI resolve stopped')
+    expect(w!.find('[data-test=git-conflict-ai-stopped]').text()).toBe('AI resolve stopped')
+    i18n.global.locale.value = 'ja'
+    await flushPromises()
+    expect(w!.find('[data-test=git-execution-waiting]').text()).toContain('競合 · AI 解決を停止')
+    expect(w!.find('[data-test=git-conflict-ai-stopped]').text()).toBe('AI 解決を停止')
+    i18n.global.locale.value = 'ko'
   })
   it('a refusal whose run is still working is not shown as a failure', async () => {
     await setup(run({ status: 'running', mergeId: 7 }), true, { runId: 'r1', state: 'rejected', code: 'conflict_side_dropped', path: 'a.py', lines: [], lineCount: 0, provider: null })
