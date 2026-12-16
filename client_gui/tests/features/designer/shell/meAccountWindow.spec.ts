@@ -48,7 +48,7 @@ describe('the Designer account window', () => {
     await flushPromises()
     await openMenu(wrapper)
     const cards = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_cards')}"]`)
-    expect(cards.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['card-run', 'card-counts'])
+    expect(cards.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['card-basic', 'card-work', 'card-test'])
     const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
     expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.get('[data-card="account"]').text()).toContain(i18n.global.t('gui.taskbar.account'))

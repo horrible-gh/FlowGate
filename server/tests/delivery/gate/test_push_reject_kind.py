@@ -1,7 +1,7 @@
-"""F144: a push GitHub refuses for the token's missing Workflows permission is its own ``pushReject`` kind.
+"""Classify GitHub workflow permission refusals separately from other push errors.
 
-GitHub refuses the whole push when one commit touches ``.github/workflows/`` and the token has no
-Workflows permission. Before F144 that fell into ``other`` (screen: "rejected by the remote").
+A token without workflow permission cannot push any commit that changes a file under
+.github/workflows/. The workflow classification requires GitHub's full refusal phrase.
 """
 import subprocess
 
@@ -51,3 +51,14 @@ def test_only_both_phrases_together_make_the_workflow_kind(stderr):
 
 def test_the_workflow_refusal_is_found_whatever_the_case():
     assert push_reject.kind_of(_proc(_WORKFLOW_REFUSALS[0].upper()), False) == "workflow"
+
+
+@pytest.mark.parametrize("stderr, expected", [
+    ("fatal: unable to access 'https://example.test/repo.git/': The requested URL returned error: 403",
+     "push_authentication_required"),
+    ("remote: Permission denied (publickey).", "push_authentication_required"),
+    (" ! [rejected] main -> main (fetch first)", "push_rejected"),
+    (" ! [remote rejected] main -> main (protected branch hook declined)", "push_protected_branch"),
+])
+def test_the_run_distinguishes_access_failures_from_remote_changes_and_branch_policy(stderr, expected):
+    assert push_reject.error_code(stderr) == expected

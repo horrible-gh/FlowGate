@@ -14,7 +14,7 @@ describe('InspectorRunSettings', () => {
   it('shows the four base fields and keeps a field that is not given there, disabled and empty', async () => {
     const w = await mountSettings({})
     expect(w.get('[data-test="inspector-block-title"]').text()).toBe('실행 설정')
-    expect(w.findAll('[data-test="inspector-control-row"]').map((row) => row.attributes('data-label'))).toEqual(['실행 AI', '재시작', '검수 AI', '검수 횟수'])
+    expect(w.findAll('[data-test="inspector-control-row"]').map((row) => row.attributes('data-label'))).toEqual(['실행 AI', '재시작', '검수 AI', '결과 검수'])
     expect((w.get('[data-test="inspector-run-settings-run_ai"]').element as HTMLSelectElement).value).toBe('p1')
     const restart = w.get('[data-test="inspector-run-settings-restart"]')
     expect(restart.attributes('disabled')).toBeDefined()
@@ -31,7 +31,7 @@ describe('InspectorRunSettings', () => {
     await w.setProps({ advancedOpen: true })
     expect(w.get('[data-test="inspector-run-settings"]').attributes('data-advanced')).toBe('open')
     expect(w.findAll('[data-test="inspector-run-settings-advanced-panel"] [data-test="inspector-control-row"]').map((row) => row.attributes('data-label'))).toEqual([
-      '실행 제한 시간',
+      '전체 시간',
       '검수 기준',
     ])
   })

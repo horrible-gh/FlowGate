@@ -139,8 +139,7 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
       if (key === null || cardOfSettingsKey(key) !== card) throw new Error('gate_context_changed')
       const [flowId, tail] = splitKey(key)
       const [nodeKey, context] = tail.split('\n')
-      // the context sent back is the one the server answered for this card (its own run / revision /
-      // draft choice), never the one the screen built from its view — those differ and 0126 refused every write then.
+      // Use the returned run, revision or draft context. The server may reject a context inferred from the view.
       const answered = resource.data.value?.context
       const answer = await settingsNodeWrite(flowId, nodeKey, field, field.endsWith('_role') ? aiRolePayload(value as AiRoleValue) : value,
         resource.data.value?.settingsVersion, answered ?? JSON.parse(context) ?? undefined)
@@ -199,7 +198,7 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
     change: async (field, value) => {
       const current = target()
       const reason = current?.readOnly === 'conflict' ? 'conflict' : current?.settingsReadOnly === undefined ? current?.readOnly : current.settingsReadOnly
-      // 0130: once the server answered, its lock decides (an unconfirmed Canvas run status no longer holds a read card).
+      // Once the settings arrive, check the server lock and the current node's run state before writing.
       if (!current || !resource.data.value || reason || current.nodeRun?.nodeRunning || resource.data.value?.locked || resource.data.value?.settingsEditable === false) return false
       // The lock shown is the last archive answer; the write goes on the current one (waited for while it is read again),
       // and only for the card it was made on.
@@ -231,8 +230,8 @@ interface CardSettingsSession {
 const cardSettingsApps = new WeakMap<object, Map<string, CardSettingsSession>>()
 const fallbackCardSettingsApp = {}
 
-/** 0113: settings and AI panels share the app/card session, without a feature import in the Frame.
- * Like testCardSession (0071), resources become inactive when the last consumer leaves. */
+/** The settings and AI panels share a session per app and card without a feature import in the frame.
+ * Resources become inactive when the last consumer leaves. */
 export function useSharedCardSettings(target: () => InspectorTarget | null): CardSettingsState {
   const provided = inject<CardSettingsState | null>(SHARED_CARD_SETTINGS, null)
   if (provided) return provided
